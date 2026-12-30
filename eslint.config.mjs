@@ -2,53 +2,87 @@
 import comments from "@eslint-community/eslint-plugin-eslint-comments/configs"
 import js from "@eslint/js"
 import { defineConfig, globalIgnores } from "eslint/config"
+import { builtinModules } from "node:module"
 import tseslint from "typescript-eslint"
+import { importMatrix } from "./scripts/import-matrix.ts"
 
-/**
- * The import matrix from docs/ARCHITECTURE.md: which workspace packages each package may import.
- * Changing it means changing that table in the same pull request.
- */
-const importMatrix = {
-  "packages/domain": [],
-  "packages/db": ["domain"],
-  "packages/silpo": ["domain"],
-  "packages/importer": ["domain"],
-  "packages/mcp-server": ["domain", "db", "silpo", "importer"],
-  "packages/agent": ["domain", "mcp-server"],
-  "packages/ui": ["domain"],
-  "apps/api": ["domain", "db", "silpo", "importer", "mcp-server", "agent"],
-  "apps/bot": ["domain", "db", "silpo", "importer", "mcp-server", "agent"],
-  "apps/web": ["domain", "ui"]
+/** Every TypeScript file under a directory, whatever its module flavour. */
+const sources = (/** @type {string} */ dir) => [`${dir}/**/*.{ts,tsx,mts,cts}`]
+
+const pureDomain =
+  "packages/domain stays pure: no Node, platform or I/O modules. Put I/O behind a service in an outer package."
+
+/** Extra import bans for packages/domain. */
+const domainBans = {
+  paths: builtinModules.map((name) => ({ name, message: pureDomain })),
+  patterns: [
+    {
+      regex:
+        "^node:|^@effect/platform|^effect/(ai|chat|cli|cluster|devtools|http|http-api|net|observability|persistence|process|rpc|socket|sql|ui|workers)(/|$)",
+      message: pureDomain
+    }
+  ]
 }
 
-const importMatrixConfigs = Object.entries(importMatrix).map(([dir, allowed]) => ({
-  name: `refood/import-matrix/${dir}`,
-  files: [`${dir}/**/*.ts`, `${dir}/**/*.tsx`],
-  rules: {
-    "@typescript-eslint/no-restricted-imports": [
-      "error",
-      {
-        patterns: [
-          {
-            group: ["@refood/*", ...allowed.map((name) => `!@refood/${name}`)],
-            message: `${dir} may import only ${allowed.length > 0 ? allowed.map((name) => `@refood/${name}`).join(", ") : "no workspace package"} (docs/ARCHITECTURE.md, import matrix).`
-          },
-          {
-            regex: "^(\\.\\./)+(packages|apps)/|^@refood/[^/]+/",
-            message: "Import another package by its name and public entry point, never by path or subpath."
-          }
-        ]
-      }
-    ]
+const importMatrixConfigs = Object.entries(importMatrix).map(([dir, allowed]) => {
+  const isDomain = dir === "packages/domain"
+  return {
+    name: `refood/import-matrix/${dir}`,
+    files: sources(dir),
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: isDomain ? domainBans.paths : [],
+          patterns: [
+            {
+              group: ["@refood/*", ...allowed.map((name) => `!@refood/${name}`)],
+              message: `${dir} may import only ${allowed.length > 0 ? allowed.map((name) => `@refood/${name}`).join(", ") : "no workspace package"} (scripts/import-matrix.ts, docs/ARCHITECTURE.md).`
+            },
+            {
+              regex: "^(\\.\\./)+(packages|apps)/|^@refood/[^/]+/",
+              message: "Import another package by its name and public entry point, never by path or subpath."
+            },
+            ...(isDomain ? domainBans.patterns : [])
+          ]
+        }
+      ]
+    }
   }
-}))
+})
+
+const dynamicImportBans = [
+  {
+    selector: "ImportExpression[source.type!='Literal']",
+    message: "Give dynamic import() a string literal, so the import matrix can check it."
+  },
+  {
+    selector: "ImportExpression > Literal[value=/^(@refood\\x2F|node:|(\\.\\.\\x2F)+(packages|apps)\\x2F)/]",
+    message: "Import workspace packages and Node built-ins statically, so the import matrix can check them."
+  }
+]
 
 const runnerNames = "/^run(Promise|PromiseExit|Sync|SyncExit|Fork|Callback)(With)?$|^runMain$/"
 const runAtTheEdge =
   "Run Effects only at an app's entry point (apps/*/src/main.ts) or in tests. Return the Effect instead."
+const runnerBans = [
+  { selector: `MemberExpression[property.name=${runnerNames}]`, message: runAtTheEdge },
+  { selector: `MemberExpression[computed=true][property.value=${runnerNames}]`, message: runAtTheEdge },
+  { selector: `ImportSpecifier[imported.name=${runnerNames}]`, message: runAtTheEdge },
+  { selector: `ObjectPattern > Property[key.name=${runnerNames}]`, message: runAtTheEdge }
+]
+
+/** Rules that carry the architecture. No comment may switch them off. */
+const gateRules = [
+  "@typescript-eslint/no-restricted-imports",
+  "no-restricted-imports",
+  "no-restricted-syntax",
+  "no-restricted-globals",
+  "@eslint-community/eslint-comments/*"
+]
 
 export default defineConfig(
-  globalIgnores(["**/node_modules/", "**/dist/", "**/coverage/"]),
+  globalIgnores(["**/node_modules/", "**/dist/", "**/coverage/", "**/.tsbuild/"]),
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,
@@ -66,6 +100,12 @@ export default defineConfig(
     },
     rules: {
       "@eslint-community/eslint-comments/require-description": "error",
+      "@eslint-community/eslint-comments/no-restricted-disable": ["error", ...gateRules],
+      // Disable comments only: no inline `/* eslint some-rule: off */` configuration.
+      "@eslint-community/eslint-comments/no-use": [
+        "error",
+        { allow: ["eslint-disable", "eslint-disable-line", "eslint-disable-next-line", "eslint-enable"] }
+      ],
       "@typescript-eslint/consistent-type-assertions": ["error", { assertionStyle: "never" }],
       "@typescript-eslint/strict-boolean-expressions": "error",
       "@typescript-eslint/switch-exhaustiveness-check": [
@@ -79,15 +119,30 @@ export default defineConfig(
   },
   ...importMatrixConfigs,
   {
-    name: "refood/run-at-the-edge",
-    files: ["packages/**/*.ts", "packages/**/*.tsx", "apps/**/*.ts", "apps/**/*.tsx"],
-    ignores: ["apps/*/src/main.ts", "apps/*/src/main.tsx", "**/test/**"],
+    name: "refood/static-workspace-imports",
+    files: [...sources("packages"), ...sources("apps")],
     rules: {
-      "no-restricted-syntax": [
+      "no-restricted-syntax": ["error", ...dynamicImportBans]
+    }
+  },
+  {
+    name: "refood/run-at-the-edge",
+    files: [...sources("packages"), ...sources("apps")],
+    ignores: ["apps/*/src/main.{ts,tsx,mts,cts}", "{packages,apps}/*/test/**", "**/*.test.{ts,tsx,mts,cts}"],
+    rules: {
+      // Repeats the dynamic import bans, because this no-restricted-syntax replaces the one above for these files.
+      "no-restricted-syntax": ["error", ...dynamicImportBans, ...runnerBans]
+    }
+  },
+  {
+    name: "refood/pure-domain",
+    files: sources("packages/domain"),
+    rules: {
+      "no-restricted-globals": [
         "error",
-        { selector: `MemberExpression[property.name=${runnerNames}]`, message: runAtTheEdge },
-        { selector: `ImportSpecifier[imported.name=${runnerNames}]`, message: runAtTheEdge },
-        { selector: `ObjectPattern > Property[key.name=${runnerNames}]`, message: runAtTheEdge }
+        ...["process", "Buffer", "global", "require", "module", "__dirname", "__filename", "setImmediate"].map(
+          (name) => ({ name, message: pureDomain })
+        )
       ]
     }
   },

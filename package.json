@@ -7,10 +7,11 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test",
+    "check": "pnpm run format:check && pnpm run check:workspace && pnpm run lint && pnpm run typecheck && pnpm run test",
+    "check:workspace": "node scripts/check-workspace.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "eslint . --max-warnings 0 --report-unused-disable-directives",
+    "lint": "eslint --config eslint.config.mjs . --max-warnings 0 --report-unused-disable-directives",
     "typecheck": "tsc --build",
     "test": "vitest run"
   },
