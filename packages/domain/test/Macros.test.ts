@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Option, Schema } from "effect"
-import { combine, ingredientGrams, isPartial, recipeTotal, RecipeContent, servingTotal } from "../src/index.ts"
+import { combine, ingredientGrams, recipeTotal, RecipeContent, servingTotal } from "../src/index.ts"
 
 const ingredient = (
   name: string,
@@ -42,8 +42,8 @@ describe("recipeTotal", () => {
     close(total.totals.proteinG, 13 + 13.2)
     close(total.totals.fatG, 7 + 11)
     close(total.totals.carbsG, 60 + 1.1)
-    assert.deepStrictEqual(total.missing, ["Milk", "Cinnamon"])
-    assert.isTrue(isPartial(total))
+    assert.strictEqual(total._tag, "Partial")
+    assert.deepStrictEqual(total._tag === "Partial" ? total.missing : [], ["Milk", "Cinnamon"])
   })
 
   it("divides by the Recipe's servings for one serving", () => {
@@ -57,10 +57,10 @@ describe("combine", () => {
   it("rolls servings up into a day and keeps every missing ingredient", () => {
     const day = combine([servingTotal(oats), servingTotal(oats, 1.5)])
     close(day.totals.kcal, ((380 + 154) / 2) * 2.5)
-    assert.deepStrictEqual(day.missing, ["Milk", "Cinnamon", "Milk", "Cinnamon"])
+    assert.deepStrictEqual(day._tag === "Partial" ? day.missing : [], ["Milk", "Cinnamon", "Milk", "Cinnamon"])
   })
 
   it("is complete when nothing is missing", () => {
-    assert.isFalse(isPartial(combine([])))
+    assert.strictEqual(combine([])._tag, "Complete")
   })
 })

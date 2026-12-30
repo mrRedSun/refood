@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { Option } from "effect"
 import { BodyProfile, estimateEnergy } from "../src/index.ts"
 
 const adult: BodyProfile = {
@@ -6,13 +7,12 @@ const adult: BodyProfile = {
   ageYears: 30,
   weightKg: 60,
   heightCm: 165,
-  activity: "moderate",
-  pregnant: false
+  activity: "moderate"
 }
 
 describe("estimateEnergy", () => {
   it("applies Mifflin-St Jeor and the activity factor", () => {
-    const estimate = estimateEnergy(adult)
+    const estimate = estimateEnergy(Option.some(adult))
     assert.strictEqual(estimate._tag, "Estimated")
     if (estimate._tag === "Estimated") {
       // 10 × 60 + 6.25 × 165 − 5 × 30 − 161
@@ -22,7 +22,7 @@ describe("estimateEnergy", () => {
   })
 
   it("adds 5 instead of subtracting 161 for men", () => {
-    const estimate = estimateEnergy({ ...adult, sex: "male", activity: "sedentary" })
+    const estimate = estimateEnergy(Option.some({ ...adult, sex: "male", activity: "sedentary" }))
     assert.strictEqual(estimate._tag, "Estimated")
     if (estimate._tag === "Estimated") {
       assert.approximately(estimate.restingKcal, 1486.25, 1e-9)
@@ -30,8 +30,11 @@ describe("estimateEnergy", () => {
     }
   })
 
-  it("gives no estimate for children or pregnant Members", () => {
-    assert.deepStrictEqual(estimateEnergy({ ...adult, ageYears: 15 }), { _tag: "NotEstimated", reason: "underage" })
-    assert.deepStrictEqual(estimateEnergy({ ...adult, pregnant: true }), { _tag: "NotEstimated", reason: "pregnant" })
+  it("gives no estimate to a Member who has not opted in or is under 18", () => {
+    assert.deepStrictEqual(estimateEnergy(Option.none()), { _tag: "NotEstimated", reason: "notOptedIn" })
+    assert.deepStrictEqual(estimateEnergy(Option.some({ ...adult, ageYears: 15 })), {
+      _tag: "NotEstimated",
+      reason: "underage"
+    })
   })
 })
