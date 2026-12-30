@@ -12,15 +12,18 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Third-party actions are pinned to full commit SHAs (version in the comment); Dependabot proposes updates.
 jobs:
   check:
     name: pnpm check
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -34,9 +37,33 @@ jobs:
     strategy:
       matrix:
         app: [api, bot]
+    env:
+      APP: ${{ matrix.app }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Build ${{ matrix.app }}
-        run: docker build --build-arg APP=${{ matrix.app }} --tag refood-${{ matrix.app }}:ci .
+        run: docker build --build-arg APP="$APP" --tag "refood-$APP:ci" .
+      # Passes when the app logs its start line within 60 seconds and then either exits with 0 or is still
+      # running (a server), so it will not hang once an app serves requests.
       - name: Start ${{ matrix.app }}
-        run: docker run --rm refood-${{ matrix.app }}:ci
+        timeout-minutes: 3
+        run: |
+          docker run --detach --name smoke "refood-$APP:ci"
+          started=false
+          for _ in $(seq 60); do
+            if docker logs smoke 2>&1 | grep -q "refood $APP .*started"; then started=true; break; fi
+            [ "$(docker inspect --format '{{.State.Running}}' smoke)" = true ] || break
+            sleep 1
+          done
+          docker logs smoke
+          if [ "$started" != true ] && docker logs smoke 2>&1 | grep -q "refood $APP .*started"; then started=true; fi
+          if [ "$started" != true ]; then echo "::error::$APP did not log its start line"; exit 1; fi
+          if [ "$(docker inspect --format '{{.State.Running}}' smoke)" = true ]; then
+            echo "$APP is still running after its start line; stopping it."
+            docker stop smoke
+          else
+            code="$(docker inspect --format '{{.State.ExitCode}}' smoke)"
+            if [ "$code" != 0 ]; then echo "::error::$APP exited with $code"; exit 1; fi
+          fi
