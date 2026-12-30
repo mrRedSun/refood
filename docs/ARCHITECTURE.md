@@ -62,7 +62,7 @@ Packages that need a capability without importing its owner use a **port**: a se
 Pure types and rules, with no I/O.
 
 - `effect/Schema` definitions and branded ids for every glossary term, the ports above, and the `HttpApi` contract shared by `apps/api` and `apps/web`.
-- Energy needs per Member: Mifflin-St Jeor resting energy times an activity factor gives TDEE, which HouseholdTargets refine.
+- Energy needs per Member: Mifflin-St Jeor resting energy times an activity factor gives TDEE, which HouseholdTargets refine. The formula was derived for adults, so it is computed only for adult Members who opt in and are not pregnant; anyone else has no computed target unless they enter one themselves. Weight, height, age and sex are private to the Member: the Household sees only the resulting targets, and the values reach a prompt only in that Member's own turns.
 - Macro rollup starts from ingredients: ingredient, then Recipe, serving, MealSlot, day and WeeklyPlan. Totals are computed from ingredients on read, and an ingredient without nutrition data makes the total visibly partial.
 - `FromSource | FromFrame | Estimated`, the confidence of an ingredient amount that a model read from imported material (see [Confidence](#confidence-of-imported-amounts)).
 - Serving scaling, unit conversion, ShoppingList aggregation, Silpo cart diffs, undo planning, and grapheme-safe clipping.
@@ -143,6 +143,7 @@ The one tool surface, over Streamable HTTP.
 The built-in agent: an Effect loop that calls `packages/mcp-server` through an in-process transport.
 
 - The model is a swappable `LanguageModel` layer. The default is `glm-5.3-flash` on OpenCode Go, which expects the app's own `User-Agent` and a stable `x-opencode-session` for each thread, used for routing and prompt caching. The session value is a random id stored with the thread.
+- OpenCode Go is a subscription meant for coding agents, with a monthly allowance and 5-hour and weekly caps. Before it is the production default, its terms are checked for this kind of use. A fallback layer, a pay-as-you-go provider serving the same model or one tested to match it in Ukrainian, takes over when Go answers with a quota error, and the switch is a configuration change, not a code change. Each Household has a daily model budget, so one Household cannot use up the allowance for the others.
 - Culinary, Ukrainian cooking, macro, meal-prep, Silpo and import skills are structured prompt modules, loaded when a turn needs them.
 - Chat threads belong to one Member, who can share a thread with the Household and stop sharing it.
 - KitchenNotes shape every turn, and Members can read, edit and delete them. Because they reach every later turn for the whole Household, the agent creates or changes a KitchenNote only when the Member's own message in that turn asks for it, never on the strength of a tool result or imported content. Each new or changed note is shown in the chat with Undo.

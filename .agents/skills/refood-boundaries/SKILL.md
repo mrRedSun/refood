@@ -53,7 +53,7 @@ Only the evidence parser constructs `FromSource`, and only when the quoted span 
 
 ## Logs
 
-Log the event: stage, outcome, error tag, duration, counts, and internal ids. Spans, metrics and error reports follow the same rule. Message text, recipe content, prompts, model output, URLs, search terms, names, tokens and subprocess stderr stay out; classify stderr into a reason and log that.
+Log the event: stage, outcome, error tag, duration, counts, and internal ids. Spans, metrics and error reports follow the same rule. Message text, recipe content, prompts, model output, URLs, search terms, names, tokens, KitchenNote text (it can hold allergies), body measurements, targets and subprocess stderr stay out; classify stderr into a reason and log that.
 
 ## Clipping text
 
