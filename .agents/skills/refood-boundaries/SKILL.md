@@ -34,8 +34,10 @@ Only the evidence parser constructs `FromVideo`; model output that lacks evidenc
 
 ## Silpo
 
-- **The client exposes a closed allowlist.** Each permitted remote tool is a named method with its own schemas; there is no generic `callTool` outside `packages/silpo`. A tool Silpo adds later stays unreachable until someone adds it here.
-- **Checkout, order placement, payment and gift-certificate tools stay off the list**, as do profile, order-history and family tools, which return personal data. A test asserts the exact list.
+- **The client exposes a closed, default-deny allowlist.** Each permitted remote tool is a named method with its own schemas; there is no generic `callTool` outside `packages/silpo`. A tool Silpo adds later stays unreachable until someone adds it here.
+- **Anything that spends, reserves or reads personal data stays off the list:** checkout, order placement, payment, gift certificates, bonus points and other loyalty value, delivery addresses, delivery slots, profile, order history and family. [ADR 0004](../../../docs/adr/0004-silpo-no-checkout-guardrail.md) has the full rule. A test asserts the exact list.
+- **Schemas are pinned.** Each allowlisted tool's description and schemas are hashed from `tools/list` on every connection and compared with the pinned hash; a mismatch refuses the tool with `SilpoToolChanged`.
+- **A SilpoConnection is a Member's.** Cart access for the Household is that Member's explicit grant, and cart writes need the `silpo:cart` scope.
 - **Cart changes are a diff.** Read the cart, compute the diff purely, apply it, read again, and record what actually changed so undo can reverse it.
 
 ## Untrusted input

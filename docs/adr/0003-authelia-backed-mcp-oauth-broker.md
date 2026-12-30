@@ -9,4 +9,4 @@ MCP clients need to register themselves, and Authelia does not offer OAuth Dynam
 ## Consequences
 
 - We own a security-sensitive component: client registration, token issue, expiry and revocation.
-- The MCP specification dated 2026-07-28 deprecates Dynamic Client Registration in favour of Client ID Metadata Documents, keeping registration as a fallback. Support for the newer method has to be decided before implementation.
+- The MCP specification dated 2026-07-28 deprecates Dynamic Client Registration in favour of Client ID Metadata Documents, keeping registration as a fallback. [ADR 0005](0005-client-id-metadata-documents.md) settles this: Client ID Metadata Documents are preferred, and registration is the fallback.

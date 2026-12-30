@@ -55,7 +55,7 @@ The ingredients a Household needs to buy.
 _Avoid_: Cart, basket, order
 
 **SilpoConnection**:
-A Household's authorization to act on its own Silpo shopping account.
+A Member's authorization for refood to act on their own Silpo shopping account, which they may share with their Household's cart.
 _Avoid_: Integration, login
 
 **CookingSession**:

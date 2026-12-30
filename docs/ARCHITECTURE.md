@@ -85,9 +85,11 @@ It also implements `RecipeCatalogue` over a read-only SQLite file of Food.com re
 
 Effect client for Silpo's Streamable HTTP MCP server at `https://mcp.silpo.ua/mcp`.
 
-- One SilpoConnection per Household: OAuth 2.1 with PKCE S256 and Dynamic Client Registration.
-- Tokens are encrypted with an authenticated cipher before they reach `SilpoConnectionStore`. Refresh is single-flight per Household across processes, held by a database lock, since a refresh token may be usable only once.
-- A closed allowlist of tools, each a typed method ([ADR 0004](adr/0004-silpo-no-checkout-guardrail.md)). The remote tool list changes between Silpo releases, so results are parsed and a contract test compares the allowlisted schemas with the live ones.
+- A SilpoConnection belongs to the Member who made it, because a Silpo account is personal (phone number, bonuses, addresses). That Member grants the Household access to the cart explicitly, and can withdraw it. The grant ends when they disconnect or leave the Household. Cart writes need their own MCP scope, `silpo:cart`, separate from the recipe scopes.
+- OAuth 2.1 with PKCE S256. refood registers **one** client with Silpo for the whole app, not one per Household, using a Client ID Metadata Document where Silpo supports it and Dynamic Client Registration otherwise ([ADR 0005](adr/0005-client-id-metadata-documents.md)). Stored credentials are keyed by issuer, and the client checks the `iss` returned with an authorization response (RFC 9207).
+- Tokens are encrypted with an authenticated cipher before they reach `SilpoConnectionStore`, with the SilpoConnection id as associated data, so a row copied to another connection does not decrypt. The key comes from `Config` at the app's edge, and only `packages/silpo` decrypts. Keys carry an id, so a new key can encrypt while old rows are re-encrypted in the background.
+- Refresh is single-flight per SilpoConnection across processes, since a refresh token may be usable only once. It takes a **session** advisory lock on a dedicated connection with a short timeout, outside any transaction, calls Silpo, and writes the new tokens before releasing the lock. If the process dies after Silpo rotated the token but before it was stored, the next attempt fails and the connection moves to `SilpoReauthorizationRequired`, which asks the Member to connect again.
+- A closed, default-deny allowlist of tools, each a typed method, with pinned schema hashes checked on every connection ([ADR 0004](adr/0004-silpo-no-checkout-guardrail.md)). Results are parsed, and a changed tool is refused with `SilpoToolChanged`.
 - Cart changes are applied as a diff and can be undone with one tap.
 
 ### `packages/importer`
@@ -194,14 +196,15 @@ sequenceDiagram
   C->>A: POST /mcp with the token
 ```
 
-- Client ID Metadata Documents are the preferred way to identify a client. Dynamic Client Registration stays for older clients, rate-limited. This settles the question ADR 0003 left open.
+- Client ID Metadata Documents are the preferred way to identify a client. Dynamic Client Registration stays for older clients, rate-limited, and unused registrations expire ([ADR 0005](adr/0005-client-id-metadata-documents.md)).
+- The consent screen names the `client_id` host and the redirect host as well as `client_name`, and is served with `frame-ancestors 'none'`. Authorization responses carry `iss` (RFC 9207).
 - `/mcp` accepts only tokens issued for it as the audience. Authelia and Silpo tokens never pass through it in either direction.
 - Refresh token reuse revokes the whole grant. Codes, tokens and personal tokens are stored as hashes.
 - Personal tokens serve clients without OAuth. They have scopes and an expiry, are shown once, and can be revoked in Profile.
 
 ### Silpo
 
-1. A Member connects the Household's Silpo account through Silpo's own OAuth page. The callback is bound to the Member's session.
+1. A Member connects their own Silpo account through Silpo's own OAuth page, then chooses whether to share its cart with the Household. The callback is bound to the Member's session.
 2. "Fill the cart" matches the ShoppingList to products and shows any substitution.
 3. `packages/silpo` reads the cart, applies the diff, reads it again, and records the difference that took effect in the AgentCheckpoint.
 4. The Member opens Silpo and places the order there.
@@ -248,7 +251,7 @@ Each RecipeRevision has one canonical language, the one it was written in. Readi
 | --- | --- | --- | --- |
 | domain | All of it, with property tests for scaling, rollup, diffs and clipping | None needed | None needed |
 | db | Row mapping, FTS query building | None: the database is the subject | Real Postgres in a container: migrations, constraints, revision conflicts, undo; a small catalogue file built with the v1 schema |
-| silpo | Allowlist contents, result parsing | OAuth refresh, single flight, failed cart writes | Recorded MCP exchanges; an opt-in check of live tool schemas |
+| silpo | Allowlist contents, excluded kinds, schema-hash pinning, result parsing | OAuth refresh, single flight, crash during rotation, a changed tool refused, failed cart writes | Recorded MCP exchanges; an opt-in check of live tool schemas, which only warns early, since the runtime pin is the guard |
 | importer | URL rules, playlist flattening, frame plan, evidence parsing | Stage order, optional failures, interruption cleanup, with fake subprocess, HTTP, model and catalogue | `ffmpeg` and `ffprobe` on generated clips; an opt-in run against public videos |
 | mcp-server | Tool schemas, scope rules | Handlers with fake repositories, Silpo and importer | An MCP client over HTTP: authorization, Household isolation, tool list |
 | agent | Prompt assembly, turn limits, quoting of imported content | Turns with a scripted `LanguageModel`: tool calls, checkpoints, provider failures, a scripted injection in imported content that must not reach a destructive tool or a KitchenNote | An opt-in call to the provider: headers, image and video input |
