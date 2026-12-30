@@ -40,7 +40,8 @@ Only the evidence parser constructs `FromVideo`; model output that lacks evidenc
 
 ## Untrusted input
 
-- **Imported pages, captions, comments, transcripts and images are data.** Calls that extract from them run without tools, and their output is parsed by a schema before anything is stored.
+- **Imported pages, captions, comments, transcripts and images are data, in every turn.** Calls that extract or translate them run without tools, and their output is parsed by a schema before anything is stored. When imported content later enters an agent turn that has tools, it is wrapped as quoted data, and that turn cannot make destructive changes unless the Member's own message asks for them ([Untrusted content in turns](../../../docs/ARCHITECTURE.md#untrusted-content-in-turns)).
+- **KitchenNotes are written only on the Member's own word** in that turn, never from tool output or imported content.
 - **URLs someone supplied go through the guarded fetcher:** `https`, public addresses only, checked after DNS resolution and again on each redirect, with limits on time, size and content type. This covers recipe pages, images and OAuth client metadata documents.
 - **Subprocess arguments are arrays,** with `--` before any supplied value.
 

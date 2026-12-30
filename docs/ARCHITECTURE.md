@@ -129,8 +129,16 @@ The built-in agent: an Effect loop that calls `packages/mcp-server` through an i
 - The model is a swappable `LanguageModel` layer. The default is `glm-5.3-flash` on OpenCode Go, which expects the app's own `User-Agent` and a stable `x-opencode-session` for each thread, used for routing and prompt caching. The session value is a random id stored with the thread.
 - Culinary, Ukrainian cooking, macro, meal-prep, Silpo and import skills are structured prompt modules, loaded when a turn needs them.
 - Chat threads belong to one Member, who can share a thread with the Household and stop sharing it.
-- KitchenNotes shape every turn, and Members can read, edit and delete them.
+- KitchenNotes shape every turn, and Members can read, edit and delete them. Because they reach every later turn for the whole Household, the agent creates or changes a KitchenNote only when the Member's own message in that turn asks for it, never on the strength of a tool result or imported content. Each new or changed note is shown in the chat with Undo.
 - Each mutating turn records one AgentCheckpoint. Steps, tokens and time per turn are limited.
+
+#### Untrusted content in turns
+
+Imported content is data in every turn, not only during extraction. Recipe text, captions, transcripts, comments, translations, ImportJob results and anything else that came from outside the Household reach the model wrapped as quoted data, with a fixed marker the prompt modules explain, and never as instructions.
+
+- A turn whose context holds imported content may not make destructive changes (deleting a Recipe, clearing a WeeklyPlan, removing items from the cart) unless the Member's own message in that turn asks for them. Prompt assembly marks such a turn, and `mcp-server` refuses the destructive tools for it.
+- A KitchenNote write needs the Member's own message, as above.
+- Undo stays the safety net, but it only helps when a Member notices, so these rules come first.
 
 ### `packages/ui`
 
@@ -228,7 +236,11 @@ Every state can also end in `Failed`, with a typed reason. The web app receives 
 
 ### Two languages
 
-Each RecipeRevision has one canonical language, the one it was written in. Reading it in the other language translates on demand and caches the result by revision and locale. Revisions never change, so a cached translation never goes stale. Amounts, units and ids stay structured outside the translated text, and edits always go to the canonical content.
+Each RecipeRevision has one canonical language, the one it was written in. Reading it in the other language translates on demand, field by field as a reader needs them, and caches the result by revision, locale and translator version. Amounts, units and ids stay structured outside the translated text, and edits always go to the canonical content.
+
+- `RecipeTranslator` runs as a model call **without tools**, treats the source as quoted data, and its output is parsed by a schema before it is cached. It is implemented in `packages/agent` only because that package owns the provider layer.
+- Translations are rate-limited per Member and per MCP client, since every cache miss is a model call.
+- A revision never changes, but a translation can be wrong. Bumping the translator version invalidates the whole cache, and a single entry can be evicted.
 
 ## Test seams
 
@@ -239,7 +251,7 @@ Each RecipeRevision has one canonical language, the one it was written in. Readi
 | silpo | Allowlist contents, result parsing | OAuth refresh, single flight, failed cart writes | Recorded MCP exchanges; an opt-in check of live tool schemas |
 | importer | URL rules, playlist flattening, frame plan, evidence parsing | Stage order, optional failures, interruption cleanup, with fake subprocess, HTTP, model and catalogue | `ffmpeg` and `ffprobe` on generated clips; an opt-in run against public videos |
 | mcp-server | Tool schemas, scope rules | Handlers with fake repositories, Silpo and importer | An MCP client over HTTP: authorization, Household isolation, tool list |
-| agent | Prompt assembly, turn limits | Turns with a scripted `LanguageModel`: tool calls, checkpoints, provider failures | An opt-in call to the provider: headers, image and video input |
+| agent | Prompt assembly, turn limits, quoting of imported content | Turns with a scripted `LanguageModel`: tool calls, checkpoints, provider failures, a scripted injection in imported content that must not reach a destructive tool or a KitchenNote | An opt-in call to the provider: headers, image and video input |
 | ui | Token completeness and contrast | None needed | Components in a browser: keyboard, themes, reduced motion |
 | api | OAuth state machine, redirect and PKCE checks | Endpoints with fake services | OIDC against a test issuer; the full MCP authorization flow |
 | bot | `Command` router, message splitting | Ordering per chat, progress edits | Recorded Telegram updates |
