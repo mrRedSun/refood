@@ -98,3 +98,13 @@ export const servingTotal = (content: RecipeContent, servings: PositiveQuantity 
   const whole = recipeTotal(content)
   return totalOf(scaleTotals(whole.totals, servings / content.servings), missingOf(whole))
 }
+
+/**
+ * The nutrition of a whole Recipe as Members see it: a Member's override replaces the total
+ * computed from ingredients, and is complete by definition.
+ */
+export const recipeMacros = (content: RecipeContent, override: Option.Option<NutritionTotals>): MacroTotal =>
+  Option.match(override, {
+    onNone: () => recipeTotal(content),
+    onSome: (totals) => MacroTotal.cases.Complete.make({ totals })
+  })

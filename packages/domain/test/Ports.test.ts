@@ -1,0 +1,51 @@
+import { assert, describe, it } from "@effect/vitest"
+import { Effect, Layer, Option } from "effect"
+import { HttpApi } from "effect/http-api"
+import {
+  CatalogueUnavailable,
+  RecipeCatalogue,
+  RefoodApi,
+  SilpoConnectionStore,
+  SilpoConnectionId
+} from "../src/index.ts"
+
+describe("ports", () => {
+  it.effect("can be supplied by a fake layer", () =>
+    Effect.gen(function* () {
+      const catalogue = yield* RecipeCatalogue
+      const error = yield* Effect.flip(catalogue.search("beet soup", 3))
+      assert.strictEqual(error._tag, "CatalogueUnavailable")
+
+      const store = yield* SilpoConnectionStore
+      const missing = yield* store.get(SilpoConnectionId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a55"))
+      assert.isTrue(Option.isNone(missing))
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.succeed(RecipeCatalogue, {
+            search: () => Effect.fail(new CatalogueUnavailable({ cause: "offline" }))
+          }),
+          Layer.succeed(SilpoConnectionStore, {
+            get: () => Effect.succeed(Option.none()),
+            forMember: () => Effect.succeed(Option.none()),
+            save: () => Effect.void,
+            remove: () => Effect.void
+          })
+        )
+      )
+    )
+  )
+})
+
+describe("RefoodApi", () => {
+  it("has a top-level health endpoint", () => {
+    const endpoints: string[] = []
+    HttpApi.reflect(RefoodApi, {
+      onGroup: () => undefined,
+      onEndpoint: ({ endpoint }) => {
+        endpoints.push(`${endpoint.method} ${endpoint.path}`)
+      }
+    })
+    assert.deepStrictEqual(endpoints, ["GET /health"])
+  })
+})
