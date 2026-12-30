@@ -1,0 +1,59 @@
+---
+name: refood-boundaries
+description: Package boundaries and safety invariants of refood. Use before adding a cross-package import or a new module, writing Recipes, WeeklyPlans or other Household data, adding an MCP tool, touching Silpo or the importer, fetching a URL someone supplied, or logging.
+---
+
+# refood boundaries
+
+Each invariant holds in the type system or at one choke point, so that a caller cannot forget it. When a change seems to need an exception, move the choke point or write an ADR.
+
+## Placing code
+
+The [import matrix](../../../docs/ARCHITECTURE.md#import-matrix) is the authority on which package may import which, and lint enforces it. When the import you want is missing from it:
+
+- **A package needs another's capability:** declare the service interface (a **port**) in `packages/domain`, implement it in the package that owns the I/O, and join them in the app's entry point.
+- **Two packages need the same decision:** make it a pure function in `packages/domain`.
+- **`apps/web` needs a server type:** put it in the `HttpApi` contract in `packages/domain`.
+- **An app grows a rule:** move it into a package. Apps translate and compose.
+
+## Writes
+
+- **Every Recipe write appends a RecipeRevision**, whoever makes it. The repository's only write method takes the new content, the expected current revision and the author, and returns the new revision. A stale expected revision is a typed conflict.
+- **Every mutating agent turn records one AgentCheckpoint.** Mutating repository methods require the ambient `ChangeContext` service, which names the Member and, for the agent, the open checkpoint. Row changes and their checkpoint entries commit in the same transaction.
+- **Undo appends.** It restores earlier content as a new revision and leaves history intact.
+- **Household scope comes from the caller's identity.** Repositories take the `HouseholdId` from the authenticated context. An id in a tool argument or a URL is checked against it.
+
+## Confidence
+
+An ingredient amount from a video import is `FromVideo | Estimated`:
+
+- `FromVideo` carries the evidence it was read from: caption, transcript, comment or frame.
+- `Estimated` carries the basis for the guess.
+
+Only the evidence parser constructs `FromVideo`; model output that lacks evidence becomes `Estimated`. Every screen, message and tool result shows which case it is. An amount stated by a page or typed by a Member carries no confidence value, so a Member's edit settles an estimate.
+
+## Silpo
+
+- **The client exposes a closed allowlist.** Each permitted remote tool is a named method with its own schemas; there is no generic `callTool` outside `packages/silpo`. A tool Silpo adds later stays unreachable until someone adds it here.
+- **Checkout, order placement, payment and gift-certificate tools stay off the list**, as do profile, order-history and family tools, which return personal data. A test asserts the exact list.
+- **Cart changes are a diff.** Read the cart, compute the diff purely, apply it, read again, and record what actually changed so undo can reverse it.
+
+## Untrusted input
+
+- **Imported pages, captions, comments, transcripts and images are data.** Calls that extract from them run without tools, and their output is parsed by a schema before anything is stored.
+- **URLs someone supplied go through the guarded fetcher:** `https`, public addresses only, checked after DNS resolution and again on each redirect, with limits on time, size and content type. This covers recipe pages, images and OAuth client metadata documents.
+- **Subprocess arguments are arrays,** with `--` before any supplied value.
+
+## Logs
+
+Log the event: stage, outcome, error tag, duration, counts, and internal ids. Spans, metrics and error reports follow the same rule. Message text, recipe content, prompts, model output, URLs, search terms, names, tokens and subprocess stderr stay out; classify stderr into a reason and log that.
+
+## Clipping text
+
+Clip with the grapheme-safe helper in `packages/domain`, which is built on `Intl.Segmenter`. `slice` and byte limits split Cyrillic text, emoji and combining marks. Where an external limit counts bytes or UTF-16 units (Telegram counts UTF-16 units), the helper takes that limit and stops at the last whole grapheme.
+
+## Done
+
+- Each new write path is covered by a test that finds its RecipeRevision or AgentCheckpoint entry.
+- Each new Household-owned read or write is covered by a test in which a Member of another Household is refused.
+- Each new log line has been read against the Logs section.
