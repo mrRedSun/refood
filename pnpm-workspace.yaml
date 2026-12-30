@@ -1,0 +1,14 @@
+packages:
+  - packages/*
+  - apps/*
+
+catalog:
+  effect: 4.2.3
+  "@effect/platform-node": 4.2.3
+  "@effect/vitest": 4.2.3
+
+minimumReleaseAgeExclude:
+  - "@effect/vitest@4.2.3"
+  - effect@4.2.3
+  - "@effect/platform-node-shared@4.2.3"
+  - "@effect/platform-node@4.2.3"
