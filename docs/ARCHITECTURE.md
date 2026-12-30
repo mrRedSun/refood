@@ -64,7 +64,7 @@ Pure types and rules, with no I/O.
 - `effect/Schema` definitions and branded ids for every glossary term, the ports above, and the `HttpApi` contract shared by `apps/api` and `apps/web`.
 - Energy needs per Member: Mifflin-St Jeor resting energy times an activity factor gives TDEE, which HouseholdTargets refine.
 - Macro rollup starts from ingredients: ingredient, then Recipe, serving, MealSlot, day and WeeklyPlan. Totals are computed from ingredients on read, and an ingredient without nutrition data makes the total visibly partial.
-- `FromVideo | Estimated`, the confidence of an ingredient amount taken from a video.
+- `FromSource | FromFrame | Estimated`, the confidence of an ingredient amount that a model read from imported material (see [Confidence](#confidence-of-imported-amounts)).
 - Serving scaling, unit conversion, ShoppingList aggregation, Silpo cart diffs, undo planning, and grapheme-safe clipping.
 
 ### `packages/db`
@@ -97,7 +97,7 @@ Effect client for Silpo's Streamable HTTP MCP server at `https://mcp.silpo.ua/mc
 Turns a link, text, photo or video into a Recipe draft. `ImportJob.run` returns a `Stream` of tagged progress stages that ends in `Completed`, `NeedsInput` or `Failed`.
 
 - **Web page:** JSON-LD `Recipe` first; the model reads the page text only when that is missing or incomplete.
-- **Text and photos:** structured extraction by the model.
+- **Text and photos:** structured extraction by the model. Amounts read from pasted text are checked like video evidence below; amounts read from a photo are `FromFrame`.
 - **YouTube and Instagram:** an Effect port of the v1 Go pipeline, described below.
 - **Grounding:** up to three similar recipes from `RecipeCatalogue` help fill gaps. What they contribute is `Estimated` and cites its source.
 - **Dish photos:** for a Recipe without an image, search English and Ukrainian Wikipedia, Wikimedia Commons, Openverse and TheMealDB. These work without an account or a paid key. The source, author and license are stored with the image and shown beside it.
@@ -113,7 +113,21 @@ The video pipeline keeps the behavior v1 learned in production:
 7. Sample up to 12 frames with `ffmpeg`, limiting the **long** edge so portrait Reels are not enlarged.
 8. Ask the model for evidence, then for the Recipe. `glm-5.3-flash` receives the frames, or the video itself where the provider accepts it.
 
-Each job works in its own scoped directory on tmpfs, removed on success, failure and interruption. Subprocess time, output size, file size and the number of concurrent jobs are all limited.
+Each job works in its own scoped directory on tmpfs, removed on success, failure and interruption. Subprocess time, output size, file size and the number of concurrent jobs are all limited, and the largest file times the most concurrent jobs must fit in the tmpfs size the deployment sets: the defaults are 200 MB and 2 jobs against a 512 MB tmpfs.
+
+#### Sandboxing tools and fetches
+
+- **The guarded fetcher**, `GuardedFetch`, is owned by `packages/importer`. `apps/api` imports it from there for CIMD documents, as the import matrix allows, so pages, images and client metadata all go through the same code. It resolves the name, checks every address, then connects to the checked address itself and sends the original Host and SNI, so a second DNS answer cannot point it somewhere else. Redirects repeat the whole check.
+- **`yt-dlp`** runs with `--use-extractors youtube,instagram`, so a URL that slipped past normalization cannot reach the generic extractor, plus `--ignore-config` and no cookies. Its process may reach public addresses only, enforced by the container's egress rules rather than by trust in the tool.
+- **`ffmpeg` and `ffprobe`** read untrusted files, so they run with `-protocol_whitelist file,pipe`, a forced demuxer where the format is known, no network, a read-only filesystem except the job directory, and memory and time limits.
+
+#### Confidence of imported amounts
+
+The model's evidence is itself model output, so it is checked before it counts.
+
+- `FromSource` is given only when the quoted span is found, after normalizing case, whitespace and numbers, in the collected captions, transcript, uploader comments or pasted text. Anything else is `Estimated`.
+- `FromFrame` covers amounts read from a video frame or a photo, which cannot be checked against text. It is shown like an estimate, with the frame or photo it came from.
+- An amount stated in a page's JSON-LD or typed by a Member carries no confidence value.
 
 ### `packages/mcp-server`
 

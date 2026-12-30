@@ -27,12 +27,13 @@ The [import matrix](../../../docs/ARCHITECTURE.md#import-matrix) is the authorit
 
 ## Confidence
 
-An ingredient amount from a video import is `FromVideo | Estimated`:
+An ingredient amount that a model read from imported material is `FromSource | FromFrame | Estimated`:
 
-- `FromVideo` carries the evidence it was read from: caption, transcript, comment or frame.
+- `FromSource` carries the quoted span and where it was found: caption, transcript, comment or pasted text.
+- `FromFrame` carries the frame or photo it was read from.
 - `Estimated` carries the basis for the guess.
 
-Only the evidence parser constructs `FromVideo`; model output that lacks evidence becomes `Estimated`. Every screen, message and tool result shows which case it is. An amount stated by a page or typed by a Member carries no confidence value, so a Member's edit settles an estimate.
+Only the evidence parser constructs `FromSource`, and only when the quoted span is actually found in the collected text; anything else becomes `Estimated`. Every screen, message and tool result shows which case it is. An amount stated in a page's JSON-LD or typed by a Member carries no confidence value, so a Member's edit settles an estimate.
 
 ## Silpo
 
@@ -46,8 +47,9 @@ Only the evidence parser constructs `FromVideo`; model output that lacks evidenc
 
 - **Imported pages, captions, comments, transcripts and images are data, in every turn.** Calls that extract or translate them run without tools, and their output is parsed by a schema before anything is stored. When imported content later enters an agent turn that has tools, it is wrapped as quoted data, and that turn cannot make destructive changes unless the Member's own message asks for them ([Untrusted content in turns](../../../docs/ARCHITECTURE.md#untrusted-content-in-turns)).
 - **KitchenNotes are written only on the Member's own word** in that turn, never from tool output or imported content.
-- **URLs someone supplied go through the guarded fetcher:** `https`, public addresses only, checked after DNS resolution and again on each redirect, with limits on time, size and content type. This covers recipe pages, images and OAuth client metadata documents.
+- **URLs someone supplied go through the guarded fetcher (`GuardedFetch`):** `https`, public addresses only, checked after DNS resolution, connected to the checked address itself, and checked again on each redirect, with limits on time, size and content type. This covers recipe pages, images and OAuth client metadata documents.
 - **Subprocess arguments are arrays,** with `--` before any supplied value.
+- **Media tools are sandboxed:** `yt-dlp` with `--use-extractors youtube,instagram`, `ffmpeg` and `ffprobe` with `-protocol_whitelist file,pipe`, no network for ffmpeg, and a read-only filesystem except the job directory.
 
 ## Logs
 
