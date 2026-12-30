@@ -3,5 +3,19 @@
   "compilerOptions": {
     "rootDir": "."
   },
-  "include": ["src", "test"]
+  "include": ["src", "test"],
+  "references": [
+    {
+      "path": "../../packages/db"
+    },
+    {
+      "path": "../../packages/domain"
+    },
+    {
+      "path": "../../packages/importer"
+    },
+    {
+      "path": "../../packages/silpo"
+    }
+  ]
 }

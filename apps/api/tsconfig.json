@@ -3,5 +3,25 @@
   "compilerOptions": {
     "rootDir": "."
   },
-  "include": ["src", "test"]
+  "include": ["src", "test"],
+  "references": [
+    {
+      "path": "../../packages/agent"
+    },
+    {
+      "path": "../../packages/db"
+    },
+    {
+      "path": "../../packages/domain"
+    },
+    {
+      "path": "../../packages/importer"
+    },
+    {
+      "path": "../../packages/mcp-server"
+    },
+    {
+      "path": "../../packages/silpo"
+    }
+  ]
 }

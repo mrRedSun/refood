@@ -1,4 +1,36 @@
 {
   "extends": "./tsconfig.base.json",
-  "include": ["*.ts"]
+  "include": ["*.ts", "scripts/**/*.ts"],
+  "references": [
+    {
+      "path": "./packages/agent"
+    },
+    {
+      "path": "./packages/db"
+    },
+    {
+      "path": "./packages/domain"
+    },
+    {
+      "path": "./packages/importer"
+    },
+    {
+      "path": "./packages/mcp-server"
+    },
+    {
+      "path": "./packages/silpo"
+    },
+    {
+      "path": "./packages/ui"
+    },
+    {
+      "path": "./apps/api"
+    },
+    {
+      "path": "./apps/bot"
+    },
+    {
+      "path": "./apps/web"
+    }
+  ]
 }

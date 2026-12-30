@@ -11,7 +11,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint . --max-warnings 0 --report-unused-disable-directives",
-    "typecheck": "tsc -p tsconfig.json && pnpm -r run typecheck",
+    "typecheck": "tsc --build",
     "test": "vitest run"
   },
   "devDependencies": {
