@@ -17,12 +17,12 @@ Skills in [`.agents/skills/`](.agents/skills/) (`.claude/skills` is a symlink to
 ## Commands
 
 - Node 24 and pnpm, with both versions pinned in the root `package.json`.
-- `pnpm check` is the single gate: format, strict typecheck, type-aware lint with zero warnings, and tests. CI runs the same command. Run it before every push, and resolve findings in the code.
+- `pnpm check` is the single gate: format, strict typecheck, type-aware lint with zero warnings, and tests. CI runs the same command. Once the root `package.json` exists, run it before every push, and resolve findings in the code.
 
 ## Workflow
 
 - **Issues are cold.** Each one carries the scope, acceptance criteria and dependencies that a reader with no prior context needs. Work from the issue, and write any decision made along the way back into it.
-- **Every change goes through a pull request.** Branch from `main` as `<type>/<short-kebab-description>` (`feat`, `fix`, `chore`, `docs`, `release`), use a Conventional Commit title, and link the issue. Squash-merge once checks are green.
-- **Credit human contributors only.** Commits, branches, pull requests and comments carry no AI names, co-author trailers or "generated with" lines.
+- **Every change goes through a pull request.** Branch from `main` as `<type>/<short-kebab-description>` (`feat`, `fix`, `chore`, `docs`, `release`), use a Conventional Commit title, and link the issue. Squash-merge once checks are green **and** the pull request is approved by the repository owner or by a reviewer the owner has named for that. An agent never merges its own pull request on green checks alone, and `main` is protected to match.
+- **Credit human contributors only.** Commits, branches, and pull request titles and bodies carry no AI names, co-author trailers or "generated with" lines. A review comment may carry the disclosure line its tool adds.
 - **Secrets live in the runtime environment.** Document each variable in `.env.example` with a placeholder. Fixtures use invented people, tokens and addresses.
 - **Docs move with the code.** A change to a package's responsibility, imports or flows updates `docs/ARCHITECTURE.md` in the same pull request.

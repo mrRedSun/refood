@@ -23,7 +23,7 @@ The app is used one-handed in a kitchen, on a phone, often with wet hands. Build
 - **Reducers and selectors are pure functions** in their own files, tested without rendering. Derive during render whatever can be derived.
 - **Tabs, filters and the open recipe live in the URL,** so Back and shared links work.
 - **Agent changes appear at once with Undo.** A streamed turn keeps the reader's scroll position.
-- **A CookingSession survives a locked screen.** Step timers store their end time and compute what remains; the Wake Lock is requested again when the page becomes visible.
+- **A CookingSession survives a locked screen.** Step timers store their end time and compute what remains; the Wake Lock is requested again when the page becomes visible. A locked phone does not run the page's scripts, so nothing rings at the end time; when a timer starts with the screen able to lock, schedule a notification for its end where the browser allows it, and say so in the timer when it does not.
 
 ## Text
 

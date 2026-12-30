@@ -100,7 +100,7 @@ Turns a link, text, photo or video into a Recipe draft. `ImportJob.run` returns 
 - **Text and photos:** structured extraction by the model. Amounts read from pasted text are checked like video evidence below; amounts read from a photo are `FromFrame`.
 - **YouTube and Instagram:** an Effect port of the v1 Go pipeline, described below.
 - **Grounding:** up to three similar recipes from `RecipeCatalogue` help fill gaps. What they contribute is `Estimated` and cites its source.
-- **Dish photos:** for a Recipe without an image, search English and Ukrainian Wikipedia, Wikimedia Commons, Openverse and TheMealDB. These work without an account or a paid key. The source, author and license are stored with the image and shown beside it.
+- **Dish photos:** for a Recipe without an image, search English and Ukrainian Wikipedia, Wikimedia Commons, Openverse and TheMealDB. From Wikipedia, only images hosted on Commons are taken, since Wikipedia hosts non-free fair-use files locally. Licenses must be CC0, public domain, CC BY or CC BY-SA, never NC or ND. TheMealDB's free key is for development, so production needs its supporter key or drops that source. The source, author and license are stored with the image and shown beside it.
 
 The video pipeline keeps the behavior v1 learned in production:
 
@@ -131,7 +131,7 @@ The model's evidence is itself model output, so it is checked before it counts.
 
 ### `packages/mcp-server`
 
-The one tool surface, over Streamable HTTP.
+The one tool surface, over Streamable HTTP, targeting the MCP specification dated 2026-07-28, which is pinned and changed only by a pull request that reviews the new version. That version is stateless and closing the response stream cancels the request, so long work such as a video import returns an ImportJob handle at once and reports progress through it, never inside the tool call.
 
 - Tools and resources for Recipes, RecipeRevisions, AgentCheckpoints, WeeklyPlans, ShoppingLists, the Household with its KitchenNotes, ImportJobs, and the safe part of Silpo.
 - Every handler runs with a caller: Member, Household and scopes. Outside clients get it from their access token; the built-in agent gets it from the signed-in Member.
@@ -193,7 +193,7 @@ A mobile-first PWA: Vite, React 19, TanStack Router, Tailwind v4 and `motion/rea
 
 ### Signing in, and MCP authorization
 
-Authelia is the only place where people sign in. The web app uses OIDC with PKCE, `state` and `nonce`, and holds a server-side session in an `HttpOnly` cookie.
+Authelia is the only place where people sign in. The web app uses OIDC with PKCE, `state` and `nonce`, and holds a server-side session in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie. Every `HttpApi` write also checks the `Origin` header against the app's own, since a cookie alone does not stop cross-site requests.
 
 ```mermaid
 sequenceDiagram
