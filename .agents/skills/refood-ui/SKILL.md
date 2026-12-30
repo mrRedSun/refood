@@ -1,0 +1,60 @@
+---
+name: refood-ui
+description: Interface craft and en/uk localization rules for refood. Use before building or changing a screen, component, theme, icon or animation, and before writing any text a Member reads in English or Ukrainian, including bot messages and recipe translations.
+---
+
+# refood interface
+
+The app is used one-handed in a kitchen, on a phone, often with wet hands. Build at 360px first, then widen.
+
+## Components
+
+- **Reuse before building.** Look in `packages/ui` first. A pattern used by two screens moves there.
+- **Colors, radii, shadows and type sizes come from semantic tokens** (`surface`, `text-muted`, `accent`, `danger`), named for their role. A raw color belongs only in the theme definitions.
+- **Three themes ship together:** Light, Dark and Pretty Pink. A new token gets a value in all three, with text contrast of at least 4.5:1 and 3:1 for icons and control outlines.
+- **Icons come from the `packages/ui` icon primitives,** one family at one stroke weight. Interface chrome uses these icons wherever an emoji might be tempting. An icon-only control has a translated accessible name.
+- **Touch targets are at least 44×44px,** with 8px between neighbours. Primary actions sit within thumb reach, clear of the safe-area insets.
+- **Motion uses the `packages/ui` spring primitives** and explains a change of state or place. Under `prefers-reduced-motion`, movement becomes a short fade or an instant change.
+- **Accessibility:** semantic elements first, visible focus, focus returned when a sheet closes, and live regions for streamed chat, import progress and timers.
+
+## State
+
+- **One discriminated union per view.** Loading, empty, failed and ready are cases that each carry their own data and are rendered exhaustively. Every failed case offers a next step.
+- **Reducers and selectors are pure functions** in their own files, tested without rendering. Derive during render whatever can be derived.
+- **Tabs, filters and the open recipe live in the URL,** so Back and shared links work.
+- **Agent changes appear at once with Undo.** A streamed turn keeps the reader's scroll position.
+- **A CookingSession survives a locked screen.** Step timers store their end time and compute what remains; the Wake Lock is requested again when the page becomes visible.
+
+## Text
+
+- **Every string is a key present in both `en` and `uk`,** typed so a missing key fails the build. This includes accessible names, errors, bot messages and notifications.
+- **Whole sentences are keys, with placeholders.** Word order and case endings differ, so joined fragments break in Ukrainian.
+- **Format through `Intl`** for the active locale. Ukrainian needs the `one`, `few`, `many` and `other` plural forms: 1 порція, 2 порції, 5 порцій, 1,5 порції.
+- **Leave room.** Lay out with the longer of the two strings, and let labels wrap.
+- **Write Ukrainian as a Ukrainian cook would,** from the meaning rather than word by word from the English. Address the Member with «ви», and give recipe steps in the infinitive («нарізати цибулю»).
+
+Culinary vocabulary:
+
+| Meaning | Write | Replaces |
+| --- | --- | --- |
+| curd cheese | кисломолочний сир | творог |
+| vegetable oil | олія | масло, рослинне масло |
+| butter | вершкове масло | масло, where it could be read as oil |
+| raisins | родзинки | ізюм |
+| to serve | для подавання | для подачі |
+| flour | борошно | мука |
+| cream | вершки | сливки |
+| dill | кріп | укроп |
+| beans | квасоля | фасоль |
+| pinch | дрібка | щепотка |
+| over low heat | на малому вогні | на повільному вогні |
+| for 10 minutes | протягом 10 хвилин | на протязі 10 хвилин |
+| next step | наступний крок | слідуючий крок |
+
+Add a row when a review corrects a term.
+
+## Done
+
+- The screen has been looked at in all three themes and both languages, at 360px and at desktop width.
+- It works by keyboard, and with reduced motion on.
+- Each view state has been rendered, including empty and failed.
