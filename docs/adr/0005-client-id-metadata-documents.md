@@ -11,6 +11,13 @@ This supersedes the open question in ADR 0003; the rest of ADR 0003 stands.
 - The consent screen shows the `client_id` host and the redirect host, not only `client_name`, because any client can call itself "Claude".
 - Authorization responses carry `iss` (RFC 9207).
 
+### refood as a Silpo client
+
+- refood registers one OAuth client with Silpo for the whole app, not one per Household or Member.
+- It identifies itself by a metadata document that `apps/api` serves, where Silpo's authorization server metadata advertises `client_id_metadata_document_supported`, and registers once with Dynamic Client Registration otherwise.
+- Stored client credentials are keyed by the issuer in Silpo's authorization server metadata. A different issuer starts a new registration, and credentials are never sent to an issuer that did not issue them. The client checks `iss` in each authorization response against that issuer.
+- Each SilpoConnection holds one Member's tokens, issued to that one client.
+
 ## Consequences
 
 - We fetch documents from addresses that clients choose, so the guarded fetcher's rules (`https`, public addresses only, pinned DNS, size and time limits) apply to this path too.

@@ -1,5 +1,7 @@
 # The app is the MCP authorization server, backed by Authelia
 
+> The choice of Dynamic Client Registration is superseded by [ADR 0005](0005-client-id-metadata-documents.md).
+
 MCP clients need to register themselves, and Authelia does not offer OAuth Dynamic Client Registration. The app therefore acts as an OAuth 2.1 authorization server for MCP, with Dynamic Client Registration and PKCE, and delegates sign-in to Authelia over OIDC. The built-in agent and outside clients use the same MCP server, so there is one tool surface and one set of permissions.
 
 ## Considered Options
