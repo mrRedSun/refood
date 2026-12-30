@@ -1,0 +1,46 @@
+import { Schema } from "effect"
+
+/**
+ * Ids are UUIDs chosen by the database, branded per aggregate so one kind of id can never be passed
+ * where another is expected.
+ */
+const Uuid = Schema.String.check(Schema.isUUID())
+
+export const HouseholdId = Uuid.pipe(Schema.brand("HouseholdId"))
+export type HouseholdId = typeof HouseholdId.Type
+
+export const MemberId = Uuid.pipe(Schema.brand("MemberId"))
+export type MemberId = typeof MemberId.Type
+
+export const KitchenNoteId = Uuid.pipe(Schema.brand("KitchenNoteId"))
+export type KitchenNoteId = typeof KitchenNoteId.Type
+
+export const RecipeId = Uuid.pipe(Schema.brand("RecipeId"))
+export type RecipeId = typeof RecipeId.Type
+
+export const RecipeRevisionId = Uuid.pipe(Schema.brand("RecipeRevisionId"))
+export type RecipeRevisionId = typeof RecipeRevisionId.Type
+
+export const AgentCheckpointId = Uuid.pipe(Schema.brand("AgentCheckpointId"))
+export type AgentCheckpointId = typeof AgentCheckpointId.Type
+
+export const ImportJobId = Uuid.pipe(Schema.brand("ImportJobId"))
+export type ImportJobId = typeof ImportJobId.Type
+
+export const WeeklyPlanId = Uuid.pipe(Schema.brand("WeeklyPlanId"))
+export type WeeklyPlanId = typeof WeeklyPlanId.Type
+
+export const MealSlotId = Uuid.pipe(Schema.brand("MealSlotId"))
+export type MealSlotId = typeof MealSlotId.Type
+
+export const ShoppingListId = Uuid.pipe(Schema.brand("ShoppingListId"))
+export type ShoppingListId = typeof ShoppingListId.Type
+
+export const SilpoConnectionId = Uuid.pipe(Schema.brand("SilpoConnectionId"))
+export type SilpoConnectionId = typeof SilpoConnectionId.Type
+
+export const ChatThreadId = Uuid.pipe(Schema.brand("ChatThreadId"))
+export type ChatThreadId = typeof ChatThreadId.Type
+
+export const CookingSessionId = Uuid.pipe(Schema.brand("CookingSessionId"))
+export type CookingSessionId = typeof CookingSessionId.Type
