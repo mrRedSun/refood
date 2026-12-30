@@ -1,0 +1,14 @@
+{
+  "name": "@refood/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@refood/domain": "workspace:*",
+    "@refood/ui": "workspace:*",
+    "effect": "catalog:"
+  }
+}

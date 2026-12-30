@@ -1,0 +1,16 @@
+{
+  "name": "@refood/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@refood/domain": "workspace:*",
+    "effect": "catalog:"
+  }
+}
