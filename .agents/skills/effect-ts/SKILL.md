@@ -82,7 +82,7 @@ export class PhotoSearch extends Context.Service<PhotoSearch, {
 ## Resources and time
 
 - **Everything acquired is scoped.** Temporary directories use `FileSystem.makeTempDirectoryScoped`, subprocesses use `ChildProcess` through `ChildProcessSpawner`, and anything else uses `Effect.acquireRelease`. Close the scope with `Effect.scoped` around the smallest unit of work, so interruption cleans up too.
-- **A transaction covers database work only.** Finish network and model calls before opening it.
+- **A transaction covers database work only.** Finish network and model calls before opening it. A lock that must span a network call is a session advisory lock on its own connection, with a wait timeout, as in Silpo token refresh.
 - **Bound every external call:** a timeout, a size limit on what it returns, and an explicit `concurrency` on `Effect.forEach`.
 - **Retry idempotent calls only,** on transient failures, with a capped `Schedule`. A cart write or a sent message is attempted once and then reconciled by reading.
 - **Take time and randomness from Effect** (`DateTime.now`, `Clock`, `Random`), so tests control them.
