@@ -1,0 +1,63 @@
+# refood
+
+The language of planning, shopping for and cooking a household's meals.
+
+## Language
+
+### Household
+
+**Household**:
+A group of people who plan, shop for and eat meals together.
+_Avoid_: Family, team, account
+
+**Member**:
+A person who belongs to a Household.
+_Avoid_: User, account
+
+**HouseholdTarget**:
+A goal the Household wants its meals to meet, such as a nutrition or budget limit.
+_Avoid_: Goal, preference
+
+**KitchenNote**:
+A lasting fact about a Household's kitchen or tastes that should shape future suggestions.
+_Avoid_: Memory, preference
+
+### Recipes
+
+**Recipe**:
+A dish the Household can cook, identified across all of its changes.
+_Avoid_: Dish, meal
+
+**RecipeRevision**:
+The unchangeable content of a Recipe as it stood after one change.
+_Avoid_: Version, draft
+
+**AgentCheckpoint**:
+All the changes the agent made in one turn of conversation, undoable as a whole.
+_Avoid_: Snapshot, transaction
+
+**ImportJob**:
+One request to turn outside material, such as a link or a photo, into a Recipe.
+_Avoid_: Upload, scrape
+
+### Planning, shopping and cooking
+
+**WeeklyPlan**:
+The meals a Household intends to eat in one week.
+_Avoid_: Menu, schedule
+
+**MealSlot**:
+One place in a WeeklyPlan, a given meal on a given day.
+_Avoid_: Meal, entry
+
+**ShoppingList**:
+The ingredients a Household needs to buy.
+_Avoid_: Cart, basket, order
+
+**SilpoConnection**:
+A Household's authorization to act on its own Silpo shopping account.
+_Avoid_: Integration, login
+
+**CookingSession**:
+One occasion of cooking a Recipe step by step.
+_Avoid_: Cooking mode, timer
