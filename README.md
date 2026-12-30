@@ -32,4 +32,5 @@ An AI-native, bilingual (English and Ukrainian) app for meal prep, recipes and g
 ## Documentation
 
 - [Glossary](GLOSSARY.md)
+- [Architecture](docs/ARCHITECTURE.md)
 - [Architecture decisions](docs/adr/)

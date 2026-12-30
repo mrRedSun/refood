@@ -52,7 +52,7 @@ Packages that need a capability without importing its owner use a **port**: a se
 | `RecipeCatalogue` | importer | db (Food.com) |
 | `SilpoConnectionStore` | silpo | db |
 | `ChatThreadStore` | agent | db |
-| `RecipeTranslator` | mcp-server | agent |
+| `RecipeTranslator` | mcp-server | agent (a tool-less model call) |
 | `LanguageModel` (from `effect/ai`) | importer, agent | agent's provider layer |
 
 ## Packages
@@ -74,7 +74,7 @@ Postgres through Drizzle, exposed as Effect `Layer`s.
 - One repository per aggregate, taking and returning domain types. Rows are parsed on the way out. Constraints in the schema state the invariants again.
 - RecipeRevisions are append-only. AgentCheckpoints and their entries commit in the same transaction as the changes they describe.
 - Migrations are forward-only and safe to run while the previous release is still serving.
-- Holds ciphertext for Silpo tokens; the key stays in `packages/silpo`.
+- Holds ciphertext for Silpo tokens; only `packages/silpo` decrypts it.
 
 It also implements `RecipeCatalogue` over a read-only SQLite file of Food.com recipes, opened in process. The file is built by v1's `tools/catalog/build.py` and its schema is reused as is: `recipes`, `metadata`, and the external-content FTS5 table `recipe_fts` over `title` and `ingredients`. Two properties shape its use:
 
