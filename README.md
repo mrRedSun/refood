@@ -31,16 +31,22 @@ An AI-native, bilingual (English and Ukrainian) app for meal prep, recipes and g
 
 ## Development
 
-Node 24 and pnpm 12, both pinned in `package.json` (`.nvmrc` holds the Node major).
+Node 24 and pnpm 12, both pinned in `package.json` (`.nvmrc` holds the Node major; `pnpm install` refuses another Node).
 
 ```sh
 pnpm install
-pnpm check       # format, lint, typecheck and tests: the same gate CI runs
+pnpm check       # format, workspace layout, lint, typecheck and tests: the same gate CI runs
 pnpm format      # rewrite formatting
 pnpm --filter @refood/api start
 ```
 
-Packages export their TypeScript sources directly, and Node runs the apps without a build step. Container images: `docker build --build-arg APP=api .` (or `APP=bot`).
+Packages export their TypeScript sources directly, and Node runs the apps without a build step. `pnpm typecheck` is `tsc --build` over every package (declarations go to gitignored `.tsbuild/` folders).
+
+The import matrix in `scripts/import-matrix.ts` says which workspace packages each package may import. ESLint checks source imports against it, and `pnpm check:workspace` checks each `package.json` and `tsconfig.json`: a new package must be added to the matrix and referenced from the root `tsconfig.json`.
+
+Container images hold one app and the packages it imports: `docker build --build-arg APP=api .` (or `APP=bot`).
+
+The gate files (CI, checks, workspace config, `Dockerfile`, `scripts/`, agent rules) have the owner as code owner (`.github/CODEOWNERS`).
 
 ## Documentation
 
