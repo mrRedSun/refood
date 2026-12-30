@@ -140,7 +140,7 @@ Theme tokens (Light, Dark, Pretty Pink), one icon set (Phosphor or Lucide), Moti
 
 A thin Effect `HttpApi` server and the main entry point for composition.
 
-- Web sessions through Authelia OIDC, and Household invites.
+- Web sessions through Authelia OIDC, and Household invites. An invite is single use, expires after 7 days, and can be revoked. After signing in, the invitee sees a confirm page that names the Household and the Member who invited them, and joins only by confirming there.
 - The OAuth 2.1 authorization server for MCP, `/mcp` itself, and personal tokens.
 - Chat and import progress over SSE.
 - Uploaded and imported images, re-encoded to WebP, stripped of metadata, stored on a local volume, and served with an access check.
@@ -149,10 +149,11 @@ A thin Effect `HttpApi` server and the main entry point for composition.
 
 A thin Telegram shell and the second entry point.
 
-- A Member links Telegram by opening a one-time link and signing in to Authelia in the browser.
+- A Member links Telegram by opening a one-time link and signing in to Authelia in the browser. The link carries a random, single-use token that expires after 10 minutes and is bound to the Telegram **user id** that asked for it, not to the chat. After sign-in, a confirm page names the Telegram account (`@username` and display name) and the access it gets, and the link is made only when the Member confirms there. The web app then shows a "Telegram linked" notice, and Profile lists linked accounts with a way to unlink. This stops someone from sending their own link to a Member and getting their Telegram tied to that Member's account.
 - Updates are parsed into a `Command` union by a pure router.
 - One fiber per chat keeps messages in order while chats run side by side.
-- Chat with the agent matches the web app. Reels, YouTube links and photos import with a progress message that is edited in place. Groups use explicit commands.
+- Chat with the agent matches the web app. Reels, YouTube links and photos import with a progress message that is edited in place.
+- Groups use explicit commands. A group command acts as the sender's own linked Member, with that Member's Household and scopes, and an unlinked sender is refused. A reply in a group carries no Household data (Recipes, KitchenNotes, allergies, plans, the cart) unless every person in the group is a Member of that Household; otherwise the bot answers in the sender's private chat.
 
 ### `apps/web`
 
