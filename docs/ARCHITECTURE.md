@@ -69,7 +69,7 @@ Pure types and rules, with no I/O.
 
 ### `packages/db`
 
-Postgres through Drizzle, exposed as Effect `Layer`s.
+Postgres through `effect/sql` and `@effect/sql-pg`, exposed as Effect `Layer`s. Drizzle has no Effect 4 driver, and its queries could not join an Effect transaction (ADR 0006, added with the first `packages/db` pull request).
 
 - One repository per aggregate, taking and returning domain types. Rows are parsed on the way out. Constraints in the schema state the invariants again.
 - RecipeRevisions are append-only. AgentCheckpoints and their entries commit in the same transaction as the changes they describe.
