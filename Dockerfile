@@ -21,6 +21,7 @@ ARG APP=api
 ENV NODE_ENV=production
 ENV APP=$APP
 WORKDIR /app
-COPY --from=install --chown=node:node /app ./
+# Root-owned, so the runtime user cannot change the app or its dependencies.
+COPY --from=install /app ./
 USER node
 CMD ["sh", "-c", "exec node apps/$APP/src/main.ts"]

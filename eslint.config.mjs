@@ -43,7 +43,9 @@ const importMatrixConfigs = Object.entries(importMatrix).map(([dir, allowed]) =>
   }
 }))
 
-const runnerNames = "/^run(Promise|PromiseExit|Sync|SyncExit|Fork|Callback|Main)$/"
+const runnerNames = "/^run(Promise|PromiseExit|Sync|SyncExit|Fork|Callback)(With)?$|^runMain$/"
+const runAtTheEdge =
+  "Run Effects only at an app's entry point (apps/*/src/main.ts) or in tests. Return the Effect instead."
 
 export default defineConfig(
   globalIgnores(["**/node_modules/", "**/dist/", "**/coverage/"]),
@@ -83,11 +85,9 @@ export default defineConfig(
     rules: {
       "no-restricted-syntax": [
         "error",
-        {
-          selector: `MemberExpression[property.name=${runnerNames}]`,
-          message:
-            "Run Effects only at an app's entry point (apps/*/src/main.ts) or in tests. Return the Effect instead."
-        }
+        { selector: `MemberExpression[property.name=${runnerNames}]`, message: runAtTheEdge },
+        { selector: `ImportSpecifier[imported.name=${runnerNames}]`, message: runAtTheEdge },
+        { selector: `ObjectPattern > Property[key.name=${runnerNames}]`, message: runAtTheEdge }
       ]
     }
   },
