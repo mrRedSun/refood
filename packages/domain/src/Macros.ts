@@ -1,25 +1,28 @@
-import { Option } from "effect"
+import { Option, Schema } from "effect"
 import type { NutritionPer100g } from "./Nutrition.ts"
 import { dimensionOf, toBase } from "./Quantity.ts"
 import type { Ingredient, RecipeContent } from "./Recipe.ts"
 
+const NonNegative = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))
+
 /** Energy and macronutrients of an actual amount of food. */
-export interface NutritionTotals {
-  readonly kcal: number
-  readonly proteinG: number
-  readonly fatG: number
-  readonly carbsG: number
-}
+export const NutritionTotals = Schema.Struct({
+  kcal: NonNegative,
+  proteinG: NonNegative,
+  fatG: NonNegative,
+  carbsG: NonNegative
+})
+export type NutritionTotals = typeof NutritionTotals.Type
 
 /**
- * A total computed from ingredients. `missing` names the ingredients that could not be counted,
- * because they lack nutrition data or a weight; a total with any missing is partial and is shown
- * as partial.
+ * A total computed from ingredients. A `Partial` total names the ingredients it could not count,
+ * because they lack nutrition data or a weight, so no screen can show it as complete.
  */
-export interface MacroTotal {
-  readonly totals: NutritionTotals
-  readonly missing: readonly string[]
-}
+export const MacroTotal = Schema.TaggedUnion({
+  Complete: { totals: NutritionTotals },
+  Partial: { totals: NutritionTotals, missing: Schema.NonEmptyArray(Schema.String) }
+})
+export type MacroTotal = typeof MacroTotal.Type
 
 export const zeroTotals: NutritionTotals = { kcal: 0, proteinG: 0, fatG: 0, carbsG: 0 }
 
@@ -56,27 +59,40 @@ export const ingredientTotals = (ingredient: Ingredient): Option.Option<Nutritio
     Option.map(ingredientGrams(ingredient), (grams) => ofWeight(nutrition, grams))
   )
 
+const totalOf = (totals: NutritionTotals, missing: readonly string[]): MacroTotal => {
+  const [first, ...rest] = missing
+  return first === undefined
+    ? MacroTotal.cases.Complete.make({ totals })
+    : MacroTotal.cases.Partial.make({ totals, missing: [first, ...rest] })
+}
+
+const missingOf = (total: MacroTotal): readonly string[] => (total._tag === "Partial" ? total.missing : [])
+
 /** Adds totals that may each be partial, keeping every missing ingredient. */
-export const combine = (parts: readonly MacroTotal[]): MacroTotal => ({
-  totals: parts.reduce((sum, part) => addTotals(sum, part.totals), zeroTotals),
-  missing: parts.flatMap((part) => part.missing)
-})
+export const combine = (parts: readonly MacroTotal[]): MacroTotal =>
+  totalOf(
+    parts.reduce((sum, part) => addTotals(sum, part.totals), zeroTotals),
+    parts.flatMap(missingOf)
+  )
 
 /** The whole Recipe's nutrition, computed from its ingredients. */
-export const recipeTotal = (content: RecipeContent): MacroTotal =>
-  combine(
-    content.ingredients.map((ingredient) =>
-      Option.match(ingredientTotals(ingredient), {
-        onNone: () => ({ totals: zeroTotals, missing: [ingredient.name] }),
-        onSome: (totals) => ({ totals, missing: [] })
-      })
-    )
+export const recipeTotal = (content: RecipeContent): MacroTotal => {
+  const counted = content.ingredients.map((ingredient) => ({ ingredient, totals: ingredientTotals(ingredient) }))
+  return totalOf(
+    counted.reduce(
+      (sum, line) =>
+        addTotals(
+          sum,
+          Option.getOrElse(line.totals, () => zeroTotals)
+        ),
+      zeroTotals
+    ),
+    counted.filter((line) => Option.isNone(line.totals)).map((line) => line.ingredient.name)
   )
+}
 
 /** The nutrition of one serving, or of `servings` servings, of a Recipe. */
 export const servingTotal = (content: RecipeContent, servings = 1): MacroTotal => {
   const whole = recipeTotal(content)
-  return { totals: scaleTotals(whole.totals, servings / content.servings), missing: whole.missing }
+  return totalOf(scaleTotals(whole.totals, servings / content.servings), missingOf(whole))
 }
-
-export const isPartial = (total: MacroTotal): boolean => total.missing.length > 0
