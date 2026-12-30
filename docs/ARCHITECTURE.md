@@ -90,7 +90,7 @@ Effect client for Silpo's Streamable HTTP MCP server at `https://mcp.silpo.ua/mc
 - Tokens are encrypted with an authenticated cipher before they reach `SilpoConnectionStore`, with the SilpoConnection id as associated data, so a row copied to another connection does not decrypt. The key comes from `Config` at the app's edge, and only `packages/silpo` decrypts. Keys carry an id, so a new key can encrypt while old rows are re-encrypted in the background.
 - Refresh is single-flight per SilpoConnection across processes, since a refresh token may be usable only once. It takes a **session** advisory lock on a dedicated connection with a short timeout, outside any transaction, calls Silpo, and writes the new tokens before releasing the lock. If the process dies after Silpo rotated the token but before it was stored, the next attempt fails and the connection moves to `SilpoReauthorizationRequired`, which asks the Member to connect again.
 - A closed, default-deny allowlist of tools, each a typed method, with pinned schema hashes checked on every connection ([ADR 0004](adr/0004-silpo-no-checkout-guardrail.md)). Results are parsed, and a changed tool is refused with `SilpoToolChanged`.
-- Cart changes are applied as a diff and can be undone with one tap.
+- Cart changes are applied at once as a diff, shown to the Member, and undone with one tap. There is no confirmation step.
 
 ### `packages/importer`
 
@@ -221,10 +221,10 @@ sequenceDiagram
 
 1. A Member connects their own Silpo account through Silpo's own OAuth page, then chooses whether to share its cart with the Household. The callback is bound to the Member's session.
 2. "Fill the cart" matches the ShoppingList to products and shows any substitution.
-3. `packages/silpo` reads the cart, applies the diff, reads it again, and records the difference that took effect in the AgentCheckpoint.
+3. `packages/silpo` reads the cart, applies the diff at once, reads it again, and records the difference that took effect in the AgentCheckpoint. The Member sees that difference with Undo.
 4. The Member opens Silpo and places the order there.
 
-The guardrail is the allowlist inside `packages/silpo`: neither the agent nor an outside client can name a tool that is missing from it.
+The guardrail is the allowlist inside `packages/silpo`: neither the agent nor an outside client can name a tool that is missing from it, and an allowed tool whose schema changed is refused.
 
 ### Revisions, checkpoints and undo
 

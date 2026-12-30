@@ -1,6 +1,6 @@
 # The agent can fill a Silpo cart but never check out
 
-A Member connects their own Silpo account through the Silpo MCP server (`mcp.silpo.ua/mcp`) and grants the Household access to its cart. The agent applies cart changes directly, each undoable with one tap, but anything that spends money or loyalty value, reserves something, or reads personal data is left out of its toolset entirely: those acts are not reversible, so they are not left to a prompt instruction or a model's judgement. A Member places the order themselves.
+A Member connects their own Silpo account through the Silpo MCP server (`mcp.silpo.ua/mcp`) and grants the Household access to its cart. The agent applies cart changes at once, with no confirmation step: each change is shown as a diff and can be undone with one tap. Checkout is impossible for the agent, and anything that spends money or loyalty value, reserves something, or reads personal data is left out of its toolset entirely: those acts are not reversible, so they are not left to a prompt instruction or a model's judgement. A Member places the order themselves.
 
 ## Decision
 
