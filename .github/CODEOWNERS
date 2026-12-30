@@ -1,0 +1,19 @@
+# The gate: checks, CI, image build, workspace layout and agent rules. Changes here need the owner's review
+# (with "Require review from Code Owners" on in the main branch ruleset).
+/.github/ @mrRedSun
+/package.json @mrRedSun
+/pnpm-lock.yaml @mrRedSun
+/pnpm-workspace.yaml @mrRedSun
+/eslint.config.mjs @mrRedSun
+/tsconfig*.json @mrRedSun
+/packages/*/tsconfig*.json @mrRedSun
+/apps/*/tsconfig*.json @mrRedSun
+/vitest.config.ts @mrRedSun
+/.prettierrc.json @mrRedSun
+/.prettierignore @mrRedSun
+/.nvmrc @mrRedSun
+/Dockerfile @mrRedSun
+/.dockerignore @mrRedSun
+/scripts/ @mrRedSun
+/AGENTS.md @mrRedSun
+/.agents/ @mrRedSun
