@@ -2,7 +2,16 @@
 export type LengthMeasure = "graphemes" | "utf16" | "utf8"
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" })
-const encoder = new TextEncoder()
+
+/** UTF-8 length counted from code points, so the domain needs no runtime's `TextEncoder`. */
+const utf8Length = (text: string): number => {
+  let bytes = 0
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0
+    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4
+  }
+  return bytes
+}
 
 const lengthOf = (text: string, measure: LengthMeasure): number => {
   switch (measure) {
@@ -11,7 +20,7 @@ const lengthOf = (text: string, measure: LengthMeasure): number => {
     case "utf16":
       return text.length
     case "utf8":
-      return encoder.encode(text).length
+      return utf8Length(text)
   }
 }
 

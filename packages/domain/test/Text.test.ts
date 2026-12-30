@@ -34,6 +34,19 @@ describe("clipText", () => {
     assert.strictEqual(clipText("Сало", 5, { measure: "utf8" }), "Са")
   })
 
+  it.prop("counts UTF-8 bytes as TextEncoder does", [Schema.String], ([text]) => {
+    return clipText(text, new TextEncoder().encode(text).length, { measure: "utf8" }) === text
+  })
+
+  it.prop(
+    "is idempotent",
+    [Schema.String, Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 40 }))],
+    ([text, limit]) => {
+      const once = clipText(text, limit, { measure: "utf16", ellipsis: "…" })
+      return clipText(once, limit, { measure: "utf16", ellipsis: "…" }) === once
+    }
+  )
+
   it.prop(
     "never exceeds the limit and never splits a grapheme",
     [Schema.String, Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 40 }))],
