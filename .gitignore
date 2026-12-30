@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+.vite/
+*.tsbuildinfo
+
+# Test output
+coverage/
+playwright-report/
+test-results/
+
+# Logs
+*.log
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local data
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite*-journal
+*.sqlite*-wal
+*.sqlite*-shm
+*.db-journal
+*.db-wal
+*.db-shm
+/data/
+
+# Docker
+compose.override.yaml
+docker-compose.override.yml
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
