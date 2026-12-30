@@ -277,14 +277,14 @@ Each RecipeRevision has one canonical language, the one it was written in. Readi
 | Package | Pure tests | With fake `Layer`s | Contract or integration |
 | --- | --- | --- | --- |
 | domain | All of it, with property tests for scaling, rollup, diffs and clipping | None needed | None needed |
-| db | Row mapping, FTS query building | None: the database is the subject | Real Postgres in a container: migrations, constraints, revision conflicts, undo; a small catalogue file built with the v1 schema |
+| db | Row mapping, FTS query building | None: the database is the subject | Real Postgres in a container: migrations, constraints, revision and version conflicts, undo running once, purge after the undo window; a small catalogue file built with the v1 schema |
 | silpo | Allowlist contents, excluded kinds, schema-hash pinning, result parsing | OAuth refresh, single flight, crash during rotation, a changed tool refused, failed cart writes | Recorded MCP exchanges; an opt-in check of live tool schemas, which only warns early, since the runtime pin is the guard |
-| importer | URL rules, playlist flattening, frame plan, evidence parsing | Stage order, optional failures, interruption cleanup, with fake subprocess, HTTP, model and catalogue | `ffmpeg` and `ffprobe` on generated clips; an opt-in run against public videos |
+| importer | URL rules, playlist flattening, frame plan, evidence parsing, including spans missing from the source | Stage order, optional failures, interruption cleanup, with fake subprocess, HTTP, model and catalogue | `ffmpeg` and `ffprobe` on generated clips, including one that references a URL and is refused; an opt-in run against public videos |
 | mcp-server | Tool schemas, scope rules | Handlers with fake repositories, Silpo and importer | An MCP client over HTTP: authorization, Household isolation, tool list |
 | agent | Prompt assembly, turn limits, quoting of imported content | Turns with a scripted `LanguageModel`: tool calls, checkpoints, provider failures, a scripted injection in imported content that must not reach a destructive tool or a KitchenNote | An opt-in call to the provider: headers, image and video input |
 | ui | Token completeness and contrast | None needed | Components in a browser: keyboard, themes, reduced motion |
-| api | OAuth state machine, redirect and PKCE checks | Endpoints with fake services | OIDC against a test issuer; the full MCP authorization flow |
-| bot | `Command` router, message splitting | Ordering per chat, progress edits | Recorded Telegram updates |
+| api | OAuth state machine, redirect and PKCE checks, link and invite token rules | Endpoints with fake services, including `Origin` checks and Telegram link and invite confirmation | OIDC against a test issuer; the full MCP authorization flow |
+| bot | `Command` router, message splitting, group reply rules | Ordering per chat, progress edits | Recorded Telegram updates |
 | web | Reducers, selectors, timer arithmetic, dictionary parity | Views with a fake API client | End-to-end on a phone viewport, in both languages |
 
 Opt-in tests use real services, run outside `pnpm check`, and hold no credentials in the repository.
