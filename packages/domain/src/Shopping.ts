@@ -1,15 +1,16 @@
-import { Option } from "effect"
-import { type Amount, dimensionOf, type Dimension, PositiveQuantity, toBase } from "./Quantity.ts"
+import { Option, Schema } from "effect"
+import { Amount, dimensionOf, type Dimension, PositiveQuantity, toBase } from "./Quantity.ts"
 import type { Ingredient } from "./Recipe.ts"
 
 /**
  * One line of a ShoppingList: an ingredient name with the total amount needed, in the base unit of
  * its dimension. `amount` is none for lines that came without an amount ("salt to taste").
  */
-export interface ShoppingListItem {
-  readonly name: string
-  readonly amount: Option.Option<Amount>
-}
+export const ShoppingListItem = Schema.Struct({
+  name: Schema.NonEmptyString,
+  amount: Schema.OptionFromNullOr(Amount)
+})
+export type ShoppingListItem = typeof ShoppingListItem.Type
 
 /** The key two ingredient lines are merged under: the same name in any case, spacing or Unicode form. */
 export const ingredientKey = (name: string): string => name.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase()
