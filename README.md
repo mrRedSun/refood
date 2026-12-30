@@ -2,7 +2,7 @@
 
 An AI-native, bilingual (English and Ukrainian) app for meal prep, recipes and grocery shopping at Silpo, built as an [Effect](https://effect.website) TypeScript monorepo.
 
-> Status: design stage. This repository holds the domain language and architecture decisions; there is no application code yet.
+> Status: early development. The workspace, checks and CI are in place; each package is a placeholder until its ticket builds it.
 
 ## Planned features
 
@@ -14,7 +14,7 @@ An AI-native, bilingual (English and Ukrainian) app for meal prep, recipes and g
 - Sign-in through Authelia (OIDC), and an MCP server protected by OAuth 2.1 that is backed by Authelia.
 - `glm-5.3-flash` through OpenCode Go as the default multimodal model.
 
-## Planned layout
+## Layout
 
 | Path | Responsibility |
 | --- | --- |
@@ -28,6 +28,19 @@ An AI-native, bilingual (English and Ukrainian) app for meal prep, recipes and g
 | `apps/api` | HTTP API |
 | `apps/bot` | Chat bot |
 | `apps/web` | Web app |
+
+## Development
+
+Node 24 and pnpm 12, both pinned in `package.json` (`.nvmrc` holds the Node major).
+
+```sh
+pnpm install
+pnpm check       # format, lint, typecheck and tests: the same gate CI runs
+pnpm format      # rewrite formatting
+pnpm --filter @refood/api start
+```
+
+Packages export their TypeScript sources directly, and Node runs the apps without a build step. Container images: `docker build --build-arg APP=api .` (or `APP=bot`).
 
 ## Documentation
 
