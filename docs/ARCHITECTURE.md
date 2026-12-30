@@ -214,9 +214,21 @@ The guardrail is the allowlist inside `packages/silpo`: neither the agent nor an
 ### Revisions, checkpoints and undo
 
 - A Recipe points to its current RecipeRevision. A write supplies the revision it was based on, so two concurrent edits produce a typed conflict instead of a lost update.
-- An AgentCheckpoint lists what one turn changed, with the state before and after. A turn that changes nothing records none. The server cannot see where an outside client's turn begins, so each of its mutating calls is a checkpoint of its own.
-- Undo is all or nothing within Postgres. It appends revisions that restore the earlier content, and is itself recorded. When something was changed again after the checkpoint, undo changes nothing and returns a conflict that names it.
+- **Every aggregate a checkpoint can touch carries a version**: Recipe (through its revision), WeeklyPlan, MealSlot, ShoppingList, KitchenNote and Household. Every write supplies the version it was based on, and a stale one is a typed conflict.
+- **Deletes are soft.** A deleted aggregate keeps its row as a tombstone with the version it was deleted at, so undoing a delete has something to restore.
+- An AgentCheckpoint lists what one turn changed, with the state before and after and the version each change produced. A turn that changes nothing records none. The server cannot see where an outside client's turn begins, so each of its mutating calls is a checkpoint of its own.
+- **A checkpoint has a state:** `Open` while its turn runs, `Closed` when the turn ends, and `Undone` once undone. Undo first moves it from `Closed` to `Undone` with a compare-and-set in the same transaction as the database part, so a double tap, or the web app and the bot together, undo it once at most, even when the checkpoint holds only a cart diff.
+- Undo is all or nothing within Postgres. It appends revisions that restore the earlier content, and is itself recorded. When any aggregate's current version differs from the one the checkpoint produced, undo changes nothing and returns a conflict that names it.
 - A Silpo cart lives outside the transaction. Undo reverses the recorded diff against the cart as it is now, after the database part commits, and reports anything it could not restore.
+
+### Keeping and purging history
+
+History exists so a Member can undo, not to keep what they deleted.
+
+- The undo window is 7 days. After it, a checkpoint can no longer be undone, and its before and after states are purged, leaving only what changed, who changed it and when.
+- When a Member deletes a KitchenNote or a chat thread, or stops sharing a thread, its content is purged from checkpoint states once the undo window ends, and tombstones keep no content.
+- RecipeRevisions stay append-only while the Recipe exists. Deleting a Recipe and letting the undo window pass purges its revisions.
+- When a Member leaves a Household, their private data (body measurements, targets, private threads, their SilpoConnection) leaves with them, and nothing of theirs stays in the Household's history beyond the author id.
 
 ### Import progress
 

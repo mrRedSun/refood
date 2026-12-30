@@ -20,7 +20,9 @@ The [import matrix](../../../docs/ARCHITECTURE.md#import-matrix) is the authorit
 
 - **Every Recipe write appends a RecipeRevision**, whoever makes it. The repository's only write method takes the new content, the expected current revision and the author, and returns the new revision. A stale expected revision is a typed conflict.
 - **Every mutating agent turn records one AgentCheckpoint.** Mutating repository methods require the ambient `ChangeContext` service, which names the Member and, for the agent, the open checkpoint. Row changes and their checkpoint entries commit in the same transaction.
-- **Undo appends.** It restores earlier content as a new revision and leaves history intact.
+- **Every checkpointed aggregate has a version.** A write supplies the version it was based on, and a stale one is a typed conflict. Deletes are soft, so undo can restore them.
+- **Undo appends, and runs once.** It restores earlier content as a new revision, after a compare-and-set of the checkpoint from `Closed` to `Undone`.
+- **Deleted content does not live on in history.** After the undo window, checkpoint states and tombstones are purged of it ([Keeping and purging history](../../../docs/ARCHITECTURE.md#keeping-and-purging-history)).
 - **Household scope comes from the caller's identity.** Repositories take the `HouseholdId` from the authenticated context. An id in a tool argument or a URL is checked against it.
 
 ## Confidence
