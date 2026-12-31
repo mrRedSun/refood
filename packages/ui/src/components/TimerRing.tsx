@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { cx } from "../cx.ts"
 import { useLatest } from "../hooks/useLatest.ts"
 import { Pause, Play, RotateCcw } from "../icons.tsx"
@@ -27,6 +27,10 @@ export interface TimerRingProps {
   readonly onDone?: () => void
   /** The larger ring of Cooking Mode and of the dock. */
   readonly large?: boolean
+  /** What the timer is for, written under its time. */
+  readonly caption?: ReactNode
+  /** Where room is short: offers the reset only once the timer is paused. */
+  readonly compact?: boolean
 }
 
 const tickMs = 250
@@ -99,7 +103,17 @@ export const Ring = ({
  * A step's timer, in place: a ring to start and pause it, and the time beside it. It keeps its end
  * time and computes what is left, so it is right after the page slept.
  */
-export const TimerRing = ({ value, onValueChange, labels, length, now, onDone, large = false }: TimerRingProps) => {
+export const TimerRing = ({
+  value,
+  onValueChange,
+  labels,
+  length,
+  now,
+  onDone,
+  large = false,
+  caption,
+  compact = false
+}: TimerRingProps) => {
   const clock = now ?? systemNow
   const { done, left, read } = useTimerClock(value, clock)
   const latestOnDone = useLatest(onDone)
@@ -109,12 +123,13 @@ export const TimerRing = ({ value, onValueChange, labels, length, now, onDone, l
   const running = value._tag === "Running" && !done
   const idle = value._tag === "Idle"
   return (
-    <span className="flex shrink-0 items-center gap-0.5">
+    <span className={cx("flex items-center gap-0.5", caption === undefined ? "shrink-0" : "min-w-0")}>
       <button
         type="button"
         aria-label={running ? labels.pause : idle ? labels.start : done ? labels.reset : labels.resume}
         className={cx(
-          "-my-1.5 flex min-h-11 cursor-pointer items-center gap-2 rounded-full whitespace-nowrap",
+          "-my-1.5 flex min-h-11 cursor-pointer items-center gap-2 rounded-full text-left whitespace-nowrap",
+          caption === undefined ? "" : "min-w-0",
           "font-semibold tabular-nums text-text transition-transform duration-150 active:scale-[0.96]",
           large ? "text-headline" : "text-callout"
         )}
@@ -130,12 +145,15 @@ export const TimerRing = ({ value, onValueChange, labels, length, now, onDone, l
           sign={running ? "pause" : "play"}
           progress={value.durationMs > 0 && !idle ? 1 - left / value.durationMs : 0}
         />
-        {done ? <span>{labels.done}</span> : <span role="timer">{idle ? length : formatClock(left)}</span>}
+        <span className="flex min-w-0 flex-col">
+          {done ? <span>{labels.done}</span> : <span role="timer">{idle ? length : formatClock(left)}</span>}
+          {caption}
+        </span>
       </button>
       <span className="sr-only" aria-live="assertive">
         {done ? labels.done : ""}
       </span>
-      {idle || done ? null : (
+      {idle || done || (compact && running) ? null : (
         <IconButton
           icon={RotateCcw}
           label={labels.reset}

@@ -124,7 +124,7 @@ export const TurnView = ({
         {turn.cards.length === 0 ? null : (
           // Recipe cards stand side by side where the column is wide enough.
           <div className="@container">
-            <div className="grid grid-flow-row-dense gap-4 @2xl:grid-cols-2 @4xl:grid-cols-3">
+            <div className="grid grid-flow-row-dense gap-4 @lg:grid-cols-2 @4xl:grid-cols-3">
               {turn.cards.map(({ card, id }) => {
                 switch (card._tag) {
                   case "Suggestion":

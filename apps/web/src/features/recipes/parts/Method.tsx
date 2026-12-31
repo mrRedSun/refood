@@ -185,7 +185,13 @@ const StepClock = ({ timerKey, seconds }: { readonly timerKey: string; readonly 
   const labels = useTimerLabels()
   const length = useStepLength()
   return (
-    <TimerRing value={timer.state} onValueChange={timer.change} labels={labels(seconds)} length={length(seconds)} />
+    <TimerRing
+      compact
+      value={timer.state}
+      onValueChange={timer.change}
+      labels={labels(seconds)}
+      length={length(seconds)}
+    />
   )
 }
 

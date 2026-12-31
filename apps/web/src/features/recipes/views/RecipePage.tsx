@@ -131,17 +131,20 @@ const DockTimer = ({ page }: { readonly page: RecipePageProps }) => {
   const step = page.content.steps[position]
   const seconds = Math.round(running.state.durationMs / 1000)
   return (
-    <div className="flex min-w-0 flex-1 flex-col items-start pl-3">
+    <div className="flex min-w-0 flex-1 items-center pl-1.5">
       <TimerRing
         large
+        compact
         value={running.state}
         onValueChange={running.change}
         labels={labels(seconds)}
         length={duration(seconds)}
+        caption={
+          <span lang={page.content.locale} className="truncate text-footnote font-normal text-text-muted">
+            {step?.title ?? t.kitchen.cards.stepNumber(position + 1)}
+          </span>
+        }
       />
-      <span lang={page.content.locale} className="max-w-full truncate pl-13 text-footnote text-text-muted">
-        {step?.title ?? t.kitchen.cards.stepNumber(position + 1)}
-      </span>
     </div>
   )
 }
@@ -177,7 +180,7 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
           />
         ))}
       </div>
-      <header className="relative isolate flex h-[min(28.25rem,62dvh)] min-h-80 flex-col justify-end overflow-hidden px-5 pb-5.5 text-on-photo">
+      <header className="relative isolate flex min-h-[max(20rem,min(28.25rem,62dvh))] flex-col justify-end overflow-hidden px-5 pt-20 pb-5.5 text-on-photo">
         {Option.match(photo, {
           onNone: () => <DishArt name={content.title} className="absolute inset-0 -z-20" />,
           onSome: (found) => (
@@ -257,26 +260,23 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
             {page.back.label}
           </Button>
           <span className="flex-1" />
-          {page.actions.map((action) => (
-            <RoundButton
-              key={action.label}
-              icon={action.icon}
-              label={action.label}
-              filled={action.filled === true}
-              disabled={action.disabled}
-              onClick={action.run}
-            />
-          ))}
-          <RoundButton
-            icon={CalendarDays}
-            label={page.plan.label}
-            disabled={page.plan.disabled}
-            onClick={page.plan.run}
-          />
+          {/* Planning sits second, ahead of whatever opens the rest. */}
+          {[...page.actions.slice(0, 1), { ...page.plan, icon: CalendarDays }, ...page.actions.slice(1)].map(
+            (action) => (
+              <RoundButton
+                key={action.label}
+                icon={action.icon}
+                label={action.label}
+                filled={action.filled === true}
+                disabled={action.disabled}
+                onClick={action.run}
+              />
+            )
+          )}
           {Option.match(page.cook, {
             onNone: () => null,
             onSome: (cook) => (
-              <Button size="lg" disabled={page.busy} onClick={cook}>
+              <Button size="lg" className="dense:rounded-full" disabled={page.busy} onClick={cook}>
                 {t.kitchen.recipe.cook}
               </Button>
             )
@@ -303,12 +303,12 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
         <div className="px-10 pt-5">
           <TimeLine content={content} chosen={chosen.chosen} onStep={toStep} />
         </div>
-        <div className="grid grid-cols-[minmax(15rem,17rem)_minmax(0,1fr)] items-start gap-x-8 gap-y-10 px-10 pt-7 pb-16 xl:grid-cols-[18rem_minmax(0,1fr)_13rem] 2xl:grid-cols-[20rem_minmax(0,1fr)_15rem] 2xl:gap-x-14">
+        <div className="grid grid-cols-[minmax(15rem,17rem)_minmax(0,1fr)] items-start gap-x-8 gap-y-10 px-10 pt-7 pb-16 xl:grid-cols-[19rem_minmax(0,1fr)_13rem] min-[90rem]:grid-cols-[20rem_minmax(0,1fr)_14.75rem] min-[90rem]:gap-x-14">
           <div className="sticky top-6 max-h-[calc(100dvh-6rem)] overflow-y-auto">
             <Ingredients page={page} chosen={chosen} />
           </div>
           <Method page={page} chosen={chosen} />
-          <div data-notes="" className="col-start-2 xl:col-start-auto">
+          <div data-notes="" className="col-start-2 xl:col-start-auto xl:pt-2">
             <Notes content={content} photo={photo} />
           </div>
         </div>

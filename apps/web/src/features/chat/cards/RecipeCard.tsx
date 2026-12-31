@@ -19,7 +19,7 @@ const Times = ({ content }: { readonly content: RecipeContent }) => {
   const { t } = useI18n()
   const minutes = useMinutesText()
   return (
-    <p className="min-w-0 text-callout font-medium tabular-nums">
+    <p className="min-w-0 text-callout font-medium tabular-nums whitespace-nowrap">
       {content.totalMinutes === undefined ? null : <span className="block">{minutes(content.totalMinutes)}</span>}
       {content.prepMinutes === undefined ? null : (
         <span className="block font-normal opacity-80">
@@ -83,15 +83,15 @@ export const ChatRecipeCard = ({
               </>
             )
           })}
-          <h3 id={titleId} data-hero="title" lang={content.locale} className="pr-3 text-section break-words">
+          <h3 id={titleId} data-hero="title" lang={content.locale} className="shrink-0 pr-3 text-section break-words">
             {/* Its touch area is the whole card; the round buttons lie above it. */}
             <button type="button" className="cursor-pointer text-left after:absolute after:inset-0" onClick={open}>
-              {content.title}
+              <span className="line-clamp-3">{content.title}</span>
             </button>
           </h3>
-          <div className="flex items-end justify-between gap-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <Times content={content} />
-            <div className="relative z-10 flex gap-2">
+            <div className="relative z-10 ml-auto flex gap-2">
               <RoundButton
                 tone="photo"
                 icon={CalendarDays}
