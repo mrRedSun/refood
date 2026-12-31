@@ -114,6 +114,8 @@ export interface Settled {
   readonly total: number | undefined
   /** The amount at each step that uses the ingredient. */
   readonly uses: readonly (number | undefined)[]
+  /** Whether every use after the first only names again what the first one put in. */
+  readonly repeats: boolean
 }
 
 /**
@@ -127,15 +129,19 @@ export const settled = (listed: number | undefined, unit: string, uses: readonly
   const missing = stated.filter((use) => use === undefined).length
   const sum = rounded(stated.reduce<number>((all, use) => all + (use ?? 0), 0))
   if (uses.length === 0) {
-    return { total, uses }
+    return { total, uses, repeats: false }
+  }
+  // Eggs beaten in one step and poured in the next, both times with the list's whole amount.
+  if (total !== undefined && stated.length > 1 && stated.every((use) => use === total)) {
+    return { total, uses: stated.slice(0, 1), repeats: true }
   }
   if (missing === 1 && total !== undefined && total > sum) {
-    return { total, uses: stated.map((use) => use ?? rounded(total - sum)) }
+    return { total, uses: stated.map((use) => use ?? rounded(total - sum)), repeats: false }
   }
   if (missing > 0) {
-    return { total, uses: stated }
+    return { total, uses: stated, repeats: false }
   }
   return total === undefined || Math.abs(total - sum) <= slack(total, unit)
-    ? { total: sum, uses: stated }
-    : { total, uses: stated }
+    ? { total: sum, uses: stated, repeats: false }
+    : { total, uses: stated, repeats: false }
 }

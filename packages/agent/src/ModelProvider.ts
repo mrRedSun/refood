@@ -18,7 +18,7 @@ import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } fr
 
 // The model behind the agent, the translator and the importer (docs/ARCHITECTURE.md,
 // "packages/agent"): an OpenAI-compatible chat completions endpoint as a swappable `LanguageModel`
-// layer. The default is `deepseek-v4.1-flash` on OpenCode Go. A second, pay-as-you-go endpoint can be
+// layer. The default is `kimi-k3.2-flash` on OpenCode Go. A second, pay-as-you-go endpoint can be
 // configured, and takes over when the first answers that its allowance is spent.
 
 /** One OpenAI-compatible chat completions endpoint and the model to ask there. */
@@ -55,8 +55,8 @@ export const userAgent = "refood/0.0.0"
 /** OpenCode Go's OpenAI-compatible API. */
 export const openCodeGoBaseUrl = "https://opencode.ai/inference/go/v1"
 
-/** The default model: fast, cheap, and good enough in Ukrainian. It takes pictures, but no video files. */
-export const defaultModel = "deepseek-v4.1-flash"
+/** The default model: fast, cheap, and good enough in Ukrainian. It reads pictures and video. */
+export const defaultModel = "kimi-k3.2-flash"
 
 const HttpsUrl = Schema.URL.check(Schema.makeFilter((url: URL) => url.protocol === "https:" || "must use https"))
 
@@ -113,7 +113,10 @@ export class ModelProviderSettings extends Context.Service<ModelProviderSettings
     fallback: fallbackConfig,
     reasoningEffort: Config.option(Config.schema(ReasoningEffort, "MODEL_REASONING_EFFORT")),
     requestTimeout: Config.Duration("MODEL_REQUEST_TIMEOUT").pipe(Config.withDefault(Duration.seconds(90))),
-    maxResponseBytes: Config.Int("MODEL_MAX_RESPONSE_BYTES").pipe(Config.withDefault(2_000_000)),
+    maxResponseBytes: Config.Int("MODEL_MAX_RESPONSE_BYTES").pipe(
+      // A streamed answer costs some 300 bytes a token, so the longest one allowed needs about 5 MB.
+      Config.withDefault(16_000_000)
+    ),
     retries: Config.Int("MODEL_RETRIES").pipe(Config.withDefault(2))
   }).pipe(Config.map((values) => ({ ...values, userAgent })))
 
@@ -139,6 +142,11 @@ export const withModelSession =
 /** Set on a second attempt: ask the fallback model at once, when there is one. */
 export const PreferFallback = Context.Reference<boolean>("@refood/agent/PreferFallback", {
   defaultValue: () => false
+})
+
+/** Told when a response goes past the size limit, since the client's error no longer says so. */
+export const ResponseOverflow = Context.Reference<() => void>("@refood/agent/ResponseOverflow", {
+  defaultValue: () => () => undefined
 })
 
 /** A response body that went past the limit, reported as a failed decode. */
@@ -172,15 +180,20 @@ const limitResponseBody =
     client: HttpClient.HttpClient.With<E, R>
   ): HttpClient.HttpClient.With<E | HttpClientError.HttpClientError, R> =>
     HttpClient.transformResponse(client, (effect) =>
-      Effect.flatMap(effect, (response) => {
+      Effect.flatMap(Effect.all([effect, ResponseOverflow]), ([response, overflowed]) => {
         const declared = Number(response.headers["content-length"] ?? "0")
         if (declared > limit) {
+          overflowed()
           return Effect.fail(tooLarge(response, limit))
         }
         let seen = 0
         const bounded = Stream.mapEffect(response.stream, (chunk: Uint8Array) => {
           seen += chunk.byteLength
-          return seen > limit ? Effect.fail(tooLarge(response, limit)) : Effect.succeed(chunk)
+          if (seen > limit) {
+            overflowed()
+            return Effect.fail(tooLarge(response, limit))
+          }
+          return Effect.succeed(chunk)
         })
         if ((response.headers["content-type"] ?? "").startsWith("text/event-stream")) {
           return Effect.succeed(rebuild(response, Stream.toReadableStream(bounded)))

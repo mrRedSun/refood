@@ -1,10 +1,10 @@
 import { OpenAiLanguageModel } from "@effect/ai-openai-compat"
 import type { AgentFailure } from "@refood/domain"
 import type { ToolDefinition } from "@refood/mcp-server"
-import { Data, type Duration, Effect, Option, Schema, Stream } from "effect"
+import { Clock, Data, Duration, Effect, Option, Schema, Stream } from "effect"
 import { AiError, type LanguageModel, type Prompt, type Response, Tool, type Toolkit } from "effect/ai"
 import { diagnose } from "./Diagnosis.ts"
-import { PreferFallback, withModelSession } from "./ModelProvider.ts"
+import { PreferFallback, ResponseOverflow, withModelSession } from "./ModelProvider.ts"
 import { textBefore, watchRepetition } from "./Repetition.ts"
 
 // One step of a turn: a model call that is watched while it streams, and asked once more when it
@@ -15,6 +15,10 @@ export interface StepLimits {
   readonly maxOutputTokens: number
   /** The longest a model may send nothing at all: no text, arguments or reasoning. */
   readonly silenceTimeout: Duration.Duration
+  /** How long after its last whole tool call a silent stream is taken to have ended. */
+  readonly stallTimeout: Duration.Duration
+  /** How long after text that ends a sentence, with no tool call, a silent stream is taken to have ended. */
+  readonly textStallTimeout: Duration.Duration
   /** The longest a model call may run without having shown the Member anything. */
   readonly unshownTimeout: Duration.Duration
   /** One model call, however much it shows. */
@@ -109,7 +113,8 @@ const modelFault = (error: AiError.AiError | Schema.SchemaError): Fault => {
   const tag = AiError.isAiError(error) ? error.reason._tag : undefined
   return new Fault({
     reason: tag === "QuotaExhaustedError" ? "quotaExhausted" : "modelUnavailable",
-    detail: diagnose(error),
+    // For the compat client this is a response body it could not read or decode as a stream.
+    detail: `${diagnose(error)}${tag === "InvalidOutputError" ? ", reading the response body" : ""}`,
     again: tag === undefined || !final.has(tag)
   })
 }
@@ -124,17 +129,24 @@ const sentenceEnd = /[.!?…]["»”')\]*_]*$/u
 const attemptStep = <A>(request: StepRequest<A>, step: string) => {
   const { limits, voice } = request
   const spokenFrom = voice.length()
-  const seen: { shown: boolean; spoken: boolean; text: string; size: number; used: number | undefined } = {
-    shown: false,
-    spoken: false,
-    text: "",
-    size: 0,
-    used: undefined
-  }
+  const seen: {
+    shown: boolean
+    spoken: boolean
+    text: string
+    size: number
+    used: number | undefined
+    /** When the last part was dealt with, and whether one is being dealt with now. */
+    heardAt: number
+    busy: boolean
+    overflowed: boolean
+  } = { shown: false, spoken: false, text: "", size: 0, used: undefined, heardAt: 0, busy: false, overflowed: false }
   const calls: ToolRequest[] = []
   const early = new Map<string, A>()
-  /** Arguments still arriving, by call id. */
-  const arriving = new Map<string, { name: string; text: string; watch: ReturnType<typeof watchRepetition> }>()
+  /** Calls still being written, by id. One has `params` once its arguments are whole. */
+  const arriving = new Map<
+    string,
+    { name: string; text: string; params: Option.Option<unknown>; watch: ReturnType<typeof watchRepetition> }
+  >()
   const textWatch = watchRepetition()
   const reasoningWatch = watchRepetition()
   let finish: Response.FinishReason | undefined
@@ -172,21 +184,17 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
       return Effect.fail(new Repeating({ where: "arguments", from: seen.text.length }))
     }
     call.text += delta
-    if (call.name !== request.early.name) {
+    const before = call.params
+    call.params = completeArguments(call.text)
+    // Each one is handled as soon as its own arguments are whole, not when the answer ends.
+    if (call.name !== request.early.name || Option.isSome(before) || Option.isNone(call.params)) {
       return Effect.void
     }
-    // Each one is handled as soon as its own arguments are whole, not when the answer ends.
-    return Option.match(completeArguments(call.text), {
-      onNone: () => Effect.void,
-      onSome: (params) => {
-        arriving.delete(id)
-        return request.early
-          .handle(params, () => {
-            seen.shown = true
-          })
-          .pipe(Effect.map((answer) => void early.set(id, answer)))
-      }
-    })
+    return request.early
+      .handle(call.params.value, () => {
+        seen.shown = true
+      })
+      .pipe(Effect.map((answer) => void early.set(id, answer)))
   }
 
   const read = (part: Response.StreamPart<ModelTools, "deferred">): Effect.Effect<void, Fault | Repeating> => {
@@ -203,7 +211,7 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
       return readArguments(part.id, part.delta)
     }
     if (part.type === "tool-params-start") {
-      arriving.set(part.id, { name: part.name, text: "", watch: watchRepetition() })
+      arriving.set(part.id, { name: part.name, text: "", params: Option.none(), watch: watchRepetition() })
     }
     if (part.type === "tool-call") {
       arriving.delete(part.id)
@@ -253,7 +261,7 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
       if (seen.spoken) {
         voice.rewrite(spokenFrom, kept.trim() === "" ? "" : `${spokenFrom > 0 ? "\n\n" : ""}${kept.trimStart()}`)
       }
-      const complete = where === "text" && arriving.size === 0 && (request.hasCards() || sentenceEnd.test(kept))
+      const complete = where === "text" && !callOpen() && (request.hasCards() || sentenceEnd.test(kept))
       yield* Effect.logWarning("A repeating answer was cut", { where, complete })
       if (!complete) {
         yield* fault("replyIncomplete", `${step} repeated itself in its ${where}`)
@@ -264,6 +272,57 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
       const answer: StepAnswer<A> = { text: kept, calls: [], early }
       return answer
     })
+
+  /** Whether a call is still being written. */
+  const callOpen = () => [...arriving.values()].some((call) => Option.isNone(call.params))
+
+  /** How long a silence may last before what has arrived is the whole answer; undefined when it is not. */
+  const patience = (): Duration.Duration | undefined => {
+    if (callOpen()) {
+      return undefined
+    }
+    if (arriving.size > 0 || calls.length > 0) {
+      return limits.stallTimeout
+    }
+    return sentenceEnd.test(seen.text.trimEnd()) ? limits.textStallTimeout : undefined
+  }
+
+  /**
+   * A provider may stop sending once the answer is written, with no finish reason and only keep-alive
+   * comments, which are no parts. This ends such a step with what arrived, and closes the stream.
+   */
+  const stalled = Effect.sleep("500 millis").pipe(
+    Effect.andThen(Clock.currentTimeMillis),
+    Effect.map((now) => {
+      const wait = patience()
+      return !seen.busy && wait !== undefined && now - seen.heardAt >= Duration.toMillis(wait)
+    }),
+    Effect.repeat({ until: (over) => over }),
+    Effect.andThen(
+      Effect.suspend(() => {
+        for (const [id, call] of arriving) {
+          if (Option.isSome(call.params)) {
+            calls.push({ id, name: call.name, params: call.params.value })
+          }
+        }
+        arriving.clear()
+        finish = calls.length > 0 ? "tool-calls" : "stop"
+        return Effect.logInfo("A stalled answer was ended", { calls: calls.length })
+      })
+    )
+  )
+
+  const heard = (part: Response.StreamPart<ModelTools, "deferred">) =>
+    Effect.suspend(() => {
+      seen.busy = true
+      return read(part)
+    }).pipe(
+      Effect.andThen(Clock.currentTimeMillis),
+      Effect.map((now) => {
+        seen.heardAt = now
+        seen.busy = false
+      })
+    )
 
   const unshown = Effect.sleep(limits.unshownTimeout).pipe(
     Effect.andThen(
@@ -286,11 +345,21 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
         duration: limits.silenceTimeout,
         orElse: () => Stream.fail(fault("modelUnavailable", `${step} went silent`))
       }),
-      Stream.runForEach(read),
+      Stream.runForEach(heard),
+      Effect.raceFirst(stalled),
+      Effect.provideService(ResponseOverflow, () => {
+        seen.overflowed = true
+      }),
       withModelSession(request.sessionId),
       OpenAiLanguageModel.withConfigOverride({ max_output_tokens: limits.maxOutputTokens }),
       Effect.andThen(ended),
       Effect.catchTag("Repeating", repeated),
+      // The client reports a response it could not read to the end without saying why.
+      Effect.mapError((failed) =>
+        seen.overflowed
+          ? fault(failed.reason, `${failed.detail}, the response went past the size limit`, failed.again)
+          : failed
+      ),
       Effect.raceFirst(unshown),
       Effect.timeoutOrElse({
         duration: limits.stepTimeout,

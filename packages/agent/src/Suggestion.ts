@@ -265,11 +265,15 @@ const assembled = (draft: Draft): Result.Result<RecipeContent, readonly Problem[
         ...(Option.isSome(cooked) ? { heat: cooked.value } : {}),
         // A step takes at least a minute.
         timerSeconds: Option.some(Math.max(1, Math.round(written.minutes)) * 60),
-        uses: (uses[stepIndex] ?? []).map(({ ingredient }) => {
+        uses: (uses[stepIndex] ?? []).flatMap(({ ingredient }) => {
           const at = read[ingredient] ?? 0
           read[ingredient] = at + 1
+          // A repeat goes: the step's text still names it, and the card counts it once.
+          if (at > 0 && agreed[ingredient]?.repeats === true) {
+            return []
+          }
           const amount = decodeAmount({ quantity: agreed[ingredient]?.uses[at], unit: ingredients[ingredient]?.unit })
-          return { ingredient, ...(Option.isSome(amount) ? { amount: amount.value } : {}) }
+          return [{ ingredient, ...(Option.isSome(amount) ? { amount: amount.value } : {}) }]
         })
       }
     })

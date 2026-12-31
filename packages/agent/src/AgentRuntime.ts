@@ -51,6 +51,10 @@ export interface TurnLimits {
   readonly maxOutputTokens: number
   /** The longest a model may send nothing at all: no text, arguments or reasoning. */
   readonly silenceTimeout: Duration.Duration
+  /** How long after its last whole tool call a silent stream is taken to have ended. */
+  readonly stallTimeout: Duration.Duration
+  /** How long after text that ends a sentence, with no tool call, a silent stream is taken to have ended. */
+  readonly textStallTimeout: Duration.Duration
   /** The longest a model call may run without having shown the Member anything. */
   readonly unshownTimeout: Duration.Duration
   /** The whole turn. It stays well under the 30 minutes after which a checkpoint counts as abandoned. */
@@ -69,6 +73,10 @@ export const defaultTurnLimits: TurnLimits = {
   // Three complete Recipes in one answer, and the model's reasoning.
   maxOutputTokens: 16_000,
   silenceTimeout: Duration.seconds(30),
+  // A second tool call has been seen 2.3 seconds after the first.
+  stallTimeout: Duration.seconds(4),
+  // Longer, since ending at a sentence would lose a tool call the model was about to write.
+  textStallTimeout: Duration.seconds(8),
   // Two attempts that show nothing take 200 seconds at most, well inside the turn's limit.
   unshownTimeout: Duration.seconds(100),
   turnTimeout: Duration.minutes(5),

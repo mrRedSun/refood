@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Duration, Effect, Fiber, Layer, Stream } from "effect"
+import { Duration, Effect, Fiber, Layer, Logger, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { AgentRuntime } from "../src/index.ts"
 import { borshch, fakeKitchen, outcomes, owner, tags, threadId, world } from "./fakes.ts"
@@ -11,7 +11,7 @@ import { type Answer, providerOver, scriptedHttpClient, testSettings } from "./s
 const chunk = (delta: object, finishReason: string | null = null) => ({
   id: "chatcmpl-test",
   object: "chat.completion.chunk",
-  model: "deepseek-v4.1-flash",
+  model: "kimi-k3.2-flash",
   created: 1_767_225_600,
   choices: [{ index: 0, delta, finish_reason: finishReason }]
 })
@@ -51,7 +51,11 @@ const turn = (...answers: readonly Answer[]) =>
     const kitchen = fakeKitchen()
     const model = providerOver(http.layer, { ...testSettings, maxResponseBytes: 20_000 })
     // The scripted answers are read through real promises, which the test clock does not wait for.
-    const limits = { silenceTimeout: Duration.minutes(2) }
+    const limits = {
+      silenceTimeout: Duration.minutes(2),
+      stallTimeout: Duration.minutes(2),
+      textStallTimeout: Duration.minutes(2)
+    }
     const layer = world({ model: { layer: model.pipe(Layer.orDie), asked: [] }, kitchen, limits }).layer
     const fiber = yield* Effect.forkChild(
       Effect.flatMap(AgentRuntime, (runtime) =>
@@ -65,6 +69,17 @@ const turn = (...answers: readonly Answer[]) =>
 const incomplete = { _tag: "Failed", reason: "replyIncomplete" } as const
 
 describe("a turn over the provider", () => {
+  it.effect("says in the log that an answer went past the size limit", () =>
+    Effect.gen(function* () {
+      const logged: unknown[] = []
+      const long = sse(chunk({ content: "a".repeat(30_000) }, "stop"))
+      yield* turn(long).pipe(Effect.provide(Logger.layer([Logger.make(({ message }) => void logged.push(message))])))
+
+      assert.include(JSON.stringify(logged), "InvalidOutputError")
+      assert.include(JSON.stringify(logged), "the response went past the size limit")
+    })
+  )
+
   it.effect("runs a streamed tool call, with the thread as the session and a bounded answer", () =>
     Effect.gen(function* () {
       const { events, seen } = yield* turn(

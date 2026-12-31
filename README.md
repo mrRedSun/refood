@@ -12,7 +12,7 @@ An AI-native, bilingual (English and Ukrainian) app for meal prep, recipes and g
 - Guided cooking mode.
 - Light, Dark and Pretty Pink themes.
 - Sign-in through Authelia (OIDC), and an MCP server protected by OAuth 2.1 that is backed by Authelia.
-- `deepseek-v4.1-flash` through OpenCode Go as the default model. It reads pictures but takes no video files.
+- `kimi-k3.2-flash` through OpenCode Go as the default model. It reads pictures and video.
 
 ## Layout
 

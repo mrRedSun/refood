@@ -20,7 +20,7 @@ export const testSettings: ModelProviderSettingsShape = {
   primary: {
     baseUrl: "https://go.example.test/v1",
     apiKey: Redacted.make("primary-key"),
-    model: "deepseek-v4.1-flash"
+    model: "kimi-k3.2-flash"
   },
   fallback: Option.none(),
   reasoningEffort: Option.none(),
@@ -35,7 +35,7 @@ export const completion = (content: string) => ({
   status: 200,
   json: {
     id: "chatcmpl-test",
-    model: "deepseek-v4.1-flash",
+    model: "kimi-k3.2-flash",
     created: 1_767_225_600,
     choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content } }],
     usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 }

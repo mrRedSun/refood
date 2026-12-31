@@ -28,6 +28,14 @@ describe("the chef's evaluation", () => {
     })
   )
 
+  it.effect("prints why a turn failed", () =>
+    Effect.gen(function* () {
+      const measured = yield* measure(scriptedModel(says("")).layer, egg, Duration.seconds(150))
+
+      assert.include(report(measured), "failed: replyIncomplete (step 1, second attempt said nothing); first text")
+    })
+  )
+
   it.effect("gives up on a question that takes too long", () =>
     Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(measure(scriptedModel(Stream.never).layer, egg, Duration.seconds(20)))

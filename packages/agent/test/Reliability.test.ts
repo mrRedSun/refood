@@ -163,8 +163,11 @@ describe("an attempt that comes to nothing", () => {
   )
 
   for (const [name, script] of Object.entries({
-    "text was shown": stalls(textDelta("Let me see.")),
-    "a card was shown": stalls(...argumentsOf("c1", JSON.stringify(omelette()))),
+    "text was shown": stalls(textDelta("Let me")),
+    "a card was shown": stalls(
+      ...argumentsOf("c1", JSON.stringify(omelette())),
+      ...argumentsOf("c2", '{"title":"Frittata",')
+    ),
     "the output limit cut a shown answer off": parts(textDelta("Let me"), finish("length", 10))
   })) {
     it.effect(`is not repeated once ${name}`, () =>
@@ -230,6 +233,84 @@ describe("an attempt that comes to nothing", () => {
           ["https://payg.example.test/v1/chat/completions", "other-model"]
         ]
       )
+    })
+  )
+})
+
+describe("a provider that stops sending before the end", () => {
+  const written = (title: string) => argumentsOf(title, JSON.stringify(omelette(title)))
+
+  it.effect("ends the step once every call is whole, and counts its tokens", () =>
+    Effect.gen(function* () {
+      const model = scriptedModel(stalls(...written("Omelette")), says("Enjoy."))
+      const { events } = yield* overTime({ model })
+
+      assert.deepStrictEqual(tags(events), ["Card", "ToolStarted", "ToolFinished", "TextDelta", "Done"])
+      assert.deepStrictEqual(outcomes(events), ["suggest_recipe:succeeded"])
+      assert.strictEqual(model.asked.length, 2)
+    })
+  )
+
+  it.effect("waits for a second call that comes a little later", () =>
+    Effect.gen(function* () {
+      const later = Stream.fromEffect(Effect.sleep("2300 millis")).pipe(Stream.flatMap(() => stalls(...written("Two"))))
+      const model = scriptedModel(parts(...written("One")).pipe(Stream.concat(later)), says("Enjoy."))
+      const built = world({ model })
+      const fiber = yield* Effect.forkChild(built.run("What can I cook?"))
+      for (let tick = 0; tick < 40; tick++) {
+        yield* TestClock.adjust("500 millis")
+      }
+
+      assert.strictEqual(cardsIn(yield* Fiber.join(fiber)).length, 2)
+    })
+  )
+
+  it.effect("hands a refused first call back to the model", () =>
+    Effect.gen(function* () {
+      const unused = {
+        ...omelette(),
+        ingredients: [...omelette().ingredients, { name: "dill", quantity: 5, unit: "g" }]
+      }
+      const model = scriptedModel(
+        stalls(...argumentsOf("c1", JSON.stringify(unused))),
+        stalls(...written("Omelette")),
+        stalls(textDelta("Here it is."))
+      )
+      const { events } = yield* overTime({ model })
+
+      assert.deepStrictEqual(outcomes(events), ["suggest_recipe:failed", "suggest_recipe:succeeded"])
+      assert.strictEqual(cardsIn(events).length, 1)
+      assert.strictEqual(textIn(events), "Here it is.")
+      assert.deepStrictEqual(events.at(-1), { _tag: "Done" })
+      assert.strictEqual(model.asked.length, 3)
+    })
+  )
+
+  it.effect("runs another tool whose arguments are whole", () =>
+    Effect.gen(function* () {
+      const model = scriptedModel(
+        stalls(
+          ...argumentsOf("c1", JSON.stringify({ id: borshch, title: "Green borshch" })).map((part) =>
+            part.type === "tool-params-start" ? { ...part, name: "update_recipe" } : part
+          )
+        ),
+        says("Renamed.")
+      )
+      const { events, kitchen } = yield* overTime({ model }, "Rename borshch")
+
+      assert.deepStrictEqual(kitchen.executed, ["update_recipe"])
+      assert.deepStrictEqual(events.at(-1), { _tag: "Done" })
+    })
+  )
+
+  it.effect("takes text that ends a sentence as the answer, within seconds", () =>
+    Effect.gen(function* () {
+      const model = scriptedModel(stalls(textDelta("Rinse the rice first.")))
+      const built = world({ model })
+      const fiber = yield* Effect.forkChild(built.run("Rice?"))
+      yield* TestClock.adjust("9 seconds")
+
+      assert.deepStrictEqual(tags(yield* Fiber.join(fiber)), ["TextDelta", "Done"])
     })
   )
 })

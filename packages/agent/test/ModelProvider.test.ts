@@ -39,7 +39,7 @@ describe("the model provider", () => {
       assert.strictEqual(request.headers["authorization"], "Bearer primary-key")
       assert.strictEqual(request.headers["user-agent"], "refood/0.0.0")
       assert.strictEqual(request.headers["x-opencode-session"], "thread-session-1")
-      assert.strictEqual(request.body["model"], "deepseek-v4.1-flash")
+      assert.strictEqual(request.body["model"], "kimi-k3.2-flash")
       assert.isArray(request.body["messages"])
       assert.isUndefined(request.body["tools"])
     })
@@ -159,7 +159,7 @@ describe("the model provider", () => {
         fallback: Option.some({
           baseUrl: "https://payg.example.test/api/v1",
           apiKey: Redacted.make("fallback-key"),
-          model: "deepseek-v4.1-flash-payg"
+          model: "kimi-k3.2-flash-payg"
         })
       }
       const { result, seen } = yield* generate(
@@ -170,8 +170,8 @@ describe("the model provider", () => {
       assert.deepStrictEqual(
         seen.map((request) => [request.url, request.headers["authorization"], request.body["model"]]),
         [
-          ["https://go.example.test/v1/chat/completions", "Bearer primary-key", "deepseek-v4.1-flash"],
-          ["https://payg.example.test/api/v1/chat/completions", "Bearer fallback-key", "deepseek-v4.1-flash-payg"]
+          ["https://go.example.test/v1/chat/completions", "Bearer primary-key", "kimi-k3.2-flash"],
+          ["https://payg.example.test/api/v1/chat/completions", "Bearer fallback-key", "kimi-k3.2-flash-payg"]
         ]
       )
 
@@ -186,13 +186,15 @@ describe("the provider settings", () => {
   const read = (env: Record<string, string>) =>
     Effect.result(ModelProviderSettings.config.parse(ConfigProvider.fromEnv({ env })))
 
-  it.effect("default to deepseek-v4.1-flash on OpenCode Go, with only a key given", () =>
+  it.effect("default to kimi-k3.2-flash on OpenCode Go, with only a key given", () =>
     Effect.gen(function* () {
       const result = yield* read({ MODEL_API_KEY: "a-key" })
       assert.strictEqual(result._tag, "Success")
       if (result._tag === "Success") {
         assert.strictEqual(result.success.primary.baseUrl, openCodeGoBaseUrl)
         assert.strictEqual(result.success.primary.model, defaultModel)
+        // Room for the longest answer the chef allows, streamed.
+        assert.isAtLeast(result.success.maxResponseBytes, 16_000 * 300)
         assert.isTrue(Option.isNone(result.success.fallback))
         assert.strictEqual(Redacted.value(result.success.primary.apiKey), "a-key")
       }
@@ -205,7 +207,7 @@ describe("the provider settings", () => {
         MODEL_API_KEY: "a-key",
         MODEL_FALLBACK_BASE_URL: "https://payg.example.test/v1/",
         MODEL_FALLBACK_API_KEY: "another-key",
-        MODEL_FALLBACK_MODEL: "deepseek-v4.1-flash"
+        MODEL_FALLBACK_MODEL: "kimi-k3.2-flash"
       })
       assert.isTrue(full._tag === "Success" && Option.isSome(full.success.fallback))
       if (full._tag === "Success" && Option.isSome(full.success.fallback)) {

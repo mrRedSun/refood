@@ -35,7 +35,7 @@ const settings = Layer.succeed(ModelProviderSettings, {
   reasoningEffort: Option.none(),
   userAgent,
   requestTimeout: Duration.seconds(90),
-  maxResponseBytes: 2_000_000,
+  maxResponseBytes: 16_000_000,
   retries: 1
 })
 

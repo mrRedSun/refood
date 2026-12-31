@@ -5,7 +5,7 @@
 //
 //   read -rs MODEL_API_KEY && export MODEL_API_KEY && pnpm chef:eval
 //
-// EVAL_CONCURRENCY (default 6) questions run at a time, each given up after EVAL_PATIENCE_SECONDS
+// EVAL_CONCURRENCY (default 3) questions run at a time, each given up after EVAL_PATIENCE_SECONDS
 // (default 150).
 import { Config, Duration, Effect, Layer } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -17,7 +17,7 @@ const Model = ModelProviderLive.pipe(Layer.provide(Layer.mergeAll(FetchHttpClien
 
 const program = Effect.gen(function* () {
   const settings = yield* ModelProviderSettings
-  const concurrency = yield* Config.Int("EVAL_CONCURRENCY").pipe(Config.withDefault(6))
+  const concurrency = yield* Config.Int("EVAL_CONCURRENCY").pipe(Config.withDefault(3))
   const patience = yield* Config.Int("EVAL_PATIENCE_SECONDS").pipe(Config.withDefault(150))
   console.log(
     `Model ${settings.primary.model}, reasoning effort ${settings.reasoningEffort._tag === "Some" ? settings.reasoningEffort.value : "the provider's default"}`

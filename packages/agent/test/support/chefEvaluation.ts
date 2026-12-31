@@ -29,6 +29,10 @@ export interface Measured {
   readonly firstCard: Option.Option<number>
   readonly end: number
   readonly outcome: string
+  /** Why it failed, as logged: tags and codes. */
+  readonly detail: Option.Option<string>
+  /** Answers ended here because the provider stopped sending. */
+  readonly stalls: number
   readonly dishes: readonly string[]
   readonly textLength: number
   readonly modelCalls: number
@@ -48,6 +52,8 @@ const AskedAgain = Schema.Tuple([
   Schema.Struct({ detail: Schema.String })
 ])
 const Started = Schema.Tuple([Schema.Literal("A model call starts")])
+const Stopped = Schema.Tuple([Schema.Literal("An agent turn stopped"), Schema.Struct({ detail: Schema.String })])
+const Stalled = Schema.Tuple([Schema.Literal("A stalled answer was ended"), Schema.Unknown])
 const Cut = Schema.Tuple([Schema.Literal("A repeating answer was cut"), Schema.Unknown])
 
 /** What the chef's own log lines say about one turn. */
@@ -56,6 +62,8 @@ const turnLog = () => {
   const refused: Record<string, number> = {}
   let repetitions = 0
   let modelCalls = 0
+  let stalls = 0
+  let detail = Option.none<string>()
   const logger = Logger.make(({ message }) => {
     if (Option.isSome(Schema.decodeUnknownOption(Started)(message))) {
       modelCalls += 1
@@ -66,6 +74,13 @@ const turnLog = () => {
         refused[rule] = (refused[rule] ?? 0) + count
       }
     }
+    const stopped = Schema.decodeUnknownOption(Stopped)(message)
+    if (Option.isSome(stopped)) {
+      detail = Option.some(stopped.value[1].detail)
+    }
+    if (Option.isSome(Schema.decodeUnknownOption(Stalled)(message))) {
+      stalls += 1
+    }
     const again = Schema.decodeUnknownOption(AskedAgain)(message)
     if (Option.isSome(again)) {
       askedAgain.push(again.value[1].detail)
@@ -74,7 +89,7 @@ const turnLog = () => {
       repetitions += 1
     }
   })
-  return { logger, read: () => ({ askedAgain, modelCalls, refused, repetitions }) }
+  return { logger, read: () => ({ askedAgain, detail, modelCalls, refused, repetitions, stalls }) }
 }
 
 /** One question through the chef, given up after `patience`. */
@@ -143,9 +158,9 @@ const counts = (rules: Readonly<Record<string, number>>): string =>
 export const report = (measured: Measured): string =>
   [
     `[${measured.question.locale}] ${measured.question.message}`,
-    `  ${measured.outcome}; first text ${seconds(measured.firstText)}, first card ${seconds(measured.firstCard)}, end ${seconds(Option.some(measured.end))}`,
+    `  ${measured.outcome}${Option.match(measured.detail, { onNone: () => "", onSome: (why) => ` (${why})` })}; first text ${seconds(measured.firstText)}, first card ${seconds(measured.firstCard)}, end ${seconds(Option.some(measured.end))}`,
     `  model calls ${String(measured.modelCalls)}, asked again: ${measured.askedAgain.join("; ") || "never"}`,
-    `  refused checks: ${counts(measured.refused) || "none"}; repetitions cut: ${String(measured.repetitions)}`,
+    `  refused checks: ${counts(measured.refused) || "none"}; repetitions cut: ${String(measured.repetitions)}; stalled answers ended: ${String(measured.stalls)}`,
     `  ${String(measured.textLength)} characters of text, ${String(measured.dishes.length)} dishes: ${measured.dishes.join(", ")}`
   ].join("\n")
 

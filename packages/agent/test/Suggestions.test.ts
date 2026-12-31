@@ -5,6 +5,7 @@ import type { Response } from "effect/ai"
 import { readSuggestion } from "../src/index.ts"
 import { inKitchenUnit, positionOf, settled } from "../src/SuggestionRepair.ts"
 import { callsTools, checkpointIds, fakeKitchen, finish, outcomes, says, scriptedModel, tags, world } from "./fakes.ts"
+import { frittata } from "./support/frittata.ts"
 import { omelette, suggest } from "./support/recipes.ts"
 
 const photo: RecipeImage = {
@@ -221,12 +222,34 @@ describe("a suggestion our own rules can settle", () => {
   })
 
   it("fills only what has one reading", () => {
-    assert.deepStrictEqual(settled(undefined, "g", [5, 5]), { total: 10, uses: [5, 5] })
-    assert.deepStrictEqual(settled(30, "g", [undefined]), { total: 30, uses: [30] })
-    assert.deepStrictEqual(settled(30, "g", [undefined, undefined]), { total: 30, uses: [undefined, undefined] })
-    assert.deepStrictEqual(settled(400, "g", [200]), { total: 400, uses: [200] })
-    assert.deepStrictEqual(settled(1.5, "g", [0.5]), { total: 1.5, uses: [0.5] })
-    assert.deepStrictEqual(settled(3, "piece", [2]), { total: 3, uses: [2] })
+    const cases = [
+      [settled(undefined, "g", [5, 5]), 10, [5, 5]],
+      [settled(30, "g", [undefined]), 30, [30]],
+      [settled(30, "g", [undefined, undefined]), 30, [undefined, undefined]],
+      [settled(400, "g", [200]), 400, [200]],
+      [settled(1.5, "g", [0.5]), 1.5, [0.5]],
+      [settled(3, "piece", [2]), 3, [2]],
+      // Twelve eggs against six listed is a repeat; eight is a disagreement.
+      [settled(6, "piece", [6, 2]), 6, [6, 2]]
+    ] as const
+    for (const [result, total, uses] of cases) {
+      assert.deepStrictEqual(result, { total, uses, repeats: false })
+    }
+    assert.deepStrictEqual(settled(6, "piece", [6, 6]), { total: 6, uses: [6], repeats: true })
+  })
+
+  it("counts once what a later step names again, as in a model's own frittata", () => {
+    const result = readSuggestion(frittata)
+    if (result._tag === "Failure") {
+      assert.fail(result.failure.problems.map((problem) => problem.message).join(" "))
+    }
+    const eggs = result.success.ingredients.findIndex((ingredient) => ingredient.name === "яйця")
+    assert.deepStrictEqual(
+      result.success.steps.map((step) =>
+        (step.uses ?? []).flatMap((use) => (use.ingredient === eggs ? [Number(use.amount?.quantity)] : []))
+      ),
+      [[], [], [6], [], []]
+    )
   })
 })
 
