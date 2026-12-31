@@ -5,6 +5,14 @@ export const EvidenceSource = Schema.Literals(["caption", "transcript", "comment
 export type EvidenceSource = typeof EvidenceSource.Type
 
 /**
+ * A quote the evidence check found in the collected text. The public entry point doesn't export
+ * it, so outside `packages/domain` the only ways to hold a `FromSource` are `checkEvidence` and
+ * decoding one that was stored. Decoding is meant for stored values only: model output is decoded
+ * with `ClaimedEvidence`, which holds no `Confidence`, so a model can't hand back a `FromSource`.
+ */
+export const VerifiedQuote = Schema.NonEmptyString.pipe(Schema.brand("VerifiedQuote"))
+
+/**
  * How far an ingredient amount that a model read from imported material can be trusted.
  *
  * - `FromSource`: the quoted span was found in the collected text. Only the evidence parser
@@ -15,7 +23,7 @@ export type EvidenceSource = typeof EvidenceSource.Type
  * An amount stated in a page's JSON-LD or typed by a Member carries no confidence value at all.
  */
 export const Confidence = Schema.TaggedUnion({
-  FromSource: { source: EvidenceSource, quote: Schema.NonEmptyString },
+  FromSource: { source: EvidenceSource, quote: VerifiedQuote },
   FromFrame: {
     media: Schema.Literals(["frame", "photo"]),
     index: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
