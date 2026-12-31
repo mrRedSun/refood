@@ -14,6 +14,10 @@ _Avoid_: Family, team, account
 A person who belongs to a Household.
 _Avoid_: User, account
 
+**ProfilePicture**:
+The one picture a Member sets for themselves, which their Household sees beside their name. In code, an avatar.
+_Avoid_: Photo (a Recipe's)
+
 **HouseholdTarget**:
 A goal the Household wants its meals to meet, such as a nutrition or budget limit.
 _Avoid_: Goal, preference
