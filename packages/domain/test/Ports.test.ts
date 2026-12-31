@@ -61,7 +61,7 @@ describe("CatalogueRecipe", () => {
 })
 
 describe("RefoodApi", () => {
-  it("has a health endpoint, the session, Household, MCP access, Recipe, planning and undo endpoints", () => {
+  it("has a health endpoint, the session, Household, MCP access, Recipe, media, planning and undo endpoints", () => {
     const endpoints: string[] = []
     HttpApi.reflect(RefoodApi, {
       onGroup: () => undefined,
@@ -92,6 +92,9 @@ describe("RefoodApi", () => {
       "GET /recipes/:id/revisions",
       "GET /recipes/:id/diff",
       "POST /recipes/:id/restore",
+      "GET /recipes/:id/photos",
+      "PUT /recipes/:id/photo",
+      "PUT /recipes/:id/photo/file",
       "GET /api/plans/:weekStart",
       "PUT /api/plans/:weekStart/slots",
       "DELETE /api/plans/:weekStart/slots/:slotId",
@@ -103,7 +106,9 @@ describe("RefoodApi", () => {
       "DELETE /api/shopping-lists/:id/items/:itemId",
       "POST /api/shopping-lists/:id/silpo/match",
       "POST /api/shopping-lists/:id/silpo/sync",
-      "POST /api/checkpoints/:id/undo"
+      "POST /api/checkpoints/:id/undo",
+      "GET /media/:id",
+      "GET /media/:id/thumbnail"
     ])
   })
 })

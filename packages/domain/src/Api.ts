@@ -2,10 +2,20 @@ import { Context, Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api"
 import { RevisionConflict } from "./Errors.ts"
 import { Household, MemberProfile } from "./Household.ts"
-import { HouseholdId, InviteId, McpGrantId, MemberId, PersonalTokenId, RecipeId, RecipeRevisionId } from "./Ids.ts"
+import {
+  HouseholdId,
+  InviteId,
+  McpGrantId,
+  MediaId,
+  MemberId,
+  PersonalTokenId,
+  RecipeId,
+  RecipeRevisionId
+} from "./Ids.ts"
 import { CreatedInvite, HouseholdInvite, TokenRefusal } from "./Invite.ts"
 import { Locale } from "./Locale.ts"
 import { ConnectedClient, CreatedPersonalToken, McpAccessNotFound, NewPersonalToken, PersonalToken } from "./Mcp.ts"
+import { PhotoRef, PhotoSearchResult, RecipeImage } from "./Photo.ts"
 import { Ingredient, RecipeContent, RecipeStep } from "./Recipe.ts"
 import { AggregateVersion } from "./Version.ts"
 
@@ -150,6 +160,7 @@ export const RecipeView = Schema.Struct({
   revisionNumber: Schema.Int,
   version: AggregateVersion,
   content: RecipeContent,
+  image: Schema.OptionFromNullOr(RecipeImage),
   authorId: MemberId,
   revisedAt: Schema.DateTimeUtcFromString
 })
@@ -160,6 +171,7 @@ export const RevisionEntry = Schema.Struct({
   id: RecipeRevisionId,
   number: Schema.Int,
   content: Schema.OptionFromNullOr(RecipeContent),
+  image: Schema.OptionFromNullOr(RecipeImage),
   createdAt: Schema.DateTimeUtcFromString
 })
 export type RevisionEntry = typeof RevisionEntry.Type
@@ -171,7 +183,8 @@ export const RecipeChangeView = Schema.TaggedUnion({
   IngredientAdded: { ingredient: Ingredient },
   IngredientRemoved: { ingredient: Ingredient },
   IngredientChanged: { before: Ingredient, after: Ingredient },
-  StepsChanged: { before: Schema.Array(RecipeStep), after: Schema.Array(RecipeStep) }
+  StepsChanged: { before: Schema.Array(RecipeStep), after: Schema.Array(RecipeStep) },
+  ImageChanged: { before: Schema.OptionFromNullOr(RecipeImage), after: Schema.OptionFromNullOr(RecipeImage) }
 })
 
 /** No live Recipe of the caller's Household has this id. Another Household's reads the same. */
@@ -194,6 +207,43 @@ export class RevisionPurged extends Schema.TaggedError<RevisionPurged>()(
   {},
   { httpApiStatus: 410 }
 ) {}
+
+/** The file is not a JPEG, PNG or WebP image that can be decoded. */
+export class ImageUnsupported extends Schema.TaggedError<ImageUnsupported>()(
+  "ImageUnsupported",
+  {},
+  { httpApiStatus: 415 }
+) {}
+
+/** The image has more bytes or more pixels than the limit. */
+export class ImageTooLarge extends Schema.TaggedError<ImageTooLarge>()("ImageTooLarge", {}, { httpApiStatus: 413 }) {}
+
+/** The image could not be downloaded from the link or the photo source. */
+export class ImageUnavailable extends Schema.TaggedError<ImageUnavailable>()(
+  "ImageUnavailable",
+  { reason: Schema.Literals(["refused", "timedOut", "unreachable"]) },
+  { httpApiStatus: 422 }
+) {}
+
+/** The source no longer has this photo, or its license is not one refood accepts. */
+export class PhotoNotFound extends Schema.TaggedError<PhotoNotFound>()("PhotoNotFound", {}, { httpApiStatus: 404 }) {}
+
+/** The photo source did not answer. */
+export class PhotoSourceUnavailable extends Schema.TaggedError<PhotoSourceUnavailable>()(
+  "PhotoSourceUnavailable",
+  {},
+  { httpApiStatus: 502 }
+) {}
+
+/** No image of the caller's Household has this id. Another Household's reads the same. */
+export class MediaNotFound extends Schema.TaggedError<MediaNotFound>()("MediaNotFound", {}, { httpApiStatus: 404 }) {}
+
+/** The photo a Member chose for a Recipe: one the finder offered, or a link to an image. */
+export const PhotoChoice = Schema.TaggedUnion({
+  Found: { ref: PhotoRef },
+  Link: { url: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)) }
+})
+export type PhotoChoice = typeof PhotoChoice.Type
 
 const recipeParams = { id: RecipeId }
 const recipeErrors = [HouseholdRequired, RecipeNotFound] as const
@@ -254,7 +304,50 @@ export class RecipesGroup extends HttpApiGroup.make("recipes")
       payload: Schema.Struct({ revisionId: RecipeRevisionId, basedOn: RecipeRevisionId }),
       success: RecipeView,
       error: [...recipeErrors, RevisionNotFound, RevisionPurged, RevisionConflict]
+    }),
+    HttpApiEndpoint.get("findPhotos", "/:id/photos", {
+      params: recipeParams,
+      success: PhotoSearchResult,
+      error: recipeErrors
+    }),
+    HttpApiEndpoint.put("choosePhoto", "/:id/photo", {
+      params: recipeParams,
+      payload: Schema.Struct({ basedOn: RecipeRevisionId, photo: PhotoChoice }),
+      success: RecipeView,
+      error: [
+        ...recipeErrors,
+        RevisionConflict,
+        PhotoNotFound,
+        PhotoSourceUnavailable,
+        ImageUnavailable,
+        ImageTooLarge,
+        ImageUnsupported
+      ]
+    }),
+    HttpApiEndpoint.put("uploadPhoto", "/:id/photo/file", {
+      params: recipeParams,
+      query: { basedOn: RecipeRevisionId },
+      payload: HttpApiSchema.StreamUint8Array({ contentType: "application/octet-stream" }),
+      success: RecipeView,
+      error: [...recipeErrors, RevisionConflict, ImageTooLarge, ImageUnsupported]
     })
   )
   .middleware(SessionAuth)
   .prefix("/recipes") {}
+
+const WebpBytes = Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "image/webp" }))
+
+const mediaEndpoint = {
+  params: { id: MediaId },
+  success: WebpBytes,
+  error: [HouseholdRequired, MediaNotFound]
+}
+
+/** The Household's stored images, as WebP without metadata. */
+export class MediaGroup extends HttpApiGroup.make("media")
+  .add(
+    HttpApiEndpoint.get("image", "/:id", mediaEndpoint),
+    HttpApiEndpoint.get("thumbnail", "/:id/thumbnail", mediaEndpoint)
+  )
+  .middleware(SessionAuth)
+  .prefix("/media") {}
