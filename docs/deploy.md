@@ -12,7 +12,7 @@ Names in this runbook are placeholders: `refood.example.com` is the app, `auth.e
 | `api` | `ghcr.io/mrredsun/refood-api:${REFOOD_TAG}` | Publishes `${REFOOD_BIND}:${REFOOD_PORT}` to container port 8080. Serves the HttpApi, its own sign-in and invite pages, and the web app. Migrates Postgres before it listens. |
 | `bot` | `ghcr.io/mrredsun/refood-bot:${REFOOD_TAG}` | Behind the `bot` profile: it is a scaffold that logs a line and exits until its ticket lands. |
 
-Both app containers run as the image's `node` user with a read-only root filesystem, no capabilities, `no-new-privileges`, a process limit, and a 512 MB tmpfs at `/tmp` for video import jobs and tool caches. Uploaded and imported images live in the named volume `media`, at `/data/media`. The Food.com catalogue is a SQLite file on the host, mounted read-only at `/data/catalogue/foodcom.sqlite`.
+Both app containers run as the image's `node` user with a read-only root filesystem, no capabilities, `no-new-privileges`, a process limit, and a 512 MB tmpfs at `/tmp` for video import jobs and tool caches. Uploaded and imported images live in the named volume `media`, at `/data/media`. The Food.com catalogue is an optional SQLite file on the host, mounted read-only at `/data/catalogue/foodcom.sqlite` when `REFOOD_CATALOGUE_FILE` names it.
 
 The images carry pinned `ffmpeg` and `ffprobe` (Debian), `yt-dlp` with `yt-dlp-ejs` (PyPI wheels checked by SHA-256), and `deno` (checked by SHA-256); the [`Dockerfile`](../Dockerfile) lists the versions.
 
@@ -25,7 +25,8 @@ You need:
 - Docker Engine with the Compose plugin (v2).
 - A reverse proxy with a certificate for `refood.example.com` (see [Reverse proxy](#reverse-proxy)).
 - An Authelia instance at `auth.example.com` that you can add an OIDC client to.
-- The Food.com catalogue file, built by v1's `tools/catalog/build.py`. It is never committed.
+- An API key for the model: any OpenAI-compatible chat completions endpoint. Chat, Ask Chef, imports and translations use it.
+- Optionally, the Food.com catalogue file, built by v1's `tools/catalog/build.py`. It is never committed. Without it, imports are not compared with similar recipes.
 - Access to the images. GHCR packages start private: either make `refood-api` and `refood-bot` public in the package settings, or sign the host in with a token that can only read packages: `docker login ghcr.io --username <github-user> --password-stdin`.
 
 ### Secrets
@@ -36,9 +37,39 @@ Generate each one on a trusted machine, put it in `deploy/.env`, and keep that f
 | --- | --- |
 | `POSTGRES_PASSWORD` | `openssl rand -hex 32`. Hex, because compose builds the apps' `DATABASE_URL` from it without escaping. |
 | `OIDC_CLIENT_SECRET` | `authelia crypto hash generate pbkdf2 --variant sha512 --random --random.length 72 --random.charset rfc3986`. The random password goes into `.env`; its digest goes into Authelia's client entry. |
-| `SILPO_TOKEN_KEYS` | `k1:` followed by `openssl rand -base64 32`. To rotate, put a new key first (`k2:…,k1:…`): the first encrypts, all decrypt. Keep old keys until every stored token has been refreshed. |
+| `MODEL_API_KEY` | From the model provider's console. |
+| `SILPO_TOKEN_KEYS` | Optional: without it, [Silpo](#silpo) is off. `k1:` followed by `openssl rand -base64 32`. To rotate, put a new key first (`k2:…,k1:…`): the first encrypts, all decrypt. Keep old keys until every stored token has been refreshed. |
 
 `POSTGRES_PASSWORD` is read by Postgres only when its volume is first created. Changing it later means changing the role's password inside Postgres too (`ALTER ROLE refood PASSWORD …`).
+
+### Settings
+
+[`deploy/.env.example`](../deploy/.env.example) lists every setting with its default. A deployment must set:
+
+| Setting | Value |
+| --- | --- |
+| `REFOOD_TAG` | The `sha-<commit>` image tag. |
+| `POSTGRES_PASSWORD` | See [Secrets](#secrets). |
+| `PUBLIC_URL` | The app's own origin, such as `https://refood.example.com`. |
+| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The [Authelia client](#register-refood-with-authelia). |
+| `MODEL_API_KEY` | See [Secrets](#secrets). `MODEL_BASE_URL` and `MODEL_MODEL` choose another endpoint. |
+
+Set `REFOOD_FETCH_DENY` to the host's own public addresses as well, so that a link someone imports cannot reach what listens on them.
+
+### Silpo
+
+Silpo is off until `SILPO_TOKEN_KEYS` is set. From then on the api checks these settings as it starts, and stops when one is wrong:
+
+- `SILPO_REDIRECT_URI` is `PUBLIC_URL` plus `/silpo/callback`.
+- `SILPO_CLIENT_METADATA_URL`, optional, is `PUBLIC_URL` plus `/oauth/<name>.json`. The api serves the document there, and Silpo must be able to read it without signing in. Without this setting, refood registers itself with Silpo the first time a Member connects.
+
+### Postgres locale
+
+Search ignores case only for letters that the database's locale knows, so the database must be UTF-8 with a locale that covers Cyrillic. Compose creates it with `en_US.utf8`; the `C` and `POSIX` locales do not work. The locale is fixed when the volume is created. To check an existing one:
+
+```sh
+docker compose exec postgres psql --username=refood --tuples-only --command "SELECT 'БОРЩ' ILIKE 'борщ'"   # t
+```
 
 ### Register refood with Authelia
 
@@ -69,18 +100,19 @@ refood reads the Member's name from the ID token (`name`, else `preferred_userna
 
 ## Reverse proxy
 
-The proxy terminates TLS for `refood.example.com` and forwards every path to the api at `REFOOD_BIND:REFOOD_PORT`. The api answers all of them: `/api`, `/health`, `/auth`, `/invite`, and later `/mcp`, `/oauth`, `/media` and `/.well-known`, and the web app everywhere else.
+The proxy terminates TLS for `refood.example.com` and forwards every path to the api at `REFOOD_BIND:REFOOD_PORT`. The api answers all of them: `/api`, `/health`, `/auth`, `/invite`, `/silpo`, `/mcp`, `/oauth`, `/media` and `/.well-known`, and the web app everywhere else.
 
 - **HTTPS only.** `PUBLIC_URL` must be `https`: sign-in cookies use the `__Host-` prefix, which browsers accept only over HTTPS. Redirect plain HTTP to HTTPS, and set HSTS at the proxy.
 - **Bind the api to what the proxy reaches.** With the proxy on the same host, set `REFOOD_BIND=127.0.0.1`. Otherwise bind to the private address the proxy uses and firewall the port, so the api cannot be reached around the proxy.
 - **Keep `Host` and `Origin`.** Writes must carry `Origin: https://refood.example.com` exactly; a proxy that rewrites or drops it makes every write fail with 403.
-- **Send the usual forwarding headers** (`X-Forwarded-For`, `X-Forwarded-Proto`). `TRUST_PROXY=true` is set for the api; today the api builds every link from `PUBLIC_URL` and reads no forwarded header.
-- **Do not buffer or cache.** Chat, import progress and `/mcp` stream responses (SSE), so turn off response buffering for the site and allow long reads (several minutes). The api sets its own `Cache-Control` headers.
-- **Allow uploads** of a few megabytes for photos once imports land.
+- **Send the usual forwarding headers** (`X-Forwarded-For`, `X-Forwarded-Proto`). `TRUST_PROXY=true` is set for the api, which takes the caller's address from `X-Forwarded-For` for the MCP rate limits; the proxy must append the address it saw. Links are built from `PUBLIC_URL` only.
+- **Do not buffer or cache.** Chat, import progress and `/mcp` stream responses (SSE), so turn off response buffering for the site and allow long reads (several minutes). A quiet stream sends a comment every 15 seconds. The api sets its own `Cache-Control` headers.
+- **Allow uploads** of 10 MB for photos, or what `MEDIA_MAX_IMAGE_BYTES` says.
+- **Keep `/silpo/callback` queries out of the access log.** They carry a one-time code.
 
 ## First boot
 
-1. Put `compose.yaml` and `.env.example` from `deploy/` in a directory of their own on the host, and the catalogue file where `REFOOD_CATALOGUE_FILE` points (a relative path is relative to that directory).
+1. Put `compose.yaml` and `.env.example` from `deploy/` in a directory of their own on the host, and the catalogue file, if you have one, where `REFOOD_CATALOGUE_FILE` points (a relative path is relative to that directory).
 2. `cp .env.example .env`, `chmod 600 .env`, and fill in every value. `REFOOD_TAG` is the `sha-<commit>` tag to run.
 3. Register the Authelia client and configure the reverse proxy as above.
 4. Check the configuration, then start:
@@ -147,6 +179,8 @@ The catalogue file is rebuilt from its source, so it needs no backup beyond a co
    ```
 
 4. Run the smoke checks.
+
+A restart ends the imports that were running: the Member sees them as cancelled and starts them again. Run one api container at a time, since a starting api ends every import that another one left unfinished.
 
 ## Rolling back
 
