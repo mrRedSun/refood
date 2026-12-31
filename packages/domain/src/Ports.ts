@@ -59,6 +59,9 @@ export class SilpoCartAlreadyShared extends Data.TaggedError("SilpoCartAlreadySh
  * SilpoConnections and their tokens. Tokens and settings are written by separate methods, so a
  * Member changing a setting at the moment a refresh stores rotated tokens cannot write the old
  * ciphertext back.
+ *
+ * The store takes Member and Household ids as arguments, so a caller passes only the acting
+ * Member's own ids from `HouseholdScope`, never ids that came with a request.
  */
 export class SilpoConnectionStore extends Context.Service<
   SilpoConnectionStore,

@@ -127,7 +127,7 @@ Each job works in its own scoped directory on tmpfs, removed on success, failure
 
 The model's evidence is itself model output, so it is checked before it counts.
 
-- `FromSource` is given only when the quoted span is found, on word boundaries and after normalizing case, whitespace and decimal commas, in the collected text: page text, captions, the transcript (a platform's auto-generated captions, fetched with the other captions), uploader comments or pasted text. The claimed amount must also appear in the quoted span. Anything else is `Estimated`.
+- `FromSource` is given only when the quoted span is found, on word boundaries and after normalizing case, whitespace and decimal commas, in the collected text: page text, captions, the transcript (a platform's auto-generated captions, fetched with the other captions), uploader comments or pasted text. The quoted span must hold exactly one amount, which is the claimed number with the claimed unit written after it (a piece may have no unit), and must name the ingredient. Anything else is `Estimated`.
 - `FromFrame` covers amounts read from a video frame or a photo, which cannot be checked against text. It is shown like an estimate, with the frame or photo it came from.
 - An amount stated in a page's JSON-LD or typed by a Member carries no confidence value.
 
@@ -155,9 +155,10 @@ The built-in agent: an Effect loop that calls `packages/mcp-server` through an i
 
 Imported content is data in every turn, not only during extraction. Recipe text, captions, transcripts, comments, translations, ImportJob results and anything else that came from outside the Household reach the model wrapped as quoted data, with a fixed marker the prompt modules explain, and never as instructions.
 
-- **Code marks the turn, not the model.** A turn is marked the moment any of its context or any tool result carries imported content: prompt assembly marks it when the prompt holds some, and every tool whose result can hold imported content (reading a Recipe that was imported, an ImportJob result, a translation, a catalogue match) says so in its result type, which marks the turn when the result arrives mid-turn. A mark is never removed within the turn.
+- **Code marks the turn, not the model.** A turn is marked the moment any of its context or any tool result carries imported content: prompt assembly marks it when the prompt holds some, and every tool whose result can hold imported content (reading a Recipe that was imported, an ImportJob result, a translation, a catalogue match, a Silpo product search, reading the cart) says so in its result type, which marks the turn when the result arrives mid-turn. A mark is never removed within the turn.
 - In a marked turn, `mcp-server` refuses destructive tools (deleting a Recipe, clearing a WeeklyPlan, removing items from the cart) and KitchenNote writes outright, whatever the Member's message said. The agent proposes the change instead, and the Member applies it with a structured action, a button in the web app or the bot, which runs it as a new call outside the marked turn and records its own AgentCheckpoint.
 - In an unmarked turn the model sees only the Member's own messages and the Household's own data, so the rule "the Member's own message asks for it" has no outside text to be steered by.
+- **Outside MCP clients are not marked.** The server can't see where an outside client's turn begins, so it can't tell that a client read an imported Recipe before calling a destructive tool. For them the destructive tools and KitchenNote writes need a scope of their own, `refood:destructive`, which the consent screen offers unticked, and they carry MCP's `destructiveHint` annotation so a client asks the Member before calling one. Each such call is its own checkpoint, so Undo covers it.
 - Undo stays the safety net, but it only helps when a Member notices, so these rules come first.
 
 ### `packages/ui`
