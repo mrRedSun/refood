@@ -9,9 +9,9 @@ export type ThemeName = (typeof themeNames)[number]
 
 /** Colour roles. Every theme gives each of them a value. */
 export const colorTokens = [
-  /** The page behind everything. */
+  /** The canvas behind everything. */
   "bg",
-  /** Raised planes: sheets, cards, the tab bar. */
+  /** Raised planes set on the canvas: cards, groups, sheets. */
   "surface",
   /** Filled controls and the Member's chat bubble. */
   "surface-muted",
@@ -40,13 +40,32 @@ export const colorTokens = [
 ] as const
 export type ColorToken = (typeof colorTokens)[number]
 
-export const shadowTokens = ["raised", "sheet"] as const
+/**
+ * The translucent material of layers that float over content. The fills let what scrolls beneath show
+ * through, blurred; they are used through the `glass` utilities of styles.css, which also make them
+ * solid where transparency is unwanted or cannot be drawn.
+ */
+export const materialTokens = [
+  /** Bars and docks: tab bar, top bar, toolbar, composer. */
+  "surface-glass",
+  /** Layers that are read: sheets, dialogs, side panels, popovers. */
+  "surface-glass-strong",
+  /** The hairline that bounds a glass layer. */
+  "border-glass",
+  /** The light caught by the top edge of a glass layer. */
+  "highlight"
+] as const
+export type MaterialToken = (typeof materialTokens)[number]
+
+/** Elevation tiers, from a small control to a modal sheet. */
+export const shadowTokens = ["raised", "card", "floating", "popover", "sheet"] as const
 export type ShadowToken = (typeof shadowTokens)[number]
 
 export interface Theme {
   readonly name: ThemeName
   readonly colorScheme: "light" | "dark"
   readonly colors: Readonly<Record<ColorToken, string>>
+  readonly materials: Readonly<Record<MaterialToken, string>>
   readonly shadows: Readonly<Record<ShadowToken, string>>
 }
 
@@ -54,14 +73,14 @@ const light: Theme = {
   name: "light",
   colorScheme: "light",
   colors: {
-    bg: "#ffffff",
+    bg: "#f4f4f5",
     surface: "#ffffff",
-    "surface-muted": "#f3f3f3",
-    "surface-pressed": "#e8e8e8",
+    "surface-muted": "#ebebed",
+    "surface-pressed": "#e0e0e3",
     text: "#0d0d0d",
-    "text-muted": "#5d5d5d",
-    border: "#e6e6e6",
-    "border-strong": "#8a8a8a",
+    "text-muted": "#54545b",
+    border: "#e4e4e7",
+    "border-strong": "#83838a",
     primary: "#0d0d0d",
     "on-primary": "#ffffff",
     accent: "#0b7350",
@@ -73,9 +92,18 @@ const light: Theme = {
     focus: "#2160d8",
     scrim: "rgb(0 0 0 / 0.32)"
   },
+  materials: {
+    "surface-glass": "rgb(255 255 255 / 0.8)",
+    "surface-glass-strong": "rgb(255 255 255 / 0.92)",
+    "border-glass": "rgb(20 20 30 / 0.1)",
+    highlight: "rgb(255 255 255 / 0.95)"
+  },
   shadows: {
-    raised: "0 1px 2px rgb(0 0 0 / 0.06), 0 1px 1px rgb(0 0 0 / 0.04)",
-    sheet: "0 -8px 32px rgb(0 0 0 / 0.12)"
+    raised: "0 1px 2px rgb(20 20 30 / 0.08), 0 1px 1px rgb(20 20 30 / 0.04)",
+    card: "0 1px 2px rgb(20 20 30 / 0.06), 0 4px 16px -4px rgb(20 20 30 / 0.1)",
+    floating: "0 2px 6px rgb(20 20 30 / 0.08), 0 12px 32px -6px rgb(20 20 30 / 0.2)",
+    popover: "0 4px 12px rgb(20 20 30 / 0.1), 0 24px 56px -12px rgb(20 20 30 / 0.28)",
+    sheet: "0 -2px 8px rgb(20 20 30 / 0.06), 0 -12px 48px -4px rgb(20 20 30 / 0.2)"
   }
 }
 
@@ -83,14 +111,14 @@ const dark: Theme = {
   name: "dark",
   colorScheme: "dark",
   colors: {
-    bg: "#1c1c1c",
-    surface: "#262626",
-    "surface-muted": "#303030",
-    "surface-pressed": "#3b3b3b",
+    bg: "#161618",
+    surface: "#232326",
+    "surface-muted": "#2e2e32",
+    "surface-pressed": "#39393e",
     text: "#f2f2f2",
-    "text-muted": "#b1b1b1",
-    border: "#363636",
-    "border-strong": "#8c8c8c",
+    "text-muted": "#bdbdc2",
+    border: "#35353a",
+    "border-strong": "#8c8c92",
     primary: "#f2f2f2",
     "on-primary": "#141414",
     accent: "#5fcf9f",
@@ -102,9 +130,18 @@ const dark: Theme = {
     focus: "#82adff",
     scrim: "rgb(0 0 0 / 0.56)"
   },
+  materials: {
+    "surface-glass": "rgb(38 38 42 / 0.82)",
+    "surface-glass-strong": "rgb(38 38 42 / 0.93)",
+    "border-glass": "rgb(255 255 255 / 0.1)",
+    highlight: "rgb(255 255 255 / 0.2)"
+  },
   shadows: {
     raised: "0 1px 2px rgb(0 0 0 / 0.4)",
-    sheet: "0 -8px 32px rgb(0 0 0 / 0.5)"
+    card: "0 1px 2px rgb(0 0 0 / 0.4), 0 6px 18px -4px rgb(0 0 0 / 0.45)",
+    floating: "0 2px 8px rgb(0 0 0 / 0.4), 0 14px 36px -6px rgb(0 0 0 / 0.6)",
+    popover: "0 4px 12px rgb(0 0 0 / 0.45), 0 24px 56px -12px rgb(0 0 0 / 0.7)",
+    sheet: "0 -2px 8px rgb(0 0 0 / 0.35), 0 -12px 48px -4px rgb(0 0 0 / 0.6)"
   }
 }
 
@@ -113,14 +150,14 @@ const pink: Theme = {
   name: "pink",
   colorScheme: "light",
   colors: {
-    bg: "#fff7f9",
+    bg: "#fdf0f4",
     surface: "#ffffff",
-    "surface-muted": "#fbeaef",
-    "surface-pressed": "#f5dce4",
+    "surface-muted": "#f9e4eb",
+    "surface-pressed": "#f2d5df",
     text: "#2b1621",
-    "text-muted": "#74465a",
-    border: "#f2dbe3",
-    "border-strong": "#b07589",
+    "text-muted": "#6a3c50",
+    border: "#f1d6df",
+    "border-strong": "#a96d82",
     primary: "#9e2f5b",
     "on-primary": "#ffffff",
     accent: "#a8325f",
@@ -132,9 +169,18 @@ const pink: Theme = {
     focus: "#7a2045",
     scrim: "rgb(43 22 33 / 0.32)"
   },
+  materials: {
+    "surface-glass": "rgb(255 248 250 / 0.78)",
+    "surface-glass-strong": "rgb(255 250 251 / 0.92)",
+    "border-glass": "rgb(122 32 69 / 0.14)",
+    highlight: "rgb(255 255 255 / 0.95)"
+  },
   shadows: {
-    raised: "0 1px 2px rgb(122 32 69 / 0.08)",
-    sheet: "0 -8px 32px rgb(122 32 69 / 0.14)"
+    raised: "0 1px 2px rgb(122 32 69 / 0.1)",
+    card: "0 1px 2px rgb(122 32 69 / 0.07), 0 4px 16px -4px rgb(122 32 69 / 0.13)",
+    floating: "0 2px 6px rgb(122 32 69 / 0.09), 0 12px 32px -6px rgb(122 32 69 / 0.24)",
+    popover: "0 4px 12px rgb(122 32 69 / 0.12), 0 24px 56px -12px rgb(122 32 69 / 0.32)",
+    sheet: "0 -2px 8px rgb(122 32 69 / 0.07), 0 -12px 48px -4px rgb(122 32 69 / 0.22)"
   }
 }
 
@@ -171,6 +217,41 @@ export const nonTextPairs: readonly (readonly [foreground: ColorToken, backgroun
   ["focus", "bg"],
   ["focus", "surface"],
   ["focus", "surface-muted"]
+]
+
+/** What a glass layer may carry, and what may lie behind it. */
+export interface GlassPairs {
+  readonly material: "surface-glass" | "surface-glass-strong"
+  readonly backdrops: readonly ColorToken[]
+  /** Held to 4.5:1. */
+  readonly text: readonly ColorToken[]
+  /** Held to 3:1. */
+  readonly nonText: readonly ColorToken[]
+}
+
+const calmBackdrops = ["bg", "surface", "surface-muted", "accent-soft"] as const
+/** Solid fills and dark or bright text scroll under the bars too, and stand for photos. */
+const anyBackdrop = [...calmBackdrops, "primary", "text", "accent"] as const
+
+/**
+ * `text` and `text-muted` read on glass over anything. Accent and danger text, and control outlines,
+ * belong on `glass` only over calm content, or on `glass-strong`.
+ */
+export const glassPairs: readonly GlassPairs[] = [
+  { material: "surface-glass", backdrops: anyBackdrop, text: ["text", "text-muted"], nonText: ["focus"] },
+  {
+    material: "surface-glass",
+    backdrops: calmBackdrops,
+    text: ["accent", "danger", "success"],
+    nonText: ["primary"]
+  },
+  {
+    material: "surface-glass-strong",
+    backdrops: anyBackdrop,
+    text: ["text", "text-muted", "accent", "danger"],
+    nonText: ["focus", "primary"]
+  },
+  { material: "surface-glass-strong", backdrops: calmBackdrops, text: ["success"], nonText: ["border-strong"] }
 ]
 
 /** Theme-independent scales, emitted once on `:root`. */
@@ -210,6 +291,17 @@ export const radius: Readonly<Record<RadiusToken, string>> = {
   sheet: "1.75rem",
   full: "9999px"
 }
+
+/**
+ * How strongly a glass layer blurs what lies behind it, and how much it lifts that colour so the
+ * layer does not turn grey.
+ */
+export const blurTokens = ["sm", "md", "lg"] as const
+export type BlurToken = (typeof blurTokens)[number]
+
+export const blur: Readonly<Record<BlurToken, string>> = { sm: "8px", md: "20px", lg: "32px" }
+
+export const glassSaturation = "1.8"
 
 /** The spacing unit; Tailwind multiplies it (`p-4` is 4 units, 16px). */
 export const spacingUnit = "0.25rem"
