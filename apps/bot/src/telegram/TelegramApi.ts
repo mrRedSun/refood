@@ -1,0 +1,219 @@
+import { Context, Data, Duration, Effect, Layer, Option, Redacted, Schedule, Schema } from "effect"
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
+
+/** Telegram asked to slow down, and for how long. */
+export class TelegramRateLimited extends Data.TaggedError("TelegramRateLimited")<{
+  readonly retryAfter: Duration.Duration
+}> {}
+
+/** Telegram refused the request. `forbidden` is a user who has not started, or has blocked, the bot. */
+export class TelegramRejected extends Data.TaggedError("TelegramRejected")<{
+  readonly code: number
+  readonly reason: "forbidden" | "notModified" | "other"
+}> {}
+
+/**
+ * No usable answer. It carries no cause on purpose: the HTTP client's errors hold the request URL,
+ * and the URL holds the bot token.
+ */
+export class TelegramUnreachable extends Data.TaggedError("TelegramUnreachable") {}
+
+export type TelegramError = TelegramRateLimited | TelegramRejected | TelegramUnreachable
+
+export class FileTooLarge extends Data.TaggedError("FileTooLarge") {}
+
+export type Button = { readonly text: string; readonly data: string } | { readonly text: string; readonly url: string }
+
+export interface Outgoing {
+  readonly chatId: number
+  readonly threadId: Option.Option<number>
+  /** Telegram HTML. */
+  readonly html: string
+  readonly buttons?: readonly Button[]
+}
+
+export interface MessageRef {
+  readonly chatId: number
+  readonly messageId: number
+}
+
+export class TelegramApi extends Context.Service<
+  TelegramApi,
+  {
+    readonly getMe: Effect.Effect<{ readonly id: number; readonly username: string }, TelegramError>
+    /** A long poll. The updates are not parsed here, so one odd update cannot fail the batch. */
+    readonly getUpdates: (offset: number) => Effect.Effect<readonly unknown[], TelegramError>
+    /** Waits out rate limits, a few times. */
+    readonly send: (message: Outgoing) => Effect.Effect<MessageRef, TelegramError>
+    /** Waits out rate limits, a few times. Editing to the same text is a success. */
+    readonly edit: (ref: MessageRef, html: string, buttons?: readonly Button[]) => Effect.Effect<void, TelegramError>
+    /** One attempt: a progress line that is late is worth nothing. */
+    readonly editOnce: (ref: MessageRef, html: string) => Effect.Effect<void, TelegramError>
+    readonly answerCallback: (callbackId: string, text: string) => Effect.Effect<void, TelegramError>
+    readonly download: (fileId: string, maxBytes: number) => Effect.Effect<Uint8Array, TelegramError | FileTooLarge>
+  }
+>()("@refood/bot/TelegramApi") {}
+
+export interface TelegramApiSettings {
+  readonly apiUrl: string
+  readonly token: Redacted.Redacted
+}
+
+/** Seconds Telegram holds a `getUpdates` call open when there is nothing to deliver. */
+export const longPollSeconds = 50
+
+/** The longest rate limit the bot waits out. A longer one fails the call. */
+const maxRetryAfter = Duration.seconds(60)
+
+const Reply = Schema.Struct({
+  ok: Schema.Boolean,
+  result: Schema.optionalKey(Schema.Unknown),
+  error_code: Schema.optionalKey(Schema.Int),
+  description: Schema.optionalKey(Schema.String),
+  parameters: Schema.optionalKey(Schema.Struct({ retry_after: Schema.optionalKey(Schema.Number) }))
+})
+
+const failureOf = (reply: typeof Reply.Type): TelegramRateLimited | TelegramRejected => {
+  const retryAfter = reply.parameters?.retry_after
+  const code = reply.error_code ?? 0
+  if (code === 429 || retryAfter !== undefined) {
+    return new TelegramRateLimited({ retryAfter: Duration.seconds(retryAfter ?? 1) })
+  }
+  const notModified = (reply.description ?? "").includes("message is not modified")
+  return new TelegramRejected({ code, reason: code === 403 ? "forbidden" : notModified ? "notModified" : "other" })
+}
+
+/** Retries only a rate limit, which Telegram answers before it acts, so nothing is sent twice. */
+const waitingOutLimits = <A, R>(call: Effect.Effect<A, TelegramError, R>) =>
+  call.pipe(
+    Effect.retry({
+      while: (error) =>
+        error._tag === "TelegramRateLimited" && Duration.isLessThanOrEqualTo(error.retryAfter, maxRetryAfter),
+      schedule: Schedule.recurs(3).pipe(
+        Schedule.setInputType<TelegramError>(),
+        Schedule.modifyDelay(({ input }) =>
+          Effect.succeed(input._tag === "TelegramRateLimited" ? input.retryAfter : Duration.zero)
+        )
+      )
+    })
+  )
+
+const keyboard = (buttons: readonly Button[] = []) => ({
+  inline_keyboard:
+    buttons.length === 0
+      ? []
+      : [
+          buttons.map((button) =>
+            "url" in button ? { text: button.text, url: button.url } : { text: button.text, callback_data: button.data }
+          )
+        ]
+})
+
+const Me = Schema.Struct({ id: Schema.Int, username: Schema.String })
+const Sent = Schema.Struct({ message_id: Schema.Int })
+const File = Schema.Struct({ file_path: Schema.String, file_size: Schema.optionalKey(Schema.Int) })
+
+export const TelegramApiLive = (settings: TelegramApiSettings) =>
+  Layer.effect(
+    TelegramApi,
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient
+      const base = settings.apiUrl.replace(/\/$/u, "")
+      const token = () => Redacted.value(settings.token)
+      // No spans: a request's URL holds the token.
+      const untraced = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        Effect.provideService(effect, HttpClient.TracerDisabledWhen, () => true)
+
+      const attempt = <S extends Schema.Top & { readonly DecodingServices: never }>(
+        method: string,
+        body: Readonly<Record<string, unknown>>,
+        result: S,
+        timeout: Duration.Input = "15 seconds"
+      ): Effect.Effect<S["Type"], TelegramError> =>
+        HttpClientRequest.post(`${base}/bot${token()}/${method}`).pipe(
+          HttpClientRequest.bodyJsonUnsafe(body),
+          client.execute,
+          Effect.flatMap(HttpClientResponse.schemaBodyJson(Reply)),
+          Effect.timeout(timeout),
+          untraced,
+          Effect.mapError(() => new TelegramUnreachable()),
+          Effect.flatMap((reply): Effect.Effect<S["Type"], TelegramError> =>
+            reply.ok
+              ? Schema.decodeUnknownEffect(result)(reply.result).pipe(Effect.mapError(() => new TelegramUnreachable()))
+              : Effect.fail(failureOf(reply))
+          )
+        )
+
+      const getMe = attempt("getMe", {}, Me)
+
+      const getUpdates = (offset: number) =>
+        attempt(
+          "getUpdates",
+          { offset, timeout: longPollSeconds, limit: 50, allowed_updates: ["message", "callback_query"] },
+          Schema.Array(Schema.Unknown),
+          Duration.seconds(longPollSeconds + 10)
+        )
+
+      const send = (message: Outgoing) =>
+        waitingOutLimits(
+          attempt(
+            "sendMessage",
+            {
+              chat_id: message.chatId,
+              ...Option.match(message.threadId, { onNone: () => ({}), onSome: (id) => ({ message_thread_id: id }) }),
+              text: message.html,
+              parse_mode: "HTML",
+              link_preview_options: { is_disabled: true },
+              reply_markup: keyboard(message.buttons)
+            },
+            Sent
+          )
+        ).pipe(Effect.map((sent) => ({ chatId: message.chatId, messageId: sent.message_id })))
+
+      const editOnce = (ref: MessageRef, html: string, buttons?: readonly Button[]) =>
+        attempt(
+          "editMessageText",
+          {
+            chat_id: ref.chatId,
+            message_id: ref.messageId,
+            text: html,
+            parse_mode: "HTML",
+            link_preview_options: { is_disabled: true },
+            reply_markup: keyboard(buttons)
+          },
+          Schema.Unknown
+        ).pipe(
+          Effect.asVoid,
+          Effect.catchIf(
+            (error) => error._tag === "TelegramRejected" && error.reason === "notModified",
+            () => Effect.void
+          )
+        )
+
+      const edit = (ref: MessageRef, html: string, buttons?: readonly Button[]) =>
+        waitingOutLimits(editOnce(ref, html, buttons))
+
+      const answerCallback = (callbackId: string, text: string) =>
+        attempt("answerCallbackQuery", { callback_query_id: callbackId, text }, Schema.Unknown).pipe(Effect.asVoid)
+
+      const download = Effect.fn("TelegramApi.download")(function* (fileId: string, maxBytes: number) {
+        const file = yield* waitingOutLimits(attempt("getFile", { file_id: fileId }, File))
+        if ((file.file_size ?? 0) > maxBytes) {
+          yield* new FileTooLarge()
+        }
+        const bytes = yield* client.execute(HttpClientRequest.get(`${base}/file/bot${token()}/${file.file_path}`)).pipe(
+          Effect.flatMap(HttpClientResponse.filterStatusOk),
+          Effect.flatMap((response) => response.arrayBuffer),
+          Effect.timeout("30 seconds"),
+          untraced,
+          Effect.mapError(() => new TelegramUnreachable())
+        )
+        if (bytes.byteLength > maxBytes) {
+          yield* new FileTooLarge()
+        }
+        return new Uint8Array(bytes)
+      })
+
+      return TelegramApi.of({ getMe, getUpdates, send, edit, editOnce, answerCallback, download })
+    })
+  )

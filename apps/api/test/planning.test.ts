@@ -6,7 +6,8 @@ import {
   MemberRepositoryLive,
   SessionRepository,
   SessionRepositoryLive,
-  SignInAttemptRepositoryLive
+  SignInAttemptRepositoryLive,
+  TelegramLinkRepositoryLive
 } from "@refood/db"
 import {
   type Cart,
@@ -101,6 +102,7 @@ const services = (silpoLayer: Layer.Layer<SilpoClient>) =>
     HouseholdRepositoryLive,
     InviteRepositoryLive,
     McpAuthRepositoryLive,
+    TelegramLinkRepositoryLive.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
     fakeFetcher(new Map()),
     RecipeAccess.layer,
     PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
