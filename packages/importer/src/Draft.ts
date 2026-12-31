@@ -10,7 +10,7 @@ import {
   RecipeStep,
   Servings
 } from "@refood/domain"
-import { Option, Schema } from "effect"
+import { Option, Schema, Struct } from "effect"
 
 /** A catalogue recipe that filled a gap in a draft, and what it filled. */
 export const GroundingSource = Schema.Struct({
@@ -118,6 +118,6 @@ export const stageOf = (update: ImportUpdate): ImportStage => {
 
 /** The content a Member can save, once the draft has its servings. */
 export const toRecipeContent = (draft: ImportDraft): Option.Option<RecipeContent> => {
-  const { servings, sourceUrl: _sourceUrl, grounding: _grounding, ...content } = draft
-  return Option.map(servings, (stated) => ({ ...content, servings: stated }))
+  const content = Struct.omit(draft, ["servings", "sourceUrl", "grounding"])
+  return Option.map(draft.servings, (stated) => ({ ...content, servings: stated }))
 }

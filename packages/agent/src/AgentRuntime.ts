@@ -315,7 +315,7 @@ export class AgentRuntime extends Context.Service<
               )
             const show = (card: ToolCard) => Effect.suspend(() => keep(state.cards.put(card)))
 
-            const lookups = yield* FiberSet.make<void>()
+            const lookups = yield* FiberSet.make()
             const saved: SavedPhoto[] = []
             /** Looks for a dish's photo beside the turn, which never waits for it to show a card. */
             const lookUp = (dish: string, found: (photo: RecipeImage) => Effect.Effect<void>) =>
@@ -369,8 +369,7 @@ export class AgentRuntime extends Context.Service<
             const answer = (call: ModelCall): Effect.Effect<ToolAnswer> =>
               Effect.gen(function* () {
                 if (call.name === suggestToolName) {
-                  const early = answeredEarly.get(call.id)
-                  return early === undefined ? yield* suggest(call.params) : early
+                  return answeredEarly.get(call.id) ?? (yield* suggest(call.params))
                 }
                 const tool = byName.get(call.name)
                 if (tool === undefined) {

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { MediaId, type RecipeImage, type ToolCard } from "@refood/domain"
+import { type AgentEvent, MediaId, type RecipeImage } from "@refood/domain"
 import { Effect, Option, Stream } from "effect"
 import type { Response } from "effect/ai"
 import { readSuggestion } from "../src/index.ts"
@@ -44,10 +44,7 @@ const photo: RecipeImage = {
   author: Option.none()
 }
 
-const cardsIn = <E extends { readonly _tag: string }>(events: readonly E[]) =>
-  events.flatMap((event) =>
-    event._tag === "Card" ? [event as E & { readonly id: string; readonly card: ToolCard }] : []
-  )
+const cardsIn = (events: readonly AgentEvent[]) => events.flatMap((event) => (event._tag === "Card" ? [event] : []))
 
 describe("reading a suggestion", () => {
   it("counts a step's ingredients from their names", () => {

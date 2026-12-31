@@ -1,4 +1,4 @@
-import { Option } from "effect"
+import { Option, Struct } from "effect"
 import { type Amount, PositiveQuantity } from "./Quantity.ts"
 import type { Ingredient, RecipeContent, RecipeStep, Servings } from "./Recipe.ts"
 
@@ -9,9 +9,8 @@ const scaleAmount = (amount: Amount, factor: number): Amount => ({
 
 const scaleIngredient = (ingredient: Ingredient, factor: number): Ingredient => {
   // The source's words name the amount as it was, so they are dropped with it.
-  const { asWritten: _, ...rest } = ingredient
   return {
-    ...rest,
+    ...Struct.omit(ingredient, ["asWritten"]),
     amount: Option.map(ingredient.amount, (amount) => scaleAmount(amount, factor)),
     grams: Option.map(ingredient.grams, (grams) => PositiveQuantity.make(grams * factor))
   }

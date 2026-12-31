@@ -34,7 +34,7 @@ export class SuggestionStore extends Context.Service<
 >()("@refood/db/SuggestionStore") {}
 
 const Row = Schema.Struct({
-  card: ToolCard,
+  card: ToolCard.cases.Suggestion,
   saved_recipe_id: Schema.NullOr(RecipeId),
   saved_checkpoint_id: Schema.NullOr(AgentCheckpointId)
 })
@@ -59,6 +59,7 @@ export const SuggestionStoreLive = Layer.effect(
               SELECT c.card, c.saved_recipe_id, c.saved_checkpoint_id
               FROM chat_cards c JOIN chat_threads t ON t.id = c.thread_id
               WHERE c.id = ${cardId}
+                AND c.card->>'_tag' = 'Suggestion'
                 AND t.household_id = ${viewer.householdId}
                 AND t.deleted_at IS NULL
                 AND (t.member_id = ${viewer.memberId} OR t.shared_with_household)
@@ -66,9 +67,6 @@ export const SuggestionStoreLive = Layer.effect(
             `
             const found = yield* Effect.fromOption(Option.fromNullishOr(rows[0]), () => new SuggestionNotFound())
             const row = yield* Effect.orDie(Schema.decodeUnknownEffect(Row)(found))
-            if (row.card._tag !== "Suggestion") {
-              return yield* new SuggestionNotFound()
-            }
             if (row.saved_recipe_id !== null) {
               const saved = yield* recipes.get(row.saved_recipe_id).pipe(Effect.option)
               if (Option.isSome(saved)) {

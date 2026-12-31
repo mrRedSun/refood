@@ -44,13 +44,15 @@ describe("a thread's history", () => {
         author: "member",
         text: "**Member** - raw",
         at: "2027-01-04T09:01:00.000Z",
-        holdsImported: false
+        holdsImported: false,
+        cards: []
       }),
       chatMessage({
         author: "agent",
         text: "### Plan\n\n1. Cook **Syrnyky**\n2. Keep `foo_bar_baz` intact",
         at: "2027-01-04T09:02:00.000Z",
-        holdsImported: false
+        holdsImported: false,
+        cards: []
       })
     ]
     renderApp(`/chat?thread=${planIds.thread}`, {

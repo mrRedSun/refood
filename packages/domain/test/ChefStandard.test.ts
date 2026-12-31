@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Option, Schema } from "effect"
+import { Option, Schema, Struct } from "effect"
 import { chefStandardProblems, PositiveQuantity, RecipeContent } from "../src/index.ts"
 
 const omelette = Schema.decodeUnknownSync(RecipeContent)({
@@ -71,7 +71,7 @@ describe("chefStandardProblems", () => {
 
   it("names what a step and the Recipe lack", () => {
     const bare = problems((content) => {
-      const { description: _, equipment: __, ...rest } = content
+      const rest = Struct.omit(content, ["description", "equipment"])
       return { ...rest, steps: [{ text: "Cook it.", timerSeconds: Option.none() }] }
     })
     assert.include(bare, "lacks: description, equipment")
