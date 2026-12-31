@@ -19,12 +19,28 @@ export interface ImportJobsLimits {
 
 export const defaultImportJobsLimits: ImportJobsLimits = { maxActive: 20, maxFinished: 200 }
 
+/**
+ * Hears of a job before its readers do, so a reader told of an update can already find it stored.
+ * It runs in the job's fiber, one call at a time.
+ */
+export interface ImportRecorder {
+  /** Runs once the job has its slot, before the job begins. */
+  readonly started: (id: ImportJobId) => Effect.Effect<void>
+  /**
+   * Runs for each update until the job has ended. When it dies on one, the job ends as failed.
+   */
+  readonly updated: (id: ImportJobId, update: ImportUpdate) => Effect.Effect<void>
+}
+
+const noRecorder: ImportRecorder = { started: () => Effect.void, updated: () => Effect.void }
+
 const isFinished = (update: ImportUpdate): boolean => update._tag !== "Progress"
 
 const cancelled = ImportUpdate.cases.Failed.make({ reason: "cancelled" })
 
 interface Job {
   readonly householdId: HouseholdId
+  readonly recorder: ImportRecorder
   /** The latest update, which carries the stage to resume from. */
   readonly latest: SubscriptionRef.SubscriptionRef<ImportUpdate>
 }
@@ -33,7 +49,11 @@ export class ImportJobs extends Context.Service<
   ImportJobs,
   {
     /** Returns the job's id at once; the job runs in its own fiber. */
-    readonly start: (householdId: HouseholdId, source: ImportSource) => Effect.Effect<ImportJobId, ImportJobsBusy>
+    readonly start: (
+      householdId: HouseholdId,
+      source: ImportSource,
+      recorder?: ImportRecorder
+    ) => Effect.Effect<ImportJobId, ImportJobsBusy>
     /**
      * The latest update, then each one after it, ending with the outcome. Closing the stream leaves
      * the job running, so a client can subscribe again.
@@ -64,17 +84,25 @@ export class ImportJobs extends Context.Service<
           }
         }
 
-        /** Publishes an update. A job's first outcome stands: cancelling a finished job changes nothing. */
+        /**
+         * Records an update, then publishes it. A job's first outcome stands: cancelling a finished
+         * job changes nothing. A failure is published even when it cannot be recorded, so no reader
+         * waits forever.
+         */
         const publish = (id: ImportJobId, job: Job, update: ImportUpdate) =>
-          SubscriptionRef.update(job.latest, (current) => (isFinished(current) ? current : update)).pipe(
-            Effect.andThen(
-              Effect.sync(() => {
-                if (isFinished(update)) {
-                  retire(id)
-                }
-              })
-            )
-          )
+          Effect.gen(function* () {
+            if (isFinished(yield* SubscriptionRef.get(job.latest))) {
+              return
+            }
+            const recorded = job.recorder.updated(id, update)
+            yield* update._tag === "Failed"
+              ? Effect.catchDefect(recorded, () => Effect.logError("import outcome not recorded"))
+              : recorded
+            yield* SubscriptionRef.set(job.latest, update)
+            if (isFinished(update)) {
+              retire(id)
+            }
+          })
 
         const find = (householdId: HouseholdId, id: ImportJobId) =>
           Effect.suspend(() => {
@@ -82,10 +110,15 @@ export class ImportJobs extends Context.Service<
             return job?.householdId === householdId ? Effect.succeed(job) : Effect.fail(new ImportJobNotFound())
           })
 
-        const start = Effect.fn("ImportJobs.start")(function* (householdId: HouseholdId, source: ImportSource) {
+        const start = Effect.fn("ImportJobs.start")(function* (
+          householdId: HouseholdId,
+          source: ImportSource,
+          recorder: ImportRecorder = noRecorder
+        ) {
           const id = ImportJobId.make(yield* Effect.sync(() => globalThis.crypto.randomUUID()))
           const job: Job = {
             householdId,
+            recorder,
             latest: yield* SubscriptionRef.make<ImportUpdate>(
               ImportUpdate.cases.Progress.make({ stage: ImportStage.cases.Validating.make({}) })
             )
@@ -99,6 +132,14 @@ export class ImportJobs extends Context.Service<
             active.add(id)
             return Effect.void
           })
+          yield* recorder.started(id).pipe(
+            Effect.onError(() =>
+              Effect.sync(() => {
+                active.delete(id)
+                jobs.delete(id)
+              })
+            )
+          )
           yield* FiberMap.run(
             fibers,
             id,

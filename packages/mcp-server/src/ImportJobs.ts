@@ -1,14 +1,25 @@
-import { NotFound } from "@refood/db"
-import type { HouseholdId, ImportJobId, ImportSource } from "@refood/domain"
+import { ChangeContext, type HouseholdScope, ImportJobStore, NotFound, type StoredImportJob } from "@refood/db"
 import {
-  defaultImportJobsLimits,
+  type HouseholdId,
+  type ImportJobId,
+  ImportNotWaiting,
+  ImportSource,
+  ImportStage,
+  RecipeId,
+  type Servings
+} from "@refood/domain"
+import {
+  ImportDraft,
   ImportJob,
   ImportJobs as ImporterJobs,
   type ImportJobsBusy,
-  type ImportUpdate
+  type ImportRecorder,
+  type ImportUpdate,
+  stageOf,
+  toRecipeContent
 } from "@refood/importer"
-import { Context, Effect, Layer, Semaphore, Stream } from "effect"
-import { FeatureUnavailable } from "./Errors.ts"
+import { Context, Effect, FileSystem, Layer, Option, Schedule, Schema, Semaphore, Stream } from "effect"
+import { HouseholdData } from "./HouseholdData.ts"
 
 /** Model calls and downloads are expensive, so only this many imports run at once; the rest wait. */
 const maxRunningImports = 2
@@ -33,48 +44,215 @@ const runningAtMostTwo = Layer.effect(
   })
 )
 
-/** ImportJobs by handle: starting one returns at once, and its progress is read separately. */
+/** The Member who asks, with the Household they act in. */
+type Caller = HouseholdScope["Service"]
+
+/**
+ * What becomes of a finished draft. A job a Member starts in the app saves its Recipe by itself.
+ * One started through a tool keeps the draft, for the agent or client to show and then save with
+ * `create_recipe`, which its AgentCheckpoint records.
+ */
+export type AfterImport = "saveRecipe" | "keepDraft"
+
+/** An ImportJob as it was last saved. */
+export const ImportStatus = Schema.Struct({
+  stage: ImportStage,
+  recipeId: Schema.OptionFromNullOr(RecipeId),
+  /** What the job read, until its Recipe is saved. */
+  draft: Schema.OptionFromNullOr(ImportDraft)
+})
+export type ImportStatus = typeof ImportStatus.Type
+
+const hasEnded = ({ stage }: ImportStatus): boolean =>
+  stage._tag === "Completed" || stage._tag === "NeedsInput" || stage._tag === "Failed"
+
+const draftOf = (update: ImportUpdate): Option.Option<ImportDraft> =>
+  update._tag === "Completed" || update._tag === "NeedsInput" ? Option.some(update.draft) : Option.none()
+
+const encodeDraft = Schema.encodeEffect(Schema.toCodecJson(ImportDraft))
+const decodeDraft = Schema.decodeUnknownEffect(Schema.toCodecJson(ImportDraft))
+
+const cancelled = ImportStage.cases.Failed.make({ reason: "cancelled" })
+
+/** A Member's own import: authored by them, recorded in no AgentCheckpoint. */
+const byMember = Effect.provideService(ChangeContext, { checkpoint: Option.none() })
+
+/**
+ * ImportJobs by handle, stored in Postgres: starting one returns at once, and its progress is read
+ * separately, also after the reader or this process went away. The web app, the agent and `/mcp`
+ * share it. Every method takes the caller's Household, and another Household's job is `NotFound`.
+ */
 export class ImportJobs extends Context.Service<
   ImportJobs,
   {
     readonly start: (
-      householdId: HouseholdId,
-      source: ImportSource
-    ) => Effect.Effect<ImportJobId, ImportJobsBusy | FeatureUnavailable>
-    readonly status: (
-      householdId: HouseholdId,
-      id: ImportJobId
-    ) => Effect.Effect<ImportUpdate, NotFound | FeatureUnavailable>
+      caller: Caller,
+      source: ImportSource,
+      after: AfterImport
+    ) => Effect.Effect<ImportJobId, ImportJobsBusy>
+    /** Starts an import of a photo a Member uploaded. The photo is deleted when the job ends. */
+    readonly startPhoto: (caller: Caller, photo: Uint8Array) => Effect.Effect<ImportJobId, ImportJobsBusy>
+    readonly status: (householdId: HouseholdId, id: ImportJobId) => Effect.Effect<ImportStatus, NotFound>
+    /**
+     * The latest saved status, then each later one until the job ends. Closing the stream leaves
+     * the job running.
+     */
+    readonly updates: (householdId: HouseholdId, id: ImportJobId) => Stream.Stream<ImportStatus, NotFound>
+    /** Completes a job that waits for its servings: saves its Recipe with them. */
+    readonly supplyServings: (
+      caller: Caller,
+      id: ImportJobId,
+      servings: Servings
+    ) => Effect.Effect<ImportStatus, NotFound | ImportNotWaiting>
+    /** Stops a job. One that has ended stays as it is. */
+    readonly cancel: (householdId: HouseholdId, id: ImportJobId) => Effect.Effect<void, NotFound>
   }
 >()("@refood/mcp-server/ImportJobs") {
-  /** For a deployment without an importer. */
-  static readonly unavailable = Layer.succeed(ImportJobs, {
-    start: () => Effect.fail(new FeatureUnavailable({ feature: "import" })),
-    status: () => Effect.fail(new FeatureUnavailable({ feature: "import" }))
-  })
-
   /**
-   * Over the importer's own `ImportJobs`, which runs jobs in this process and keeps the last
-   * `capacity` finished ones. A restart forgets them. Needs `ImportJob`.
+   * Runs the jobs in this process. As it starts it ends the jobs an earlier process left running,
+   * so only one process at a time may hold this layer. Needs `ImportJob`, `ImportJobStore`,
+   * `HouseholdData` and a file system.
    */
-  static readonly layerInMemory = (capacity: number) =>
-    Layer.effect(
-      ImportJobs,
-      Effect.gen(function* () {
-        const jobs = yield* ImporterJobs
-        return ImportJobs.of({
-          start: (householdId, source) => jobs.start(householdId, source),
-          status: (householdId, id) =>
-            jobs.updates(householdId, id).pipe(
-              // The first update is the latest one.
-              Stream.runHead,
-              Effect.flatMap((latest) => Effect.fromOption(latest, () => new NotFound({ kind: "ImportJob" }))),
-              Effect.catchTag("ImportJobNotFound", () => Effect.fail(new NotFound({ kind: "ImportJob" })))
-            )
+  static readonly layer = Layer.effect(
+    ImportJobs,
+    Effect.gen(function* () {
+      const jobs = yield* ImporterJobs
+      const store = yield* ImportJobStore
+      const data = yield* HouseholdData
+      const files = yield* FileSystem.FileSystem
+
+      const abandoned = yield* store.failUnfinished
+      if (abandoned > 0) {
+        yield* Effect.logWarning("imports abandoned by a restart").pipe(Effect.annotateLogs({ count: abandoned }))
+      }
+
+      const toStatus = (job: StoredImportJob): Effect.Effect<ImportStatus> =>
+        // This service wrote the draft itself, so one that does not decode is a bug.
+        Effect.transposeOption(Option.map(job.draft, decodeDraft)).pipe(
+          Effect.orDie,
+          Effect.map((draft) => ({ stage: job.stage, recipeId: job.recipeId, draft }))
+        )
+
+      const status = Effect.fn("ImportJobs.status")((householdId: HouseholdId, id: ImportJobId) =>
+        store.get(householdId, id).pipe(
+          Effect.flatMap((found) => Effect.fromOption(found, () => new NotFound({ kind: "ImportJob" }))),
+          Effect.flatMap(toStatus)
+        )
+      )
+
+      /** Saves a draft as the job's Recipe. False when the job had already ended. */
+      const saveRecipe = (caller: Caller, id: ImportJobId, draft: ImportDraft) =>
+        Effect.gen(function* () {
+          const content = yield* Effect.fromOption(toRecipeContent(draft)).pipe(
+            Effect.catch(() => Effect.die(new Error("A draft is saved only once it has its servings")))
+          )
+          const { recipes } = yield* data.forScope(caller)
+          return yield* store.complete(
+            caller.householdId,
+            id,
+            Effect.map(byMember(recipes.create(content)), (recipe) => recipe.id)
+          )
         })
+
+      const recordStage = (householdId: HouseholdId, id: ImportJobId, update: ImportUpdate) =>
+        Effect.transposeOption(Option.map(draftOf(update), encodeDraft)).pipe(
+          Effect.orDie,
+          Effect.flatMap((draft) => store.record(householdId, id, stageOf(update), draft))
+        )
+
+      const recorder = (
+        caller: Caller,
+        source: ImportSource,
+        after: AfterImport,
+        release: Effect.Effect<void>
+      ): ImportRecorder => ({
+        started: (id) => store.create({ id, householdId: caller.householdId, requestedBy: caller.memberId, source }),
+        updated: (id, update) => {
+          switch (update._tag) {
+            case "Progress":
+              return recordStage(caller.householdId, id, update)
+            case "Completed":
+              return after === "saveRecipe"
+                ? Effect.andThen(saveRecipe(caller, id, update.draft), release)
+                : Effect.andThen(recordStage(caller.householdId, id, update), release)
+            case "NeedsInput":
+              return Effect.andThen(recordStage(caller.householdId, id, update), release)
+            case "Failed":
+              // The last chance to say so: until a restart the job would read as still running.
+              return recordStage(caller.householdId, id, update).pipe(
+                Effect.sandbox,
+                Effect.retry({ times: 3, schedule: Schedule.exponential("500 millis") }),
+                Effect.catch(Effect.failCause),
+                Effect.ensuring(release)
+              )
+          }
+        }
       })
-    ).pipe(
-      Layer.provide(ImporterJobs.layerWith({ ...defaultImportJobsLimits, maxFinished: capacity })),
-      Layer.provide(runningAtMostTwo)
-    )
+
+      const start = Effect.fn("ImportJobs.start")((caller: Caller, source: ImportSource, after: AfterImport) =>
+        jobs.start(caller.householdId, source, recorder(caller, source, after, Effect.void))
+      )
+
+      // Uninterruptible, so a client that hangs up cannot leave a photo that no job will delete.
+      const startPhoto = Effect.fn("ImportJobs.startPhoto")((caller: Caller, photo: Uint8Array) =>
+        Effect.gen(function* () {
+          const directory = yield* Effect.orDie(files.makeTempDirectory({ prefix: "refood-photo-" }))
+          const release = files
+            .remove(directory, { recursive: true, force: true })
+            .pipe(Effect.catch(() => Effect.logWarning("an imported photo was not deleted")))
+          const path = `${directory}/photo`
+          const source = ImportSource.cases.Photo.make({ path })
+          return yield* files.writeFile(path, photo, { mode: 0o600 }).pipe(
+            Effect.orDie,
+            Effect.andThen(jobs.start(caller.householdId, source, recorder(caller, source, "saveRecipe", release))),
+            Effect.onError(() => release)
+          )
+        }).pipe(Effect.uninterruptible)
+      )
+
+      const updates = (householdId: HouseholdId, id: ImportJobId): Stream.Stream<ImportStatus, NotFound> => {
+        const saved = status(householdId, id)
+        return Stream.unwrap(
+          Effect.map(saved, (first) =>
+            hasEnded(first)
+              ? Stream.succeed(first)
+              : jobs.updates(householdId, id).pipe(
+                  // Each update is stored before it is published, so what is read here is at least as new.
+                  Stream.mapEffect(() => saved),
+                  // The job ended and was forgotten since `first` was read.
+                  Stream.catchTag("ImportJobNotFound", () => Stream.fromEffect(saved)),
+                  Stream.changesWith((left, right) => left.stage._tag === right.stage._tag),
+                  Stream.takeUntil(hasEnded)
+                )
+          )
+        )
+      }
+
+      const supplyServings = Effect.fn("ImportJobs.supplyServings")(function* (
+        caller: Caller,
+        id: ImportJobId,
+        servings: Servings
+      ) {
+        const current = yield* status(caller.householdId, id)
+        const draft = yield* Effect.fromOption(
+          current.stage._tag === "NeedsInput" ? current.draft : Option.none(),
+          () => new ImportNotWaiting()
+        )
+        // False when another tap or Member answered first.
+        if (!(yield* saveRecipe(caller, id, { ...draft, servings: Option.some(servings) }))) {
+          yield* Effect.fail(new ImportNotWaiting())
+        }
+        return yield* status(caller.householdId, id)
+      })
+
+      const cancel = Effect.fn("ImportJobs.cancel")(function* (householdId: HouseholdId, id: ImportJobId) {
+        yield* status(householdId, id)
+        yield* jobs
+          .cancel(householdId, id)
+          .pipe(Effect.catchTag("ImportJobNotFound", () => store.record(householdId, id, cancelled, Option.none())))
+      })
+
+      return ImportJobs.of({ start, startPhoto, status, updates, supplyServings, cancel })
+    })
+  ).pipe(Layer.provide(ImporterJobs.layer), Layer.provide(runningAtMostTwo))
 }

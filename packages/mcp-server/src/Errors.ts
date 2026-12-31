@@ -40,11 +40,6 @@ export class InvalidToolInput extends Schema.TaggedError<InvalidToolInput>()("In
 /** Copying a week would overwrite slots that are already planned. */
 export class TargetWeekNotEmpty extends Schema.TaggedError<TargetWeekNotEmpty>()("TargetWeekNotEmpty", {}) {}
 
-/** A capability this deployment has not been given an implementation for. */
-export class FeatureUnavailable extends Schema.TaggedError<FeatureUnavailable>()("FeatureUnavailable", {
-  feature: Schema.Literals(["import", "silpo", "translation", "catalogue"])
-}) {}
-
 /** Something broke on the server. The cause is logged by tag only and never sent. */
 export class ToolCrashed extends Schema.TaggedError<ToolCrashed>()("ToolCrashed", {}) {}
 
@@ -55,7 +50,6 @@ export type ToolFailure =
   | UnknownTool
   | InvalidToolInput
   | TargetWeekNotEmpty
-  | FeatureUnavailable
   | ImportJobsBusy
   | ToolCrashed
   | NotFound
@@ -85,8 +79,6 @@ export const describeFailure = (failure: ToolFailure): string => {
       return `The arguments are invalid: ${failure.detail}`
     case "TargetWeekNotEmpty":
       return "The target week already has planned meals. Remove them first or choose another week."
-    case "FeatureUnavailable":
-      return `The ${failure.feature} feature is not set up on this server. Do not retry.`
     case "ImportJobsBusy":
       return "Too many imports are running or waiting. Wait for one to finish, then try again."
     case "ToolCrashed":

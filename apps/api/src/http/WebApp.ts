@@ -11,7 +11,7 @@ import { ApiSettings } from "../Settings.ts"
 
 /**
  * Paths the server answers itself, now or once their tickets land: the HttpApi contract, the
- * health check, the api's own pages, MCP and its OAuth server, stored media, and well-known
+ * health check, the api's own pages and the Silpo callback, MCP and its OAuth server, stored media, and well-known
  * documents. The web app never answers under them, not even with its `index.html`, so a missing
  * endpoint is a 404 and not a page.
  */
@@ -22,6 +22,7 @@ export const serverPathPrefixes = [
   "/auth",
   "/invite",
   "/telegram",
+  "/silpo",
   "/mcp",
   "/oauth",
   "/media",

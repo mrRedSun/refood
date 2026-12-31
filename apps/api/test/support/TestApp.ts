@@ -6,15 +6,16 @@ import { SecureRandom } from "effect/crypto"
 import { HttpRouter, HttpServer } from "effect/http"
 import { AppRoutes } from "../../src/App.ts"
 import { RecipeAccess } from "../../src/http/RecipeHandlers.ts"
-import { UnavailableFeatures, UnavailableTranslator } from "../../src/mcp/Unavailable.ts"
 import { MediaAccess } from "../../src/media/MediaAccess.ts"
 import { MediaStore } from "../../src/media/MediaStore.ts"
 import { RecipeTranslations } from "../../src/RecipeTranslations.ts"
 import { OidcClient } from "../../src/oidc/OidcClient.ts"
 import { ApiSettings, type ApiSettingsShape, type LegalSettings } from "../../src/Settings.ts"
 import { SilpoDisabled } from "../../src/Silpo.ts"
+import type { SilpoAccounts } from "../../src/SilpoAccounts.ts"
 import { fakeFetcher, fakeMcpRepository, type TestDocument } from "./FakeMcp.ts"
 import { type FakeState, fakeRepositories } from "./Fakes.ts"
+import { TestTools, UnusedChat, UnusedImports } from "./Unused.ts"
 
 export const appOrigin = "https://refood.test"
 
@@ -111,12 +112,12 @@ const testServices = (
   issuer: string,
   recipes: Layer.Layer<RecipeAccess>,
   translations: Layer.Layer<RecipeTranslations>,
-  planning: Layer.Layer<PlanningAccess | SilpoClient>,
+  planning: Layer.Layer<PlanningAccess | SilpoClient | SilpoAccounts>,
   media: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>,
   fetcher: Layer.Layer<GuardedFetch, Config.ConfigError>,
   legal?: LegalSettings
-) =>
-  Layer.mergeAll(
+) => {
+  const services = Layer.mergeAll(
     fakeRepositories(state),
     fakeMcpRepository(),
     fetcher,
@@ -126,13 +127,15 @@ const testServices = (
     planning,
     // The api's tests reach /mcp's authorization and tool list, never a Household's data.
     Layer.succeed(HouseholdData, { forScope: () => Effect.die("no Household data in api tests") }),
-    UnavailableFeatures,
-    UnavailableTranslator,
+    UnusedChat,
+    UnusedImports,
     media,
     SecureRandom.layerWebCrypto,
     Layer.succeed(ApiSettings, { ...testSettings(issuer), ...(legal === undefined ? {} : { legal }) }),
     HttpServer.layerServices
   )
+  return Layer.provideMerge(TestTools, services)
+}
 
 /** Everything the app's routes need, whether faked or on Postgres. */
 export type TestServices = Layer.Success<ReturnType<typeof testServices>>
@@ -148,7 +151,7 @@ export const makeTestApp = (
   options: {
     readonly recipes?: Layer.Layer<RecipeAccess>
     readonly translations?: Layer.Layer<RecipeTranslations>
-    readonly planning?: Layer.Layer<PlanningAccess | SilpoClient>
+    readonly planning?: Layer.Layer<PlanningAccess | SilpoClient | SilpoAccounts>
     readonly media?: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>
     /** Given, the request logger runs and every log line is pushed here as text. */
     readonly logLines?: string[]

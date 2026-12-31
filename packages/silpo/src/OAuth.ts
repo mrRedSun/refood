@@ -140,6 +140,20 @@ export const discoverAuthorizationServer = (
   })
 
 /**
+ * What refood tells an authorization server about itself, by registration or in its Client ID
+ * Metadata Document: a public web client that comes back to `redirectUri`.
+ */
+export const clientMetadata = (redirectUri: string) =>
+  ({
+    client_name: "refood",
+    application_type: "web",
+    redirect_uris: [redirectUri],
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"],
+    token_endpoint_auth_method: "none"
+  }) as const
+
+/**
  * Registers refood as a public client (no secret; PKCE authenticates it), with Dynamic Client
  * Registration, which MCP 2026-07-28 keeps only for servers without Client ID Metadata Documents.
  * It names the `application_type` as that revision requires: `web`, since the callback is
@@ -158,14 +172,7 @@ export const registerClient = (
       http,
       HttpClientRequest.post(endpoint).pipe(
         HttpClientRequest.acceptJson,
-        HttpClientRequest.bodyJsonUnsafe({
-          client_name: "refood",
-          application_type: "web",
-          redirect_uris: [redirectUri],
-          grant_types: ["authorization_code", "refresh_token"],
-          response_types: ["code"],
-          token_endpoint_auth_method: "none"
-        })
+        HttpClientRequest.bodyJsonUnsafe(clientMetadata(redirectUri))
       ),
       oauthBounds,
       (response) => (isOk(response) ? readBody(response, oauthBounds.maxBytes) : Effect.fail(registrationError))

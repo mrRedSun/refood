@@ -46,12 +46,13 @@ const hasControlOrBackslash = (value: string): boolean =>
   })
 
 /**
- * The path to return to after signing in. Only a path on this app is accepted; anything that a
- * browser could read as another origin (`//host`, `/\host`, a scheme) falls back to `/`.
+ * The path to return to after signing in or connecting an account. Only a path on this app is
+ * accepted; anything that a browser could read as another origin (`//host`, `/\host`, a scheme)
+ * becomes `fallback`.
  */
-export const returnPath = (raw: Option.Option<string>): string =>
+export const returnPath = (raw: Option.Option<string>, fallback = "/"): string =>
   Option.match(raw, {
-    onNone: () => "/",
+    onNone: () => fallback,
     onSome: (value) =>
       value.startsWith("/") &&
       !value.startsWith("//") &&
@@ -59,7 +60,7 @@ export const returnPath = (raw: Option.Option<string>): string =>
       !hasControlOrBackslash(value) &&
       value.length <= 512
         ? value
-        : "/"
+        : fallback
   })
 
 /** The query parameters of the callback that matter to the flow. */
