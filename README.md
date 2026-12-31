@@ -8,7 +8,7 @@ An AI-native, bilingual (English and Ukrainian) app for meal prep, recipes and g
 
 - Recipes and weekly meal plans for a household, in English and Ukrainian.
 - An agent that edits recipes and plans, with one-tap undo of each turn.
-- Shopping through each household's own Silpo MCP connection (`mcp.silpo.ua/mcp`). The agent cannot check out or place orders.
+- Shopping through a Member's own Silpo MCP connection (`mcp.silpo.ua/mcp`), whose cart they can share with the household. The agent cannot check out or place orders.
 - Guided cooking mode.
 - Light, Dark and Pretty Pink themes.
 - Sign-in through Authelia (OIDC), and an MCP server protected by OAuth 2.1 that is backed by Authelia.
@@ -52,4 +52,5 @@ The gate files (CI, checks, workspace config, `Dockerfile`, `scripts/`, agent ru
 ## Documentation
 
 - [Glossary](GLOSSARY.md)
+- [Architecture](docs/ARCHITECTURE.md)
 - [Architecture decisions](docs/adr/)
