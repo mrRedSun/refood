@@ -1,0 +1,239 @@
+// @vitest-environment happy-dom
+import { AggregateVersion, RevisionConflict } from "@refood/domain"
+import { screen, waitFor, within } from "@testing-library/react"
+import { userEvent } from "@testing-library/user-event"
+import { Effect, Option } from "effect"
+import { describe, expect, it, vi } from "vitest"
+import type { RecipeApiShape } from "../src/features/recipes/api/RecipeApi.ts"
+import { renderApp } from "./harness.tsx"
+import { setupViewTests } from "./setup.ts"
+import {
+  content,
+  fakeKitchen,
+  recipeIds,
+  stage,
+  syrnyky,
+  syrnykyContent,
+  unservedKitchen,
+  type FakeKitchen
+} from "./kitchen.ts"
+
+setupViewTests()
+
+const open = (path: string, kitchen: FakeKitchen = {}) => {
+  const user = userEvent.setup()
+  const { router } = renderApp(path, { kitchen: fakeKitchen(kitchen) })
+  return { user, router }
+}
+
+const detail = `/recipes/${recipeIds.syrnyky}`
+
+describe("the library", () => {
+  it("lists recipes with tabular facts and filters them", async () => {
+    const list = vi.fn<RecipeApiShape["list"]>(() => Effect.succeed([syrnyky]))
+    const { user, router } = open("/recipes", { recipes: { list } })
+    expect(await screen.findByRole("button", { name: /Syrnyky/ })).toBeDefined()
+    expect(screen.getByRole("button", { name: /Syrnyky/ }).textContent).toContain("≥ 375 kcal")
+    await user.type(screen.getByRole("searchbox", { name: "Search recipes" }), "syr")
+    await waitFor(() => {
+      expect(list).toHaveBeenLastCalledWith("syr")
+    })
+    await user.click(screen.getByRole("button", { name: "Under 500 kcal" }))
+    expect(await screen.findByText("Nothing matches")).toBeDefined()
+    await user.click(screen.getByRole("button", { name: "Clear search and filters" }))
+    expect(await screen.findByRole("button", { name: /Syrnyky/ })).toBeDefined()
+    expect(router.state.location.search).toEqual({})
+  })
+
+  it("says so while the server has no recipe endpoints, with a way to try again", async () => {
+    renderApp("/recipes", { kitchen: unservedKitchen })
+    expect(await screen.findByText("This part of refood isn't connected on this server yet.")).toBeDefined()
+    expect(screen.getByRole("button", { name: "Try again" })).toBeDefined()
+  })
+
+  it("restores a deleted recipe from the trash", async () => {
+    const undelete = vi.fn<RecipeApiShape["undelete"]>(() => Effect.succeed(syrnyky))
+    const { user } = open("/recipes?view=trash", {
+      recipes: { listDeleted: Effect.succeed([syrnyky]), undelete }
+    })
+    await user.click(await screen.findByRole("button", { name: "Restore Syrnyky" }))
+    expect(undelete).toHaveBeenCalledWith(syrnyky.id, syrnyky.version)
+    expect(await screen.findByText("Recipe restored")).toBeDefined()
+  })
+
+  it("follows an import, reconnects after a lost connection and cancels it", async () => {
+    let attempts = 0
+    const followImport: RecipeApiShape["followImport"] = (_id, onProgress) =>
+      Effect.suspend(() => {
+        attempts += 1
+        onProgress({ stage: stage("Downloading"), recipeId: Option.none() })
+        return attempts === 1 ? Effect.die("connection dropped") : Effect.never
+      })
+    const startImport = vi.fn<RecipeApiShape["startImport"]>(() => Effect.succeed(recipeIds.job))
+    const cancelImport = vi.fn<RecipeApiShape["cancelImport"]>(() => Effect.void)
+    const { user, router } = open("/recipes", { recipes: { startImport, followImport, cancelImport } })
+    await user.click(await screen.findByRole("button", { name: "Add recipe" }))
+    const sheet = await screen.findByRole("dialog", { name: "Add a recipe" })
+    await user.click(within(sheet).getByRole("radio", { name: "Video" }))
+    await user.type(within(sheet).getByLabelText("YouTube or Instagram Reel link"), "https://youtu.be/abc")
+    await user.click(within(sheet).getByRole("button", { name: "Import" }))
+    expect(startImport).toHaveBeenCalledWith({ _tag: "Video", url: "https://youtu.be/abc" })
+    expect(router.state.location.search).toEqual({ job: recipeIds.job })
+    await user.click(await within(sheet).findByRole("button", { name: "Reconnect" }))
+    expect(within(sheet).getByRole("status").textContent).toContain("Downloading the video")
+    await user.click(within(sheet).getByRole("button", { name: "Cancel import" }))
+    expect(cancelImport).toHaveBeenCalledWith(recipeIds.job)
+    expect(await within(sheet).findByRole("button", { name: "Import" })).toBeDefined()
+  })
+
+  it("resumes the job named in the URL and opens its recipe", async () => {
+    const followImport: RecipeApiShape["followImport"] = (_id, onProgress) =>
+      Effect.sync(() => {
+        onProgress({ stage: stage("Completed"), recipeId: Option.some(recipeIds.syrnyky) })
+      })
+    const { user, router } = open(`/recipes?job=${recipeIds.job}`, { recipes: { followImport } })
+    const sheet = await screen.findByRole("dialog", { name: "Add a recipe" })
+    expect(await within(sheet).findByText("Your recipe is ready")).toBeDefined()
+    await user.click(within(sheet).getByRole("button", { name: "Open recipe" }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(detail)
+    })
+  })
+
+  it("creates a recipe typed by hand", async () => {
+    const create = vi.fn<RecipeApiShape["create"]>(() => Effect.succeed(syrnyky))
+    const { user, router } = open("/recipes", { recipes: { create } })
+    await user.click(await screen.findByRole("button", { name: "Add recipe" }))
+    const sheet = await screen.findByRole("dialog")
+    await user.click(within(sheet).getByRole("radio", { name: "Type" }))
+    await user.click(within(sheet).getByRole("button", { name: "Save recipe" }))
+    expect(within(sheet).getByRole("alert").textContent).toContain("title")
+    await user.type(within(sheet).getByLabelText("Title"), "Toast")
+    await user.click(within(sheet).getByRole("button", { name: "Save recipe" }))
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ title: "Toast", ingredients: [], steps: [] }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(detail)
+    })
+  })
+})
+
+describe("a recipe", () => {
+  it("scales amounts with the servings and marks how far each can be trusted", async () => {
+    const { user } = open(detail)
+    expect(await screen.findByText("400 g")).toBeDefined()
+    expect(screen.getByText("Unverified: read from a video frame")).toBeDefined()
+    expect(screen.getByText("Estimated")).toBeDefined()
+    expect(screen.getByText("Photo by Olena Test, CC-BY")).toBeDefined()
+    await user.click(screen.getByRole("button", { name: "More servings" }))
+    expect(screen.getByText("600 g")).toBeDefined()
+    expect(screen.getByText("3 servings")).toBeDefined()
+  })
+
+  it("translates once per language and shows the original on request", async () => {
+    const translate = vi.fn<RecipeApiShape["translate"]>(() => Effect.succeed({ ...syrnykyContent, title: "Сирники" }))
+    const { user } = open(detail, { recipes: { translate } })
+    await screen.findByRole("heading", { name: "Syrnyky" })
+    await user.click(screen.getByRole("radio", { name: "Українська" }))
+    expect(await screen.findByRole("heading", { name: "Сирники" })).toBeDefined()
+    expect(screen.getByText("Translated")).toBeDefined()
+    await user.click(screen.getByRole("button", { name: "Show the original" }))
+    expect(screen.getByRole("heading", { name: "Syrnyky" })).toBeDefined()
+    await user.click(screen.getByRole("radio", { name: "Українська" }))
+    expect(screen.getByRole("heading", { name: "Сирники" })).toBeDefined()
+    expect(translate).toHaveBeenCalledTimes(1)
+  })
+
+  it("offers the latest version after an edit conflict", async () => {
+    const revise = () => Effect.fail(new RevisionConflict({ kind: "Recipe", current: AggregateVersion.make(3) }))
+    const { user } = open(detail, { recipes: { revise } })
+    await user.click(await screen.findByRole("button", { name: "Edit recipe" }))
+    const sheet = await screen.findByRole("dialog", { name: "Edit recipe" })
+    await user.click(within(sheet).getByRole("button", { name: "Save recipe" }))
+    expect(await within(sheet).findByText(/Someone changed this recipe/)).toBeDefined()
+    expect(within(sheet).getByRole("button", { name: "Discard my edit and load the latest" })).toBeDefined()
+  })
+
+  it("picks a found photo, with its credit on show", async () => {
+    const offer = {
+      ref: { _tag: "Openverse" as const, imageId: "img" },
+      title: "Fried syrnyky",
+      photo: { ...Option.getOrThrow(syrnyky.photo), url: "/offer", author: Option.some("Ivan Test") }
+    }
+    const choosePhoto = vi.fn<RecipeApiShape["choosePhoto"]>(() => Effect.succeed(syrnyky))
+    const { user } = open(detail, {
+      recipes: {
+        findPhotos: () => Effect.succeed({ offers: [offer], unavailable: ["wikipedia"] }),
+        choosePhoto
+      }
+    })
+    await user.click(await screen.findByRole("button", { name: "Change photo" }))
+    const sheet = await screen.findByRole("dialog", { name: "Choose a photo" })
+    expect(await within(sheet).findByText("Photo by Ivan Test, CC-BY")).toBeDefined()
+    expect(within(sheet).getByText("Didn't answer: Wikipedia.")).toBeDefined()
+    await user.type(within(sheet).getByLabelText("Image link"), "nope")
+    await user.click(within(sheet).getByRole("button", { name: "Use link" }))
+    expect(within(sheet).getByText("Enter a full https link to an image.")).toBeDefined()
+    await user.click(within(sheet).getByRole("button", { name: "Use photo Fried syrnyky" }))
+    expect(choosePhoto).toHaveBeenCalledWith(syrnyky.id, syrnyky.revisionId, { _tag: "Found", ref: offer.ref })
+    expect(await screen.findByText("Photo updated")).toBeDefined()
+  })
+
+  it("shows what an older version changed, restores it and undoes the restore", async () => {
+    const older = content({
+      title: "Cheese pancakes",
+      locale: "en",
+      servings: 2,
+      ingredients: [],
+      steps: []
+    })
+    const restored = { ...syrnyky, revisionId: recipeIds.first, content: older }
+    const restore = vi.fn<RecipeApiShape["restore"]>(() => Effect.succeed(restored))
+    const history = () =>
+      Effect.succeed([
+        { id: recipeIds.second, number: 2, content: Option.some(syrnykyContent), createdAt: new Date(0) },
+        { id: recipeIds.first, number: 1, content: Option.some(older), createdAt: new Date(0) }
+      ])
+    const { user } = open(detail, { recipes: { history, restore } })
+    await user.click(await screen.findByRole("button", { name: "Version history" }))
+    const sheet = await screen.findByRole("dialog", { name: "Version history" })
+    await user.click(await within(sheet).findByRole("button", { name: "Compare version 1 with the current one" }))
+    expect(within(sheet).getByText("Title: Cheese pancakes")).toBeDefined()
+    expect(within(sheet).getByText("Title: Syrnyky")).toBeDefined()
+    await user.click(within(sheet).getByRole("button", { name: "Restore version 1" }))
+    expect(restore).toHaveBeenCalledWith(syrnyky.id, recipeIds.first, recipeIds.second)
+    expect(await within(sheet).findByText("Restored version 1")).toBeDefined()
+    await user.click(within(sheet).getByRole("button", { name: "Undo" }))
+    expect(restore).toHaveBeenLastCalledWith(syrnyky.id, recipeIds.second, recipeIds.first)
+    expect(await within(sheet).findByText("Undone")).toBeDefined()
+  })
+
+  it("keeps the original readable when translation fails, and asks again next time", async () => {
+    let attempts = 0
+    const translate: RecipeApiShape["translate"] = () =>
+      Effect.suspend(() => {
+        attempts += 1
+        return attempts === 1 ? Effect.die("model down") : Effect.succeed({ ...syrnykyContent, title: "Сирники" })
+      })
+    const { user } = open(detail, { recipes: { translate } })
+    await user.click(await screen.findByRole("radio", { name: "Українська" }))
+    expect(await screen.findByText("Couldn't translate. Showing the original.")).toBeDefined()
+    expect(screen.getByRole("heading", { name: "Syrnyky" })).toBeDefined()
+    await user.click(screen.getByRole("radio", { name: "English" }))
+    await user.click(screen.getByRole("radio", { name: "Українська" }))
+    expect(await screen.findByRole("heading", { name: "Сирники" })).toBeDefined()
+  })
+
+  it("deletes a recipe and offers Undo", async () => {
+    const undelete = vi.fn<RecipeApiShape["undelete"]>(() => Effect.succeed(syrnyky))
+    const { user, router } = open(detail, { recipes: { undelete } })
+    await user.click(await screen.findByRole("button", { name: "Delete recipe" }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/recipes")
+    })
+    await user.click(await screen.findByRole("button", { name: "Undo" }))
+    expect(undelete).toHaveBeenCalledWith(syrnyky.id, AggregateVersion.make(3))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(detail)
+    })
+  })
+})

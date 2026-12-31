@@ -1,0 +1,152 @@
+// @vitest-environment happy-dom
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import { userEvent } from "@testing-library/user-event"
+import { Effect, Option } from "effect"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { RunProvider } from "../src/api/Run.tsx"
+import type { ChefApiShape } from "../src/features/cooking/api/ChefApi.ts"
+import { CookingScreen } from "../src/features/cooking/views/CookingScreen.tsx"
+import { I18nProvider } from "../src/i18n/I18n.tsx"
+import { fakeApi, runOver } from "./harness.tsx"
+import { setupViewTests } from "./setup.ts"
+import { fakeKitchen, recipeIds, type FakeKitchen } from "./kitchen.ts"
+
+setupViewTests()
+
+const start = new Date("2027-01-04T12:00:00Z").getTime()
+
+const cook = (options: { readonly kitchen?: FakeKitchen; readonly locale?: "en" | "uk" } = {}) => {
+  const clock = { now: start }
+  const chime = { prime: vi.fn(), ring: vi.fn(), close: vi.fn() }
+  const onExit = vi.fn()
+  const user = userEvent.setup()
+  const view = render(
+    <RunProvider run={runOver(fakeApi(), fakeKitchen(options.kitchen))}>
+      <I18nProvider locale={options.locale ?? "en"}>
+        <CookingScreen
+          id={recipeIds.syrnyky}
+          servings={Option.none()}
+          language="en"
+          onExit={onExit}
+          now={() => clock.now}
+          chime={() => chime}
+        />
+      </I18nProvider>
+    </RunProvider>
+  )
+  return { clock, chime, onExit, user, view }
+}
+
+/** The browser's screen lock, as a fake the test can watch. */
+const fakeWakeLock = () => {
+  const release = vi.fn(() => Promise.resolve())
+  const sentinel = { released: false, release }
+  const request = vi.fn(() => Promise.resolve(sentinel))
+  Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true })
+  return { request, release, sentinel }
+}
+
+afterEach(() => {
+  Reflect.deleteProperty(navigator, "wakeLock")
+})
+
+const show = () => {
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+}
+
+describe("Guided Cooking Mode", () => {
+  it("steps through the method and finishes", async () => {
+    const { user, onExit } = cook()
+    expect(await screen.findByText("Step 1 of 3")).toBeDefined()
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Previous step" }).disabled).toBe(true)
+    await user.click(screen.getByRole("button", { name: "Next step" }))
+    expect(screen.getByText("Step 2 of 3")).toBeDefined()
+    await user.click(screen.getByRole("button", { name: "Next step" }))
+    await user.click(screen.getByRole("button", { name: "Done cooking" }))
+    expect(onExit).toHaveBeenCalled()
+  })
+
+  it("keeps the screen on, asks again when shown, and releases on the way out", async () => {
+    const lock = fakeWakeLock()
+    cook()
+    expect(await screen.findByText("Screen stays on")).toBeDefined()
+    lock.sentinel.released = true
+    show()
+    await waitFor(() => {
+      expect(lock.request).toHaveBeenCalledTimes(2)
+    })
+    cleanup()
+    expect(lock.release).toHaveBeenCalled()
+  })
+
+  it("says so where the screen cannot be kept on", async () => {
+    cook()
+    expect(await screen.findByText(/can't keep the screen on/)).toBeDefined()
+  })
+
+  it("starts a timer from the text and rings it after the page was hidden, on another step", async () => {
+    const { user, clock, chime } = cook()
+    await user.click(await screen.findByRole("button", { name: "Next step" }))
+    await user.click(screen.getByRole("button", { name: "Start a timer for 5 min" }))
+    expect(chime.prime).toHaveBeenCalled()
+    clock.now = start + 60_000
+    show()
+    expect(screen.getByRole("timer").textContent).toBe("4:00")
+    await user.click(screen.getByRole("button", { name: "Next step" }))
+    expect(await screen.findByText("Step 2: 4:00 left")).toBeDefined()
+    clock.now = start + 600_000
+    show()
+    expect(chime.ring).toHaveBeenCalledTimes(1)
+    expect(screen.getAllByText(/Step 2 timer finished at/).length).toBeGreaterThan(0)
+    show()
+    expect(chime.ring).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByRole("button", { name: "Dismiss" }))
+    expect(screen.queryByText(/Step 2 timer finished at/, { selector: "button" })).toBeNull()
+  })
+
+  it("ticks off scaled ingredients and explains the timer limit", async () => {
+    const { user } = cook()
+    await user.click(await screen.findByRole("button", { name: "More servings" }))
+    await user.click(screen.getByRole("button", { name: "Ingredients" }))
+    const sheet = await screen.findByRole("dialog", { name: "Ingredients" })
+    const box = within(sheet).getByRole<HTMLInputElement>("checkbox", { name: /curd cheese/ })
+    expect(within(sheet).getByText("600 g")).toBeDefined()
+    expect(within(sheet).getByText(/Unverified: read from a video frame/)).toBeDefined()
+    await user.click(box)
+    expect(box.checked).toBe(true)
+    await user.click(within(sheet).getByRole("button", { name: "Close" }))
+    await user.click(screen.getByRole("button", { name: "About timers" }))
+    expect(await screen.findByText(/A locked phone doesn't run this page/)).toBeDefined()
+  })
+
+  it("asks the chef about the step on screen and streams the answer", async () => {
+    const ask = vi.fn<ChefApiShape["ask"]>((_question, onText) =>
+      Effect.sync(() => {
+        onText("Yes, ")
+        onText("use butter.")
+      })
+    )
+    const { user } = cook({ kitchen: { chef: { ask } } })
+    await user.click(await screen.findByRole("button", { name: "Next step" }))
+    await user.click(screen.getByRole("button", { name: "Ask Chef" }))
+    const sheet = await screen.findByRole("dialog", { name: "Ask Chef" })
+    await user.type(within(sheet).getByRole("textbox", { name: "Your question" }), "Butter instead?{Enter}")
+    expect(await within(sheet).findByText("Yes, use butter.")).toBeDefined()
+    expect(ask.mock.calls[0]?.[0]).toMatchObject({
+      recipeId: recipeIds.syrnyky,
+      revisionId: recipeIds.second,
+      step: 1,
+      servings: 2,
+      locale: "en",
+      question: "Butter instead?"
+    })
+  })
+
+  it("speaks Ukrainian", async () => {
+    cook({ locale: "uk" })
+    expect(await screen.findByText("Крок 1 з 3")).toBeDefined()
+    expect(screen.getByRole("button", { name: "Наступний крок" })).toBeDefined()
+  })
+})

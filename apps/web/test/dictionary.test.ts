@@ -24,9 +24,13 @@ const sample = (value: unknown, path: string): unknown => {
   const args: Readonly<Record<string, readonly unknown[]>> = {
     "profile.householdLine": ["Koval kitchen", 2],
     "profile.inviteTitle": ["Koval kitchen"],
-    "profile.inviteHint": ["Koval kitchen", new Date("2027-01-07T09:00:00Z")]
+    "profile.inviteHint": ["Koval kitchen", new Date("2027-01-07T09:00:00Z")],
+    "kitchen.history.date": [new Date("2027-01-07T09:00:00Z")],
+    "kitchen.cooking.finished": [1, new Date("2027-01-07T09:00:00Z")],
+    "kitchen.cooking.duration": [1, 2, 3]
   }
-  return Reflect.apply(value, undefined, args[path] ?? [])
+  // Every other function takes counts, positions or names; 2 reads as any of them.
+  return Reflect.apply(value, undefined, args[path] ?? Array.from({ length: value.length }, () => 2))
 }
 
 describe("dictionaries", () => {
@@ -52,7 +56,7 @@ describe("dictionaries", () => {
   })
 
   it("writes Ukrainian in Ukrainian, except names that stay as they are", () => {
-    const sameInBoth = new Set(["appName", "profile.telegram"])
+    const sameInBoth = new Set(["appName", "profile.telegram", "kitchen.confidence.quoted"])
     const cyrillic = /\p{Script=Cyrillic}/u
     for (const { path, value } of leaves(uk)) {
       const text = sample(value, path)
