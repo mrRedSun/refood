@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { AgentCheckpoint, ImageLicense, MealSlot } from "../src/index.ts"
+import { AgentCheckpoint, ImageLicense, ImportStage, IsoDate, MealSlot, RecipeImage, WeeklyPlan } from "../src/index.ts"
 
 const ids = {
   checkpoint: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a50",
@@ -56,4 +56,37 @@ describe("ImageLicense", () => {
       }
     })
   )
+})
+
+describe("RecipeImage", () => {
+  it("requires an author and a source for CC-BY and CC-BY-SA photos", () => {
+    const decode = Schema.decodeUnknownExit(RecipeImage)
+    assert.strictEqual(decode({ path: "a.webp", license: "uploaded", sourceUrl: null, author: null })._tag, "Success")
+    assert.strictEqual(decode({ path: "a.webp", license: "CC-BY", sourceUrl: null, author: null })._tag, "Failure")
+    assert.strictEqual(
+      decode({ path: "a.webp", license: "CC-BY-SA", sourceUrl: "https://commons.wikimedia.org/x", author: "Оля" })._tag,
+      "Success"
+    )
+  })
+})
+
+describe("ImportStage", () => {
+  it("names the reason of a failure and what a job needs", () => {
+    const decode = Schema.decodeUnknownExit(ImportStage)
+    assert.strictEqual(decode({ _tag: "Failed", reason: "noRecipeFound" })._tag, "Success")
+    assert.strictEqual(decode({ _tag: "Failed" })._tag, "Failure")
+    assert.strictEqual(decode({ _tag: "NeedsInput", ask: "pickRecipe" })._tag, "Success")
+    assert.strictEqual(decode({ _tag: "Grounding" })._tag, "Success")
+  })
+})
+
+describe("dates", () => {
+  it("refuses dates that do not exist and plans that do not start on a Monday", () => {
+    assert.isTrue(Schema.is(IsoDate)("2026-12-28"))
+    assert.isFalse(Schema.is(IsoDate)("2026-13-45"))
+    assert.isFalse(Schema.is(IsoDate)("2026-02-30"))
+    const plan = { id: ids.plan, householdId: ids.household, version: 0 }
+    assert.strictEqual(Schema.decodeUnknownExit(WeeklyPlan)({ ...plan, weekStart: "2026-12-28" })._tag, "Success")
+    assert.strictEqual(Schema.decodeUnknownExit(WeeklyPlan)({ ...plan, weekStart: "2026-12-29" })._tag, "Failure")
+  })
 })

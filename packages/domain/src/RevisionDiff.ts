@@ -25,9 +25,27 @@ const sameSteps = (left: readonly RecipeStep[], right: readonly RecipeStep[]): b
     return step.text === other?.text && Equal.equals(step.timerSeconds, other.timerSeconds)
   })
 
+const byKey = (ingredients: readonly Ingredient[]): Map<string, Ingredient[]> => {
+  const groups = new Map<string, Ingredient[]>()
+  for (const ingredient of ingredients) {
+    const key = ingredientKey(ingredient.name)
+    const group = groups.get(key)
+    if (group === undefined) {
+      groups.set(key, [ingredient])
+    } else {
+      group.push(ingredient)
+    }
+  }
+  return groups
+}
+
 /**
  * What changed from one RecipeRevision's content to another's. Ingredients are matched by name, in
- * any case or spacing; the method is compared as a whole, since a Member reads steps in order.
+ * any case or spacing. Lines that share a name (sugar for the dough and sugar for the syrup) are
+ * paired in order; extra lines on either side are reported as added or removed. The method is
+ * compared as a whole, since a Member reads steps in order.
+ *
+ * The locale is not compared: a translation is cached beside a revision and is not a revision.
  */
 export const diffRecipe = (before: RecipeContent, after: RecipeContent): readonly RecipeChange[] => {
   const changes: RecipeChange[] = []
@@ -37,18 +55,21 @@ export const diffRecipe = (before: RecipeContent, after: RecipeContent): readonl
   if (before.servings !== after.servings) {
     changes.push({ _tag: "ServingsChanged", before: before.servings, after: after.servings })
   }
-  const afterByKey = new Map(after.ingredients.map((ingredient) => [ingredientKey(ingredient.name), ingredient]))
-  const beforeKeys = new Set(before.ingredients.map((ingredient) => ingredientKey(ingredient.name)))
+  const afterGroups = byKey(after.ingredients)
+  const paired = new Map<string, number>()
   for (const ingredient of before.ingredients) {
-    const match = afterByKey.get(ingredientKey(ingredient.name))
+    const key = ingredientKey(ingredient.name)
+    const index = paired.get(key) ?? 0
+    const match = afterGroups.get(key)?.[index]
+    paired.set(key, index + 1)
     if (match === undefined) {
       changes.push({ _tag: "IngredientRemoved", ingredient })
     } else if (!sameIngredient(ingredient, match)) {
       changes.push({ _tag: "IngredientChanged", before: ingredient, after: match })
     }
   }
-  for (const ingredient of after.ingredients) {
-    if (!beforeKeys.has(ingredientKey(ingredient.name))) {
+  for (const [key, group] of afterGroups) {
+    for (const ingredient of group.slice(paired.get(key) ?? 0)) {
       changes.push({ _tag: "IngredientAdded", ingredient })
     }
   }

@@ -44,4 +44,47 @@ describe("diffRecipe", () => {
       ]
     )
   })
+
+  it("pairs lines that share a name in order and reports the extra ones", () => {
+    const one = decode({ ...base, ingredients: [line("Цукор", 100)] })
+    const two = decode({ ...base, ingredients: [line("Цукор", 100), line("Цукор", 20)] })
+    assert.deepStrictEqual(
+      diffRecipe(one, two).map((change) => change._tag),
+      ["IngredientAdded"]
+    )
+    const removed = diffRecipe(two, decode({ ...base, ingredients: [line("Цукор", 100)] }))
+    assert.deepStrictEqual(
+      removed.map((change) => change._tag),
+      ["IngredientRemoved"]
+    )
+    const [change] = removed
+    assert.isTrue(change?._tag === "IngredientRemoved" && change.ingredient.amount._tag === "Some")
+  })
+
+  it("does not report a change of locale, since a translation is not a revision", () => {
+    assert.deepStrictEqual(diffRecipe(decode(base), decode({ ...base, locale: "en" })), [])
+  })
+
+  it.prop(
+    "finds nothing between a content and itself",
+    [RecipeContent],
+    ([content]) => diffRecipe(content, content).length === 0
+  )
+
+  it.prop(
+    "accounts for every ingredient line exactly once",
+    [
+      Schema.Array(Schema.Literals(["Цукор", "цукор", "Сіль", "Борошно"])),
+      Schema.Array(Schema.Literals(["Цукор", "Сіль", "Яйце"]))
+    ],
+    ([beforeNames, afterNames]) => {
+      const before = decode({ ...base, ingredients: beforeNames.map((name, index) => line(name, index + 1)) })
+      const after = decode({ ...base, ingredients: afterNames.map((name, index) => line(name, index + 1000)) })
+      const changes = diffRecipe(before, after)
+      const count = (tag: string): number => changes.filter((change) => change._tag === tag).length
+      const fromBefore = count("IngredientRemoved") + count("IngredientChanged")
+      const fromAfter = count("IngredientAdded") + count("IngredientChanged")
+      return fromBefore === beforeNames.length && fromAfter === afterNames.length
+    }
+  )
 })

@@ -36,13 +36,25 @@ export type Recipe = typeof Recipe.Type
 export const ImageLicense = Schema.Literals(["CC0", "PD", "CC-BY", "CC-BY-SA", "uploaded"])
 export type ImageLicense = typeof ImageLicense.Type
 
-/** A dish photo, with the attribution shown beside it. */
-export const RecipeImage = Schema.Struct({
-  path: Schema.NonEmptyString,
-  sourceUrl: Schema.OptionFromNullOr(Schema.NonEmptyString),
-  author: Schema.OptionFromNullOr(Schema.NonEmptyString),
-  license: ImageLicense
-})
+/**
+ * A dish photo, with the attribution shown beside it. CC-BY and CC-BY-SA require the author and
+ * the source to be named, so a photo under those licenses cannot be stored without them; an
+ * uploaded, CC0 or public-domain photo may leave them out.
+ */
+export const RecipeImage = Schema.Union([
+  Schema.Struct({
+    path: Schema.NonEmptyString,
+    license: Schema.Literals(["CC0", "PD", "uploaded"]),
+    sourceUrl: Schema.OptionFromNullOr(Schema.NonEmptyString),
+    author: Schema.OptionFromNullOr(Schema.NonEmptyString)
+  }),
+  Schema.Struct({
+    path: Schema.NonEmptyString,
+    license: Schema.Literals(["CC-BY", "CC-BY-SA"]),
+    sourceUrl: Schema.NonEmptyString,
+    author: Schema.NonEmptyString
+  })
+])
 export type RecipeImage = typeof RecipeImage.Type
 
 /**
@@ -82,18 +94,38 @@ export const ImportSource = Schema.TaggedUnion({
 })
 export type ImportSource = typeof ImportSource.Type
 
-/** The stages an ImportJob moves through (docs/ARCHITECTURE.md, "Import progress"). */
-export const ImportStage = Schema.Literals([
-  "Validating",
-  "ReadingSource",
-  "Downloading",
-  "SamplingFrames",
-  "Extracting",
-  "Grounding",
-  "Completed",
-  "NeedsInput",
-  "Failed"
+/** Why an ImportJob stopped without a Recipe. The client shows each one as a fixed message. */
+export const ImportFailure = Schema.Literals([
+  "unsupportedSource",
+  "sourceUnavailable",
+  "tooLarge",
+  "tooLong",
+  "noRecipeFound",
+  "modelUnavailable",
+  "timedOut",
+  "cancelled"
 ])
+export type ImportFailure = typeof ImportFailure.Type
+
+/** What an ImportJob needs from the Member before it can finish. */
+export const ImportAsk = Schema.Literals(["pickRecipe", "confirmEstimates", "enterServings"])
+export type ImportAsk = typeof ImportAsk.Type
+
+/**
+ * The stages an ImportJob moves through (docs/ARCHITECTURE.md, "Import progress"). `Failed` names
+ * its reason and `NeedsInput` what it asks, so a client that reconnects can show either.
+ */
+export const ImportStage = Schema.TaggedUnion({
+  Validating: {},
+  ReadingSource: {},
+  Downloading: {},
+  SamplingFrames: {},
+  Extracting: {},
+  Grounding: {},
+  Completed: {},
+  NeedsInput: { ask: ImportAsk },
+  Failed: { reason: ImportFailure }
+})
 export type ImportStage = typeof ImportStage.Type
 
 /** One request to turn outside material into a Recipe. */
@@ -108,15 +140,26 @@ export const ImportJob = Schema.Struct({
 })
 export type ImportJob = typeof ImportJob.Type
 
-/** A calendar date with no time, such as 2026-12-28. */
-export const IsoDate = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)).pipe(Schema.brand("IsoDate"))
+const dateOf = (text: string): Date => new Date(`${text}T00:00:00Z`)
+
+/** A calendar date with no time, such as 2026-12-28. It must be a real date: 2026-13-45 is refused. */
+export const IsoDate = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u),
+  Schema.makeFilter((text: string) => {
+    const date = dateOf(text)
+    return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text)
+  })
+).pipe(Schema.brand("IsoDate"))
 export type IsoDate = typeof IsoDate.Type
+
+/** A calendar date that falls on a Monday, the day a WeeklyPlan starts. */
+export const MondayDate = IsoDate.check(Schema.makeFilter((date: string) => dateOf(date).getUTCDay() === 1))
 
 /** The meals a Household intends to eat in one week, starting on Monday. */
 export const WeeklyPlan = Schema.Struct({
   id: WeeklyPlanId,
   householdId: HouseholdId,
-  weekStart: IsoDate,
+  weekStart: MondayDate,
   version: AggregateVersion
 })
 export type WeeklyPlan = typeof WeeklyPlan.Type
