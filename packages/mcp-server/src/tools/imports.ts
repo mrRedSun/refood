@@ -16,10 +16,7 @@ const savesItself =
   "The Recipe is saved by itself when the job completes: do not call create_recipe for it. A job that needs servings waits for the Member's answer on the import screen."
 
 const started = (jobId: ImportJobId, after: AfterImport) =>
-  trusted(
-    after === "saveRecipe" ? { jobId, note: savesItself } : { jobId },
-    ToolCard.cases.ImportJob.make({ jobId })
-  )
+  trusted(after === "saveRecipe" ? { jobId, note: savesItself } : { jobId }, ToolCard.cases.ImportJob.make({ jobId }))
 
 export const importTools = Effect.gen(function* () {
   const jobs = yield* ImportJobs

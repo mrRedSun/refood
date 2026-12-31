@@ -97,18 +97,19 @@ const mediaWith = (photoHttp: Layer.Layer<HttpClient.HttpClient>) =>
  * The repositories on the database the api migrates, which this process only attaches to, and what
  * else needs the database.
  */
-const storesWith = (media: ReturnType<typeof mediaWith>) => Layer.mergeAll(
-  TelegramLinkRepositoryLive,
-  ChatThreadStoreLive,
-  ChatThreadRepositoryLive,
-  HouseholdContextSourceLive,
-  ImportJobStoreLive,
-  SilpoClientLive,
-  SuggestionStoreLive,
-  DishPhotosLive.pipe(Layer.provide(media)),
-  PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
-  HouseholdData.layer
-).pipe(Layer.provide(Layer.merge(AttachedDatabaseLive, SecureRandom.layerWebCrypto)))
+const storesWith = (media: ReturnType<typeof mediaWith>) =>
+  Layer.mergeAll(
+    TelegramLinkRepositoryLive,
+    ChatThreadStoreLive,
+    ChatThreadRepositoryLive,
+    HouseholdContextSourceLive,
+    ImportJobStoreLive,
+    SilpoClientLive,
+    SuggestionStoreLive,
+    DishPhotosLive.pipe(Layer.provide(media)),
+    PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
+    HouseholdData.layer
+  ).pipe(Layer.provide(Layer.merge(AttachedDatabaseLive, SecureRandom.layerWebCrypto)))
 
 /**
  * The bot's ports over the same agent, tool surface, threads and stores as the api. Configuration

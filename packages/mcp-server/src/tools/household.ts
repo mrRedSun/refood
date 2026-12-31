@@ -45,13 +45,9 @@ export const householdTools = [
     run: ({ change: note }, { repositories, change }) => {
       switch (note._tag) {
         case "Add":
-          return change(repositories.notes.create(note.text)).pipe(
-            Effect.flatMap(saved)
-          )
+          return change(repositories.notes.create(note.text)).pipe(Effect.flatMap(saved))
         case "Edit":
-          return change(repositories.notes.update(note.id, note.version, note.text)).pipe(
-            Effect.flatMap(saved)
-          )
+          return change(repositories.notes.update(note.id, note.version, note.text)).pipe(Effect.flatMap(saved))
         case "Remove":
           return change(repositories.notes.remove(note.id, note.version)).pipe(Effect.as(trusted({ removed: note.id })))
       }

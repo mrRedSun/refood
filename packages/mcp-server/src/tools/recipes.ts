@@ -43,13 +43,15 @@ export const recipeTools = Effect.gen(function* () {
   const translator = yield* RecipeTranslator
 
   const list = ({ repositories }: CallContext, query: Option.Option<string>, limit = 30) =>
-    repositories.recipes.list({ query, limit }).pipe(
-      Effect.flatMap((found) =>
-        Effect.map(encoded(Schema.Array(RecipeView), found.map(view)), (data) =>
-          untrusted(data, ...recipeListCards(found))
+    repositories.recipes
+      .list({ query, limit })
+      .pipe(
+        Effect.flatMap((found) =>
+          Effect.map(encoded(Schema.Array(RecipeView), found.map(view)), (data) =>
+            untrusted(data, ...recipeListCards(found))
+          )
         )
       )
-    )
 
   /** The Recipe as the result's data, with its card. */
   const shown = (recipe: StoredRecipe, result: typeof trusted) =>

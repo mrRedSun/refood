@@ -163,7 +163,10 @@ describe("the manual editor", () => {
   it("moves a step's uses with their ingredient lines, and drops what a retyped amount made stale", () => {
     const edited = draftOf(detailed)
     const [, beetroot] = edited.ingredients
-    const parsed = parseDraft({ ...edited, ingredients: beetroot === undefined ? [] : [{ ...beetroot, quantity: "300" }] })
+    const parsed = parseDraft({
+      ...edited,
+      ingredients: beetroot === undefined ? [] : [{ ...beetroot, quantity: "300" }]
+    })
     expect(parsed._tag).toBe("Valid")
     if (parsed._tag === "Valid") {
       expect(parsed.content.steps[0]?.uses).toEqual([{ ingredient: 0 }])

@@ -54,6 +54,7 @@ Packages that need a capability without importing its owner use a **port**: a se
 | `ChatThreadStore` | agent | db |
 | `HouseholdContextSource` | agent | the apps, over db repositories |
 | `RecipeTranslator` | mcp-server | agent (a tool-less model call) |
+| `DishPhotos` | agent | mcp-server (over the importer's photo sources and the media store) |
 | `LanguageModel` (from `effect/ai`) | importer, agent | agent's provider layer |
 
 ## Packages
@@ -67,6 +68,8 @@ Pure types and rules, with no I/O.
 - Macro rollup starts from ingredients: ingredient, then Recipe, serving, MealSlot, day and WeeklyPlan. Totals are computed from ingredients on read, and an ingredient without nutrition data makes the total visibly partial.
 - `FromSource | FromFrame | Estimated`, the confidence of an ingredient amount that a model read from imported material (see [Confidence](#confidence-of-imported-amounts)).
 - Serving scaling, unit conversion, ShoppingList aggregation, Silpo cart diffs, undo planning, and grapheme-safe clipping.
+- **Recipe content.** Beyond title, language, servings, ingredients and steps, a Recipe can carry a short description; preparation, cooking and total minutes; equipment with sizes; tips; and how to store and reheat it. An ingredient can carry a preparation note, a group, an optional flag, substitutes and the source's own wording of a converted amount. A step can carry a short title, the ingredients and amounts going in (`uses`, by position in the list), its minutes (`timerSeconds`), its heat or oven temperature and how to tell it is done. All of these are optional, so revisions saved without them still open, diff and restore.
+- **One unit rule.** What is counted is in pieces (eggs, buns, tortillas, bay leaves, whole lemons, garlic cloves). Everything else is in grams for solids and millilitres for liquids. Cups, spoons and ounces are converted, the source's wording is kept beside the number, and a converted amount from imported material is `Estimated`. An amount with no sensible conversion stays as the source wrote it. Times are in minutes and temperatures in °C.
 
 ### `packages/db`
 
@@ -76,6 +79,7 @@ Postgres through `effect/sql` and `@effect/sql-pg`, exposed as Effect `Layer`s. 
 - RecipeRevisions are append-only. AgentCheckpoints and their entries commit in the same transaction as the changes they describe.
 - Migrations are forward-only and safe to run while the previous release is still serving. Only `apps/api` runs them (`DatabaseLive`). `apps/bot` attaches to the same database (`AttachedDatabaseLive`): it changes no schema and waits up to two minutes for the migrations its own build knows.
 - Holds ciphertext for Silpo tokens; only `packages/silpo` decrypts it.
+- **Chat cards** are stored as parsed JSON beside their messages (`chat_cards`). A card is written as soon as it is shown, under no message yet, and joins the reply when the reply is kept. `SuggestionStore.save` saves a suggestion's stored content as a new Recipe under an AgentCheckpoint of its own. A row lock makes repeated taps save one Recipe; once that save is undone or the Recipe deleted, saving makes a new one. The purge job removes a deleted thread's cards with its messages.
 
 It also implements `RecipeCatalogue` over a read-only SQLite file of Food.com recipes, opened in process. The file is built by v1's `tools/catalog/build.py` and its schema is reused as is: `recipes`, `metadata`, and the external-content FTS5 table `recipe_fts` over `title` and `ingredients`. Two properties shape its use:
 
@@ -102,8 +106,9 @@ Turns a link, text, photo or video into a Recipe draft. `ImportJob.run` returns 
 - **Web page:** JSON-LD `Recipe` first; the model reads the page text only when that is missing or incomplete.
 - **Text and photos:** structured extraction by the model. Amounts read from pasted text are checked like video evidence below; amounts read from a photo are `FromFrame`.
 - **YouTube and Instagram:** an Effect port of the v1 Go pipeline, described below.
+- **Details and units:** what the source states of the description, times, equipment, tips and storage is kept, and nothing is made up to fill the rest. Ounces are converted by code. Spoons and cups are converted to grams or millilitres with the ingredient's own density, and a metric amount the source writes beside them wins. The source's wording stays with the converted amount.
 - **Grounding:** up to three similar recipes from `RecipeCatalogue` help fill gaps. When both the ingredients and the method are missing, both come from one recipe, so the draft is not stitched from two. What they contribute is `Estimated` and cites its source.
-- **Dish photos:** for a Recipe without an image, search English and Ukrainian Wikipedia, Wikimedia Commons, Openverse and TheMealDB. From Wikipedia, only images hosted on Commons are taken, since Wikipedia hosts non-free fair-use files locally. Licenses must be CC0, public domain, CC BY or CC BY-SA, never NC or ND. TheMealDB's free key is for development, so production needs its supporter key or drops that source. The source, author and license are stored with the image and shown beside it. Commons refuses a search for a moment when it is busy, so a temporary refusal (`cirrussearch-too-busy-error`, `maxlag`, `ratelimited`, 429 or 5xx, honouring `Retry-After`) is asked again a few times within the source's 8 seconds. A source that still does not answer is named beside the others' photos, and only its reason code is logged.
+- **Dish photos:** for a suggestion or a Recipe without an image, search English and Ukrainian Wikipedia, Wikimedia Commons, Openverse and TheMealDB. From Wikipedia, only images hosted on Commons are taken, since Wikipedia hosts non-free fair-use files locally. Licenses must be CC0, public domain, CC BY or CC BY-SA, never NC or ND. TheMealDB's free key is for development, so production needs its supporter key or drops that source. The source, author and license are stored with the image and shown beside it. Commons refuses a search for a moment when it is busy, so a temporary refusal (`cirrussearch-too-busy-error`, `maxlag`, `ratelimited`, 429 or 5xx, honouring `Retry-After`) is asked again a few times within the source's 8 seconds. A source that still does not answer is named beside the others' photos, and only its reason code is logged.
 - **Photo previews:** the CSP lets the browser load images from the app's own origin only, which also keeps a Member's address from the sources, so the api serves each preview itself. It is named by `PhotoRef`, never by a URL. `PhotoSearch.preview` takes the address from what a search found in the last few minutes, or from the source again, fetches the small rendition through `GuardedFetch` from the preview hosts only, a few at a time, and the api re-encodes it as a small WebP that the browser keeps privately for a day.
 
 The video pipeline keeps the behavior v1 learned in production:
@@ -168,6 +173,8 @@ The one tool surface, over Streamable HTTP, targeting the MCP specification date
 - Tool errors are written for a model to act on and contain no internals.
 - Both ways in go through one registry, `McpTools`. The agent holds a `turn` open across calls, which share one AgentCheckpoint and one untrusted mark; each outside call is a session of its own. A checkpoint is opened by the first write, so reading records none, and a turn's `recorded` names it only when it holds a change to undo.
 - `set_meal_slot` counts as destructive when it empties a planned meal or puts another Recipe in its place. `import_recipe_from_url` is refused in a marked turn, because injected text could choose a URL that carries Household data out; outside clients need only the `import` scope for it.
+- A tool result can carry **cards** beside its content: typed `ToolCard` values built from domain values, which the chat draws and the model never reads. A cart change card names a product when Silpo has already answered with it in this process.
+- The media store (`MediaStore`) lives here, so the api, the bot and `DishPhotos` keep images the same way. `DishPhotos` searches the importer's photo sources for a dish, takes the first fitting file that downloads and decodes, keeps it for the Household with its credit, and answers none otherwise, within 20 seconds.
 - A `silpo_sync_cart` cut off part way (the client disconnects) still reads the cart and records what landed. If that read fails, it records every planned change, which undo applies only to products still holding the planned quantity.
 - `/mcp` also answers clients that still `initialize` a 2025-11-25 session. Every request is authenticated on its own, whichever version it speaks. A Member without a Household gets 403, not 401.
 - A Recipe does not yet record whether it was imported, so every result carrying stored Recipe text marks the turn.
@@ -191,6 +198,19 @@ The built-in agent: an Effect loop that calls `packages/mcp-server` in process: 
 - Chat threads belong to one Member, who can share a thread with the Household and stop sharing it.
 - KitchenNotes shape every turn, and Members can read, edit and delete them. Because they reach every later turn for the whole Household, the agent creates or changes a KitchenNote only when the Member's own message in that turn asks for it, never on the strength of a tool result or imported content, and never in a marked turn (below). Code checks the first part: the note's text must be whole sentences of the Member's message, none of them a question, leaving out only a greeting or "remember that", so it cannot drop a negation, a condition or an exception. Each new or changed note is shown in the chat with Undo.
 - Each mutating turn records one AgentCheckpoint. Steps, tokens and time per turn are limited. An answer that is cut off, blocked or empty ends the turn as `replyIncomplete`, and none of its tool calls run. A turn that fails logs its reason and thread id with the tags, codes and HTTP status along the chain of causes (`diagnose`), and leaves out every message and body, since a provider may repeat the prompt in them.
+
+#### Cards and suggestions
+
+A turn emits `Card` events beside its text. A card sent again under the same id replaces the earlier one, as when its photo arrives after it. The cards are `Suggestion`, `Recipe`, `RecipeList`, `WeeklyPlan`, `ShoppingList`, `Products`, `CartChange`, `KitchenNote` and `ImportJob`, and each carries what it shows, so a client draws it without another call.
+
+- `suggest_recipe` is the chat's own tool, unknown to outside clients. The model calls it once per dish with a whole Recipe, and nothing is saved. The card is shown as soon as that call's arguments have arrived whole, while the model is still writing the next one.
+- The photo is looked up beside the turn and never delays the card. A turn waits a bounded time for lookups still running before it ends. A Recipe the chef saves with `create_recipe` gets one too.
+- Later turns are told briefly which suggestions a reply showed, so the chef can talk about them again. The cards themselves are not sent back to the model.
+- Text around the cards is a sentence or two; the Recipe is not repeated in Markdown.
+
+#### The chef's standard
+
+`chefStandardProblems` in `domain` is the check on every Recipe the chef suggests or saves in chat: a description, the three times, equipment and storage are filled in; every ingredient has an amount in pieces, g or ml; every ingredient is used by a step and every step's uses add up to the list; and every step has a title, its time, what goes in and how to tell it is done. A refusal goes back to the model, which corrects the Recipe within the turn. Imports, Members' own Recipes, `update_recipe` and outside MCP clients are not held to it.
 
 #### Untrusted content in turns
 
@@ -217,6 +237,7 @@ A thin Effect `HttpApi` server and the main entry point for composition.
 - A Member's SilpoConnection: status, connecting, sharing and disconnecting, with the callback at `/silpo/callback` and, when `SILPO_CLIENT_METADATA_URL` is on this origin, the client metadata document.
 - The purge job, as the api starts and every 6 hours after.
 - Two parts are optional. Without `SILPO_TOKEN_KEYS` Silpo is off, and without `REFOOD_CATALOGUE_PATH` imports go ungrounded. Once set, they must be valid, or the api does not start.
+- `POST /api/chat/cards/:cardId/save` saves a suggestion as its card shows it, without asking the model, and answers with the Recipe and the checkpoint that undoes the save. A card the Member cannot see, or that is no suggestion, is `SuggestionNotFound`.
 - Uploaded and imported images, re-encoded to WebP, stripped of metadata, stored on a local volume, and served with an access check.
 
 ### `apps/bot`
@@ -229,6 +250,7 @@ A thin Telegram shell and the second entry point.
 - No private message from someone unlinked is met with silence: each gets how to link in their language, with a button that links and one that opens Connections in the app (`/profile`). Telegram's service messages, such as the note that a thread was opened, are not messages from a person and get nothing.
 - One fiber per chat and thread keeps messages in order while chats run side by side, with bounded queues. `/reset` and `/unlink` interrupt the sender's running work. Buttons run beside the chat, so Undo does not wait for an import.
 - A private chat talks to the same `AgentRuntime`, tool surface, stores and Household context as the web app, with Undo on a turn that changed something and a button to apply what a marked turn proposed. The status message fills with the answer as it is written. Links and photos import with a status message that is edited in place; a finished import is saved as a Recipe with its own AgentCheckpoint.
+- Cards are formatted for Telegram. Short ones are appended to the reply. A Recipe or a suggestion follows it as its photo, with the credit in the caption, and as many messages as its ingredients and numbered steps need, split between lines. A suggestion has a Save button, which saves it through the same `SuggestionStore` and offers Undo. The bot keeps and reads photos on the media volume it shares with `apps/api` (`REFOOD_MEDIA_DIR`).
 - Groups answer only when addressed. A group command acts as the sender's own linked Member, and an unlinked sender is refused. A group question goes to a culinary assistant that is handed the question and nothing else: no Member, no Household and no tools. A group import replies with the card of the public source.
 - `GET /healthz` answers 503 once long polling has failed several times in a row or been silent for three minutes. SIGTERM interrupts running jobs, which end their status messages.
 
@@ -247,6 +269,7 @@ How it is put together:
 - **Phone and desktop.** `src/app/layout.tsx` alone decides which is on screen (desktop from 64rem). A screen keeps its data and state in one hook (`useChatView`, `usePlanView`, `useLibrary`, `useDetail`, `useCooking`) and its content in shared parts, and arranges them in two files, `…Phone.tsx` and `…Desktop.tsx`. A desktop screen is a toolbar over columns that scroll by themselves; the window does not scroll. Under `OverlayLayout`, `packages/ui`'s `Sheet` becomes a dialog or a side panel, and `data-density="compact"` (a desktop with a fine pointer) makes its controls smaller, so a wide touch screen keeps 44px targets.
 - **Session.** `GET /api/auth/me` decides between the sign-in screen and the app. Signing in is a plain `GET` form to the api's `/auth/sign-in?returnTo=…`, which redirects to Authelia and back. Writes are same-origin `fetch` calls, so the session cookie and the `Origin` header the api checks go with them.
 - **URL.** Each tab is a path (`/chat`, `/recipes`, `/plan`, `/profile`) and its own lazily loaded chunk. The HttpApi contract lives under `/api`, apart from `/health` and `/media`, the api renders its own pages under `/auth`, `/invite`, `/oauth`, `/privacy` and `/terms`, and Silpo returns the browser to `/silpo/callback`; anything else is the web app, so a tab and an endpoint never share a path.
+- **Cards.** A turn holds its cards by id, so a late photo replaces its card. A suggestion shows its title and description, opens to ingredients and steps, and is saved or opened from the card, with Undo. The other card types are drawn by #74. The editor keeps every Recipe field it has no control for, and follows ingredient positions when a list changes.
 - **Chat, plan and shopping.** `src/features/chat`, `plan` and `undo` hold each feature's pure reducers and selectors beside its views. The open conversation lives above the tabs, so a reply keeps streaming and keeps its Undo while another tab is shown. A turn and an applied proposal are `POST`s answered with server-sent `AgentEvent`s, which the derived client gives as a `Stream`; interrupting it closes the request. A stream that breaks or stays silent is `ApiUnavailable` (`src/api/streamed.ts`), and a dropped turn can be reloaded from the saved history. Weekly Plan, Shopping List, Silpo match/sync and Checkpoint undo calls derive from `RefoodApi` too. The open thread, the week and the shopping view are in the URL.
 - **Silpo.** `src/features/silpo` reads `/api/silpo/status` into one union (not configured, not connected, sign in again, connected) that Profile and the shopping list show; a server without Silpo is a quiet state. Connecting sends the window to the returned authorization address, and `/silpo/callback` returns to the path it started from with `?silpo=`, which the app shows once and removes from the address.
 - **Connections.** `src/features/connections` shows the Telegram accounts, MCP clients and personal tokens in Profile, each row opening a sheet. It reads them again when the page becomes visible, since linking and connecting finish elsewhere.
@@ -294,6 +317,29 @@ sequenceDiagram
 
 The guardrail is the allowlist inside `packages/silpo`: neither the agent nor an outside client can name a tool that is missing from it, and an allowed tool whose schema changed is refused.
 
+### Suggesting and saving a Recipe
+
+```mermaid
+sequenceDiagram
+  participant M as Member
+  participant C as Client
+  participant A as Agent
+  participant D as Postgres
+  M->>C: What can I cook in 30 minutes?
+  C->>A: Turn
+  loop each dish
+    A->>A: suggest_recipe, checked against the chef's standard
+    A->>D: Keep the card
+    A-->>C: Card
+    A-->>C: The same card with its photo, when one is found
+  end
+  M->>C: Save
+  C->>D: SuggestionStore.save(card id)
+  D-->>C: Recipe and its AgentCheckpoint
+```
+
+A reloaded thread returns each message with its cards, and a suggestion says which Recipe it was saved as ([ADR 0007](adr/0007-chat-cards-saved-as-shown.md)).
+
 ### Revisions, checkpoints and undo
 
 - A Recipe points to its current RecipeRevision. A write supplies the revision it was based on, so two concurrent edits produce a typed conflict instead of a lost update.
@@ -334,7 +380,7 @@ Every state can also end in `Failed`, with a typed reason. The web app receives 
 
 ### Two languages
 
-Each RecipeRevision has one canonical language, the one it was written in. Reading it in the other language translates on demand, field by field as a reader needs them, and caches the result by revision, locale and translator version. Amounts, units and ids stay structured outside the translated text, and edits always go to the canonical content.
+Each RecipeRevision has one canonical language, the one it was written in. Reading it in the other language translates on demand, field by field (title, details, ingredients, steps) as a reader needs them, and caches the result by revision, locale and translator version. Amounts, units and ids stay structured outside the translated text, and edits always go to the canonical content.
 
 - `RecipeTranslator` runs as a model call **without tools**, treats the source as quoted data, and its output is parsed by a schema before it is cached. It is implemented in `packages/agent` only because that package owns the provider layer.
 - Translations are rate-limited per Member and per MCP client, since every cache miss is a model call.
@@ -349,7 +395,7 @@ Each RecipeRevision has one canonical language, the one it was written in. Readi
 | silpo | Allowlist contents, excluded kinds, schema-hash pinning, result parsing | OAuth refresh, single flight, crash during rotation, a changed tool refused, failed cart writes | Recorded MCP exchanges; an opt-in check of live tool schemas, which only warns early, since the runtime pin is the guard |
 | importer | URL rules, playlist flattening, frame plan, evidence parsing, including spans missing from the source | Stage order, optional failures, interruption cleanup, with fake subprocess, HTTP, model and catalogue | `ffmpeg` and `ffprobe` on generated clips, including one that references a URL and is refused; an opt-in run against public videos |
 | mcp-server | Tool schemas, scope rules | Handlers with fake repositories, Silpo and importer | An MCP client over HTTP: authorization, Household isolation, tool list |
-| agent | Prompt assembly, turn limits, quoting of imported content | Turns with a scripted `LanguageModel`: tool calls, checkpoints, provider failures, a scripted injection in imported content that must not reach a destructive tool or a KitchenNote | An opt-in call to the provider: headers, text and image input |
+| agent | Prompt assembly, turn limits, quoting of imported content | Turns with a scripted `LanguageModel`: tool calls, checkpoints, provider failures, a scripted injection in imported content that must not reach a destructive tool or a KitchenNote | Opt-in calls to the provider: headers, text and image input (`live-provider.ts`); how complete suggested Recipes are in both languages and how long the first card takes (`live-recipes.ts`) |
 | ui | Token completeness and contrast | None needed | Components in a browser: keyboard, themes, reduced motion |
 | api | OAuth state machine, redirect and PKCE checks, link and invite token rules | Endpoints with fake services, including `Origin` checks and Telegram link and invite confirmation | OIDC against a test issuer; the full MCP authorization flow; end to end over HTTP and Postgres |
 | bot | `Command` router, message splitting, group reply rules | Ordering per chat, threads, progress and streamed edits | Recorded Telegram updates; the real agent on Postgres with a scripted model |

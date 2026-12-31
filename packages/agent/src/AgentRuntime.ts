@@ -386,14 +386,21 @@ export class AgentRuntime extends Context.Service<
                 }
                 const problems = tool.name === "create_recipe" ? createProblems(input) : []
                 if (problems.length > 0) {
-                  return { outcome: "failed", result: clip(`Not saved. Correct these: ${problems.join(" ")}`, maxToolResult) }
+                  return {
+                    outcome: "failed",
+                    result: clip(`Not saved. Correct these: ${problems.join(" ")}`, maxToolResult)
+                  }
                 }
                 const answered = yield* callTool(session, tool.name, input, emitOnce, (card) =>
                   Effect.tap(show(card), () =>
                     card._tag === "Recipe" && tool.name === "create_recipe" && Option.isNone(card.photo)
                       ? lookUp(card.content.title, (photo) =>
                           Effect.sync(() => {
-                            saved.push({ recipeId: card.recipeId, revisionId: card.revisionId, photo: Option.some(photo) })
+                            saved.push({
+                              recipeId: card.recipeId,
+                              revisionId: card.revisionId,
+                              photo: Option.some(photo)
+                            })
                           })
                         )
                       : Effect.void

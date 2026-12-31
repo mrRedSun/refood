@@ -172,7 +172,8 @@ export const TelegramApiLive = (settings: TelegramApiSettings) =>
         body: Readonly<Record<string, unknown>>,
         result: S,
         timeout: Duration.Input = "15 seconds"
-      ): Effect.Effect<S["Type"], TelegramError> => call(method, HttpClientRequest.bodyJsonUnsafe(body), result, timeout)
+      ): Effect.Effect<S["Type"], TelegramError> =>
+        call(method, HttpClientRequest.bodyJsonUnsafe(body), result, timeout)
 
       const getMe = attempt("getMe", {}, Me)
 

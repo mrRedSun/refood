@@ -100,7 +100,10 @@ describe("suggesting in a turn", () => {
 
   it.effect("tells the model what to correct and shows only the corrected dish", () =>
     Effect.gen(function* () {
-      const incomplete = { ...omelette(), ingredients: [...omelette().ingredients, { name: "dill", quantity: 5, unit: "g" }] }
+      const incomplete = {
+        ...omelette(),
+        ingredients: [...omelette().ingredients, { name: "dill", quantity: 5, unit: "g" }]
+      }
       const model = scriptedModel(callsTools(suggest(incomplete)), callsTools(suggest(omelette())), says("Here."))
       const { run } = world({ model })
 

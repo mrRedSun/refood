@@ -61,7 +61,12 @@ export const DishPhotosLive = Layer.effect(
           Effect.flatMap(({ candidates }) =>
             Effect.firstSuccessOf(
               // A file that cannot be fetched or decoded gives way to the next fitting one.
-              [Effect.fail("none" as const), ...fittingPhotos(dish, candidates).slice(0, 2).map((c) => keep(viewer, c))]
+              [
+                Effect.fail("none" as const),
+                ...fittingPhotos(dish, candidates)
+                  .slice(0, 2)
+                  .map((c) => keep(viewer, c))
+              ]
             )
           ),
           Effect.timeout(lookupTimeout),

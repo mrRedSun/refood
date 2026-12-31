@@ -158,8 +158,7 @@ interface Moved {
 const sameAmount = (before: Ingredient["amount"], after: Ingredient["amount"]): boolean =>
   Option.match(before, {
     onNone: () => Option.isNone(after),
-    onSome: (amount) =>
-      Option.exists(after, (next) => next.quantity === amount.quantity && next.unit === amount.unit)
+    onSome: (amount) => Option.exists(after, (next) => next.quantity === amount.quantity && next.unit === amount.unit)
   })
 
 /**

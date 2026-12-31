@@ -69,7 +69,9 @@ describe("translation text", () => {
     assert.isTrue(matchesShape(source, { title: "Syrnyky", steps: [{ text: "Mix." }, { text: "Fry." }] }))
     assert.isFalse(matchesShape(source, { title: "Syrnyky", steps: [{ text: "Mix and fry." }] }))
     assert.isFalse(matchesShape(source, { steps: [{ text: "Mix." }, { text: "Fry." }] }))
-    assert.isFalse(matchesShape(source, { title: "Syrnyky", steps: [{ text: "Mix." }, { text: "Fry." }], ingredients: [] }))
+    assert.isFalse(
+      matchesShape(source, { title: "Syrnyky", steps: [{ text: "Mix." }, { text: "Fry." }], ingredients: [] })
+    )
   })
 
   it("translates the description, notes and doneness signs, and nothing structured", () => {
@@ -77,9 +79,7 @@ describe("translation text", () => {
       ...Schema.encodeSync(RecipeContent)(syrnyky),
       description: "Ніжні сирники.",
       storage: "У холодильнику 2 дні.",
-      ingredients: [
-        { name: "Сир", amount: null, confidence: null, grams: null, nutrition: null, note: "розім'яти" }
-      ],
+      ingredients: [{ name: "Сир", amount: null, confidence: null, grams: null, nutrition: null, note: "розім'яти" }],
       steps: [{ text: "Обсмажити.", timerSeconds: null, doneWhen: "Скоринка золотиста." }]
     })
     const text = recipeText(detailed, ["details", "ingredients", "steps"])

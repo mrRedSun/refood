@@ -94,9 +94,7 @@ export const scriptedModel = (dictionary: Readonly<Record<string, string>>) =>
         const ingredients =
           text.ingredients === undefined
             ? undefined
-            : yield* Effect.forEach(text.ingredients, (line) =>
-                Effect.map(translate(line.name), (name) => ({ name }))
-              )
+            : yield* Effect.forEach(text.ingredients, (line) => Effect.map(translate(line.name), (name) => ({ name })))
         const steps =
           text.steps === undefined
             ? undefined

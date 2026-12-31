@@ -1,4 +1,11 @@
-import { diffRecipe, type Heat, type Ingredient, type Locale, type RecipeContent, type RecipeStep } from "@refood/domain"
+import {
+  diffRecipe,
+  type Heat,
+  type Ingredient,
+  type Locale,
+  type RecipeContent,
+  type RecipeStep
+} from "@refood/domain"
 import { formatClock } from "@refood/ui"
 import { Option } from "effect"
 import type { Dictionary } from "../../../i18n/dictionary.ts"

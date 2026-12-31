@@ -194,9 +194,7 @@ const ingredientOf = (line: unknown): Option.Option<Ingredient> =>
   )
 
 const minutesOf = (value: unknown): Option.Option<number> =>
-  typeof value === "string"
-    ? Option.map(parseIsoDuration(value), (seconds) => Math.round(seconds / 60))
-    : Option.none()
+  typeof value === "string" ? Option.map(parseIsoDuration(value), (seconds) => Math.round(seconds / 60)) : Option.none()
 
 const toolName = (value: unknown): Option.Option<string> =>
   Option.orElse(plainText(value), () => Option.flatMap(asNode(value), (node) => plainText(node["name"])))

@@ -105,7 +105,12 @@ export type RecipeImage = typeof RecipeImage.Type
 
 /** A word's first letters, enough to match its other forms in either language. */
 const stems = (text: string): readonly string[] =>
-  (text.normalize("NFC").toLowerCase().match(/\p{L}{3,}/gu) ?? []).map((word) => word.slice(0, 4))
+  (
+    text
+      .normalize("NFC")
+      .toLowerCase()
+      .match(/\p{L}{3,}/gu) ?? []
+  ).map((word) => word.slice(0, 4))
 
 const fillers = new Set(["with", "and", "the", "for", "from", "file", "jpg", "jpeg", "png", "webp"])
 

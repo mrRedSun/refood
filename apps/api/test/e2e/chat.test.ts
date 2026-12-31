@@ -140,10 +140,7 @@ describe.skipIf(!hasTestDatabase)("chat end to end", () => {
         assert.strictEqual((yield* saved(browser)).recipe.id, first.recipe.id)
         const [, reloaded] = yield* messagesOf(browser, thread)
         const card = reloaded?.cards[0]?.card
-        assert.deepStrictEqual(
-          card?._tag === "Suggestion" ? Option.getOrNull(card.savedAs) : null,
-          first.recipe.id
-        )
+        assert.deepStrictEqual(card?._tag === "Suggestion" ? Option.getOrNull(card.savedAs) : null, first.recipe.id)
 
         const checkpoint = Option.getOrThrow(first.checkpointId)
         const undone = yield* browser.request("POST", `/api/checkpoints/${checkpoint}/undo`)

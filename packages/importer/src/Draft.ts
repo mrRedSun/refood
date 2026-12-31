@@ -20,15 +20,7 @@ export const GroundingSource = Schema.Struct({
 })
 export type GroundingSource = typeof GroundingSource.Type
 
-const {
-  description,
-  prepMinutes,
-  cookMinutes,
-  totalMinutes,
-  equipment,
-  tips,
-  storage
-} = RecipeContent.fields
+const { description, prepMinutes, cookMinutes, totalMinutes, equipment, tips, storage } = RecipeContent.fields
 
 /** What a source may say about a Recipe beyond its ingredients and method. Absent means it did not. */
 export const recipeDetailFields = { description, prepMinutes, cookMinutes, totalMinutes, equipment, tips, storage }

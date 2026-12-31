@@ -47,8 +47,7 @@ export type UndoOutcome = "undone" | "alreadyUndone" | "changedSince" | "windowP
 
 /** What saving a suggested Recipe did. `gone` is a card the Member can no longer see. */
 export type SaveOutcome =
-  | { readonly _tag: "Saved"; readonly checkpointId: Option.Option<AgentCheckpointId> }
-  | { readonly _tag: "Gone" }
+  { readonly _tag: "Saved"; readonly checkpointId: Option.Option<AgentCheckpointId> } | { readonly _tag: "Gone" }
 
 /** The stored pictures of the Household's cards. */
 export class CardPhotos extends Context.Service<

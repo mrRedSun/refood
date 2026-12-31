@@ -1,14 +1,7 @@
 // @vitest-environment happy-dom
 import { screen, waitFor } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
-import {
-  AgentCheckpointId,
-  AgentEvent,
-  ChatCardId,
-  ChatMessage,
-  SavedSuggestion,
-  UndoConflict
-} from "@refood/domain"
+import { AgentCheckpointId, AgentEvent, ChatCardId, ChatMessage, SavedSuggestion, UndoConflict } from "@refood/domain"
 import { Deferred, Effect, Option, Queue, Schema, Stream } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { ApiUnavailable } from "../src/api/WebApi.ts"

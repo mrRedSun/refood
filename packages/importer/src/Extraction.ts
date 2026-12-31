@@ -361,9 +361,7 @@ const ingredientOf = <I extends ExtractedIngredient>(
     nutrition: null
   }).pipe(
     // An amount outside the domain's bounds is dropped, and the ingredient kept without it.
-    Option.orElse(() =>
-      asIngredient({ ...aside, name, amount: null, confidence: null, grams: null, nutrition: null })
-    ),
+    Option.orElse(() => asIngredient({ ...aside, name, amount: null, confidence: null, grams: null, nutrition: null })),
     Option.map(inKitchenWords)
   )
 }

@@ -334,10 +334,7 @@ describe.skipIf(!hasTestDatabase)("chat threads, ImportJobs, Household context a
         }
         // Shown before the reply ends, so it can be saved at once.
         yield* store.showCard(olia, thread.id, card)
-        assert.strictEqual(
-          (yield* Effect.flip(store.showCard(taras, thread.id, card)))._tag,
-          "ChatThreadNotFound"
-        )
+        assert.strictEqual((yield* Effect.flip(store.showCard(taras, thread.id, card)))._tag, "ChatThreadNotFound")
         const first = yield* suggestions.save(olia, card.id)
         assert.deepStrictEqual(first.recipe.content, soup)
         yield* store.append(

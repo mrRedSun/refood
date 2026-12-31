@@ -84,28 +84,29 @@ const mediaWith = (photoHttp: Layer.Layer<HttpClient.HttpClient>) =>
   )
 
 /** The repositories on Postgres, migrated before the first request, and what else needs the database. */
-const repositoriesWith = (media: ReturnType<typeof mediaWith>) => Layer.mergeAll(
-  MemberRepositoryLive,
-  SessionRepositoryLive,
-  SignInAttemptRepositoryLive,
-  HouseholdRepositoryLive,
-  InviteRepositoryLive,
-  McpAuthRepositoryLive,
-  TelegramLinkRepositoryLive,
-  ChatThreadStoreLive,
-  ChatThreadRepositoryLive,
-  HouseholdContextSourceLive,
-  ImportJobStoreLive,
-  RecipeAccess.layer,
-  TranslationCacheAccess.layer,
-  SilpoLive,
-  SuggestionStoreLive,
-  DishPhotosLive.pipe(Layer.provide([media, MediaSettingsLive])),
-  PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
-  HouseholdData.layer,
-  MediaAccess.layer,
-  PurgeSchedule
-).pipe(Layer.provide(Layer.merge(DatabaseLive, SecureRandom.layerWebCrypto)))
+const repositoriesWith = (media: ReturnType<typeof mediaWith>) =>
+  Layer.mergeAll(
+    MemberRepositoryLive,
+    SessionRepositoryLive,
+    SignInAttemptRepositoryLive,
+    HouseholdRepositoryLive,
+    InviteRepositoryLive,
+    McpAuthRepositoryLive,
+    TelegramLinkRepositoryLive,
+    ChatThreadStoreLive,
+    ChatThreadRepositoryLive,
+    HouseholdContextSourceLive,
+    ImportJobStoreLive,
+    RecipeAccess.layer,
+    TranslationCacheAccess.layer,
+    SilpoLive,
+    SuggestionStoreLive,
+    DishPhotosLive.pipe(Layer.provide([media, MediaSettingsLive])),
+    PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
+    HouseholdData.layer,
+    MediaAccess.layer,
+    PurgeSchedule
+  ).pipe(Layer.provide(Layer.merge(DatabaseLive, SecureRandom.layerWebCrypto)))
 
 /** The model, given its settings, an `HttpClient` and secure randomness. */
 export type ModelLayer = Layer.Layer<

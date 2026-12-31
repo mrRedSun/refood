@@ -32,6 +32,14 @@ _Avoid_: Dish, meal
 The unchangeable content of a Recipe as it stood after one change.
 _Avoid_: Version, draft
 
+**Suggestion**:
+A Recipe the chef proposes in chat, saved nowhere until a Member saves it.
+_Avoid_: Proposal (a change waiting for a Member's tap), draft
+
+**ChatCard**:
+One structured thing a chat reply shows, such as a Suggestion or a ShoppingList.
+_Avoid_: Widget, attachment
+
 **AgentCheckpoint**:
 All the changes the agent made in one turn of conversation, undoable as a whole.
 _Avoid_: Snapshot, transaction

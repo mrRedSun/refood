@@ -34,9 +34,7 @@ export const SuggestionCard = ({ turnKey, cardId, card, saved }: SuggestionCardP
   return (
     <section aria-label={content.title} className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3">
       <h3 className="text-headline text-text">{content.title}</h3>
-      {content.description === undefined ? null : (
-        <p className="text-callout text-text-muted">{content.description}</p>
-      )}
+      {content.description === undefined ? null : <p className="text-callout text-text-muted">{content.description}</p>}
       <details className="text-callout text-text">
         <summary className="flex min-h-11 cursor-pointer items-center">{t.chat.showRecipe}</summary>
         <ul className="flex list-disc flex-col gap-1 pl-5">

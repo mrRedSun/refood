@@ -69,7 +69,10 @@ const program = Effect.gen(function* () {
     revisionId: RecipeRevisionId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a99"),
     from: "en",
     to: "uk",
-    text: { title: "Cottage cheese pancakes", steps: [{ text: "Mix the curd cheese with flour." }, { text: "Fry over low heat." }] }
+    text: {
+      title: "Cottage cheese pancakes",
+      steps: [{ text: "Mix the curd cheese with flour." }, { text: "Fry over low heat." }]
+    }
   })
   console.log(`translation (${translator.version}): ${JSON.stringify(translated)}`)
 }).pipe(Effect.provide(Layer.mergeAll(Model, Translator)))

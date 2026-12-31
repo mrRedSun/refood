@@ -90,9 +90,7 @@ const stepLines = (
   ]
   const uses = (step.uses ?? []).flatMap((use) => {
     const name = ingredients[use.ingredient]?.name
-    return name === undefined
-      ? []
-      : [use.amount === undefined ? name : `${name} ${formatAmount(use.amount, locale)}`]
+    return name === undefined ? [] : [use.amount === undefined ? name : `${name} ${formatAmount(use.amount, locale)}`]
   })
   const title = step.title === undefined ? "" : `<b>${safe(step.title, 120)}</b>. `
   return [
@@ -119,9 +117,7 @@ const headerLines = (recipe: ShownRecipe, locale: Locale): readonly string[] => 
     ...(recipe.description === undefined ? [] : [safe(recipe.description, 600)]),
     ...(times.length === 0 ? [] : [escapeHtml(times.join(" · "))]),
     ...Option.match(recipe.servings, { onNone: () => [], onSome: (count) => [text.servings(count)] }),
-    ...((recipe.equipment?.length ?? 0) === 0
-      ? []
-      : [safe(text.equipment((recipe.equipment ?? []).join(", ")), 500)])
+    ...((recipe.equipment?.length ?? 0) === 0 ? [] : [safe(text.equipment((recipe.equipment ?? []).join(", ")), 500)])
   ]
 }
 
@@ -173,8 +169,6 @@ export const photoCaption = (title: string, photo: RecipeImage, locale: Locale):
     ...(credit === "" ? [] : [escapeHtml(messages[locale].photoCredit(credit))])
   ].join("\n")
 }
-
-
 
 /** The most lines one short card adds to a reply. */
 const maxCardLines = 30
