@@ -15,5 +15,8 @@
     "@refood/mcp-server": "workspace:*",
     "@refood/silpo": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/sql-pg": "catalog:"
   }
 }

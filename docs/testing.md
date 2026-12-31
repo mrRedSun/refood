@@ -4,10 +4,11 @@
 
 ## Tests that need Postgres
 
-Two suites run against a real Postgres, read from `REFOOD_TEST_DATABASE_URL`: a server where the user may create databases. Without the variable they are skipped, and Vitest names the reason in the skipped suite's title, so `pnpm check` still runs anywhere.
+Three suites run against a real Postgres, read from `REFOOD_TEST_DATABASE_URL`: a server where the user may create databases. Without the variable they are skipped, and Vitest names the reason in the skipped suite's title, so `pnpm check` still runs anywhere.
 
 - `packages/db/test/`: the repositories and migrations. Each file creates its own database and drops it afterwards.
 - `apps/api/test/e2e/`: the assembled api over real HTTP, described below.
+- `apps/bot/test/agent.test.ts`: the bot's handlers over the live agent, tools and repositories, with a scripted model and a fake Bot API. It links a Member, talks in two threads, undoes a change and resets a thread. The other bot tests need no database.
 
 The server must be UTF-8 with a locale that knows Cyrillic letters, as in production, because one test searches Ukrainian titles in another case. The `postgres` image's default does.
 

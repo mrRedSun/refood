@@ -290,6 +290,10 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.2.3
+    devDependencies:
+      '@effect/sql-pg':
+        specifier: 'catalog:'
+        version: 4.2.3(effect@4.2.3)
 
   apps/web:
     dependencies:

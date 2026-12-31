@@ -9,7 +9,7 @@ export class TelegramRateLimited extends Data.TaggedError("TelegramRateLimited")
 /** Telegram refused the request. `forbidden` is a user who has not started, or has blocked, the bot. */
 export class TelegramRejected extends Data.TaggedError("TelegramRejected")<{
   readonly code: number
-  readonly reason: "forbidden" | "notModified" | "other"
+  readonly reason: "forbidden" | "notModified" | "threadGone" | "other"
 }> {}
 
 /**
@@ -43,13 +43,18 @@ export class TelegramApi extends Context.Service<
     readonly getMe: Effect.Effect<{ readonly id: number; readonly username: string }, TelegramError>
     /** A long poll. The updates are not parsed here, so one odd update cannot fail the batch. */
     readonly getUpdates: (offset: number) => Effect.Effect<readonly unknown[], TelegramError>
-    /** Waits out rate limits, a few times. */
+    /**
+     * Waits out rate limits, a few times. A message for a thread that was deleted meanwhile goes to
+     * the chat without one.
+     */
     readonly send: (message: Outgoing) => Effect.Effect<MessageRef, TelegramError>
     /** Waits out rate limits, a few times. Editing to the same text is a success. */
     readonly edit: (ref: MessageRef, html: string, buttons?: readonly Button[]) => Effect.Effect<void, TelegramError>
     /** One attempt: a progress line that is late is worth nothing. */
     readonly editOnce: (ref: MessageRef, html: string) => Effect.Effect<void, TelegramError>
     readonly answerCallback: (callbackId: string, text: string) => Effect.Effect<void, TelegramError>
+    /** Shows "typing…" in the chat or its thread, for five seconds or until a message arrives. */
+    readonly typing: (chatId: number, threadId: Option.Option<number>) => Effect.Effect<void, TelegramError>
     readonly download: (fileId: string, maxBytes: number) => Effect.Effect<Uint8Array, TelegramError | FileTooLarge>
   }
 >()("@refood/bot/TelegramApi") {}
@@ -79,9 +84,20 @@ const failureOf = (reply: typeof Reply.Type): TelegramRateLimited | TelegramReje
   if (code === 429 || retryAfter !== undefined) {
     return new TelegramRateLimited({ retryAfter: Duration.seconds(retryAfter ?? 1) })
   }
-  const notModified = (reply.description ?? "").includes("message is not modified")
-  return new TelegramRejected({ code, reason: code === 403 ? "forbidden" : notModified ? "notModified" : "other" })
+  const description = reply.description ?? ""
+  const reason =
+    code === 403
+      ? "forbidden"
+      : description.includes("message is not modified")
+        ? "notModified"
+        : description.includes("message thread not found")
+          ? "threadGone"
+          : "other"
+  return new TelegramRejected({ code, reason })
 }
+
+const threadOf = (threadId: Option.Option<number>) =>
+  Option.match(threadId, { onNone: () => ({}), onSome: (id) => ({ message_thread_id: id }) })
 
 /** Retries only a rate limit, which Telegram answers before it acts, so nothing is sent twice. */
 const waitingOutLimits = <A, R>(call: Effect.Effect<A, TelegramError, R>) =>
@@ -99,14 +115,10 @@ const waitingOutLimits = <A, R>(call: Effect.Effect<A, TelegramError, R>) =>
   )
 
 const keyboard = (buttons: readonly Button[] = []) => ({
-  inline_keyboard:
-    buttons.length === 0
-      ? []
-      : [
-          buttons.map((button) =>
-            "url" in button ? { text: button.text, url: button.url } : { text: button.text, callback_data: button.data }
-          )
-        ]
+  // A row each, so no label is cut short on a phone.
+  inline_keyboard: buttons.map((button) => [
+    "url" in button ? { text: button.text, url: button.url } : { text: button.text, callback_data: button.data }
+  ])
 })
 
 const Me = Schema.Struct({ id: Schema.Int, username: Schema.String })
@@ -154,13 +166,13 @@ export const TelegramApiLive = (settings: TelegramApiSettings) =>
           Duration.seconds(longPollSeconds + 10)
         )
 
-      const send = (message: Outgoing) =>
+      const sendTo = (message: Outgoing, threadId: Option.Option<number>) =>
         waitingOutLimits(
           attempt(
             "sendMessage",
             {
               chat_id: message.chatId,
-              ...Option.match(message.threadId, { onNone: () => ({}), onSome: (id) => ({ message_thread_id: id }) }),
+              ...threadOf(threadId),
               text: message.html,
               parse_mode: "HTML",
               link_preview_options: { is_disabled: true },
@@ -168,7 +180,24 @@ export const TelegramApiLive = (settings: TelegramApiSettings) =>
             },
             Sent
           )
-        ).pipe(Effect.map((sent) => ({ chatId: message.chatId, messageId: sent.message_id })))
+        )
+
+      const send = (message: Outgoing) =>
+        sendTo(message, message.threadId).pipe(
+          Effect.catchIf(
+            (error) => error._tag === "TelegramRejected" && error.reason === "threadGone",
+            () => sendTo(message, Option.none())
+          ),
+          Effect.map((sent) => ({ chatId: message.chatId, messageId: sent.message_id }))
+        )
+
+      const typing = (chatId: number, threadId: Option.Option<number>) =>
+        attempt(
+          "sendChatAction",
+          { chat_id: chatId, ...threadOf(threadId), action: "typing" },
+          Schema.Unknown,
+          "5 seconds"
+        ).pipe(Effect.asVoid)
 
       const editOnce = (ref: MessageRef, html: string, buttons?: readonly Button[]) =>
         attempt(
@@ -214,6 +243,6 @@ export const TelegramApiLive = (settings: TelegramApiSettings) =>
         return new Uint8Array(bytes)
       })
 
-      return TelegramApi.of({ getMe, getUpdates, send, edit, editOnce, answerCallback, download })
+      return TelegramApi.of({ getMe, getUpdates, send, edit, editOnce, answerCallback, typing, download })
     })
   )

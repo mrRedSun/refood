@@ -1,6 +1,6 @@
 import { PgClient } from "@effect/sql-pg"
-import { Config, Context, Effect, Layer, type Redacted } from "effect"
-import { Migrator } from "effect/sql"
+import { Config, Context, Data, Effect, Layer, type Redacted, Schedule, Schema } from "effect"
+import { Migrator, SqlClient } from "effect/sql"
 import initial from "./migrations/0001_initial.ts"
 import signInAndInvites from "./migrations/0002_sign_in_and_invites.ts"
 import rowOrder from "./migrations/0003_row_order.ts"
@@ -8,20 +8,27 @@ import mcpOauth from "./migrations/0004_mcp_oauth.ts"
 import recipeTranslations from "./migrations/0005_recipe_translations.ts"
 import telegramLinks from "./migrations/0006_telegram_links.ts"
 import chatAndImports from "./migrations/0007_chat_and_imports.ts"
+import importRunner from "./migrations/0008_import_runner.ts"
 
 /**
  * Migrations, in order. They are forward-only and must be safe to run while the previous release
  * is still serving: add first, backfill, and only remove in a later release.
  */
-export const migrations = Migrator.fromRecord({
+const files = {
   "0001_initial": initial,
   "0002_sign_in_and_invites": signInAndInvites,
   "0003_row_order": rowOrder,
   "0004_mcp_oauth": mcpOauth,
   "0005_recipe_translations": recipeTranslations,
   "0006_telegram_links": telegramLinks,
-  "0007_chat_and_imports": chatAndImports
-})
+  "0007_chat_and_imports": chatAndImports,
+  "0008_import_runner": importRunner
+}
+
+export const migrations = Migrator.fromRecord(files)
+
+/** The number of the newest migration this build knows. */
+const newestMigration = Math.max(...Object.keys(files).map((name) => Number.parseInt(name, 10)))
 
 const runMigrations = Migrator.make({})
 
@@ -34,6 +41,9 @@ export const migrate = runMigrations({ loader: migrations, table: "refood_migrat
  */
 export class DatabaseUrl extends Context.Service<DatabaseUrl, Redacted.Redacted>()("@refood/db/DatabaseUrl") {}
 
+const client = (url: Redacted.Redacted) =>
+  Layer.merge(PgClient.layer({ url, maxConnections: 10 }), Layer.succeed(DatabaseUrl, url))
+
 /**
  * The Postgres client, from `DATABASE_URL`, with migrations applied before anything else uses it.
  * Only an app's entry point provides this layer.
@@ -41,9 +51,38 @@ export class DatabaseUrl extends Context.Service<DatabaseUrl, Redacted.Redacted>
 export const DatabaseLive = Layer.unwrap(
   Effect.gen(function* () {
     const url = yield* Config.Redacted("DATABASE_URL")
-    return Layer.effectDiscard(migrate).pipe(
-      Layer.provideMerge(PgClient.layer({ url, maxConnections: 10 })),
-      Layer.merge(Layer.succeed(DatabaseUrl, url))
-    )
+    return Layer.effectDiscard(migrate).pipe(Layer.provideMerge(client(url)))
+  })
+)
+
+export class SchemaBehind extends Data.TaggedError("SchemaBehind")<{ readonly expected: number }> {}
+
+const AppliedRow = Schema.Struct({ newest: Schema.NullOr(Schema.Int) })
+
+/** Succeeds once the database holds every migration this build knows; a newer schema is fine. */
+export const awaitSchema = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient
+  const applied = sql`SELECT max(migration_id) AS newest FROM refood_migrations`.pipe(
+    Effect.flatMap((rows) => Schema.decodeUnknownEffect(AppliedRow)(rows[0])),
+    Effect.map(({ newest }) => (newest ?? 0) >= newestMigration),
+    // Before the first migration there is no table to read.
+    Effect.orElseSucceed(() => false)
+  )
+  const ready = yield* applied.pipe(
+    Effect.repeat({ schedule: Schedule.spaced("2 seconds"), until: (done) => done, times: 60 })
+  )
+  if (!ready) {
+    yield* Effect.fail(new SchemaBehind({ expected: newestMigration }))
+  }
+})
+
+/**
+ * The client of a process that shares the database with the one that migrates it: it never changes
+ * the schema, and waits up to two minutes for it before anything else uses it.
+ */
+export const AttachedDatabaseLive = Layer.unwrap(
+  Effect.gen(function* () {
+    const url = yield* Config.Redacted("DATABASE_URL")
+    return Layer.effectDiscard(awaitSchema).pipe(Layer.provideMerge(client(url)))
   })
 )

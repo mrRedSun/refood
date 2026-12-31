@@ -33,6 +33,9 @@ const toJob = (row: typeof JobRow.Type): StoredImportJob => ({
 const encodeSource = Schema.encodeEffect(ImportSource)
 const encodeStage = Schema.encodeEffect(ImportStage)
 
+/** The processes that run ImportJobs. */
+export type ImportRunner = "api" | "bot"
+
 /**
  * ImportJobs in Postgres, always scoped by Household. A job that has ended stays as it ended: a
  * late update, such as a cancel that lost the race, changes nothing.
@@ -46,6 +49,8 @@ export class ImportJobStore extends Context.Service<
       readonly householdId: HouseholdId
       readonly requestedBy: MemberId
       readonly source: ImportSource
+      /** The process that runs it. */
+      readonly runner: ImportRunner
     }) => Effect.Effect<void>
     /** Records the stage a running job reached, with the draft when it has one. */
     readonly record: (
@@ -65,10 +70,11 @@ export class ImportJobStore extends Context.Service<
     ) => Effect.Effect<boolean, never, R>
     readonly get: (householdId: HouseholdId, id: ImportJobId) => Effect.Effect<Option.Option<StoredImportJob>>
     /**
-     * Ends every job still running, whichever Household's. The api calls it as it starts, when a
-     * running job can only be one an earlier process left behind. Answers how many there were.
+     * Ends every job the runner still has running, whichever Household's. A process calls it as it
+     * starts, when a running job of its own can only be one an earlier run left behind. The other
+     * process's jobs are left alone. Answers how many there were.
      */
-    readonly failUnfinished: Effect.Effect<number>
+    readonly failUnfinished: (runner: ImportRunner) => Effect.Effect<number>
   }
 >()("@refood/db/ImportJobStore") {}
 
@@ -84,10 +90,10 @@ export const ImportJobStoreLive = Layer.effect(
       create: Effect.fn("ImportJobStore.create")(function* (job) {
         const source = yield* Effect.orDie(encodeSource(job.source))
         yield* sql`
-          INSERT INTO import_jobs (id, household_id, requested_by, source, stage)
+          INSERT INTO import_jobs (id, household_id, requested_by, source, stage, runner)
           VALUES (
             ${job.id}, ${job.householdId}, ${job.requestedBy}, ${JSON.stringify(source)}::jsonb,
-            ${yield* stageJson(ImportStage.cases.Validating.make({}))}
+            ${yield* stageJson(ImportStage.cases.Validating.make({}))}, ${job.runner}
           )
         `.pipe(Effect.orDie)
       }),
@@ -134,15 +140,15 @@ export const ImportJobStoreLive = Layer.effect(
         ).pipe(Effect.orDie)
         return Option.map(row, toJob)
       }),
-      failUnfinished: Effect.gen(function* () {
+      failUnfinished: Effect.fn("ImportJobStore.failUnfinished")(function* (runner) {
         const rows = yield* sql`
           UPDATE import_jobs
           SET stage = ${yield* stageJson(ImportStage.cases.Failed.make({ reason: "cancelled" }))}, updated_at = now()
-          WHERE ${running}
+          WHERE ${running} AND runner = ${runner}
           RETURNING id
-        `
+        `.pipe(Effect.orDie)
         return rows.length
-      }).pipe(Effect.orDie, Effect.withSpan("ImportJobStore.failUnfinished"))
+      })
     })
   })
 )

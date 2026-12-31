@@ -1,12 +1,30 @@
 import { NodeHttpServer, NodeServices } from "@effect/platform-node"
-import { ModelProviderLive, ModelProviderSettings } from "@refood/agent"
-import { DatabaseLive, TelegramLinkRepositoryLive } from "@refood/db"
-import { GuardedFetch, ImportJob, VideoCollector, videoConfig } from "@refood/importer"
-import { Duration, Effect, Layer } from "effect"
+import { AgentRuntime, ModelProviderLive, ModelProviderSettings, RecipeTranslatorLive } from "@refood/agent"
+import {
+  AttachedDatabaseLive,
+  ChatThreadRepositoryLive,
+  ChatThreadStoreLive,
+  HouseholdContextSourceLive,
+  HouseholdRepositoryLive,
+  ImportJobStoreLive,
+  TelegramLinkRepositoryLive
+} from "@refood/db"
+import { GuardedFetch } from "@refood/importer"
+import {
+  CatalogueLive,
+  HouseholdData,
+  ImporterLive,
+  ImportJobs,
+  McpTools,
+  PlanningAccess,
+  SilpoClientLive
+} from "@refood/mcp-server"
+import { type Config, Duration, Effect, Layer } from "effect"
+import type { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
-import { FetchHttpClient, HttpRouter } from "effect/http"
+import { FetchHttpClient, type HttpClient, HttpRouter } from "effect/http"
 import { createServer } from "node:http"
-import { CulinaryAssistantLive, EmptyRecipeCatalogue, HouseholdWritesLive, UnwiredChatAgent } from "./Adapters.ts"
+import { ChatAgentLive, CulinaryAssistantLive, HouseholdWritesLive } from "./Adapters.ts"
 import { Bot } from "./Bot.ts"
 import { Chats } from "./Chat.ts"
 import { HealthRoutes, PollHealth } from "./Health.ts"
@@ -30,25 +48,73 @@ export const BotServices = Layer.unwrap(
       botUsername: Effect.map(identity.get, (bot) => bot.username),
       checkEvery: Duration.seconds(3)
     })
-    return Bot.layer.pipe(Layer.provide(Layer.mergeAll(Lanes.layer, linking, Imports.layer, Chats.layer)))
+    return Bot.layer.pipe(
+      Layer.provide(Layer.mergeAll(Imports.layer, Chats.layer)),
+      Layer.provide([Lanes.layer, linking])
+    )
   })
 )
 
+/** The model, given its settings, an `HttpClient` and secure randomness. */
+type ModelLayer = Layer.Layer<
+  LanguageModel.LanguageModel,
+  never,
+  ModelProviderSettings | HttpClient.HttpClient | SecureRandom.SecureRandom
+>
+
+/** What `agentWith` swaps for a test: each way out to the internet. */
+export interface AgentParts {
+  /** The model behind the agent, group questions, imports and translations. */
+  readonly model: ModelLayer
+  /** Fetches the links people supply: pages and images. */
+  readonly fetcher: Layer.Layer<GuardedFetch, Config.ConfigError>
+  /** The HTTP client toward Silpo's authorization server and MCP endpoint. */
+  readonly silpoHttp: Layer.Layer<HttpClient.HttpClient>
+}
+
+/**
+ * The repositories on the database the api migrates, which this process only attaches to, and what
+ * else needs the database.
+ */
+const StoresLive = Layer.mergeAll(
+  TelegramLinkRepositoryLive,
+  ChatThreadStoreLive,
+  ChatThreadRepositoryLive,
+  HouseholdContextSourceLive,
+  ImportJobStoreLive,
+  SilpoClientLive,
+  PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
+  HouseholdData.layer
+).pipe(Layer.provide(Layer.merge(AttachedDatabaseLive, SecureRandom.layerWebCrypto)))
+
+/**
+ * The bot's ports over the same agent, tool surface, threads and stores as the api. Configuration
+ * (`DATABASE_URL`, `MODEL_*`, `SILPO_*`, `REFOOD_*`) comes from the current `ConfigProvider`.
+ */
+export const agentWith = (parts: AgentParts) =>
+  Layer.mergeAll(ChatAgentLive, CulinaryAssistantLive, HouseholdWritesLive).pipe(
+    Layer.provideMerge(AgentRuntime.layer),
+    Layer.provideMerge(McpTools.layer),
+    Layer.provideMerge(Layer.mergeAll(ImportJobs.layerFor("bot"), RecipeTranslatorLive)),
+    // One importer for the bot's own imports and the agent's, so videos share one limit.
+    Layer.provideMerge(ImporterLive),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        StoresLive.pipe(Layer.provide(parts.silpoHttp)),
+        CatalogueLive,
+        parts.model.pipe(Layer.provideMerge(ModelProviderSettings.layer), Layer.provide(FetchHttpClient.layer))
+      )
+    ),
+    Layer.provideMerge(Layer.mergeAll(parts.fetcher, SecureRandom.layerWebCrypto))
+  )
+
+const Agent = agentWith({
+  model: ModelProviderLive,
+  fetcher: GuardedFetch.layerLive,
+  silpoHttp: FetchHttpClient.layer
+})
+
 const Telegram = Layer.unwrap(Effect.map(Effect.service(BotSettings), (settings) => TelegramApiLive(settings)))
-
-const Database = Layer.mergeAll(TelegramLinkRepositoryLive, HouseholdWritesLive).pipe(
-  Layer.provide(Layer.merge(DatabaseLive, SecureRandom.layerWebCrypto))
-)
-
-const Model = ModelProviderLive.pipe(
-  Layer.provide(Layer.mergeAll(ModelProviderSettings.layer, FetchHttpClient.layer, SecureRandom.layerWebCrypto))
-)
-
-const Collector = Layer.unwrap(Effect.map(videoConfig, (settings) => VideoCollector.layerWith(settings)))
-
-const Importer = ImportJob.layer.pipe(
-  Layer.provide(Layer.mergeAll(GuardedFetch.layerLive, Collector, EmptyRecipeCatalogue))
-)
 
 const Health = Layer.unwrap(
   Effect.map(Effect.service(BotSettings), (settings) =>
@@ -71,8 +137,8 @@ export const main = poll.pipe(
       Layer.provideMerge(BotServices),
       Layer.provideMerge(PollHealth.layer),
       Layer.provideMerge(Identity.layer),
-      Layer.provideMerge(Layer.mergeAll(UnwiredChatAgent, CulinaryAssistantLive, Database, Importer)),
-      Layer.provideMerge(Layer.mergeAll(Model, Telegram.pipe(Layer.provide(FetchHttpClient.layer)))),
+      Layer.provideMerge(Agent),
+      Layer.provideMerge(Telegram.pipe(Layer.provide(FetchHttpClient.layer))),
       Layer.provideMerge(Layer.merge(BotSettings.layer, NodeServices.layer))
     )
   )

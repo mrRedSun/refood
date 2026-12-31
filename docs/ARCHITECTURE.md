@@ -74,7 +74,7 @@ Postgres through `effect/sql` and `@effect/sql-pg`, exposed as Effect `Layer`s. 
 
 - One repository per aggregate, taking and returning domain types. Rows are parsed on the way out. Constraints in the schema state the invariants again.
 - RecipeRevisions are append-only. AgentCheckpoints and their entries commit in the same transaction as the changes they describe.
-- Migrations are forward-only and safe to run while the previous release is still serving.
+- Migrations are forward-only and safe to run while the previous release is still serving. Only `apps/api` runs them (`DatabaseLive`). `apps/bot` attaches to the same database (`AttachedDatabaseLive`): it changes no schema and waits up to two minutes for the migrations its own build knows.
 - Holds ciphertext for Silpo tokens; only `packages/silpo` decrypts it.
 
 It also implements `RecipeCatalogue` over a read-only SQLite file of Food.com recipes, opened in process. The file is built by v1's `tools/catalog/build.py` and its schema is reused as is: `recipes`, `metadata`, and the external-content FTS5 table `recipe_fts` over `title` and `ingredients`. Two properties shape its use:
@@ -170,14 +170,15 @@ The one tool surface, over Streamable HTTP, targeting the MCP specification date
 - A `silpo_sync_cart` cut off part way (the client disconnects) still reads the cart and records what landed. If that read fails, it records every planned change, which undo applies only to products still holding the planned quantity.
 - `/mcp` also answers clients that still `initialize` a 2025-11-25 session. Every request is authenticated on its own, whichever version it speaks. A Member without a Household gets 403, not 401.
 - A Recipe does not yet record whether it was imported, so every result carrying stored Recipe text marks the turn.
-- The app supplies `McpAuthenticator` (its tokens), and one process holds `ImportJobs`, described next.
+- The app supplies `McpAuthenticator` (its tokens). `apps/api` and `apps/bot` each hold the tool surface and `ImportJobs`, described next, over the same database.
+- `Live.ts` holds the live parts behind the surface that both apps compose the same way: the importer, the Food.com catalogue and the Silpo client.
 
 `ImportJobs` runs the jobs of `packages/importer` and stores each stage, the draft and the finished Recipe's id in Postgres:
 
 - An import a Member starts in the app or in refood's chat (a tool call in a turn, or a proposal they tap) saves its Recipe itself when it completes, also after the turn has ended. That is the Member's own import, so it records no AgentCheckpoint. An import an outside client starts over `/mcp` keeps its draft, which the client reads and saves with `create_recipe`. The choice is made where the tool session is made, so no tool argument can change it.
 - A job saves one Recipe at most, however often its end is reported: the Recipe and the job's `Completed` stage commit in one transaction.
 - A source without servings ends in `NeedsInput`. The Member supplies the number, and the kept draft becomes the Recipe without reading the source again.
-- Jobs live in the process that started them. When the service starts, it ends every job an earlier process left unfinished as `Failed` with `cancelled`, so none looks as if it were still running. This is why only one process may hold it.
+- Jobs live in the process that started them, and each is stored with its owner, `api` or `bot` (`ImportJobs.layerFor`). When a process starts, it ends the jobs an earlier run of the same process left unfinished as `Failed` with `cancelled`, so none looks as if it were still running, and leaves the other's alone. This is why only one api and one bot may run on a database. A process reads another's job from the database: it sees the stage last saved but not the later ones as they happen, and cancelling it records `cancelled`, so its result is discarded.
 
 ### `packages/agent`
 
@@ -222,9 +223,11 @@ A thin Effect `HttpApi` server and the main entry point for composition.
 A thin Telegram shell and the second entry point.
 
 - A Member links Telegram by opening a one-time link and signing in to Authelia in the browser. The link carries a random, single-use token that expires after 10 minutes and is bound to the Telegram **user id** that asked for it, not to the chat. After sign-in, a confirm page in `apps/api` (`/telegram/link/:token`) names the Telegram account and the access it gets, and the link is made only when the Member confirms there. This stops someone from sending their own link to a Member and getting their Telegram tied to that Member's account. The bot sends the link to the sender's private chat only, since another person in a group could open it and tie their account to the sender's Telegram. `GET` and `DELETE /api/telegram/links` list and remove a Member's links for Profile, and `/unlink` removes one from the chat. The reverse proxy must not log the path of the confirm page, which holds the token.
-- Updates are parsed into a `Command` union by a pure router.
-- One fiber per chat and forum topic keeps messages in order while chats run side by side, with bounded queues. `/reset` and `/unlink` interrupt the sender's running work. Buttons run beside the chat, so Undo does not wait for an import.
-- A private chat talks to the same agent as the web app, with Undo. Links and photos import with a status message that is edited in place; a finished import is saved as a Recipe with its own AgentCheckpoint.
+- Updates are parsed into a `Command` union by a pure router. Long polling also delivers what waited while the bot was down, which is answered like anything else unless the message is over 24 hours old.
+- In a private chat with Telegram's threads mode on, each thread is a conversation of its own: its messages carry `message_thread_id`, and the reply, the streamed edits, the buttons and "typing" stay in it. `/reset` starts that thread's conversation over.
+- No private message from someone unlinked is met with silence: each gets how to link in their language, with a button that links and one that opens Connections in the app (`/profile`). Telegram's service messages, such as the note that a thread was opened, are not messages from a person and get nothing.
+- One fiber per chat and thread keeps messages in order while chats run side by side, with bounded queues. `/reset` and `/unlink` interrupt the sender's running work. Buttons run beside the chat, so Undo does not wait for an import.
+- A private chat talks to the same `AgentRuntime`, tool surface, stores and Household context as the web app, with Undo on a turn that changed something and a button to apply what a marked turn proposed. The status message fills with the answer as it is written. Links and photos import with a status message that is edited in place; a finished import is saved as a Recipe with its own AgentCheckpoint.
 - Groups answer only when addressed. A group command acts as the sender's own linked Member, and an unlinked sender is refused. A group question goes to a culinary assistant that is handed the question and nothing else: no Member, no Household and no tools. A group import replies with the card of the public source.
 - `GET /healthz` answers 503 once long polling has failed several times in a row or been silent for three minutes. SIGTERM interrupts running jobs, which end their status messages.
 
@@ -348,7 +351,7 @@ Each RecipeRevision has one canonical language, the one it was written in. Readi
 | agent | Prompt assembly, turn limits, quoting of imported content | Turns with a scripted `LanguageModel`: tool calls, checkpoints, provider failures, a scripted injection in imported content that must not reach a destructive tool or a KitchenNote | An opt-in call to the provider: headers, text and image input |
 | ui | Token completeness and contrast | None needed | Components in a browser: keyboard, themes, reduced motion |
 | api | OAuth state machine, redirect and PKCE checks, link and invite token rules | Endpoints with fake services, including `Origin` checks and Telegram link and invite confirmation | OIDC against a test issuer; the full MCP authorization flow; end to end over HTTP and Postgres |
-| bot | `Command` router, message splitting, group reply rules | Ordering per chat, progress edits | Recorded Telegram updates |
+| bot | `Command` router, message splitting, group reply rules | Ordering per chat, threads, progress and streamed edits | Recorded Telegram updates; the real agent on Postgres with a scripted model |
 | web | Reducers, selectors, timer arithmetic, dictionary parity | Views with a fake API client | End-to-end on a phone viewport, in both languages |
 
 Opt-in tests use real services, run outside `pnpm check`, and hold no credentials in the repository.

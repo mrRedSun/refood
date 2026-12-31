@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Option, Schema } from "effect"
 import { route } from "../src/Router.ts"
 import { Update } from "../src/telegram/Update.ts"
-import { bot, inGroup, message, olena, petro, tap } from "./support/updates.ts"
+import { bot, inGroup, inThread, message, olena, petro, tap } from "./support/updates.ts"
 
 // Through JSON, as an update arrives, so an absent field is absent.
 const routed = (raw: unknown) => route(Schema.decodeUnknownSync(Update)(JSON.parse(JSON.stringify(raw))), bot)
@@ -55,6 +55,14 @@ describe("the command router", () => {
     assert.deepStrictEqual(Option.getOrUndefined(topic)?.threadId, Option.some(7))
     const thread = routed(inGroup(olena, "/help", { message_thread_id: 7 }))
     assert.deepStrictEqual(Option.getOrUndefined(thread)?.threadId, Option.none())
+  })
+
+  it("keeps a private chat's thread, with or without the topic flag", () => {
+    for (const extra of [inThread(5), { message_thread_id: 5 }]) {
+      assert.deepStrictEqual(Option.getOrUndefined(routed(message(olena, "hi", extra)))?.threadId, Option.some(5))
+    }
+    const button = tap(olena, "u:3f1c6a3e-8a6e-4d4b-9a57-0f6c1b7a2d10", undefined, inThread(5))
+    assert.deepStrictEqual(Option.getOrUndefined(routed(button))?.threadId, Option.some(5))
   })
 
   it("imports the largest rendition of a photo, in a group only when addressed", () => {

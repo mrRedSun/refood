@@ -2,7 +2,7 @@ import { TelegramLinkRepository } from "@refood/db"
 import type { Locale, SignedInMember } from "@refood/domain"
 import { Context, Effect, Layer, Option } from "effect"
 import { Chats } from "./Chat.ts"
-import { conclude, logFailure, reply, replyText } from "./Delivery.ts"
+import { conclude, logFailure, reply, replyText, whileTyping } from "./Delivery.ts"
 import { Imports } from "./Import.ts"
 import { Lanes } from "./Lanes.ts"
 import { Linking } from "./Linking.ts"
@@ -50,9 +50,14 @@ export class Bot extends Context.Service<Bot, { readonly dispatch: (incoming: In
         Effect.gen(function* () {
           const text = messages[locale]
           const status = yield* withApi(reply(to, escapeHtml(text.thinking)))
-          const answer = yield* culinary
-            .answer(question, locale)
-            .pipe(Effect.catchTag("AssistantUnavailable", () => Effect.succeed(text.assistantUnavailable)))
+          const answer = yield* withApi(
+            whileTyping(
+              to,
+              culinary
+                .answer(question, locale)
+                .pipe(Effect.catchTag("AssistantUnavailable", () => Effect.succeed(text.assistantUnavailable)))
+            )
+          )
           const [first = text.emptyAnswer, ...rest] = splitMessage(answer)
           yield* withApi(conclude(to, status, escapeHtml(first), [], text.assistantUnavailable))
           for (const part of rest) {
@@ -91,6 +96,8 @@ export class Bot extends Context.Service<Bot, { readonly dispatch: (incoming: In
             return say(text.missingLink)
           case "MissingQuestion":
             return say(text.missingQuestion)
+          case "Unsupported":
+            return say(text.unsupported)
           case "ImportLink":
           case "ImportPhoto":
             return withHousehold((actor) => imports.run(to, actor, locale, command))
@@ -133,6 +140,17 @@ export class Bot extends Context.Service<Bot, { readonly dispatch: (incoming: In
           yield* linking.prompt(to, locale)
         })
 
+      /** A failure of refood's own, such as its database, still gets an answer. */
+      const answered = (to: Incoming) =>
+        handle(to).pipe(
+          Effect.catchDefect(() =>
+            // Of a defect only the fact is logged, since it can quote a message.
+            Effect.logError("An update could not be handled").pipe(
+              Effect.andThen(linking.apologize(to, guessLocale(to.languageCode)))
+            )
+          )
+        )
+
       const dispatch = (to: Incoming) =>
         Effect.gen(function* () {
           const topic = Option.getOrElse(to.threadId, () => 0)
@@ -143,7 +161,7 @@ export class Bot extends Context.Service<Bot, { readonly dispatch: (incoming: In
           if (to.command._tag === "Reset" || to.command._tag === "Unlink") {
             yield* lanes.cancel(chat, owner)
           }
-          const queued = yield* lanes.submit(lane, owner, handle(to))
+          const queued = yield* lanes.submit(lane, owner, answered(to))
           if (!queued) {
             yield* withApi(replyText(to, messages[guessLocale(to.languageCode)].busy))
           }

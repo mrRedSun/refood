@@ -1,6 +1,6 @@
 import { checkUrl, canonicalUrl, findVideoSource } from "@refood/importer"
 import { AgentCheckpointId, type TelegramAccount, TelegramUserId } from "@refood/domain"
-import { Option, Schema } from "effect"
+import { DateTime, Duration, Option, Schema } from "effect"
 import type { Message, Update } from "./telegram/Update.ts"
 
 export interface BotIdentity {
@@ -20,6 +20,8 @@ export const Command = Schema.TaggedUnion({
   Ask: { text: Schema.String },
   MissingLink: {},
   MissingQuestion: {},
+  /** A private message with nothing the bot reads, such as a voice note or a sticker. */
+  Unsupported: {},
   Undo: { callbackId: Schema.String, checkpointId: AgentCheckpointId },
   Apply: { callbackId: Schema.String, actionId: Schema.String }
 })
@@ -29,7 +31,10 @@ export interface Incoming {
   readonly sender: TelegramAccount
   readonly languageCode: Option.Option<string>
   readonly chat: { readonly id: number; readonly kind: "private" | "group" }
-  /** The forum topic the message was sent in, which replies stay in. */
+  /**
+   * The thread or forum topic the message was sent in, which replies stay in and which keeps its
+   * own conversation. In a private chat these are the threads of Telegram's threads mode.
+   */
   readonly threadId: Option.Option<number>
   readonly command: Command
 }
@@ -44,6 +49,13 @@ const accountOf = (user: User): TelegramAccount => ({
   displayName: [user.first_name, user.last_name ?? ""].join(" ").trim() || user.id.toString()
 })
 
+// In a private chat a thread id always names a thread. In a group it also marks a chain of replies,
+// which is no topic.
+const threadOf = (message: Message): Option.Option<number> =>
+  message.chat.type === "private" || message.is_topic_message === true
+    ? Option.fromNullishOr(message.message_thread_id)
+    : Option.none()
+
 const incoming = (user: User, message: Message, command: Command): Option.Option<Incoming> => {
   if (user.is_bot || user.id <= 0 || message.chat.type === "channel") {
     return Option.none()
@@ -52,7 +64,7 @@ const incoming = (user: User, message: Message, command: Command): Option.Option
     sender: accountOf(user),
     languageCode: Option.fromNullishOr(user.language_code),
     chat: { id: message.chat.id, kind: message.chat.type === "private" ? "private" : "group" },
-    threadId: message.is_topic_message === true ? Option.fromNullishOr(message.message_thread_id) : Option.none(),
+    threadId: threadOf(message),
     command
   })
 }
@@ -96,7 +108,22 @@ const photoOf = (message: Message): Option.Option<Command> =>
     (size) => Command.cases.ImportPhoto.make({ fileId: size.file_id })
   )
 
+const isServiceMessage = (message: Message): boolean =>
+  [
+    message.forum_topic_created,
+    message.forum_topic_edited,
+    message.forum_topic_closed,
+    message.forum_topic_reopened,
+    message.pinned_message,
+    message.write_access_allowed,
+    message.message_auto_delete_timer_changed,
+    message.chat_background_set
+  ].some((field) => field !== undefined)
+
 const commandOf = (message: Message, bot: BotIdentity): Option.Option<Command> => {
+  if (isServiceMessage(message)) {
+    return Option.none()
+  }
   const text = (message.text ?? message.caption ?? "").trim()
   const photo = photoOf(message)
   const inGroup = message.chat.type !== "private"
@@ -135,7 +162,7 @@ const commandOf = (message: Message, bot: BotIdentity): Option.Option<Command> =
     return photo
   }
   if (text === "") {
-    return Option.none()
+    return inGroup ? Option.none() : Option.some(Command.cases.Unsupported.make({}))
   }
   return Option.some(question(words))
 }
@@ -149,6 +176,14 @@ const callbackCommand = (callbackId: string, data: string): Option.Option<Comman
     ? Option.some(Command.cases.Apply.make({ callbackId, actionId: value }))
     : Option.none()
 }
+
+/** Telegram keeps an update for a day, and a message older than that is past answering. */
+export const maxMessageAge = Duration.hours(24)
+
+/** Whether an update is too old to answer. A button tap carries no time of its own, so never. */
+export const isStale = (update: Update, now: DateTime.Utc): boolean =>
+  update.message !== undefined &&
+  Duration.isGreaterThan(Duration.millis(DateTime.toEpochMillis(now) - update.message.date * 1000), maxMessageAge)
 
 /** The pure command router: an update, and what it asks for, or nothing for one the bot ignores. */
 export const route = (update: Update, bot: BotIdentity): Option.Option<Incoming> => {

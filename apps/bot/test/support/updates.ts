@@ -16,7 +16,7 @@ export const message = (
   extra: Readonly<Record<string, unknown>> = {}
 ) => {
   next += 1
-  return { update_id: next, message: { message_id: next, from, chat: privateChat(from), text, ...extra } }
+  return { update_id: next, message: { message_id: next, date: 0, from, chat: privateChat(from), text, ...extra } }
 }
 
 export const inGroup = (
@@ -25,10 +25,18 @@ export const inGroup = (
   extra: Readonly<Record<string, unknown>> = {}
 ) => message(from, text, { chat: groupChat, ...extra })
 
-export const tap = (from: typeof olena | typeof petro, data: string, chat: object = privateChat(from)) => {
+/** What Telegram adds to a message sent in a thread of a private chat with threads mode on. */
+export const inThread = (threadId: number) => ({ message_thread_id: threadId, is_topic_message: true })
+
+export const tap = (
+  from: typeof olena | typeof petro,
+  data: string,
+  chat: object = privateChat(from),
+  extra: Readonly<Record<string, unknown>> = {}
+) => {
   next += 1
   return {
     update_id: next,
-    callback_query: { id: `cb-${next.toString()}`, from, data, message: { message_id: 1, chat } }
+    callback_query: { id: `cb-${next.toString()}`, from, data, message: { message_id: 1, date: 0, chat, ...extra } }
   }
 }

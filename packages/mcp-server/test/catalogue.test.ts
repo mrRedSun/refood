@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { RecipeCatalogue } from "@refood/domain"
 import { ConfigProvider, Effect, Exit, Layer } from "effect"
-import { CatalogueLive } from "../src/Catalogue.ts"
+import { CatalogueLive } from "../src/Live.ts"
 
 const search = (env: Readonly<Record<string, string>>) =>
   Effect.flatMap(RecipeCatalogue, (catalogue) => catalogue.search("borshch", 3)).pipe(
@@ -17,7 +17,7 @@ describe("the Food.com catalogue", () => {
     })
   )
 
-  it.effect("stops the api when its file is not there", () =>
+  it.effect("stops the process when its file is not there", () =>
     Effect.gen(function* () {
       const started = yield* Layer.build(CatalogueLive).pipe(
         Effect.scoped,
