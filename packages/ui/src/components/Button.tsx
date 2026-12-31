@@ -16,8 +16,8 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
 }
 
 const variantClass: Readonly<Record<ButtonVariant, string>> = {
-  primary: "bg-primary text-on-primary hover:opacity-90",
-  secondary: "bg-surface-muted text-text hover:bg-surface-pressed",
+  primary: "bg-primary text-on-primary shadow-card hover:opacity-90 active:shadow-raised",
+  secondary: "border border-border bg-surface text-text shadow-raised hover:bg-surface-muted active:bg-surface-pressed",
   ghost: "bg-transparent text-text hover:bg-surface-muted",
   danger: "bg-transparent text-danger hover:bg-surface-muted"
 }

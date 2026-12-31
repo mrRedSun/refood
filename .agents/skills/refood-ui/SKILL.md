@@ -26,7 +26,8 @@ A desktop screen is not the phone screen made wider.
 
 - **Compose, do not stretch.** Put the screen's data and state in one hook and its content in shared parts, and arrange them in `…Phone.tsx` and `…Desktop.tsx`. `useLayout` (`apps/web/src/app/layout.tsx`) picks one. A desktop arrangement is not written with `lg:` classes on phone markup.
 - **Use the width for more things side by side:** a list beside what it opens, a panel beside the work. No single narrow centred column and no single stretched one. Running text stays near 68 characters wide.
-- **A toolbar row** (`components/Toolbar.tsx`) holds the screen's title and actions; the columns under it scroll by themselves.
+- **A toolbar row** (`components/Toolbar.tsx`) holds the screen's title and actions. A screen that is one scrolling page takes `<DesktopScreen body="flow">`, so it passes behind the glass toolbar; otherwise the columns under it scroll by themselves.
+- **Nothing floating covers content for good.** A composer or action bar docked over a scrolling page sits in the flow (`sticky`) and carries `data-dock`, which widens the scroll padding so focused controls stop short of it.
 - **Overlays** are dialogs, or side panels for work that goes on beside the screen (`<Sheet desktop="panel">`). No bottom sheets.
 - **Controls are dense** (about 36px, the `dense:` variant), labelled with text and as wide as their words. No full-width pill buttons. Hover, focus and active states all show.
 - **The keyboard does everything the mouse does,** including whatever can be dragged. Enter sends and Shift+Enter breaks a line.

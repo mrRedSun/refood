@@ -67,7 +67,11 @@ export const Composer = ({
         event.preventDefault()
         send()
       }}
-      className={cx("flex items-end gap-1 rounded-xl bg-surface-muted p-1.5 shadow-raised", className)}
+      className={cx(
+        "glass glass-rim flex items-end gap-1 rounded-sheet p-1.5 shadow-floating",
+        "outline-2 outline-transparent transition-[outline-color] duration-150 has-[textarea:focus]:outline-focus",
+        className
+      )}
     >
       {onAttach === undefined || attachLabel === undefined ? null : (
         <IconButton icon={Plus} label={attachLabel} onClick={onAttach} />

@@ -148,7 +148,7 @@ const DesktopWeek = ({ week, panel, initialTab, batching, onBatchingChange, onCl
     </div>
   )
 
-  const panelClass = "flex min-h-0 flex-col border-l border-border bg-bg"
+  const panelClass = "flex min-h-0 flex-col border-l border-border"
 
   return (
     <div className="relative flex min-h-0 flex-1">
@@ -171,11 +171,11 @@ const DesktopWeek = ({ week, panel, initialTab, batching, onBatchingChange, onCl
       </div>
       {!panel ? null : vast ? (
         <>
-          <aside aria-label={t.recipes.title} className={cx(panelClass, "w-72 shrink-0")}>
+          <aside aria-label={t.recipes.title} className={cx(panelClass, "w-72 shrink-0 bg-bg")}>
             <h2 className="px-4 pt-3 text-headline text-text">{t.recipes.title}</h2>
             {picker}
           </aside>
-          <aside aria-label={t.shopping.list} className={cx(panelClass, "w-96 shrink-0")}>
+          <aside aria-label={t.shopping.list} className={cx(panelClass, "w-96 shrink-0 bg-bg")}>
             {shopping}
           </aside>
         </>
@@ -184,7 +184,7 @@ const DesktopWeek = ({ week, panel, initialTab, batching, onBatchingChange, onCl
           aria-label={t.desktop.planPanel}
           className={cx(
             panelClass,
-            "absolute inset-y-0 right-0 z-20 w-80 shadow-sheet xl:static xl:w-72 xl:shadow-none 2xl:w-80"
+            "absolute inset-y-0 right-0 z-30 w-80 max-xl:glass-strong max-xl:shadow-popover xl:static xl:w-72 xl:bg-bg 2xl:w-80"
           )}
         >
           <div className="flex items-center gap-2 px-3 pt-3">

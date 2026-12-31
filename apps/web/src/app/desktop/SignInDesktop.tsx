@@ -27,7 +27,7 @@ export const SignInDesktop = ({ children }: { readonly children: ReactNode }) =>
       </div>
       <ul className="flex flex-col justify-center gap-4 border-l border-border bg-surface-muted px-12 py-10 xl:px-20">
         {features.map(([name, icon]) => (
-          <li key={name} className="flex max-w-xl gap-4 rounded-xl border border-border bg-surface p-5">
+          <li key={name} className="flex max-w-xl gap-4 rounded-xl border border-border bg-surface p-5 shadow-card">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-on-accent-soft">
               <Icon icon={icon} size={20} />
             </span>

@@ -1,4 +1,5 @@
 import { motion } from "motion/react"
+import { useId } from "react"
 import { cx } from "../cx.ts"
 import { Icon, type IconGlyph } from "../icons.tsx"
 import { useSpring } from "../motion/reducedMotion.ts"
@@ -18,15 +19,20 @@ export interface TabBarProps<Id extends string> {
   readonly className?: string
 }
 
-/** The app's bottom navigation: four destinations, each a 44px-or-taller target within thumb reach. */
+/**
+ * The app's bottom navigation: a glass dock that floats above the safe area, so the screen scrolls
+ * behind it. Each destination is a 44px-or-taller target within thumb reach. Only the dock takes
+ * presses; the room around it passes them to the page.
+ */
 export const TabBar = <Id extends string>({ items, active, onSelect, label, className }: TabBarProps<Id>) => {
   const { transition } = useSpring("snappy")
+  const layoutId = useId()
   return (
     <nav
       aria-label={label}
-      className={cx("border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]", className)}
+      className={cx("pointer-events-none px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))]", className)}
     >
-      <ul className="mx-auto flex max-w-lg">
+      <ul className="glass glass-rim pointer-events-auto mx-auto flex max-w-lg rounded-sheet p-1 shadow-floating">
         {items.map((item) => {
           const selected = item.id === active
           return (
@@ -38,18 +44,28 @@ export const TabBar = <Id extends string>({ items, active, onSelect, label, clas
                   onSelect(item.id)
                 }}
                 className={cx(
-                  "flex min-h-14 w-full flex-col items-center justify-center gap-0.5 pt-1.5 pb-1 transition-colors duration-150",
-                  selected ? "text-text" : "text-text-muted hover:text-text"
+                  "relative flex min-h-14 w-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl pt-1.5 pb-1 transition-colors duration-150",
+                  selected ? "text-on-accent-soft" : "text-text-muted hover:text-text"
                 )}
               >
+                {selected ? (
+                  <motion.span
+                    aria-hidden="true"
+                    layoutId={layoutId}
+                    transition={transition}
+                    className="absolute inset-0 rounded-xl bg-accent-soft"
+                  />
+                ) : null}
                 <motion.span
-                  className="flex"
+                  className="relative flex"
                   animate={{ scale: selected ? 1 : 0.92, y: selected ? -1 : 0 }}
                   transition={transition}
                 >
                   <Icon icon={item.icon} size={24} />
                 </motion.span>
-                <span className={cx("text-caption", selected ? "font-semibold" : "font-medium")}>{item.label}</span>
+                <span className={cx("relative text-caption", selected ? "font-semibold" : "font-medium")}>
+                  {item.label}
+                </span>
               </button>
             </li>
           )

@@ -67,7 +67,9 @@ export const Transcript = ({ view }: { readonly view: ChatView }) => {
 export const ChatInput = ({ view }: { readonly view: ChatView }) => {
   const { t } = useI18n()
   return view.readOnly ? (
-    <p className="py-3 text-center text-footnote text-text-muted">{t.chat.readOnly}</p>
+    <p className="glass glass-rim rounded-sheet px-4 py-3 text-center text-footnote text-text-muted shadow-floating">
+      {t.chat.readOnly}
+    </p>
   ) : (
     <Composer
       value={view.draft}

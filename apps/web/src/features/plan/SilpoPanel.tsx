@@ -57,7 +57,7 @@ const returnTo = "/plan?view=shopping"
 const Connect = ({ again }: { readonly again: boolean }) => {
   const { t } = useI18n()
   return (
-    <div role="status" className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4">
+    <div role="status" className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4 shadow-card">
       <p className="text-headline text-text">{t.shopping.connectTitle}</p>
       <p className="text-callout text-text-muted">{again ? t.shopping.reconnectHint : t.shopping.connectHint}</p>
       <ConnectButton returnTo={returnTo} label={again ? t.silpo.reconnect : t.silpo.connect} />
