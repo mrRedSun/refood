@@ -162,8 +162,8 @@ export const fakeRepositories = (state: FakeState) => {
         return view(id)
       }),
     current: Effect.map(Effect.service(HouseholdScope), (scope) => view(scope.householdId)),
-    get: Effect.die(new Error("Not used by these tests")),
-    rename: () => Effect.die(new Error("Not used by these tests")),
+    get: Effect.map(Effect.service(HouseholdScope), (scope) => view(scope.householdId).household),
+    rename: () => Effect.die("apps/api does not rename a Household yet"),
     targets: Effect.succeed([])
   })
 

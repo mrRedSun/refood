@@ -16,7 +16,7 @@ import {
   SilpoConnectionId,
   SilpoProductId
 } from "@refood/domain"
-import { PlanningAccess } from "@refood/mcp-server"
+import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
 import { SilpoClient, SilpoNotConnected, type SilpoSession, SilpoToolChanged } from "@refood/silpo"
 import { DateTime, Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -25,6 +25,7 @@ import { SqlClient } from "effect/sql"
 import { randomBytes, randomUUID } from "node:crypto"
 import { RecipeAccess } from "../src/http/RecipeHandlers.ts"
 import { ApiSettings } from "../src/Settings.ts"
+import { UnavailableFeatures } from "../src/mcp/Unavailable.ts"
 import { SilpoDisabled } from "../src/Silpo.ts"
 import { hashToken } from "../src/Tokens.ts"
 import { fakeFetcher, fakeMcpRepository } from "./support/FakeMcp.ts"
@@ -101,9 +102,12 @@ const services = (silpoLayer: Layer.Layer<SilpoClient>) =>
     InviteRepositoryLive,
     RecipeAccess.layer,
     PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
+    // Before `silpoLayer`, whose client replaces the unavailable one.
+    UnavailableFeatures,
     silpoLayer,
     fakeMcpRepository(),
     fakeFetcher(new Map()),
+    Layer.succeed(HouseholdData, { forScope: () => Effect.die("no Household data in these tests") }),
     UnusedTranslations,
     UnusedMedia,
     UnusedOidc,

@@ -1,5 +1,5 @@
 import { PhotoSearch } from "@refood/importer"
-import { PlanningAccess } from "@refood/mcp-server"
+import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
 import type { SilpoClient } from "@refood/silpo"
 import { type Config, Duration, Effect, Layer, Option, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -9,6 +9,7 @@ import { RecipeAccess } from "../../src/http/RecipeHandlers.ts"
 import { RecipeTranslations } from "../../src/RecipeTranslations.ts"
 import { MediaAccess } from "../../src/media/MediaAccess.ts"
 import { MediaStore } from "../../src/media/MediaStore.ts"
+import { UnavailableFeatures } from "../../src/mcp/Unavailable.ts"
 import { OidcClient } from "../../src/oidc/OidcClient.ts"
 import { ApiSettings, type ApiSettingsShape } from "../../src/Settings.ts"
 import { SilpoDisabled } from "../../src/Silpo.ts"
@@ -118,6 +119,10 @@ const testServices = (
     translations,
     // Built apart, so a fetcher inside `media` is not the memoized one of `fakeFetcher`.
     Layer.fresh(media),
+    // The api's tests reach /mcp's authorization and tool list, never a Household's data.
+    Layer.succeed(HouseholdData, { forScope: () => Effect.die("no Household data in api tests") }),
+    // Before `planning`, whose Silpo client replaces the unavailable one.
+    UnavailableFeatures,
     planning,
     SecureRandom.layerWebCrypto,
     Layer.succeed(ApiSettings, testSettings(issuer)),

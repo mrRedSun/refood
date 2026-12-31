@@ -180,11 +180,11 @@ export const HouseholdRepositoryLive = Layer.effect(
     })
 
     // The scope comes from an authenticated Member, whose Household exists.
-    const get = run(Effect.orDie(read)).pipe(Effect.withSpan("HouseholdRepository.get"))
+    const get = Effect.orDie(read).pipe(Effect.withSpan("HouseholdRepository.get"))
 
     const rename = Effect.fn("HouseholdRepository.rename")((expected: AggregateVersion, name: string) =>
-      run(
-        sql.withTransaction(
+      sql
+        .withTransaction(
           Effect.gen(function* () {
             const scope = yield* HouseholdScope
             const state = yield* Schema.decodeUnknownEffect(HouseholdState)({ name })
@@ -192,7 +192,10 @@ export const HouseholdRepositoryLive = Layer.effect(
             return yield* Effect.orDie(read)
           })
         )
-      )
+        .pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die })
+        )
     )
 
     const targets = run(

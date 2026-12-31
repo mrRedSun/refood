@@ -10,7 +10,7 @@ import {
   SignInAttemptRepositoryLive
 } from "@refood/db"
 import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
-import { PlanningAccess } from "@refood/mcp-server"
+import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
 import { Effect, Layer, Path } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
@@ -23,10 +23,12 @@ import { TranslationLimiter } from "./TranslationLimiter.ts"
 import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
 import { McpClients } from "./mcp/Clients.ts"
+import { McpEndpoint } from "./mcp/Endpoint.ts"
 import { McpTokens } from "./mcp/McpTokens.ts"
 import { McpRoutes } from "./mcp/Routes.ts"
 import { MediaAccess } from "./media/MediaAccess.ts"
 import { MediaStore } from "./media/MediaStore.ts"
+import { UnavailableFeatures } from "./mcp/Unavailable.ts"
 import { OidcClient } from "./oidc/OidcClient.ts"
 import { SilpoLive } from "./Silpo.ts"
 import { ApiSettings } from "./Settings.ts"
@@ -37,7 +39,7 @@ import { WebSessions } from "./WebSessions.ts"
  * the repositories, the media store, the photo finder and fetcher, the OIDC client and the settings,
  * so tests can give it fakes.
  */
-export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, McpRoutes, SecurityMiddleware).pipe(
+export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, McpRoutes, McpEndpoint, SecurityMiddleware).pipe(
   Layer.provide([WebSessions.layer, McpClients.layer, McpTokens.layer])
 )
 
@@ -53,7 +55,8 @@ export const RepositoriesLive = Layer.mergeAll(
   McpAuthRepositoryLive,
   MediaAccess.layer,
   SilpoLive,
-  PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive))
+  PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
+  HouseholdData.layer
 ).pipe(Layer.provide(DatabaseLive))
 
 const PhotoSettingsLive = Layer.effect(
@@ -105,6 +108,8 @@ export const servicesWith = <E>(parts: ServiceParts<E>) =>
     Layer.provide(FetchHttpClient.layer),
     Layer.provideMerge(
       Layer.mergeAll(
+        // First, so the Silpo client of `RepositoriesLive` replaces its unavailable one.
+        UnavailableFeatures,
         OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
         RepositoriesLive,
         MediaLive,
