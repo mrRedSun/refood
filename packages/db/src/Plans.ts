@@ -171,124 +171,123 @@ export class PlanRepository extends Context.Service<
 const decodePlan = Schema.decodeUnknownEffect(WeeklyPlan)
 const decodeSlots = Schema.decodeUnknownEffect(Schema.Array(MealSlot))
 
-export const PlanRepositoryLive = Layer.effect(
-  PlanRepository,
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient
-    const scope = yield* HouseholdScope
+/** A `PlanRepository` for the `HouseholdScope` in context, which it captures. */
+export const makePlanRepository = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient
+  const scope = yield* HouseholdScope
 
-    const run = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      effect.pipe(
-        Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die }),
-        Effect.provideService(HouseholdScope, scope),
-        Effect.provideService(SqlClient.SqlClient, sql)
-      )
+  const run = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die }),
+      Effect.provideService(HouseholdScope, scope),
+      Effect.provideService(SqlClient.SqlClient, sql)
+    )
 
-    const planColumns = sql`id, household_id AS "householdId", to_char(week_start, 'YYYY-MM-DD') AS "weekStart", version`
-    const slotColumns = sql`s.id, s.weekly_plan_id AS "weeklyPlanId", s.day, s.meal, s.recipe_id AS "recipeId", s.servings, s.version`
+  const planColumns = sql`id, household_id AS "householdId", to_char(week_start, 'YYYY-MM-DD') AS "weekStart", version`
+  const slotColumns = sql`s.id, s.weekly_plan_id AS "weeklyPlanId", s.day, s.meal, s.recipe_id AS "recipeId", s.servings, s.version`
 
-    const readSlots = (planId: string) =>
-      Effect.flatMap(
-        sql`
+  const readSlots = (planId: string) =>
+    Effect.flatMap(
+      sql`
           SELECT ${slotColumns} FROM meal_slots s
           WHERE s.weekly_plan_id = ${planId} AND s.deleted_at IS NULL
           ORDER BY s.day, array_position(ARRAY['breakfast', 'lunch', 'dinner', 'snack'], s.meal), s.id
         `,
-        decodeSlots
-      )
+      decodeSlots
+    )
 
-    const readSlot = (id: string) =>
-      Effect.gen(function* () {
-        const rows = yield* sql`
+  const readSlot = (id: string) =>
+    Effect.gen(function* () {
+      const rows = yield* sql`
           SELECT ${slotColumns} FROM meal_slots s JOIN weekly_plans p ON p.id = s.weekly_plan_id
           WHERE s.id = ${id} AND p.household_id = ${scope.householdId} AND s.deleted_at IS NULL
         `
-        const [slot] = yield* decodeSlots(rows)
-        return yield* Effect.fromOption(Option.fromNullishOr(slot), () => new NotFound({ kind: "MealSlot" }))
-      })
+      const [slot] = yield* decodeSlots(rows)
+      return yield* Effect.fromOption(Option.fromNullishOr(slot), () => new NotFound({ kind: "MealSlot" }))
+    })
 
-    /**
-     * Checks that a slot's plan and Recipe are live and in the caller's Household. `FOR SHARE`
-     * holds both until the write commits, so a concurrent delete can't slip in between.
-     */
-    const checkReferences = Effect.fnUntraced(function* (planId: string, recipeId: Option.Option<RecipeId>) {
-      const plans = yield* sql`
+  /**
+   * Checks that a slot's plan and Recipe are live and in the caller's Household. `FOR SHARE`
+   * holds both until the write commits, so a concurrent delete can't slip in between.
+   */
+  const checkReferences = Effect.fnUntraced(function* (planId: string, recipeId: Option.Option<RecipeId>) {
+    const plans = yield* sql`
         SELECT 1 FROM weekly_plans WHERE id = ${planId} AND household_id = ${scope.householdId} AND deleted_at IS NULL
         FOR SHARE
       `
-      if (plans.length === 0) {
-        yield* Effect.fail(new NotFound({ kind: "WeeklyPlan" }))
-      }
-      if (Option.isSome(recipeId)) {
-        const recipes = yield* sql`
+    if (plans.length === 0) {
+      yield* Effect.fail(new NotFound({ kind: "WeeklyPlan" }))
+    }
+    if (Option.isSome(recipeId)) {
+      const recipes = yield* sql`
           SELECT 1 FROM recipes
           WHERE id = ${recipeId.value} AND household_id = ${scope.householdId} AND deleted_at IS NULL
           FOR SHARE
         `
-        if (recipes.length === 0) {
-          yield* Effect.fail(new NotFound({ kind: "Recipe" }))
-        }
+      if (recipes.length === 0) {
+        yield* Effect.fail(new NotFound({ kind: "Recipe" }))
       }
-    })
+    }
+  })
 
-    const forWeek = Effect.fn("PlanRepository.forWeek")((weekStart: IsoDate) =>
-      run(
-        Effect.gen(function* () {
-          const rows = yield* sql`
+  const forWeek = Effect.fn("PlanRepository.forWeek")((weekStart: IsoDate) =>
+    run(
+      Effect.gen(function* () {
+        const rows = yield* sql`
             SELECT ${planColumns} FROM weekly_plans
             WHERE household_id = ${scope.householdId} AND week_start = ${weekStart}::date AND deleted_at IS NULL
           `
-          const row = rows[0]
-          if (row === undefined) {
-            return Option.none()
-          }
-          const plan = yield* decodePlan(row)
-          return Option.some({ plan, slots: yield* readSlots(plan.id) })
-        })
-      )
+        const row = rows[0]
+        if (row === undefined) {
+          return Option.none()
+        }
+        const plan = yield* decodePlan(row)
+        return Option.some({ plan, slots: yield* readSlots(plan.id) })
+      })
     )
+  )
 
-    const create = Effect.fn("PlanRepository.create")((weekStart: IsoDate) =>
-      run(
-        sql.withTransaction(
-          Effect.gen(function* () {
-            // The API decodes a week with MondayDate; another date here is a caller's bug.
-            const state = yield* Schema.decodeUnknownEffect(PlanState)({ weekStart })
-            const rows = yield* sql`
+  const create = Effect.fn("PlanRepository.create")((weekStart: IsoDate) =>
+    run(
+      sql.withTransaction(
+        Effect.gen(function* () {
+          // The API decodes a week with MondayDate; another date here is a caller's bug.
+          const state = yield* Schema.decodeUnknownEffect(PlanState)({ weekStart })
+          const rows = yield* sql`
               INSERT INTO weekly_plans (id, household_id, week_start, version)
               VALUES (gen_random_uuid(), ${scope.householdId}, ${weekStart}::date, 0)
               ON CONFLICT (household_id, week_start) WHERE deleted_at IS NULL DO NOTHING
               RETURNING ${planColumns}
             `
-            const row = yield* Effect.fromOption(
-              Option.fromNullishOr(rows[0]),
-              () => new AlreadyExists({ kind: "WeeklyPlan" })
-            )
-            const plan = yield* decodePlan(row)
-            yield* recordCreate(planSql, plan.id, state)
-            return plan
-          })
-        )
+          const row = yield* Effect.fromOption(
+            Option.fromNullishOr(rows[0]),
+            () => new AlreadyExists({ kind: "WeeklyPlan" })
+          )
+          const plan = yield* decodePlan(row)
+          yield* recordCreate(planSql, plan.id, state)
+          return plan
+        })
       )
     )
+  )
 
-    const remove = Effect.fn("PlanRepository.remove")((id: WeeklyPlanId, expected: AggregateVersion) =>
-      run(sql.withTransaction(removeRow(planSql, id, expected)))
-    )
+  const remove = Effect.fn("PlanRepository.remove")((id: WeeklyPlanId, expected: AggregateVersion) =>
+    run(sql.withTransaction(removeRow(planSql, id, expected)))
+  )
 
-    const addSlot = Effect.fn("PlanRepository.addSlot")((planId: WeeklyPlanId, input: SlotInput) =>
-      run(
-        sql.withTransaction(
-          Effect.gen(function* () {
-            const state = yield* Schema.decodeUnknownEffect(SlotState)({
-              weeklyPlanId: planId,
-              day: input.day,
-              meal: input.meal,
-              recipeId: Option.getOrNull(input.recipeId),
-              servings: input.servings
-            })
-            yield* checkReferences(planId, state.recipeId)
-            const rows = yield* sql<{ id: string }>`
+  const addSlot = Effect.fn("PlanRepository.addSlot")((planId: WeeklyPlanId, input: SlotInput) =>
+    run(
+      sql.withTransaction(
+        Effect.gen(function* () {
+          const state = yield* Schema.decodeUnknownEffect(SlotState)({
+            weeklyPlanId: planId,
+            day: input.day,
+            meal: input.meal,
+            recipeId: Option.getOrNull(input.recipeId),
+            servings: input.servings
+          })
+          yield* checkReferences(planId, state.recipeId)
+          const rows = yield* sql<{ id: string }>`
               INSERT INTO meal_slots (id, weekly_plan_id, day, meal, recipe_id, servings, version)
               VALUES (
                 gen_random_uuid(), ${planId}, ${state.day}, ${state.meal},
@@ -296,48 +295,49 @@ export const PlanRepositoryLive = Layer.effect(
               )
               RETURNING id
             `
-            const id = MealSlotId.make(rows[0]?.id ?? "")
-            yield* recordCreate(slotSql, id, state)
-            return yield* Effect.orDie(readSlot(id))
-          })
-        )
+          const id = MealSlotId.make(rows[0]?.id ?? "")
+          yield* recordCreate(slotSql, id, state)
+          return yield* Effect.orDie(readSlot(id))
+        })
       )
     )
+  )
 
-    const updateSlot = Effect.fn("PlanRepository.updateSlot")(
-      (id: MealSlotId, expected: AggregateVersion, input: SlotInput) =>
-        run(
-          sql.withTransaction(
-            Effect.gen(function* () {
-              const current = yield* readSlot(id)
-              const state = yield* Schema.decodeUnknownEffect(SlotState)({
-                weeklyPlanId: current.weeklyPlanId,
-                day: input.day,
-                meal: input.meal,
-                recipeId: Option.getOrNull(input.recipeId),
-                servings: input.servings
-              })
-              yield* checkReferences(current.weeklyPlanId, state.recipeId)
-              yield* updateState(slotSql, id, expected, state)
-              return yield* Effect.orDie(readSlot(id))
-            })
-          )
-        )
-    )
-
-    // Like updateSlot, a slot of a deleted plan is refused; undoing the plan's delete brings it back.
-    const removeSlot = Effect.fn("PlanRepository.removeSlot")((id: MealSlotId, expected: AggregateVersion) =>
+  const updateSlot = Effect.fn("PlanRepository.updateSlot")(
+    (id: MealSlotId, expected: AggregateVersion, input: SlotInput) =>
       run(
         sql.withTransaction(
           Effect.gen(function* () {
             const current = yield* readSlot(id)
-            yield* checkReferences(current.weeklyPlanId, Option.none())
-            yield* removeRow(slotSql, id, expected)
+            const state = yield* Schema.decodeUnknownEffect(SlotState)({
+              weeklyPlanId: current.weeklyPlanId,
+              day: input.day,
+              meal: input.meal,
+              recipeId: Option.getOrNull(input.recipeId),
+              servings: input.servings
+            })
+            yield* checkReferences(current.weeklyPlanId, state.recipeId)
+            yield* updateState(slotSql, id, expected, state)
+            return yield* Effect.orDie(readSlot(id))
           })
         )
       )
-    )
+  )
 
-    return PlanRepository.of({ forWeek, create, remove, addSlot, updateSlot, removeSlot })
-  })
-)
+  // Like updateSlot, a slot of a deleted plan is refused; undoing the plan's delete brings it back.
+  const removeSlot = Effect.fn("PlanRepository.removeSlot")((id: MealSlotId, expected: AggregateVersion) =>
+    run(
+      sql.withTransaction(
+        Effect.gen(function* () {
+          const current = yield* readSlot(id)
+          yield* checkReferences(current.weeklyPlanId, Option.none())
+          yield* removeRow(slotSql, id, expected)
+        })
+      )
+    )
+  )
+
+  return PlanRepository.of({ forWeek, create, remove, addSlot, updateSlot, removeSlot })
+})
+
+export const PlanRepositoryLive = Layer.effect(PlanRepository, makePlanRepository)
