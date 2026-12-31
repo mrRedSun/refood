@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { RunProvider } from "../src/api/Run.tsx"
 import { ApiUnavailable, type WebApiShape } from "../src/api/WebApi.ts"
 import { LayoutProvider } from "../src/app/layout.tsx"
-import { recipeInTalk } from "../src/features/chat/context.ts"
+import { recipeBesideTalk } from "../src/features/chat/context.ts"
 import { conversationReducer } from "../src/features/chat/turn.ts"
 import { cookingKey } from "../src/features/cooking/model/keys.ts"
 import { CookingScreen } from "../src/features/cooking/views/CookingScreen.tsx"
@@ -70,9 +70,9 @@ describe("what was dropped on the add form", () => {
 })
 
 describe("what a chat is about", () => {
-  it("is the last Recipe a reply showed, and nothing before one comes up", () => {
+  it("is the Recipe a reply proposes to change, and not one a card already shows", () => {
     const sent = conversationReducer([], { _tag: "Sent", key: 0, text: "What is for dinner?" })
-    expect(recipeInTalk(sent)).toEqual(Option.none())
+    expect(recipeBesideTalk(sent)).toEqual(Option.none())
     const card = Schema.decodeUnknownSync(AgentEvent)({
       _tag: "Card",
       id: "5b0e2c9a-4f1d-4f7a-8b2e-6c9d1a3e5f70",
@@ -84,8 +84,14 @@ describe("what a chat is about", () => {
         photo: null
       }
     })
-    const shown = conversationReducer(sent, { _tag: "Event", key: 1, event: card })
-    expect(recipeInTalk(shown)).toEqual(Option.some(recipeId))
+    const proposal = Schema.decodeUnknownSync(AgentEvent)({
+      _tag: "Proposal",
+      action: { tool: "delete_recipe", input: { id: recipeId, version: 1 } }
+    })
+    const proposed = conversationReducer(sent, { _tag: "Event", key: 1, event: proposal })
+    expect(recipeBesideTalk(proposed)).toEqual(Option.some(recipeId))
+    const shown = conversationReducer(proposed, { _tag: "Event", key: 1, event: card })
+    expect(recipeBesideTalk(shown)).toEqual(Option.none())
   })
 })
 
