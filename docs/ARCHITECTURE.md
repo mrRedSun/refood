@@ -138,6 +138,8 @@ The one tool surface, over Streamable HTTP, targeting the MCP specification date
 - Mutating tools write through the ambient `ChangeContext`, which carries the author and the open AgentCheckpoint.
 - Tool errors are written for a model to act on and contain no internals.
 - Both ways in go through one registry, `McpTools`. The agent holds a `turn` open across calls, which share one AgentCheckpoint and one untrusted mark; each outside call is a session of its own. A checkpoint is opened by the first write, so reading records none.
+- `set_meal_slot` counts as destructive when it empties a planned meal or puts another Recipe in its place. `import_recipe_from_url` is refused in a marked turn, because injected text could choose a URL that carries Household data out; outside clients need only the `import` scope for it.
+- A `silpo_sync_cart` cut off part way (the client disconnects) still reads the cart and records what landed. If that read fails, it records every planned change, which undo applies only to products still holding the planned quantity.
 - `/mcp` also answers clients that still `initialize` a 2025-11-25 session. Every request is authenticated on its own, whichever version it speaks. A Member without a Household gets 403, not 401.
 - A Recipe does not yet record whether it was imported, so every result carrying stored Recipe text marks the turn.
 - The app supplies `McpAuthenticator` (its tokens), and `ImportJobs` comes from the package's in-memory runner until ImportJobs are stored (issue #15).

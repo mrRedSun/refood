@@ -5,7 +5,10 @@ import {
   CatalogueUnavailable,
   type CheckpointCart,
   HouseholdId,
+  type ImportSource,
   KitchenNoteId,
+  type MealSlot,
+  MealSlotId,
   MemberId,
   RecipeCatalogue,
   type RecipeContent,
@@ -14,7 +17,9 @@ import {
   RecipeTranslator,
   Servings,
   SilpoConnectionId,
-  SilpoProductId
+  SilpoProductId,
+  type WeeklyPlan,
+  WeeklyPlanId
 } from "@refood/domain"
 import { ImportJob } from "@refood/importer"
 import { type CartChangeResult, SilpoClient, type SilpoSession } from "@refood/silpo"
@@ -37,7 +42,11 @@ export const soup: RecipeContent = {
 export const makeWorld = () => {
   const notes: string[] = []
   const undone: AgentCheckpointId[] = []
+  const imports: ImportSource[] = []
   return {
+    imports,
+    plans: new Map<WeeklyPlanId, WeeklyPlan>(),
+    slots: new Map<MealSlotId, MealSlot>(),
     recipes: new Map<RecipeId, { householdId: HouseholdId; recipe: StoredRecipe }>(),
     checkpoints: new Map<
       AgentCheckpointId,
@@ -145,11 +154,51 @@ const repositories = (world: World, scope: typeof home): Repositories => {
       remove: unused
     },
     plans: {
-      forWeek: () => Effect.succeed(Option.none()),
-      create: unused,
+      forWeek: (weekStart) =>
+        Effect.sync(() =>
+          Option.map(
+            Option.fromNullishOr(
+              [...world.plans.values()].find(
+                (plan) => plan.householdId === scope.householdId && plan.weekStart === weekStart
+              )
+            ),
+            (plan) => ({ plan, slots: [...world.slots.values()].filter((slot) => slot.weeklyPlanId === plan.id) })
+          )
+        ),
+      create: (weekStart) =>
+        Effect.sync(() => {
+          const plan: WeeklyPlan = {
+            id: WeeklyPlanId.make(randomUUID()),
+            householdId: scope.householdId,
+            weekStart,
+            version: AggregateVersion.make(0)
+          }
+          world.plans.set(plan.id, plan)
+          return plan
+        }),
       remove: unused,
-      addSlot: unused,
-      updateSlot: unused,
+      addSlot: (weeklyPlanId, input) =>
+        Effect.sync(() => {
+          const slot: MealSlot = {
+            ...input,
+            id: MealSlotId.make(randomUUID()),
+            weeklyPlanId,
+            servings: Servings.make(input.servings),
+            version: AggregateVersion.make(0)
+          }
+          world.slots.set(slot.id, slot)
+          return slot
+        }),
+      updateSlot: (id, _expected, input) =>
+        Effect.suspend(() => {
+          const found = world.slots.get(id)
+          if (found === undefined) {
+            return Effect.fail(new NotFound({ kind: "MealSlot" }))
+          }
+          const slot: MealSlot = { ...found, ...input, servings: Servings.make(input.servings) }
+          world.slots.set(id, slot)
+          return Effect.succeed(slot)
+        }),
       removeSlot: unused
     },
     lists: { get: unused, forPlan: unused, create: unused, setItems: unused, remove: unused },
@@ -182,13 +231,19 @@ const session = (world: World): SilpoSession => ({
     })
 })
 
-/** An import that never finishes, as a long video would. */
-const EndlessImport = Layer.succeed(ImportJob, { run: () => Stream.never })
+/** An import that records what it was asked for and never finishes, as a long video would. */
+const endlessImport = (world: World) =>
+  Layer.succeed(ImportJob, {
+    run: (source) => {
+      world.imports.push(source)
+      return Stream.never
+    }
+  })
 
-export const fakeServices = (world: World) =>
+export const fakeServices = (world: World, cartSession: Partial<SilpoSession> = {}) =>
   Layer.mergeAll(
     Layer.succeed(HouseholdData, { forScope: (scope) => Effect.sync(() => repositories(world, scope)) }),
-    ImportJobs.layerInMemory(10).pipe(Layer.provide(EndlessImport)),
+    ImportJobs.layerInMemory(10).pipe(Layer.provide(endlessImport(world))),
     Layer.succeed(RecipeCatalogue, {
       search: () => Effect.fail(new CatalogueUnavailable({ cause: "test" }))
     }),
@@ -197,11 +252,12 @@ export const fakeServices = (world: World) =>
       startAuthorization: unused,
       completeAuthorization: unused,
       cartConnection: unused,
-      withSession: (_actor, use) => Effect.scoped(use(session(world))),
+      withSession: (_actor, use) => Effect.scoped(use({ ...session(world), ...cartSession })),
       setShared: unused,
       disconnect: unused,
       reencryptTokens: unused
     })
   )
 
-export const fakeTools = (world: World) => McpTools.layer.pipe(Layer.provide(fakeServices(world)))
+export const fakeTools = (world: World, cartSession: Partial<SilpoSession> = {}) =>
+  McpTools.layer.pipe(Layer.provide(fakeServices(world, cartSession)))
