@@ -1,6 +1,14 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Option, Schema } from "effect"
-import { aggregateShoppingList, Ingredient, type ShoppingListItem } from "../src/index.ts"
+import {
+  aggregateShoppingList,
+  Amount,
+  dimensionOf,
+  Ingredient,
+  ingredientKey,
+  type ShoppingListItem,
+  toBase
+} from "../src/index.ts"
 
 const plain = (amount: ShoppingListItem["amount"]) =>
   Option.getOrUndefined(Option.map(amount, (value) => ({ quantity: Number(value.quantity), unit: value.unit })))
@@ -54,5 +62,44 @@ describe("aggregateShoppingList", () => {
     const items = aggregateShoppingList([line("Salt", null), line("salt", null)])
     assert.strictEqual(items.length, 1)
     assert.isTrue(items[0] !== undefined && Option.isNone(items[0].amount))
+  })
+})
+
+describe("aggregateShoppingList properties", () => {
+  const Line = Schema.Struct({
+    name: Schema.Literals(["Цукор", "цукор", "Сіль", " Борошно ", "И\u0306огурт", "Йогурт"]),
+    amount: Schema.OptionFromNullOr(Amount)
+  })
+  const near = (left: number, right: number): boolean =>
+    Math.abs(left - right) <= 1e-9 * Math.max(1, Math.abs(left), Math.abs(right))
+
+  it.prop("gives each name and dimension the sum of its lines in the base unit", [Schema.Array(Line)], ([lines]) => {
+    const ingredients = lines.map((entry) =>
+      Ingredient.make({
+        name: entry.name.trim(),
+        amount: entry.amount,
+        confidence: Option.none(),
+        grams: Option.none(),
+        nutrition: Option.none()
+      })
+    )
+    const expected = new Map<string, number>()
+    for (const ingredient of ingredients) {
+      const dimension = Option.match(ingredient.amount, { onNone: () => "none", onSome: (a) => dimensionOf(a.unit) })
+      const key = `${ingredientKey(ingredient.name)}|${dimension}`
+      const quantity = Option.match(ingredient.amount, { onNone: () => 0, onSome: (a) => toBase(a).quantity })
+      expected.set(key, (expected.get(key) ?? 0) + quantity)
+    }
+    const items = aggregateShoppingList(ingredients)
+    return (
+      items.length === expected.size &&
+      items.every((item) => {
+        const dimension = Option.match(item.amount, { onNone: () => "none", onSome: (a) => dimensionOf(a.unit) })
+        const total = expected.get(`${ingredientKey(item.name)}|${dimension}`)
+        return (
+          total !== undefined && near(Option.match(item.amount, { onNone: () => 0, onSome: (a) => a.quantity }), total)
+        )
+      })
+    )
   })
 })
