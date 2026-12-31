@@ -442,3 +442,53 @@ describe("the ingredients a suggestion's sentences name", () => {
     })
   )
 })
+
+describe("ingredients a suggestion's sentences name and its uses leave out", () => {
+  const unlisted = (texts: readonly string[]) =>
+    readSuggestion({
+      ...omelette(),
+      steps: texts.map((text) => ({ ...step, text, uses: [] }))
+    })
+
+  it("are used at the step that names them, with the listed amount", () => {
+    const result = unlisted(["Beat {{eggs|the eggs}}.", "Add {{salt|the salt}} to {{eggs|the eggs}}."])
+    assert.strictEqual(result._tag, "Success")
+    if (result._tag === "Success") {
+      assert.deepStrictEqual(usedIn(result.success), [[[0, 2]], [[1, 2]]])
+      assert.deepStrictEqual(
+        result.success.steps.map((given) => given.text),
+        ["Beat {{0|the eggs}}.", "Add {{0|the salt}} to the eggs."]
+      )
+    }
+  })
+
+  it("are refused when split between steps, or named nowhere, and the refusal says why", () => {
+    const result = unlisted(["Beat half {{eggs|the eggs}}.", "Beat in {{eggs|the eggs}}."])
+    assert.strictEqual(result._tag, "Failure")
+    if (result._tag === "Failure") {
+      assert.deepStrictEqual(
+        result.failure.problems.map((problem) => problem.rule),
+        ["unused-ingredient", "unused-ingredient"]
+      )
+      assert.include(result.failure.problems[0]?.message, "does not replace uses")
+    }
+  })
+
+  it.effect("are used in the chef's own save too", () =>
+    Effect.gen(function* () {
+      const encoded = Schema.encodeSync(RecipeContent)(read((recipe) => recipe))
+      const content = {
+        ...encoded,
+        steps: encoded.steps.map((given) => ({ ...given, text: "Fry {{eggs|the eggs}} with {{salt|salt}}.", uses: [] }))
+      }
+      const model = scriptedModel(callsTools(["create_recipe", { content }]), says("Saved."))
+      const kitchen = fakeKitchen()
+      const { run } = world({ model, kitchen })
+
+      const events = yield* run("Save an omelette")
+
+      assert.deepStrictEqual(outcomes(events), ["create_recipe:succeeded"])
+      assert.include(JSON.stringify(kitchen.calls), "Fry {{0|the eggs}} with {{1|salt}}.")
+    })
+  )
+})

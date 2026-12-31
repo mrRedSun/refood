@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Option, Schema } from "effect"
 import {
+  addNamedUses,
   applyRecipeText,
   linkStepReferences,
   rewrittenStep,
@@ -307,5 +308,81 @@ describe("rewrittenStep", () => {
       rewrittenStep(before, stepWords(before), () => Option.none()),
       stepWords(before)
     )
+  })
+})
+
+describe("an amount written inside a mention's words", () => {
+  const flour: readonly Use[] = [[1, 100]]
+  const one = (text: string, amounts: WrittenAmounts = "settled") => linked(text, flour, amounts)
+
+  it("is taken out when it says what the use says, or can only mean it", () => {
+    assert.strictEqual(one("Всипте в миску {{0|100 г борошна}}."), "Всипте в миску {{0|борошна}}.")
+    assert.strictEqual(one("Всипте {{0|борошна (100 г)}}."), "Всипте {{0|борошна}}.")
+    assert.strictEqual(one("Всипте {{0|борошна, 100 г}}.", "equal"), "Всипте {{0|борошна}}.")
+    assert.strictEqual(one("Всипте {{0|борошно 100 г}}."), "Всипте {{0|борошно}}.")
+    assert.strictEqual(one("Всипте {{0|120 г борошна}}."), "Всипте {{0|борошна}}.")
+    assert.strictEqual(linked("Melt {{0|50 g of butter}}.", [[3, 50]]), "Melt {{0|butter}}.")
+    assert.strictEqual(linked("Beat {{0|2 eggs}}.", [[2, 2, "piece"]]), "Beat {{0|eggs}}.")
+  })
+
+  it("stays as plain words when it contradicts the use", () => {
+    assert.strictEqual(one("Всипте {{0|120 г борошна}}.", "equal"), "Всипте 120 г борошна.")
+    assert.strictEqual(one("Всипте ще {{0|20 г борошна}}."), "Всипте ще 20 г борошна.")
+  })
+
+  it("is not read into a part, or a number that belongs to the name", () => {
+    for (const words of ["half the flour", "решту борошна", "the remaining flour", "00 flour"]) {
+      assert.strictEqual(one(`Add {{0|${words}}}.`), `Add {{0|${words}}}.`)
+    }
+  })
+})
+
+describe("addNamedUses", () => {
+  const without = (...texts: readonly string[]): RecipeContent => {
+    const content = recipe(...texts.map((text) => [text] as const))
+    return { ...content, ingredients: content.ingredients.slice(0, 2) }
+  }
+  const repaired = (content: RecipeContent) =>
+    linkStepReferences(addNamedUses(content), "settled").steps.map((step) => [
+      step.text,
+      (step.uses ?? []).map((use) => [use.ingredient, Number(use.amount?.quantity)])
+    ])
+
+  it("gives the step that names an unused ingredient its whole amount", () => {
+    assert.deepStrictEqual(repaired(without("Всипте в миску {{борошно|100 г борошна}}.", "Мішайте.")), [
+      ["Всипте в миску {{0|борошна}}.", [[1, 30]]],
+      ["Мішайте.", []]
+    ])
+  })
+
+  it("gives it to the first of several steps, and leaves the later ones the words", () => {
+    assert.deepStrictEqual(repaired(without("Всипте {{борошно|борошно}}.", "Перемішайте {{борошно|борошно}}.")), [
+      ["Всипте {{0|борошно}}.", [[1, 30]]],
+      ["Перемішайте борошно.", []]
+    ])
+  })
+
+  it("leaves unused what several steps split, or no sentence names", () => {
+    for (const texts of [
+      ["Всипте половину {{борошно|борошна}}.", "Додайте {{борошно|борошно}}."],
+      ["Add {{борошно|flour}}.", "Add the rest of the {{борошно|flour}}."],
+      ["Додайте {{борошно|борошна}}.", "Всипте {{борошно|решту борошна}}."],
+      ["Мішайте.", "Подавайте."]
+    ]) {
+      const content = without(...texts)
+      assert.strictEqual(addNamedUses(content), content)
+    }
+  })
+
+  it("does not let a position nothing stood behind come to mean an added use", () => {
+    assert.deepStrictEqual(repaired(without("Розтопіть {{0|масла}} і всипте {{борошно|борошно}}.")), [
+      [
+        "Розтопіть {{0|масла}} і всипте {{1|борошно}}.",
+        [
+          [0, 20],
+          [1, 30]
+        ]
+      ]
+    ])
   })
 })

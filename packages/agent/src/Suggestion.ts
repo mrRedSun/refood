@@ -1,5 +1,6 @@
 import {
   Amount,
+  addNamedUses,
   type ChefProblem,
   chefStandardProblems,
   type Dish,
@@ -40,7 +41,7 @@ const ingredientFields = {
 
 /** How a sentence names an ingredient, so its amount comes from the Recipe's data. */
 const stepTextRule =
-  "What to do, with sizes of cuts, heat, times and signs. Name each ingredient from this step's uses as {{name|words}}: name as in ingredients, words exactly as the sentence needs it, in any case and article. Never write its amount: it is shown after the words. Such as: Melt {{butter|the butter}}. Українською: Перетріть {{кисломолочний сир|сир}} з {{цукор|цукром}}."
+  "What to do, with sizes of cuts, heat, times and signs. Name each ingredient from this step's uses as {{name|words}}: name as in ingredients, words exactly as the sentence needs it, in any case and article. Never write its amount, in the words or beside them: it is shown after the words. A reference does not replace uses. Such as: Melt {{butter|the butter}}. Українською: Перетріть {{кисломолочний сир|сир}} з {{цукор|цукром}}."
 
 const stepFields = {
   title: ShortText,
@@ -84,7 +85,8 @@ export const SuggestedRecipe = Schema.Struct({
       minutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })),
       heat: Schema.optionalKey(Heat),
       uses: Schema.Array(Schema.Struct({ ingredient: Name, quantity: Quantity })).annotate({
-        description: "what goes in at this step, named as in ingredients, in the same unit; empty when nothing does"
+        description:
+          "what goes in at this step, named as in ingredients, in the same unit; empty when nothing does. Every ingredient is in some step's uses, also when the text names it"
       })
     })
   )
@@ -208,6 +210,9 @@ const listed = (ingredients: Draft["ingredients"]): readonly Line[] => {
   return [...lines.values()]
 }
 
+/** The uses its sentences name added, then its references and written amounts settled. */
+const repaired = (content: RecipeContent): RecipeContent => linkStepReferences(addNamedUses(content), "settled")
+
 /** The draft as a Recipe: kitchen units, steps that count their ingredients, times that agree. */
 const assembled = (draft: Draft): Result.Result<RecipeContent, readonly Problem[]> => {
   const problems: Problem[] = []
@@ -278,7 +283,8 @@ const assembled = (draft: Draft): Result.Result<RecipeContent, readonly Problem[
         // A reference by position counts the uses as written, which may not all be kept.
         text: written.text.replace(
           /\{\{\s*(\d+)\s*(?=(?:\|[^{}]*)?\}\})/gu,
-          (_, position) => `{{${written.uses?.[Number(position)]?.ingredient ?? String(position)}`
+          // A position with no use behind it leaves the words to say which ingredient is meant.
+          (_, position) => `{{${written.uses?.[Number(position)]?.ingredient ?? ""}`
         )
       }
       const cooked = readHeat(written.heat)
@@ -303,7 +309,7 @@ const assembled = (draft: Draft): Result.Result<RecipeContent, readonly Problem[
   if (Result.isFailure(content)) {
     return Result.fail([...problems, ...schemaProblems(content.failure)])
   }
-  const linked = linkStepReferences(content.success, "settled")
+  const linked = repaired(content.success)
   const all = [...problems, ...chefStandardProblems(linked)]
   return all.length > 0 ? Result.fail(all) : Result.succeed(linked)
 }
@@ -336,14 +342,15 @@ const encodeContent = Schema.encodeSync(RecipeContent)
 const asJson = Schema.decodeUnknownOption(Schema.Json)
 
 /**
- * The chef's own save with its steps' references and written amounts settled, as a suggestion's are.
+ * The chef's own save with its named uses, references and written amounts settled, as a
+ * suggestion's are.
  * Arguments that do not parse are left for the tool to refuse.
  */
 export const linkedSave = (input: Readonly<Record<string, Schema.Json>>): Readonly<Record<string, Schema.Json>> =>
   Option.match(decodeSaved(input), {
     onNone: () => input,
     onSome: ({ content }) => {
-      const linked = linkStepReferences(content, "settled")
+      const linked = repaired(content)
       if (linked === content) {
         return input
       }
