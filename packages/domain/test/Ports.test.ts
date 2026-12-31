@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Layer, Option } from "effect"
+import { Effect, Layer, Option, Schema } from "effect"
 import { HttpApi } from "effect/http-api"
 import {
+  CatalogueRecipe,
   CatalogueUnavailable,
   RecipeCatalogue,
   RefoodApi,
@@ -39,6 +40,24 @@ describe("ports", () => {
       )
     )
   )
+})
+
+describe("CatalogueRecipe", () => {
+  const recipe = { id: 7, title: "Beet Soup", ingredients: ["beets", "onion"], steps: ["Simmer."] }
+  const decode = Schema.decodeUnknownOption(CatalogueRecipe)
+
+  it("may carry the web address of its source page", () => {
+    const cited = { ...recipe, url: "https://recipes.example.com/beet-soup-7" }
+    assert.deepStrictEqual(decode(cited), Option.some(cited))
+    assert.deepStrictEqual(decode(recipe), Option.some(recipe))
+  })
+
+  it("refuses a source that is not an http(s) address", () => {
+    for (const url of ["javascript:alert(1)", "ftp://recipes.example.com/7", "https://", "https:// spaced", ""]) {
+      assert.isTrue(Option.isNone(decode({ ...recipe, url })), url)
+    }
+    assert.isTrue(Option.isNone(decode({ ...recipe, url: `https://recipes.example.com/${"a".repeat(2048)}` })))
+  })
 })
 
 describe("RefoodApi", () => {

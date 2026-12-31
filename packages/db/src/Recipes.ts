@@ -376,7 +376,12 @@ export const makeRecipeRepository = Effect.gen(function* () {
             yield* Effect.fail(new RevisionConflict({ kind: "Recipe", current: locked.version }))
           }
           const rows = yield* sql`SELECT content FROM recipe_revisions WHERE id = ${locked.currentRevisionId}`
-          const content = yield* Schema.decodeUnknownEffect(RecipeContent)(rows[0]?.["content"])
+          const kept = rows[0]?.["content"]
+          // The purge job clears a long-deleted Recipe's content; then there is nothing to bring back.
+          if (kept === null || kept === undefined) {
+            yield* Effect.fail(new NotFound({ kind: "RecipeRevision" }))
+          }
+          const content = yield* Schema.decodeUnknownEffect(RecipeContent)(kept)
           const { after, encoded } = yield* appendRevision(id, content, locked.version, true)
           yield* recordChange({
             ref: { kind: "Recipe", id },
