@@ -121,7 +121,8 @@ export default defineConfig(
   ...importMatrixConfigs,
   {
     name: "refood/react",
-    files: ["**/*.tsx"],
+    // Hooks also live in .ts files (useSpring, useLatest), so React packages are checked whole.
+    files: ["**/*.tsx", ...sources("packages/ui"), ...sources("apps/web")],
     extends: [reactHooks.configs.flat.recommended],
     languageOptions: {
       parserOptions: {
