@@ -7,12 +7,13 @@ import { describe, expect, it, vi } from "vitest"
 import {
   AssistantMessage,
   ChangesAppliedCard,
-  CookingStep,
   OverlayLayout,
   RecipeMessageCard,
   Sheet,
   Soup,
-  StepTimer,
+  TimerRing,
+  idle,
+  type TimerState,
   Toast,
   dismissDistance,
   reducedTransition,
@@ -370,7 +371,7 @@ describe("ChangesAppliedCard undo", () => {
   })
 })
 
-describe("StepTimer", () => {
+describe("TimerRing", () => {
   const labels = { start: "Запустити", pause: "Пауза", resume: "Продовжити", reset: "Скинути", done: "Час вийшов" }
 
   // Inside `act`, a tick's render and its effects (where `onDone` rings) are both flushed.
@@ -379,6 +380,12 @@ describe("StepTimer", () => {
       vi.advanceTimersByTime(ms)
     })
   }
+  const Timer = ({ ms, clock, onDone }: { ms: number; clock: () => number; onDone: () => void }) => {
+    const [value, setValue] = useState<TimerState>(() => idle(ms))
+    return (
+      <TimerRing length="3 хв" value={value} onValueChange={setValue} labels={labels} now={clock} onDone={onDone} />
+    )
+  }
   const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }))
 
   it("starts, pauses and finishes from its end time", () => {
@@ -386,8 +393,8 @@ describe("StepTimer", () => {
     let now = 0
     const clock = () => now
     const onDone = vi.fn()
-    render(<StepTimer durationMs={180_000} labels={labels} now={clock} onDone={onDone} />)
-    expect(screen.getByRole("timer").textContent).toBe("3:00")
+    render(<Timer ms={180_000} clock={clock} onDone={onDone} />)
+    expect(screen.getByRole("button", { name: "Запустити" }).textContent).toBe("3 хв")
 
     press("Запустити")
     now = 61_000
@@ -402,11 +409,10 @@ describe("StepTimer", () => {
     now = 500_000 + 119_000
     passTime(250)
     expect(screen.getAllByText("Час вийшов").length).toBeGreaterThan(0)
-    expect(screen.getByRole("timer").textContent).toBe("0:00")
     expect(onDone).toHaveBeenCalledOnce()
 
     press("Скинути")
-    expect(screen.getByRole("timer").textContent).toBe("3:00")
+    expect(screen.getByRole("button", { name: "Запустити" }).textContent).toBe("3 хв")
   })
 
   it("stops ticking at zero and calls an inline onDone exactly once", () => {
@@ -417,10 +423,9 @@ describe("StepTimer", () => {
     const setInterval = vi.spyOn(window, "setInterval")
     const clearInterval = vi.spyOn(window, "clearInterval")
     const timer = () => (
-      <StepTimer
-        durationMs={60_000}
-        labels={labels}
-        now={clock}
+      <Timer
+        ms={60_000}
+        clock={clock}
         onDone={() => {
           onDone()
         }}
@@ -430,7 +435,7 @@ describe("StepTimer", () => {
     press("Запустити")
     now = 60_000
     passTime(250)
-    expect(screen.getByRole("timer").textContent).toBe("0:00")
+    expect(screen.getByRole("button", { name: "Скинути" }).textContent).toBe("Час вийшов")
     expect(onDone).toHaveBeenCalledOnce()
 
     const started = setInterval.mock.results.map((result): unknown => result.value)
@@ -443,14 +448,5 @@ describe("StepTimer", () => {
     passTime(600)
     expect(onDone).toHaveBeenCalledOnce()
     expect(setInterval.mock.calls.length).toBe(started.length)
-  })
-})
-
-describe("CookingStep", () => {
-  it("dims steps around the current one with token colours, not opacity", () => {
-    render(<CookingStep stepLabel="Крок 1 з 3" text="Натерти картоплю" dimmed className="mt-1" />)
-    const step = screen.getByRole("article")
-    expect(step.className).not.toMatch(/opacity/)
-    expect(screen.getByText("Крок 1 з 3").className).toContain("text-text-muted")
   })
 })

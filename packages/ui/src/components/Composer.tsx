@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type KeyboardEvent } from "react"
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react"
 import { cx } from "../cx.ts"
 import { ArrowUp, Plus, Square } from "../icons.tsx"
 import { IconButton } from "./IconButton.tsx"
@@ -39,6 +39,8 @@ export const Composer = ({
   className
 }: ComposerProps) => {
   const field = useRef<HTMLTextAreaElement>(null)
+  // Whether the focus came from a finger or a mouse, which need no frame around what they touched.
+  const [touched, setTouched] = useState(false)
   const text = value.trim()
   const canSend = text.length > 0 && !streaming
 
@@ -67,9 +69,20 @@ export const Composer = ({
         event.preventDefault()
         send()
       }}
+      onPointerDown={() => {
+        setTouched(true)
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setTouched(false)
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Tab") setTouched(false)
+      }}
+      data-touched={touched ? "" : undefined}
       className={cx(
         "glass glass-rim flex items-end gap-1 rounded-sheet p-1.5 shadow-floating",
-        "outline-2 outline-transparent transition-[outline-color] duration-150 has-[textarea:focus]:outline-focus",
+        "outline-2 outline-transparent transition-[outline-color] duration-150",
+        "has-[textarea:focus]:not-data-touched:outline-focus",
         className
       )}
     >

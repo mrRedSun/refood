@@ -39,6 +39,20 @@
   --color-focus: var(--rf-color-focus);
   --color-scrim: var(--rf-color-scrim);
   --color-border-glass: var(--rf-color-border-glass);
+  --color-mark: var(--rf-color-mark);
+  --color-track: var(--rf-color-track);
+  --color-on-photo: var(--rf-color-on-photo);
+  --color-photo-shade: var(--rf-color-photo-shade);
+  --color-photo-button: var(--rf-color-photo-button);
+  --color-photo-rim: var(--rf-color-photo-rim);
+  --color-photo-action: var(--rf-color-photo-action);
+  --color-on-photo-action: var(--rf-color-on-photo-action);
+  --color-dish-1: var(--rf-color-dish-1);
+  --color-dish-2: var(--rf-color-dish-2);
+  --color-dish-3: var(--rf-color-dish-3);
+  --color-dish-4: var(--rf-color-dish-4);
+  --color-dish-5: var(--rf-color-dish-5);
+  --color-dish-6: var(--rf-color-dish-6);
   --color-transparent: transparent;
   --color-current: currentColor;
 
@@ -184,6 +198,42 @@
   @media (prefers-reduced-transparency: reduce) {
     border-color: var(--rf-color-border-strong);
   }
+}
+
+/*
+ * A photo's foot, softened progressively so the title on it reads: a blur that sharpens upwards, then
+ * a shade. A layer with a backdrop filter ignores its parent's rounded corners in some browsers, so
+ * what rounds a photo clips it with `clip-path` too.
+ */
+@utility photo-foot {
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  &::before {
+    -webkit-backdrop-filter: blur(26px) saturate(1.3);
+    backdrop-filter: blur(26px) saturate(1.3);
+    -webkit-mask-image: linear-gradient(transparent 42%, black 78%);
+    mask-image: linear-gradient(transparent 42%, black 78%);
+  }
+
+  &::after {
+    background-image: linear-gradient(transparent 40%, var(--rf-color-photo-shade));
+  }
+}
+
+/* A word marked as a highlighter would: the colour reaches a little past the letters. */
+@utility marker {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  border-radius: 0.25rem;
+  background-color: var(--rf-color-mark);
+  box-shadow: 0 0 0 0.12em var(--rf-color-mark);
 }
 
 /* The simmering line fades out at both ends, like steam. */
