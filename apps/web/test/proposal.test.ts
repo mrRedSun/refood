@@ -1,7 +1,6 @@
-import { KitchenNoteId } from "@refood/domain"
+import { ItemMatch, KitchenNoteId } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { describe, expect, it } from "vitest"
-import { ItemMatch } from "../src/api/planContract.ts"
 import { describeChange, nothingKnown, parseProposal, type Known } from "../src/features/chat/proposal.ts"
 import { en } from "../src/i18n/en.ts"
 import { uk } from "../src/i18n/uk.ts"

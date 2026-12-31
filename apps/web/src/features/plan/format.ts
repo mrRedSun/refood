@@ -1,5 +1,5 @@
 import type { Locale } from "@refood/domain"
-import type { Week } from "../../api/planContract.ts"
+import type { Week } from "../../api/planApi.ts"
 import { dayOfWeek } from "./week.ts"
 
 export const days = [0, 1, 2, 3, 4, 5, 6] as const

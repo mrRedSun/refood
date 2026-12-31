@@ -1,16 +1,24 @@
-import { Meal, type AgentCheckpointId, type MealSlot, type MealSlotId, type RecipeId } from "@refood/domain"
+import {
+  Meal,
+  type AgentCheckpointId,
+  type MealSlot,
+  type MealSlotId,
+  type RecipeId,
+  type SlotWrite,
+  type WeekView
+} from "@refood/domain"
 import { Button, CloudOff, CookingPot, Icon, ListGroup, ListRow, Plus, RotateCcw, Skeleton, Users } from "@refood/ui"
 import { Option, type Effect } from "effect"
 import { useMemo, useState } from "react"
+import type { MacroTotalView, RecipeSummary, SlotError, Week } from "../../api/planApi.ts"
 import { outcomeOf } from "../../api/remote.ts"
 import { useRun } from "../../api/Run.tsx"
 import { useRemote } from "../../api/useRemote.ts"
-import type { SlotError } from "../../api/planApi.ts"
-import type { MacroTotalView, RecipeSummary, SlotWrite, Week, WeekView } from "../../api/planContract.ts"
-import { calls, withApi, type WebApiShape } from "../../api/WebApi.ts"
+import { withApi, type WebApiShape } from "../../api/WebApi.ts"
 import { useNotices } from "../../app/Notices.tsx"
 import { EmptyState } from "../../components/EmptyState.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
+import { recipeCalls } from "../recipes/api/RecipeApi.ts"
 import { useChangeNotice } from "../undo/useChangeNotice.ts"
 import { BatchSheet } from "./BatchSheet.tsx"
 import { dayName, days } from "./format.ts"
@@ -236,12 +244,14 @@ const Days = ({ week, view, recipes, reload }: Loaded) => {
   )
 }
 
+const allRecipes = recipeCalls.list("")
+
 /** One week's meals. Mount it with the week as its key, so no other week's meals ever show. */
 export const WeekPlan = ({ week }: { readonly week: Week }) => {
   const { t } = useI18n()
   const query = useMemo(() => withApi((api) => api.week(week)), [week])
   const view = useRemote(query)
-  const recipes = useRemote(calls.recipes)
+  const recipes = useRemote(allRecipes)
 
   const retry = () => {
     view.reload()

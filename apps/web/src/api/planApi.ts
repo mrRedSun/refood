@@ -1,47 +1,57 @@
 import type {
   AgentCheckpointId,
+  AggregateVersion,
+  CartLine,
+  CartSyncResult,
+  CheckpointNotFound,
   CheckpointNotUndoable,
+  CheckpointsGroup,
   HouseholdRequired,
+  ItemMatch,
+  ItemPatch,
+  MacroTotalView as MacroTotalViewSchema,
   MealSlotId,
+  MondayDate,
+  NewItem,
+  PlanNotFound,
+  PlansGroup,
+  ProductCandidate as ProductCandidateSchema,
+  RecipeContent,
+  RecipeId,
+  RecipeNotFound,
   RevisionConflict,
+  ShoppingItemNotFound,
+  ShoppingList,
+  ShoppingListFull,
   ShoppingListId,
+  ShoppingListItemId,
+  ShoppingListNotFound,
+  ShoppingListsGroup,
   SignInRequired,
+  SilpoCartDown,
+  SilpoCartRefused,
+  SlotNotFound,
+  SlotWrite,
   UndoConflict,
-  AggregateVersion
+  UndoExpired,
+  UndoView,
+  WeekNotEmpty,
+  WeekView
 } from "@refood/domain"
 import { Effect, Option } from "effect"
 import type { HttpApiClient } from "effect/http-api"
 import type { ApiUnavailable } from "./errors.ts"
 import { callTimeout, silpoTimeout, transportFailures } from "./errors.ts"
-import type {
-  CartLine,
-  CartSyncResult,
-  CheckpointNotFound,
-  CheckpointsGroup,
-  ItemMatch,
-  ItemPatch,
-  NewItem,
-  PlanNotFound,
-  PlansGroup,
-  RecipeNotFound,
-  RecipesGroup,
-  RecipeSummary,
-  ShoppingItemNotFound,
-  ShoppingList,
-  ShoppingListFull,
-  ShoppingListItemId,
-  ShoppingListNotFound,
-  ShoppingListsGroup,
-  SilpoCartDown,
-  SilpoCartRefused,
-  SlotNotFound,
-  SlotWrite,
-  UndoExpired,
-  UndoView,
-  Week,
-  WeekNotEmpty,
-  WeekView
-} from "./planContract.ts"
+
+/** A date that starts a week. */
+export type Week = typeof MondayDate.Type
+export type MacroTotalView = typeof MacroTotalViewSchema.Type
+export type ProductCandidate = typeof ProductCandidateSchema.Type
+/** What the planner needs of a Recipe: its id and content. Satisfied by `RecipeRecord`. */
+export interface RecipeSummary {
+  readonly id: RecipeId
+  readonly content: RecipeContent
+}
 
 type Common = SignInRequired | HouseholdRequired | ApiUnavailable
 interface Undoable {
@@ -70,7 +80,6 @@ export interface PlanApiShape {
     from: Week,
     to: Week
   ) => Effect.Effect<Undoable & { readonly skipped: readonly MealSlotId[] }, CopyError>
-  readonly recipes: Effect.Effect<readonly RecipeSummary[], Common>
   /** The newest ShoppingList, or none before the first one is made. */
   readonly currentList: Effect.Effect<Option.Option<ShoppingList>, Common>
   readonly generateList: (
@@ -99,11 +108,9 @@ export interface PlanApiShape {
   readonly undo: (checkpointId: AgentCheckpointId) => Effect.Effect<UndoView, UndoError>
 }
 
-type Client = HttpApiClient.Client<
-  typeof PlansGroup | typeof ShoppingListsGroup | typeof CheckpointsGroup | typeof RecipesGroup
->
+type Client = HttpApiClient.Client<typeof PlansGroup | typeof ShoppingListsGroup | typeof CheckpointsGroup>
 
-/** `PlanApiShape` over the derived client. */
+/** `PlanApiShape` over the derived `RefoodApi` client. */
 export const planApi = (client: Client): PlanApiShape => ({
   week: (weekStart) =>
     client.plans.week({ params: { weekStart } }).pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
@@ -119,9 +126,6 @@ export const planApi = (client: Client): PlanApiShape => ({
     client.plans
       .copy({ params: { weekStart: from }, payload: { targetWeekStart } })
       .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
-  recipes: client.recipes
-    .list({ query: { limit: 100 } })
-    .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   currentList: client.shoppingLists.current().pipe(
     Effect.map(Option.some),
     Effect.timeout(callTimeout),

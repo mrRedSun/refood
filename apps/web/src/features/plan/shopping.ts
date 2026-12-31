@@ -1,12 +1,13 @@
-import type { CartDiff, SilpoProductId } from "@refood/domain"
-import { Option } from "effect"
 import type {
+  CartDiff,
   CartLine,
   ItemMatch,
-  ProductCandidate,
   ShoppingListItem,
-  ShoppingListItemId
-} from "../../api/planContract.ts"
+  ShoppingListItemId,
+  SilpoProductId
+} from "@refood/domain"
+import { Option } from "effect"
+import type { ProductCandidate } from "../../api/planApi.ts"
 
 /** Ticks the Member made that the api has not answered yet, shown at once. */
 export type PendingTicks = ReadonlyMap<ShoppingListItemId, boolean>

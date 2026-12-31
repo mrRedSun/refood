@@ -1,3 +1,4 @@
+import type { ShoppingList, ShoppingListItem, ShoppingListItemId } from "@refood/domain"
 import {
   Button,
   CheckRow,
@@ -13,10 +14,10 @@ import {
 } from "@refood/ui"
 import { Option } from "effect"
 import { useCallback, useState } from "react"
+import type { Week } from "../../api/planApi.ts"
 import { outcomeOf } from "../../api/remote.ts"
 import { useRun } from "../../api/Run.tsx"
 import { useRemote } from "../../api/useRemote.ts"
-import type { ShoppingList, ShoppingListItem, ShoppingListItemId, Week } from "../../api/planContract.ts"
 import { calls, withApi } from "../../api/WebApi.ts"
 import { useNotices } from "../../app/Notices.tsx"
 import { EmptyState } from "../../components/EmptyState.tsx"

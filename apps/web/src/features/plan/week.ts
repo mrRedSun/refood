@@ -1,6 +1,6 @@
 import { MondayDate } from "@refood/domain"
 import { Option, Schema } from "effect"
-import type { Week } from "../../api/planContract.ts"
+import type { Week } from "../../api/planApi.ts"
 
 const decodeWeek = Schema.decodeUnknownOption(MondayDate)
 

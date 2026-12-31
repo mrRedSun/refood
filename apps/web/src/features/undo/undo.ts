@@ -1,7 +1,7 @@
-import type { Outcome } from "../../api/remote.ts"
-import type { UndoError } from "../../api/planApi.ts"
-import type { CartUndo, UndoView } from "../../api/planContract.ts"
+import type { CartUndo, UndoView } from "@refood/domain"
 import { Option } from "effect"
+import type { UndoError } from "../../api/planApi.ts"
+import type { Outcome } from "../../api/remote.ts"
 
 export type UndoFailure = "conflict" | "expired" | "stillRunning" | "unreachable"
 

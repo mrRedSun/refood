@@ -1,13 +1,12 @@
 // @vitest-environment happy-dom
-import { AgentCheckpointId, CartDiff } from "@refood/domain"
+import { AgentCheckpointId, CartDiff, ItemMatch, SilpoCartRefused } from "@refood/domain"
 import { screen, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Effect, Option, Schema } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import type { WebApiShape } from "../src/api/WebApi.ts"
-import { ItemMatch, SilpoCartRefused } from "../src/api/planContract.ts"
 import { fakeApi, renderApp } from "./harness.tsx"
-import { planIds, shoppingList, weekView } from "./planFixtures.ts"
+import { planIds, planKitchen, shoppingList, weekView } from "./planFixtures.ts"
 import { setupViewTests } from "./setup.ts"
 
 setupViewTests()
@@ -20,7 +19,7 @@ describe("the weekly plan", () => {
   it("adds a Recipe to a meal and undoes it from the notice", async () => {
     const user = userEvent.setup()
     const putSlots = vi.fn<WebApiShape["putSlots"]>(() => Effect.succeed({ checkpointId }))
-    renderApp(path, { api: fakeApi({ putSlots, undo: undone }) })
+    renderApp(path, { api: fakeApi({ putSlots, undo: undone }), kitchen: planKitchen() })
     await user.click(await screen.findByRole("button", { name: "Add Dinner on Monday, January 4" }))
     const sheet = await screen.findByRole("dialog")
     await user.click(within(sheet).getByRole("button", { name: "Borshch" }))
@@ -35,7 +34,7 @@ describe("the weekly plan", () => {
     const user = userEvent.setup()
     const removeSlot = vi.fn<WebApiShape["removeSlot"]>(() => Effect.succeed({ checkpointId }))
     const week: WebApiShape["week"] = (weekStart) => Effect.succeed(weekView(weekStart, { planned: true }))
-    renderApp(path, { api: fakeApi({ week, removeSlot }) })
+    renderApp(path, { api: fakeApi({ week, removeSlot }), kitchen: planKitchen() })
     expect(await screen.findByText("About 2,100 kcal a day")).toBeDefined()
     expect(screen.getAllByText("640 kcal").length).toBeGreaterThan(0)
     await user.click(screen.getByRole("button", { name: "Dinner on Monday, January 4: Borshch" }))
@@ -46,7 +45,7 @@ describe("the weekly plan", () => {
   it("copies the week into a later one", async () => {
     const user = userEvent.setup()
     const copyWeek = vi.fn<WebApiShape["copyWeek"]>(() => Effect.succeed({ checkpointId, skipped: [] }))
-    const { router } = renderApp(path, { api: fakeApi({ copyWeek }) })
+    const { router } = renderApp(path, { api: fakeApi({ copyWeek }), kitchen: planKitchen() })
     await user.click(await screen.findByRole("button", { name: "Copy week" }))
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Jan 11/u }))
     expect(copyWeek).toHaveBeenCalledWith("2027-01-04", "2027-01-11")

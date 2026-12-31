@@ -36,10 +36,16 @@ export const countOf = (locale: Locale, count: number, forms: PluralForms): stri
 export const formatDate = (locale: Locale, date: Date): string =>
   new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(date)
 
-/** A number as the locale writes it, to at most one decimal place. */
+/** A number as the locale writes it, with at most two decimals: 1.5 or "1,5". */
 export const formatNumber = (locale: Locale, value: number): string =>
-  new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value)
+  new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)
 
 /** An amount of hryvnias as the locale writes it. */
 export const formatMoney = (locale: Locale, uah: number): string =>
   new Intl.NumberFormat(locale, { style: "currency", currency: "UAH" }).format(uah)
+
+export const formatTime = (locale: Locale, date: Date): string =>
+  new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(date)
+
+export const formatDateTime = (locale: Locale, date: Date): string =>
+  new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date)

@@ -1,105 +1,90 @@
-// A mirror of `PlanningApi.ts` in packages/domain as pull request #53 declares it. Delete it when
-// #53 merges and derive the client from `RefoodApi` alone.
+import { Schema } from "effect"
+import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
+import { HouseholdRequired, RecipeNotFound, SessionAuth } from "./Api.ts"
+import { CartDiff, SilpoProductId } from "./Cart.ts"
+import { CheckpointNotUndoable, UndoConflict } from "./Checkpoint.ts"
+import { RevisionConflict } from "./Errors.ts"
+import { HouseholdTarget } from "./Household.ts"
 import {
   AgentCheckpointId,
-  AggregateVersion,
-  Amount,
-  CartDiff,
-  CheckpointNotUndoable,
-  HouseholdRequired,
-  HouseholdTarget,
-  Meal,
-  MealSlot,
   MealSlotId,
   MemberId,
-  MondayDate,
-  NutritionTotals,
-  PositiveQuantity,
-  RecipeContent,
   RecipeId,
-  RevisionConflict,
-  Servings,
-  SessionAuth,
   ShoppingListId,
-  SilpoProductId,
-  UndoConflict,
-  Unit,
+  ShoppingListItemId,
   WeeklyPlanId
-} from "@refood/domain"
-import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
+} from "./Ids.ts"
+import { NutritionTotals } from "./Macros.ts"
+import { Amount } from "./Quantity.ts"
+import { Servings } from "./Recipe.ts"
+import { Meal, MealSlot, MondayDate, ShoppingList } from "./Records.ts"
+import { AggregateVersion } from "./Version.ts"
 
+/** The week has no plan, or none with a slot in it. */
 export class PlanNotFound extends Schema.TaggedError<PlanNotFound>()("PlanNotFound", {}, { httpApiStatus: 404 }) {}
+
+/** No slot of the caller's plan for that week has this id. */
 export class SlotNotFound extends Schema.TaggedError<SlotNotFound>()("SlotNotFound", {}, { httpApiStatus: 404 }) {}
+
+/** A week is copied only into one with no slots, so nothing planned is overwritten. */
 export class WeekNotEmpty extends Schema.TaggedError<WeekNotEmpty>()("WeekNotEmpty", {}, { httpApiStatus: 409 }) {}
-export class RecipeNotFound extends Schema.TaggedError<RecipeNotFound>()(
-  "RecipeNotFound",
-  {},
-  { httpApiStatus: 404 }
-) {}
+
 export class ShoppingListNotFound extends Schema.TaggedError<ShoppingListNotFound>()(
   "ShoppingListNotFound",
   {},
   { httpApiStatus: 404 }
 ) {}
+
 export class ShoppingItemNotFound extends Schema.TaggedError<ShoppingItemNotFound>()(
   "ShoppingItemNotFound",
   {},
   { httpApiStatus: 404 }
 ) {}
-export class ShoppingListFull extends Schema.TaggedError<ShoppingListFull>()(
-  "ShoppingListFull",
-  {},
-  { httpApiStatus: 409 }
-) {}
+
 export class CheckpointNotFound extends Schema.TaggedError<CheckpointNotFound>()(
   "CheckpointNotFound",
   {},
   { httpApiStatus: 404 }
 ) {}
+
+/** The list has as many lines as one may have. */
+export class ShoppingListFull extends Schema.TaggedError<ShoppingListFull>()(
+  "ShoppingListFull",
+  {},
+  { httpApiStatus: 409 }
+) {}
+
+/** The checkpoint closed more than the undo window ago. */
 export class UndoExpired extends Schema.TaggedError<UndoExpired>()("UndoExpired", {}, { httpApiStatus: 410 }) {}
+
+/** The Member has no cart they may use: none connected or shared, or it must be connected again. */
 export class SilpoCartRefused extends Schema.TaggedError<SilpoCartRefused>()(
   "SilpoCartRefused",
   { reason: Schema.Literals(["NotConnected", "ReauthorizationRequired"]) },
   { httpApiStatus: 409 }
 ) {}
+
+/**
+ * Silpo cannot serve the call now. `ToolUnavailable` means a tool does not match its reviewed pin,
+ * which is every tool until Silpo's live tool list has been recorded.
+ */
 export class SilpoCartDown extends Schema.TaggedError<SilpoCartDown>()(
   "SilpoCartDown",
   { reason: Schema.Literals(["ToolUnavailable", "Unreachable"]) },
   { httpApiStatus: 503 }
 ) {}
 
-/** A date that starts a week. */
-export type Week = typeof MondayDate.Type
-
-const conflict = RevisionConflict.pipe(HttpApiSchema.status(409))
-
-export const ShoppingListItemId = Schema.String.check(Schema.isUUID()).pipe(Schema.brand("ShoppingListItemId"))
-export type ShoppingListItemId = typeof ShoppingListItemId.Type
-
-export const ShoppingListItem = Schema.Struct({
-  id: ShoppingListItemId,
-  name: Schema.NonEmptyString,
-  amount: Schema.OptionFromNullOr(Schema.Struct({ quantity: PositiveQuantity, unit: Unit })),
-  checked: Schema.Boolean,
-  source: Schema.Literals(["plan", "member"])
-})
-export type ShoppingListItem = typeof ShoppingListItem.Type
-
-export const ShoppingList = Schema.Struct({
-  id: ShoppingListId,
-  weeklyPlanId: Schema.OptionFromNullOr(WeeklyPlanId),
-  items: Schema.Array(ShoppingListItem),
-  version: AggregateVersion
-})
-export type ShoppingList = typeof ShoppingList.Type
-
+/** A nutrition total, marked partial when something in it has no data. */
 export const MacroTotalView = Schema.TaggedUnion({
   Complete: { totals: NutritionTotals },
   Partial: { totals: NutritionTotals, missing: Schema.Array(Schema.String) }
 })
-export type MacroTotalView = typeof MacroTotalView.Type
 
+/**
+ * One week: its slots, what the Household serves in them, the Recipes worth cooking once, and the
+ * targets to compare with by eye. Totals are for the whole Household, never per person, and the
+ * targets are only those the Household already sees; no body data is part of this.
+ */
 export const WeekView = Schema.Struct({
   weekStart: MondayDate,
   planId: Schema.OptionFromNullOr(WeeklyPlanId),
@@ -121,19 +106,27 @@ const slotFields = {
   servings: Servings
 }
 
+/**
+ * One change to a week: add a slot, change or move one at the version read, or portion a batch of
+ * one Recipe into several slots at once.
+ */
 export const SlotWrite = Schema.TaggedUnion({
   Add: slotFields,
   Update: { slotId: MealSlotId, version: AggregateVersion, ...slotFields },
   Batch: {
     recipeId: RecipeId,
-    portions: Schema.Array(Schema.Struct({ day: MealSlot.fields.day, meal: Meal, servings: Servings }))
+    portions: Schema.Array(Schema.Struct({ day: MealSlot.fields.day, meal: Meal, servings: Servings })).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(28)
+    )
   }
 })
 export type SlotWrite = typeof SlotWrite.Type
 
+/** A write's result with the AgentCheckpoint that undoes it. */
 const undoable = { checkpointId: AgentCheckpointId }
+
 const weekParams = { weekStart: MondayDate }
-const versionQuery = { version: Schema.NumberFromString.pipe(Schema.decodeTo(AggregateVersion)) }
 
 export class PlansGroup extends HttpApiGroup.make("plans")
   .add(
@@ -142,18 +135,23 @@ export class PlansGroup extends HttpApiGroup.make("plans")
       params: weekParams,
       payload: SlotWrite,
       success: Schema.Struct({ ...undoable, slots: Schema.Array(MealSlot) }),
-      error: [HouseholdRequired, SlotNotFound, RecipeNotFound, conflict]
+      error: [HouseholdRequired, SlotNotFound, RecipeNotFound, RevisionConflict]
     }),
     HttpApiEndpoint.delete("removeSlot", "/:weekStart/slots/:slotId", {
       params: { ...weekParams, slotId: MealSlotId },
-      query: versionQuery,
+      query: { version: Schema.NumberFromString.pipe(Schema.decodeTo(AggregateVersion)) },
       success: Schema.Struct(undoable),
-      error: [HouseholdRequired, SlotNotFound, conflict]
+      error: [HouseholdRequired, SlotNotFound, RevisionConflict]
     }),
     HttpApiEndpoint.post("copy", "/:weekStart/copy", {
       params: weekParams,
       payload: Schema.Struct({ targetWeekStart: MondayDate }),
-      success: Schema.Struct({ ...undoable, slots: Schema.Array(MealSlot), skipped: Schema.Array(MealSlotId) }),
+      success: Schema.Struct({
+        ...undoable,
+        slots: Schema.Array(MealSlot),
+        /** Source slots left out because their Recipe was deleted. */
+        skipped: Schema.Array(MealSlotId)
+      }),
       error: [HouseholdRequired, PlanNotFound, WeekNotEmpty, RecipeNotFound]
     })
   )
@@ -162,24 +160,30 @@ export class PlansGroup extends HttpApiGroup.make("plans")
 
 const listParams = { id: ShoppingListId }
 const itemParams = { id: ShoppingListId, itemId: ShoppingListItemId }
+const ItemName = Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 const listResult = Schema.Struct({ ...undoable, list: ShoppingList })
-const listErrors = [HouseholdRequired, ShoppingListNotFound, conflict] as const
+const listErrors = [HouseholdRequired, ShoppingListNotFound, RevisionConflict] as const
+
+/** Which part of a week to shop for: every day and meal unless narrowed. */
+export const GenerateList = Schema.Struct({
+  weekStart: MondayDate,
+  days: Schema.optionalKey(Schema.Array(MealSlot.fields.day).check(Schema.isMaxLength(7))),
+  meals: Schema.optionalKey(Schema.Array(Meal).check(Schema.isMaxLength(4)))
+})
+export type GenerateList = typeof GenerateList.Type
 
 export const ItemPatch = Schema.Struct({
   version: AggregateVersion,
   checked: Schema.optionalKey(Schema.Boolean),
-  name: Schema.optionalKey(Schema.String),
+  name: Schema.optionalKey(ItemName),
   amount: Schema.optionalKey(Schema.NullOr(Amount))
 })
 export type ItemPatch = typeof ItemPatch.Type
 
-export const NewItem = Schema.Struct({
-  version: AggregateVersion,
-  name: Schema.String,
-  amount: Schema.NullOr(Amount)
-})
+export const NewItem = Schema.Struct({ version: AggregateVersion, name: ItemName, amount: Schema.NullOr(Amount) })
 export type NewItem = typeof NewItem.Type
 
+/** A product in Silpo's catalogue as offered for a line. Its text is Silpo's, so it is data. */
 export const ProductCandidate = Schema.Struct({
   productId: SilpoProductId,
   title: Schema.String,
@@ -187,11 +191,11 @@ export const ProductCandidate = Schema.Struct({
   unit: Schema.String,
   inStock: Schema.Boolean
 })
-export type ProductCandidate = typeof ProductCandidate.Type
 
 export const ItemMatch = Schema.Struct({
   itemId: ShoppingListItemId,
   candidates: Schema.Array(ProductCandidate),
+  /** The product to add: the first in stock. `substituted` when that is not Silpo's first result. */
   suggestion: Schema.OptionFromNullOr(
     Schema.Struct({ productId: SilpoProductId, quantity: Schema.Int, substituted: Schema.Boolean })
   )
@@ -201,24 +205,33 @@ export type ItemMatch = typeof ItemMatch.Type
 export const CartLine = Schema.Struct({
   itemId: ShoppingListItemId,
   productId: SilpoProductId,
-  quantity: Schema.Finite
+  /** The quantity the cart should hold of the product. */
+  quantity: Schema.Finite.check(Schema.isBetween({ minimum: 0.001, maximum: 1000 }))
 })
 export type CartLine = typeof CartLine.Type
 
 export const CartSyncResult = Schema.Struct({
+  /** None when the cart already held what was asked, so there is nothing to undo. */
   checkpointId: Schema.OptionFromNullOr(AgentCheckpointId),
   changed: CartDiff,
   notApplied: Schema.Array(SilpoProductId),
+  /** False when the cart could not be read back, so `changed` is what Silpo accepted. */
   verified: Schema.Boolean
 })
 export type CartSyncResult = typeof CartSyncResult.Type
 
+/** The Household's ShoppingLists, and filling a Silpo cart from one. Nothing here can check out. */
 export class ShoppingListsGroup extends HttpApiGroup.make("shoppingLists")
   .add(
     HttpApiEndpoint.post("generate", "/generate", {
-      payload: Schema.Struct({ weekStart: MondayDate }),
-      success: Schema.Struct({ ...undoable, list: ShoppingList, missingRecipes: Schema.Array(MealSlotId) }),
-      error: [HouseholdRequired, PlanNotFound, conflict]
+      payload: GenerateList,
+      success: Schema.Struct({
+        ...undoable,
+        list: ShoppingList,
+        /** Slots whose Recipe was deleted, so their ingredients are missing from the list. */
+        missingRecipes: Schema.Array(MealSlotId)
+      }),
+      error: [HouseholdRequired, PlanNotFound, RevisionConflict]
     }),
     HttpApiEndpoint.get("current", "/current", {
       success: ShoppingList,
@@ -238,7 +251,7 @@ export class ShoppingListsGroup extends HttpApiGroup.make("shoppingLists")
     }),
     HttpApiEndpoint.delete("removeItem", "/:id/items/:itemId", {
       params: itemParams,
-      query: versionQuery,
+      query: { version: Schema.NumberFromString.pipe(Schema.decodeTo(AggregateVersion)) },
       success: listResult,
       error: [...listErrors, ShoppingItemNotFound]
     }),
@@ -249,7 +262,10 @@ export class ShoppingListsGroup extends HttpApiGroup.make("shoppingLists")
     }),
     HttpApiEndpoint.post("sync", "/:id/silpo/sync", {
       params: listParams,
-      payload: Schema.Struct({ version: AggregateVersion, lines: Schema.Array(CartLine) }),
+      payload: Schema.Struct({
+        version: AggregateVersion,
+        lines: Schema.Array(CartLine).check(Schema.isMinLength(1), Schema.isMaxLength(100))
+      }),
       success: CartSyncResult,
       error: [...listErrors, ShoppingItemNotFound, SilpoCartRefused, SilpoCartDown]
     })
@@ -257,8 +273,11 @@ export class ShoppingListsGroup extends HttpApiGroup.make("shoppingLists")
   .middleware(SessionAuth)
   .prefix("/api/shopping-lists") {}
 
+/** What became of the cart part of an undo. */
 export const CartUndo = Schema.TaggedUnion({
+  /** `notRestored` includes products the Member changed since, which undo leaves alone. */
   Reversed: { restored: CartDiff, notRestored: Schema.Array(SilpoProductId), verified: Schema.Boolean },
+  /** The plan or list was restored, but the cart could not be reached. `changes` were not reversed. */
   NotReversed: { changes: CartDiff }
 })
 export type CartUndo = typeof CartUndo.Type
@@ -274,29 +293,8 @@ export class CheckpointsGroup extends HttpApiGroup.make("checkpoints")
     HttpApiEndpoint.post("undo", "/:id/undo", {
       params: { id: AgentCheckpointId },
       success: UndoView,
-      error: [
-        HouseholdRequired,
-        CheckpointNotFound,
-        CheckpointNotUndoable.pipe(HttpApiSchema.status(409)),
-        UndoConflict.pipe(HttpApiSchema.status(409)),
-        UndoExpired
-      ]
+      error: [HouseholdRequired, CheckpointNotFound, CheckpointNotUndoable, UndoConflict, UndoExpired]
     })
   )
   .middleware(SessionAuth)
   .prefix("/api/checkpoints") {}
-
-/** What the planner needs of a Recipe: its name and usual servings. A subset of #43's `RecipeView`. */
-export const RecipeSummary = Schema.Struct({ id: RecipeId, content: RecipeContent })
-export type RecipeSummary = typeof RecipeSummary.Type
-
-export class RecipesGroup extends HttpApiGroup.make("recipes")
-  .add(
-    HttpApiEndpoint.get("list", "/", {
-      query: { limit: Schema.optional(Schema.NumberFromString) },
-      success: Schema.Array(RecipeSummary),
-      error: HouseholdRequired
-    })
-  )
-  .middleware(SessionAuth)
-  .prefix("/api/recipes") {}

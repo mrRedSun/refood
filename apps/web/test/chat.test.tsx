@@ -8,7 +8,8 @@ import { AgentEvent } from "../src/api/agentContract.ts"
 import { ApiUnavailable } from "../src/api/WebApi.ts"
 import { marta } from "./fixtures.ts"
 import { fakeApi, renderApp } from "./harness.tsx"
-import { planIds, recipes } from "./planFixtures.ts"
+import { fakeKitchen } from "./kitchen.ts"
+import { planIds, planKitchen, recipes } from "./planFixtures.ts"
 import { setupViewTests } from "./setup.ts"
 
 setupViewTests()
@@ -65,7 +66,7 @@ describe("a chat turn", () => {
     const apply = vi.fn(() => Stream.fromIterable([event({ _tag: "Done" })]))
     const action = { tool: "delete_recipe", input: { id: planIds.recipe, version: 1 } }
     const turn = () => Stream.fromIterable([event({ _tag: "Proposal", action }), event({ _tag: "Done" })])
-    renderApp("/chat", { api: fakeApi({ turn, apply }) })
+    renderApp("/chat", { api: fakeApi({ turn, apply }), kitchen: planKitchen() })
     const user = await send("Delete borshch")
     const button = await screen.findByRole("button", { name: "Delete recipe “Borshch”" })
     expect(apply).not.toHaveBeenCalled()
@@ -78,7 +79,10 @@ describe("a chat turn", () => {
     vi.spyOn(navigator, "languages", "get").mockReturnValue(["uk-UA"])
     const action = { tool: "delete_recipe", input: { id: planIds.recipe, version: 1 } }
     const turn = () => Stream.fromIterable([event({ _tag: "Proposal", action }), event({ _tag: "Done" })])
-    renderApp("/chat", { api: fakeApi({ turn, me: Effect.succeed({ ...marta, locale: "uk" }) }) })
+    renderApp("/chat", {
+      api: fakeApi({ turn, me: Effect.succeed({ ...marta, locale: "uk" }) }),
+      kitchen: planKitchen()
+    })
     await userEvent.click(await screen.findByRole("button", { name: "Що приготувати за 30 хвилин?" }))
     expect(await screen.findByRole("button", { name: "Видалити рецепт «Borshch»" })).toBeDefined()
   })
@@ -96,7 +100,7 @@ describe("a chat turn", () => {
     const action = { tool: "delete_recipe", input: { id: planIds.recipe, version: 1 } }
     const turn = () => Stream.fromIterable([event({ _tag: "Proposal", action }), event({ _tag: "Done" })])
     const library = Effect.suspend(() => Effect.succeed(deleted ? [] : recipes))
-    renderApp("/chat", { api: fakeApi({ turn, apply, recipes: library }) })
+    renderApp("/chat", { api: fakeApi({ turn, apply }), kitchen: fakeKitchen({ recipes: { list: () => library } }) })
     const user = await send("Delete borshch")
     await user.click(await screen.findByRole("button", { name: "Delete recipe “Borshch”" }))
     await user.click(screen.getByRole("button", { name: "Profile" }))

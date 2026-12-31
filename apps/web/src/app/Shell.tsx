@@ -4,7 +4,7 @@ import { motion } from "motion/react"
 import { ChatSessionProvider } from "../features/chat/ChatSession.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { NoticesProvider } from "./Notices.tsx"
-import { tabFromPath, tabPaths, tabs, type Tab } from "./tabs.ts"
+import { isImmersive, tabFromPath, tabPaths, tabs, type Tab } from "./tabs.ts"
 
 const tabIcons: Readonly<Record<Tab, IconGlyph>> = {
   chat: MessageCircle,
@@ -20,8 +20,20 @@ const tabIcons: Readonly<Record<Tab, IconGlyph>> = {
 export const Shell = () => {
   const { t } = useI18n()
   const navigate = useNavigate()
-  const active = tabFromPath(useRouterState({ select: (state) => state.location.pathname }))
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const active = tabFromPath(pathname)
   const { reduced, transition } = useSpring("gentle")
+
+  // Guided Cooking Mode takes the whole screen, without the tab bar.
+  if (isImmersive(pathname)) {
+    return (
+      <NoticesProvider>
+        <ChatSessionProvider>
+          <Outlet />
+        </ChatSessionProvider>
+      </NoticesProvider>
+    )
+  }
 
   return (
     <NoticesProvider>

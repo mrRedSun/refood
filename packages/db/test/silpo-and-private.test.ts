@@ -5,9 +5,10 @@ import {
   MemberId,
   SilpoConnectionId,
   SilpoConnectionStore,
+  SilpoRefreshLock,
   StoredSilpoConnection
 } from "@refood/domain"
-import { Effect, Fiber, Layer, Option, Schema } from "effect"
+import { Effect, Fiber, Layer, Option, Schedule, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { SqlClient } from "effect/sql"
 import {
@@ -15,7 +16,7 @@ import {
   PrivateDataRepository,
   PrivateDataRepositoryLive,
   SilpoConnectionStoreLive,
-  SilpoRefreshLock
+  SilpoRefreshLockLive
 } from "../src/index.ts"
 import { hasTestDatabase, TestDatabase } from "./support/TestDatabase.ts"
 
@@ -64,7 +65,7 @@ const seed = Effect.gen(function* () {
 
 describe.skipIf(!hasTestDatabase)("SilpoConnectionStore, SilpoRefreshLock and PrivateDataRepository", () => {
   layer(
-    Layer.mergeAll(SilpoConnectionStoreLive, SilpoRefreshLock.layer({ lockTimeout: "300 ms" })).pipe(
+    Layer.mergeAll(SilpoConnectionStoreLive, SilpoRefreshLockLive({ lockTimeout: "300 ms" })).pipe(
       Layer.provideMerge(TestDatabase)
     )
   )((it) => {
@@ -137,6 +138,82 @@ describe.skipIf(!hasTestDatabase)("SilpoConnectionStore, SilpoRefreshLock and Pr
           yield* Fiber.join(first)
         }),
       { timeout: 10_000 }
+    )
+
+    it.effect("hold the lock on a connection of its own, not one from the app's pool", () =>
+      Effect.gen(function* () {
+        const lock = yield* SilpoRefreshLock
+        const sql = yield* SqlClient.SqlClient
+        yield* lock.run(
+          connectionId,
+          Effect.gen(function* () {
+            const rows = yield* sql<{ held: number }>`
+              SELECT count(*)::int AS held FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+              WHERE l.locktype = 'advisory' AND a.application_name = 'refood-silpo-refresh'
+            `
+            assert.strictEqual(rows[0]?.held, 1)
+            // Every pooled connection is still free for the repositories meanwhile.
+            yield* Effect.all(
+              Array.from({ length: 4 }, () => sql`SELECT pg_sleep(0.05)`),
+              { concurrency: "unbounded" }
+            )
+            return { keyId: "key-6", ciphertext: "b3du" }
+          }).pipe(Effect.orDie)
+        )
+        // Closing the connection starts its shutdown without waiting for it, so look for up to a second.
+        const open = sql<{ open: number }>`
+          SELECT count(*)::int AS open FROM pg_stat_activity WHERE application_name = 'refood-silpo-refresh'
+        `.pipe(Effect.map((rows) => rows[0]?.open ?? 0))
+        const left = yield* open.pipe(
+          Effect.repeat({ until: (count) => count === 0, schedule: Schedule.spaced("50 millis"), times: 20 })
+        )
+        assert.strictEqual(left, 0)
+      })
+    )
+
+    it.effect("report a connection that was removed while the refresh waited", () =>
+      Effect.gen(function* () {
+        const lock = yield* SilpoRefreshLock
+        const error = yield* Effect.flip(
+          lock.run(
+            SilpoConnectionId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2b99"),
+            Effect.succeed({ keyId: "key-7", ciphertext: "eA==" })
+          )
+        )
+        assert.strictEqual(error._tag, "SilpoConnectionGone")
+      })
+    )
+
+    it.effect("allow one shared cart per Household and show it to nobody outside it", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const store = yield* SilpoConnectionStore
+        const neighbours = HouseholdId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2b02")
+        const neighbour = MemberId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2b13")
+        yield* sql`INSERT INTO households (id, name) VALUES (${neighbours}, 'Next door')`
+        yield* sql`
+          INSERT INTO members (id, household_id, oidc_subject, display_name, locale)
+          VALUES (${neighbour}, ${neighbours}, 'subject-neighbour', 'Сусід', 'uk')
+        `
+        const romans = Schema.decodeUnknownSync(StoredSilpoConnection)({
+          connection: {
+            id: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2b22",
+            memberId: roman,
+            householdId: household,
+            sharedWithHousehold: true,
+            status: "Connected"
+          },
+          tokens: { keyId: "key-1", ciphertext: "cm9tYW4=" }
+        })
+        const refused = yield* Effect.flip(store.create(romans))
+        assert.strictEqual(refused._tag, "SilpoCartAlreadyShared")
+        yield* store.create({ ...romans, connection: { ...romans.connection, sharedWithHousehold: false } })
+        const alsoRefused = yield* Effect.flip(store.setShared(romans.connection.id, true))
+        assert.strictEqual(alsoRefused._tag, "SilpoCartAlreadyShared")
+        assert.isTrue(Option.isNone(yield* store.sharedFor(neighbours)))
+        assert.isTrue(Option.isNone(yield* store.forMember(neighbour)))
+        yield* store.remove(romans.connection.id)
+      })
     )
 
     it.effect("report a refresh that never finished, instead of using a token Silpo may have rotated", () =>

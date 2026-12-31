@@ -1,5 +1,5 @@
 import { Option } from "effect"
-import type { Week } from "../../api/planContract.ts"
+import type { Week } from "../../api/planApi.ts"
 import { parseWeek } from "./week.ts"
 
 /** The week shown and whether the shopping list is open, both part of the URL. */

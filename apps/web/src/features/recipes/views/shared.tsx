@@ -1,0 +1,103 @@
+import type { Ingredient, RevisionConflict } from "@refood/domain"
+import { cx, Icon, Info, TriangleAlert } from "@refood/ui"
+import { Option } from "effect"
+import type { UnexpectedFailure } from "../../../api/remote.ts"
+import { useI18n } from "../../../i18n/I18n.tsx"
+import type { Dictionary } from "../../../i18n/dictionary.ts"
+import type { PhotoRejected, RecipeFailure, RecipePhoto } from "../api/RecipeApi.ts"
+import { amountText, confidenceText } from "../model/amounts.ts"
+
+export type ViewFailure = RecipeFailure | RevisionConflict | PhotoRejected | UnexpectedFailure
+
+export const failureText = (t: Dictionary, failure: ViewFailure): string => {
+  const words = t.kitchen.failures
+  switch (failure._tag) {
+    case "ApiUnavailable":
+    case "UnexpectedFailure":
+      return words.unreachable
+    case "NotServedYet":
+      return words.notServed
+    case "RecipeGone":
+      return words.gone
+    case "SignInRequired":
+      return words.signedOut
+    case "HouseholdRequired":
+      return words.householdRequired
+    case "RevisionConflict":
+      return words.conflict
+    case "PhotoRejected":
+      return {
+        unsupported: words.photoUnsupported,
+        tooLarge: words.photoTooLarge,
+        unavailable: words.photoUnavailable
+      }[failure.reason]
+  }
+}
+
+export const Problem = ({ text }: { readonly text: string }) => (
+  <p role="alert" className="flex items-start gap-2 text-callout text-danger">
+    <Icon icon={TriangleAlert} size={18} className="mt-0.5 shrink-0" />
+    <span>{text}</span>
+  </p>
+)
+
+/** One ingredient's amount with how far it can be trusted. Every screen with amounts uses it. */
+export const IngredientAmount = ({ ingredient }: { readonly ingredient: Ingredient }) => {
+  const { t, locale } = useI18n()
+  const mark = Option.map(ingredient.confidence, (confidence) => confidenceText(t, confidence))
+  return (
+    <span className="flex flex-col items-end gap-0.5 text-right">
+      <span className="text-body tabular-nums text-text">{amountText(t, locale, ingredient)}</span>
+      {Option.match(mark, {
+        onNone: () => null,
+        onSome: ({ level, label, detail }) => (
+          <span
+            data-confidence={level}
+            title={Option.getOrUndefined(detail)}
+            className={cx(
+              "flex items-center gap-1 text-caption",
+              level === "unverified" ? "text-danger" : "text-text-muted"
+            )}
+          >
+            <Icon icon={level === "unverified" ? TriangleAlert : Info} size={12} />
+            {label}
+            {Option.match(detail, { onNone: () => null, onSome: (text) => <span className="sr-only">{text}</span> })}
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
+/** The credit of a photo, which CC BY and CC BY-SA require beside it. */
+export const PhotoCreditLine = ({ photo }: { readonly photo: RecipePhoto }) => {
+  const { t } = useI18n()
+  const words = t.kitchen.recipe
+  if (photo.license === "uploaded") return null
+  return (
+    <p className="text-caption text-text-muted">
+      <span>
+        {Option.match(photo.author, {
+          onNone: () => words.photoLicense(photo.license),
+          onSome: (author) => words.photoCredit(author, photo.license)
+        })}
+      </span>
+      {Option.match(photo.sourceUrl, {
+        onNone: () => null,
+        onSome: (url) => (
+          <>
+            {" · "}
+            <a
+              className="inline-flex min-h-11 min-w-11 items-center justify-center text-accent underline"
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {words.photoSource}
+            </a>
+          </>
+        )
+      })}
+    </p>
+  )
+}

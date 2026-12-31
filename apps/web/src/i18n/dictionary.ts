@@ -3,6 +3,7 @@ import type { ChangeKind, ThemeName } from "@refood/ui"
 import type { AgentFailure, ToolOutcome } from "../api/agentContract.ts"
 import type { ToolKind } from "../features/chat/tools.ts"
 import type { CartOutcome, UndoFailure } from "../features/undo/undo.ts"
+import type { KitchenStrings } from "./kitchen.ts"
 
 /**
  * Every string the web app shows, accessible names and errors included. `en` and `uk` are both typed
@@ -114,6 +115,7 @@ export interface Dictionary {
     readonly emptyTitle: string
     readonly emptyHint: string
   }
+  readonly kitchen: KitchenStrings
   readonly plan: {
     readonly title: string
     readonly otherWeek: string

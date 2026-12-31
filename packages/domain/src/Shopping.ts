@@ -1,14 +1,31 @@
 import { Option, Schema } from "effect"
-import { Amount, dimensionOf, type Dimension, PositiveQuantity, toBase } from "./Quantity.ts"
+import { ShoppingListItemId } from "./Ids.ts"
+import { dimensionOf, type Dimension, PositiveQuantity, toBase, Unit } from "./Quantity.ts"
 import type { Ingredient } from "./Recipe.ts"
 
+/** A derived amount: a sum or a scaled quantity, which may fall outside what a Member can type. */
+const DerivedAmount = Schema.Struct({ quantity: PositiveQuantity, unit: Unit })
+
 /**
- * One line of a ShoppingList: an ingredient name with the total amount needed, in the base unit of
- * its dimension. `amount` is none for lines that came without an amount ("salt to taste").
+ * One ingredient to buy: its name with the total amount needed, in the base unit of its dimension.
+ * `amount` is none for lines that came without an amount ("salt to taste").
+ */
+export const ShoppingNeed = Schema.Struct({
+  name: Schema.NonEmptyString,
+  amount: Schema.OptionFromNullOr(DerivedAmount)
+})
+export type ShoppingNeed = typeof ShoppingNeed.Type
+
+/**
+ * One line of a stored ShoppingList. `checked` means it needs no buying, being in the basket or
+ * already in the pantry. `source` says whether the plan still owns the line: a Member who adds or
+ * edits one takes it over, and regenerating the list leaves it alone.
  */
 export const ShoppingListItem = Schema.Struct({
-  name: Schema.NonEmptyString,
-  amount: Schema.OptionFromNullOr(Amount)
+  id: ShoppingListItemId,
+  ...ShoppingNeed.fields,
+  checked: Schema.Boolean,
+  source: Schema.Literals(["plan", "member"])
 })
 export type ShoppingListItem = typeof ShoppingListItem.Type
 
@@ -22,7 +39,7 @@ export const ingredientKey = (name: string): string => name.normalize("NFC").tri
  * own item, beside any line of the same ingredient that has one. Items keep the order in which
  * they first appear.
  */
-export const aggregateShoppingList = (lines: readonly Ingredient[]): readonly ShoppingListItem[] => {
+export const aggregateShoppingList = (lines: readonly Ingredient[]): readonly ShoppingNeed[] => {
   const items = new Map<string, { name: string; quantity: number; dimension: Option.Option<Dimension> }>()
   for (const line of lines) {
     const base = Option.map(line.amount, toBase)
@@ -43,4 +60,38 @@ export const aggregateShoppingList = (lines: readonly Ingredient[]): readonly Sh
       unit: dimension === "mass" ? "g" : dimension === "volume" ? "ml" : "piece"
     }))
   }))
+}
+
+const needKey = (need: ShoppingNeed): string =>
+  `${ingredientKey(need.name)}|${Option.match(need.amount, { onNone: () => "none", onSome: ({ unit }) => dimensionOf(unit) })}`
+
+const quantityOf = (need: ShoppingNeed): number =>
+  Option.match(need.amount, { onNone: () => 0, onSome: ({ quantity }) => quantity })
+
+/**
+ * A ShoppingList regenerated from what the plan needs now. Members' own lines stay as they are, and
+ * cover the plan's line of the same ingredient. A plan line keeps its id, and stays ticked unless
+ * more of it is needed than before. `freshIds` supplies an id for each need that is new.
+ */
+export const mergeShoppingList = (
+  current: readonly ShoppingListItem[],
+  needs: readonly ShoppingNeed[],
+  freshIds: readonly ShoppingListItemId[]
+): readonly ShoppingListItem[] => {
+  const own = current.filter((item) => item.source === "member")
+  const covered = new Set(own.map(needKey))
+  const planned = new Map(current.filter((item) => item.source === "plan").map((item) => [needKey(item), item]))
+  const spare = [...freshIds]
+  const fromPlan = needs
+    .filter((need) => !covered.has(needKey(need)))
+    .flatMap((need): ShoppingListItem[] => {
+      const before = planned.get(needKey(need))
+      const id = before?.id ?? spare.shift()
+      if (id === undefined) {
+        return []
+      }
+      const checked = before !== undefined && before.checked && quantityOf(need) <= quantityOf(before)
+      return [{ id, name: need.name, amount: need.amount, checked, source: "plan" }]
+    })
+  return [...fromPlan, ...own]
 }

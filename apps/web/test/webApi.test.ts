@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect, Fiber, Layer, Option, Schema, Stream } from "effect"
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
-import { ChatThreadId, ShoppingListId } from "@refood/domain"
+import { ChatThreadId, MondayDate, ShoppingListId } from "@refood/domain"
 import { WebApi } from "../src/api/WebApi.ts"
 import { householdJson, inviteJson, martaJson } from "./fixtures.ts"
 import { planIds } from "./planFixtures.ts"
@@ -212,11 +212,12 @@ describe("the calls RefoodApi does not hold yet", () => {
     )
   }
 
-  it.effect("asks for Recipes under /api and gives up after ten seconds", () =>
+  it.effect("asks for the weekly plan under /api and gives up after ten seconds", () =>
     Effect.gen(function* () {
-      const result = yield* hung((api) => api.recipes, "11 seconds")
+      const week = Schema.decodeUnknownSync(MondayDate)("2027-01-04")
+      const result = yield* hung((api) => api.week(week), "11 seconds")
       assert.strictEqual(result.error._tag, "ApiUnavailable")
-      assert.strictEqual(result.url, "/api/recipes")
+      assert.strictEqual(result.url, "/api/plans/2027-01-04")
       assert.isTrue(result.aborted)
     })
   )

@@ -1,11 +1,22 @@
-import { ChatThread } from "@refood/domain"
-import { Schema } from "effect"
-import { RecipeSummary, ShoppingList, WeekView, type Week } from "../src/api/planContract.ts"
+import {
+  AggregateVersion,
+  ChatThread,
+  RecipeContent,
+  RecipeId,
+  RecipeRevisionId,
+  ShoppingList,
+  WeekView
+} from "@refood/domain"
+import { Effect, Option, Schema } from "effect"
+import type { Week } from "../src/api/planApi.ts"
+import type { RecipeRecord } from "../src/features/recipes/api/RecipeApi.ts"
 import { ids } from "./fixtures.ts"
+import { fakeKitchen } from "./kitchen.ts"
 
 export const planIds = {
   thread: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
   recipe: "3c5e7a9b-1d2f-4b6c-8d0e-2f4a6b8c0d1e",
+  revision: "9c1e3a5b-7d9f-4b2c-8e4a-6f8b0d2e4a6c",
   slot: "4d6f8b0c-2e3a-4c7d-9e1f-3a5b7c9d1e2f",
   plan: "5e7a9c1d-3f4b-4d8e-8f2a-4b6c8d0e2f3a",
   list: "6f8b0d2e-4a5c-4e9f-9a3b-5c7d9e1f3a4b",
@@ -22,9 +33,24 @@ export const thread = Schema.decodeUnknownSync(ChatThread)({
   createdAt: "2027-01-04T09:00:00.000Z"
 })
 
-export const recipes = Schema.decodeUnknownSync(Schema.Array(RecipeSummary))([
-  { id: planIds.recipe, content: { title: "Borshch", locale: "en", servings: 4, ingredients: [], steps: [] } }
-])
+export const recipes: readonly RecipeRecord[] = [
+  {
+    id: RecipeId.make(planIds.recipe),
+    revisionId: RecipeRevisionId.make(planIds.revision),
+    version: AggregateVersion.make(1),
+    content: Schema.decodeUnknownSync(RecipeContent)({
+      title: "Borshch",
+      locale: "en",
+      servings: 4,
+      ingredients: [],
+      steps: []
+    }),
+    photo: Option.none()
+  }
+]
+
+/** Fake `RecipeApi` + `ChefApi` serving `planFixtures`'s `recipes`. */
+export const planKitchen = () => fakeKitchen({ recipes: { list: () => Effect.succeed(recipes) } })
 
 const zero = { _tag: "Complete", totals: { kcal: 0, proteinG: 0, fatG: 0, carbsG: 0 } }
 const soup = { _tag: "Complete", totals: { kcal: 640, proteinG: 30, fatG: 20, carbsG: 70 } }
@@ -53,6 +79,7 @@ export const weekView = (weekStart: Week, options: { readonly planned?: boolean 
 export const shoppingList = (checked = false, version = 1): ShoppingList =>
   Schema.decodeUnknownSync(ShoppingList)({
     id: planIds.list,
+    householdId: ids.household,
     weeklyPlanId: planIds.plan,
     version,
     items: [{ id: planIds.milk, name: "Milk", amount: { quantity: 500, unit: "ml" }, checked, source: "plan" }]

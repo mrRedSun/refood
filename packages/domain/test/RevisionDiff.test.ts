@@ -61,6 +61,42 @@ describe("diffRecipe", () => {
     assert.isTrue(change?._tag === "IngredientRemoved" && change.ingredient.amount._tag === "Some")
   })
 
+  it("reports the line that went when the first of two same-named lines is removed", () => {
+    const two = decode({ ...base, ingredients: [line("Цукор", 100), line("Цукор", 20)] })
+    const changes = diffRecipe(two, decode({ ...base, ingredients: [line("Цукор", 20)] }))
+    assert.deepStrictEqual(
+      changes.map((change) => change._tag),
+      ["IngredientRemoved"]
+    )
+    const [change] = changes
+    assert.isTrue(
+      change?._tag === "IngredientRemoved" &&
+        change.ingredient.amount._tag === "Some" &&
+        change.ingredient.amount.value.quantity === 100
+    )
+  })
+
+  it.prop(
+    "removing one line gives exactly that line removed and nothing else",
+    [Schema.Array(Schema.Literals([50, 100, 150])).check(Schema.isMinLength(1), Schema.isMaxLength(4)), Schema.Int],
+    ([quantities, pick]) => {
+      const content = decode({ ...base, ingredients: quantities.map((quantity) => line("Цукор", quantity)) })
+      const index = Math.abs(pick) % quantities.length
+      const without = decode({
+        ...base,
+        ingredients: quantities.filter((_, at) => at !== index).map((quantity) => line("Цукор", quantity))
+      })
+      const changes = diffRecipe(content, without)
+      const [change] = changes
+      return (
+        changes.length === 1 &&
+        change?._tag === "IngredientRemoved" &&
+        change.ingredient.amount._tag === "Some" &&
+        change.ingredient.amount.value.quantity === quantities[index]
+      )
+    }
+  )
+
   it("does not report a change of locale, since a translation is not a revision", () => {
     assert.deepStrictEqual(diffRecipe(decode(base), decode({ ...base, locale: "en" })), [])
   })

@@ -2,12 +2,13 @@ import { render } from "@testing-library/react"
 import { createMemoryHistory } from "@tanstack/react-router"
 import { Effect, Layer, ManagedRuntime, Option, Stream } from "effect"
 import { ApiUnavailable, WebApi, type WebApiShape } from "../src/api/WebApi.ts"
-import type { Run } from "../src/api/Run.tsx"
+import type { AppServices, Run } from "../src/api/Run.tsx"
 import { App } from "../src/app/App.tsx"
 import { createAppRouter, type AppRouter } from "../src/app/router.tsx"
 import type { PreferenceStore } from "../src/preferences/Preferences.tsx"
 import { household, marta } from "./fixtures.ts"
-import { recipes, thread, weekView } from "./planFixtures.ts"
+import { fakeKitchen } from "./kitchen.ts"
+import { thread, weekView } from "./planFixtures.ts"
 
 const notFaked = () => Effect.fail(new ApiUnavailable({ cause: "not faked" }))
 
@@ -31,7 +32,6 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       putSlots: notFaked,
       removeSlot: notFaked,
       copyWeek: notFaked,
-      recipes: Effect.succeed(recipes),
       currentList: Effect.succeed(Option.none()),
       generateList: notFaked,
       addItem: notFaked,
@@ -44,8 +44,11 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
     })
   )
 
-export const runOver = (layer: Layer.Layer<WebApi>): Run => {
-  const runtime = ManagedRuntime.make(layer)
+export const runOver = (
+  layer: Layer.Layer<WebApi>,
+  kitchen: Layer.Layer<Exclude<AppServices, WebApi>> = fakeKitchen()
+): Run => {
+  const runtime = ManagedRuntime.make(Layer.merge(layer, kitchen))
   return (effect, options) => runtime.runPromiseExit(effect, options)
 }
 
@@ -64,9 +67,19 @@ export const memoryStore = (initial: string | null = null) => {
 /** The whole app at `path`, over the fake api, as main.tsx assembles it. */
 export const renderApp = (
   path: string,
-  options: { readonly api?: Layer.Layer<WebApi>; readonly store?: PreferenceStore } = {}
+  options: {
+    readonly api?: Layer.Layer<WebApi>
+    readonly kitchen?: Layer.Layer<Exclude<AppServices, WebApi>>
+    readonly store?: PreferenceStore
+  } = {}
 ): { readonly router: AppRouter } => {
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }))
-  render(<App run={runOver(options.api ?? fakeApi())} router={router} store={options.store ?? memoryStore().store} />)
+  render(
+    <App
+      run={runOver(options.api ?? fakeApi(), options.kitchen)}
+      router={router}
+      store={options.store ?? memoryStore().store}
+    />
+  )
   return { router }
 }

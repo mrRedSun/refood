@@ -1,7 +1,7 @@
 import { Button, ChevronLeft, ChevronRight, Copy, IconButton, SegmentedControl, TopBar } from "@refood/ui"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useState } from "react"
-import type { Week } from "../../api/planContract.ts"
+import type { Week } from "../../api/planApi.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { CopySheet } from "./CopySheet.tsx"
 import { weekRange } from "./format.ts"

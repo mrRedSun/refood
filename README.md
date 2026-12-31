@@ -33,6 +33,8 @@ An AI-native, bilingual (English and Ukrainian) app for meal prep, recipes and g
 
 Node 24 and pnpm 12, both pinned in `package.json` (`.nvmrc` holds the Node major; `pnpm install` refuses another Node).
 
+The importer's tests also need `ffmpeg` and `ffprobe` on `PATH`. Video import limits, its sandbox and the opt-in probe are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#packagesimporter).
+
 ```sh
 pnpm install
 pnpm check       # format, workspace layout, lint, typecheck and tests: the same gate CI runs
@@ -52,6 +54,15 @@ The import matrix in `scripts/import-matrix.ts` says which workspace packages ea
 Container images hold one app and the packages it imports: `docker build --build-arg APP=api .` (or `APP=bot`).
 
 The gate files (CI, checks, workspace config, `Dockerfile`, `scripts/`, agent rules) have the owner as code owner (`.github/CODEOWNERS`).
+
+## Images
+
+The api keeps uploaded and found photos under `MEDIA_ROOT` (default `/data/media`), one directory per Household. Each is re-encoded to WebP without metadata, and served only to Members of the Household that owns it. In a container, mount a persistent volume there (`-v refood-media:/data/media`), or the images are lost when the container is replaced. Back it up together with the database, which records who owns each file.
+
+A new photo can be uploaded, fetched from a pasted link, or found on Wikimedia Commons and Openverse (CC0, public domain, CC BY and CC BY-SA only). Wikipedia and TheMealDB are asked too, but only lead to Commons files. TheMealDB is skipped without `THEMEALDB_API_KEY`.
+## MCP access
+
+`apps/api` is the OAuth 2.1 authorization server for `/mcp` and signs Members in through Authelia ([ADR 0003](docs/adr/0003-authelia-backed-mcp-oauth-broker.md)). A client starts from `/.well-known/oauth-protected-resource/mcp`, identifies itself with a metadata document URL or registers at `/oauth/register`, and uses PKCE S256. Members manage personal tokens and connected clients under `/mcp-access`. `/mcp` itself only echoes the caller until the tools are added. Set `TRUST_PROXY=true` behind Traefik so rate limits apply per caller.
 
 ## Documentation
 

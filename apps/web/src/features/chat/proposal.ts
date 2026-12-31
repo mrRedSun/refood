@@ -8,17 +8,21 @@ import {
   RecipeId,
   Servings,
   ShoppingListId,
-  ShoppingListItem,
+  ShoppingNeed,
   SilpoProductId,
-  type Locale
+  type ItemMatch,
+  type Locale,
+  type ShoppingList,
+  type WeekView
 } from "@refood/domain"
 import { Effect, Option, Schema } from "effect"
 import type { ProposedAction } from "../../api/agentContract.ts"
-import type { ItemMatch, RecipeSummary, ShoppingList, Week, WeekView } from "../../api/planContract.ts"
-import { withApi } from "../../api/WebApi.ts"
+import type { CartError, RecipeSummary, Week } from "../../api/planApi.ts"
+import { withApi, type WebApi } from "../../api/WebApi.ts"
 import type { Dictionary } from "../../i18n/dictionary.ts"
 import { formatNumber } from "../../i18n/plural.ts"
 import { dayName, weekRange } from "../plan/format.ts"
+import { recipeCalls, type RecipeApi, type RecipeFailure } from "../recipes/api/RecipeApi.ts"
 
 // What a proposed change would do, in the Member's words. A proposal comes from a turn that read
 // outside text, so the button is the safeguard: it names its target, or it is not offered. A tool
@@ -37,7 +41,7 @@ const ProposedChange = Schema.Union([
   call("update_shopping_list_items", {
     listId: ShoppingListId,
     version: AggregateVersion,
-    items: Schema.Array(ShoppingListItem)
+    items: Schema.Array(ShoppingNeed)
   }),
   call("silpo_sync_cart", {
     items: Schema.NonEmptyArray(Schema.Struct({ productId: SilpoProductId, quantity: Schema.Finite }))
@@ -69,18 +73,18 @@ export interface Known {
 export const nothingKnown: Known = { recipes: [], week: Option.none(), list: Option.none(), matches: [] }
 
 const slotKnown = (weekStart: Week) =>
-  withApi((api) =>
-    Effect.map(Effect.all([api.recipes, api.week(weekStart)]), ([recipes, week]): Known => ({
-      ...nothingKnown,
-      recipes,
-      week: Option.some(week)
-    }))
-  )
+  Effect.map(Effect.all([recipeCalls.list(""), withApi((api) => api.week(weekStart))]), ([recipes, week]): Known => ({
+    ...nothingKnown,
+    recipes,
+    week: Option.some(week)
+  }))
 
-export const knownFor = (change: ProposedChange) => {
+export const knownFor = (
+  change: ProposedChange
+): Effect.Effect<Known, CartError | RecipeFailure, WebApi | RecipeApi> => {
   switch (change.tool) {
     case "delete_recipe":
-      return withApi((api) => Effect.map(api.recipes, (recipes): Known => ({ ...nothingKnown, recipes })))
+      return Effect.map(recipeCalls.list(""), (recipes): Known => ({ ...nothingKnown, recipes }))
     case "set_meal_slot":
     case "remove_meal_slot":
       return slotKnown(change.input.weekStart)
@@ -133,14 +137,14 @@ const namesOf = (slots: readonly MealSlot[], known: Known, { t }: Words): string
     .map((id) => Option.getOrElse(titleOf(known, id), () => t.plan.unknownRecipe))
     .join(", ")
 
-const amountText = (amount: ShoppingListItem["amount"], { t, locale }: Words): string =>
+const amountText = (amount: ShoppingNeed["amount"], { t, locale }: Words): string =>
   Option.match(amount, {
     onNone: () => t.shopping.noUnit,
     onSome: ({ quantity, unit }) => `${formatNumber(locale, quantity)} ${t.shopping.units[unit]}`
   })
 
 /** Each ingredient's name with all of its amounts, since one name can hold a line per unit. */
-const byName = (items: readonly Pick<ShoppingListItem, "name" | "amount">[], words: Words) => {
+const byName = (items: readonly Pick<ShoppingNeed, "name" | "amount">[], words: Words) => {
   const grouped = new Map<string, { readonly name: string; readonly amounts: readonly string[] }>()
   for (const item of items) {
     const key = ingredientKey(item.name)
@@ -152,7 +156,7 @@ const byName = (items: readonly Pick<ShoppingListItem, "name" | "amount">[], wor
 
 const describeList = (
   current: ShoppingList,
-  items: readonly ShoppingListItem[],
+  items: readonly ShoppingNeed[],
   words: Words
 ): Option.Option<Description> => {
   const proposal = words.t.chat.proposal

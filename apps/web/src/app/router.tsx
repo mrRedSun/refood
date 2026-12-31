@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router"
 import { chatSearch } from "../features/chat/search.ts"
 import { planSearch } from "../features/plan/search.ts"
+import { parseCookSearch, parseLibrarySearch } from "../features/search.ts"
 import { Gate } from "./Gate.tsx"
 import { RouteError } from "./RouteError.tsx"
 import { Shell } from "./Shell.tsx"
@@ -40,7 +41,21 @@ const chatRoute = createRoute({
 const recipesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: tabPaths.recipes,
+  validateSearch: parseLibrarySearch,
   component: lazyRouteComponent(() => import("../tabs/RecipesTab.tsx"), "RecipesTab")
+})
+
+const recipeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: `${tabPaths.recipes}/$recipeId`,
+  component: lazyRouteComponent(() => import("../tabs/RecipesTab.tsx"), "RecipeTab")
+})
+
+const cookRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: `${tabPaths.recipes}/$recipeId/cook`,
+  validateSearch: parseCookSearch,
+  component: lazyRouteComponent(() => import("../tabs/RecipesTab.tsx"), "CookTab")
 })
 
 const planRoute = createRoute({
@@ -56,7 +71,15 @@ const profileRoute = createRoute({
   component: lazyRouteComponent(() => import("../tabs/ProfileTab.tsx"), "ProfileTab")
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, chatRoute, recipesRoute, planRoute, profileRoute])
+const routeTree = rootRoute.addChildren([
+  indexRoute,
+  chatRoute,
+  recipesRoute,
+  recipeRoute,
+  cookRoute,
+  planRoute,
+  profileRoute
+])
 
 /** The app's router over `history`: the browser's in the app, memory in tests. */
 export const createAppRouter = (history: RouterHistory) =>

@@ -1,7 +1,7 @@
 import type { RecipeId } from "@refood/domain"
 import { Check, Icon, ListGroup, ListRow, Search, TextField } from "@refood/ui"
 import { useState } from "react"
-import type { RecipeSummary } from "../../api/planContract.ts"
+import type { RecipeSummary } from "../../api/planApi.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 
 /** The Household's Recipes, narrowed by name. */

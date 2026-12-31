@@ -1,8 +1,7 @@
-import { Amount, Unit } from "@refood/domain"
+import { Amount, Unit, type ShoppingListItem } from "@refood/domain"
 import { Button, Sheet, TextField } from "@refood/ui"
 import { Option, Schema } from "effect"
 import { useState } from "react"
-import type { ShoppingListItem } from "../../api/planContract.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { SelectField } from "./Fields.tsx"
 

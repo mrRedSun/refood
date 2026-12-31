@@ -14,17 +14,11 @@ import { ChatGroup } from "./agentContract.ts"
 import { chatApi, type ChatApiShape } from "./chatApi.ts"
 import { ApiUnavailable, callTimeout, transportFailures } from "./errors.ts"
 import { planApi, type PlanApiShape } from "./planApi.ts"
-import { CheckpointsGroup, PlansGroup, RecipesGroup, ShoppingListsGroup } from "./planContract.ts"
 
 export { ApiUnavailable } from "./errors.ts"
 
-/** The groups the web app calls that `RefoodApi` does not hold yet; see the contract files. */
-class PendingApi extends HttpApi.make("refood-pending")
-  .add(ChatGroup)
-  .add(PlansGroup)
-  .add(ShoppingListsGroup)
-  .add(CheckpointsGroup)
-  .add(RecipesGroup) {}
+/** The chat group the web app calls that `RefoodApi` does not hold yet; see `agentContract.ts`. */
+class PendingApi extends HttpApi.make("refood-pending").add(ChatGroup) {}
 
 /** Everything the web app asks of apps/api. Views reach it through hooks, never by fetching. */
 export interface WebApiShape extends ChatApiShape, PlanApiShape {
@@ -54,7 +48,7 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
         const http = yield* HttpClient.HttpClient
         return WebApi.of({
           ...chatApi(pending, http, baseUrl),
-          ...planApi(pending),
+          ...planApi(client),
           me: client.auth.me().pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
           signOut: client.auth
             .signOut()
@@ -97,6 +91,5 @@ export const calls = {
   createInvite: withApi((api) => api.createInvite),
   threads: withApi((api) => api.threads),
   createThread: withApi((api) => api.createThread),
-  recipes: withApi((api) => api.recipes),
   currentList: withApi((api) => api.currentList)
 } as const
