@@ -1,6 +1,6 @@
 import { Option } from "effect"
 import { type Amount, toBase, type Unit } from "./Quantity.ts"
-import type { RecipeContent, RecipeStep } from "./Recipe.ts"
+import type { RecipeContent, RecipeStep, StepUse } from "./Recipe.ts"
 import { ingredientKey } from "./Shopping.ts"
 import { stepParts, stepReference, stepWords } from "./StepText.ts"
 
@@ -99,6 +99,8 @@ interface Mention {
   readonly words: string
   /** The step's use it names, when one can be told. */
   readonly use: Option.Option<number>
+  /** Whether it was written by position among the step's uses rather than by name. */
+  readonly byPosition: boolean
 }
 
 /** The position among the step's uses that a reference's target means. */
@@ -123,7 +125,7 @@ const split = (
     const [whole, target = "", given] = match
     const words = given === undefined || given.trim() === "" ? target : given
     texts.push(text.slice(end, match.index))
-    mentions.push({ words, use: targeted(target, words, names) })
+    mentions.push({ words, use: targeted(target, words, names), byPosition: /^\d+$/u.test(target) })
     end = match.index + whole.length
   }
   texts.push(text.slice(end))
@@ -167,6 +169,12 @@ const bracketed = String.raw`\s*\(\s*${number}\s?${unitWord}\.?\s*\)`
 const setOff = String.raw`(?:\s*,|\s+[–—-])\s*${number}\s?${unitWord}(?=\.?\s*(?:$|[,;:!?)]|\.|(?:і|та|й|and|then)(?![\p{L}])))`
 const amountAfter = new RegExp(String.raw`^(?:${bracketed}|${setOff})`, "iu")
 const amountsAfter = new RegExp(String.raw`${bracketed}|${setOff}`, "giu")
+// An amount a mention's own words start or end with.
+const leadingAmount = new RegExp(String.raw`^${amount}\s+(?:of\s+)?`, "iu")
+const trailingAmount = new RegExp(
+  String.raw`(?:${bracketed}|(?:\s*,|\s+[–—-])?\s+${number}\s?${unitWord}\.?)\s*$`,
+  "iu"
+)
 const phrase = /^[\p{L}'’ʼ-]+(?:\s+[\p{L}'’ʼ-]+){0,4}/u
 /** Words that make the amount after them a portion or a part of what goes in, not the whole. */
 const portion = /(?<![\p{L}])(?:по|ще|кожн\p{L}*|another|each|per|extra|about|близько|приблизно)\s*$/iu
@@ -183,6 +191,16 @@ const stated = (quantity: string, unit: string | undefined): Stated => ({
 
 /** The amount an `amountAfter` match states, in whichever of its two shapes. */
 const statedAfter = (match: RegExpExecArray): Stated => stated(match[1] ?? match[3] ?? "", match[2] ?? match[4])
+
+/** The amount written inside a mention's words, and the words without it. */
+const amountWithin = (words: string): Option.Option<{ readonly said: Stated; readonly words: string }> => {
+  const first = leadingAmount.exec(words)
+  if (first !== null) {
+    return Option.some({ said: stated(first[1] ?? "", first[2]), words: words.slice(first[0].length) })
+  }
+  const last = trailingAmount.exec(words)
+  return last === null ? Option.none() : Option.some({ said: statedAfter(last), words: words.slice(0, last.index) })
+}
 
 /** A plain mention of a used ingredient with its amount beside it: the span it replaces. */
 interface Found {
@@ -332,7 +350,18 @@ const linkStep = (content: Method, step: RecipeStep, amounts: WrittenAmounts): s
       linked += shown + mention.words
     } else {
       const use = mention.use.value
-      const reference = stepReference(use, mention.words)
+      const given = uses[use]?.amount
+      // A bare number counts pieces; beside grams or millilitres it is part of the name ("00 flour").
+      const within = Option.filter(
+        amountWithin(mention.words),
+        ({ said }) => given !== undefined && (said.unit !== "piece" || given.unit === "piece")
+      )
+      if (Option.isSome(within) && !fits(use, within.value.said, shown)) {
+        linked += shown + mention.words
+        continue
+      }
+      const words = Option.match(within, { onNone: () => mention.words, onSome: (found) => found.words })
+      const reference = stepReference(use, words)
       const before = amountAtEnd.exec(shown)
       const after = amountAfter.exec(texts[index + 1] ?? "")
       // An amount written beside a reference would be read twice.
@@ -342,12 +371,12 @@ const linkStep = (content: Method, step: RecipeStep, amounts: WrittenAmounts): s
         const [whole, quantity = "", unit, article = ""] = before
         linked += fits(use, stated(quantity, unit), shown.slice(0, before.index))
           ? shown.slice(0, shown.length - whole.length) + article.replace(/^of\s+/iu, "") + reference
-          : shown + mention.words
+          : shown + words
       } else if (after !== null && fits(use, statedAfter(after), shown)) {
         linked += shown + reference
         taken = after[0].length
       } else {
-        linked += shown + mention.words
+        linked += shown + words
       }
     }
   }
@@ -395,6 +424,72 @@ export const usesFromMentions = <C extends Method>(content: C): C => {
       return once && Option.isSome(amount) ? { ingredient, amount: amount.value } : { ingredient }
     })
     return uses.length === 0 ? step : { ...step, uses }
+  })
+  return { ...content, steps }
+}
+
+/** Words that make a mention a part of its ingredient, so another step holds the rest. */
+const part =
+  /(?<!\p{L})(?:half|halves|the rest|rest of|remaining|remainder|половин\p{L}*|решт\p{L}*|залишок|залишк\p{L}*|частин\p{L}*)(?!\p{L})/iu
+
+/** The few words before a mention, where "half of" would stand. */
+const justBefore = /(?:[\p{L}'’ʼ-]+\s+){0,3}$/u
+
+/**
+ * The content with a use added for each ingredient that no step uses but a sentence names by
+ * reference: the first step naming it gets its whole listed amount, and later ones only their words.
+ * One named by several steps with words that split it is left unused, since how much goes where is
+ * not known. Follow with `linkStepReferences`.
+ */
+export const addNamedUses = <C extends Method>(content: C): C => {
+  const listed = content.ingredients.map((ingredient) => ingredient.name)
+  const used = new Set(content.steps.flatMap((step) => (step.uses ?? []).map((use) => use.ingredient)))
+  // A position past the step's uses says nothing: its words are matched, and it must not come to
+  // mean an added use.
+  const byWords = content.steps.map((step) =>
+    step.text.replace(/\{\{\s*(\d+)\s*(?=\|)/gu, (reference, position) =>
+      Number(position) < (step.uses?.length ?? 0) ? reference : "{{"
+    )
+  )
+  const named = byWords.map((text) => {
+    const { texts, mentions } = split(text, listed)
+    return mentions.flatMap((mention, at) =>
+      // A position counts the step's own uses, so it says nothing about the list.
+      mention.byPosition
+        ? []
+        : Option.toArray(
+            Option.map(mention.use, (ingredient) => ({
+              ingredient,
+              split: part.test((justBefore.exec(texts[at] ?? "")?.[0] ?? "") + mention.words)
+            }))
+          )
+    )
+  })
+  const added = content.steps.map((): StepUse[] => [])
+  for (const [ingredient, { amount }] of content.ingredients.entries()) {
+    const naming = named.flatMap((mentions, step) => {
+      const own = mentions.filter((mention) => mention.ingredient === ingredient)
+      return own.length === 0 ? [] : [{ step, split: own.some((mention) => mention.split) }]
+    })
+    const [first, ...later] = naming
+    if (
+      !used.has(ingredient) &&
+      Option.isSome(amount) &&
+      first !== undefined &&
+      (later.length === 0 || !naming.some((one) => one.split))
+    ) {
+      added[first.step]?.push({ ingredient, amount: amount.value })
+    }
+  }
+  if (added.every((uses) => uses.length === 0)) {
+    return content
+  }
+  const steps = content.steps.map((step, index) => {
+    const more = added[index] ?? []
+    if (more.length === 0) {
+      return step
+    }
+    return { ...step, text: byWords[index] ?? step.text, uses: [...(step.uses ?? []), ...more] }
   })
   return { ...content, steps }
 }

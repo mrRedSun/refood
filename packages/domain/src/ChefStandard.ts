@@ -52,7 +52,12 @@ const ingredientProblems = (content: RecipeContent): readonly ChefProblem[] =>
       // A garnish or an extra to serve with may stay out of the method.
       return ingredient.optional === true
         ? []
-        : [problem("unused-ingredient", `${named} is listed, but no step uses it.`)]
+        : [
+            problem(
+              "unused-ingredient",
+              `${named} is listed, but no step uses it. Put it in the uses of its step: naming it in the text does not replace uses.`
+            )
+          ]
     }
     if (uses.some((use) => use.amount?.unit !== amount.unit)) {
       return [
