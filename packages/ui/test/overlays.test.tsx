@@ -357,7 +357,11 @@ describe("StepTimer", () => {
   const labels = { start: "Запустити", pause: "Пауза", resume: "Продовжити", reset: "Скинути", done: "Час вийшов" }
 
   // Inside `act`, a tick's render and its effects (where `onDone` rings) are both flushed.
-  const passTime = (ms: number) => act(() => vi.advanceTimersByTime(ms))
+  const passTime = (ms: number) => {
+    act(() => {
+      vi.advanceTimersByTime(ms)
+    })
+  }
   const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }))
 
   it("starts, pauses and finishes from its end time", () => {
