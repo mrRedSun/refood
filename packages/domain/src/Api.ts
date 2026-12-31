@@ -8,9 +8,10 @@ import {
   HttpApiSecurity
 } from "effect/http-api"
 import { Household, MemberProfile } from "./Household.ts"
-import { HouseholdId, InviteId, MemberId } from "./Ids.ts"
+import { HouseholdId, InviteId, McpGrantId, MemberId, PersonalTokenId } from "./Ids.ts"
 import { CreatedInvite, HouseholdInvite, TokenRefusal } from "./Invite.ts"
 import { Locale } from "./Locale.ts"
+import { ConnectedClient, CreatedPersonalToken, McpAccessNotFound, NewPersonalToken, PersonalToken } from "./Mcp.ts"
 
 /** The answer to a health check. */
 export const Health = Schema.Struct({ status: Schema.Literal("ok") })
@@ -123,9 +124,36 @@ export class HouseholdsGroup extends HttpApiGroup.make("households")
   .middleware(SessionAuth)
   .prefix("/households") {}
 
+/** The Member's MCP access, for Profile: connected clients and personal tokens. */
+export class McpAccessGroup extends HttpApiGroup.make("mcpAccess")
+  .add(
+    HttpApiEndpoint.get("listClients", "/clients", { success: Schema.Array(ConnectedClient) }),
+    HttpApiEndpoint.delete("revokeClient", "/clients/:id", {
+      params: { id: McpGrantId },
+      success: HttpApiSchema.NoContent,
+      error: McpAccessNotFound
+    }),
+    HttpApiEndpoint.get("listTokens", "/tokens", { success: Schema.Array(PersonalToken) }),
+    HttpApiEndpoint.post("createToken", "/tokens", {
+      payload: NewPersonalToken,
+      success: CreatedPersonalToken.pipe(HttpApiSchema.status(201))
+    }),
+    HttpApiEndpoint.delete("revokeToken", "/tokens/:id", {
+      params: { id: PersonalTokenId },
+      success: HttpApiSchema.NoContent,
+      error: McpAccessNotFound
+    })
+  )
+  .middleware(SessionAuth)
+  .prefix("/mcp-access") {}
+
 /**
  * The `HttpApi` contract shared by `apps/api`, which serves it, and `apps/web`, which derives its
  * client from it. Later slices add their groups here. Browser pages that `apps/api` renders itself
  * (sign-in redirects and confirm pages) are routes of the app, not part of this contract.
  */
-export class RefoodApi extends HttpApi.make("refood").add(SystemGroup).add(AuthGroup).add(HouseholdsGroup) {}
+export class RefoodApi extends HttpApi.make("refood")
+  .add(SystemGroup)
+  .add(AuthGroup)
+  .add(HouseholdsGroup)
+  .add(McpAccessGroup) {}
