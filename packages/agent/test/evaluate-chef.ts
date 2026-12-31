@@ -6,12 +6,13 @@
 //   read -rs MODEL_API_KEY && export MODEL_API_KEY && pnpm chef:eval
 //
 // EVAL_CONCURRENCY (default 3) questions run at a time, each given up after EVAL_PATIENCE_SECONDS
-// (default 150).
+// (default 150). EVAL_SAVE_RUNS=10 asks instead for "suggest one and save it", that many times in
+// English and in Ukrainian, and counts the runs that showed one card and saved it once.
 import { Config, Duration, Effect, Layer, Option } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { ModelProviderLive, ModelProviderSettings } from "../src/index.ts"
-import { evaluate } from "./support/chefEvaluation.ts"
+import { evaluate, questions, saveQuestions } from "./support/chefEvaluation.ts"
 
 const Model = ModelProviderLive.pipe(Layer.provide(Layer.mergeAll(FetchHttpClient.layer, SecureRandom.layerWebCrypto)))
 
@@ -19,18 +20,30 @@ const program = Effect.gen(function* () {
   const settings = yield* ModelProviderSettings
   const concurrency = yield* Config.Int("EVAL_CONCURRENCY").pipe(Config.withDefault(3))
   const patience = yield* Config.Int("EVAL_PATIENCE_SECONDS").pipe(Config.withDefault(150))
+  const saveRuns = yield* Config.Int("EVAL_SAVE_RUNS").pipe(Config.withDefault(0))
   console.log(
     `Model ${settings.primary.model}, reasoning effort ${Option.getOrElse(settings.primary.reasoningEffort, () => "the provider's default")}`
   )
   const measured = yield* evaluate(Model, {
     concurrency,
     patience: Duration.seconds(patience),
+    asked:
+      saveRuns === 0
+        ? questions
+        : saveQuestions.flatMap((question) => Array.from({ length: saveRuns }, () => question)),
     print: (line) => {
       console.log(line)
     }
   })
   const failed = measured.filter((turn) => turn.outcome !== "done").length
   console.log(`${String(measured.length - failed)} of ${String(measured.length)} questions answered`)
+  if (saveRuns > 0) {
+    for (const { locale } of saveQuestions) {
+      const runs = measured.filter((turn) => turn.question.locale === locale)
+      const good = runs.filter((turn) => turn.outcome === "done" && turn.saves === 1 && turn.dishes.length === 1)
+      console.log(`[${locale}] saved with one card in ${String(good.length)} of ${String(runs.length)} runs`)
+    }
+  }
   return failed === 0 ? 0 : 1
 }).pipe(
   Effect.provide(ModelProviderSettings.layer),

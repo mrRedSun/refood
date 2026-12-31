@@ -43,10 +43,7 @@ export const writtenString = (text: string, path: readonly string[]): Option.Opt
 }
 
 /** Where the arguments of a call that writes a Recipe hold its title. */
-const titlePath: ReadonlyMap<string, readonly string[]> = new Map([
-  [suggestToolName, ["title"]],
-  ["create_recipe", ["content", "title"]]
-])
+const titlePath: ReadonlyMap<string, readonly string[]> = new Map([[suggestToolName, ["title"]]])
 
 const decodeTitle = Schema.decodeUnknownOption(ShortText)
 

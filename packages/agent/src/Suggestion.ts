@@ -1,7 +1,6 @@
 import {
   Amount,
   addNamedUses,
-  type ChefProblem,
   chefStandardProblems,
   type Dish,
   dishOf,
@@ -364,11 +363,4 @@ export const linkedSave = (input: Readonly<Record<string, Schema.Json>>): Readon
         onSome: (encoded) => ({ ...input, content: encoded })
       })
     }
-  })
-
-/** What the chef's own `create_recipe` call must correct. Arguments that do not parse are the tool's to refuse. */
-export const createProblems = (input: unknown): readonly ChefProblem[] =>
-  Option.match(decodeSaved(input), {
-    onNone: () => [],
-    onSome: ({ content }) => chefStandardProblems(content)
   })

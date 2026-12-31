@@ -97,8 +97,8 @@ ${JSON.stringify(data)}`
 
 /** The reply with a note of the Recipes its cards showed, so the chef can talk about them again. */
 const said = (message: ChatMessage): string => {
-  const shown = message.cards.flatMap(({ card }) =>
-    card._tag === "Suggestion" ? [suggestionDigest(card.content)] : []
+  const shown = message.cards.flatMap(({ card, id }) =>
+    card._tag === "Suggestion" ? [suggestionDigest(id, card.content, card.savedAs)] : []
   )
   // A reply stored before repetitions were cut must not teach the model to repeat itself.
   const text = message.author === "agent" ? withoutRepetition(clip(message.text, maxHistoryMessage * 3)) : message.text

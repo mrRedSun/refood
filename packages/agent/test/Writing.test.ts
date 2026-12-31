@@ -54,8 +54,8 @@ describe("the title of a Recipe being written", () => {
   })
 
   it("is found where a tool's arguments hold it", () => {
-    const saved = `{"content":{"steps":[{"title":"Boil"}],"title":"Borshch",`
-    assert.deepStrictEqual(writtenTitle("create_recipe", saved), Option.some("Borshch"))
+    const saved = `{"steps":[{"title":"Boil"}],"title":"Borshch",`
+    assert.deepStrictEqual(writtenTitle("suggest_recipe", saved), Option.some("Borshch"))
     assert.deepStrictEqual(writtenTitle("update_recipe", saved), Option.none())
     assert.deepStrictEqual(writtenTitle("suggest_recipe", `{"title":""`), Option.none())
   })
