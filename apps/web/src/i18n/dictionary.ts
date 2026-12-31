@@ -382,6 +382,37 @@ export interface Dictionary {
     readonly telegramNotLinked: string
     readonly signOut: string
     readonly signOutFailed: string
+    readonly picture: {
+      readonly title: string
+      readonly add: string
+      readonly change: string
+      readonly intro: string
+      readonly takePhoto: string
+      readonly library: string
+      readonly chooseFile: string
+      readonly dropHint: string
+      readonly another: string
+      readonly remove: string
+      readonly removing: string
+      readonly save: string
+      readonly saving: string
+      readonly opening: string
+      /** Names the area the photo is moved in, with its keys. */
+      readonly cropLabel: string
+      readonly hintTouch: string
+      readonly hintPointer: string
+      readonly zoom: string
+      readonly preview: string
+      readonly saved: string
+      readonly removed: string
+      readonly offline: string
+      readonly unreadable: string
+      readonly heic: string
+      readonly tooLarge: string
+      readonly refused: string
+      readonly saveFailed: string
+      readonly removeFailed: string
+    }
   }
   readonly connections: {
     readonly loadFailed: string

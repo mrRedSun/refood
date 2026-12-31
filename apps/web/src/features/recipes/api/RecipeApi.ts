@@ -24,6 +24,7 @@ import { Context, Data, DateTime, Duration, Effect, Layer, Option, Stream } from
 import { FetchHttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { callTimeout, requestFailures, transportFailures, unavailable } from "../../../api/errors.ts"
+import { wholeBodies } from "../../../api/wholeBodies.ts"
 import { streamed } from "../../../api/streamed.ts"
 import { ApiUnavailable } from "../../../api/WebApi.ts"
 
@@ -224,7 +225,7 @@ export class RecipeApi extends Context.Service<RecipeApi, RecipeApiShape>()("@re
     Layer.effect(
       RecipeApi,
       Effect.gen(function* () {
-        const client = yield* HttpApiClient.make(RefoodApi, { baseUrl })
+        const client = yield* HttpApiClient.make(RefoodApi, { baseUrl, transformClient: wholeBodies })
         const bytesOf = (file: Blob) =>
           Effect.tryPromise({
             try: () => file.arrayBuffer().then((buffer) => new Uint8Array(buffer)),

@@ -45,6 +45,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
             "mcp_tokens",
             "meal_slots",
             "media",
+            "member_avatars",
             "member_private",
             "member_sessions",
             "members",

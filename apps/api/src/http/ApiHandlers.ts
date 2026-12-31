@@ -21,6 +21,7 @@ import { personalTokenPrefix } from "../mcp/Rules.ts"
 import { ApiSettings } from "../Settings.ts"
 import { hashToken, newToken } from "../Tokens.ts"
 import { WebSessions } from "../WebSessions.ts"
+import { AvatarHandlers } from "./AvatarHandlers.ts"
 import { ChatHandlers } from "./ChatHandlers.ts"
 import { householdScope } from "./HouseholdScope.ts"
 import { ImportHandlers } from "./ImportHandlers.ts"
@@ -167,6 +168,7 @@ export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
     McpAccessHandlers,
     RecipeHandlers,
     PlanningHandlers,
+    AvatarHandlers,
     MediaHandlers,
     TelegramHandlers,
     ChatHandlers,

@@ -1,6 +1,7 @@
 import { NodeFileSystem, NodeHttpServer, NodeServices } from "@effect/platform-node"
 import { AgentRuntime, AskChef, ModelProviderLive, ModelProviderSettings, RecipeTranslatorLive } from "@refood/agent"
 import {
+  AvatarRepositoryLive,
   ChatThreadRepositoryLive,
   ChatThreadStoreLive,
   DatabaseLive,
@@ -38,7 +39,7 @@ import { FetchHttpClient, type HttpClient, HttpRouter, HttpServer } from "effect
 import { createServer } from "node:http"
 import { ApiRoutes } from "./http/ApiHandlers.ts"
 import { RecipeAccess } from "./http/RecipeHandlers.ts"
-import { PurgeSchedule } from "./Purge.ts"
+import { AvatarSweepSchedule, PurgeSchedule } from "./Purge.ts"
 import { RecipeTranslations, TranslationCacheAccess } from "./RecipeTranslations.ts"
 import { TranslationLimiter } from "./TranslationLimiter.ts"
 import { PageRoutes } from "./http/Pages.ts"
@@ -113,7 +114,9 @@ const repositoriesWith = (media: ReturnType<typeof mediaWith>) =>
     PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
     HouseholdData.layer,
     MediaAccess.layer,
-    PurgeSchedule
+    AvatarRepositoryLive,
+    PurgeSchedule,
+    AvatarSweepSchedule.pipe(Layer.provide([media, AvatarRepositoryLive]))
   ).pipe(Layer.provide(Layer.merge(DatabaseLive, SecureRandom.layerWebCrypto)))
 
 /** The model, given its settings, an `HttpClient` and secure randomness. */

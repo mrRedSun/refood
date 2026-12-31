@@ -1,5 +1,5 @@
 import type { HouseholdView, MemberId } from "@refood/domain"
-import { Avatar, Button, ListGroup, ListRow, Plus, RotateCcw, Skeleton, TextField, Users } from "@refood/ui"
+import { Button, ListGroup, ListRow, Plus, RotateCcw, Skeleton, TextField, Users } from "@refood/ui"
 import { Option } from "effect"
 import { useReducer, useState } from "react"
 import { outcomeOf } from "../api/remote.ts"
@@ -9,6 +9,7 @@ import { useNotices } from "../app/Notices.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { useSession } from "../session/Session.tsx"
 import { InviteSheetView } from "./InviteSheet.tsx"
+import { MemberAvatar } from "./picture/Pictures.tsx"
 import {
   closedInviteSheet,
   inviteReducer,
@@ -48,7 +49,7 @@ const Members = ({ view, me }: { readonly view: HouseholdView; readonly me: Memb
         {orderMembers(view.members, me, locale).map((member) => (
           <ListRow
             key={member.id}
-            leading={<Avatar name={member.displayName} size="md" />}
+            leading={<MemberAvatar id={member.id} name={member.displayName} size="md" />}
             title={member.displayName}
             {...(member.id === me ? { description: t.profile.you } : {})}
           />

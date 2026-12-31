@@ -10,16 +10,18 @@ import {
 import { Context, Effect, Layer, Option } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
+import { avatarApi, type AvatarApiShape } from "./avatarApi.ts"
 import { chatApi, type ChatApiShape } from "./chatApi.ts"
 import { connectionsApi, type ConnectionsApiShape } from "./connectionsApi.ts"
 import { ApiUnavailable, callTimeout, transportFailures } from "./errors.ts"
 import { planApi, type PlanApiShape } from "./planApi.ts"
 import { silpoApi, type SilpoApiShape } from "./silpoApi.ts"
+import { wholeBodies } from "./wholeBodies.ts"
 
 export { ApiUnavailable } from "./errors.ts"
 
 /** Everything the web app asks of apps/api. Views reach it through hooks, never by fetching. */
-export interface WebApiShape extends ChatApiShape, ConnectionsApiShape, PlanApiShape, SilpoApiShape {
+export interface WebApiShape extends AvatarApiShape, ChatApiShape, ConnectionsApiShape, PlanApiShape, SilpoApiShape {
   /** The signed-in Member, or `SignInRequired` when the session cookie is missing or expired. */
   readonly me: Effect.Effect<SignedInMember, SignInRequired | ApiUnavailable>
   readonly signOut: Effect.Effect<void, ApiUnavailable>
@@ -41,8 +43,9 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
     Layer.effect(
       WebApi,
       Effect.gen(function* () {
-        const client = yield* HttpApiClient.make(RefoodApi, { baseUrl })
+        const client = yield* HttpApiClient.make(RefoodApi, { baseUrl, transformClient: wholeBodies })
         return WebApi.of({
+          ...avatarApi(client),
           ...chatApi(client),
           ...connectionsApi(client),
           ...planApi(client),
@@ -87,9 +90,12 @@ export const calls = {
   currentHousehold: withApi((api) => api.currentHousehold),
   createHousehold: (name: string) => withApi((api) => api.createHousehold(name)),
   createInvite: withApi((api) => api.createInvite),
+  uploadPicture: (bytes: Uint8Array) => withApi((api) => api.uploadPicture(bytes)),
   threads: withApi((api) => api.threads),
   createThread: withApi((api) => api.createThread),
   currentList: withApi((api) => api.currentList),
+  pictures: withApi((api) => api.pictures),
+  removePicture: withApi((api) => api.removePicture),
   silpoStatus: withApi((api) => api.silpoStatus),
   mcpClients: withApi((api) => api.mcpClients),
   personalTokens: withApi((api) => api.personalTokens),

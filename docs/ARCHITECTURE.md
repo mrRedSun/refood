@@ -254,7 +254,8 @@ A thin Effect `HttpApi` server and the main entry point for composition.
 - Chat, Ask Chef and import progress over SSE. The streams are part of the `HttpApi` contract, carry one JSON element per event, send a comment every 15 seconds, and end with a terminal element. A turn lives as long as its response: when the browser goes away, the turn is interrupted, what was said is kept, and its AgentCheckpoint is closed.
 - Ask Chef answers from the RecipeRevision and step on screen, scaled to the chosen servings, and the allergies and dislikes of the Household. It is one model call without tools, stores nothing, and gets no body measurements.
 - A Member's SilpoConnection: status, connecting, sharing and disconnecting, with the callback at `/silpo/callback` and, when `SILPO_CLIENT_METADATA_URL` is on this origin, the client metadata document.
-- The purge job, as the api starts and every 6 hours after.
+- Profile pictures: upload and removal for the signed-in Member, and serving to their Household ([Profile pictures](#profile-pictures)).
+- The purge job and the sweep of unused profile pictures, as the api starts and every 6 hours after.
 - Two parts are optional. Without `SILPO_TOKEN_KEYS` Silpo is off, and without `REFOOD_CATALOGUE_PATH` imports go ungrounded. Once set, they must be valid, or the api does not start.
 - `POST /api/chat/cards/:cardId/save` saves a suggestion as its card shows it, without asking the model, and answers with the Recipe and the checkpoint that undoes the save. A card the Member cannot see, or that is no suggestion, is `SuggestionNotFound`.
 - Uploaded and imported images, re-encoded to WebP, stripped of metadata, stored on a local volume, and served with an access check.
@@ -371,6 +372,15 @@ A photo that arrives after the save joins the saved Recipe in the same checkpoin
 - **A checkpoint has a state:** `Open` while its turn runs, `Closed` when the turn ends, and `Undone` once undone. The turn closes its checkpoint whether it succeeds, fails or is interrupted (a finalizer on the turn's scope), so a crashed turn can still be undone; a checkpoint still `Open` after the longest a turn may run (30 minutes) belongs to a dead process and is closed by the purge job. Undo first moves it from `Closed` to `Undone` with a compare-and-set in the same transaction as the database part, so a double tap, or the web app and the bot together, undo it once at most, even when the checkpoint holds only a cart diff.
 - Undo is all or nothing within Postgres. It appends revisions that restore the earlier content, and is itself recorded. When any aggregate's current version differs from the one the checkpoint produced, undo changes nothing and returns a conflict that names it.
 - A Silpo cart lives outside the transaction. Undo reverses the recorded diff against the cart as it is now, after the database part commits, and reports anything it could not restore.
+
+### Profile pictures
+
+A Member sets, replaces and removes their own picture. No request names whose: `PUT` and `DELETE /api/avatar` act on the signed-in Member.
+
+- **What is stored.** The browser decodes the chosen photo, cuts the square the Member placed and sends it as a JPEG, so HEIC works wherever the browser can open it (Safari does). The api takes nothing on trust: it limits the bytes (`MEDIA_MAX_IMAGE_BYTES`) and the pixels before decoding, turns the image upright, cuts it square and writes a WebP of at most 512 px. Neither the upload nor its metadata is kept. The api's sharp build cannot decode HEIC, and refuses it like any other format it does not accept.
+- **Where.** On the media volume, through `MediaStore`, at `members/<memberId>/<avatarId>.webp`, beside the Households' directories, because a picture goes with its Member and not with a Household. The volume already survives redeploys and is part of the backup, and already holds every other image; Postgres would add a second way to store and serve files and grow every database dump. `member_avatars` holds which file is each Member's.
+- **Reading.** `GET /media/avatars/:id` answers the Member and the current Members of their Household. Everyone else, and a Member who left, gets the same 404 as for an unknown id. A new picture has a new id, so the answer is cached for a year (`private`, `immutable`, and `Vary: Cookie`). `GET /api/avatars` lists the pictures the caller may see.
+- **Deleting.** Replacing or removing deletes the old file. A deleted Member's row goes with them by cascade, and a sweep that runs with the purge job deletes every file no row names once it is an hour old.
 
 ### Keeping and purging history
 

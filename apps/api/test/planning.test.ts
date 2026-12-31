@@ -1,5 +1,6 @@
 import { assert, describe, layer } from "@effect/vitest"
 import {
+  AvatarRepositoryLive,
   HouseholdRepositoryLive,
   InviteRepositoryLive,
   McpAuthRepositoryLive,
@@ -154,6 +155,7 @@ const untooled = (silpoLayer: Layer.Layer<SilpoClient>) =>
     UnusedChat,
     UnusedImports,
     UnusedMedia,
+    AvatarRepositoryLive,
     UnusedOidc,
     UnusedTranslations,
     SecureRandom.layerWebCrypto,
