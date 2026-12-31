@@ -27,6 +27,9 @@ export {
 } from "./GuardedFetch.ts"
 export { defaultImportLimits, ImportJob, type ImportLimits } from "./ImportJob.ts"
 export { checkUrl, type CheckedUrl, type UrlCheck, type UrlRefusal } from "./Url.ts"
+export { type CollectStep, VideoCollector, type VideoEvidence, VideoRejected } from "./VideoCollector.ts"
+export { defaultVideoSettings, VideoBudgetExceeded, videoConfig, type VideoSettings } from "./VideoSettings.ts"
+export { canonicalUrl, findVideoSource, parseVideoUrl, VideoSource } from "./VideoSource.ts"
 
 /** The package name, which the apps check they can reach through the workspace. */
 export const packageName = "@refood/importer"
