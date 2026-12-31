@@ -1,0 +1,14 @@
+{
+  "name": "@refood/agent",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@refood/domain": "workspace:*",
+    "@refood/mcp-server": "workspace:*",
+    "effect": "catalog:"
+  }
+}

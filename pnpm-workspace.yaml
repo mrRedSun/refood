@@ -1,0 +1,17 @@
+packages:
+  - packages/*
+  - apps/*
+
+catalog:
+  effect: 4.2.3
+  "@effect/platform-node": 4.2.3
+  "@effect/vitest": 4.2.3
+
+minimumReleaseAgeExclude:
+  - "@effect/vitest@4.2.3"
+  - effect@4.2.3
+  - "@effect/platform-node-shared@4.2.3"
+  - "@effect/platform-node@4.2.3"
+
+# Refuse to install on a Node outside package.json "engines" (Node 24).
+engineStrict: true

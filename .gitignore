@@ -7,6 +7,7 @@ dist/
 build/
 .vite/
 *.tsbuildinfo
+.tsbuild/
 
 # Test output
 coverage/

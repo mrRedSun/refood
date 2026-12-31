@@ -1,0 +1,3 @@
+pnpm-lock.yaml
+# Prose keeps its hand-written tables and line breaks.
+*.md
