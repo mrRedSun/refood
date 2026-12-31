@@ -36,3 +36,24 @@ describe("media settings", () => {
     })
   )
 })
+
+describe("legal settings", () => {
+  it.effect("default to refood host and no contact email", () =>
+    Effect.gen(function* () {
+      const { legal } = yield* parse({})
+      assert.strictEqual(legal.operatorName, "refood host")
+      assert.isTrue(Option.isNone(legal.contactEmail))
+    })
+  )
+
+  it.effect("read operator name and contact email when configured", () =>
+    Effect.gen(function* () {
+      const { legal } = yield* parse({
+        REFOOD_OPERATOR_NAME: "Home Kitchen",
+        REFOOD_CONTACT_EMAIL: "host@example.org"
+      })
+      assert.strictEqual(legal.operatorName, "Home Kitchen")
+      assert.deepStrictEqual(legal.contactEmail, Option.some("host@example.org"))
+    })
+  )
+})
