@@ -6,6 +6,7 @@ import {
   SessionRepositoryLive,
   SignInAttemptRepositoryLive
 } from "@refood/db"
+import { PlanningAccess } from "@refood/mcp-server"
 import { Layer } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
@@ -14,6 +15,7 @@ import { RecipeAccess } from "./http/RecipeHandlers.ts"
 import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
 import { OidcClient } from "./oidc/OidcClient.ts"
+import { SilpoLive } from "./Silpo.ts"
 import { ApiSettings } from "./Settings.ts"
 import { WebSessions } from "./WebSessions.ts"
 
@@ -32,7 +34,9 @@ export const RepositoriesLive = Layer.mergeAll(
   SignInAttemptRepositoryLive,
   HouseholdRepositoryLive,
   InviteRepositoryLive,
-  RecipeAccess.layer
+  RecipeAccess.layer,
+  SilpoLive,
+  PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive))
 ).pipe(Layer.provide(DatabaseLive))
 
 /** The live services behind `AppRoutes`, read from the environment. */

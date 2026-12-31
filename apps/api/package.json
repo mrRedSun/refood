@@ -16,5 +16,8 @@
     "@refood/silpo": "workspace:*",
     "effect": "catalog:",
     "jose": "6.3.1"
+  },
+  "devDependencies": {
+    "@effect/sql-pg": "catalog:"
   }
 }

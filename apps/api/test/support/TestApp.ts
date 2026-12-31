@@ -1,3 +1,5 @@
+import { PlanningAccess } from "@refood/mcp-server"
+import type { SilpoClient } from "@refood/silpo"
 import { Duration, Effect, Layer, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpRouter, HttpServer } from "effect/http"
@@ -5,6 +7,7 @@ import { AppRoutes } from "../../src/App.ts"
 import { RecipeAccess } from "../../src/http/RecipeHandlers.ts"
 import { OidcClient } from "../../src/oidc/OidcClient.ts"
 import { ApiSettings, type ApiSettingsShape } from "../../src/Settings.ts"
+import { SilpoDisabled } from "../../src/Silpo.ts"
 import { type FakeState, fakeRepositories } from "./Fakes.ts"
 
 export const appOrigin = "https://refood.test"
@@ -51,21 +54,46 @@ export const UnusedRecipes = Layer.succeed(
   RecipeAccess.of({ forScope: () => Effect.die(new Error("Recipes are not part of this test")) })
 )
 
+/** Planning that is never reached; `planning.test.ts` runs it against Postgres. */
+export const UnusedPlanning = Layer.mergeAll(
+  Layer.succeed(
+    PlanningAccess,
+    PlanningAccess.of({ forScope: () => Effect.die(new Error("Planning is not part of this test")) })
+  ),
+  SilpoDisabled
+)
+
+const testServices = (
+  state: FakeState,
+  oidc: Layer.Layer<OidcClient>,
+  issuer: string,
+  recipes: Layer.Layer<RecipeAccess>,
+  planning: Layer.Layer<PlanningAccess | SilpoClient>
+) =>
+  Layer.mergeAll(
+    fakeRepositories(state),
+    oidc,
+    recipes,
+    planning,
+    SecureRandom.layerWebCrypto,
+    Layer.succeed(ApiSettings, testSettings(issuer)),
+    HttpServer.layerServices
+  )
+
+/** Everything the app's routes need, whether faked or on Postgres. */
+export type TestServices = Layer.Success<ReturnType<typeof testServices>>
+
 export const makeTestApp = (
   state: FakeState,
   oidc: Layer.Layer<OidcClient> = UnusedOidc,
   issuer = "https://auth.test",
-  recipes: Layer.Layer<RecipeAccess> = UnusedRecipes
-) =>
+  recipes: Layer.Layer<RecipeAccess> = UnusedRecipes,
+  planning: Layer.Layer<PlanningAccess | SilpoClient> = UnusedPlanning
+) => serve(testServices(state, oidc, issuer, recipes, planning))
+
+/** The app's routes over the given services, called in process. */
+export const serve = <E>(services: Layer.Layer<TestServices, E>) =>
   Effect.gen(function* () {
-    const services = Layer.mergeAll(
-      fakeRepositories(state),
-      oidc,
-      recipes,
-      SecureRandom.layerWebCrypto,
-      Layer.succeed(ApiSettings, testSettings(issuer)),
-      HttpServer.layerServices
-    )
     const { handler, dispose } = HttpRouter.toWebHandler(AppRoutes.pipe(Layer.provide(services)), {
       disableLogger: true
     })
