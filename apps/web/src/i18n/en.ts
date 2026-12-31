@@ -285,11 +285,11 @@ export const en: Dictionary = {
     showAll: (count) => `Show all ${formatNumber("en", count)}`,
     showFewer: "Show fewer",
     recipes: {
-      title: (count) => countOf("en", count, { one: "recipe", other: "recipes" }),
+      title: (count) => (count === 0 ? "Recipes" : countOf("en", count, { one: "recipe", other: "recipes" })),
       empty: "No recipes to show."
     },
     week: {
-      title: (range) => `Meals, ${range}`,
+      title: "Meals of the week",
       open: "Open plan",
       empty: "Nothing planned this week yet.",
       noDish: "Nothing planned"
@@ -317,7 +317,8 @@ export const en: Dictionary = {
       was: "Was",
       now: "Now",
       unnamed: "A product Silpo gave no name for",
-      empty: "Nothing changed in the cart."
+      empty: "Nothing changed in the cart.",
+      changed: "Silpo cart updated"
     },
     note: {
       title: "Kitchen note",

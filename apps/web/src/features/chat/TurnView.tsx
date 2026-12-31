@@ -75,6 +75,7 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
         return [{ kind: "added", text: t.chatCards.note.added }]
       // Its card names each product and number, so the Undo does not repeat them.
       case "CartChange":
+        return [{ kind: "changed", text: t.chatCards.cart.changed }]
       case "ImportJob":
       case "Suggestion":
       case "RecipeList":

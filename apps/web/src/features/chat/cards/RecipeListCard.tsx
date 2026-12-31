@@ -17,7 +17,7 @@ export const RecipeListCard = ({ card }: { readonly card: Card }) => {
   return (
     <CardSection title={t.chatCards.recipes.title(card.recipes.length)}>
       {card.recipes.length === 0 ? <Nothing text={t.chatCards.recipes.empty} /> : null}
-      <ul className="flex flex-col @lg:grid @lg:grid-cols-3 @lg:gap-x-4 @lg:gap-y-5 @lg:py-1 @4xl:grid-cols-4 @6xl:grid-cols-6">
+      <ul className="flex flex-col @lg:grid @lg:grid-cols-3 @lg:gap-x-4 @lg:gap-y-5 @lg:py-1 @2xl:grid-cols-4 @4xl:grid-cols-5 @6xl:grid-cols-6">
         {shown.map((recipe) => (
           <li key={recipe.recipeId} className="min-w-0">
             <Link

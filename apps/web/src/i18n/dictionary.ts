@@ -227,7 +227,7 @@ export interface Dictionary {
     readonly showFewer: string
     readonly recipes: { readonly title: (count: number) => string; readonly empty: string }
     readonly week: {
-      readonly title: (range: string) => string
+      readonly title: string
       readonly open: string
       readonly empty: string
       readonly noDish: string
@@ -256,6 +256,7 @@ export interface Dictionary {
       readonly now: string
       readonly unnamed: string
       readonly empty: string
+      readonly changed: string
     }
     readonly note: {
       readonly title: string

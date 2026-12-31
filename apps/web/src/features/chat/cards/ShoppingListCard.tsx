@@ -51,7 +51,6 @@ export const ShoppingListCard = ({ card }: { readonly card: Card }) => {
       action={<CardLink to="/plan" search={{ view: "shopping" }} label={words.open} />}
     >
       {card.items.length === 0 ? <Nothing text={words.empty} /> : null}
-      <Note standing={standing} retry={refresh} />
       <ul className="@2xl:columns-2 @2xl:gap-x-10 @5xl:columns-3">
         {shown.map(({ item, checked, state: line }) => (
           <li key={item.id} className="break-inside-avoid border-t border-border">
@@ -78,6 +77,8 @@ export const ShoppingListCard = ({ card }: { readonly card: Card }) => {
         ))}
       </ul>
       {toggle}
+      {/* Below the rows, so that reading the list moves none of them. */}
+      <Note standing={standing} retry={refresh} />
     </CardSection>
   )
 }

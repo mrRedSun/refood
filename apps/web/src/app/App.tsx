@@ -3,7 +3,6 @@ import { Option } from "effect"
 import { useEffect, type ReactNode } from "react"
 import { MotionConfig } from "motion/react"
 import { RunProvider, type Run } from "../api/Run.tsx"
-import { ShoppingListProvider } from "../features/plan/ShoppingListStore.tsx"
 import { RecipeTimersProvider } from "../features/recipes/parts/timers.tsx"
 import { I18nProvider } from "../i18n/I18n.tsx"
 import { browserLocale, resolveLocale } from "../i18n/locale.ts"
@@ -27,14 +26,6 @@ const Localized = ({ children }: { readonly children: ReactNode }) => {
   return <I18nProvider locale={locale}>{children}</I18nProvider>
 }
 
-/** The shared ShoppingList, started afresh for whoever signs in. */
-const OwnShoppingList = ({ children }: { readonly children: ReactNode }) => {
-  const { view } = useSession()
-  return (
-    <ShoppingListProvider key={view._tag === "SignedIn" ? view.member.id : view._tag}>{children}</ShoppingListProvider>
-  )
-}
-
 export interface AppProps {
   readonly run: Run
   readonly router: AppRouter
@@ -50,9 +41,7 @@ export const App = ({ run, router, store }: AppProps) => (
           <Localized>
             <LayoutProvider>
               <RecipeTimersProvider>
-                <OwnShoppingList>
-                  <RouterProvider router={router} />
-                </OwnShoppingList>
+                <RouterProvider router={router} />
               </RecipeTimersProvider>
             </LayoutProvider>
           </Localized>

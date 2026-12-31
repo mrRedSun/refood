@@ -42,17 +42,13 @@ export const WeeklyPlanCard = ({ card }: { readonly card: Card }) => {
   const now = new Date()
   return (
     <CardSection
-      title={words.title(weekRange(locale, week))}
+      title={words.title}
+      summary={weekRange(locale, week)}
       action={<CardLink to="/plan" search={{ week }} label={words.open} />}
     >
       {table.dishes === 0 ? <Nothing text={words.empty} /> : null}
-      <ol
-        className={cx(
-          "flex flex-col @2xl:grid @2xl:grid-cols-7 @2xl:gap-x-1.5 @2xl:gap-y-1.5",
-          table.dishes === 0 && "hidden"
-        )}
-      >
-        {days.map((day) => {
+      <ol className="flex flex-col @2xl:grid @2xl:grid-cols-7 @2xl:gap-x-1.5 @2xl:gap-y-1.5">
+        {(table.dishes === 0 ? [] : days).map((day) => {
           const places = table.days[day] ?? []
           const today = isToday(week, day, now)
           return (
@@ -99,7 +95,7 @@ export const WeeklyPlanCard = ({ card }: { readonly card: Card }) => {
                   </div>
                 ))}
                 {places.every((place) => place.dishes.length === 0) ? (
-                  <span className="flex min-h-13 items-center text-footnote text-text-muted @2xl:hidden">
+                  <span className="flex min-h-13 items-center text-footnote text-text-muted @2xl:sr-only">
                     {words.noDish}
                   </span>
                 ) : null}

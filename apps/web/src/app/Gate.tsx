@@ -3,6 +3,7 @@ import { useRouterState } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { EmptyState } from "../components/EmptyState.tsx"
 import { LegalLinks } from "../components/LegalLinks.tsx"
+import { ShoppingListProvider } from "../features/plan/ShoppingListStore.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { useSession } from "../session/Session.tsx"
 import { returnToFor } from "../session/session.ts"
@@ -79,6 +80,7 @@ export const Gate = ({ children }: { readonly children: ReactNode }) => {
       return desktop ? <div className="flex min-h-dvh bg-bg">{failed}</div> : <FullScreen>{failed}</FullScreen>
     }
     case "SignedIn":
-      return children
+      // Inside the signed-in branch, so the next Member starts with no list.
+      return <ShoppingListProvider>{children}</ShoppingListProvider>
   }
 }

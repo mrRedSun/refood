@@ -285,11 +285,14 @@ export const uk: Dictionary = {
     showAll: (count) => `Показати всі ${formatNumber("uk", count)}`,
     showFewer: "Згорнути",
     recipes: {
-      title: (count) => countOf("uk", count, { one: "рецепт", few: "рецепти", many: "рецептів", other: "рецепта" }),
+      title: (count) =>
+        count === 0
+          ? "Рецепти"
+          : countOf("uk", count, { one: "рецепт", few: "рецепти", many: "рецептів", other: "рецепта" }),
       empty: "Рецептів немає."
     },
     week: {
-      title: (range) => `Меню, ${range}`,
+      title: "Меню тижня",
       open: "Відкрити план",
       empty: "На цей тиждень ще нічого не заплановано.",
       noDish: "Нічого не заплановано"
@@ -317,7 +320,8 @@ export const uk: Dictionary = {
       was: "Було",
       now: "Стало",
       unnamed: "Товар, назви якого Сільпо не дало",
-      empty: "У кошику нічого не змінилося."
+      empty: "У кошику нічого не змінилося.",
+      changed: "Кошик Сільпо оновлено"
     },
     note: {
       title: "Кухонна нотатка",

@@ -39,7 +39,7 @@ const open = (
     kitchen: fakeKitchen({ recipes: recipeApi })
   })
 
-const card = (name: string | RegExp) => screen.findByRole("region", { name })
+const card = (name: string) => screen.findByRole("region", { name })
 
 const item = (id: string, name: string, checked = false) => ({
   id,
@@ -97,7 +97,7 @@ describe("the week card", () => {
         slots: [slot(0, { recipeId: planIds.recipe, title: "Borshch" }), slot(1, null)]
       }
     ])
-    const week = await card(/^Meals, /)
+    const week = await card("Meals of the week")
     expect(
       within(week)
         .getByRole("link", { name: /Borshch/ })

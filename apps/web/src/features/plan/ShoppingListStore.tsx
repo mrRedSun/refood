@@ -51,6 +51,8 @@ export const ShoppingListProvider = ({ children }: { readonly children: ReactNod
   // A read that is queued and not yet started answers for every later ask.
   const waiting = useRef(false)
   const asked = useRef(false)
+  // Counts the lists shown, so a read that started before one does not put an older list back.
+  const shown = useRef(0)
 
   const refresh = useCallback(() => {
     asked.current = true
@@ -59,7 +61,9 @@ export const ShoppingListProvider = ({ children }: { readonly children: ReactNod
     dispatch({ _tag: "Started" })
     queue.current = queue.current.then(async () => {
       waiting.current = false
+      const before = shown.current
       const outcome = outcomeOf(await run(calls.currentList))
+      if (shown.current !== before) return
       if (outcome._tag === "Ok") {
         latest.current = Option.getOrUndefined(outcome.value)
         dispatch({ _tag: "Succeeded", value: outcome.value })
@@ -75,6 +79,7 @@ export const ShoppingListProvider = ({ children }: { readonly children: ReactNod
 
   const show = useCallback((list: ShoppingList) => {
     asked.current = true
+    shown.current += 1
     latest.current = list
     dispatch({ _tag: "Succeeded", value: Option.some(list) })
   }, [])
