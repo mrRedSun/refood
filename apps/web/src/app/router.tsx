@@ -38,6 +38,12 @@ const chatRoute = createRoute({
   component: lazyRouteComponent(() => import("../tabs/ChatTab.tsx"), "ChatTab")
 })
 
+const suggestionRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: `${tabPaths.chat}/suggestions/$threadId/$cardId`,
+  component: lazyRouteComponent(() => import("../tabs/RecipesTab.tsx"), "SuggestionTab")
+})
+
 const recipesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: tabPaths.recipes,
@@ -74,6 +80,7 @@ const profileRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   chatRoute,
+  suggestionRoute,
   recipesRoute,
   recipeRoute,
   cookRoute,

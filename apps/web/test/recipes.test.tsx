@@ -20,6 +20,13 @@ const open = (path: string, kitchen: FakeKitchen = {}) => {
 
 const detail = `/recipes/${recipeIds.syrnyky}`
 
+/** Picks one of the things the page keeps under More. */
+const fromMore = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+  await user.click(await screen.findByRole("button", { name: "More" }))
+  await user.click(await screen.findByRole("button", { name }))
+}
+const inUkrainian = "Recipe language: Українська"
+
 describe("the library", () => {
   it("lists recipes with tabular facts and filters them", async () => {
     const list = vi.fn<RecipeApiShape["list"]>(() => Effect.succeed([syrnyky]))
@@ -113,13 +120,15 @@ describe("the library", () => {
 describe("a recipe", () => {
   it("scales amounts with the servings and marks how far each can be trusted", async () => {
     const { user } = open(detail)
-    expect(await screen.findByText("400 g")).toBeDefined()
+    expect(await screen.findByRole("button", { name: /^400 g curd cheese/ })).toBeDefined()
     expect(screen.getByText("Unverified: read from a video frame")).toBeDefined()
+    // A sourced or estimated amount says so under the chosen ingredient; an unverified one always does.
+    await user.click(screen.getByRole("button", { name: /sugar/ }))
     expect(screen.getByText("Estimated")).toBeDefined()
     expect(screen.getByText("Photo by Olena Test")).toBeDefined()
     expect(screen.getByText("CC-BY")).toBeDefined()
     await user.click(screen.getByRole("button", { name: "More servings" }))
-    expect(screen.getByText("600 g")).toBeDefined()
+    expect(screen.getByRole("button", { name: /^600 g curd cheese/ })).toBeDefined()
     expect(screen.getByText("3 servings")).toBeDefined()
   })
 
@@ -127,12 +136,12 @@ describe("a recipe", () => {
     const translate = vi.fn<RecipeApiShape["translate"]>(() => Effect.succeed({ ...syrnykyContent, title: "Сирники" }))
     const { user } = open(detail, { recipes: { translate } })
     await screen.findByRole("heading", { name: "Syrnyky" })
-    await user.click(screen.getByRole("radio", { name: "Українська" }))
+    await fromMore(user, inUkrainian)
     expect(await screen.findByRole("heading", { name: "Сирники" })).toBeDefined()
     expect(screen.getByText("Translated")).toBeDefined()
     await user.click(screen.getByRole("button", { name: "Show the original" }))
     expect(screen.getByRole("heading", { name: "Syrnyky" })).toBeDefined()
-    await user.click(screen.getByRole("radio", { name: "Українська" }))
+    await fromMore(user, inUkrainian)
     expect(screen.getByRole("heading", { name: "Сирники" })).toBeDefined()
     expect(translate).toHaveBeenCalledTimes(1)
   })
@@ -140,7 +149,7 @@ describe("a recipe", () => {
   it("offers the latest version after an edit conflict", async () => {
     const revise = () => Effect.fail(new RevisionConflict({ kind: "Recipe", current: AggregateVersion.make(3) }))
     const { user } = open(detail, { recipes: { revise } })
-    await user.click(await screen.findByRole("button", { name: "Edit recipe" }))
+    await fromMore(user, "Edit recipe")
     const sheet = await screen.findByRole("dialog", { name: "Edit recipe" })
     await user.click(within(sheet).getByRole("button", { name: "Save recipe" }))
     expect(await within(sheet).findByText(/Someone changed this recipe/)).toBeDefined()
@@ -163,7 +172,7 @@ describe("a recipe", () => {
         { id: recipeIds.first, number: 1, content: Option.some(older), createdAt: new Date(0) }
       ])
     const { user } = open(detail, { recipes: { history, restore } })
-    await user.click(await screen.findByRole("button", { name: "Version history" }))
+    await fromMore(user, "Version history")
     const sheet = await screen.findByRole("dialog", { name: "Version history" })
     await user.click(await within(sheet).findByRole("button", { name: "Compare version 1 with the current one" }))
     expect(within(sheet).getByText("Title: Cheese pancakes")).toBeDefined()
@@ -184,18 +193,18 @@ describe("a recipe", () => {
         return attempts === 1 ? Effect.die("model down") : Effect.succeed({ ...syrnykyContent, title: "Сирники" })
       })
     const { user } = open(detail, { recipes: { translate } })
-    await user.click(await screen.findByRole("radio", { name: "Українська" }))
+    await fromMore(user, inUkrainian)
     expect(await screen.findByText("Couldn't translate. Showing the original.")).toBeDefined()
     expect(screen.getByRole("heading", { name: "Syrnyky" })).toBeDefined()
-    await user.click(screen.getByRole("radio", { name: "English" }))
-    await user.click(screen.getByRole("radio", { name: "Українська" }))
+    await fromMore(user, "Recipe language: English")
+    await fromMore(user, inUkrainian)
     expect(await screen.findByRole("heading", { name: "Сирники" })).toBeDefined()
   })
 
   it("says when to ask again once the translation limit is reached", async () => {
     const translate: RecipeApiShape["translate"] = () => Effect.fail(new TranslationLimited({ retryAfterSeconds: 130 }))
     const { user } = open(detail, { recipes: { translate } })
-    await user.click(await screen.findByRole("radio", { name: "Українська" }))
+    await fromMore(user, inUkrainian)
     expect(await screen.findByText("Too many translations for now. Try again in 3 minutes.")).toBeDefined()
     expect(screen.getByRole("heading", { name: "Syrnyky" })).toBeDefined()
   })
@@ -203,7 +212,7 @@ describe("a recipe", () => {
   it("deletes a recipe and offers Undo", async () => {
     const undelete = vi.fn<RecipeApiShape["undelete"]>(() => Effect.succeed(syrnyky))
     const { user, router } = open(detail, { recipes: { undelete } })
-    await user.click(await screen.findByRole("button", { name: "Delete recipe" }))
+    await fromMore(user, "Delete recipe")
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/recipes")
     })
@@ -231,7 +240,7 @@ describe("choosing a photo", () => {
 
   const openSheet = async (recipes: Partial<RecipeApiShape>) => {
     const { user } = open(detail, { recipes })
-    await user.click(await screen.findByRole("button", { name: "Change photo" }))
+    await fromMore(user, "Change photo")
     return { user, sheet: await screen.findByRole("dialog", { name: "Choose a photo" }) }
   }
   const tile = (sheet: HTMLElement, title: string) => within(sheet).findByRole("button", { name: `Use photo ${title}` })

@@ -1,13 +1,12 @@
-import { type RecipeStep, stepSentence } from "@refood/domain"
+import type { RecipeStep } from "@refood/domain"
 import {
-  CookingStep,
   cx,
   formatClock,
   Icon,
   IconButton,
   remainingMs,
   Sheet,
-  StepTimer,
+  TimerRing,
   Stepper,
   Timer,
   useSpring,
@@ -16,48 +15,23 @@ import {
 import { Option } from "effect"
 import { AnimatePresence, motion, type PanInfo } from "motion/react"
 import { useI18n } from "../../../i18n/I18n.tsx"
-import { Extras } from "../../recipes/parts/Extras.tsx"
 import { IngredientList } from "../../recipes/parts/IngredientList.tsx"
-import { DoneWhen, HeatText, StepUses } from "../../recipes/parts/Method.tsx"
-import type { LinkingControls } from "../../recipes/parts/useLinking.ts"
-import { findDurations, splitDuration } from "../model/duration.ts"
+import {
+  DoneWhen,
+  HeatLine,
+  StepHeading,
+  StepSentence,
+  useStepLength,
+  useTimerLabels
+} from "../../recipes/parts/Method.tsx"
+import { Notes } from "../../recipes/parts/Notes.tsx"
+import type { Chosen } from "../../recipes/parts/useChosen.ts"
 import { stepDurations, timerId, timerState } from "../model/session.ts"
 import { AskChefSheet } from "./AskChefSheet.tsx"
 import type { CookingControls } from "./useCooking.ts"
 
 /** How far a finger must travel, in CSS pixels, to turn to another step. */
 const swipeDistance = 60
-
-/** The step's text with each written duration as a button that starts its timer. */
-const StepText = ({ step, onStart }: { readonly step: RecipeStep; readonly onStart: (index: number) => void }) => {
-  const { t, locale } = useI18n()
-  const words = t.kitchen.cooking
-  const sentence = stepSentence(step, locale)
-  const matches = findDurations(sentence)
-  return (
-    <>
-      {matches.map((match, index) => {
-        const { hours, minutes, seconds } = splitDuration(match.seconds)
-        return (
-          <span key={match.start}>
-            {sentence.slice(matches[index - 1]?.end ?? 0, match.start)}
-            <button
-              type="button"
-              aria-label={words.startTimer(words.duration(hours, minutes, seconds))}
-              className="-mx-1 -my-1 inline min-h-11 cursor-pointer rounded-sm px-1 py-1 text-accent underline decoration-2 underline-offset-4"
-              onClick={() => {
-                onStart(index)
-              }}
-            >
-              {sentence.slice(match.start, match.end)}
-            </button>
-          </span>
-        )
-      })}
-      {sentence.slice(matches.at(-1)?.end ?? 0)}
-    </>
-  )
-}
 
 export const WakeLine = ({ cooking, className }: { readonly cooking: CookingControls; readonly className: string }) => {
   const { t } = useI18n()
@@ -130,96 +104,91 @@ export const OtherTimers = ({ cooking }: { readonly cooking: CookingControls }) 
 /** The step on screen with its timers. It slides in on a turn, and a swipe turns it. */
 export const CurrentStep = ({
   cooking,
-  linking,
-  step,
-  className
+  chosen,
+  step
 }: {
   readonly cooking: CookingControls
-  readonly linking: LinkingControls
+  readonly chosen: Chosen
   readonly step: RecipeStep
-  readonly className?: string
 }) => {
   const { t } = useI18n()
   const words = t.kitchen.cooking
   const { reduced, transition } = useSpring("gentle")
   const { session, scaled, go, change, now } = cooking
+  const labels = useTimerLabels()
+  const length = useStepLength()
   const swipe = (_event: unknown, info: PanInfo) => {
     if (info.offset.x < -swipeDistance) go(session.step + 1)
     else if (info.offset.x > swipeDistance) go(session.step - 1)
   }
-  const timerLabels = {
-    start: words.timerStart,
-    pause: words.timerPause,
-    resume: words.timerResume,
-    reset: words.timerReset,
-    done: words.timerDone
-  }
+  const durations = stepDurations(step)
   return (
     // The leaving and the arriving step share one grid cell, so they cross over in place. motion's
     // "popLayout" would do it with an inline <style>, which the Content-Security-Policy blocks.
     <div className="grid grid-cols-1">
       <AnimatePresence initial={false}>
-        <motion.div
+        <motion.article
           key={session.step}
+          aria-current="step"
           initial={reduced ? { opacity: 0 } : { opacity: 0, x: 48 }}
           animate={reduced ? { opacity: 1 } : { opacity: 1, x: 0 }}
           exit={{ opacity: 0 }}
           transition={transition}
           onPanEnd={swipe}
-          className="col-start-1 row-start-1 touch-pan-y"
+          className="col-start-1 row-start-1 flex touch-pan-y flex-col gap-4"
         >
-          <CookingStep
-            large
-            current
-            {...(className === undefined ? {} : { className })}
-            stepLabel={words.stepOf(session.step + 1, scaled.steps.length)}
-            {...(step.title === undefined ? {} : { title: step.title })}
-            text={<StepText step={step} onStart={cooking.startTimer} />}
-          >
-            {step.heat === undefined ? null : (
-              <div>
-                <HeatText heat={step.heat} />
-              </div>
-            )}
-            <StepUses content={scaled} position={session.step} linking={linking} />
-            {step.doneWhen === undefined ? null : <DoneWhen sign={step.doneWhen} lang={scaled.locale} />}
-            {stepDurations(step).map((seconds, index) => {
-              const id = timerId(session.step, index)
-              return (
-                <StepTimer
-                  key={id}
-                  durationMs={seconds * 1000}
-                  labels={timerLabels}
-                  now={now}
-                  value={timerState(session, id, seconds)}
-                  onValueChange={(state) => {
-                    change(session.step, id, state)
-                  }}
-                />
-              )
-            })}
-          </CookingStep>
-        </motion.div>
+          <p className="text-footnote text-text-muted">{words.stepOf(session.step + 1, scaled.steps.length)}</p>
+          <StepHeading content={scaled} step={step} position={session.step} className="text-section" />
+          {durations.length === 0 ? null : (
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+              {durations.map((seconds, index) => {
+                const id = timerId(session.step, index)
+                return (
+                  <TimerRing
+                    key={id}
+                    large
+                    now={now}
+                    labels={{ ...labels(seconds), start: words.timerStart }}
+                    length={length(seconds)}
+                    value={timerState(session, id, seconds)}
+                    onValueChange={(state) => {
+                      change(session.step, id, state)
+                    }}
+                  />
+                )
+              })}
+            </div>
+          )}
+          <HeatLine step={step} />
+          <StepSentence
+            content={scaled}
+            step={step}
+            chosen={chosen}
+            onDuration={cooking.startTimer}
+            className="text-title font-sans font-normal"
+          />
+          <DoneWhen step={step} lang={scaled.locale} />
+        </motion.article>
       </AnimatePresence>
     </div>
   )
 }
 
-/** The ingredients with their ticks, lit where the step on screen uses them. */
+/** The ingredients with their ticks, at the servings being cooked. */
 export const CookingIngredients = ({
   cooking,
-  linking
+  chosen
 }: {
   readonly cooking: CookingControls
-  readonly linking: LinkingControls
+  readonly chosen: Chosen
 }) => (
-  <div className="@container flex flex-col gap-4">
+  <div className="flex flex-col gap-7">
     <IngredientList
       content={cooking.scaled}
-      linking={linking}
+      chosen={chosen}
       ticking={{ checked: cooking.session.checked, onCheck: cooking.check }}
     />
-    <Extras content={cooking.scaled} />
+    <Notes content={cooking.scaled} photo={Option.none()} />
   </div>
 )
 

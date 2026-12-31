@@ -45,7 +45,7 @@ export const TabBar = <Id extends string>({ items, active, onSelect, label, clas
                 }}
                 className={cx(
                   "relative flex min-h-14 w-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl pt-1.5 pb-1 transition-colors duration-150",
-                  selected ? "text-on-accent-soft" : "text-text-muted hover:text-text"
+                  selected ? "text-text" : "text-text-muted hover:text-text"
                 )}
               >
                 {selected ? (
@@ -53,7 +53,7 @@ export const TabBar = <Id extends string>({ items, active, onSelect, label, clas
                     aria-hidden="true"
                     layoutId={layoutId}
                     transition={transition}
-                    className="absolute inset-0 rounded-xl bg-accent-soft"
+                    className="absolute inset-0 rounded-xl bg-surface shadow-raised"
                   />
                 ) : null}
                 <motion.span

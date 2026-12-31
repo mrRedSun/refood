@@ -55,12 +55,10 @@ export interface KitchenStrings {
     readonly protein: string
     readonly fat: string
     readonly carbs: string
-    readonly proteinShort: string
-    readonly fatShort: string
-    readonly carbsShort: string
     readonly grams: (value: PositiveQuantity | number) => string
     readonly timed: (minutes: number) => string
-    readonly partial: (names: string) => string
+    readonly counted: (counted: number, total: number) => string
+    readonly uncounted: (names: string) => string
     readonly servings: (count: number) => string
   }
   readonly recipe: {
@@ -90,12 +88,7 @@ export interface KitchenStrings {
   }
   /** Recipe cards, and the ingredient and method parts every screen shares. */
   readonly cards: {
-    readonly showRecipe: string
-    readonly hideRecipe: string
     readonly total: (duration: string) => string
-    readonly handsOn: (duration: string) => string
-    readonly mainIngredients: string
-    readonly more: (count: number) => string
     readonly amount: string
     readonly weight: string
     readonly preparation: string
@@ -105,10 +98,22 @@ export interface KitchenStrings {
     readonly nutritionPer100g: string
     readonly nutritionLine: (kcal: string, protein: string, fat: string, carbs: string) => string
     readonly optional: string
-    readonly usedIn: string
     readonly stepNumber: (position: number) => string
-    readonly goesIn: string
-    readonly goesInChosenStep: string
+    /** After a duration, as in "25 min hands-on". */
+    readonly handsOnLabel: string
+    readonly timeByStep: string
+    readonly working: string
+    readonly waiting: string
+    /** A step on the line of time: its number, its title and how long it takes. */
+    readonly timePart: (position: number, title: string, duration: string) => string
+    /** A step named inside a sentence: "step 2". */
+    readonly stepRef: (position: number) => string
+    readonly amountAtStep: (position: number, amount: string) => string
+    readonly save: string
+    readonly savedShort: string
+    readonly open: (title: string) => string
+    readonly more: string
+    readonly gone: string
     readonly doneWhen: string
     readonly amountsInText: (servings: string) => string
     readonly addToPlan: string

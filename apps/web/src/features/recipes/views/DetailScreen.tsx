@@ -1,14 +1,17 @@
 import { type Locale, type RecipeId, type Servings } from "@refood/domain"
 import { ArrowLeft, Button, CloudOff, IconButton, RotateCcw, Skeleton, TopBar } from "@refood/ui"
+import { Equal, Option } from "effect"
 import { useMemo } from "react"
+import { outcomeOf } from "../../../api/remote.ts"
+import { useRun } from "../../../api/Run.tsx"
+import { useLookForPhotos } from "../../../api/useLookForPhotos.ts"
 import { useRemote } from "../../../api/useRemote.ts"
 import { useLayout } from "../../../app/layout.tsx"
 import { EmptyState } from "../../../components/EmptyState.tsx"
 import { DesktopScreen, Toolbar } from "../../../components/Toolbar.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { recipeCalls } from "../api/RecipeApi.ts"
-import { DetailDesktop } from "./DetailDesktop.tsx"
-import { DetailPhone } from "./DetailPhone.tsx"
+import { SavedRecipe } from "./SavedRecipe.tsx"
 import { failureText } from "./shared.tsx"
 import { useDetail, type DetailProps } from "./useDetail.ts"
 
@@ -20,9 +23,24 @@ export interface DetailScreenProps {
   readonly onCook: (servings: Servings, language: Locale) => void
 }
 
+/** The Recipe on screen, read again while it has no photo, so a late one takes the colour's place. */
 const Loaded = (props: DetailProps) => {
-  const detail = useDetail(props)
-  return useLayout() === "desktop" ? <DetailDesktop detail={detail} /> : <DetailPhone detail={detail} />
+  const { recipe, onRecipe } = props
+  const run = useRun()
+  useLookForPhotos(Option.isNone(recipe.photo) ? recipe.id : "", () => {
+    void run(recipeCalls.get(recipe.id)).then((exit) => {
+      const outcome = outcomeOf(exit)
+      // Only the photo is news here: a text changed meanwhile must not slip under an open editor.
+      if (
+        outcome._tag === "Ok" &&
+        Option.isSome(outcome.value.photo) &&
+        Equal.equals(outcome.value.content, recipe.content)
+      ) {
+        onRecipe(outcome.value)
+      }
+    })
+  })
+  return <SavedRecipe detail={useDetail(props)} />
 }
 
 export const DetailScreen = ({ id, onBack, onRestored, onCook }: DetailScreenProps) => {

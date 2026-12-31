@@ -4,7 +4,6 @@ import {
   colorTokens,
   composite,
   contrastRatio,
-  cookingStepTone,
   glassPairs,
   materialTokens,
   nonTextPairs,
@@ -62,25 +61,6 @@ describe("theme tokens", () => {
     expect(composite("rgb(10 20 30 / 1)", "#ffffff")).toBe("#0a141e")
     expect(composite("#ffffff", "#000000")).toBeUndefined()
     expect(composite("rgb(0 0 0 / 0.5)", "black")).toBeUndefined()
-  })
-
-  /** The token a Tailwind colour utility such as `text-text-muted` or `bg-bg` reads. */
-  const tokenOf = (utility: string) => {
-    const token = colorTokens.find((name) => utility === `text-${name}` || utility === `bg-${name}`)
-    if (token === undefined) throw new Error(`${utility} is not a colour token utility`)
-    return token
-  }
-
-  describe.each(themeNames)("%s cooking steps", (name) => {
-    const colors = themes[name].colors
-    const parts = Object.entries(cookingStepTone).flatMap(([tone, { surface, label, text }]) => [
-      [tone, label, surface] as const,
-      [tone, text, surface] as const
-    ])
-    it.each(parts)("%s step: %s on %s reaches 4.5:1", (_tone, fg, bg) => {
-      const ratio = contrastRatio(colors[tokenOf(fg)], colors[tokenOf(bg)])
-      expect(ratio ?? 0).toBeGreaterThanOrEqual(4.5)
-    })
   })
 
   it("computes WCAG contrast", () => {

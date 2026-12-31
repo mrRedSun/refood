@@ -57,12 +57,11 @@ export const kitchenEn: KitchenStrings = {
     protein: "Protein",
     fat: "Fat",
     carbs: "Carbs",
-    proteinShort: "P",
-    fatShort: "F",
-    carbsShort: "C",
     grams: (value) => `${formatNumber("en", value)} g`,
     timed: (minutes) => `${formatNumber("en", minutes)} min on timers`,
-    partial: (names) => `Partial: no nutrition data for ${names}.`,
+    counted: (counted, total) =>
+      `Counted ${String(counted)} of ${String(total)} ${pluralForm("en", total, { one: "ingredient", few: "ingredients", many: "ingredients", other: "ingredients" })}`,
+    uncounted: (names) => `No nutrition data for: ${names}.`,
     servings: (count) => countOf("en", count, { one: "serving", other: "servings" })
   },
   recipe: {
@@ -91,12 +90,7 @@ export const kitchenEn: KitchenStrings = {
     photoSource: "Source"
   },
   cards: {
-    showRecipe: "Show recipe",
-    hideRecipe: "Hide recipe",
     total: (duration) => `${duration} total`,
-    handsOn: (duration) => `${duration} hands-on`,
-    mainIngredients: "Main ingredients",
-    more: (count) => `+${String(count)} more`,
     amount: "Amount",
     weight: "Weight",
     preparation: "Preparation",
@@ -107,10 +101,20 @@ export const kitchenEn: KitchenStrings = {
     nutritionLine: (kcal, protein, fat, carbs) =>
       `${kcal}\u00a0kcal · protein ${protein}\u00a0g · fat ${fat}\u00a0g · carbs ${carbs}\u00a0g`,
     optional: "optional",
-    usedIn: "Used in",
     stepNumber: (position) => `Step ${String(position)}`,
-    goesIn: "Goes in at this step",
-    goesInChosenStep: "Goes into the chosen step",
+    handsOnLabel: "hands-on",
+    timeByStep: "Time by step",
+    working: "hands-on work",
+    waiting: "cooks by itself",
+    timePart: (position, title, duration) =>
+      [`Step ${String(position)}`, title, duration].filter((part) => part !== "").join(", "),
+    stepRef: (position) => `step ${String(position)}`,
+    amountAtStep: (position, amount) => `step ${String(position)}: ${amount}`,
+    save: "Save",
+    savedShort: "Saved",
+    open: (title) => `Open “${title}”`,
+    more: "More",
+    gone: "This suggestion is no longer in the chat.",
     doneWhen: "Done when:",
     amountsInText: (servings) =>
       `The amounts listed with each step follow your servings. Numbers inside the step text are for ${servings}.`,

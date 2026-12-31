@@ -8,7 +8,7 @@ import { Sidebar } from "./desktop/Sidebar.tsx"
 import { useLayout } from "./layout.tsx"
 import { NoticesProvider } from "./Notices.tsx"
 import { OfflineNotice } from "./OfflineNotice.tsx"
-import { isImmersive, tabFromPath, tabPaths, tabs, type Tab } from "./tabs.ts"
+import { hasOwnDock, isImmersive, tabFromPath, tabPaths, tabs, type Tab } from "./tabs.ts"
 
 const tabIcons: Readonly<Record<Tab, IconGlyph>> = {
   chat: MessageCircle,
@@ -49,7 +49,8 @@ export const Shell = () => {
         <ChatSessionProvider>
           <div className="flex h-dvh overflow-hidden bg-bg">
             <Sidebar active={active} icons={tabIcons} />
-            <div className="flex min-w-0 flex-1 flex-col">
+            {/* The screen is a sheet of its own beside the navigation, which stays on the canvas. */}
+            <div className="my-3 mr-3 flex min-w-0 flex-1 flex-col overflow-clip rounded-sheet bg-surface shadow-floating">
               <OfflineNotice />
               <SilpoReturnNotice />
               <motion.main
@@ -68,10 +69,14 @@ export const Shell = () => {
     )
   }
 
+  const page = hasOwnDock(pathname)
   return (
     <NoticesProvider>
       <ChatSessionProvider>
-        <div className="mx-auto min-h-dvh max-w-lg bg-bg pr-[env(safe-area-inset-right)] pb-(--nav-bottom) pl-[env(safe-area-inset-left)]">
+        <div
+          className="mx-auto min-h-dvh max-w-lg bg-bg pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] data-[tabs]:pb-(--nav-bottom)"
+          data-tabs={page ? undefined : ""}
+        >
           <motion.main
             key={active}
             initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
@@ -84,15 +89,17 @@ export const Shell = () => {
           </motion.main>
         </div>
       </ChatSessionProvider>
-      <TabBar
-        className="fixed inset-x-0 bottom-0 z-30"
-        label={t.tabBarLabel}
-        active={active}
-        items={tabs.map((id) => ({ id, label: t.tabs[id], icon: tabIcons[id] }))}
-        onSelect={(tab) => {
-          void navigate({ to: tabPaths[tab] })
-        }}
-      />
+      {page ? null : (
+        <TabBar
+          className="fixed inset-x-0 bottom-0 z-30"
+          label={t.tabBarLabel}
+          active={active}
+          items={tabs.map((id) => ({ id, label: t.tabs[id], icon: tabIcons[id] }))}
+          onSelect={(tab) => {
+            void navigate({ to: tabPaths[tab] })
+          }}
+        />
+      )}
     </NoticesProvider>
   )
 }

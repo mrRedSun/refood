@@ -1,11 +1,12 @@
-import { BookOpen, Button, Chip, ChefHat, CloudOff, Plus, RecipeCard, RotateCcw, Search, Skeleton } from "@refood/ui"
+import { BookOpen, Button, Chip, CloudOff, Plus, RecipeCard, RotateCcw, Search, Skeleton } from "@refood/ui"
 import { Option } from "effect"
 import { motion } from "motion/react"
 import { EmptyState } from "../../../components/EmptyState.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { formatNumber } from "../../../i18n/plural.ts"
 import type { RecipeRecord } from "../api/RecipeApi.ts"
-import { filterRecipes, libraryFilters, perServing, timedMinutes, type LibraryFilter } from "../model/library.ts"
+import { useMinutesText } from "../parts/Facts.tsx"
+import { filterRecipes, knownServing, libraryFilters, takesMinutes, type LibraryFilter } from "../model/library.ts"
 import { AddRecipeSheet } from "./AddRecipeSheet.tsx"
 import { failureText, type ViewFailure } from "./shared.tsx"
 import type { Library } from "./useLibrary.ts"
@@ -15,7 +16,7 @@ export const Loading = ({ className }: { readonly className: string }) => {
   return (
     <div role="status" aria-label={t.loading} className={className}>
       {[0, 1, 2, 3, 4, 5].map((key) => (
-        <Skeleton key={key} className="aspect-[4/3] w-full rounded-lg" />
+        <Skeleton key={key} className="aspect-[4/3] w-full rounded-sheet" />
       ))}
     </div>
   )
@@ -37,33 +38,21 @@ export const Failed = ({ failure, onRetry }: { readonly failure: ViewFailure; re
   )
 }
 
+/** What a library card says under the title: how long, then the calories of a serving. */
 const useDetails = () => {
   const { t, locale } = useI18n()
-  return (recipe: RecipeRecord): readonly string[] => {
-    const words = t.kitchen.facts
-    const macros = Option.match(perServing(recipe.content), {
+  const minutes = useMinutesText()
+  return (recipe: RecipeRecord): readonly string[] => [
+    ...Option.match(takesMinutes(recipe.content), { onNone: () => [], onSome: (value) => [minutes(value)] }),
+    ...Option.match(knownServing(recipe.content), {
       onNone: () => [],
       onSome: ({ _tag, totals }) => {
-        const n = (value: number) => formatNumber(locale, Math.round(value))
         // A partial total is a floor, and says so.
         const floor = _tag === "Partial" ? "≥ " : ""
-        return [
-          `${floor}${n(totals.kcal)} ${words.kcal}`,
-          // Each letter stays on the line of its number.
-          [
-            `${words.proteinShort}\u00a0${n(totals.proteinG)}`,
-            `${words.fatShort}\u00a0${n(totals.fatG)}`,
-            `${words.carbsShort}\u00a0${n(totals.carbsG)}`
-          ].join(" ")
-        ]
+        return [`${floor}${formatNumber(locale, Math.round(totals.kcal))} ${t.kitchen.facts.kcal}`]
       }
     })
-    const time = Option.match(timedMinutes(recipe.content), {
-      onNone: () => [],
-      onSome: (minutes) => [words.timed(minutes)]
-    })
-    return [...macros, ...time]
-  }
+  ]
 }
 
 export const FilterChips = ({ library, className }: { readonly library: Library; readonly className: string }) => {
@@ -143,7 +132,7 @@ export const LibraryBody = ({ library, className }: { readonly library: Library;
                 title={recipe.content.title}
                 details={details(recipe)}
                 thumbnail={Option.match(recipe.photo, {
-                  onNone: () => ({ kind: "glyph" as const, icon: ChefHat }),
+                  onNone: () => ({ kind: "art" as const }),
                   onSome: (photo) => ({ kind: "photo" as const, src: photo.thumbnailUrl })
                 })}
                 onOpen={() => {

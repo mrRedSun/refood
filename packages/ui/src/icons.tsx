@@ -6,8 +6,10 @@ import type { LucideIcon } from "lucide-react"
  */
 export {
   ArrowLeft,
+  ArrowRight,
   ArrowUp,
   BookOpen,
+  Bookmark,
   CakeSlice,
   CalendarDays,
   Camera,

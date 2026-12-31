@@ -1,81 +1,47 @@
 import { type RecipeContent, stepWords } from "@refood/domain"
 import { Option } from "effect"
 
-// Which ingredient and which steps belong together. An ingredient or a step is chosen by pointing at
-// it, focusing it or tapping it, and whatever it is linked with is highlighted.
-
-export type Target =
-  /** `at` is the step whose chip was used, none for the ingredient list, so details open there. */
-  | { readonly _tag: "Ingredient"; readonly index: number; readonly at: Option.Option<number> }
-  | { readonly _tag: "Step"; readonly index: number }
-
-export const ingredientTarget = (index: number, at: Option.Option<number> = Option.none()): Target => ({
-  _tag: "Ingredient",
-  index,
-  at
-})
-
-export const stepTarget = (index: number): Target => ({ _tag: "Step", index })
-
-export const sameTarget = (left: Target, right: Target): boolean => {
-  if (left._tag === "Step") return right._tag === "Step" && left.index === right.index
-  return (
-    right._tag === "Ingredient" &&
-    left.index === right.index &&
-    Option.getOrElse(left.at, () => -1) === Option.getOrElse(right.at, () => -1)
-  )
-}
+// Which ingredient is chosen, by pointing at it, focusing it or tapping it: it is marked in the list
+// and in every step that uses it.
 
 export interface Linking {
-  /** Kept by a tap or a click until it is tapped again. */
-  readonly pinned: Option.Option<Target>
+  /** Kept by a tap or a click until it is tapped again. The position of an ingredient. */
+  readonly pinned: Option.Option<number>
   /** Under the mouse or the keyboard focus, which shows over the pinned one while it lasts. */
-  readonly pointed: Option.Option<Target>
+  readonly pointed: Option.Option<number>
 }
 
 export const unlinked: Linking = { pinned: Option.none(), pointed: Option.none() }
 
 export type LinkingEvent =
-  | { readonly _tag: "Pointed"; readonly target: Target }
+  | { readonly _tag: "Pointed"; readonly index: number }
   | { readonly _tag: "Left" }
-  | { readonly _tag: "Toggled"; readonly target: Target }
+  | { readonly _tag: "Toggled"; readonly index: number }
   | { readonly _tag: "Cleared" }
 
 export const linkingReducer = (state: Linking, event: LinkingEvent): Linking => {
   switch (event._tag) {
     case "Pointed":
-      return { ...state, pointed: Option.some(event.target) }
+      return { ...state, pointed: Option.some(event.index) }
     case "Left":
       return { ...state, pointed: Option.none() }
     case "Toggled":
       // Unpinning also lets go of what is pointed at, or a tapped-off item would stay lit by its focus.
-      return Option.exists(state.pinned, (pinned) => sameTarget(pinned, event.target))
+      return Option.contains(state.pinned, event.index)
         ? unlinked
-        : { pinned: Option.some(event.target), pointed: state.pointed }
+        : { pinned: Option.some(event.index), pointed: state.pointed }
     case "Cleared":
       return unlinked
   }
 }
 
-export const activeTarget = ({ pinned, pointed }: Linking): Option.Option<Target> =>
+export const chosenIngredient = ({ pinned, pointed }: Linking): Option.Option<number> =>
   Option.orElse(pointed, () => pinned)
 
 /** The steps the ingredient at `index` goes into, by position. */
 export const stepsUsing = (content: RecipeContent, index: number): readonly number[] =>
   content.steps.flatMap((step, position) =>
     (step.uses ?? []).some((use) => use.ingredient === index) ? [position] : []
-  )
-
-export const ingredientIsLinked = (content: RecipeContent, active: Option.Option<Target>, index: number): boolean =>
-  Option.exists(active, (target) =>
-    target._tag === "Ingredient"
-      ? target.index === index
-      : (content.steps[target.index]?.uses ?? []).some((use) => use.ingredient === index)
-  )
-
-export const stepIsLinked = (content: RecipeContent, active: Option.Option<Target>, position: number): boolean =>
-  Option.exists(active, (target) =>
-    target._tag === "Step" ? target.index === position : stepsUsing(content, target.index).includes(position)
   )
 
 /** The ingredients under their group headings, each with its position, in the order groups first appear. */

@@ -59,12 +59,11 @@ export const kitchenUk: KitchenStrings = {
     protein: "Білки",
     fat: "Жири",
     carbs: "Вуглеводи",
-    proteinShort: "Б",
-    fatShort: "Ж",
-    carbsShort: "В",
     grams: (value) => `${formatNumber("uk", value)} г`,
     timed: (minutes) => `${formatNumber("uk", minutes)} хв за таймерами`,
-    partial: (names) => `Неповний підрахунок: немає даних про поживність для: ${names}.`,
+    counted: (counted, total) =>
+      `Пораховано ${String(counted)} з ${String(total)} ${pluralForm("uk", total, { one: "інгредієнта", few: "інгредієнтів", many: "інгредієнтів", other: "інгредієнтів" })}`,
+    uncounted: (names) => `Немає даних про поживність: ${names}.`,
     servings: (count) => countOf("uk", count, servings)
   },
   recipe: {
@@ -93,12 +92,7 @@ export const kitchenUk: KitchenStrings = {
     photoSource: "Джерело"
   },
   cards: {
-    showRecipe: "Показати рецепт",
-    hideRecipe: "Згорнути рецепт",
     total: (duration) => `усього ${duration}`,
-    handsOn: (duration) => `активно ${duration}`,
-    mainIngredients: "Основні інгредієнти",
-    more: (count) => `ще ${String(count)}`,
     amount: "Кількість",
     weight: "Вага",
     preparation: "Підготовка",
@@ -109,10 +103,20 @@ export const kitchenUk: KitchenStrings = {
     nutritionLine: (kcal, protein, fat, carbs) =>
       `${kcal}\u00a0ккал · білки ${protein}\u00a0г · жири ${fat}\u00a0г · вуглеводи ${carbs}\u00a0г`,
     optional: "за бажанням",
-    usedIn: "Використовується:",
     stepNumber: (position) => `Крок ${String(position)}`,
-    goesIn: "Додати на цьому кроці",
-    goesInChosenStep: "Потрібно для вибраного кроку",
+    handsOnLabel: "роботи",
+    timeByStep: "Час за кроками",
+    working: "робота руками",
+    waiting: "вариться саме",
+    timePart: (position, title, duration) =>
+      [`Крок ${String(position)}`, title, duration].filter((part) => part !== "").join(", "),
+    stepRef: (position) => `крок ${String(position)}`,
+    amountAtStep: (position, amount) => `крок ${String(position)}: ${amount}`,
+    save: "Зберегти",
+    savedShort: "Збережено",
+    open: (title) => `Відкрити «${title}»`,
+    more: "Більше",
+    gone: "Цієї пропозиції вже немає в чаті.",
     doneWhen: "Готовність:",
     amountsInText: (servings) =>
       `Кількості біля кожного кроку перераховано на вибрані порції. Числа в тексті кроків розраховані на ${servings}.`,

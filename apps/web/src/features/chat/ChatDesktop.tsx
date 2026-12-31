@@ -13,6 +13,7 @@ import {
   Toggle,
   Info
 } from "@refood/ui"
+import { Option } from "effect"
 import { useState } from "react"
 import { useRoomy } from "../../app/layout.tsx"
 import { DesktopScreen, Toolbar } from "../../components/Toolbar.tsx"
@@ -23,6 +24,7 @@ import { ChatImport, ChatInput, Transcript } from "./parts.tsx"
 import { threadTitle, useStartChat } from "./threads.ts"
 import { useShareThread } from "./ThreadsSheet.tsx"
 import type { ChatView } from "./useChatView.ts"
+import { useWeekBeside } from "./useWeekBeside.ts"
 
 const ThreadColumn = ({ view }: { readonly view: ChatView }) => {
   const { t, locale } = useI18n()
@@ -169,8 +171,11 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
   const roomy = useRoomy()
   // Open by default only where there is room for it beside the conversation.
   const [chosen, setChosen] = useState<boolean | undefined>(undefined)
-  const panel = chosen ?? roomy
   const { session, active, member } = view
+  const { week, meals, planned } = useWeekBeside(session.streaming)
+  const recipe = recipeBesideTalk(session.conversation)
+  // An empty week has nothing to say, so it does not take room from the conversation unasked.
+  const panel = chosen ?? (roomy && (planned || Option.isSome(recipe)))
   const share = useShareThread()
   const title = active === undefined ? t.chat.title : threadTitle(t, active)
 
@@ -242,8 +247,9 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
       </div>
       {panel ? (
         <ContextPanel
-          recipe={recipeBesideTalk(session.conversation)}
-          streaming={session.streaming}
+          recipe={recipe}
+          week={week}
+          meals={meals}
           onClose={() => {
             setChosen(false)
           }}

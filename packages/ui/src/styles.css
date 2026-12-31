@@ -39,6 +39,20 @@
   --color-focus: var(--rf-color-focus);
   --color-scrim: var(--rf-color-scrim);
   --color-border-glass: var(--rf-color-border-glass);
+  --color-mark: var(--rf-color-mark);
+  --color-track: var(--rf-color-track);
+  --color-on-photo: var(--rf-color-on-photo);
+  --color-photo-shade: var(--rf-color-photo-shade);
+  --color-photo-button: var(--rf-color-photo-button);
+  --color-photo-rim: var(--rf-color-photo-rim);
+  --color-photo-action: var(--rf-color-photo-action);
+  --color-on-photo-action: var(--rf-color-on-photo-action);
+  --color-dish-1: var(--rf-color-dish-1);
+  --color-dish-2: var(--rf-color-dish-2);
+  --color-dish-3: var(--rf-color-dish-3);
+  --color-dish-4: var(--rf-color-dish-4);
+  --color-dish-5: var(--rf-color-dish-5);
+  --color-dish-6: var(--rf-color-dish-6);
   --color-transparent: transparent;
   --color-current: currentColor;
 
@@ -91,6 +105,23 @@
   --text-display--line-height: var(--rf-leading-display);
   --text-display--font-weight: var(--rf-weight-display);
   --text-display--letter-spacing: var(--rf-tracking-display);
+
+  --text-step: var(--rf-text-step);
+  --text-step--line-height: var(--rf-leading-step);
+  --text-step--font-weight: var(--rf-weight-step);
+  --text-step--letter-spacing: var(--rf-tracking-step);
+  --text-section: var(--rf-text-section);
+  --text-section--line-height: var(--rf-leading-section);
+  --text-section--font-weight: var(--rf-weight-section);
+  --text-section--letter-spacing: var(--rf-tracking-section);
+  --text-hero: var(--rf-text-hero);
+  --text-hero--line-height: var(--rf-leading-hero);
+  --text-hero--font-weight: var(--rf-weight-hero);
+  --text-hero--letter-spacing: var(--rf-tracking-hero);
+  --text-poster: var(--rf-text-poster);
+  --text-poster--line-height: var(--rf-leading-poster);
+  --text-poster--font-weight: var(--rf-weight-poster);
+  --text-poster--letter-spacing: var(--rf-tracking-poster);
 
   --animate-shimmer: rf-shimmer 1.6s ease-in-out infinite;
   --animate-caret: rf-caret 1s steps(2, start) infinite;
@@ -148,6 +179,34 @@
   }
 }
 
+@utility text-step {
+  :where(&) {
+    font-family: var(--rf-font-display);
+    text-wrap: balance;
+  }
+}
+
+@utility text-section {
+  :where(&) {
+    font-family: var(--rf-font-display);
+    text-wrap: balance;
+  }
+}
+
+@utility text-hero {
+  :where(&) {
+    font-family: var(--rf-font-display);
+    text-wrap: balance;
+  }
+}
+
+@utility text-poster {
+  :where(&) {
+    font-family: var(--rf-font-display);
+    text-wrap: balance;
+  }
+}
+
 @utility text-display {
   :where(&) {
     font-family: var(--rf-font-display);
@@ -184,6 +243,43 @@
   @media (prefers-reduced-transparency: reduce) {
     border-color: var(--rf-color-border-strong);
   }
+}
+
+/*
+ * A photo's foot, softened progressively so the title on it reads: a blur that sharpens upwards, then
+ * a shade. A layer with a backdrop filter ignores its parent's rounded corners in some browsers, so
+ * what rounds a photo clips it with `clip-path` too.
+ */
+@utility photo-foot {
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  &::before {
+    -webkit-backdrop-filter: blur(26px) saturate(1.3);
+    backdrop-filter: blur(26px) saturate(1.3);
+    -webkit-mask-image: linear-gradient(transparent, black 4rem);
+    mask-image: linear-gradient(transparent, black 4rem);
+  }
+
+  &::after {
+    /* Full strength where the words begin: PhotoFoot puts 4rem above them. */
+    background-image: linear-gradient(transparent, var(--rf-color-photo-shade) 4rem);
+  }
+}
+
+/* A word marked as a highlighter would: the colour reaches a little past the letters. */
+@utility marker {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  border-radius: 0.25rem;
+  background-color: var(--rf-color-mark);
+  box-shadow: 0 0 0 0.12em var(--rf-color-mark);
 }
 
 /* The simmering line fades out at both ends, like steam. */

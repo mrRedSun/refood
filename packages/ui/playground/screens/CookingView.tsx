@@ -1,6 +1,17 @@
 import { AnimatePresence, motion } from "motion/react"
 import { useEffect, useRef, useState } from "react"
-import { Button, CookingStep, IconButton, TopBar, X, usePrefersReducedMotion, useSpring } from "../../src/index.ts"
+import {
+  Button,
+  cx,
+  idle,
+  IconButton,
+  TimerRing,
+  TopBar,
+  X,
+  usePrefersReducedMotion,
+  useSpring,
+  type TimerState
+} from "../../src/index.ts"
 import { recipeById, type SampleRecipe } from "../data.ts"
 import type { Dictionary, Locale } from "../i18n.ts"
 
@@ -34,6 +45,11 @@ export const CookingView = ({ t, locale, recipeId, onExit }: CookingViewProps) =
       )}
     </AnimatePresence>
   )
+}
+
+const StepTimer = ({ t, minutes }: { readonly t: Dictionary; readonly minutes: number }) => {
+  const [value, setValue] = useState<TimerState>(() => idle(minutes * 60_000))
+  return <TimerRing value={value} onValueChange={setValue} labels={t.cooking.timer} length={`${String(minutes)}′`} />
 }
 
 const Session = ({
@@ -81,15 +97,15 @@ const Session = ({
               steps.current[index] = element
             }}
           >
-            <CookingStep
-              current={index === current}
-              stepLabel={t.cooking.step(index + 1, recipe.steps.length)}
-              text={step.text[locale]}
-              dimmed={index !== current}
-              {...(step.timerMinutes === undefined
-                ? {}
-                : { timer: { durationMs: step.timerMinutes * 60_000, labels: t.cooking.timer } })}
-            />
+            <article aria-current={index === current ? "step" : undefined} className="flex flex-col gap-2 py-2">
+              <p className="text-footnote font-medium text-text-muted">
+                {t.cooking.step(index + 1, recipe.steps.length)}
+              </p>
+              <p className={cx("text-title font-normal", index === current ? "text-text" : "text-text-muted")}>
+                {step.text[locale]}
+              </p>
+              {step.timerMinutes === undefined ? null : <StepTimer t={t} minutes={step.timerMinutes} />}
+            </article>
           </li>
         ))}
       </ol>

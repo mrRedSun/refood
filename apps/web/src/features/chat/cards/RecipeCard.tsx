@@ -1,93 +1,38 @@
-import {
-  scaleRecipe,
-  Servings,
-  type ChatCardId,
-  type RecipeContent,
-  type RecipeId,
-  type ToolCard
-} from "@refood/domain"
-import { Button, ChefHat, CookingPot, cx, Icon, Stepper } from "@refood/ui"
+import type { ChatCardId, RecipeContent, ToolCard } from "@refood/domain"
+import { ArrowRight, Bookmark, CalendarDays, DishArt, PhotoFoot, RoundButton } from "@refood/ui"
 import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { useId, useState } from "react"
 import { useI18n } from "../../../i18n/I18n.tsx"
-import { splitDuration } from "../../cooking/model/duration.ts"
-import { toPhoto, type RecipePhoto } from "../../recipes/api/RecipeApi.ts"
-import { Extras } from "../../recipes/parts/Extras.tsx"
-import { IngredientList } from "../../recipes/parts/IngredientList.tsx"
-import { MethodList } from "../../recipes/parts/Method.tsx"
-import { useLinking } from "../../recipes/parts/useLinking.ts"
-import { PhotoCreditStrip } from "../../recipes/views/shared.tsx"
+import { AddToPlanSheet, type Planned } from "../../plan/AddToPlanSheet.tsx"
+import { toPhoto } from "../../recipes/api/RecipeApi.ts"
+import { useMinutesText } from "../../recipes/parts/Facts.tsx"
 import { UndoableCard } from "../../undo/UndoableCard.tsx"
 import { useChatSession } from "../ChatSession.tsx"
 import type { Recorded } from "../turn.ts"
-import { AddToPlanSheet, type Planned } from "./AddToPlanSheet.tsx"
+import { useSaveFirst } from "../useSaveFirst.ts"
 
 export type RecipeToolCard = Extract<ToolCard, { readonly _tag: "Suggestion" | "Recipe" }>
 
-/** How many ingredients a closed card names. */
-const namedIngredients = 5
-
-type Saving = "idle" | "saving" | "failed"
-
-/**
- * The photo's place, the same size with and without one, so a photo that arrives after the card moves
- * nothing.
- */
-const CardPhoto = ({ photo }: { readonly photo: Option.Option<RecipePhoto> }) => (
-  <div className="relative flex aspect-[16/9] w-full shrink-0 items-center justify-center bg-surface-muted text-text-muted @xl:aspect-auto @xl:min-h-60 @xl:w-64 @3xl:w-80">
-    {Option.match(photo, {
-      onNone: () => <Icon icon={CookingPot} size={40} />,
-      onSome: (found) => (
-        <>
-          <img src={found.url} alt="" className="absolute inset-0 size-full object-cover" />
-          <PhotoCreditStrip photo={found} />
-        </>
-      )
-    })}
-  </div>
-)
-
-const Facts = ({ content, servings }: { readonly content: RecipeContent; readonly servings: number }) => {
+/** How long it takes, and how much of that is work. */
+const Times = ({ content }: { readonly content: RecipeContent }) => {
   const { t } = useI18n()
-  const words = t.kitchen.cards
-  const duration = (minutes: number) => {
-    const { hours, minutes: rest } = splitDuration(minutes * 60)
-    return t.kitchen.cooking.duration(hours, rest, 0)
-  }
-  const facts = [
-    content.totalMinutes === undefined ? undefined : words.total(duration(content.totalMinutes)),
-    content.prepMinutes === undefined ? undefined : words.handsOn(duration(content.prepMinutes)),
-    t.kitchen.facts.servings(servings)
-  ].filter((fact) => fact !== undefined)
+  const minutes = useMinutesText()
   return (
-    <ul className="flex flex-wrap gap-1.5">
-      {facts.map((fact) => (
-        <li key={fact} className="rounded-full bg-surface-muted px-2.5 py-1 text-footnote tabular-nums text-text">
-          {fact}
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-const MainIngredients = ({ content }: { readonly content: RecipeContent }) => {
-  const { t } = useI18n()
-  const words = t.kitchen.cards
-  const names = content.ingredients.filter((ingredient) => ingredient.optional !== true).map(({ name }) => name)
-  const rest = content.ingredients.length - Math.min(names.length, namedIngredients)
-  return names.length === 0 ? null : (
-    <p className="text-footnote break-words text-text-muted">
-      <span className="sr-only">{words.mainIngredients}: </span>
-      <span lang={content.locale}>{names.slice(0, namedIngredients).join(", ")}</span>
-      {rest > 0 ? `, ${words.more(rest)}` : ""}
+    <p className="min-w-0 text-footnote font-medium tabular-nums @xs:text-callout">
+      {content.totalMinutes === undefined ? null : <span className="block">{minutes(content.totalMinutes)}</span>}
+      {content.prepMinutes === undefined ? null : (
+        <span className="block font-normal opacity-90">
+          {minutes(content.prepMinutes)} {t.kitchen.cards.handsOnLabel}
+        </span>
+      )}
     </p>
   )
 }
 
 /**
- * A Recipe in the chat, suggested or saved: what it is at a glance, and opened in place with its
- * ingredients and method. The reply's text does not repeat it, so this card is where it is read.
+ * A Recipe in the chat, suggested or saved: its photo with the title set into its foot. Pressing it
+ * opens its page; the round buttons plan it, save it and open it.
  */
 export const ChatRecipeCard = ({
   turnKey,
@@ -104,171 +49,88 @@ export const ChatRecipeCard = ({
   const { t } = useI18n()
   const words = t.kitchen.cards
   const navigate = useNavigate()
-  const { saveSuggestion, undo } = useChatSession()
-  const [saving, setSaving] = useState<Saving>("idle")
-  const [open, setOpen] = useState(false)
-  const [chosen, setChosen] = useState<Option.Option<Servings>>(Option.none())
+  const { undo, threadId } = useChatSession()
+  const { recipeId, withRecipe, busy, failed } = useSaveFirst(turnKey, cardId, card)
   const [planned, setPlanned] = useState<Option.Option<Planned>>(Option.none())
-  const linking = useLinking()
-  const bodyId = useId()
   const titleId = useId()
   const { content } = card
-  const servings = Option.getOrElse(chosen, () => content.servings)
-  const scaled = scaleRecipe(content, servings)
-  const recipeId = card._tag === "Recipe" ? Option.some(card.recipeId) : card.savedAs
   const photo = Option.map(card.photo, toPhoto)
 
-  /** Planning and cooking need a saved Recipe, so a suggestion is saved first, with its Undo. */
-  const withRecipe = (act: (id: RecipeId) => void) => {
-    Option.match(recipeId, {
-      onSome: act,
-      onNone: () => {
-        setSaving("saving")
-        void saveSuggestion(turnKey, cardId).then((result) => {
-          setSaving(Option.isSome(result) ? "idle" : "failed")
-          if (Option.isSome(result)) act(result.value)
-        })
-      }
-    })
+  /** A suggestion opens from its chat, so its page survives a reload before it is saved. */
+  const open = () => {
+    if (card._tag === "Suggestion" && threadId !== undefined) {
+      void navigate({ to: "/chat/suggestions/$threadId/$cardId", params: { threadId, cardId } })
+    } else {
+      Option.map(recipeId, (id) => navigate({ to: "/recipes/$recipeId", params: { recipeId: id } }))
+    }
   }
-  const busy = saving === "saving"
 
   return (
-    <article
-      aria-labelledby={titleId}
-      className={cx("@container relative min-w-0 self-start", open && "@4xl:col-span-full")}
-    >
-      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
-        <div className="flex flex-col @xl:flex-row">
-          <CardPhoto photo={photo} />
-          <div className="flex min-w-0 flex-1 flex-col gap-2 p-4">
-            <h3 id={titleId} lang={content.locale} className="text-title break-words text-text">
-              {content.title}
+    <article aria-labelledby={titleId} className="flex min-w-0 flex-col gap-2 self-start">
+      <div className="rounded-sheet shadow-floating transition-transform duration-200 has-[h3_button:active]:scale-[0.98] motion-reduce:has-[h3_button:active]:scale-100">
+        <div className="@container relative isolate flex h-80 flex-col justify-end overflow-hidden rounded-sheet text-on-photo [clip-path:inset(0_round_var(--rf-radius-sheet))] lg:h-93">
+          {/* The colour stays underneath, so a photo that arrives late never leaves a blank. */}
+          <DishArt name={content.title} className="absolute inset-0 -z-20" />
+          {Option.match(photo, {
+            onNone: () => null,
+            onSome: (found) => (
+              <img data-hero="photo" src={found.url} alt="" className="absolute inset-0 -z-20 size-full object-cover" />
+            )
+          })}
+          <PhotoFoot shaded={Option.isSome(photo)} className="flex flex-col gap-3 px-3.5 pb-3.5 @xs:px-4.5 @xs:pb-4.5">
+            <h3 id={titleId} data-hero="title" lang={content.locale} className="shrink-0 pr-3 text-section break-words">
+              {/* Its touch area is the whole card; the round buttons lie above it. */}
+              <button type="button" className="cursor-pointer text-left after:absolute after:inset-0" onClick={open}>
+                <span className="line-clamp-3">{content.title}</span>
+              </button>
             </h3>
-            {content.description === undefined ? null : (
-              <p lang={content.locale} className="line-clamp-2 text-callout text-text-muted">
-                {content.description}
-              </p>
-            )}
-            <Facts content={content} servings={servings} />
-            <MainIngredients content={content} />
-            <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
-              {Option.match(recipeId, {
-                onNone: () => (
-                  <Button
-                    disabled={busy}
-                    onClick={() => {
-                      withRecipe(() => undefined)
-                    }}
-                  >
-                    {t.chat.saveRecipe}
-                  </Button>
-                ),
-                onSome: (id) => (
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      void navigate({ to: "/recipes/$recipeId", params: { recipeId: id } })
-                    }}
-                  >
-                    {t.chat.openRecipe}
-                  </Button>
-                )
-              })}
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => {
-                  withRecipe((id) => {
-                    setPlanned(Option.some({ recipeId: id, title: content.title, servings }))
-                  })
-                }}
-              >
-                {words.addToPlan}
-              </Button>
-              {content.steps.length === 0 ? null : (
-                <Button
-                  variant="secondary"
-                  icon={ChefHat}
+            <div className="flex items-end justify-between gap-2 @xs:gap-3">
+              <Times content={content} />
+              <div className="relative z-10 flex shrink-0 gap-1.5 @xs:gap-2">
+                <RoundButton
+                  tone="photo"
+                  icon={CalendarDays}
+                  label={words.addToPlan}
                   disabled={busy}
                   onClick={() => {
                     withRecipe((id) => {
-                      void navigate({
-                        to: "/recipes/$recipeId/cook",
-                        params: { recipeId: id },
-                        search: { servings, lang: content.locale }
-                      })
+                      setPlanned(Option.some({ recipeId: id, title: content.title, servings: content.servings }))
                     })
                   }}
-                >
-                  {t.kitchen.recipe.cook}
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                aria-expanded={open}
-                aria-controls={bodyId}
-                onClick={() => {
-                  setOpen(!open)
-                }}
-              >
-                {open ? words.hideRecipe : words.showRecipe}
-              </Button>
-            </div>
-            {saving === "failed" ? (
-              <p role="alert" className="text-footnote text-danger">
-                {t.chat.saveFailed}
-              </p>
-            ) : null}
-          </div>
-        </div>
-        {open ? (
-          <div id={bodyId} className="flex flex-col gap-6 border-t border-border p-3 @xl:p-4">
-            <div className="grid gap-6 @2xl:grid-cols-[minmax(15rem,2fr)_3fr]">
-              <section className="flex min-w-0 flex-col gap-2 self-start">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="px-2 text-headline text-text">{t.kitchen.recipe.ingredients}</h4>
-                  <Stepper
-                    value={servings}
-                    min={1}
-                    max={100}
-                    valueLabel={t.kitchen.facts.servings(servings)}
-                    decreaseLabel={t.kitchen.recipe.fewer}
-                    increaseLabel={t.kitchen.recipe.more}
-                    onChange={(value) => {
-                      setChosen(Option.some(Servings.make(value)))
-                    }}
-                  />
-                </div>
-                <IngredientList content={scaled} linking={linking} />
-              </section>
-              <section className="flex min-w-0 flex-col gap-2 border-t border-border pt-4 @2xl:border-t-0 @2xl:border-l @2xl:pt-0 @2xl:pl-4">
-                <h4 className="px-2 text-headline text-text">{t.kitchen.recipe.method}</h4>
-                <MethodList
-                  content={scaled}
-                  linking={linking}
-                  timerKey={`card:${cardId}`}
-                  writtenFor={servings === content.servings ? Option.none() : Option.some(content.servings)}
                 />
-              </section>
+                <RoundButton
+                  tone="photo"
+                  icon={Bookmark}
+                  filled={Option.isSome(recipeId)}
+                  label={Option.isSome(recipeId) ? words.savedShort : words.save}
+                  aria-pressed={Option.isSome(recipeId)}
+                  disabled={busy}
+                  onClick={() => {
+                    withRecipe(() => undefined)
+                  }}
+                />
+                <RoundButton tone="photoAction" icon={ArrowRight} label={words.open(content.title)} onClick={open} />
+              </div>
             </div>
-            <Extras content={scaled} />
-          </div>
-        ) : null}
+          </PhotoFoot>
+        </div>
       </div>
+      {failed ? (
+        <p role="alert" className="text-footnote text-danger">
+          {t.chat.saveFailed}
+        </p>
+      ) : null}
       {Option.match(saved, {
         onNone: () => null,
         onSome: (recorded) => (
-          <div className="pt-2">
-            <UndoableCard
-              title={t.chat.savedRecipe}
-              changes={[{ kind: "added", text: content.title }]}
-              state={recorded.undo}
-              onUndo={() => {
-                undo(turnKey, recorded.checkpointId)
-              }}
-            />
-          </div>
+          <UndoableCard
+            title={t.chat.savedRecipe}
+            changes={[{ kind: "added", text: content.title }]}
+            state={recorded.undo}
+            onUndo={() => {
+              undo(turnKey, recorded.checkpointId)
+            }}
+          />
         )
       })}
       <AddToPlanSheet

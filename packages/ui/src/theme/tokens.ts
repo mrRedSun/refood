@@ -29,6 +29,10 @@ export const colorTokens = [
   /** Links, the active timer, selected states. */
   "accent",
   "on-accent",
+  /** The yellow marker behind the chosen ingredient, in the list and in the steps. */
+  "mark",
+  /** The unfilled part of a timer ring, and the waiting parts of a Recipe's line of time. */
+  "track",
   /** Tinted background of a selected chip or segment. */
   "accent-soft",
   "on-accent-soft",
@@ -73,27 +77,29 @@ const light: Theme = {
   name: "light",
   colorScheme: "light",
   colors: {
-    bg: "#f4f4f5",
+    bg: "#f2f5f2",
     surface: "#ffffff",
-    "surface-muted": "#ebebed",
-    "surface-pressed": "#e0e0e3",
-    text: "#0d0d0d",
-    "text-muted": "#54545b",
-    border: "#e4e4e7",
-    "border-strong": "#83838a",
-    primary: "#0d0d0d",
-    "on-primary": "#ffffff",
-    accent: "#0b7350",
+    "surface-muted": "#e8eeea",
+    "surface-pressed": "#dce4de",
+    text: "#16201a",
+    "text-muted": "#4f5c55",
+    border: "#d9e0da",
+    "border-strong": "#78867d",
+    primary: "#16201a",
+    "on-primary": "#f2f5f2",
+    accent: "#1d6a45",
     "on-accent": "#ffffff",
-    "accent-soft": "#e6f3ed",
-    "on-accent-soft": "#075a3e",
-    success: "#0b7350",
+    mark: "#ffd75e",
+    track: "#c5dccf",
+    "accent-soft": "#e2efe8",
+    "on-accent-soft": "#12523a",
+    success: "#1d6a45",
     danger: "#c0291b",
     focus: "#2160d8",
     scrim: "rgb(0 0 0 / 0.32)"
   },
   materials: {
-    "surface-glass": "rgb(255 255 255 / 0.8)",
+    "surface-glass": "rgb(255 255 255 / 0.82)",
     "surface-glass-strong": "rgb(255 255 255 / 0.92)",
     "border-glass": "rgb(20 20 30 / 0.1)",
     highlight: "rgb(255 255 255 / 0.95)"
@@ -111,28 +117,30 @@ const dark: Theme = {
   name: "dark",
   colorScheme: "dark",
   colors: {
-    bg: "#161618",
-    surface: "#232326",
-    "surface-muted": "#2e2e32",
-    "surface-pressed": "#39393e",
-    text: "#f2f2f2",
-    "text-muted": "#bdbdc2",
-    border: "#35353a",
-    "border-strong": "#8c8c92",
-    primary: "#f2f2f2",
-    "on-primary": "#141414",
-    accent: "#5fcf9f",
-    "on-accent": "#0b2219",
-    "accent-soft": "#1d3a2e",
-    "on-accent-soft": "#a3e9c9",
-    success: "#5fcf9f",
+    bg: "#0f1411",
+    surface: "#19201b",
+    "surface-muted": "#222a25",
+    "surface-pressed": "#2c3630",
+    text: "#ecf2ed",
+    "text-muted": "#adb9b1",
+    border: "#29322c",
+    "border-strong": "#76857b",
+    primary: "#ecf2ed",
+    "on-primary": "#0f1411",
+    accent: "#7fd0a0",
+    "on-accent": "#0f1411",
+    mark: "#6b5510",
+    track: "#2a4a38",
+    "accent-soft": "#1f3a2b",
+    "on-accent-soft": "#b4e8c8",
+    success: "#7fd0a0",
     danger: "#ff8a7f",
     focus: "#82adff",
     scrim: "rgb(0 0 0 / 0.56)"
   },
   materials: {
-    "surface-glass": "rgb(38 38 42 / 0.82)",
-    "surface-glass-strong": "rgb(38 38 42 / 0.93)",
+    "surface-glass": "rgb(30 40 34 / 0.86)",
+    "surface-glass-strong": "rgb(30 40 34 / 0.93)",
     "border-glass": "rgb(255 255 255 / 0.1)",
     highlight: "rgb(255 255 255 / 0.2)"
   },
@@ -158,10 +166,12 @@ const pink: Theme = {
     "text-muted": "#6a3c50",
     border: "#f1d6df",
     "border-strong": "#a96d82",
-    primary: "#9e2f5b",
-    "on-primary": "#ffffff",
+    primary: "#3a1b29",
+    "on-primary": "#fdf0f4",
     accent: "#a8325f",
     "on-accent": "#ffffff",
+    mark: "#ffd36e",
+    track: "#f3c8d7",
     "accent-soft": "#fadde7",
     "on-accent-soft": "#7a2045",
     success: "#2c7049",
@@ -198,6 +208,8 @@ export const textPairs: readonly (readonly [foreground: ColorToken, background: 
   ["on-primary", "primary"],
   ["on-accent", "accent"],
   ["on-accent-soft", "accent-soft"],
+  // The marked words of a step or an ingredient.
+  ["text", "mark"],
   ["accent", "bg"],
   ["accent", "surface"],
   ["success", "bg"],
@@ -254,6 +266,26 @@ export const glassPairs: readonly GlassPairs[] = [
   { material: "surface-glass-strong", backdrops: calmBackdrops, text: ["success"], nonText: ["border-strong"] }
 ]
 
+/**
+ * The colours of the dishes that have no photo, picked by the dish's name, so a Recipe keeps its own.
+ * They are the same in every theme: each carries white text, as a photo does.
+ */
+export const dishColors = ["#7d1d3c", "#2c6a3f", "#8a4a10", "#1f5c6b", "#5b3a7e", "#99331f"] as const
+
+/** What is laid over a photo, the same in every theme: the photo decides, not the page. */
+export const photoColors = {
+  /** Text and icons on the photo. */
+  "on-photo": "#ffffff",
+  /** The darkening at the foot of a photo, under its title. */
+  "photo-shade": "rgb(22 10 10 / 0.66)",
+  /** A round button on the photo, and its rim. */
+  "photo-button": "rgb(255 255 255 / 0.2)",
+  "photo-rim": "rgb(255 255 255 / 0.3)",
+  /** The one filled button on a photo. */
+  "photo-action": "#ffffff",
+  "on-photo-action": "#16201a"
+} as const
+
 /** Theme-independent scales, emitted once on `:root`. */
 const systemSans =
   'ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'
@@ -266,7 +298,19 @@ export const fontFamily = {
   mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace'
 } as const
 
-export const typeScaleTokens = ["caption", "footnote", "callout", "body", "headline", "title", "display"] as const
+export const typeScaleTokens = [
+  "caption",
+  "footnote",
+  "callout",
+  "body",
+  "headline",
+  "step",
+  "title",
+  "section",
+  "display",
+  "hero",
+  "poster"
+] as const
 export type TypeScaleToken = (typeof typeScaleTokens)[number]
 
 export interface TypeStep {
@@ -280,10 +324,18 @@ export const typeScale: Readonly<Record<TypeScaleToken, TypeStep>> = {
   caption: { size: "0.75rem", lineHeight: "1rem", weight: 500, tracking: "0.01em" },
   footnote: { size: "0.8125rem", lineHeight: "1.125rem", weight: 400, tracking: "0" },
   callout: { size: "0.9375rem", lineHeight: "1.375rem", weight: 400, tracking: "0" },
-  body: { size: "1rem", lineHeight: "1.5rem", weight: 400, tracking: "-0.005em" },
+  body: { size: "1.0625rem", lineHeight: "1.625rem", weight: 400, tracking: "0" },
   headline: { size: "1.0625rem", lineHeight: "1.5rem", weight: 600, tracking: "-0.01em" },
+  /** A step's title. */
+  step: { size: "1.3125rem", lineHeight: "1.6875rem", weight: 700, tracking: "-0.022em" },
   title: { size: "1.375rem", lineHeight: "1.75rem", weight: 700, tracking: "-0.02em" },
-  display: { size: "1.875rem", lineHeight: "2.25rem", weight: 700, tracking: "-0.02em" }
+  /** "Ingredients", "Method". */
+  section: { size: "1.625rem", lineHeight: "2rem", weight: 700, tracking: "-0.022em" },
+  display: { size: "1.875rem", lineHeight: "2.25rem", weight: 700, tracking: "-0.02em" },
+  /** A Recipe's title on its photo. */
+  hero: { size: "2.1875rem", lineHeight: "2.375rem", weight: 700, tracking: "-0.022em" },
+  /** A Recipe's title beside its photo, on a desktop. */
+  poster: { size: "3.375rem", lineHeight: "3.4375rem", weight: 700, tracking: "-0.032em" }
 }
 
 export const radiusTokens = ["sm", "md", "lg", "xl", "sheet", "full"] as const

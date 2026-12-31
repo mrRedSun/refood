@@ -104,6 +104,28 @@ describe("the library", () => {
     expect(filterRecipes([syrnyky, borshch], ["light"])).toEqual([])
   })
 
+  it("does not match a Recipe whose nutrition is mostly unknown", () => {
+    // Plenty of protein, but counted from one ingredient of three.
+    const content = Schema.decodeUnknownSync(RecipeContent)({
+      title: "Stew",
+      locale: "en",
+      servings: 1,
+      totalMinutes: 120,
+      ingredients: ["Beef", "Onion", "Salt"].map((name, index) => ({
+        name,
+        amount: { quantity: 200, unit: "g" },
+        confidence: null,
+        grams: null,
+        nutrition: index === 0 ? { kcal: 200, proteinG: 26, fatG: 10, carbsG: 0 } : null
+      })),
+      steps: [{ text: "Fry.", timerSeconds: 300 }]
+    })
+    const stew = { ...borshch, content }
+    expect(filterRecipes([stew], ["protein"])).toEqual([])
+    // Its total time counts, not the shorter sum of its timers.
+    expect(filterRecipes([stew], ["quick"])).toEqual([])
+  })
+
   it("reads only well-formed state from the URL", () => {
     expect(parseLibrarySearch({ q: "soup", filters: ["quick"], view: "trash", job: "nope" })).toEqual({
       q: "soup",

@@ -80,3 +80,19 @@ export const useRecipeTimer = (key: string, seconds: number) => {
     }
   }
 }
+
+/** The first running timer whose key starts with `prefix`, for a dock that shows it. */
+export const useRunningTimer = (prefix: string) => {
+  const { timers, change } = use(TimersContext)
+  const found = Object.entries(timers).find(([key, state]) => key.startsWith(prefix) && state._tag === "Running")
+  if (found === undefined) return undefined
+  const [key, state] = found
+  return {
+    /** What follows the prefix, such as the step's position. */
+    rest: key.slice(prefix.length),
+    state,
+    change: (next: TimerState) => {
+      change(key, next)
+    }
+  }
+}
