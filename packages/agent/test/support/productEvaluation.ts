@@ -35,7 +35,9 @@ const Recorded = Schema.Struct({
 type Recorded = typeof Recorded.Type
 
 /** A product as the matching takes it from Silpo. */
-type SilpoProduct = Effect.Success<ReturnType<Parameters<typeof matchItems>[1]>>["found"][number][number]
+type SilpoProduct = Effect.Success<
+  ReturnType<Parameters<typeof matchItems>[1]["searchProductsBatch"]>
+>["found"][number][number]
 
 /** One JSON object per line. */
 export const readRecorded = (text: string) =>
@@ -230,7 +232,9 @@ export const evaluate = Effect.fnUntraced(function* (recorded: readonly Recorded
   })
   const items = list.lines.map(itemOf)
   const start = yield* Clock.currentTimeMillis
-  const matches = yield* matchItems(items, (queries) =>
+  // An empty cart: the choice is judged on the food alone.
+  const readCart = Effect.succeed(new Map<SilpoProductId, number>())
+  const searchProductsBatch = (queries: readonly string[]) =>
     Effect.succeed({
       slotPassed: false,
       found: queries.map((query) => {
@@ -242,7 +246,9 @@ export const evaluate = Effect.fnUntraced(function* (recorded: readonly Recorded
         return Option.match(entry, { onNone: () => [], onSome: (found) => found.products.map(product) })
       })
     })
-  ).pipe(Effect.provideService(ProductMatcher, watched))
+  const matches = yield* matchItems(items, { readCart, searchProductsBatch }).pipe(
+    Effect.provideService(ProductMatcher, watched)
+  )
   const end = yield* Clock.currentTimeMillis
   const searches = yield* Ref.get(asked)
   const rows = list.lines.map((line, index): Row => {
