@@ -145,6 +145,13 @@ export const fakeRecipeAccess = (state: FakeRecipeState) =>
                     })
                   )
                   .slice(0, limit)
+              ),
+            listDeleted: ({ limit } = {}) =>
+              Effect.sync(() =>
+                [...state]
+                  .filter(([, row]) => row.householdId === scope.householdId && row.deleted)
+                  .map(([id, row]) => current(id, row))
+                  .slice(0, limit)
               )
           }
         })

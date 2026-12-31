@@ -51,6 +51,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
             "recipes",
             "shopping_lists",
             "sign_in_attempts",
+            "silpo_auth_attempts",
+            "silpo_clients",
             "silpo_connections",
             "telegram_link_tokens",
             "telegram_links",

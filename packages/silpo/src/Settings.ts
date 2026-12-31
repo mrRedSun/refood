@@ -70,16 +70,17 @@ export const parseTokenKeys = (value: Redacted.Redacted): Effect.Effect<TokenKey
 }
 
 export class SilpoSettings extends Context.Service<SilpoSettings, SilpoSettingsShape>()("@refood/silpo/SilpoSettings") {
-  /** Reads `SILPO_REDIRECT_URI`, `SILPO_CLIENT_METADATA_URL`, `SILPO_SCOPE` and `SILPO_TOKEN_KEYS`. */
+  /** Reads `SILPO_MCP_URL`, `SILPO_REDIRECT_URI`, `SILPO_CLIENT_METADATA_URL`, `SILPO_SCOPE` and `SILPO_TOKEN_KEYS`. */
   static readonly layerConfig = Layer.effect(
     SilpoSettings,
     Effect.gen(function* () {
+      const mcpUrl = yield* Config.URL("SILPO_MCP_URL").pipe(Config.withDefault(new URL(SILPO_MCP_URL)))
       const redirectUri = yield* Config.URL("SILPO_REDIRECT_URI")
       const clientMetadataUrl = yield* Config.option(Config.URL("SILPO_CLIENT_METADATA_URL"))
       const scope = yield* Config.option(Config.NonEmptyString("SILPO_SCOPE"))
       const keys = yield* parseTokenKeys(yield* Config.Redacted("SILPO_TOKEN_KEYS"))
       return SilpoSettings.of({
-        mcpUrl: SILPO_MCP_URL,
+        mcpUrl: mcpUrl.href,
         redirectUri: redirectUri.href,
         clientMetadataUrl: Option.map(clientMetadataUrl, (url) => url.href),
         scope,

@@ -121,6 +121,7 @@ const repositories = (world: World, scope: typeof home): Repositories => {
         Effect.sync(() =>
           [...world.recipes.values()].filter((row) => row.householdId === scope.householdId).map((row) => row.recipe)
         ),
+      listDeleted: unused,
       undelete: unused
     },
     checkpoints: {

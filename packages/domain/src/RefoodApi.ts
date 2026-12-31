@@ -8,7 +8,10 @@ import {
   SystemGroup,
   TelegramGroup
 } from "./Api.ts"
+import { ChatGroup } from "./ChatApi.ts"
+import { ImportsGroup } from "./ImportApi.ts"
 import { CheckpointsGroup, PlansGroup, ShoppingListsGroup } from "./PlanningApi.ts"
+import { SilpoGroup } from "./SilpoApi.ts"
 
 /**
  * The `HttpApi` contract shared by `apps/api`, which serves it, and `apps/web`, which derives its
@@ -26,5 +29,8 @@ export class RefoodApi extends HttpApi.make("refood")
   .add(PlansGroup)
   .add(ShoppingListsGroup)
   .add(CheckpointsGroup)
+  .add(ChatGroup)
+  .add(ImportsGroup)
+  .add(SilpoGroup)
   .add(MediaGroup)
   .add(TelegramGroup) {}

@@ -227,6 +227,13 @@ export const RecipeHandlers = HttpApiBuilder.group(
           return found.map(view)
         })
       )
+      .handle("listDeleted", ({ query }) =>
+        Effect.gen(function* () {
+          const recipes = yield* repository
+          const found = yield* recipes.listDeleted({ limit: query.limit ?? 50 })
+          return found.map(view)
+        })
+      )
       .handle("create", ({ payload }) =>
         Effect.gen(function* () {
           const recipes = yield* repository

@@ -23,6 +23,7 @@ import { hashToken, newToken } from "../Tokens.ts"
 import { WebSessions } from "../WebSessions.ts"
 import { householdScope } from "./HouseholdScope.ts"
 import { MediaHandlers } from "./MediaHandlers.ts"
+import { ChatHandlers, ImportHandlers, SilpoHandlers } from "./PendingHandlers.ts"
 import { PlanningHandlers } from "./PlanningHandlers.ts"
 import { RecipeHandlers } from "./RecipeHandlers.ts"
 import { clearCookie, readCookie, sessionCookieName } from "./Cookies.ts"
@@ -165,7 +166,10 @@ export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
     RecipeHandlers,
     PlanningHandlers,
     MediaHandlers,
-    TelegramHandlers
+    TelegramHandlers,
+    ChatHandlers,
+    ImportHandlers,
+    SilpoHandlers
   ]),
   Layer.provide(SessionAuthLive)
 )
