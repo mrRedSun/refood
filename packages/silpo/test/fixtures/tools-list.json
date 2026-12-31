@@ -1,0 +1,124 @@
+{
+  "tools": [
+    {
+      "name": "PLACEHOLDER_search_products",
+      "description": "Search the catalogue for products matching a query.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
+        },
+        "required": ["query", "limit"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "products": { "type": "array", "items": { "$ref": "#/$defs/product" } }
+        },
+        "required": ["products"],
+        "$defs": {
+          "product": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" },
+              "price": { "type": "number" },
+              "unit": { "type": "string" },
+              "inStock": { "type": "boolean" }
+            },
+            "required": ["id", "title", "price", "unit", "inStock"]
+          }
+        }
+      }
+    },
+    {
+      "name": "PLACEHOLDER_get_product",
+      "description": "Details and availability of one product.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "productId": { "type": "string" } },
+        "required": ["productId"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" },
+              "price": { "type": "number" },
+              "unit": { "type": "string" },
+              "inStock": { "type": "boolean" },
+              "description": { "type": "string" }
+            },
+            "required": ["id", "title", "price", "unit", "inStock"]
+          }
+        },
+        "required": ["product"]
+      }
+    },
+    {
+      "name": "PLACEHOLDER_get_cart",
+      "description": "The lines in the shopper's cart.",
+      "inputSchema": { "type": "object", "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "productId": { "type": "string" }, "quantity": { "type": "number" } },
+              "required": ["productId", "quantity"]
+            }
+          }
+        },
+        "required": ["items"]
+      }
+    },
+    {
+      "name": "PLACEHOLDER_add_cart_item",
+      "description": "Put a product that is not in the cart into it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "productId": { "type": "string" }, "quantity": { "type": "number", "exclusiveMinimum": 0 } },
+        "required": ["productId", "quantity"]
+      }
+    },
+    {
+      "name": "PLACEHOLDER_update_cart_item",
+      "description": "Set the quantity of a product already in the cart.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "productId": { "type": "string" }, "quantity": { "type": "number", "exclusiveMinimum": 0 } },
+        "required": ["productId", "quantity"]
+      }
+    },
+    {
+      "name": "PLACEHOLDER_remove_cart_item",
+      "description": "Remove a product from the cart.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "productId": { "type": "string" } },
+        "required": ["productId"]
+      }
+    },
+    {
+      "name": "PLACEHOLDER_checkout",
+      "description": "Place the order for the cart.",
+      "inputSchema": { "type": "object", "properties": {} }
+    },
+    {
+      "name": "PLACEHOLDER_apply_bonus_points",
+      "description": "Spend loyalty points on the cart.",
+      "inputSchema": { "type": "object", "properties": { "points": { "type": "integer" } } }
+    },
+    {
+      "name": "PLACEHOLDER_set_delivery_address",
+      "description": "Choose the delivery address.",
+      "inputSchema": { "type": "object", "properties": { "addressId": { "type": "string" } } }
+    }
+  ]
+}

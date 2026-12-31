@@ -1,0 +1,83 @@
+import type { ChangeContext } from "@refood/db"
+import type { HouseholdId, McpScope, MemberId, SilpoConnectionId, CartDiff } from "@refood/domain"
+import { Effect, Schema } from "effect"
+import { InvalidToolInput, type MissingScope, type TaintedTurnToolRefused, type ToolFailure } from "./Errors.ts"
+import type { Repositories } from "./HouseholdData.ts"
+import type { Risk } from "./Policy.ts"
+
+/** What a tool returns. `untrusted` says the data can carry imported or otherwise outside text. */
+export interface ToolOutput {
+  readonly data: Schema.Json
+  readonly untrusted: boolean
+}
+
+/** What a running tool can reach, all of it bound to the caller. */
+export interface CallContext {
+  readonly memberId: MemberId
+  readonly householdId: HouseholdId
+  readonly repositories: Repositories
+  /** Runs a write inside the caller's AgentCheckpoint, opening it on first use. */
+  readonly change: <A, E>(effect: Effect.Effect<A, E, ChangeContext>) => Effect.Effect<A, E>
+  /** For what only the arguments or stored data decide: more scopes, or a risk. */
+  readonly authorize: (
+    scopes: readonly McpScope[],
+    risk: Risk
+  ) => Effect.Effect<void, MissingScope | TaintedTurnToolRefused>
+  /** Records a cart change that took effect in the caller's checkpoint, so undo can reverse it. */
+  readonly recordCart: (connectionId: SilpoConnectionId, diff: CartDiff) => Effect.Effect<void>
+}
+
+export interface ToolDefinition {
+  readonly name: string
+  readonly description: string
+  /** JSON Schema of the arguments, with an object root. */
+  readonly inputSchema: Readonly<Record<string, unknown>>
+  readonly scopes: readonly McpScope[]
+  readonly readOnly: boolean
+  /** What every call risks. `mayDestroy` marks tools that decide it per call with `authorize`. */
+  readonly risk: Risk | "mayDestroy"
+  readonly execute: (input: unknown, context: CallContext) => Effect.Effect<ToolOutput, ToolFailure>
+}
+
+const jsonSchemaOf = (schema: Schema.Constraint): Readonly<Record<string, unknown>> => {
+  const document = Schema.toJsonSchemaDocument(schema)
+  // A struct with no fields encodes without a `type`, which MCP requires at the root.
+  if (document.schema["type"] !== "object") {
+    return { type: "object", properties: {}, additionalProperties: false }
+  }
+  return Object.keys(document.definitions).length === 0
+    ? { ...document.schema }
+    : { ...document.schema, $defs: document.definitions }
+}
+
+export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definition: {
+  readonly name: string
+  readonly description: string
+  readonly input: S
+  readonly scopes: readonly McpScope[]
+  readonly readOnly: boolean
+  readonly risk?: ToolDefinition["risk"]
+  readonly run: (input: S["Type"], context: CallContext) => Effect.Effect<ToolOutput, ToolFailure>
+}): ToolDefinition => {
+  const decode = Schema.decodeUnknownEffect(definition.input)
+  return {
+    name: definition.name,
+    description: definition.description,
+    inputSchema: jsonSchemaOf(definition.input),
+    scopes: definition.scopes,
+    readOnly: definition.readOnly,
+    risk: definition.risk ?? "none",
+    execute: (input, context) =>
+      decode(input, { onExcessProperty: "error" }).pipe(
+        Effect.mapError((error) => new InvalidToolInput({ detail: error.message })),
+        Effect.flatMap((decoded) => definition.run(decoded, context))
+      )
+  }
+}
+
+/** Encodes a domain value as the JSON a result carries. A value that does not encode is a bug. */
+export const encoded = <S extends Schema.ConstraintCodec<unknown, unknown>>(schema: S, value: S["Type"]) =>
+  Schema.encodeEffect(schema)(value).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.Json)), Effect.orDie)
+
+export const trusted = (data: Schema.Json): ToolOutput => ({ data, untrusted: false })
+export const untrusted = (data: Schema.Json): ToolOutput => ({ data, untrusted: true })

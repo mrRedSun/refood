@@ -1,14 +1,17 @@
-import { NodeHttpServer } from "@effect/platform-node"
+import { NodeFileSystem, NodeHttpServer } from "@effect/platform-node"
 import { ModelProviderLive, ModelProviderSettings, RecipeTranslatorLive } from "@refood/agent"
 import {
   DatabaseLive,
   HouseholdRepositoryLive,
   InviteRepositoryLive,
+  McpAuthRepositoryLive,
   MemberRepositoryLive,
   SessionRepositoryLive,
   SignInAttemptRepositoryLive
 } from "@refood/db"
-import { Effect, Layer } from "effect"
+import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
+import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
+import { Effect, Layer, Path } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, type HttpClient, HttpRouter, HttpServer } from "effect/http"
@@ -19,16 +22,25 @@ import { RecipeTranslations, TranslationCacheAccess } from "./RecipeTranslations
 import { TranslationLimiter } from "./TranslationLimiter.ts"
 import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
+import { McpClients } from "./mcp/Clients.ts"
+import { McpEndpoint } from "./mcp/Endpoint.ts"
+import { McpTokens } from "./mcp/McpTokens.ts"
+import { McpRoutes } from "./mcp/Routes.ts"
+import { MediaAccess } from "./media/MediaAccess.ts"
+import { MediaStore } from "./media/MediaStore.ts"
+import { UnavailableFeatures } from "./mcp/Unavailable.ts"
 import { OidcClient } from "./oidc/OidcClient.ts"
+import { SilpoLive } from "./Silpo.ts"
 import { ApiSettings } from "./Settings.ts"
 import { WebSessions } from "./WebSessions.ts"
 
 /**
  * Every route the api serves, with the origin check and security headers around them. It needs
- * the repositories, the OIDC client and the settings, so tests can give it fakes.
+ * the repositories, the media store, the photo finder and fetcher, the OIDC client and the settings,
+ * so tests can give it fakes.
  */
-export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, SecurityMiddleware).pipe(
-  Layer.provide(WebSessions.layer)
+export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, McpRoutes, McpEndpoint, SecurityMiddleware).pipe(
+  Layer.provide([WebSessions.layer, McpClients.layer, McpTokens.layer])
 )
 
 /** The repositories on Postgres, migrated before the first request. */
@@ -39,8 +51,25 @@ export const RepositoriesLive = Layer.mergeAll(
   HouseholdRepositoryLive,
   InviteRepositoryLive,
   RecipeAccess.layer,
-  TranslationCacheAccess.layer
+  TranslationCacheAccess.layer,
+  McpAuthRepositoryLive,
+  MediaAccess.layer,
+  SilpoLive,
+  PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
+  HouseholdData.layer
 ).pipe(Layer.provide(DatabaseLive))
+
+const PhotoSettingsLive = Layer.effect(
+  PhotoSearchSettings,
+  Effect.map(Effect.service(ApiSettings), (settings) => settings.media)
+)
+
+/** Stored images, the dish photo finder, and the fetcher every supplied link goes through. */
+const MediaLive = Layer.mergeAll(
+  MediaStore.layer.pipe(Layer.provide([NodeFileSystem.layer, Path.layer])),
+  PhotoSearch.layer.pipe(Layer.provide([FetchHttpClient.layer, GuardedFetch.layerLive, PhotoSettingsLive])),
+  GuardedFetch.layerLive
+)
 
 /** The model behind translations, given its settings, an `HttpClient` and secure randomness. */
 export type ModelLayer = Layer.Layer<
@@ -70,7 +99,8 @@ export interface ServiceParts<E> {
 
 /**
  * The services behind `AppRoutes`: Postgres from `DATABASE_URL` (migrated first), the OIDC
- * client, secure randomness, translations on `parts.model`, and `parts.settings`. The rest of the
+ * client, the media store, photo finder and guarded fetcher, secure randomness, translations on
+ * `parts.model`, and `parts.settings`. Silpo is live once `SILPO_TOKEN_KEYS` is set. The rest of the
  * configuration (`DATABASE_URL`, `MODEL_*`) comes from the current `ConfigProvider`.
  */
 export const servicesWith = <E>(parts: ServiceParts<E>) =>
@@ -78,8 +108,11 @@ export const servicesWith = <E>(parts: ServiceParts<E>) =>
     Layer.provide(FetchHttpClient.layer),
     Layer.provideMerge(
       Layer.mergeAll(
+        // First, so the Silpo client of `RepositoriesLive` replaces its unavailable one.
+        UnavailableFeatures,
         OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
         RepositoriesLive,
+        MediaLive,
         SecureRandom.layerWebCrypto
       )
     ),

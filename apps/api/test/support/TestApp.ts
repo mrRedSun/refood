@@ -1,11 +1,19 @@
-import { Duration, Effect, Layer, Redacted } from "effect"
+import { PhotoSearch } from "@refood/importer"
+import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
+import type { SilpoClient } from "@refood/silpo"
+import { type Config, Duration, Effect, Layer, Option, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpRouter, HttpServer } from "effect/http"
 import { AppRoutes } from "../../src/App.ts"
 import { RecipeAccess } from "../../src/http/RecipeHandlers.ts"
 import { RecipeTranslations } from "../../src/RecipeTranslations.ts"
+import { MediaAccess } from "../../src/media/MediaAccess.ts"
+import { MediaStore } from "../../src/media/MediaStore.ts"
+import { UnavailableFeatures } from "../../src/mcp/Unavailable.ts"
 import { OidcClient } from "../../src/oidc/OidcClient.ts"
 import { ApiSettings, type ApiSettingsShape } from "../../src/Settings.ts"
+import { SilpoDisabled } from "../../src/Silpo.ts"
+import { fakeFetcher, fakeMcpRepository, type TestDocument } from "./FakeMcp.ts"
 import { type FakeState, fakeRepositories } from "./Fakes.ts"
 
 export const appOrigin = "https://refood.test"
@@ -21,7 +29,14 @@ export const testSettings = (issuer: string): ApiSettingsShape => ({
     redirectUrl: `${appOrigin}/auth/callback`
   },
   sessionLifetime: Duration.days(14),
-  inviteLifetime: Duration.hours(72)
+  inviteLifetime: Duration.hours(72),
+  trustProxy: false,
+  media: {
+    root: "/nonexistent",
+    maxImageBytes: 64 * 1024,
+    userAgent: "refood-test",
+    theMealDbKey: Option.none()
+  }
 })
 
 /** An OIDC client that is never reached: endpoint tests start with a session. */
@@ -38,6 +53,9 @@ export interface RequestOptions {
   readonly cookies?: Readonly<Record<string, string>>
   readonly origin?: string | null
   readonly json?: unknown
+  /** A raw body, sent as `application/octet-stream`. */
+  readonly bytes?: Uint8Array
+  readonly headers?: Readonly<Record<string, string>>
   readonly form?: Readonly<Record<string, string>>
   readonly acceptLanguage?: string
 }
@@ -61,23 +79,73 @@ export const UnusedTranslations = Layer.succeed(
   })
 )
 
+const unused = () => Effect.die(new Error("Media is not part of this test"))
+
+/**
+ * Images that are never reached. The fetcher is `fakeFetcher(documents)` unless `media` brings its
+ * own, which then replaces it.
+ */
+export const UnusedMedia = Layer.mergeAll(
+  Layer.succeed(MediaAccess, { forScope: unused }),
+  Layer.succeed(MediaStore, { save: unused, read: unused, remove: unused }),
+  Layer.succeed(PhotoSearch, { find: unused, resolve: unused, download: unused })
+)
+
+/** Planning that is never reached; `planning.test.ts` runs it against Postgres. */
+export const UnusedPlanning = Layer.mergeAll(
+  Layer.succeed(
+    PlanningAccess,
+    PlanningAccess.of({ forScope: () => Effect.die(new Error("Planning is not part of this test")) })
+  ),
+  SilpoDisabled
+)
+
+const testServices = (
+  state: FakeState,
+  oidc: Layer.Layer<OidcClient>,
+  issuer: string,
+  recipes: Layer.Layer<RecipeAccess>,
+  translations: Layer.Layer<RecipeTranslations>,
+  documents: ReadonlyMap<string, TestDocument>,
+  media: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>,
+  planning: Layer.Layer<PlanningAccess | SilpoClient>
+) =>
+  Layer.mergeAll(
+    fakeRepositories(state),
+    fakeMcpRepository(),
+    fakeFetcher(documents),
+    oidc,
+    recipes,
+    translations,
+    // Built apart, so a fetcher inside `media` is not the memoized one of `fakeFetcher`.
+    Layer.fresh(media),
+    // The api's tests reach /mcp's authorization and tool list, never a Household's data.
+    Layer.succeed(HouseholdData, { forScope: () => Effect.die("no Household data in api tests") }),
+    // Before `planning`, whose Silpo client replaces the unavailable one.
+    UnavailableFeatures,
+    planning,
+    SecureRandom.layerWebCrypto,
+    Layer.succeed(ApiSettings, testSettings(issuer)),
+    HttpServer.layerServices
+  )
+
+/** Everything the app's routes need, whether faked or on Postgres. */
+export type TestServices = Layer.Success<ReturnType<typeof testServices>>
+
 export const makeTestApp = (
   state: FakeState,
   oidc: Layer.Layer<OidcClient> = UnusedOidc,
   issuer = "https://auth.test",
   recipes: Layer.Layer<RecipeAccess> = UnusedRecipes,
-  translations: Layer.Layer<RecipeTranslations> = UnusedTranslations
-) =>
+  translations: Layer.Layer<RecipeTranslations> = UnusedTranslations,
+  documents: ReadonlyMap<string, TestDocument> = new Map(),
+  media: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError> = UnusedMedia,
+  planning: Layer.Layer<PlanningAccess | SilpoClient> = UnusedPlanning
+) => serve(testServices(state, oidc, issuer, recipes, translations, documents, media, planning))
+
+/** The app's routes over the given services, called in process. */
+export const serve = <E>(services: Layer.Layer<TestServices, E>) =>
   Effect.gen(function* () {
-    const services = Layer.mergeAll(
-      fakeRepositories(state),
-      oidc,
-      recipes,
-      translations,
-      SecureRandom.layerWebCrypto,
-      Layer.succeed(ApiSettings, testSettings(issuer)),
-      HttpServer.layerServices
-    )
     const { handler, dispose } = HttpRouter.toWebHandler(AppRoutes.pipe(Layer.provide(services)), {
       disableLogger: true
     })
@@ -85,7 +153,7 @@ export const makeTestApp = (
 
     const request = (method: string, path: string, options: RequestOptions = {}) =>
       Effect.promise(() => {
-        const headers = new Headers()
+        const headers = new Headers({ ...options.headers })
         const cookies = {
           ...options.cookies,
           ...(options.session === undefined ? {} : { "__Host-refood_session": options.session })
@@ -103,7 +171,14 @@ export const makeTestApp = (
         if (options.acceptLanguage !== undefined) {
           headers.set("accept-language", options.acceptLanguage)
         }
-        let body: string | null = null
+        for (const [name, value] of Object.entries(options.headers ?? {})) {
+          headers.set(name, value)
+        }
+        let body: string | Uint8Array<ArrayBuffer> | null = null
+        if (options.bytes !== undefined) {
+          headers.set("content-type", "application/octet-stream")
+          body = new Uint8Array(options.bytes)
+        }
         if (options.json !== undefined) {
           headers.set("content-type", "application/json")
           body = JSON.stringify(options.json)
