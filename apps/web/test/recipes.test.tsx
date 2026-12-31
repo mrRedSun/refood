@@ -5,18 +5,10 @@ import { userEvent } from "@testing-library/user-event"
 import { Effect, Option } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { TranslationLimited, type RecipeApiShape } from "../src/features/recipes/api/RecipeApi.ts"
+import { ApiUnavailable } from "../src/api/WebApi.ts"
 import { renderApp } from "./harness.tsx"
 import { setupViewTests } from "./setup.ts"
-import {
-  content,
-  fakeKitchen,
-  recipeIds,
-  stage,
-  syrnyky,
-  syrnykyContent,
-  unservedKitchen,
-  type FakeKitchen
-} from "./kitchen.ts"
+import { content, fakeKitchen, recipeIds, stage, syrnyky, syrnykyContent, type FakeKitchen } from "./kitchen.ts"
 
 setupViewTests()
 
@@ -45,9 +37,10 @@ describe("the library", () => {
     expect(router.state.location.search).toEqual({})
   })
 
-  it("says so while the server has no recipe endpoints, with a way to try again", async () => {
-    renderApp("/recipes", { kitchen: unservedKitchen })
-    expect(await screen.findByText("This part of refood isn't connected on this server yet.")).toBeDefined()
+  it("says so when the server can't be reached, with a way to try again", async () => {
+    const list = () => Effect.fail(new ApiUnavailable({ cause: "offline" }))
+    renderApp("/recipes", { kitchen: fakeKitchen({ recipes: { list } }) })
+    expect(await screen.findByText("Couldn't reach refood. Check your connection and try again.")).toBeDefined()
     expect(screen.getByRole("button", { name: "Try again" })).toBeDefined()
   })
 

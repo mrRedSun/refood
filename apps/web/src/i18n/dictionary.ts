@@ -1,4 +1,4 @@
-import type { AgentFailure, Meal, Unit } from "@refood/domain"
+import type { AgentFailure, Meal, SilpoReturn, Unit } from "@refood/domain"
 import type { ChangeKind, ThemeName } from "@refood/ui"
 import type { ToolKind } from "../features/chat/tools.ts"
 import type { ToolOutcome } from "../features/chat/turn.ts"
@@ -63,6 +63,7 @@ export interface Dictionary {
     readonly threadsFailed: string
     readonly historyFailed: string
     readonly actionFailed: string
+    readonly tooLong: string
     readonly conversation: string
     readonly tools: Readonly<Record<ToolKind, string>>
     readonly toolStates: Readonly<Record<"running" | ToolOutcome, string>>
@@ -226,11 +227,30 @@ export interface Dictionary {
     readonly connectTitle: string
     readonly connectHint: string
     readonly reconnectHint: string
-    readonly goToProfile: string
     readonly toolChanged: string
     readonly unreachable: string
     readonly openSilpo: string
     readonly orderHint: string
+  }
+  readonly silpo: {
+    readonly heading: string
+    readonly notConfigured: string
+    readonly notConnected: string
+    readonly householdCart: string
+    readonly connected: string
+    readonly reauthorize: string
+    readonly connect: string
+    readonly reconnect: string
+    readonly disconnect: string
+    readonly disconnected: string
+    readonly share: string
+    readonly shareHint: string
+    readonly sharedConflict: string
+    readonly householdNeeded: string
+    readonly statusFailed: string
+    readonly unreachable: string
+    /** How connecting ended, once the browser is back from Silpo. */
+    readonly returned: Readonly<Record<SilpoReturn, string>>
   }
   readonly profile: {
     readonly title: string
@@ -265,7 +285,6 @@ export interface Dictionary {
     readonly kitchenNotesHint: string
     readonly connections: string
     readonly silpo: string
-    readonly silpoNotConnected: string
     readonly mcpClients: string
     readonly mcpClientsNone: string
     readonly telegram: string

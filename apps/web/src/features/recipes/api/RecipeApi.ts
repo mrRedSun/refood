@@ -4,6 +4,7 @@ import {
   type HouseholdRequired,
   type ImageLicense,
   type ImportJobId,
+  type ImportProgressView,
   type ImportStage,
   type Locale,
   type PhotoRef,
@@ -16,11 +17,13 @@ import {
   type RecipeView,
   type RevisionConflict,
   type RevisionEntry,
+  type Servings,
   type SignInRequired
 } from "@refood/domain"
-import { Context, Data, DateTime, Effect, Layer, Option, Stream } from "effect"
+import { Context, Data, DateTime, Duration, Effect, Layer, Option, Stream } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
+import { streamed } from "../../../api/streamed.ts"
 import { ApiUnavailable } from "../../../api/WebApi.ts"
 
 export type { PhotoSourceName }
@@ -80,10 +83,14 @@ export interface ImportProgress {
   readonly recipeId: Option.Option<RecipeId>
 }
 
-/** The server does not offer this operation yet; see "apps/web" in docs/ARCHITECTURE.md. */
-export class NotServedYet extends Data.TaggedError("NotServedYet") {}
-/** The Recipe, revision or job is not in the Member's Household. */
+/** The Recipe or revision is not in the Member's Household. */
 export class RecipeGone extends Data.TaggedError("RecipeGone") {}
+/** The import job is not in the Member's Household. */
+export class ImportGone extends Data.TaggedError("ImportGone") {}
+/** Too many imports are already running or waiting. */
+export class ImportsBusy extends Data.TaggedError("ImportsBusy") {}
+/** The job is not waiting for its servings any more. */
+export class ImportMovedOn extends Data.TaggedError("ImportMovedOn") {}
 /** The Member asked for more translations than their limit allows for now. */
 export class TranslationLimited extends Data.TaggedError("TranslationLimited")<{
   readonly retryAfterSeconds: number
@@ -92,7 +99,8 @@ export class PhotoRejected extends Data.TaggedError("PhotoRejected")<{
   readonly reason: "unsupported" | "tooLarge" | "unavailable"
 }> {}
 
-export type RecipeFailure = ApiUnavailable | SignInRequired | HouseholdRequired | NotServedYet | RecipeGone
+export type RecipeFailure = ApiUnavailable | SignInRequired | HouseholdRequired | RecipeGone
+export type ImportError = ApiUnavailable | SignInRequired | HouseholdRequired | ImportGone
 export type RecipeWriteFailure = RecipeFailure | RevisionConflict
 
 /**
@@ -129,26 +137,40 @@ export interface RecipeApiShape {
     basedOn: RecipeRevisionId,
     pick: PhotoPick
   ) => Effect.Effect<RecipeRecord, RecipeWriteFailure | PhotoRejected>
-  readonly startImport: (request: ImportRequest) => Effect.Effect<ImportJobId, RecipeFailure>
+  readonly startImport: (
+    request: ImportRequest
+  ) => Effect.Effect<ImportJobId, RecipeFailure | ImportsBusy | PhotoRejected>
   /**
    * Reports the job's latest saved stage first and then each later one, and returns after a terminal
-   * stage. Calling it again after a lost connection resumes. Interrupting it leaves the job running.
+   * stage. A dropped connection is opened again a few times before it fails. Interrupting it leaves
+   * the job running.
    */
   readonly followImport: (
     id: ImportJobId,
     onProgress: (progress: ImportProgress) => void
-  ) => Effect.Effect<void, RecipeFailure>
-  readonly cancelImport: (id: ImportJobId) => Effect.Effect<void, RecipeFailure>
+  ) => Effect.Effect<void, ImportError>
+  /** Answers a job that asks for the number of servings. */
+  readonly supplyServings: (
+    id: ImportJobId,
+    servings: Servings
+  ) => Effect.Effect<ImportProgress, ImportError | ImportMovedOn>
+  readonly cancelImport: (id: ImportJobId) => Effect.Effect<void, ImportError>
 }
 
 const unavailable = (cause: unknown) => Effect.fail(new ApiUnavailable({ cause }))
 const transportFailures = { HttpClientError: unavailable, SchemaError: unavailable, TimeoutError: unavailable } as const
 const gone = () => Effect.fail(new RecipeGone())
-const notServed = Effect.suspend(() => Effect.fail(new NotServedYet()))
+const importGone = () => Effect.fail(new ImportGone())
 const callTimeout = "10 seconds"
 const photoTimeout = "30 seconds"
 // A first read in a language waits for the model.
 const translationTimeout = "60 seconds"
+/** How often in a row a dropped progress stream is opened again, waiting twice as long each time. */
+const reconnects = 4
+
+/** Whether a job stops at this stage, so nothing more follows. */
+export const isFinalStage = (stage: ImportStage): boolean =>
+  stage._tag === "Completed" || stage._tag === "NeedsInput" || stage._tag === "Failed"
 
 const toPhoto = (image: RecipeImage): RecipePhoto => ({
   url: `/media/${encodeURIComponent(image.mediaId)}`,
@@ -173,6 +195,11 @@ const toRevision = (entry: RevisionEntry): RevisionRecord => ({
   createdAt: DateTime.toDateUtc(entry.createdAt)
 })
 
+const toProgress = (view: typeof ImportProgressView.Type): ImportProgress => ({
+  stage: view.stage,
+  recipeId: view.recipeId
+})
+
 const toPhotoSearch = (result: PhotoSearchResult): PhotoSearch => ({
   offers: result.candidates.map((candidate) => ({
     ref: candidate.ref,
@@ -191,15 +218,69 @@ const toPhotoSearch = (result: PhotoSearchResult): PhotoSearch => ({
 
 export class RecipeApi extends Context.Service<RecipeApi, RecipeApiShape>()("@refood/web/RecipeApi") {
   /**
-   * Connects Recipe, revision, translation and photo operations to `/api/recipes/*` and `/media/*`
-   * through the `RefoodApi` contract. Operations not yet in the contract (`listDeleted`
-   * and imports) answer `NotServedYet`.
+   * Connects Recipe, revision, translation, photo and import operations to `/api/recipes/*`,
+   * `/api/imports/*` and `/media/*` through the `RefoodApi` contract.
    */
   static readonly layer = (baseUrl: string) =>
     Layer.effect(
       RecipeApi,
       Effect.gen(function* () {
         const client = yield* HttpApiClient.make(RefoodApi, { baseUrl })
+        const bytesOf = (file: Blob) =>
+          Effect.tryPromise({
+            try: () => file.arrayBuffer().then((buffer) => new Uint8Array(buffer)),
+            catch: (cause) => new ApiUnavailable({ cause })
+          })
+
+        /** One connection to the job's events. It fails when it ends before a final stage. */
+        const listen = (id: ImportJobId, onProgress: (progress: ImportProgress) => void) =>
+          streamed(
+            client.imports
+              .events({ params: { id } })
+              .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures))
+          ).pipe(
+            Stream.tap((view) =>
+              Effect.sync(() => {
+                onProgress(toProgress(view))
+              })
+            ),
+            Stream.takeUntil((view) => isFinalStage(view.stage)),
+            Stream.runLast,
+            Effect.catchTags({ ImportJobNotFound: importGone }),
+            Effect.flatMap((last) =>
+              Option.exists(last, (view) => isFinalStage(view.stage))
+                ? Effect.void
+                : Effect.fail(new ApiUnavailable({ cause: "stream" }))
+            )
+          )
+
+        /**
+         * Listens until a final stage. `attempt` counts the connections in a row that brought nothing
+         * new; a new stage starts the count again.
+         */
+        const follow = (
+          id: ImportJobId,
+          onProgress: (progress: ImportProgress) => void,
+          seen: Option.Option<ImportStage["_tag"]>,
+          attempt: number
+        ): Effect.Effect<void, ImportError> =>
+          Effect.suspend(() => {
+            let latest = seen
+            return listen(id, (progress) => {
+              latest = Option.some(progress.stage._tag)
+              onProgress(progress)
+            }).pipe(
+              Effect.catchTag("ApiUnavailable", (error) => {
+                const next = Option.getOrUndefined(latest) === Option.getOrUndefined(seen) ? attempt + 1 : 1
+                return next > reconnects
+                  ? Effect.fail(error)
+                  : Effect.sleep(Duration.seconds(2 ** (next - 1))).pipe(
+                      Effect.andThen(follow(id, onProgress, latest, next))
+                    )
+              })
+            )
+          })
+
         return RecipeApi.of({
           list: (query) =>
             client.recipes.list({ query: query.trim() === "" ? {} : { q: query.trim() } }).pipe(
@@ -207,7 +288,11 @@ export class RecipeApi extends Context.Service<RecipeApi, RecipeApiShape>()("@re
               Effect.timeout(callTimeout),
               Effect.catchTags(transportFailures)
             ),
-          listDeleted: notServed,
+          listDeleted: client.recipes.listDeleted({ query: {} }).pipe(
+            Effect.map((views) => views.map(toRecord)),
+            Effect.timeout(callTimeout),
+            Effect.catchTags(transportFailures)
+          ),
           get: (id) =>
             client.recipes
               .get({ params: { id } })
@@ -285,10 +370,7 @@ export class RecipeApi extends Context.Service<RecipeApi, RecipeApiShape>()("@re
               ),
           choosePhoto: (id, basedOn, pick) => {
             if (pick._tag === "Upload") {
-              return Effect.tryPromise({
-                try: () => pick.file.arrayBuffer().then((buffer) => new Uint8Array(buffer)),
-                catch: (cause) => new ApiUnavailable({ cause })
-              }).pipe(
+              return bytesOf(pick.file).pipe(
                 Effect.flatMap((bytes) =>
                   client.recipes.uploadPhoto({ params: { id }, query: { basedOn }, payload: Stream.make(bytes) }).pipe(
                     Effect.map(toRecord),
@@ -321,9 +403,46 @@ export class RecipeApi extends Context.Service<RecipeApi, RecipeApiShape>()("@re
               })
             )
           },
-          startImport: () => notServed,
-          followImport: () => notServed,
-          cancelImport: () => notServed
+          startImport: (request) =>
+            request._tag === "Photo"
+              ? bytesOf(request.file).pipe(
+                  Effect.flatMap((bytes) =>
+                    client.imports.startPhoto({ payload: Stream.make(bytes) }).pipe(
+                      Effect.map((started) => started.id),
+                      Effect.timeout(photoTimeout),
+                      Effect.catchTags({
+                        ...transportFailures,
+                        ImportBusy: () => Effect.fail(new ImportsBusy()),
+                        ImageUnsupported: () => Effect.fail(new PhotoRejected({ reason: "unsupported" })),
+                        ImageTooLarge: () => Effect.fail(new PhotoRejected({ reason: "tooLarge" }))
+                      })
+                    )
+                  )
+                )
+              : client.imports.start({ payload: request }).pipe(
+                  Effect.map((started) => started.id),
+                  Effect.timeout(callTimeout),
+                  Effect.catchTags({ ...transportFailures, ImportBusy: () => Effect.fail(new ImportsBusy()) })
+                ),
+          followImport: (id, onProgress) => follow(id, onProgress, Option.none(), 0),
+          supplyServings: (id, servings) =>
+            client.imports.supplyServings({ params: { id }, payload: { servings } }).pipe(
+              Effect.map(toProgress),
+              Effect.timeout(callTimeout),
+              Effect.catchTags({
+                ...transportFailures,
+                ImportJobNotFound: importGone,
+                ImportNotWaiting: () => Effect.fail(new ImportMovedOn())
+              })
+            ),
+          cancelImport: (id) =>
+            client.imports
+              .cancel({ params: { id } })
+              .pipe(
+                Effect.asVoid,
+                Effect.timeout(callTimeout),
+                Effect.catchTags({ ...transportFailures, ImportJobNotFound: importGone })
+              )
         })
       })
     )
@@ -354,6 +473,7 @@ export const recipeCalls = {
   choosePhoto: (id: RecipeId, basedOn: RecipeRevisionId, pick: PhotoPick) =>
     withRecipes((api) => api.choosePhoto(id, basedOn, pick)),
   startImport: (request: ImportRequest) => withRecipes((api) => api.startImport(request)),
+  supplyServings: (id: ImportJobId, servings: Servings) => withRecipes((api) => api.supplyServings(id, servings)),
   followImport: (id: ImportJobId, onProgress: (progress: ImportProgress) => void) =>
     withRecipes((api) => api.followImport(id, onProgress)),
   cancelImport: (id: ImportJobId) => withRecipes((api) => api.cancelImport(id))

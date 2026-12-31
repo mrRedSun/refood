@@ -4,10 +4,18 @@ import { Option } from "effect"
 import type { UnexpectedFailure } from "../../../api/remote.ts"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import type { Dictionary } from "../../../i18n/dictionary.ts"
-import type { PhotoRejected, RecipeFailure, RecipePhoto } from "../api/RecipeApi.ts"
+import type {
+  ImportGone,
+  ImportMovedOn,
+  ImportsBusy,
+  PhotoRejected,
+  RecipeFailure,
+  RecipePhoto
+} from "../api/RecipeApi.ts"
 import { amountText, confidenceText } from "../model/amounts.ts"
 
-export type ViewFailure = RecipeFailure | RevisionConflict | PhotoRejected | UnexpectedFailure
+export type ViewFailure =
+  RecipeFailure | RevisionConflict | PhotoRejected | ImportGone | ImportsBusy | ImportMovedOn | UnexpectedFailure
 
 export const failureText = (t: Dictionary, failure: ViewFailure): string => {
   const words = t.kitchen.failures
@@ -15,8 +23,12 @@ export const failureText = (t: Dictionary, failure: ViewFailure): string => {
     case "ApiUnavailable":
     case "UnexpectedFailure":
       return words.unreachable
-    case "NotServedYet":
-      return words.notServed
+    case "ImportGone":
+      return words.importGone
+    case "ImportsBusy":
+      return words.importsBusy
+    case "ImportMovedOn":
+      return words.importMovedOn
     case "RecipeGone":
       return words.gone
     case "SignInRequired":

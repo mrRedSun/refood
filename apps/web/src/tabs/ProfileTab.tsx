@@ -8,7 +8,6 @@ import {
   NotebookPen,
   Plug,
   Send,
-  ShoppingBasket,
   Skeleton,
   TopBar
 } from "@refood/ui"
@@ -20,6 +19,7 @@ import { useRemote } from "../api/useRemote.ts"
 import { calls } from "../api/WebApi.ts"
 import { useNotices } from "../app/Notices.tsx"
 import { LegalLinks } from "../components/LegalLinks.tsx"
+import { SilpoSection } from "../features/silpo/SilpoSection.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { Appearance } from "../profile/Appearance.tsx"
 import { householdSection, type HouseholdSection as Section } from "../profile/household.ts"
@@ -113,12 +113,9 @@ export const ProfileTab = () => {
           <ListRow icon={NotebookPen} title={t.profile.kitchenNotesEmpty} description={t.profile.kitchenNotesHint} />
         </ListGroup>
 
+        <SilpoSection me={member.id} />
+
         <ListGroup heading={t.profile.connections}>
-          <ListRow
-            icon={ShoppingBasket}
-            title={t.profile.silpo}
-            trailing={<Status text={t.profile.silpoNotConnected} />}
-          />
           <ListRow icon={Send} title={t.profile.telegram} trailing={<Status text={t.profile.telegramNotLinked} />} />
           <ListRow icon={Plug} title={t.profile.mcpClients} trailing={<Status text={t.profile.mcpClientsNone} />} />
         </ListGroup>

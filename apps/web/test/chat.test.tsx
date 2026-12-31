@@ -9,7 +9,7 @@ import type { RecipeApiShape } from "../src/features/recipes/api/RecipeApi.ts"
 import { marta } from "./fixtures.ts"
 import { fakeApi, renderApp } from "./harness.tsx"
 import { fakeKitchen, recipeIds } from "./kitchen.ts"
-import { planIds, planKitchen, recipes } from "./planFixtures.ts"
+import { planIds, planKitchen, recipes, thread } from "./planFixtures.ts"
 import { setupViewTests } from "./setup.ts"
 
 setupViewTests()
@@ -67,6 +67,33 @@ describe("importing from chat", () => {
     await waitFor(() => {
       expect(router.state.location.search).toEqual({ job: recipeIds.job })
     })
+  })
+})
+
+describe("sharing a chat", () => {
+  it("shares the Member's own thread with the Household", async () => {
+    const shareThread = vi.fn(() => Effect.succeed({ ...thread, sharedWithHousehold: true }))
+    renderApp("/chat", { api: fakeApi({ threads: Effect.succeed([thread]), shareThread }) })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole("button", { name: "Chats" }))
+    await user.click(await screen.findByRole("switch", { name: 'Share "Dinner ideas" with the Household' }))
+    expect(shareThread).toHaveBeenCalledWith(thread.id, true)
+    expect(await screen.findByText("Shared with the Household")).toBeDefined()
+  })
+})
+
+describe("a message longer than the server takes", () => {
+  it("stays in the composer, with the reason", async () => {
+    const turn = vi.fn(() => Stream.fromIterable([event({ _tag: "Done" })]))
+    renderApp("/chat", { api: fakeApi({ turn }) })
+    const user = userEvent.setup()
+    const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Message to the chef" })
+    await user.click(box)
+    await user.paste("a".repeat(20_001))
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    expect(await screen.findByText("That message is too long. Send it in smaller parts.")).toBeDefined()
+    expect(box.value).toHaveLength(20_001)
+    expect(turn).not.toHaveBeenCalled()
   })
 })
 

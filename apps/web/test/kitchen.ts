@@ -2,7 +2,6 @@ import { AggregateVersion, ImportJobId, ImportStage, RecipeContent, RecipeId, Re
 import { Effect, Layer, Option, Schema } from "effect"
 import { ChefApi, type ChefApiShape } from "../src/features/cooking/api/ChefApi.ts"
 import { RecipeApi, type RecipeApiShape, type RecipeRecord } from "../src/features/recipes/api/RecipeApi.ts"
-import { unservedKitchen } from "../src/features/unserved.ts"
 
 /** Invented recipes, in the shapes the client port gives the views. */
 export const recipeIds = {
@@ -107,6 +106,7 @@ export const fakeKitchen = ({ recipes = {}, chef = {} }: FakeKitchen = {}): Laye
         findPhotos: () => unused,
         choosePhoto: () => unused,
         startImport: () => unused,
+        supplyServings: () => unused,
         followImport: () => unused,
         cancelImport: () => unused,
         ...recipes
@@ -114,5 +114,3 @@ export const fakeKitchen = ({ recipes = {}, chef = {} }: FakeKitchen = {}): Laye
     ),
     Layer.succeed(ChefApi, ChefApi.of({ ask: () => Effect.void, ...chef }))
   )
-
-export { unservedKitchen }

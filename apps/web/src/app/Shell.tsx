@@ -2,6 +2,7 @@ import { BookOpen, CalendarDays, MessageCircle, TabBar, User, useSpring, type Ic
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
 import { motion } from "motion/react"
 import { ChatSessionProvider } from "../features/chat/ChatSession.tsx"
+import { SilpoReturnNotice } from "../features/silpo/SilpoReturnNotice.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { NoticesProvider } from "./Notices.tsx"
 import { OfflineNotice } from "./OfflineNotice.tsx"
@@ -48,6 +49,7 @@ export const Shell = () => {
             transition={reduced ? transition : { ...transition, opacity: { duration: 0.12 } }}
           >
             <OfflineNotice />
+            <SilpoReturnNotice />
             <Outlet />
           </motion.main>
         </div>

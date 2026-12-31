@@ -209,11 +209,14 @@ describe("RecipeApi over /api/recipes/*", () => {
     })
   )
 
-  it.effect("keeps unmounted operations as NotServedYet", () =>
-    Effect.gen(function* () {
-      const recipes = yield* RecipeApi
-      assert.strictEqual((yield* Effect.flip(recipes.listDeleted))._tag, "NotServedYet")
-      assert.strictEqual((yield* Effect.flip(recipes.startImport({ _tag: "Text", text: "soup" })))._tag, "NotServedYet")
-    }).pipe(Effect.provide(answering({}).layer))
-  )
+  it.effect("lists deleted Recipes", () => {
+    const api = answering({ "GET /api/recipes/deleted": [200, [recipeJson]] })
+    return Effect.gen(function* () {
+      const deleted = yield* (yield* RecipeApi).listDeleted
+      assert.deepStrictEqual(
+        deleted.map((recipe) => recipe.id),
+        [recipeIds.syrnyky]
+      )
+    }).pipe(Effect.provide(api.layer))
+  })
 })

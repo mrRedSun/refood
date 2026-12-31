@@ -1,5 +1,5 @@
-import type { ImportJobId, RecipeContent, RecipeId } from "@refood/domain"
-import { Button, Check, cx, Icon, SegmentedControl, Sheet, TextField } from "@refood/ui"
+import { Servings, type ImportJobId, type RecipeContent, type RecipeId } from "@refood/domain"
+import { Button, Check, cx, Icon, SegmentedControl, Sheet, Stepper, TextField } from "@refood/ui"
 import { Option } from "effect"
 import { motion } from "motion/react"
 import { useCallback, useEffect, useReducer, useState } from "react"
@@ -32,14 +32,52 @@ export interface AddRecipeSheetProps {
 
 const order = ["Validating", "ReadingSource", "Downloading", "SamplingFrames", "Extracting", "Grounding"] as const
 
+/** The one question a job can be answered from here: how many the Recipe serves. */
+const ServingsAnswer = ({ jobId, onAnswered }: { readonly jobId: ImportJobId; readonly onAnswered: () => void }) => {
+  const { t } = useI18n()
+  const call = useCall()
+  const [servings, setServings] = useState(2)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<Option.Option<string>>(Option.none())
+  const save = () => {
+    setSaving(true)
+    setError(Option.none())
+    void call(recipeCalls.supplyServings(jobId, Servings.make(servings))).then((outcome) => {
+      setSaving(false)
+      // A job that moved on is listened to again, which shows where it is now.
+      if (outcome._tag === "Ok" || (outcome._tag === "Err" && outcome.error._tag === "ImportMovedOn")) onAnswered()
+      else if (outcome._tag === "Err") setError(Option.some(failureText(t, outcome.error)))
+    })
+  }
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <Stepper
+        value={servings}
+        min={1}
+        max={100}
+        valueLabel={t.kitchen.facts.servings(servings)}
+        decreaseLabel={t.kitchen.recipe.fewer}
+        increaseLabel={t.kitchen.recipe.more}
+        onChange={setServings}
+      />
+      {Option.match(error, { onNone: () => null, onSome: (text) => <Problem text={text} /> })}
+      <Button fullWidth disabled={saving} onClick={save}>
+        {t.kitchen.importing.saveServings}
+      </Button>
+    </div>
+  )
+}
+
 const Progress = ({
   state,
+  onAnswered,
   onCancel,
   onReconnect,
   onReset,
   onOpen
 }: {
   readonly state: Extract<ImportState, { _tag: "Following" | "Disconnected" }>
+  readonly onAnswered: () => void
   readonly onCancel: () => void
   readonly onReconnect: () => void
   readonly onReset: () => void
@@ -51,6 +89,17 @@ const Progress = ({
   const tag = Option.match(stage, { onNone: () => "Validating" as const, onSome: (s) => s._tag })
   const reached = order.findIndex((name) => name === tag)
   const over = Option.exists(state.progress, isTerminal)
+  // A job that is gone has nothing to reconnect to or to cancel.
+  const gone = state._tag === "Disconnected" && state.failure._tag === "ImportGone"
+  const asksServings = Option.exists(
+    state.progress,
+    ({ stage: current }) => current._tag === "NeedsInput" && current.ask === "enterServings"
+  )
+  // The chef saves the Recipe of an import it started itself, so such a job ends without one.
+  const savedByChef = Option.exists(
+    state.progress,
+    (progress) => progress.stage._tag === "Completed" && Option.isNone(progress.recipeId)
+  )
 
   return (
     <div className="flex flex-col gap-4 py-2">
@@ -65,8 +114,10 @@ const Progress = ({
               <p className="text-callout text-text-muted">{words.asks[current.ask]}</p>
             ) : null
         })}
+        {savedByChef ? <p className="text-callout text-text-muted">{words.savedByChef}</p> : null}
       </div>
-      {over ? null : (
+      {asksServings ? <ServingsAnswer jobId={state.jobId} onAnswered={onAnswered} /> : null}
+      {over || gone ? null : (
         <ol aria-label={words.progress} className="flex flex-col gap-2">
           {order.map((name, index) => (
             <motion.li
@@ -90,12 +141,14 @@ const Progress = ({
           ))}
         </ol>
       )}
-      {state._tag === "Disconnected" ? (
+      {state._tag !== "Disconnected" ? null : gone ? (
+        <Problem text={failureText(t, state.failure)} />
+      ) : (
         <>
           <Problem text={`${words.connectionLost} ${failureText(t, state.failure)}`} />
           <Button onClick={onReconnect}>{words.reconnect}</Button>
         </>
-      ) : null}
+      )}
       {Option.match(
         Option.flatMap(state.progress, (progress) => progress.recipeId),
         {
@@ -111,7 +164,7 @@ const Progress = ({
           )
         }
       )}
-      {over ? (
+      {over || gone ? (
         <Button variant="secondary" onClick={onReset}>
           {words.another}
         </Button>
@@ -141,6 +194,7 @@ const AddRecipe = ({ job, onJob, onDone }: Omit<AddRecipeSheetProps, "open" | "o
     Option.match(job, { onNone: () => editing, onSome: followingJob })
   )
   const following = state._tag === "Following" ? state.jobId : undefined
+  const round = state._tag === "Following" ? state.round : undefined
 
   useEffect(() => {
     if (following === undefined) return
@@ -155,7 +209,7 @@ const AddRecipe = ({ job, onJob, onDone }: Omit<AddRecipeSheetProps, "open" | "o
     return () => {
       controller.abort()
     }
-  }, [following, call])
+  }, [following, round, call])
 
   const start = useCallback(() => {
     if (mode === "manual") return
@@ -192,6 +246,9 @@ const AddRecipe = ({ job, onJob, onDone }: Omit<AddRecipeSheetProps, "open" | "o
     return (
       <Progress
         state={state}
+        onAnswered={() => {
+          dispatch({ _tag: "Reconnected" })
+        }}
         onReset={reset}
         onReconnect={() => {
           dispatch({ _tag: "Reconnected" })

@@ -15,7 +15,9 @@ export interface KitchenStrings {
   }
   readonly failures: {
     readonly unreachable: string
-    readonly notServed: string
+    readonly importGone: string
+    readonly importsBusy: string
+    readonly importMovedOn: string
     readonly gone: string
     readonly signedOut: string
     readonly householdRequired: string
@@ -145,6 +147,9 @@ export interface KitchenStrings {
     readonly cancel: string
     readonly connectionLost: string
     readonly reconnect: string
+    readonly saveServings: string
+    /** A finished job whose Recipe the chef saved itself, so there is none to open from here. */
+    readonly savedByChef: string
     readonly open: string
     readonly another: string
   }
@@ -215,6 +220,6 @@ export interface KitchenStrings {
     readonly send: string
     readonly stop: string
     readonly intro: (step: number) => string
-    readonly failed: string
+    readonly failures: Readonly<Record<"unavailable" | "notFound" | "lost" | "tooLong", string>>
   }
 }

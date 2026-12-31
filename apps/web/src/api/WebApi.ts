@@ -8,20 +8,17 @@ import {
   type SignedInMember
 } from "@refood/domain"
 import { Context, Effect, Layer, Option } from "effect"
-import { FetchHttpClient, HttpClient } from "effect/http"
-import { HttpApi, HttpApiClient } from "effect/http-api"
-import { ChatGroup } from "./agentContract.ts"
+import { FetchHttpClient } from "effect/http"
+import { HttpApiClient } from "effect/http-api"
 import { chatApi, type ChatApiShape } from "./chatApi.ts"
 import { ApiUnavailable, callTimeout, transportFailures } from "./errors.ts"
 import { planApi, type PlanApiShape } from "./planApi.ts"
+import { silpoApi, type SilpoApiShape } from "./silpoApi.ts"
 
 export { ApiUnavailable } from "./errors.ts"
 
-/** The chat group the web app calls that `RefoodApi` does not hold yet; see `agentContract.ts`. */
-class PendingApi extends HttpApi.make("refood-pending").add(ChatGroup) {}
-
 /** Everything the web app asks of apps/api. Views reach it through hooks, never by fetching. */
-export interface WebApiShape extends ChatApiShape, PlanApiShape {
+export interface WebApiShape extends ChatApiShape, PlanApiShape, SilpoApiShape {
   /** The signed-in Member, or `SignInRequired` when the session cookie is missing or expired. */
   readonly me: Effect.Effect<SignedInMember, SignInRequired | ApiUnavailable>
   readonly signOut: Effect.Effect<void, ApiUnavailable>
@@ -44,11 +41,10 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
       WebApi,
       Effect.gen(function* () {
         const client = yield* HttpApiClient.make(RefoodApi, { baseUrl })
-        const pending = yield* HttpApiClient.make(PendingApi, { baseUrl })
-        const http = yield* HttpClient.HttpClient
         return WebApi.of({
-          ...chatApi(pending, http, baseUrl),
+          ...chatApi(client),
           ...planApi(client),
+          ...silpoApi(client),
           me: client.auth.me().pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
           signOut: client.auth
             .signOut()
@@ -91,5 +87,6 @@ export const calls = {
   createInvite: withApi((api) => api.createInvite),
   threads: withApi((api) => api.threads),
   createThread: withApi((api) => api.createThread),
-  currentList: withApi((api) => api.currentList)
+  currentList: withApi((api) => api.currentList),
+  silpoStatus: withApi((api) => api.silpoStatus)
 } as const

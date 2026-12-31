@@ -138,7 +138,7 @@ describe("WebApi over the RefoodApi contract", () => {
 })
 
 /** An api whose turn answers `body` as server-sent events. */
-const streaming = (status: number, body: string) =>
+const streaming = (status: number, body: string, contentType = "text/event-stream") =>
   WebApi.layer("https://refood.example.org").pipe(
     Layer.provide(
       Layer.succeed(
@@ -147,7 +147,7 @@ const streaming = (status: number, body: string) =>
           Effect.succeed(
             HttpClientResponse.fromWeb(
               request,
-              new Response(body, { status, headers: { "content-type": "text/event-stream" } })
+              new Response(body, { status, headers: { "content-type": contentType } })
             )
           )
         )
@@ -185,11 +185,33 @@ describe("a turn over server-sent events", () => {
     Effect.gen(function* () {
       const error = yield* Effect.flip(turn)
       assert.strictEqual(error._tag, "SignInRequired")
-    }).pipe(Effect.provide(streaming(401, "")))
+    }).pipe(Effect.provide(streaming(401, JSON.stringify({ _tag: "SignInRequired" }), "application/json")))
   )
 })
 
-describe("the calls RefoodApi does not hold yet", () => {
+describe("connecting Silpo", () => {
+  const connecting = (authorizationUrl: string) =>
+    Effect.gen(function* () {
+      return yield* (yield* WebApi).silpoConnect("/profile")
+    }).pipe(Effect.provide(answering({ "POST /api/silpo/connect": [200, { authorizationUrl }] }).layer))
+
+  it.effect("follows only a web address", () =>
+    Effect.gen(function* () {
+      const url = yield* connecting("https://silpo.example.org/authorize")
+      assert.strictEqual(url.href, "https://silpo.example.org/authorize")
+      assert.strictEqual((yield* Effect.flip(connecting("javascript:alert(1)")))._tag, "ApiUnavailable")
+    })
+  )
+
+  it.effect("keeps a server without Silpo apart from a failure", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip((yield* WebApi).silpoConnect("/profile"))
+      assert.strictEqual(error._tag, "SilpoNotConfigured")
+    }).pipe(Effect.provide(answering({ "POST /api/silpo/connect": [503, { _tag: "SilpoNotConfigured" }] }).layer))
+  )
+})
+
+describe("calls that get no answer", () => {
   /** Runs `call` against an api that never answers, and reports how it ended after `wait`. */
   const hung = <A, E extends { readonly _tag: string }>(
     call: (api: WebApi["Service"]) => Effect.Effect<A, E>,

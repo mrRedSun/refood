@@ -1,5 +1,9 @@
-import type { RecipeId, RecipeRevisionId, Servings, Locale } from "@refood/domain"
-import { Context, Data, Effect } from "effect"
+import { RefoodApi, type Locale, type RecipeId, type RecipeRevisionId, type Servings } from "@refood/domain"
+import { Context, Data, Effect, Layer, Option, Stream } from "effect"
+import { FetchHttpClient } from "effect/http"
+import { HttpApiClient } from "effect/http-api"
+import { callTimeout, transportFailures } from "../../../api/errors.ts"
+import { streamed } from "../../../api/streamed.ts"
 
 /** A mid-cook question, scoped to the revision on screen and the step the cook is on. */
 export interface ChefQuestion {
@@ -12,14 +16,58 @@ export interface ChefQuestion {
   readonly question: string
 }
 
-export class ChefUnavailable extends Data.TaggedError("ChefUnavailable")<{ readonly reason: "failed" | "notServed" }> {}
+/**
+ * Why an answer did not arrive whole: the model could not give one, the Recipe or revision is gone,
+ * or the connection was lost.
+ */
+export class ChefUnavailable extends Data.TaggedError("ChefUnavailable")<{
+  readonly reason: "unavailable" | "notFound" | "lost"
+}> {}
 
 export interface ChefApiShape {
   /** Streams the answer: `onText` receives each new piece. Interrupting it stops the answer. */
   readonly ask: (question: ChefQuestion, onText: (piece: string) => void) => Effect.Effect<void, ChefUnavailable>
 }
 
-export class ChefApi extends Context.Service<ChefApi, ChefApiShape>()("@refood/web/ChefApi") {}
+const lost = () => Effect.fail(new ChefUnavailable({ reason: "lost" }))
+
+export class ChefApi extends Context.Service<ChefApi, ChefApiShape>()("@refood/web/ChefApi") {
+  /** Ask Chef over the `RefoodApi` contract, against the api at `baseUrl`. */
+  static readonly layer = (baseUrl: string) =>
+    Layer.effect(
+      ChefApi,
+      Effect.gen(function* () {
+        const client = yield* HttpApiClient.make(RefoodApi, { baseUrl })
+        return ChefApi.of({
+          ask: (question, onText) =>
+            streamed(
+              client.chat
+                .chef({ payload: question })
+                .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures))
+            ).pipe(
+              Stream.takeUntil((event) => event._tag !== "TextDelta"),
+              Stream.tap((event) =>
+                Effect.sync(() => {
+                  if (event._tag === "TextDelta") onText(event.text)
+                })
+              ),
+              Stream.runLast,
+              Effect.catchTags({ ApiUnavailable: lost, SignInRequired: lost, HouseholdRequired: lost }),
+              Effect.flatMap((last) => {
+                // A stream that ends on anything but a terminal event was cut short.
+                if (Option.isNone(last) || last.value._tag === "TextDelta") return lost()
+                return last.value._tag === "Done"
+                  ? Effect.void
+                  : Effect.fail(new ChefUnavailable({ reason: last.value.reason }))
+              })
+            )
+        })
+      })
+    )
+
+  /** The client over the browser's `fetch`. */
+  static readonly live = (baseUrl: string) => ChefApi.layer(baseUrl).pipe(Layer.provide(FetchHttpClient.layer))
+}
 
 export const askChef = (question: ChefQuestion, onText: (piece: string) => void) =>
   Effect.flatMap(Effect.service(ChefApi), (api) => api.ask(question, onText))

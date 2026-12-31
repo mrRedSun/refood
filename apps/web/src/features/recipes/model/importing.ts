@@ -1,32 +1,47 @@
 import type { ImportJobId } from "@refood/domain"
 import { Option } from "effect"
-import type { ImportProgress, ImportRequest, RecipeFailure } from "../api/RecipeApi.ts"
+import {
+  isFinalStage,
+  type ImportError,
+  type ImportProgress,
+  type ImportRequest,
+  type ImportsBusy,
+  type PhotoRejected,
+  type RecipeFailure
+} from "../api/RecipeApi.ts"
 import type { UnexpectedFailure } from "../../../api/remote.ts"
 
 export type ImportMode = "link" | "video" | "text" | "photo"
 
+export type StartFailure = RecipeFailure | ImportsBusy | PhotoRejected | UnexpectedFailure
+export type FollowFailure = ImportError | UnexpectedFailure
+
 /** Where one import stands, from the form to its end. */
 export type ImportState =
-  | { readonly _tag: "Editing"; readonly failure: Option.Option<RecipeFailure | UnexpectedFailure> }
+  | { readonly _tag: "Editing"; readonly failure: Option.Option<StartFailure> }
   | { readonly _tag: "Starting" }
   | {
       readonly _tag: "Following"
       readonly jobId: ImportJobId
+      /** Counts the times the job was asked about again, so each one listens anew. */
+      readonly round: number
       readonly progress: Option.Option<ImportProgress>
     }
   | {
       readonly _tag: "Disconnected"
       readonly jobId: ImportJobId
+      readonly round: number
       readonly progress: Option.Option<ImportProgress>
-      readonly failure: RecipeFailure | UnexpectedFailure
+      readonly failure: FollowFailure
     }
 
 export type ImportEvent =
   | { readonly _tag: "Submitted" }
   | { readonly _tag: "Started"; readonly jobId: ImportJobId }
-  | { readonly _tag: "Refused"; readonly failure: RecipeFailure | UnexpectedFailure }
+  | { readonly _tag: "Refused"; readonly failure: StartFailure }
   | { readonly _tag: "Progressed"; readonly progress: ImportProgress }
-  | { readonly _tag: "Lost"; readonly failure: RecipeFailure | UnexpectedFailure }
+  | { readonly _tag: "Lost"; readonly failure: FollowFailure }
+  /** Listen again: after a lost connection, or after the job was given what it asked for. */
   | { readonly _tag: "Reconnected" }
   | { readonly _tag: "Reset" }
 
@@ -35,6 +50,7 @@ export const editing: ImportState = { _tag: "Editing", failure: Option.none() }
 export const followingJob = (jobId: ImportJobId): ImportState => ({
   _tag: "Following",
   jobId,
+  round: 0,
   progress: Option.none()
 })
 
@@ -51,16 +67,15 @@ export const importReducer = (state: ImportState, event: ImportEvent): ImportSta
     case "Lost":
       return state._tag === "Following" ? { ...state, _tag: "Disconnected", failure: event.failure } : state
     case "Reconnected":
-      return state._tag === "Disconnected" ? { _tag: "Following", jobId: state.jobId, progress: state.progress } : state
+      return state._tag === "Following" || state._tag === "Disconnected"
+        ? { _tag: "Following", jobId: state.jobId, round: state.round + 1, progress: state.progress }
+        : state
     case "Reset":
       return editing
   }
 }
 
-export const isTerminal = (progress: ImportProgress): boolean => {
-  const tag = progress.stage._tag
-  return tag === "Completed" || tag === "NeedsInput" || tag === "Failed"
-}
+export const isTerminal = (progress: ImportProgress): boolean => isFinalStage(progress.stage)
 
 export type ImportProblem = "invalidLink" | "invalidVideo" | "emptyText" | "noPhoto"
 

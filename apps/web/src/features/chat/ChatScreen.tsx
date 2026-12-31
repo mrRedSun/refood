@@ -42,6 +42,9 @@ const ReadOnlyWatch = ({
   return null
 }
 
+/** The longest message the server takes. */
+const messageLimit = 20_000
+
 export const ChatScreen = () => {
   const { t, locale } = useI18n()
   const member = useMember()
@@ -72,6 +75,11 @@ export const ChatScreen = () => {
   }, [conversation.length, takeScrollTarget])
 
   const send = (text: string) => {
+    if (text.length > messageLimit) {
+      setDraft(text)
+      notify(t.chat.tooLong)
+      return
+    }
     setDraft("")
     void session.send(text, locale).then((sent) => {
       if (sent) return
