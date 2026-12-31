@@ -1,5 +1,6 @@
 import { Effect, Layer } from "effect"
 import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { machinePaths } from "../mcp/Routes.ts"
 import { ApiSettings } from "../Settings.ts"
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"])
@@ -33,7 +34,8 @@ export const SecurityMiddleware: Layer.Layer<never, never, HttpRouter.HttpRouter
     return (httpEffect) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest
-        if (!isAllowedOrigin(request.method, request.headers["origin"], origin)) {
+        const path = new URL(request.url, origin).pathname
+        if (!machinePaths.has(path) && !isAllowedOrigin(request.method, request.headers["origin"], origin)) {
           // No route has matched yet, so the request logger would record the raw path, invite token
           // and all. Log the refusal without it instead.
           return yield* HttpMiddleware.withLoggerDisabled(

@@ -178,10 +178,13 @@ const setup = Effect.gen(function* () {
         fetcher,
         Layer.succeed(PhotoSearchSettings, { userAgent: "refood-test", theMealDbKey: Option.none() })
       ])
-    ),
-    fetcher
+    )
   )
-  const app = yield* makeTestApp(state, UnusedOidc, "https://auth.test", { recipes: fakeRecipeAccess(recipes), media })
+  const app = yield* makeTestApp(state, UnusedOidc, "https://auth.test", {
+    recipes: fakeRecipeAccess(recipes),
+    media,
+    fetcher
+  })
   const home = HouseholdId.make(randomUUID())
   const olena = yield* member(state, "Olena", home)
   const stranger = yield* member(state, "Taras", HouseholdId.make(randomUUID()))

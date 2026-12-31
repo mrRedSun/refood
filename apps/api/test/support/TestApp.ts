@@ -11,6 +11,7 @@ import { MediaStore } from "../../src/media/MediaStore.ts"
 import { OidcClient } from "../../src/oidc/OidcClient.ts"
 import { ApiSettings, type ApiSettingsShape } from "../../src/Settings.ts"
 import { SilpoDisabled } from "../../src/Silpo.ts"
+import { fakeFetcher, fakeMcpRepository, type TestDocument } from "./FakeMcp.ts"
 import { type FakeState, fakeRepositories } from "./Fakes.ts"
 
 export const appOrigin = "https://refood.test"
@@ -32,7 +33,8 @@ export const testSettings = (issuer: string): ApiSettingsShape => ({
     maxImageBytes: 64 * 1024,
     userAgent: "refood-test",
     theMealDbKey: Option.none()
-  }
+  },
+  trustProxy: false
 })
 
 /** An OIDC client that is never reached: endpoint tests start with a session. */
@@ -58,9 +60,9 @@ export interface RequestOptions {
   readonly json?: unknown
   /** A raw body, sent as `application/octet-stream`. */
   readonly bytes?: Uint8Array
-  readonly headers?: Readonly<Record<string, string>>
   readonly form?: Readonly<Record<string, string>>
   readonly acceptLanguage?: string
+  readonly headers?: Readonly<Record<string, string>>
 }
 
 /** Recipes that are never reached: most endpoint tests are about other groups. */
@@ -75,8 +77,7 @@ const unused = () => Effect.die(new Error("Media is not part of this test"))
 export const UnusedMedia = Layer.mergeAll(
   Layer.succeed(MediaAccess, { forScope: unused }),
   Layer.succeed(MediaStore, { save: unused, read: unused, remove: unused }),
-  Layer.succeed(PhotoSearch, { find: unused, resolve: unused, download: unused }),
-  Layer.succeed(GuardedFetch, { get: unused })
+  Layer.succeed(PhotoSearch, { find: unused, resolve: unused, download: unused })
 )
 
 /** Planning that is never reached; `planning.test.ts` runs it against Postgres. */
@@ -94,10 +95,13 @@ const testServices = (
   issuer: string,
   recipes: Layer.Layer<RecipeAccess>,
   planning: Layer.Layer<PlanningAccess | SilpoClient>,
-  media: Layer.Layer<MediaAccess | MediaStore | PhotoSearch | GuardedFetch, Config.ConfigError>
+  media: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>,
+  fetcher: Layer.Layer<GuardedFetch, Config.ConfigError>
 ) =>
   Layer.mergeAll(
     fakeRepositories(state),
+    fakeMcpRepository(),
+    fetcher,
     oidc,
     recipes,
     planning,
@@ -121,9 +125,13 @@ export const makeTestApp = (
   options: {
     readonly recipes?: Layer.Layer<RecipeAccess>
     readonly planning?: Layer.Layer<PlanningAccess | SilpoClient>
-    readonly media?: Layer.Layer<MediaAccess | MediaStore | PhotoSearch | GuardedFetch, Config.ConfigError>
+    readonly media?: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>
     /** Given, the request logger runs and every log line is pushed here as text. */
     readonly logLines?: string[]
+    /** Client metadata documents the guarded fetcher serves, keyed by URL. */
+    readonly documents?: ReadonlyMap<string, TestDocument>
+    /** The guarded fetcher; by default one that serves `documents`. */
+    readonly fetcher?: Layer.Layer<GuardedFetch, Config.ConfigError>
   } = {}
 ) =>
   serve(
@@ -133,7 +141,8 @@ export const makeTestApp = (
       issuer,
       options.recipes ?? UnusedRecipes,
       options.planning ?? UnusedPlanning,
-      options.media ?? UnusedMedia
+      options.media ?? UnusedMedia,
+      options.fetcher ?? fakeFetcher(options.documents ?? new Map())
     ),
     options.logLines
   )
@@ -155,7 +164,7 @@ export const serve = <E>(services: Layer.Layer<TestServices, E>, logLines?: stri
 
     const request = (method: string, path: string, options: RequestOptions = {}) =>
       Effect.promise(() => {
-        const headers = new Headers()
+        const headers = new Headers({ ...options.headers })
         const cookies = {
           ...options.cookies,
           ...(options.session === undefined ? {} : { "__Host-refood_session": options.session })
@@ -172,9 +181,6 @@ export const serve = <E>(services: Layer.Layer<TestServices, E>, logLines?: stri
         }
         if (options.acceptLanguage !== undefined) {
           headers.set("accept-language", options.acceptLanguage)
-        }
-        for (const [name, value] of Object.entries(options.headers ?? {})) {
-          headers.set(name, value)
         }
         let body: string | Uint8Array<ArrayBuffer> | null = null
         if (options.bytes !== undefined) {

@@ -2,6 +2,7 @@ import {
   DatabaseLive,
   HouseholdRepositoryLive,
   InviteRepositoryLive,
+  McpAuthRepositoryLive,
   MemberRepositoryLive,
   SessionRepositoryLive,
   SignInAttemptRepositoryLive
@@ -16,6 +17,9 @@ import { ApiRoutes } from "./http/ApiHandlers.ts"
 import { RecipeAccess } from "./http/RecipeHandlers.ts"
 import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
+import { McpClients } from "./mcp/Clients.ts"
+import { McpTokens } from "./mcp/McpTokens.ts"
+import { McpRoutes } from "./mcp/Routes.ts"
 import { MediaAccess } from "./media/MediaAccess.ts"
 import { MediaStore } from "./media/MediaStore.ts"
 import { OidcClient } from "./oidc/OidcClient.ts"
@@ -28,8 +32,8 @@ import { WebSessions } from "./WebSessions.ts"
  * the repositories, the media store, the photo finder and fetcher, the OIDC client and the settings,
  * so tests can give it fakes.
  */
-export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, SecurityMiddleware).pipe(
-  Layer.provide(WebSessions.layer)
+export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, McpRoutes, SecurityMiddleware).pipe(
+  Layer.provide([WebSessions.layer, McpClients.layer, McpTokens.layer])
 )
 
 /** The repositories on Postgres, migrated before the first request. */
@@ -39,6 +43,7 @@ export const RepositoriesLive = Layer.mergeAll(
   SignInAttemptRepositoryLive,
   HouseholdRepositoryLive,
   InviteRepositoryLive,
+  McpAuthRepositoryLive,
   RecipeAccess.layer,
   SilpoLive,
   PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),

@@ -4,6 +4,7 @@ import { Migrator } from "effect/sql"
 import initial from "./migrations/0001_initial.ts"
 import signInAndInvites from "./migrations/0002_sign_in_and_invites.ts"
 import rowOrder from "./migrations/0003_row_order.ts"
+import mcpOauth from "./migrations/0004_mcp_oauth.ts"
 
 /**
  * Migrations, in order. They are forward-only and must be safe to run while the previous release
@@ -12,7 +13,8 @@ import rowOrder from "./migrations/0003_row_order.ts"
 export const migrations = Migrator.fromRecord({
   "0001_initial": initial,
   "0002_sign_in_and_invites": signInAndInvites,
-  "0003_row_order": rowOrder
+  "0003_row_order": rowOrder,
+  "0004_mcp_oauth": mcpOauth
 })
 
 const runMigrations = Migrator.make({})

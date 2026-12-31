@@ -2,6 +2,7 @@ import { assert, describe, layer } from "@effect/vitest"
 import {
   HouseholdRepositoryLive,
   InviteRepositoryLive,
+  McpAuthRepositoryLive,
   MemberRepositoryLive,
   SessionRepository,
   SessionRepositoryLive,
@@ -27,6 +28,7 @@ import { RecipeAccess } from "../src/http/RecipeHandlers.ts"
 import { ApiSettings } from "../src/Settings.ts"
 import { SilpoDisabled } from "../src/Silpo.ts"
 import { hashToken } from "../src/Tokens.ts"
+import { fakeFetcher } from "./support/FakeMcp.ts"
 import { serve, testSettings, UnusedMedia, UnusedOidc } from "./support/TestApp.ts"
 import { hasTestDatabase, TestDatabase } from "./support/TestDatabase.ts"
 
@@ -98,6 +100,8 @@ const services = (silpoLayer: Layer.Layer<SilpoClient>) =>
     SignInAttemptRepositoryLive,
     HouseholdRepositoryLive,
     InviteRepositoryLive,
+    McpAuthRepositoryLive,
+    fakeFetcher(new Map()),
     RecipeAccess.layer,
     PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
     silpoLayer,

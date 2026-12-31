@@ -2,9 +2,19 @@ import { Context, Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api"
 import { RevisionConflict } from "./Errors.ts"
 import { Household, MemberProfile } from "./Household.ts"
-import { HouseholdId, InviteId, MediaId, MemberId, RecipeId, RecipeRevisionId } from "./Ids.ts"
+import {
+  HouseholdId,
+  InviteId,
+  McpGrantId,
+  MediaId,
+  MemberId,
+  PersonalTokenId,
+  RecipeId,
+  RecipeRevisionId
+} from "./Ids.ts"
 import { CreatedInvite, HouseholdInvite, TokenRefusal } from "./Invite.ts"
 import { Locale } from "./Locale.ts"
+import { ConnectedClient, CreatedPersonalToken, McpAccessNotFound, NewPersonalToken, PersonalToken } from "./Mcp.ts"
 import { PhotoRef, PhotoSearchResult, RecipeImage } from "./Photo.ts"
 import { Ingredient, RecipeContent, RecipeStep } from "./Recipe.ts"
 import { AggregateVersion } from "./Version.ts"
@@ -119,6 +129,29 @@ export class HouseholdsGroup extends HttpApiGroup.make("households")
   )
   .middleware(SessionAuth)
   .prefix("/households") {}
+
+/** The Member's MCP access, for Profile: connected clients and personal tokens. */
+export class McpAccessGroup extends HttpApiGroup.make("mcpAccess")
+  .add(
+    HttpApiEndpoint.get("listClients", "/clients", { success: Schema.Array(ConnectedClient) }),
+    HttpApiEndpoint.delete("revokeClient", "/clients/:id", {
+      params: { id: McpGrantId },
+      success: HttpApiSchema.NoContent,
+      error: McpAccessNotFound
+    }),
+    HttpApiEndpoint.get("listTokens", "/tokens", { success: Schema.Array(PersonalToken) }),
+    HttpApiEndpoint.post("createToken", "/tokens", {
+      payload: NewPersonalToken,
+      success: CreatedPersonalToken.pipe(HttpApiSchema.status(201))
+    }),
+    HttpApiEndpoint.delete("revokeToken", "/tokens/:id", {
+      params: { id: PersonalTokenId },
+      success: HttpApiSchema.NoContent,
+      error: McpAccessNotFound
+    })
+  )
+  .middleware(SessionAuth)
+  .prefix("/mcp-access") {}
 
 /** A Recipe as the api returns it: the aggregate with the content of its current revision. */
 export const RecipeView = Schema.Struct({

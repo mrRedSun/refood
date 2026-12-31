@@ -61,7 +61,7 @@ describe("CatalogueRecipe", () => {
 })
 
 describe("RefoodApi", () => {
-  it("has a health endpoint, the session, Household, Recipe, media, planning and undo endpoints", () => {
+  it("has a health endpoint, the session, Household, MCP access, Recipe, media, planning and undo endpoints", () => {
     const endpoints: string[] = []
     HttpApi.reflect(RefoodApi, {
       onGroup: () => undefined,
@@ -78,6 +78,11 @@ describe("RefoodApi", () => {
       "POST /households/current/invites",
       "GET /households/current/invites",
       "DELETE /households/current/invites/:id",
+      "GET /mcp-access/clients",
+      "DELETE /mcp-access/clients/:id",
+      "GET /mcp-access/tokens",
+      "POST /mcp-access/tokens",
+      "DELETE /mcp-access/tokens/:id",
       "GET /recipes",
       "POST /recipes",
       "GET /recipes/:id",
