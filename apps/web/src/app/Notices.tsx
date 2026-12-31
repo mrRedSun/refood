@@ -7,7 +7,7 @@ export interface NoticeAction {
 }
 
 export interface Notices {
-  /** Shows a short notice below the top bar, with an action such as Undo when given one. */
+  /** Shows a short notice at the bottom, in room of its own, with an action such as Undo when given one. */
   readonly notify: (message: string, action?: NoticeAction) => void
 }
 
@@ -32,8 +32,9 @@ export const NoticesProvider = ({ children }: { readonly children: ReactNode }) 
     <NoticesContext value={value}>
       {children}
       <Toast
-        // Below the top bar or toolbar, so it never covers the composer, the tab bar or a screen's bottom action.
-        className="top-[calc(env(safe-area-inset-top)+4rem)] lg:left-16 lg:justify-end xl:left-60"
+        // At the bottom, in the room the layouts leave for it (styles.css), so it covers no control. On a
+        // desktop it lines up with the screen's right edge.
+        className="bottom-(--notice-bottom) lg:justify-items-end lg:px-3"
         open={notice !== undefined}
         id={notice?.id ?? 0}
         message={notice?.message ?? ""}

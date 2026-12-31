@@ -229,6 +229,7 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
             role="log"
             aria-label={t.chat.conversation}
             aria-live="off"
+            data-holds-end=""
             className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-6 py-5"
           >
             <Transcript view={view} />

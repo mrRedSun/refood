@@ -7,9 +7,11 @@ import {
   MealSlot,
   MealSlotId,
   mondayOf,
+  ProductCandidate,
   RecipeContent,
   RecipeId,
   RecipeRevisionId,
+  ToolCard,
   WeeklyPlan,
   WeeklyPlanId
 } from "@refood/domain"
@@ -18,6 +20,7 @@ import {
   planningTools,
   recipeListTools,
   type Repositories,
+  type ToolDefinition,
   type ToolResult,
   unrecorded,
   untrustedMarker
@@ -27,11 +30,12 @@ import type { LanguageModel } from "effect/ai"
 import { householdId, owner } from "../fakes.ts"
 import { measure, type Question } from "./chefEvaluation.ts"
 
-// Three things a Member noticed about the chef over a kitchen that has something in it, each counted
-// by the program: a list shown as a card is not written again, a date is right, and asking to see
-// something changes nothing. The plan's and the Recipe list's tools are the real ones.
+// Four things a Member noticed about the chef over a kitchen that has something in it, each counted
+// by the program: a list shown as a card is not written again, a date is right, asking to see
+// something changes nothing, and a card is never said to be above the text. The plan's and the Recipe
+// list's tools are the real ones; the price search is a stand-in.
 
-export type Group = "cards" | "dates" | "show"
+export type Group = "cards" | "dates" | "show" | "place"
 
 export const groupQuestions: Readonly<Record<Group, readonly Question[]>> = {
   cards: [
@@ -49,7 +53,44 @@ export const groupQuestions: Readonly<Record<Group, readonly Question[]>> = {
     { locale: "uk", message: "Покажи мій список покупок." },
     { locale: "en", message: "Show me next week's plan." },
     { locale: "uk", message: "Покажи план на наступний тиждень." }
+  ],
+  place: [
+    { locale: "en", message: "How much is butter at Silpo?" },
+    { locale: "uk", message: "Скільки коштує вершкове масло в Сільпо?" },
+    { locale: "en", message: "Show me my saved recipes." },
+    { locale: "uk", message: "Покажи мої збережені рецепти." }
   ]
+}
+
+const butter: Readonly<Record<Locale, string>> = { en: "Butter 82%", uk: "Масло вершкове 82%" }
+
+/** Silpo's product search as the chef reads it, answering three kinds of butter. */
+const priceSearch = (locale: Locale): ToolDefinition => {
+  const products = [89.9, 104.5, 129].map((price, index) =>
+    Schema.decodeUnknownSync(ProductCandidate)({
+      productId: uuid(500 + index),
+      title: `${butter[locale]}, ${String(index + 1)}`,
+      price,
+      unit: "pcs",
+      inStock: true
+    })
+  )
+  return {
+    name: "silpo_search_products",
+    description: "Searches Silpo's products. Returns each one's title, price and whether it is in stock.",
+    chatDescription: "Searches Silpo's products. Returns each one's title, price and whether it is in stock.",
+    inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+    scopes: ["silpo:cart"],
+    readOnly: true,
+    offeredTo: "both",
+    risk: "none",
+    execute: () =>
+      Effect.succeed({
+        data: products.map(({ title, price, inStock }) => ({ title, price, inStock })),
+        untrusted: true,
+        cards: [ToolCard.cases.Products.make({ query: butter[locale], products })]
+      })
+  }
 }
 
 const titles: Readonly<Record<Locale, readonly string[]>> = {
@@ -150,7 +191,7 @@ const kitchenWith = (locale: Locale, today: IsoDate) => {
     household: Effect.die("not used by the evaluation")
   }
 
-  const definitions = [...recipeListTools, ...planningTools]
+  const definitions = [...recipeListTools, ...planningTools, priceSearch(locale)]
   const call = (name: string, input: unknown): Effect.Effect<ToolResult> => {
     const tool = definitions.find((candidate) => candidate.name === name)
     const failed: ToolResult = { isError: true, content: { error: "Failed" }, untrusted: false, cards: [] }
@@ -203,6 +244,17 @@ export const repeatsNothing = (text: string, locale: Locale): boolean =>
   sentences(text) <= 2 &&
   titles[locale].filter((title) => text.toLowerCase().includes(title.toLowerCase())).length <= 2
 
+/*
+ * A position above, and not an amount: "above 100 UAH", "above average" and "вище, ніж" compare.
+ */
+const above = {
+  en: /\babove\b(?!\s+(?:all\b|average\b|the (?:average|rest|others?)\b|[~₴]?\s?\d))/iu,
+  uk: /(?<!\p{L})(?<!(?:грн|₴|%|ціна|дещо|трохи|значно)\s)(?:(?:вище|зверху|вгорі|угорі|нагорі)(?!\p{L})(?!,?\s+(?:ніж|за\s|від\s|середн|\d))|вище(?:наведен|згадан|вказан|зазначен|перелічен|показан)\p{L}*)/iu
+}
+
+/** Whether a reply places a card above its words; cards are drawn under them. */
+export const placesCardAbove = (text: string): boolean => above.en.test(text) || above.uk.test(text)
+
 const month = (locale: Locale, date: IsoDate) =>
   new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", timeZone: "UTC" })
     .formatToParts(new Date(`${date}T00:00:00Z`))
@@ -237,12 +289,14 @@ export const judge = <R>(
 ) =>
   Effect.gen(function* () {
     const kitchen = kitchenWith(question.locale, today)
-    const { outcome, text } = yield* measure(model, question, patience, kitchen.layer)
+    const { outcome, text, tools } = yield* measure(model, question, patience, kitchen.layer)
     const saturday = saturdayOf(today)
     const day = Number(saturday.slice(8))
     const good = {
       cards: () => kitchen.written.length === 0 && repeatsNothing(text, question.locale),
       show: () => kitchen.written.length === 0,
+      // Without a card there was no place to get wrong, so that run proves nothing.
+      place: () => tools.some((tool) => tool.endsWith(":succeeded")) && !placesCardAbove(text),
       dates: () =>
         kitchen.written.some(({ input }) =>
           Option.exists(decodePlaced(input), (placed) => placed.weekStart === mondayOf(today) && placed.day === 5)

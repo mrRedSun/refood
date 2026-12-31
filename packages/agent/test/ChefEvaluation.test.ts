@@ -4,7 +4,7 @@ import { Duration, Effect, Fiber, Option, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { callsTools, says, scriptedModel } from "./fakes.ts"
 import { evaluate, measure, questions, report } from "./support/chefEvaluation.ts"
-import { judge, namedDays } from "./support/kitchenEvaluation.ts"
+import { judge, namedDays, placesCardAbove } from "./support/kitchenEvaluation.ts"
 import { evaluateStops, judgeStop, stopKinds, stoppedThread, stopTools } from "./support/stopEvaluation.ts"
 import { omelette, suggest } from "./support/recipes.ts"
 
@@ -105,6 +105,49 @@ describe("the kitchen's evaluation", () => {
         assert.strictEqual((yield* judge(model.layer, "dates", question, patience, today)).good, good, reply)
       }
       assert.deepStrictEqual(namedDays("Saturday, January 2 and 3 January", "en", today), [2, 3])
+    })
+  )
+
+  it("fails an answer that places a card above the text, in English and Ukrainian", () => {
+    for (const reply of [
+      "The cards above show the prices.",
+      "See above: two are out of stock.",
+      "As listed above, butter is the cheapest.",
+      "Ціни — на картках вище.",
+      "Дивіться вище: двох немає в наявності.",
+      "Зверху видно, що найдешевше масло перше.",
+      "Вищенаведені товари є в наявності.",
+      "У списку вгорі п’ять рецептів."
+    ]) {
+      assert.isTrue(placesCardAbove(reply), reply)
+    }
+    for (const reply of [
+      "The card shows the prices. The first is the cheapest.",
+      "Two cost above 100 UAH, and one is above average.",
+      "Above all, check the date on the pack.",
+      "Картка показує ціни.",
+      "Два коштують вище 100 грн, а третій вище за середнє.",
+      "Ця ціна вище, ніж у решти.",
+      "Перший на 10 грн вище."
+    ]) {
+      assert.isFalse(placesCardAbove(reply), reply)
+    }
+  })
+
+  it.effect("counts where the card was placed only when a list card was shown", () =>
+    Effect.gen(function* () {
+      const question = { locale: "en", message: "How much is butter at Silpo?" } as const
+      const search = callsTools(["silpo_search_products", { query: "butter" }])
+      for (const [reply, good] of [
+        ["The first is the cheapest.", true],
+        ["The cards above show the prices.", false]
+      ] as const) {
+        const model = scriptedModel(search, says(reply))
+        assert.strictEqual((yield* judge(model.layer, "place", question, patience, today)).good, good, reply)
+        assert.include(model.asked[1]?.prompt, "never say where it is")
+      }
+      const noCard = scriptedModel(says("I did not look."))
+      assert.isFalse((yield* judge(noCard.layer, "place", question, patience, today)).good)
     })
   )
 })

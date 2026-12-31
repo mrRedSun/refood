@@ -8,9 +8,10 @@
 // EVAL_CONCURRENCY (default 3) questions run at a time, each given up after EVAL_PATIENCE_SECONDS
 // (default 150). EVAL_SAVE_RUNS=10 asks instead for "suggest one and save it", that many times in
 // English and in Ukrainian, and counts the runs that showed one card and saved it once.
-// EVAL_CARD_RUNS, EVAL_DATE_RUNS and EVAL_SHOW_RUNS ask each question of that group that many times
-// and count: no list beside a card, a right date, and nothing written by a request to see. Start with
-// two runs, which should keep a group near a minute.
+// EVAL_CARD_RUNS, EVAL_DATE_RUNS, EVAL_SHOW_RUNS and EVAL_PLACE_RUNS ask each question of that group
+// that many times and count: no list beside a card, a right date, nothing written by a request to
+// see, and no card said to be above the text. Start with two runs, which should keep a group near a
+// minute.
 // EVAL_STOP_RUNS and EVAL_GO_ON_RUNS stop a long answer before it said anything, after some text and
 // after a card, and then ask in the same thread, that many times for each of those three in English
 // and in Ukrainian: EVAL_STOP_RUNS for a KitchenNote, which must be all the chef does, and
@@ -35,7 +36,8 @@ const program = Effect.gen(function* () {
     [
       ["cards", "EVAL_CARD_RUNS"],
       ["dates", "EVAL_DATE_RUNS"],
-      ["show", "EVAL_SHOW_RUNS"]
+      ["show", "EVAL_SHOW_RUNS"],
+      ["place", "EVAL_PLACE_RUNS"]
     ] as const,
     ([group, variable]) =>
       Effect.map(Config.Int(variable).pipe(Config.withDefault(0)), (runs) => [group, runs] as const)

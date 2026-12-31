@@ -347,6 +347,19 @@
   }
 }
 
+/*
+ * What makes room for a notice (`motion/noticeRoom.ts`) moves with it. Each such box transitions its
+ * own edge: a transition of `--notice-room` itself would restyle the whole page on every frame.
+ * Reduced motion shortens this to nothing, as every other transition, below.
+ */
+@utility notice-motion {
+  transition:
+    margin-bottom var(--notice-motion, 0s),
+    padding-bottom var(--notice-motion, 0s),
+    min-height var(--notice-motion, 0s),
+    bottom var(--notice-motion, 0s);
+}
+
 @layer base {
   html {
     background-color: var(--rf-color-bg);

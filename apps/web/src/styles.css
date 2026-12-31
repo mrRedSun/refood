@@ -15,9 +15,19 @@
 /*
  * The room the navigation takes: below `lg` the floating tab dock (its 4rem, rim and the gap under
  * it), from there up a sidebar at the side.
+ *
+ * A notice takes room of its own while it shows (`--notice-room`, which the Toast sets): above the
+ * tab dock, or at the bottom edge where there is none, or where a sheet lies over it. Whatever is
+ * docked at the bottom moves up by that much.
  */
 :root {
-  --nav-bottom: calc(4.125rem + max(0.5rem, env(safe-area-inset-bottom)));
+  --tabs-room: calc(4.125rem + max(0.5rem, env(safe-area-inset-bottom)));
+  --notice-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  --nav-bottom: calc(var(--tabs-room) + var(--notice-room, 0px));
+}
+
+html:has([data-tabs]):not(:has([aria-modal="true"])) {
+  --notice-bottom: calc(var(--tabs-room) + 0.25rem);
 }
 
 /*
@@ -35,6 +45,6 @@ html:has([data-dock]) {
 
 @media (min-width: 64rem) {
   :root {
-    --nav-bottom: 0px;
+    --tabs-room: 0px;
   }
 }
