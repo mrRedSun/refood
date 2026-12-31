@@ -1,11 +1,12 @@
 import {
-  type AggregateRef,
+  AggregateRef,
   AggregateVersion,
   AgentCheckpointId,
   CheckpointCart,
   CheckpointEntry,
   CheckpointNotUndoable,
   CheckpointState,
+  MemberId,
   planUndo,
   RecipeId,
   UndoConflict
@@ -31,6 +32,22 @@ export interface UndoResult {
   readonly cart: Option.Option<CheckpointCart>
 }
 
+/** A checkpoint as a list shows it: what it touched, never the content. */
+export const CheckpointSummary = Schema.Struct({
+  id: AgentCheckpointId,
+  authorId: MemberId,
+  state: CheckpointState,
+  createdAt: Schema.DateTimeUtcFromString,
+  changes: Schema.Array(AggregateRef),
+  changesCart: Schema.Boolean
+})
+export type CheckpointSummary = typeof CheckpointSummary.Type
+
+const CheckpointRow = Schema.Struct({
+  ...CheckpointSummary.fields,
+  createdAt: Schema.DateTimeUtcFromDate
+})
+
 export class CheckpointRepository extends Context.Service<
   CheckpointRepository,
   {
@@ -39,6 +56,9 @@ export class CheckpointRepository extends Context.Service<
     /** Closes a checkpoint at the end of its turn, with the cart change that took effect, if any. */
     readonly close: (id: AgentCheckpointId, cart: Option.Option<CheckpointCart>) => Effect.Effect<void, NotFound>
     readonly state: (id: AgentCheckpointId) => Effect.Effect<CheckpointState, NotFound>
+    readonly summary: (id: AgentCheckpointId) => Effect.Effect<CheckpointSummary, NotFound>
+    /** The Household's checkpoints that changed something, newest first. */
+    readonly recent: (limit: number) => Effect.Effect<readonly CheckpointSummary[]>
     /**
      * Undoes a closed checkpoint, all or nothing, in one transaction: a compare-and-set from
      * `Closed` to `Undone`, a version check of every entry, the restoring writes, and a checkpoint
@@ -125,6 +145,38 @@ export const CheckpointRepositoryLive = Layer.effect(
     )
 
     const state = Effect.fn("CheckpointRepository.state")((id: AgentCheckpointId) => run(readState(id)))
+
+    const summaries = Effect.fnUntraced(function* (only: Option.Option<AgentCheckpointId>, limit: number) {
+      const rows = yield* sql<Record<string, unknown>>`
+        SELECT c.id, c.author_id AS "authorId", c.state, c.created_at AS "createdAt",
+          c.cart_diff IS NOT NULL AS "changesCart",
+          coalesce(
+            (SELECT jsonb_agg(DISTINCT jsonb_build_object('kind', e.kind, 'id', e.aggregate_id))
+             FROM checkpoint_entries e WHERE e.checkpoint_id = c.id),
+            '[]'::jsonb
+          ) AS changes
+        FROM agent_checkpoints c
+        WHERE c.household_id = ${scope.householdId}
+          AND ${Option.match(only, {
+            onNone: () =>
+              sql`(c.cart_diff IS NOT NULL OR EXISTS (SELECT 1 FROM checkpoint_entries e WHERE e.checkpoint_id = c.id))`,
+            onSome: (id) => sql`c.id = ${id}`
+          })}
+        ORDER BY c.created_at DESC, c.id
+        LIMIT ${limit}
+      `
+      return yield* Schema.decodeUnknownEffect(Schema.Array(CheckpointRow))(rows)
+    })
+
+    const summary = Effect.fn("CheckpointRepository.summary")((id: AgentCheckpointId) =>
+      run(
+        Effect.flatMap(summaries(Option.some(id), 1), (rows) =>
+          Effect.fromOption(Option.fromNullishOr(rows[0]), () => new NotFound({ kind: "AgentCheckpoint" }))
+        )
+      )
+    )
+
+    const recent = Effect.fn("CheckpointRepository.recent")((limit: number) => run(summaries(Option.none(), limit)))
 
     const currentVersion = Effect.fnUntraced(function* (ref: AggregateRef) {
       const table = sql(tableOf[ref.kind])
@@ -233,6 +285,6 @@ export const CheckpointRepositoryLive = Layer.effect(
       )
     )
 
-    return CheckpointRepository.of({ open, close, state, undo })
+    return CheckpointRepository.of({ summary, recent, open, close, state, undo })
   })
 )

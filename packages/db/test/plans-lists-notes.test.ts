@@ -255,6 +255,42 @@ describe.skipIf(!hasTestDatabase)("KitchenNote, WeeklyPlan, MealSlot, ShoppingLi
       )
     )
 
+    it.effect("lists only the Household's own checkpoints that changed something, newest first", () =>
+      Effect.gen(function* () {
+        const written = yield* as(
+          home,
+          Effect.gen(function* () {
+            const notes = yield* KitchenNoteRepository
+            const checkpoints = yield* CheckpointRepository
+            yield* turn(Effect.void)
+            const { id, result } = yield* turn(notes.create("Духовка гріє зліва"))
+            const recent = yield* checkpoints.recent(1)
+            assert.deepStrictEqual(
+              recent.map((summary) => summary.id),
+              [id]
+            )
+            const summary = yield* checkpoints.summary(id)
+            assert.deepStrictEqual(summary.changes, [{ kind: "KitchenNote", id: result.id }])
+            assert.strictEqual(summary.state, "Closed")
+            assert.isFalse(summary.changesCart)
+            return id
+          })
+        )
+        yield* as(
+          neighbour,
+          Effect.gen(function* () {
+            const checkpoints = yield* CheckpointRepository
+            const theirs = yield* checkpoints.recent(100)
+            assert.notInclude(
+              theirs.map((summary) => summary.id),
+              written
+            )
+            assert.strictEqual((yield* Effect.flip(checkpoints.summary(written)))._tag, "NotFound")
+          })
+        )
+      })
+    )
+
     it.effect("another Household can read or change none of the plans, slots, lists or notes", () =>
       Effect.gen(function* () {
         const week = Schema.decodeUnknownSync(MondayDate)("2027-01-04")
