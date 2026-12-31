@@ -39,6 +39,9 @@ export type ShoppingListId = typeof ShoppingListId.Type
 export const SilpoConnectionId = Uuid.pipe(Schema.brand("SilpoConnectionId"))
 export type SilpoConnectionId = typeof SilpoConnectionId.Type
 
+export const ShoppingListItemId = Uuid.pipe(Schema.brand("ShoppingListItemId"))
+export type ShoppingListItemId = typeof ShoppingListItemId.Type
+
 export const ChatThreadId = Uuid.pipe(Schema.brand("ChatThreadId"))
 export type ChatThreadId = typeof ChatThreadId.Type
 

@@ -1,4 +1,6 @@
 import { PhotoSearch } from "@refood/importer"
+import { PlanningAccess } from "@refood/mcp-server"
+import type { SilpoClient } from "@refood/silpo"
 import { type Config, Duration, Effect, Layer, Option, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpRouter, HttpServer } from "effect/http"
@@ -9,6 +11,7 @@ import { MediaAccess } from "../../src/media/MediaAccess.ts"
 import { MediaStore } from "../../src/media/MediaStore.ts"
 import { OidcClient } from "../../src/oidc/OidcClient.ts"
 import { ApiSettings, type ApiSettingsShape } from "../../src/Settings.ts"
+import { SilpoDisabled } from "../../src/Silpo.ts"
 import { fakeFetcher, fakeMcpRepository, type TestDocument } from "./FakeMcp.ts"
 import { type FakeState, fakeRepositories } from "./Fakes.ts"
 
@@ -87,6 +90,43 @@ export const UnusedMedia = Layer.mergeAll(
   Layer.succeed(PhotoSearch, { find: unused, resolve: unused, download: unused })
 )
 
+/** Planning that is never reached; `planning.test.ts` runs it against Postgres. */
+export const UnusedPlanning = Layer.mergeAll(
+  Layer.succeed(
+    PlanningAccess,
+    PlanningAccess.of({ forScope: () => Effect.die(new Error("Planning is not part of this test")) })
+  ),
+  SilpoDisabled
+)
+
+const testServices = (
+  state: FakeState,
+  oidc: Layer.Layer<OidcClient>,
+  issuer: string,
+  recipes: Layer.Layer<RecipeAccess>,
+  translations: Layer.Layer<RecipeTranslations>,
+  documents: ReadonlyMap<string, TestDocument>,
+  media: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>,
+  planning: Layer.Layer<PlanningAccess | SilpoClient>
+) =>
+  Layer.mergeAll(
+    fakeRepositories(state),
+    fakeMcpRepository(),
+    fakeFetcher(documents),
+    oidc,
+    recipes,
+    translations,
+    // Built apart, so a fetcher inside `media` is not the memoized one of `fakeFetcher`.
+    Layer.fresh(media),
+    planning,
+    SecureRandom.layerWebCrypto,
+    Layer.succeed(ApiSettings, testSettings(issuer)),
+    HttpServer.layerServices
+  )
+
+/** Everything the app's routes need, whether faked or on Postgres. */
+export type TestServices = Layer.Success<ReturnType<typeof testServices>>
+
 export const makeTestApp = (
   state: FakeState,
   oidc: Layer.Layer<OidcClient> = UnusedOidc,
@@ -94,22 +134,13 @@ export const makeTestApp = (
   recipes: Layer.Layer<RecipeAccess> = UnusedRecipes,
   translations: Layer.Layer<RecipeTranslations> = UnusedTranslations,
   documents: ReadonlyMap<string, TestDocument> = new Map(),
-  media: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError> = UnusedMedia
-) =>
+  media: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError> = UnusedMedia,
+  planning: Layer.Layer<PlanningAccess | SilpoClient> = UnusedPlanning
+) => serve(testServices(state, oidc, issuer, recipes, translations, documents, media, planning))
+
+/** The app's routes over the given services, called in process. */
+export const serve = <E>(services: Layer.Layer<TestServices, E>) =>
   Effect.gen(function* () {
-    const services = Layer.mergeAll(
-      fakeRepositories(state),
-      fakeMcpRepository(),
-      fakeFetcher(documents),
-      oidc,
-      recipes,
-      translations,
-      // Built apart, so a fetcher inside `media` is not the memoized one of `fakeFetcher`.
-      Layer.fresh(media),
-      SecureRandom.layerWebCrypto,
-      Layer.succeed(ApiSettings, testSettings(issuer)),
-      HttpServer.layerServices
-    )
     const { handler, dispose } = HttpRouter.toWebHandler(AppRoutes.pipe(Layer.provide(services)), {
       disableLogger: true
     })

@@ -10,6 +10,7 @@ import {
   SignInAttemptRepositoryLive
 } from "@refood/db"
 import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
+import { PlanningAccess } from "@refood/mcp-server"
 import { Effect, Layer, Path } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
@@ -27,6 +28,7 @@ import { McpRoutes } from "./mcp/Routes.ts"
 import { MediaAccess } from "./media/MediaAccess.ts"
 import { MediaStore } from "./media/MediaStore.ts"
 import { OidcClient } from "./oidc/OidcClient.ts"
+import { SilpoLive } from "./Silpo.ts"
 import { ApiSettings } from "./Settings.ts"
 import { WebSessions } from "./WebSessions.ts"
 
@@ -49,7 +51,9 @@ export const RepositoriesLive = Layer.mergeAll(
   RecipeAccess.layer,
   TranslationCacheAccess.layer,
   McpAuthRepositoryLive,
-  MediaAccess.layer
+  MediaAccess.layer,
+  SilpoLive,
+  PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive))
 ).pipe(Layer.provide(DatabaseLive))
 
 const PhotoSettingsLive = Layer.effect(
@@ -92,7 +96,8 @@ export interface ServiceParts<E> {
 
 /**
  * The services behind `AppRoutes`: Postgres from `DATABASE_URL` (migrated first), the OIDC
- * client, the media store, photo finder and guarded fetcher, secure randomness, translations on `parts.model`, and `parts.settings`. The rest of the
+ * client, the media store, photo finder and guarded fetcher, secure randomness, translations on
+ * `parts.model`, and `parts.settings`. Silpo is live once `SILPO_TOKEN_KEYS` is set. The rest of the
  * configuration (`DATABASE_URL`, `MODEL_*`) comes from the current `ConfigProvider`.
  */
 export const servicesWith = <E>(parts: ServiceParts<E>) =>
