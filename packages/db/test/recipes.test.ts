@@ -1,5 +1,13 @@
 import { assert, describe, layer } from "@effect/vitest"
-import { AgentCheckpointId, type CartDiff, HouseholdId, MemberId, RecipeContent, SilpoProductId } from "@refood/domain"
+import {
+  AgentCheckpointId,
+  type CheckpointCart,
+  HouseholdId,
+  MemberId,
+  RecipeContent,
+  SilpoConnectionId,
+  SilpoProductId
+} from "@refood/domain"
 import { Effect, Layer, Option, Result, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import {
@@ -168,8 +176,11 @@ describe.skipIf(!hasTestDatabase)("RecipeRepository and CheckpointRepository", (
         Effect.gen(function* () {
           const checkpoints = yield* CheckpointRepository
           const turn = yield* checkpoints.open
-          const diff: CartDiff = [{ productId: SilpoProductId.make("silpo-1"), from: 0, to: 2 }]
-          yield* checkpoints.close(turn, Option.some(diff))
+          const cart: CheckpointCart = {
+            connectionId: SilpoConnectionId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a99"),
+            diff: [{ productId: SilpoProductId.make("silpo-1"), from: 0, to: 2 }]
+          }
+          yield* checkpoints.close(turn, Option.some(cart))
 
           const results = yield* Effect.all(
             [Effect.result(checkpoints.undo(turn)), Effect.result(checkpoints.undo(turn))],
@@ -180,7 +191,7 @@ describe.skipIf(!hasTestDatabase)("RecipeRepository and CheckpointRepository", (
           const succeeded = results.filter(Result.isSuccess)
           const failed = results.filter(Result.isFailure)
           assert.strictEqual(succeeded.length, 1)
-          assert.deepStrictEqual(succeeded[0]?.success.cartDiff, Option.some(diff))
+          assert.deepStrictEqual(succeeded[0]?.success.cart, Option.some(cart))
           assert.strictEqual(failed[0]?.failure._tag, "CheckpointNotUndoable")
         })
       )

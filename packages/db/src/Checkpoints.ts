@@ -2,7 +2,7 @@ import {
   type AggregateRef,
   AggregateVersion,
   AgentCheckpointId,
-  CartDiff,
+  CheckpointCart,
   CheckpointEntry,
   CheckpointNotUndoable,
   CheckpointState,
@@ -17,10 +17,13 @@ import { NotFound } from "./Errors.ts"
 import { restoreRecipe } from "./Recipes.ts"
 import { HouseholdScope } from "./Scope.ts"
 
-/** What an undo leaves for the caller: the cart diff to reverse after the database part commits. */
+/**
+ * What an undo leaves for the caller: the cart change to reverse after the database part commits,
+ * with the SilpoConnection whose cart it was.
+ */
 export interface UndoResult {
   readonly undoCheckpointId: AgentCheckpointId
-  readonly cartDiff: Option.Option<CartDiff>
+  readonly cart: Option.Option<CheckpointCart>
 }
 
 export class CheckpointRepository extends Context.Service<
@@ -28,8 +31,8 @@ export class CheckpointRepository extends Context.Service<
   {
     /** Opens a checkpoint for one agent turn, or one outside client's call. */
     readonly open: Effect.Effect<AgentCheckpointId>
-    /** Closes a checkpoint at the end of its turn, with the cart diff that took effect, if any. */
-    readonly close: (id: AgentCheckpointId, cartDiff: Option.Option<CartDiff>) => Effect.Effect<void, NotFound>
+    /** Closes a checkpoint at the end of its turn, with the cart change that took effect, if any. */
+    readonly close: (id: AgentCheckpointId, cart: Option.Option<CheckpointCart>) => Effect.Effect<void, NotFound>
     readonly state: (id: AgentCheckpointId) => Effect.Effect<CheckpointState, NotFound>
     /**
      * Undoes a closed checkpoint, all or nothing, in one transaction: a compare-and-set from
@@ -93,21 +96,24 @@ export const CheckpointRepositoryLive = Layer.effect(
       })
     ).pipe(Effect.withSpan("CheckpointRepository.open"))
 
-    const close = Effect.fn("CheckpointRepository.close")((id: AgentCheckpointId, cartDiff: Option.Option<CartDiff>) =>
-      run(
-        Effect.gen(function* () {
-          const diff = Option.match(cartDiff, { onNone: () => null, onSome: (value) => JSON.stringify(value) })
-          const rows = yield* sql`
-            UPDATE agent_checkpoints SET state = 'Closed', closed_at = now(), cart_diff = ${diff}::jsonb
+    const close = Effect.fn("CheckpointRepository.close")(
+      (id: AgentCheckpointId, cart: Option.Option<CheckpointCart>) =>
+        run(
+          Effect.gen(function* () {
+            const diff = Option.match(cart, { onNone: () => null, onSome: (value) => JSON.stringify(value.diff) })
+            const connection = Option.match(cart, { onNone: () => null, onSome: (value) => value.connectionId })
+            const rows = yield* sql`
+            UPDATE agent_checkpoints
+            SET state = 'Closed', closed_at = now(), cart_diff = ${diff}::jsonb, cart_connection_id = ${connection}
             WHERE id = ${id} AND household_id = ${scope.householdId} AND state = 'Open'
             RETURNING id
           `
-          if (rows.length === 0) {
-            const state = yield* readState(id)
-            yield* Effect.die(new Error(`Closing a checkpoint that is ${state}`))
-          }
-        })
-      )
+            if (rows.length === 0) {
+              const state = yield* readState(id)
+              yield* Effect.die(new Error(`Closing a checkpoint that is ${state}`))
+            }
+          })
+        )
     )
 
     const state = Effect.fn("CheckpointRepository.state")((id: AgentCheckpointId) => run(readState(id)))
@@ -143,10 +149,10 @@ export const CheckpointRepositoryLive = Layer.effect(
       run(
         sql.withTransaction(
           Effect.gen(function* () {
-            const claimed = yield* sql<{ cart_diff: unknown }>`
+            const claimed = yield* sql<{ cart_diff: unknown; cart_connection_id: unknown }>`
               UPDATE agent_checkpoints SET state = 'Undone', undone_at = now()
               WHERE id = ${id} AND household_id = ${scope.householdId} AND state = 'Closed'
-              RETURNING cart_diff
+              RETURNING cart_diff, cart_connection_id
             `
             const claim = yield* Effect.fromOption(Option.fromNullishOr(claimed[0]), () => undefined).pipe(
               Effect.catch(() =>
@@ -185,11 +191,16 @@ export const CheckpointRepositoryLive = Layer.effect(
               yield* appendEntry(undoId, recorded)
             }
             yield* sql`UPDATE agent_checkpoints SET state = 'Closed', closed_at = now() WHERE id = ${undoId}`
-            const cartDiff =
+            const cart =
               claim.cart_diff === null
                 ? Option.none()
-                : Option.some(yield* Schema.decodeUnknownEffect(CartDiff)(claim.cart_diff))
-            return { undoCheckpointId: undoId, cartDiff }
+                : Option.some(
+                    yield* Schema.decodeUnknownEffect(CheckpointCart)({
+                      connectionId: claim.cart_connection_id,
+                      diff: claim.cart_diff
+                    })
+                  )
+            return { undoCheckpointId: undoId, cart }
           })
         )
       )
