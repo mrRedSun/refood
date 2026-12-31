@@ -98,13 +98,11 @@ export const PreferencesProvider = ({ store = localPreferenceStore, children }: 
 
   const update = useCallback(
     (change: StoredPreferences) => {
-      setStored((current) => {
-        const next = { ...current, ...change }
-        store.write(serializePreferences(next))
-        return next
-      })
+      const next = { ...stored, ...change }
+      setStored(next)
+      store.write(serializePreferences(next))
     },
-    [store]
+    [store, stored]
   )
 
   const value = useMemo<Preferences>(
