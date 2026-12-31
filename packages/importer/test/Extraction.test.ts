@@ -194,6 +194,39 @@ describe("ground", () => {
     ])
   })
 
+  it("takes both from one match when both are missing, passing over matches that have only one", () => {
+    const grounded = ground(draft({}), [
+      match(21, "Beet salad dressing", ["olive oil", "vinegar"], []),
+      match(22, "How to boil beets", [], ["Boil the beets for an hour."]),
+      match(23, "Beet and feta salad", ["beets", "feta"], ["Boil the beets.", "Crumble the feta."])
+    ])
+    assert.deepStrictEqual(
+      [grounded.ingredients.map((ingredient) => ingredient.name), grounded.steps.map((step) => step.text)],
+      [
+        ["beets", "feta"],
+        ["Boil the beets.", "Crumble the feta."]
+      ]
+    )
+    assert.deepStrictEqual(grounded.grounding, [
+      { catalogueId: 23, title: "Beet and feta salad", contributed: ["ingredients", "steps"] }
+    ])
+  })
+
+  it("takes each from the first match that has it when no match has both", () => {
+    const grounded = ground(draft({}), [
+      match(21, "Beet salad dressing", ["olive oil", "vinegar"], []),
+      match(22, "How to boil beets", [], ["Boil the beets for an hour."])
+    ])
+    assert.deepStrictEqual(grounded.grounding, [
+      { catalogueId: 21, title: "Beet salad dressing", contributed: ["ingredients"] },
+      { catalogueId: 22, title: "How to boil beets", contributed: ["steps"] }
+    ])
+    assert.deepStrictEqual(
+      grounded.steps.map((step) => step.text),
+      ["Boil the beets for an hour."]
+    )
+  })
+
   it("leaves what the source gave alone", () => {
     const steps = [Schema.decodeUnknownSync(RecipeStep)({ text: "Grate the beets.", timerSeconds: null })]
     const grounded = ground(draft({ steps }), matches)

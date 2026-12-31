@@ -35,36 +35,50 @@ const stepsFrom = (match: CatalogueRecipe): readonly RecipeStep[] =>
     .slice(0, 100)
     .flatMap((text) => Option.toArray(asStep({ text: clipText(text.trim(), 4000), timerSeconds: null })))
 
+type Field = GroundingSource["contributed"][number]
+
+/** What each gap is filled from: a catalogue recipe and the field it gives. */
+const sourcesFor = (
+  gaps: readonly Field[],
+  matches: readonly CatalogueRecipe[]
+): readonly (readonly [Field, CatalogueRecipe])[] => {
+  const hasField = (field: Field) => (candidate: CatalogueRecipe) =>
+    (field === "ingredients" ? ingredientsFrom(candidate) : stepsFrom(candidate)).length > 0
+  if (gaps.includes("ingredients") && gaps.includes("steps")) {
+    // Both from one recipe, so the ingredients and the method belong together.
+    const whole = matches.find((candidate) => gaps.every((field) => hasField(field)(candidate)))
+    if (whole !== undefined) {
+      return gaps.map((field) => [field, whole] as const)
+    }
+  }
+  return gaps.flatMap((field) => {
+    const match = matches.find(hasField(field))
+    return match === undefined ? [] : [[field, match] as const]
+  })
+}
+
 /**
- * Fills a draft's gaps from similar catalogue recipes, best match first: the ingredient names of
- * the first match that has any, and the method of the first that has one. What they contribute is
- * marked as estimated and cites the catalogue recipe in `grounding`. The catalogue is English, so a
- * draft in another language is left as it is, rather than mixing languages in one revision.
+ * Fills a draft's gaps from similar catalogue recipes, best match first. When both the
+ * ingredients and the method are missing, both come from the first match that has both, so the
+ * result is one recipe someone wrote; only when no match has both is each taken from the first
+ * match that has it. What they contribute is marked as estimated and cites the catalogue recipe in
+ * `grounding`. The catalogue is English, so a draft in another language is left as it is, rather
+ * than mixing languages in one revision.
  */
 export const ground = (draft: ImportDraft, matches: readonly CatalogueRecipe[]): ImportDraft => {
   if (draft.locale !== "en") {
     return draft
   }
-  const gaps = gapsOf(draft)
-  const contributions = new Map<CatalogueRecipe, GroundingSource["contributed"][number][]>()
-  const note = (match: CatalogueRecipe, field: GroundingSource["contributed"][number]) => {
-    contributions.set(match, [...(contributions.get(match) ?? []), field])
-  }
+  const contributions = new Map<CatalogueRecipe, Field[]>()
   let ingredients = draft.ingredients
   let steps = draft.steps
-  if (gaps.includes("ingredients")) {
-    const match = matches.find((candidate) => ingredientsFrom(candidate).length > 0)
-    if (match !== undefined) {
+  for (const [field, match] of sourcesFor(gapsOf(draft), matches)) {
+    if (field === "ingredients") {
       ingredients = ingredientsFrom(match)
-      note(match, "ingredients")
-    }
-  }
-  if (gaps.includes("steps")) {
-    const match = matches.find((candidate) => stepsFrom(candidate).length > 0)
-    if (match !== undefined) {
+    } else {
       steps = stepsFrom(match)
-      note(match, "steps")
     }
+    contributions.set(match, [...(contributions.get(match) ?? []), field])
   }
   const grounding = [...contributions].map(([match, contributed]): GroundingSource => ({
     catalogueId: match.id,
