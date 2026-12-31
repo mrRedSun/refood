@@ -317,7 +317,7 @@ export interface Dictionary {
     readonly total: (uah: number) => string
     readonly price: (uah: number, unit: string) => string
     readonly synced: (added: number) => string
-    readonly quantityChange: (from: number, to: number) => string
+    readonly quantityChange: (from: string, to: string) => string
     readonly unnamedProduct: string
     readonly nothingToAdd: string
     readonly slotPassed: string

@@ -112,6 +112,29 @@ describe("shopping", () => {
     expect(screen.getByRole("link", { name: "Open Silpo" }).getAttribute("href")).toBe("https://silpo.ua/")
   })
 
+  it("writes a weighed product's quantity in kilograms, before and after a sync", async () => {
+    const user = userEvent.setup()
+    const matches = Schema.decodeUnknownSync(Schema.Array(ItemMatch))([
+      {
+        itemId: planIds.milk,
+        candidates: [{ productId: "carrot", title: "Морква", price: 29, unit: "kg", inStock: true, weighted: true }],
+        suggestion: { productId: "carrot", quantity: 0.4, substituted: false }
+      }
+    ])
+    const changed = Schema.decodeUnknownSync(CartDiff)([{ productId: "carrot", from: 0.4, to: 0.9 }])
+    const api = fakeApi({
+      currentList: Effect.succeed(Option.some(shoppingList())),
+      matchList: () => Effect.succeed(matches),
+      syncCart: () =>
+        Effect.succeed({ checkpointId: Option.some(checkpointId), changed, notApplied: [], verified: true })
+    })
+    renderApp(view, { api })
+    await user.click(await screen.findByRole("button", { name: "Find products" }))
+    expect(await screen.findByText("0.4 kg")).toBeDefined()
+    await user.click(screen.getByRole("button", { name: "Sync to Silpo cart" }))
+    expect(await screen.findByText(/Quantity 0\.4\skg to 0\.9\skg/u)).toBeDefined()
+  })
+
   it("says once that prices are for the next possible delivery when the cart's slot has passed", async () => {
     const user = userEvent.setup()
     const passed = Schema.decodeUnknownSync(Schema.Array(ItemMatch))(

@@ -390,7 +390,7 @@ export const uk: Dictionary = {
     total: (uah) => `Приблизно ${formatMoney("uk", uah)}`,
     price: (uah, unit) => `${formatMoney("uk", uah)} / ${unit}`,
     synced: (added) => `Кошик Сільпо: +${String(added)}`,
-    quantityChange: (from, to) => `Кількість: було ${formatNumber("uk", from)}, стало ${formatNumber("uk", to)}`,
+    quantityChange: (from, to) => `Кількість: було ${from}, стало ${to}`,
     unnamedProduct: "Товар",
     nothingToAdd: "У кошику вже є все зі списку.",
     slotPassed:

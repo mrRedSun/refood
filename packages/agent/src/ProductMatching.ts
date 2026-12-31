@@ -52,6 +52,9 @@ export const judgeInstructions = [
   "A search matches words, so many products only mention the food or share letters with it. Reject anything that is not the food itself:",
   "ready meals, soups, salads, snacks, sweets, drinks, sauces and seasoning mixes, cosmetics, cleaning products, baby food, pet food,",
   "and dried, powdered, frozen, smoked, boiled or pickled forms, unless the line asks for that form.",
+  "Titles shorten words: «в/к» boiled and smoked, «с/к» raw smoked, «х/к» cold smoked, «г/к» hot smoked, «с/в» dry-cured,",
+  "«с/б» in a glass jar, «з/б» in a tin, «в/ґ» highest grade (which is fine), «зам.» and «с/м» frozen.",
+  "A sachet of a few grams of an herb, garlic or onion is the dried spice, even when the title does not say so.",
   "When nothing fits, give an empty list: a missing product is far better than a wrong one."
 ].join(" ")
 

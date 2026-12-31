@@ -218,18 +218,26 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
     ].join(" · ")
   }
 
+  /** A cart quantity: kilograms of a weighed product, else a bare count. */
+  const quantity = (count: number, weighed: boolean): string =>
+    weighed ? `${formatNumber(locale, count)}\u00a0${t.shopping.units.kg}` : formatNumber(locale, count)
+  /** How much of a product a line or an added product stands for. */
+  const taken = (count: number, weighed: boolean): string =>
+    weighed ? quantity(count, weighed) : `× ${quantity(count, weighed)}`
+
   const changes = (result: CartSyncResult): readonly Change[] =>
     diffLines(result.changed, found?.matches ?? []).map((line): Change => {
       const name = Option.match(line.product, {
         onNone: () => t.shopping.unnamedProduct,
         onSome: (product) => `${product.title} · ${priced(t, product)}`
       })
+      const weighed = Option.exists(line.product, (product) => product.weighted === true)
       return {
         kind: line.from === 0 ? "added" : line.to === 0 ? "removed" : "changed",
         text:
           line.from === 0
-            ? `${name} · × ${formatNumber(locale, line.to)}`
-            : `${name} · ${t.shopping.quantityChange(line.from, line.to)}`
+            ? `${name} · ${taken(line.to, weighed)}`
+            : `${name} · ${t.shopping.quantityChange(quantity(line.from, weighed), quantity(line.to, weighed))}`
       }
     })
 
@@ -270,7 +278,9 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
                           }}
                         >
                           {entry.choice._tag === "Counted" ? (
-                            <span aria-hidden="true">{`× ${formatNumber(locale, entry.choice.quantity)}`}</span>
+                            <span aria-hidden="true">
+                              {taken(entry.choice.quantity, entry.choice.product.weighted === true)}
+                            </span>
                           ) : null}
                         </Button>
                       )

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { ShoppingListItemId } from "@refood/domain"
+import { isUnaskedCured, ShoppingListItemId } from "@refood/domain"
 import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
@@ -82,6 +82,8 @@ describe("the product matching evaluation", () => {
       trap("грудка куряча", "Грудка куряча", (title) => /гомілк|стегенц|гриль|крил/iu.test(title))
       trap("олія рослинна", "Олія рослинна", (title) => /^Суміш|Сардини|Тунець|кокосова/u.test(title))
       trap("вода питна", "Вода", () => true)
+      trap("філе курячої грудки", "Грудка куряча", (title) => title.includes("в/к"))
+      trap("кріп свіжий", "Кріп свіжий", (title) => /Премія|сушен/u.test(title))
       const [english] = lists
       assert.isDefined(english)
       const evaluation = yield* evaluate(recorded, english)
@@ -90,5 +92,18 @@ describe("the product matching evaluation", () => {
       assert.include(report("en", evaluation), "Морква")
       assert.include(summary([evaluation]), "WRONG: 0")
     }).pipe(Effect.provide(ProductMatcherLive.pipe(Layer.provide([scripted, SecureRandom.layerWebCrypto]))))
+  )
+
+  it.effect("the cured title rule drops only smoked and cured meat from Silpo's recorded answers", () =>
+    Effect.gen(function* () {
+      const text = yield* Effect.promise(() =>
+        readFile(new URL("fixtures/silpo-search.jsonl", import.meta.url), "utf8")
+      )
+      const titles = (yield* readRecorded(text)).flatMap((entry) => entry.products.map((offered) => offered.title))
+      const dropped = [...new Set(titles.filter((title) => isUnaskedCured("Chicken breast fillets", title)))]
+      assert.include(dropped, "Філе грудинки курячої Ситий двір в/к")
+      for (const title of dropped) assert.match(title, /філе|ковбас|кабанос|салям|м'яс|балик|грудин|шинк|бекон/iu)
+      assert.notInclude(dropped, "Філе куряче «Епікур» охолоджене, малий лоток")
+    })
   )
 })

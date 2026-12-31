@@ -6,6 +6,7 @@ import {
   CartUndo,
   CheckpointNotFound,
   clipText,
+  isUnaskedCured,
   type ItemMatch,
   type LineSearch,
   ProductMatcher,
@@ -71,14 +72,20 @@ const searchingFor = (item: ShoppingListItem, search: Option.Option<LineSearch>)
 
 const queriesOf = (searching: Searching): readonly string[] => (searching._tag === "Nothing" ? [] : searching.queries)
 
-/** Each query's answers in turn, one product from each, so no query crowds out the others. */
-const merged = (answers: readonly (readonly SilpoProduct[])[]): readonly SilpoProduct[] => {
+/**
+ * Each query's answers in turn, one product from each, so no query crowds out the others, without
+ * those `dropped`.
+ */
+const merged = (
+  answers: readonly (readonly SilpoProduct[])[],
+  dropped: (product: SilpoProduct) => boolean
+): readonly SilpoProduct[] => {
   const products = new Map<SilpoProductId, SilpoProduct>()
   const longest = Math.max(0, ...answers.map((answer) => answer.length))
   for (let rank = 0; rank < longest; rank += 1) {
     for (const answer of answers) {
       const product = answer[rank]
-      if (product !== undefined) products.set(product.id, product)
+      if (product !== undefined && !dropped(product)) products.set(product.id, product)
     }
   }
   return [...products.values()].slice(0, candidatesPerItem)
@@ -186,7 +193,11 @@ export const matchItems = Effect.fn("SilpoCart.matchItems")(function* (
   const answers = new Map(queries.map((query, index) => [query, found[index] ?? []]))
   const lines = wanted.map((line) => ({
     ...line,
-    products: merged(queriesOf(line.searching).map((query) => answers.get(query) ?? []))
+    // Without the model the Member chooses, so then everything found is offered.
+    products: merged(
+      queriesOf(line.searching).map((query) => answers.get(query) ?? []),
+      (product) => line.searching._tag === "Words" && isUnaskedCured(line.item.name, product.title)
+    )
   }))
   const fitting = yield* judgements(lines)
   return lines.map((line, index) => matchOf(line, fitting[index] ?? Option.none(), slotPassed))

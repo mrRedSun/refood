@@ -377,7 +377,7 @@ export const en: Dictionary = {
     total: (uah) => `About ${formatMoney("en", uah)}`,
     price: (uah, unit) => `${formatMoney("en", uah)} / ${unit}`,
     synced: (added) => `Silpo cart: +${String(added)}`,
-    quantityChange: (from, to) => `Quantity ${formatNumber("en", from)} to ${formatNumber("en", to)}`,
+    quantityChange: (from, to) => `Quantity ${from} to ${to}`,
     unnamedProduct: "Product",
     nothingToAdd: "The cart already has everything on the list.",
     slotPassed:
