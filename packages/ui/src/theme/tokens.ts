@@ -298,7 +298,19 @@ export const fontFamily = {
   mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace'
 } as const
 
-export const typeScaleTokens = ["caption", "footnote", "callout", "body", "headline", "title", "display"] as const
+export const typeScaleTokens = [
+  "caption",
+  "footnote",
+  "callout",
+  "body",
+  "headline",
+  "step",
+  "title",
+  "section",
+  "display",
+  "hero",
+  "poster"
+] as const
 export type TypeScaleToken = (typeof typeScaleTokens)[number]
 
 export interface TypeStep {
@@ -312,10 +324,18 @@ export const typeScale: Readonly<Record<TypeScaleToken, TypeStep>> = {
   caption: { size: "0.75rem", lineHeight: "1rem", weight: 500, tracking: "0.01em" },
   footnote: { size: "0.8125rem", lineHeight: "1.125rem", weight: 400, tracking: "0" },
   callout: { size: "0.9375rem", lineHeight: "1.375rem", weight: 400, tracking: "0" },
-  body: { size: "1rem", lineHeight: "1.5rem", weight: 400, tracking: "-0.005em" },
+  body: { size: "1.0625rem", lineHeight: "1.625rem", weight: 400, tracking: "0" },
   headline: { size: "1.0625rem", lineHeight: "1.5rem", weight: 600, tracking: "-0.01em" },
+  /** A step's title. */
+  step: { size: "1.3125rem", lineHeight: "1.6875rem", weight: 700, tracking: "-0.022em" },
   title: { size: "1.375rem", lineHeight: "1.75rem", weight: 700, tracking: "-0.02em" },
-  display: { size: "1.875rem", lineHeight: "2.25rem", weight: 700, tracking: "-0.02em" }
+  /** "Ingredients", "Method". */
+  section: { size: "1.625rem", lineHeight: "2rem", weight: 700, tracking: "-0.022em" },
+  display: { size: "1.875rem", lineHeight: "2.25rem", weight: 700, tracking: "-0.02em" },
+  /** A Recipe's title on its photo. */
+  hero: { size: "2.1875rem", lineHeight: "2.375rem", weight: 700, tracking: "-0.022em" },
+  /** A Recipe's title beside its photo, on a desktop. */
+  poster: { size: "3.375rem", lineHeight: "3.4375rem", weight: 700, tracking: "-0.032em" }
 }
 
 export const radiusTokens = ["sm", "md", "lg", "xl", "sheet", "full"] as const

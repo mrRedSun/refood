@@ -1,66 +1,36 @@
-import type { Locale, RecipeContent } from "@refood/domain"
-import { Button, ChefHat, cx, Icon, Image, Languages, SegmentedControl, Sheet, Stepper } from "@refood/ui"
+import {
+  Button,
+  Languages,
+  Sheet,
+  ChevronRight,
+  History,
+  Icon,
+  Image,
+  PenLine,
+  Trash2,
+  type IconGlyph
+} from "@refood/ui"
 import { Option } from "effect"
-import { languageNames, languageOrder, useI18n } from "../../../i18n/I18n.tsx"
-import { formatNumber } from "../../../i18n/plural.ts"
-import { recipeCalls } from "../api/RecipeApi.ts"
-import { draftOf } from "../model/draft.ts"
-import { perServing, timedMinutes } from "../model/library.ts"
 import { useCall } from "../../../api/useCall.ts"
 import { useNotices } from "../../../app/Notices.tsx"
-import { splitDuration } from "../../cooking/model/duration.ts"
-import { Extras } from "../parts/Extras.tsx"
-import { IngredientList } from "../parts/IngredientList.tsx"
-import { MethodList } from "../parts/Method.tsx"
-import type { LinkingControls } from "../parts/useLinking.ts"
+import { languageNames, languageOrder, useI18n } from "../../../i18n/I18n.tsx"
+import { recipeCalls } from "../api/RecipeApi.ts"
+import { draftOf } from "../model/draft.ts"
 import type { TranslationView } from "../useTranslation.ts"
 import { HistorySheet } from "./HistorySheet.tsx"
 import { PhotoSheet } from "./PhotoSheet.tsx"
 import { RecipeEditor } from "./RecipeEditor.tsx"
-import { failureText, PhotoCreditLine, Problem } from "./shared.tsx"
+import { StatusLine } from "./RecipePage.tsx"
+import { failureText, Problem } from "./shared.tsx"
 import type { Detail } from "./useDetail.ts"
 
-export const Macros = ({ content }: { readonly content: RecipeContent }) => {
-  const { t, locale } = useI18n()
-  const words = t.kitchen.facts
-  return Option.match(perServing(content), {
-    onNone: () => null,
-    onSome: (total) => (
-      <section aria-label={words.perServing} className="flex flex-col gap-2">
-        <h2 className="text-footnote font-medium text-text-muted">{words.perServing}</h2>
-        <dl className="grid grid-cols-4 gap-2 tabular-nums">
-          {(
-            [
-              [words.kcal, formatNumber(locale, Math.round(total.totals.kcal))],
-              [words.protein, words.grams(Math.round(total.totals.proteinG))],
-              [words.fat, words.grams(Math.round(total.totals.fatG))],
-              [words.carbs, words.grams(Math.round(total.totals.carbsG))]
-            ] as const
-          ).map(([label, value]) => (
-            <div key={label} className="flex flex-col-reverse">
-              <dt className="text-footnote text-text-muted">{label}</dt>
-              <dd className="text-headline text-text">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        {total._tag === "Partial" ? (
-          <p className="text-footnote text-text-muted">{words.partial(total.missing.join(", "))}</p>
-        ) : null}
-      </section>
-    )
-  })
-}
-
-export const TranslationBar = ({
+/** What is being done about the language of the text on screen, when it is not the Recipe's own. */
+export const TranslationStatus = ({
   view,
-  canonical,
-  language,
-  onLanguage
+  onOriginal
 }: {
   readonly view: TranslationView
-  readonly canonical: Locale
-  readonly language: Locale
-  readonly onLanguage: (language: Locale) => void
+  readonly onOriginal: () => void
 }) => {
   const { t } = useI18n()
   const words = t.kitchen.recipe
@@ -79,133 +49,96 @@ export const TranslationBar = ({
     }
   }
   return (
-    <div className="flex flex-col gap-2">
-      <SegmentedControl
-        label={words.language}
-        value={language}
-        options={languageOrder.map((value) => ({ value, label: languageNames[value] }))}
-        onChange={onLanguage}
-      />
-      <div role="status" aria-live="polite" className="flex items-center gap-2 text-footnote text-text-muted">
-        {view._tag === "Original" ? null : <Icon icon={Languages} size={14} />}
-        <span className="flex-1">{status()}</span>
-        {view._tag === "Original" ? null : (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              onLanguage(canonical)
-            }}
-          >
+    <div role="status" aria-live="polite">
+      {view._tag === "Original" ? null : (
+        <StatusLine icon={Languages}>
+          <span>{status()}</span>
+          <Button variant="ghost" className="-my-2" onClick={onOriginal}>
             {words.showOriginal}
           </Button>
-        )}
-      </div>
+        </StatusLine>
+      )}
     </div>
   )
 }
 
-export const Photo = ({ detail, change }: { readonly detail: Detail; readonly change?: boolean }) => {
-  const { t } = useI18n()
-  const { recipe } = detail
-  return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl bg-surface-muted text-text-muted">
-        {Option.match(recipe.photo, {
-          onNone: () => <Icon icon={ChefHat} size={48} />,
-          onSome: (photo) => <img src={photo.url} alt="" className="size-full object-cover" />
-        })}
-      </div>
-      {Option.match(recipe.photo, { onNone: () => null, onSome: (photo) => <PhotoCreditLine photo={photo} /> })}
-      {change === true ? (
-        <Button
-          variant="ghost"
-          icon={Image}
-          onClick={() => {
-            detail.setPanel("photo")
-          }}
-        >
-          {t.kitchen.recipe.photo}
-        </Button>
-      ) : null}
-    </div>
-  )
-}
+const MenuRow = ({
+  icon,
+  label,
+  danger = false,
+  disabled = false,
+  onClick
+}: {
+  readonly icon: IconGlyph
+  readonly label: string
+  readonly danger?: boolean
+  readonly disabled?: boolean
+  readonly onClick: () => void
+}) => (
+  <button
+    type="button"
+    disabled={disabled}
+    onClick={onClick}
+    className={`flex min-h-13 w-full cursor-pointer items-center gap-3 text-left text-body disabled:opacity-40 ${danger ? "text-danger" : "text-text"}`}
+  >
+    <Icon icon={icon} size={20} />
+    <span className="flex-1">{label}</span>
+    <Icon icon={ChevronRight} size={18} className="text-text-muted" />
+  </button>
+)
 
-export const Heading = ({ detail, className }: { readonly detail: Detail; readonly className: string }) => {
-  const { t } = useI18n()
-  const words = t.kitchen.cards
-  const { content } = detail.recipe
-  const duration = (minutes: number) => {
-    const { hours, minutes: rest } = splitDuration(minutes * 60)
-    return t.kitchen.cooking.duration(hours, rest, 0)
-  }
-  const times = [
-    content.totalMinutes === undefined ? undefined : words.total(duration(content.totalMinutes)),
-    content.prepMinutes === undefined ? undefined : words.handsOn(duration(content.prepMinutes))
-  ].filter((time) => time !== undefined)
-  return (
-    <header className="flex flex-col gap-1">
-      <h1 className={cx("break-words text-text", className)} lang={detail.textLang}>
-        {detail.shown.title}
-      </h1>
-      {detail.shown.description === undefined ? null : (
-        <p className="max-w-[68ch] text-body text-text-muted" lang={detail.textLang}>
-          {detail.shown.description}
-        </p>
-      )}
-      {times.length > 0 ? (
-        <p className="text-callout text-text-muted">{times.join(" · ")}</p>
-      ) : (
-        Option.match(timedMinutes(content), {
-          onNone: () => null,
-          onSome: (minutes) => <p className="text-callout text-text-muted">{t.kitchen.facts.timed(minutes)}</p>
-        })
-      )}
-    </header>
-  )
-}
-
-export const Ingredients = ({ detail, linking }: { readonly detail: Detail; readonly linking: LinkingControls }) => {
+/** Everything else that can be done with a saved Recipe. */
+const MoreSheet = ({ detail }: { readonly detail: Detail }) => {
   const { t } = useI18n()
   const words = t.kitchen.recipe
   return (
-    <section className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-title text-text">{words.ingredients}</h2>
-        <Stepper
-          value={detail.chosen}
-          min={1}
-          max={100}
-          valueLabel={t.kitchen.facts.servings(detail.chosen)}
-          decreaseLabel={words.fewer}
-          increaseLabel={words.more}
-          onChange={detail.setServings}
+    <Sheet
+      open={detail.panel === "more"}
+      onClose={() => {
+        detail.setPanel("none")
+      }}
+      title={t.kitchen.cards.more}
+      closeLabel={t.close}
+    >
+      <div className="flex flex-col pb-3">
+        <MenuRow
+          icon={PenLine}
+          label={words.edit}
+          onClick={() => {
+            detail.setEditError(detail.noEditError)
+            detail.setPanel("edit")
+          }}
         />
-      </div>
-      <div lang={detail.textLang}>
-        <IngredientList content={detail.shown} linking={linking} />
-      </div>
-    </section>
-  )
-}
-
-/** The method, with the Recipe's tips, equipment and storage after it. */
-export const Method = ({ detail, linking }: { readonly detail: Detail; readonly linking: LinkingControls }) => {
-  const { t } = useI18n()
-  const written = detail.recipe.content.servings
-  return (
-    <section className="@container flex flex-col gap-3">
-      <h2 className="text-title text-text">{t.kitchen.recipe.method}</h2>
-      <div lang={detail.textLang} className="flex flex-col gap-6">
-        <MethodList
-          content={detail.shown}
-          linking={linking}
-          timerKey={`recipe:${detail.recipe.id}`}
-          writtenFor={detail.chosen === written ? Option.none() : Option.some(written)}
+        <MenuRow
+          icon={Image}
+          label={words.photo}
+          onClick={() => {
+            detail.setPanel("photo")
+          }}
         />
-        <Extras content={detail.shown} />
+        <MenuRow
+          icon={History}
+          label={words.history}
+          onClick={() => {
+            detail.setPanel("history")
+          }}
+        />
+        {languageOrder
+          .filter((language) => language !== detail.language)
+          .map((language) => (
+            <MenuRow
+              key={language}
+              icon={Languages}
+              label={`${words.language}: ${languageNames[language]}`}
+              onClick={() => {
+                detail.setLanguage(language)
+                detail.setPanel("none")
+              }}
+            />
+          ))}
+        <MenuRow icon={Trash2} label={words.delete} danger disabled={detail.deleting} onClick={detail.remove} />
       </div>
-    </section>
+    </Sheet>
   )
 }
 
@@ -217,6 +150,7 @@ export const DetailPanels = ({ detail }: { readonly detail: Detail }) => {
   const { recipe, panel, setPanel, saving, setSaving, editError, setEditError, onRecipe, onReload } = detail
   return (
     <>
+      <MoreSheet detail={detail} />
       <Sheet
         open={panel === "edit"}
         onClose={() => {

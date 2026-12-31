@@ -1,8 +1,9 @@
-import { RecipeId } from "@refood/domain"
+import { ChatCardId, ChatThreadId, RecipeId } from "@refood/domain"
 import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { useI18n } from "../i18n/I18n.tsx"
 import { parseLibrarySearch, read, type CookSearch } from "./search.ts"
+import { SuggestionScreen } from "./chat/SuggestionScreen.tsx"
 import { CookingScreen } from "./cooking/views/CookingScreen.tsx"
 import { DetailScreen } from "./recipes/views/DetailScreen.tsx"
 import { LibraryScreen, type LibrarySearch } from "./recipes/views/LibraryScreen.tsx"
@@ -61,4 +62,12 @@ export const Cook = ({ recipeId, search }: { readonly recipeId: string; readonly
       }}
     />
   )
+}
+
+export const Suggestion = ({ threadId, cardId }: { readonly threadId: string; readonly cardId: string }) => {
+  const thread = read(ChatThreadId, threadId)
+  const card = read(ChatCardId, cardId)
+  // Ids that are not ids cannot name a suggestion.
+  if (thread === undefined || card === undefined) return <Library search={{}} />
+  return <SuggestionScreen key={`${thread}/${card}`} threadId={thread} cardId={card} />
 }

@@ -1,11 +1,11 @@
-import type { Ingredient, RecipeContent } from "@refood/domain"
+import { ingredientTotals, type Ingredient, type RecipeContent } from "@refood/domain"
 import { Check, cx, Icon } from "@refood/ui"
 import { Option } from "effect"
 import { useI18n } from "../../../i18n/I18n.tsx"
-import { IngredientAmount } from "../views/shared.tsx"
-import { ingredientGroups, ingredientIsLinked, ingredientTarget } from "../model/linking.ts"
-import { IngredientDetails } from "./IngredientDetails.tsx"
-import type { LinkingControls } from "./useLinking.ts"
+import { formatNumber } from "../../../i18n/plural.ts"
+import { amountParts, confidenceText, formatAmount } from "../model/amounts.ts"
+import { ingredientGroups } from "../model/linking.ts"
+import type { Chosen } from "./useChosen.ts"
 
 /** Ticking ingredients off while cooking. */
 export interface Ticking {
@@ -13,146 +13,177 @@ export interface Ticking {
   readonly onCheck: (index: number, on: boolean) => void
 }
 
-const Tick = ({
-  name,
-  lang,
-  checked,
-  onChange
-}: {
-  readonly name: string
-  readonly lang: string
-  readonly checked: boolean
-  readonly onChange: (on: boolean) => void
-}) => (
-  <label className="relative flex size-11 shrink-0 cursor-pointer items-center justify-center dense:size-8">
-    <input
-      type="checkbox"
-      aria-label={name}
-      lang={lang}
-      checked={checked}
-      onChange={(event) => {
-        onChange(event.target.checked)
-      }}
-      className="peer sr-only"
-    />
-    <span
-      aria-hidden="true"
-      className={cx(
-        "flex size-6 items-center justify-center rounded-full border-[1.5px] transition-colors dense:size-5",
-        "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus",
-        checked ? "border-accent bg-accent text-on-accent" : "border-border-strong text-transparent"
-      )}
-    >
-      <Icon icon={Check} size={14} />
-    </span>
-  </label>
-)
+const weightUnits = new Set(["g", "kg"])
+
+/** What else the Recipe knows about an ingredient, shown under the chosen one. Nothing is filled in. */
+const useDetails = () => {
+  const { t, locale } = useI18n()
+  const words = t.kitchen.cards
+  const nutritionText = (values: { kcal: number; proteinG: number; fatG: number; carbsG: number }) =>
+    words.nutritionLine(
+      formatNumber(locale, Math.round(values.kcal)),
+      formatNumber(locale, Math.round(values.proteinG)),
+      formatNumber(locale, Math.round(values.fatG)),
+      formatNumber(locale, Math.round(values.carbsG))
+    )
+  return (content: RecipeContent, index: number, ingredient: Ingredient): readonly string[] => {
+    const perStep = content.steps.flatMap((step, position) =>
+      (step.uses ?? []).flatMap((use) =>
+        use.ingredient === index && use.amount !== undefined
+          ? [words.amountAtStep(position + 1, formatAmount(t, locale, use.amount))]
+          : []
+      )
+    )
+    const lines = perStep.length > 1 ? [perStep.join(", ")] : []
+    if (Option.isSome(ingredient.grams) && !Option.exists(ingredient.amount, ({ unit }) => weightUnits.has(unit))) {
+      lines.push(`${words.weight}: ${formatAmount(t, locale, { quantity: ingredient.grams.value, unit: "g" })}`)
+    }
+    if (ingredient.substitutes !== undefined && ingredient.substitutes.length > 0) {
+      lines.push(`${words.substitutes}: ${ingredient.substitutes.join(", ")}`)
+    }
+    if (ingredient.asWritten !== undefined) lines.push(`${words.source}: ${ingredient.asWritten}`)
+    Option.match(ingredientTotals(ingredient), {
+      onSome: (totals) => lines.push(`${words.nutritionForAmount}: ${nutritionText(totals)}`),
+      onNone: () => {
+        if (Option.isSome(ingredient.nutrition)) {
+          lines.push(`${words.nutritionPer100g}: ${nutritionText(ingredient.nutrition.value)}`)
+        }
+      }
+    })
+    if (Option.isSome(ingredient.confidence)) {
+      const { level, label, detail } = confidenceText(t, ingredient.confidence.value)
+      // An unverified amount says so whether or not it is chosen.
+      if (level !== "unverified") lines.push(label)
+      if (Option.isSome(detail)) lines.push(detail.value)
+    }
+    return lines
+  }
+}
+
+const Amount = ({ ingredient }: { readonly ingredient: Ingredient }) => {
+  const { t, locale } = useI18n()
+  return Option.match(ingredient.amount, {
+    onNone: () => <span className="text-footnote text-text-muted">{t.kitchen.recipe.toTaste}</span>,
+    onSome: (amount) => {
+      const [number, unit] = amountParts(t, locale, amount)
+      return (
+        <span className="tabular-nums">
+          <span className="font-semibold text-text">{number}</span> <span className="text-text-muted">{unit}</span>
+        </span>
+      )
+    }
+  })
+}
 
 const Row = ({
   content,
   index,
   ingredient,
-  linking,
+  chosen,
   ticking
 }: {
   readonly content: RecipeContent
   readonly index: number
   readonly ingredient: Ingredient
-  readonly linking: LinkingControls
+  readonly chosen: Chosen
   readonly ticking: Ticking | undefined
 }) => {
   const { t } = useI18n()
   const words = t.kitchen.cards
-  const target = ingredientTarget(index)
-  const pinned = linking.isPinned(target)
-  const peeked = linking.isPeeked(target)
-  const linked = ingredientIsLinked(content, linking.active, index)
-  const id = `${linking.scope}-ingredient-${String(index)}`
+  const details = useDetails()
+  const marked = chosen.isChosen(index)
+  const pinned = chosen.isPinned(index)
   const ticked = ticking?.checked.has(index) === true
+  const confidence = Option.map(ingredient.confidence, (value) => confidenceText(t, value))
   return (
-    <li className="relative">
-      <div
-        data-linked={linked ? "" : undefined}
-        className="group flex items-center rounded-md transition-colors data-linked:bg-accent-soft"
+    <li className="flex items-start gap-2">
+      <button
+        type="button"
+        aria-expanded={pinned}
+        data-marked={marked ? "" : undefined}
+        {...chosen.control(index)}
+        className="grid min-h-11 min-w-0 flex-1 cursor-pointer grid-cols-[5.25rem_minmax(0,1fr)] items-baseline gap-3 py-2 text-left text-body dense:min-h-9 dense:py-1.5"
       >
-        {ticking === undefined ? null : (
-          <Tick
-            name={ingredient.name}
+        <Amount ingredient={ingredient} />
+        <span className={cx("min-w-0 break-words", ticked ? "text-text-muted line-through" : "text-text")}>
+          <span lang={content.locale} className={marked ? "marker" : undefined}>
+            {ingredient.name}
+          </span>
+          {ingredient.note === undefined && ingredient.optional !== true ? null : (
+            <span className="block text-footnote text-text-muted">
+              {ingredient.note === undefined ? null : <span lang={content.locale}>{ingredient.note}</span>}
+              {ingredient.note !== undefined && ingredient.optional === true ? ", " : null}
+              {ingredient.optional === true ? words.optional : null}
+            </span>
+          )}
+          {Option.isSome(confidence) && confidence.value.level === "unverified" ? (
+            <span data-confidence="unverified" className="block text-footnote text-danger">
+              {confidence.value.label}
+            </span>
+          ) : null}
+          {pinned
+            ? details(content, index, ingredient).map((line) => (
+                <span key={line} className="block text-footnote text-text-muted">
+                  {line}
+                </span>
+              ))
+            : null}
+        </span>
+      </button>
+      {ticking === undefined ? null : (
+        <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center dense:size-9">
+          <input
+            type="checkbox"
+            aria-label={ingredient.name}
             lang={content.locale}
             checked={ticked}
-            onChange={(on) => {
-              ticking.onCheck(index, on)
+            onChange={(event) => {
+              ticking.onCheck(index, event.target.checked)
             }}
+            className="peer sr-only"
           />
-        )}
-        <button
-          type="button"
-          aria-expanded={pinned}
-          aria-describedby={peeked ? id : undefined}
-          {...linking.control(target)}
-          className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left dense:min-h-9"
-        >
           <span
+            aria-hidden="true"
             className={cx(
-              "min-w-0 text-body break-words dense:text-callout group-data-linked:text-on-accent-soft",
-              ticked ? "text-text-muted line-through" : "text-text"
+              "flex size-6 items-center justify-center rounded-full border-[1.5px] transition-colors",
+              "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus",
+              ticked ? "border-accent bg-accent text-on-accent" : "border-border-strong text-transparent"
             )}
           >
-            <span lang={content.locale}>{ingredient.name}</span>
-            {ingredient.note === undefined && ingredient.optional !== true ? null : (
-              <span className="block text-footnote text-text-muted no-underline group-data-linked:text-on-accent-soft">
-                {ingredient.note === undefined ? null : <span lang={content.locale}>{ingredient.note}</span>}
-                {ingredient.note !== undefined && ingredient.optional === true ? ", " : null}
-                {ingredient.optional === true ? words.optional : null}
-              </span>
-            )}
+            <Icon icon={Check} size={14} />
           </span>
-          <span className="flex shrink-0 flex-col items-end group-data-linked:[&_*]:text-on-accent-soft">
-            <IngredientAmount ingredient={ingredient} />
-            {ingredient.asWritten === undefined ? null : (
-              <span lang={content.locale} className="max-w-[12rem] text-right text-caption text-text-muted">
-                {ingredient.asWritten}
-              </span>
-            )}
-          </span>
-        </button>
-      </div>
-      {pinned || peeked ? (
-        <IngredientDetails id={id} content={content} index={index} scope={linking.scope} floating={!pinned} />
-      ) : null}
-      {linked && Option.exists(linking.active, (active) => active._tag === "Step") ? (
-        <span className="sr-only">{words.goesInChosenStep}</span>
-      ) : null}
+        </label>
+      )}
     </li>
   )
 }
 
-/** The ingredients of a Recipe at the servings on screen, under their groups. */
+/** The ingredients of a Recipe at the servings on screen: amount and name in two columns. */
 export const IngredientList = ({
   content,
-  linking,
+  chosen,
   ticking
 }: {
   readonly content: RecipeContent
-  readonly linking: LinkingControls
+  readonly chosen: Chosen
   readonly ticking?: Ticking
 }) => (
-  <div className="flex flex-col gap-3">
+  <div className="flex flex-col">
     {ingredientGroups(content).map((group) => (
-      <div key={group.name} className="flex flex-col gap-1">
+      <div key={group.name}>
         {group.name === "" ? null : (
-          <h4 lang={content.locale} className="px-2 text-footnote font-semibold text-text-muted">
+          <h3 lang={content.locale} className="pt-4 pb-1 text-footnote text-text-muted">
             {group.name}
-          </h4>
+          </h3>
         )}
-        <ul className="flex flex-col gap-px">
+        <ul>
           {group.entries.map(({ index, ingredient }) => (
             <Row
               key={index}
               content={content}
               index={index}
               ingredient={ingredient}
-              linking={linking}
+              chosen={chosen}
               ticking={ticking}
             />
           ))}

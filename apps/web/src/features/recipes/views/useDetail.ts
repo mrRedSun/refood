@@ -1,6 +1,6 @@
 import { nextVersion, scaleRecipe, Servings, type Locale } from "@refood/domain"
 import { Option } from "effect"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { useCall } from "../../../api/useCall.ts"
 import { useNotices } from "../../../app/Notices.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
@@ -8,7 +8,7 @@ import { recipeCalls, type RecipeRecord } from "../api/RecipeApi.ts"
 import { useTranslation } from "../useTranslation.ts"
 import { failureText } from "./shared.tsx"
 
-export type Panel = "none" | "edit" | "history" | "photo"
+export type Panel = "none" | "more" | "edit" | "history" | "photo"
 
 export interface DetailProps {
   readonly recipe: RecipeRecord
@@ -43,10 +43,6 @@ export const useDetail = (props: DetailProps) => {
   const text = translation._tag === "Translated" ? translation.content : recipe.content
   const chosen = Option.getOrElse(servings, () => recipe.content.servings)
   const shown = useMemo(() => scaleRecipe(text, chosen), [text, chosen])
-
-  useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [])
 
   const remove = () => {
     if (deleting) return

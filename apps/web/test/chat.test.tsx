@@ -145,24 +145,43 @@ describe("a suggested recipe", () => {
     const undo = vi.fn(() =>
       Effect.succeed({ undoCheckpointId: AgentCheckpointId.make(planIds.checkpoint), cart: Option.none() })
     )
-    renderApp(`/chat?thread=${planIds.thread}`, { api: fakeApi({ messages, saveSuggestion, undo }) })
+    const { router } = renderApp(`/chat?thread=${planIds.thread}`, {
+      api: fakeApi({ messages, saveSuggestion, undo })
+    })
     const user = userEvent.setup()
 
     expect(await screen.findByRole("heading", { name: "Buttered beets" })).toBeDefined()
-    expect(screen.getByText("Beetroot")).toBeDefined()
     // The Recipe's words are read in its language, and the card's buttons in the app's.
     expect(screen.getByRole("heading", { name: "Buttered beets" }).getAttribute("lang")).toBe("en")
-    expect(screen.getByRole("button", { name: "Save recipe" }).closest("article[lang], article [lang]")).toBeNull()
-    await user.click(screen.getByRole("button", { name: "Show recipe" }))
-    expect(screen.getByRole("button", { name: "Beetroot 400 g" })).toBeDefined()
+    expect(screen.getByRole("button", { name: "Save" }).closest("article[lang], article [lang]")).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Open “Buttered beets”" }))
+    expect(router.state.location.pathname).toBe(`/chat/suggestions/${planIds.thread}/${cardId}`)
+    expect(await screen.findByRole("button", { name: "400 g Beetroot" })).toBeDefined()
     await user.click(screen.getByRole("button", { name: "More servings" }))
-    expect(screen.getByRole("button", { name: "Beetroot 600 g" })).toBeDefined()
-    await user.click(screen.getByRole("button", { name: "Save recipe" }))
+    expect(screen.getByRole("button", { name: "600 g Beetroot" })).toBeDefined()
+    await user.click(screen.getByRole("button", { name: "Save" }))
     expect(saveSuggestion).toHaveBeenCalledWith(cardId)
-    expect(await screen.findByRole("button", { name: "Open recipe" })).toBeDefined()
+    expect(await screen.findByRole("button", { name: "Saved" })).toBeDefined()
 
     await user.click(screen.getByRole("button", { name: "Undo" }))
-    expect(await screen.findByRole("button", { name: "Save recipe" })).toBeDefined()
+    expect(await screen.findByRole("button", { name: "Save" })).toBeDefined()
+  })
+
+  it("opens from its own URL, which survives a reload", async () => {
+    const messages = () =>
+      Effect.succeed([
+        Schema.decodeUnknownSync(Schema.toCodecJson(ChatMessage))({
+          author: "agent",
+          text: "A quick one.",
+          at: "2026-12-30T10:00:00.000Z",
+          holdsImported: false,
+          cards: [{ id: cardId, card }]
+        })
+      ])
+    renderApp(`/chat/suggestions/${planIds.thread}/${cardId}`, { api: fakeApi({ messages }) })
+    expect(await screen.findByRole("heading", { name: "Buttered beets" })).toBeDefined()
+    expect(screen.getByRole("button", { name: "Start cooking" })).toBeDefined()
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull()
   })
 })
 

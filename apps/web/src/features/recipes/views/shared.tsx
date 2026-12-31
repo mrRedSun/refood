@@ -121,39 +121,3 @@ export const PhotoCreditLine = ({ photo }: { readonly photo: RecipePhoto }) => {
     </div>
   )
 }
-
-/**
- * The same credit on one line, for a photo with its credit laid over it, so a photo that arrives late
- * moves nothing. The link's touch target reaches past its text.
- */
-export const PhotoCreditStrip = ({ photo }: { readonly photo: RecipePhoto }) => {
-  const { t } = useI18n()
-  const words = t.kitchen.recipe
-  if (photo.license === "uploaded") return null
-  return (
-    <p className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-surface/90 px-2 py-1 text-caption text-text-muted">
-      {Option.match(photo.author, {
-        onNone: () => null,
-        onSome: (author) => (
-          <span className="truncate" title={author}>
-            {words.photoBy(author)} ·
-          </span>
-        )
-      })}
-      <span className="shrink-0">{photo.license}</span>
-      {Option.match(photo.sourceUrl, {
-        onNone: () => null,
-        onSome: (url) => (
-          <a
-            className="relative ml-auto shrink-0 text-accent underline after:absolute after:-inset-x-2 after:-inset-y-4"
-            href={url}
-            target="_blank"
-            rel="noreferrer"
-          >
-            {words.photoSource}
-          </a>
-        )
-      })}
-    </p>
-  )
-}

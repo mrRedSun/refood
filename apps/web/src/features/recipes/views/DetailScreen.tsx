@@ -7,8 +7,7 @@ import { EmptyState } from "../../../components/EmptyState.tsx"
 import { DesktopScreen, Toolbar } from "../../../components/Toolbar.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { recipeCalls } from "../api/RecipeApi.ts"
-import { DetailDesktop } from "./DetailDesktop.tsx"
-import { DetailPhone } from "./DetailPhone.tsx"
+import { SavedRecipe } from "./SavedRecipe.tsx"
 import { failureText } from "./shared.tsx"
 import { useDetail, type DetailProps } from "./useDetail.ts"
 
@@ -20,10 +19,7 @@ export interface DetailScreenProps {
   readonly onCook: (servings: Servings, language: Locale) => void
 }
 
-const Loaded = (props: DetailProps) => {
-  const detail = useDetail(props)
-  return useLayout() === "desktop" ? <DetailDesktop detail={detail} /> : <DetailPhone detail={detail} />
-}
+const Loaded = (props: DetailProps) => <SavedRecipe detail={useDetail(props)} />
 
 export const DetailScreen = ({ id, onBack, onRestored, onCook }: DetailScreenProps) => {
   const { t } = useI18n()

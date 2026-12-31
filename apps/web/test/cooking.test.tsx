@@ -109,11 +109,11 @@ describe("Guided Cooking Mode", () => {
 
   it("ticks off scaled ingredients and explains the timer limit", async () => {
     const { user } = cook()
-    await user.click(await screen.findByRole("button", { name: "More servings" }))
-    await user.click(screen.getByRole("button", { name: "Ingredients" }))
+    await user.click(await screen.findByRole("button", { name: "Ingredients" }))
     const sheet = await screen.findByRole("dialog", { name: "Ingredients" })
+    await user.click(within(sheet).getByRole("button", { name: "More servings" }))
     const box = within(sheet).getByRole<HTMLInputElement>("checkbox", { name: /curd cheese/ })
-    expect(within(sheet).getByText("600 g")).toBeDefined()
+    expect(within(sheet).getByRole("button", { name: /^600 g curd cheese/ })).toBeDefined()
     expect(within(sheet).getByText(/Unverified: read from a video frame/)).toBeDefined()
     await user.click(box)
     expect(box.checked).toBe(true)

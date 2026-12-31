@@ -106,6 +106,23 @@
   --text-display--font-weight: var(--rf-weight-display);
   --text-display--letter-spacing: var(--rf-tracking-display);
 
+  --text-step: var(--rf-text-step);
+  --text-step--line-height: var(--rf-leading-step);
+  --text-step--font-weight: var(--rf-weight-step);
+  --text-step--letter-spacing: var(--rf-tracking-step);
+  --text-section: var(--rf-text-section);
+  --text-section--line-height: var(--rf-leading-section);
+  --text-section--font-weight: var(--rf-weight-section);
+  --text-section--letter-spacing: var(--rf-tracking-section);
+  --text-hero: var(--rf-text-hero);
+  --text-hero--line-height: var(--rf-leading-hero);
+  --text-hero--font-weight: var(--rf-weight-hero);
+  --text-hero--letter-spacing: var(--rf-tracking-hero);
+  --text-poster: var(--rf-text-poster);
+  --text-poster--line-height: var(--rf-leading-poster);
+  --text-poster--font-weight: var(--rf-weight-poster);
+  --text-poster--letter-spacing: var(--rf-tracking-poster);
+
   --animate-shimmer: rf-shimmer 1.6s ease-in-out infinite;
   --animate-caret: rf-caret 1s steps(2, start) infinite;
   --animate-simmer-drift: rf-simmer-drift 1.4s linear infinite;
@@ -159,6 +176,34 @@
 @utility text-title {
   :where(&) {
     font-family: var(--rf-font-display);
+  }
+}
+
+@utility text-step {
+  :where(&) {
+    font-family: var(--rf-font-display);
+    text-wrap: balance;
+  }
+}
+
+@utility text-section {
+  :where(&) {
+    font-family: var(--rf-font-display);
+    text-wrap: balance;
+  }
+}
+
+@utility text-hero {
+  :where(&) {
+    font-family: var(--rf-font-display);
+    text-wrap: balance;
+  }
+}
+
+@utility text-poster {
+  :where(&) {
+    font-family: var(--rf-font-display);
+    text-wrap: balance;
   }
 }
 

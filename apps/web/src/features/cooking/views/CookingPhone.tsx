@@ -1,6 +1,19 @@
-import { Button, ChefHat, ChevronLeft, ChevronRight, IconButton, Info, Sheet, ShoppingBasket, X } from "@refood/ui"
+import {
+  Button,
+  ChefHat,
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  IconButton,
+  RoundButton,
+  Sheet,
+  ShoppingBasket,
+  X
+} from "@refood/ui"
 import { EmptyState } from "../../../components/EmptyState.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
+import { TimeLine } from "../../recipes/parts/TimeLine.tsx"
+import { useChosen } from "../../recipes/parts/useChosen.ts"
 import {
   ChefSheet,
   CurrentStep,
@@ -11,78 +24,75 @@ import {
   WakeLine
 } from "./cookingParts.tsx"
 import { Option } from "effect"
-import { stepTarget } from "../../recipes/model/linking.ts"
-import { useLinking } from "../../recipes/parts/useLinking.ts"
 import type { CookingControls } from "./useCooking.ts"
 
 export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls }) => {
   const { t } = useI18n()
   const words = t.kitchen.cooking
   const { scaled, session, current, last, others, go, setSheet, sheet } = cooking
-  // The ingredients of the step on screen are lit until another one is chosen.
-  const linking = useLinking(Option.some(stepTarget(session.step)))
+  const chosen = useChosen()
   return (
     <div className="mx-auto flex h-dvh max-w-lg flex-col bg-bg pt-[env(safe-area-inset-top)]">
-      <header className="flex items-center gap-1 px-2 py-1">
-        <IconButton icon={X} label={words.exit} onClick={cooking.onExit} />
-        <h1 className="flex-1 truncate text-center text-headline text-text">{scaled.title}</h1>
-        <IconButton
-          icon={Info}
-          label={words.help}
+      <header className="flex items-center gap-2 px-4 pt-3.5">
+        <RoundButton icon={X} label={words.exit} onClick={cooking.onExit} />
+        <span className="flex-1" />
+        <RoundButton
+          icon={ShoppingBasket}
+          label={words.ingredients}
           onClick={() => {
-            setSheet("help")
+            setSheet("ingredients")
+          }}
+        />
+        <RoundButton
+          icon={ChefHat}
+          label={words.askChef}
+          onClick={() => {
+            setSheet("chef")
           }}
         />
       </header>
-      <WakeLine cooking={cooking} className="px-4 pb-2 text-center" />
       <p className="sr-only" role="status" aria-live="assertive">
         {cooking.announcement}
       </p>
 
-      <div className="flex justify-center pb-2">
-        <ServingsControl cooking={cooking} />
-      </div>
-
-      {others.length === 0 ? null : (
-        <div className="px-4 pb-2">
-          <OtherTimers cooking={cooking} />
+      <main className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-5 pt-5 pb-6">
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-3">
+            <h1 lang={scaled.locale} className="truncate text-headline text-text">
+              {scaled.title}
+            </h1>
+            <TimeLine
+              content={scaled}
+              chosen={chosen.chosen}
+              current={Option.some(session.step)}
+              onStep={go}
+              legend={false}
+            />
+          </div>
+          {others.length === 0 ? null : <OtherTimers cooking={cooking} />}
+          {current === undefined ? (
+            <EmptyState icon={ChefHat} title={words.noSteps} hint="" />
+          ) : (
+            <CurrentStep cooking={cooking} chosen={chosen} step={current} />
+          )}
+          <div className="flex items-center gap-1">
+            <WakeLine cooking={cooking} className="flex-1" />
+            <IconButton
+              icon={Info}
+              label={words.help}
+              onClick={() => {
+                setSheet("help")
+              }}
+            />
+          </div>
         </div>
-      )}
-
-      <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pb-4">
-        {current === undefined ? (
-          <EmptyState icon={ChefHat} title={words.noSteps} hint="" />
-        ) : (
-          <CurrentStep cooking={cooking} linking={linking} step={current} />
-        )}
       </main>
 
-      <footer className="flex flex-col gap-2 border-t border-border px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            variant="ghost"
-            icon={ShoppingBasket}
-            onClick={() => {
-              setSheet("ingredients")
-            }}
-          >
-            {words.ingredients}
-          </Button>
-          <Button
-            variant="ghost"
-            icon={ChefHat}
-            onClick={() => {
-              setSheet("chef")
-            }}
-          >
-            {words.askChef}
-          </Button>
-        </div>
-        <div className="flex gap-2">
+      <footer data-hero="dock" className="px-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+        <div className="glass glass-rim flex items-center gap-1 rounded-full p-1.5 shadow-floating">
           <IconButton
             icon={ChevronLeft}
             label={words.previous}
-            variant="filled"
             className="size-13"
             disabled={session.step === 0}
             onClick={() => {
@@ -111,7 +121,10 @@ export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls })
         title={words.ingredients}
         closeLabel={t.close}
       >
-        <CookingIngredients cooking={cooking} linking={linking} />
+        <div className="flex justify-end">
+          <ServingsControl cooking={cooking} />
+        </div>
+        <CookingIngredients cooking={cooking} chosen={chosen} />
       </Sheet>
       <HelpSheet cooking={cooking} text={words.helpText} />
       <ChefSheet cooking={cooking} />

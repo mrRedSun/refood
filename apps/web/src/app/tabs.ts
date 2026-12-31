@@ -16,3 +16,10 @@ export const tabFromPath = (pathname: string): Tab =>
 
 /** Whether a path fills the screen, hiding the tab bar: Guided Cooking Mode. */
 export const isImmersive = (pathname: string): boolean => /^\/recipes\/[^/]+\/cook\/?$/u.test(pathname)
+
+/**
+ * Whether a path is a Recipe's page, saved or suggested. On a phone it has its own way back and its
+ * own dock, so the tab bar gives way.
+ */
+export const hasOwnDock = (pathname: string): boolean =>
+  /^\/(?:recipes\/[^/]+|chat\/suggestions\/[^/]+\/[^/]+)\/?$/u.test(pathname)
