@@ -1,4 +1,4 @@
-import { HouseholdRepository, HouseholdScope, InviteRepository } from "@refood/db"
+import { HouseholdRepository, HouseholdScope, InviteRepository, TelegramLinkRepository } from "@refood/db"
 import { CurrentMember, RefoodApi, SessionAuth, SignInRequired } from "@refood/domain"
 import { DateTime, Effect, Layer, Option, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -89,8 +89,21 @@ export const HouseholdHandlers = HttpApiBuilder.group(
   })
 )
 
+export const TelegramHandlers = HttpApiBuilder.group(
+  RefoodApi,
+  "telegram",
+  Effect.fn(function* (handlers) {
+    const links = yield* TelegramLinkRepository
+    return handlers
+      .handle("list", () => Effect.flatMap(Effect.service(CurrentMember), (member) => links.list(member.id)))
+      .handle("unlink", ({ params }) =>
+        Effect.flatMap(Effect.service(CurrentMember), (member) => links.unlink(member.id, params.userId))
+      )
+  })
+)
+
 /** The `HttpApi` routes, with their handlers and the session middleware. */
 export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
-  Layer.provide([SystemHandlers, AuthHandlers, HouseholdHandlers, RecipeHandlers]),
+  Layer.provide([SystemHandlers, AuthHandlers, HouseholdHandlers, RecipeHandlers, TelegramHandlers]),
   Layer.provide(SessionAuthLive)
 )

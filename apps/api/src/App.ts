@@ -5,7 +5,8 @@ import {
   InviteRepositoryLive,
   MemberRepositoryLive,
   SessionRepositoryLive,
-  SignInAttemptRepositoryLive
+  SignInAttemptRepositoryLive,
+  TelegramLinkRepositoryLive
 } from "@refood/db"
 import { Layer } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -35,9 +36,10 @@ export const RepositoriesLive = Layer.mergeAll(
   SignInAttemptRepositoryLive,
   HouseholdRepositoryLive,
   InviteRepositoryLive,
+  TelegramLinkRepositoryLive,
   RecipeAccess.layer,
   TranslationCacheAccess.layer
-).pipe(Layer.provide(DatabaseLive))
+).pipe(Layer.provide(Layer.merge(DatabaseLive, SecureRandom.layerWebCrypto)))
 
 /**
  * Reading Recipes in the other language: the translator on the configured model, the cache and

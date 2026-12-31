@@ -5,7 +5,8 @@ import {
   MemberRepository,
   SessionRepository,
   type SignInAttempt,
-  SignInAttemptRepository
+  SignInAttemptRepository,
+  TelegramLinkRepository
 } from "@refood/db"
 import {
   AggregateVersion,
@@ -21,10 +22,16 @@ import {
   MemberId,
   type MemberProfile,
   type OneTimeTokenState,
-  type SignedInMember
+  type SignedInMember,
+  type TelegramAccount,
+  TelegramAlreadyLinked,
+  telegramLinkLifetime,
+  TelegramLinkNotFound,
+  TelegramLinkUnusable,
+  type TelegramUserId
 } from "@refood/domain"
 import { DateTime, Duration, Effect, Layer, Option, Result } from "effect"
-import { randomUUID } from "node:crypto"
+import { randomBytes, randomUUID } from "node:crypto"
 
 interface StoredMember {
   readonly subject: string
@@ -47,6 +54,8 @@ export interface FakeState {
   readonly attempts: Map<string, SignInAttempt>
   readonly households: Map<HouseholdId, { readonly name: string }>
   readonly invites: Map<string, StoredInvite>
+  readonly linkTokens: Map<string, OneTimeTokenState & { readonly account: TelegramAccount }>
+  readonly links: Map<TelegramUserId, { readonly memberId: MemberId; readonly account: TelegramAccount }>
 }
 
 export const emptyState = (): FakeState => ({
@@ -54,7 +63,9 @@ export const emptyState = (): FakeState => ({
   sessions: new Map(),
   attempts: new Map(),
   households: new Map(),
-  invites: new Map()
+  invites: new Map(),
+  linkTokens: new Map(),
+  links: new Map()
 })
 
 const signedIn = (id: MemberId, member: StoredMember): SignedInMember => ({
@@ -239,7 +250,67 @@ export const fakeRepositories = (state: FakeState) => {
       })
   })
 
+  const telegram = TelegramLinkRepository.of({
+    issue: (account) =>
+      Effect.map(DateTime.now, (now) => {
+        const token = randomBytes(32).toString("base64url")
+        for (const [key, stored] of state.linkTokens) {
+          if (stored.account.userId === account.userId) {
+            state.linkTokens.delete(key)
+          }
+        }
+        state.linkTokens.set(token, {
+          account,
+          expiresAt: DateTime.addDuration(now, telegramLinkLifetime),
+          usedAt: Option.none(),
+          revokedAt: Option.none()
+        })
+        return token
+      }),
+    preview: (token) =>
+      Effect.sync(() =>
+        Option.map(Option.fromNullishOr(state.linkTokens.get(token)), (stored) => ({
+          account: stored.account,
+          state: stored
+        }))
+      ),
+    confirm: (token, memberId) =>
+      Effect.gen(function* () {
+        const now = yield* DateTime.now
+        const stored = yield* Effect.fromOption(Option.fromNullishOr(state.linkTokens.get(token))).pipe(
+          Effect.mapError(() => new TelegramLinkNotFound())
+        )
+        yield* Effect.fromResult(
+          Result.mapError(checkOneTimeToken(stored, now), (reason) => new TelegramLinkUnusable({ reason }))
+        )
+        if (state.links.has(stored.account.userId)) {
+          yield* new TelegramAlreadyLinked()
+        }
+        state.links.set(stored.account.userId, { memberId, account: stored.account })
+        state.linkTokens.set(token, { ...stored, usedAt: Option.some(now) })
+        return stored.account
+      }),
+    memberFor: (userId) =>
+      Effect.sync(() =>
+        Option.flatMap(Option.fromNullishOr(state.links.get(userId)), (link) =>
+          Option.map(Option.fromNullishOr(state.members.get(link.memberId)), (member) =>
+            signedIn(link.memberId, member)
+          )
+        )
+      ),
+    list: (memberId) =>
+      Effect.sync(() =>
+        [...state.links.values()].filter((link) => link.memberId === memberId).map((link) => link.account)
+      ),
+    unlinkAccount: (userId) => Effect.sync(() => state.links.delete(userId)),
+    unlink: (memberId, userId) =>
+      state.links.get(userId)?.memberId === memberId
+        ? Effect.sync(() => void state.links.delete(userId))
+        : Effect.fail(new TelegramLinkNotFound())
+  })
+
   return Layer.mergeAll(
+    Layer.succeed(TelegramLinkRepository, telegram),
     Layer.succeed(MemberRepository, members),
     Layer.succeed(SessionRepository, sessions),
     Layer.succeed(SignInAttemptRepository, attempts),

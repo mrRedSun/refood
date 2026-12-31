@@ -150,7 +150,7 @@ describe("apps/api endpoints", () => {
       const confirm = yield* app.request("GET", path, { session: petro.session })
       assert.strictEqual(confirm.status, 200)
       assert.include(confirm.headers.get("content-security-policy") ?? "", "frame-ancestors 'none'")
-      assert.strictEqual(confirm.headers.get("referrer-policy"), "no-referrer")
+      assert.strictEqual(confirm.headers.get("referrer-policy"), "same-origin")
       const page = yield* text(confirm)
       assert.include(page, "Kovalenko kitchen")
       assert.include(page, "Hanna")

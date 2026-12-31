@@ -13,13 +13,14 @@ export const escapeHtml = (text: string): string =>
 
 /**
  * Headers for the api's own pages: no scripts, no framing, forms only back to this origin, no
- * referrer (a page's address can hold an invite token), and no caching.
+ * cross-origin referrer (a page's address can hold a token), and no caching.
  */
 export const pageHeaders = {
   "content-security-policy":
     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   "cache-control": "no-store",
-  "referrer-policy": "no-referrer"
+  // Not `no-referrer`: under it browsers send `Origin: null` on a form post, which the origin check refuses.
+  "referrer-policy": "same-origin"
 } as const
 
 const style = `

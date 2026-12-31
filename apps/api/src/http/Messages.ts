@@ -14,6 +14,12 @@ export interface Messages {
   readonly inviteNotFound: PageText
   readonly inviteRefused: Readonly<Record<TokenRefusal, PageText>>
   readonly alreadyInHousehold: PageText
+  readonly telegramConfirm: (account: string) => PageText
+  readonly telegramLink: string
+  readonly telegramLinked: (account: string) => PageText
+  readonly telegramNotFound: PageText
+  readonly telegramRefused: Readonly<Record<TokenRefusal, PageText>>
+  readonly telegramAlreadyLinked: PageText
   readonly signInFailed: PageText
   readonly signInUnavailable: PageText
   readonly tryAgain: string
@@ -39,6 +45,28 @@ const en: Messages = {
   alreadyInHousehold: {
     title: "You already belong to a household",
     body: "To join another one, leave your current household in Profile first."
+  },
+  telegramConfirm: (account) => ({
+    title: `Link Telegram ${account}?`,
+    body: `The Telegram account ${account} will be able to act as you on refood: read and change your household's Recipes, weekly plans, kitchen notes and shopping list, and chat with the assistant as you. Link it only if this account is yours and you asked the bot for this link yourself.`
+  }),
+  telegramLink: "Link this account",
+  telegramLinked: (account) => ({
+    title: "Telegram linked",
+    body: `${account} is now linked to you. To undo this, send /unlink to the bot.`
+  }),
+  telegramNotFound: {
+    title: "This link does not work",
+    body: "Send /link to the refood bot to get a new one."
+  },
+  telegramRefused: {
+    Used: { title: "This link was already used", body: "Each link works once. Send /link to the bot for a new one." },
+    Expired: { title: "This link has expired", body: "Send /link to the bot for a new one." },
+    Revoked: { title: "This link was withdrawn", body: "Send /link to the bot for a new one." }
+  },
+  telegramAlreadyLinked: {
+    title: "This Telegram account is already linked",
+    body: "Send /unlink to the bot from that account first."
   },
   signInFailed: { title: "Signing in did not work", body: "Please try again." },
   signInUnavailable: {
@@ -68,6 +96,28 @@ const uk: Messages = {
   alreadyInHousehold: {
     title: "Ви вже належите до домогосподарства",
     body: "Щоб приєднатися до іншого, спершу вийдіть із поточного в профілі."
+  },
+  telegramConfirm: (account) => ({
+    title: `Підключити Telegram ${account}?`,
+    body: `Обліковий запис Telegram ${account} зможе діяти від вашого імені в refood: читати й змінювати рецепти, тижневі плани, кухонні нотатки та список покупок вашого домогосподарства і спілкуватися з помічником замість вас. Підключайте, лише якщо це ваш обліковий запис і ви самі попросили в бота це посилання.`
+  }),
+  telegramLink: "Підключити цей обліковий запис",
+  telegramLinked: (account) => ({
+    title: "Telegram підключено",
+    body: `${account} тепер підключено до вас. Щоб скасувати, надішліть боту /unlink.`
+  }),
+  telegramNotFound: {
+    title: "Це посилання не працює",
+    body: "Надішліть боту refood /link, щоб отримати нове."
+  },
+  telegramRefused: {
+    Used: { title: "Цим посиланням уже скористалися", body: "Кожне посилання діє один раз. Надішліть боту /link." },
+    Expired: { title: "Термін дії посилання минув", body: "Надішліть боту /link, щоб отримати нове." },
+    Revoked: { title: "Посилання скасовано", body: "Надішліть боту /link, щоб отримати нове." }
+  },
+  telegramAlreadyLinked: {
+    title: "Цей обліковий запис Telegram уже підключено",
+    body: "Спершу надішліть боту /unlink із того облікового запису."
   },
   signInFailed: { title: "Не вдалося ввійти", body: "Спробуйте ще раз." },
   signInUnavailable: {
