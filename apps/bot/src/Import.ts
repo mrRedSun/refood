@@ -2,7 +2,7 @@ import { type ImportSource, type ImportStage, type Locale } from "@refood/domain
 import { ImportJob, type ImportUpdate, toRecipeContent } from "@refood/importer"
 import { Context, Effect, FileSystem, Layer, Option, Semaphore, Stream } from "effect"
 import { renderRecipeCard } from "./Card.ts"
-import { conclude, logFailure, reply } from "./Delivery.ts"
+import { conclude, logFailure, reply, whileTyping } from "./Delivery.ts"
 import { messages } from "./Messages.ts"
 import { type Actor, HouseholdWrites } from "./Ports.ts"
 import type { Command, Incoming } from "./Router.ts"
@@ -124,29 +124,27 @@ export class Imports extends Context.Service<
               command._tag === "ImportPhoto"
                 ? followPhoto(command.fileId, status, locale)
                 : follow({ _tag: command.source, url: command.url }, command.source, status, locale)
-            yield* permits
-              .withPermits(1)(job)
-              .pipe(
-                Effect.flatMap((last) => conclusion(actor, locale, last)),
-                Effect.flatMap(({ buttons, html }) => finish(html, buttons)),
-                // A broken import still ends its status line. A photo that cannot be fetched or stored is a
-                // typed failure; of a defect only the fact is logged, since it can quote content.
-                Effect.catch((error) =>
-                  Effect.logWarning("An import failed").pipe(
-                    Effect.annotateLogs({ errorTag: error._tag }),
-                    Effect.andThen(finish(escapeHtml(text.importFailed.sourceUnavailable), []))
-                  )
-                ),
-                Effect.catchDefect(() =>
-                  Effect.logError("An import died").pipe(
-                    Effect.andThen(finish(escapeHtml(text.importFailed.sourceUnavailable), []))
-                  )
-                ),
-                // /reset and shutdown.
-                Effect.onInterrupt(() =>
-                  finish(escapeHtml(text.cancelled), []).pipe(Effect.timeout("3 seconds"), Effect.ignore)
+            yield* withApi(whileTyping(to, permits.withPermits(1)(job))).pipe(
+              Effect.flatMap((last) => conclusion(actor, locale, last)),
+              Effect.flatMap(({ buttons, html }) => finish(html, buttons)),
+              // A broken import still ends its status line. A photo that cannot be fetched or stored is a
+              // typed failure; of a defect only the fact is logged, since it can quote content.
+              Effect.catch((error) =>
+                Effect.logWarning("An import failed").pipe(
+                  Effect.annotateLogs({ errorTag: error._tag }),
+                  Effect.andThen(finish(escapeHtml(text.importFailed.sourceUnavailable), []))
                 )
+              ),
+              Effect.catchDefect(() =>
+                Effect.logError("An import died").pipe(
+                  Effect.andThen(finish(escapeHtml(text.importFailed.sourceUnavailable), []))
+                )
+              ),
+              // /reset and shutdown.
+              Effect.onInterrupt(() =>
+                finish(escapeHtml(text.cancelled), []).pipe(Effect.timeout("3 seconds"), Effect.ignore)
               )
+            )
           })
 
         return Imports.of({ run })

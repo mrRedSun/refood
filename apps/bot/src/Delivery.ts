@@ -19,6 +19,18 @@ export const reply = (to: Incoming, html: string, buttons: readonly Button[] = [
 
 export const replyText = (to: Incoming, text: string) => Effect.asVoid(reply(to, escapeHtml(text)))
 
+/** Shows "typing…" where the update came from for as long as `work` runs. */
+export const whileTyping = <A, E, R>(to: Incoming, work: Effect.Effect<A, E, R>) =>
+  Effect.flatMap(Effect.service(TelegramApi), (api) =>
+    Effect.raceFirst(
+      work,
+      // Telegram shows it for five seconds.
+      api
+        .typing(to.chat.id, to.threadId)
+        .pipe(Effect.catch(logFailure("typing")), Effect.andThen(Effect.sleep("4 seconds")), Effect.forever)
+    )
+  )
+
 /**
  * Puts the final answer where the status line is. When the edit fails, the answer goes out as a new
  * message, and when that fails too the status says so: it never stays on its last progress step.

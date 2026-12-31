@@ -262,9 +262,13 @@ export const fakeImportStore = (rows: Map<ImportJobId, StoredImportJob> = new Ma
     stage._tag !== "Completed" && stage._tag !== "NeedsInput" && stage._tag !== "Failed"
   const owned = (householdId: HouseholdId, id: ImportJobId) =>
     Option.filter(Option.fromNullishOr(rows.get(id)), (row) => row.householdId === householdId)
+  const botJobs = new Set<ImportJobId>()
   return Layer.succeed(ImportJobStore, {
-    create: (job) =>
+    create: ({ runner, ...job }) =>
       Effect.map(DateTime.now, (createdAt) => {
+        if (runner === "bot") {
+          botJobs.add(job.id)
+        }
         rows.set(job.id, {
           ...job,
           stage: ImportStage.cases.Validating.make({}),
@@ -291,13 +295,14 @@ export const fakeImportStore = (rows: Map<ImportJobId, StoredImportJob> = new Ma
         return true
       }),
     get: (householdId, id) => Effect.sync(() => owned(householdId, id)),
-    failUnfinished: Effect.sync(() => {
-      const left = [...rows.values()].filter(running)
-      for (const row of left) {
-        rows.set(row.id, { ...row, stage: ImportStage.cases.Failed.make({ reason: "cancelled" }) })
-      }
-      return left.length
-    })
+    failUnfinished: (runner) =>
+      Effect.sync(() => {
+        const left = [...rows.values()].filter((row) => running(row) && botJobs.has(row.id) === (runner === "bot"))
+        for (const row of left) {
+          rows.set(row.id, { ...row, stage: ImportStage.cases.Failed.make({ reason: "cancelled" }) })
+        }
+        return left.length
+      })
   })
 }
 
@@ -316,7 +321,7 @@ const endlessImport = (world: World) =>
 export const fakeServices = (world: World, cartSession: Partial<SilpoSession> = {}) =>
   Layer.mergeAll(
     fakeHouseholdData(world),
-    ImportJobs.layer.pipe(
+    ImportJobs.layerFor("api").pipe(
       Layer.provide([endlessImport(world), fakeImportStore(), fakeHouseholdData(world), FileSystem.layerNoop({})])
     ),
     Layer.succeed(RecipeCatalogue, {

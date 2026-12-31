@@ -31,7 +31,7 @@ interface Setup {
 const inJobs = <A, E>(setup: Setup, effect: Effect.Effect<A, E, ImportJobs>) =>
   effect.pipe(
     Effect.provide(
-      ImportJobs.layer.pipe(
+      ImportJobs.layerFor("api").pipe(
         Layer.provide([
           Layer.succeed(ImportJob, { run: setup.run }),
           fakeImportStore(setup.rows),

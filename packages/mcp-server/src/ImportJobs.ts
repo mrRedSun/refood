@@ -1,4 +1,11 @@
-import { ChangeContext, type HouseholdScope, ImportJobStore, NotFound, type StoredImportJob } from "@refood/db"
+import {
+  ChangeContext,
+  type HouseholdScope,
+  type ImportRunner,
+  ImportJobStore,
+  NotFound,
+  type StoredImportJob
+} from "@refood/db"
 import {
   type HouseholdId,
   type ImportJobId,
@@ -109,11 +116,15 @@ export class ImportJobs extends Context.Service<
   }
 >()("@refood/mcp-server/ImportJobs") {
   /**
-   * Runs the jobs in this process. As it starts it ends the jobs an earlier process left running,
-   * so only one process at a time may hold this layer. Needs `ImportJob`, `ImportJobStore`,
-   * `HouseholdData` and a file system.
+   * Runs the jobs in this process, stored under `runner`. As it starts it ends the jobs an earlier
+   * run of the same process left running, so only one instance per runner may hold this layer.
+   * Needs `ImportJob`, `ImportJobStore`, `HouseholdData` and a file system.
    */
-  static readonly layer = Layer.effect(
+  static readonly layerFor = (runner: ImportRunner) => runningAs(runner)
+}
+
+const runningAs = (runner: ImportRunner) =>
+  Layer.effect(
     ImportJobs,
     Effect.gen(function* () {
       const jobs = yield* ImporterJobs
@@ -121,7 +132,7 @@ export class ImportJobs extends Context.Service<
       const data = yield* HouseholdData
       const files = yield* FileSystem.FileSystem
 
-      const abandoned = yield* store.failUnfinished
+      const abandoned = yield* store.failUnfinished(runner)
       if (abandoned > 0) {
         yield* Effect.logWarning("imports abandoned by a restart").pipe(Effect.annotateLogs({ count: abandoned }))
       }
@@ -166,7 +177,8 @@ export class ImportJobs extends Context.Service<
         after: AfterImport,
         release: Effect.Effect<void>
       ): ImportRecorder => ({
-        started: (id) => store.create({ id, householdId: caller.householdId, requestedBy: caller.memberId, source }),
+        started: (id) =>
+          store.create({ id, householdId: caller.householdId, requestedBy: caller.memberId, source, runner }),
         updated: (id, update) => {
           switch (update._tag) {
             case "Progress":
@@ -255,4 +267,3 @@ export class ImportJobs extends Context.Service<
       return ImportJobs.of({ start, startPhoto, status, updates, supplyServings, cancel })
     })
   ).pipe(Layer.provide(ImporterJobs.layer), Layer.provide(runningAtMostTwo))
-}

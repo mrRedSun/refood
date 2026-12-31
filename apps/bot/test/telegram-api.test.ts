@@ -5,7 +5,7 @@ import { TestClock } from "effect/testing"
 import { TelegramApi, TelegramApiLive } from "../src/telegram/TelegramApi.ts"
 
 /** A Telegram that gives the queued answers in order and records which methods were called. */
-const fakeTelegram = (answers: unknown[], calls: string[]) =>
+const fakeTelegram = (answers: unknown[], calls: string[], bodies: unknown[] = []) =>
   TelegramApiLive({ apiUrl: "https://telegram.test", token: Redacted.make("123:secret") }).pipe(
     Layer.provide(
       Layer.succeed(
@@ -13,6 +13,9 @@ const fakeTelegram = (answers: unknown[], calls: string[]) =>
         HttpClient.make((request, url) =>
           Effect.sync(() => {
             calls.push(url.pathname.split("/").at(-1) ?? "")
+            if (request.body._tag === "Uint8Array") {
+              bodies.push(JSON.parse(new TextDecoder().decode(request.body.body)))
+            }
             return HttpClientResponse.fromWeb(request, Response.json(answers.shift()))
           })
         )
@@ -58,4 +61,40 @@ describe("the Telegram client", () => {
       assert.notInclude(JSON.stringify(error), "secret")
     }).pipe(Effect.provide(fakeTelegram(["garbage"], [])))
   )
+
+  it.effect("shows typing in the thread, and gives each button a row", () => {
+    const calls: string[] = []
+    const bodies: unknown[] = []
+    return Effect.gen(function* () {
+      const api = yield* TelegramApi
+      yield* api.typing(1, Option.some(5))
+      yield* api.send({
+        ...hello,
+        threadId: Option.some(5),
+        buttons: [
+          { text: "Link", url: "https://refood.test/a" },
+          { text: "Undo", data: "u:1" }
+        ]
+      })
+      assert.deepStrictEqual(calls, ["sendChatAction", "sendMessage"])
+      assert.deepStrictEqual(bodies[0], { chat_id: 1, message_thread_id: 5, action: "typing" })
+      assert.include(JSON.stringify(bodies[1]), '"message_thread_id":5')
+      assert.include(
+        JSON.stringify(bodies[1]),
+        '"inline_keyboard":[[{"text":"Link","url":"https://refood.test/a"}],[{"text":"Undo","callback_data":"u:1"}]]'
+      )
+    }).pipe(Effect.provide(fakeTelegram([{ ok: true, result: true }, sent], calls, bodies)))
+  })
+
+  it.effect("sends outside the thread when the thread is gone", () => {
+    const calls: string[] = []
+    const bodies: unknown[] = []
+    const gone = { ok: false, error_code: 400, description: "Bad Request: message thread not found" }
+    return Effect.gen(function* () {
+      const api = yield* TelegramApi
+      yield* api.send({ ...hello, threadId: Option.some(5) })
+      assert.strictEqual(calls.length, 2)
+      assert.notInclude(JSON.stringify(bodies[1]), "message_thread_id")
+    }).pipe(Effect.provide(fakeTelegram([gone, sent], calls, bodies)))
+  })
 })

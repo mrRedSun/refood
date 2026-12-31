@@ -1,9 +1,8 @@
 import { AgentRuntime, AskChef } from "@refood/agent"
 import { ChatThreadRepository } from "@refood/db"
 import { HouseholdContextSource, RecipeTranslator, TranslationUnavailable } from "@refood/domain"
-import { ImportJobs, McpTools } from "@refood/mcp-server"
+import { CatalogueOff, ImportJobs, McpTools } from "@refood/mcp-server"
 import { Effect, Layer, Stream } from "effect"
-import { CatalogueOff } from "../../src/Catalogue.ts"
 
 const unused = () => Effect.die(new Error("This feature is not part of this test"))
 const unusedStream = () => Stream.die(new Error("This feature is not part of this test"))

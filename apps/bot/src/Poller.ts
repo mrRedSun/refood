@@ -1,7 +1,7 @@
-import { Context, Deferred, Duration, Effect, Layer, Option, Schema } from "effect"
+import { Context, DateTime, Deferred, Duration, Effect, Layer, Option, Schema } from "effect"
 import { Bot } from "./Bot.ts"
 import { PollHealth } from "./Health.ts"
-import { type BotIdentity, route } from "./Router.ts"
+import { type BotIdentity, isStale, route } from "./Router.ts"
 import { TelegramApi, type TelegramError } from "./telegram/TelegramApi.ts"
 import { Update, UpdateId } from "./telegram/Update.ts"
 
@@ -70,6 +70,11 @@ export const poll = Effect.gen(function* () {
       const update = decodeUpdate(raw)
       if (Option.isNone(update)) {
         yield* Effect.logWarning("An update could not be read")
+        continue
+      }
+      // What waited while the bot was down is answered like anything else, unless it is too old.
+      if (isStale(update.value, yield* DateTime.now)) {
+        yield* Effect.logInfo("An update was too old to answer")
         continue
       }
       const incoming = route(update.value, me)

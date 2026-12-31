@@ -79,8 +79,8 @@ jobs:
             "yt_dlp_ejs-0.8.0" "JS runtimes: deno-2.9.10"; do
             grep -qF "$expected" tools.txt || { echo "::error::$APP image lacks: $expected"; exit 1; }
           done
-      # Both apps migrate Postgres before they start, so each smoke run gets a database of its own on a
-      # private network. Their other settings are placeholders: OIDC discovery happens at the first sign-in,
+      # The api migrates Postgres as it starts and the bot waits for that, so each smoke run gets a database
+      # of its own on a private network, which is migrated for the bot first. Their other settings are placeholders: OIDC discovery happens at the first sign-in,
       # the model is called only when something needs it, and the bot's Telegram address answers nothing.
       - name: Start Postgres
         timeout-minutes: 2
@@ -110,6 +110,12 @@ jobs:
               -e OIDC_CLIENT_ID=refood-smoke \
               -e OIDC_CLIENT_SECRET=smoke-placeholder
           else
+            # The migrations the api would have run.
+            docker run --rm --network smoke -e DATABASE_URL=postgres://refood:refood@smoke-db:5432/postgres \
+              refood-bot:ci node --input-type=module -e "
+                import { DatabaseLive } from '@refood/db'
+                import { Effect, Layer } from 'effect'
+                await Effect.runPromise(Effect.scoped(Layer.build(DatabaseLive)))"
             set -- "$@" -e TELEGRAM_BOT_TOKEN=1:smoke-placeholder -e TELEGRAM_API_URL=http://127.0.0.1:9
           fi
           docker run --detach --name smoke "$@" "refood-$APP:ci"
@@ -128,6 +134,9 @@ jobs:
                 || { echo "::error::api did not answer its health check"; exit 1; }
               docker exec smoke node -e "fetch('http://127.0.0.1:3000/recipes', { headers: { accept: 'text/html' } }).then((r) => process.exit(r.ok && (r.headers.get('content-type') ?? '').startsWith('text/html') ? 0 : 1), () => process.exit(1))" \
                 || { echo "::error::api did not serve the web app"; exit 1; }
+            else
+              docker exec smoke node -e "fetch('http://127.0.0.1:8081/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" \
+                || { echo "::error::bot did not answer its health check"; exit 1; }
             fi
             echo "$APP is still running after its start line; stopping it."
             docker stop smoke

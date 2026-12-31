@@ -70,8 +70,9 @@ export class ImportJobStore extends Context.Service<
     ) => Effect.Effect<boolean, never, R>
     readonly get: (householdId: HouseholdId, id: ImportJobId) => Effect.Effect<Option.Option<StoredImportJob>>
     /**
-     * Ends every job still running, whichever Household's. The api calls it as it starts, when a
-     * running job can only be one an earlier process left behind. Answers how many there were.
+     * Ends every job the runner still has running, whichever Household's. A process calls it as it
+     * starts, when a running job of its own can only be one an earlier run left behind. The other
+     * process's jobs are left alone. Answers how many there were.
      */
     readonly failUnfinished: (runner: ImportRunner) => Effect.Effect<number>
   }
@@ -139,15 +140,15 @@ export const ImportJobStoreLive = Layer.effect(
         ).pipe(Effect.orDie)
         return Option.map(row, toJob)
       }),
-      failUnfinished: Effect.gen(function* () {
+      failUnfinished: Effect.fn("ImportJobStore.failUnfinished")(function* (runner) {
         const rows = yield* sql`
           UPDATE import_jobs
           SET stage = ${yield* stageJson(ImportStage.cases.Failed.make({ reason: "cancelled" }))}, updated_at = now()
-          WHERE ${running}
+          WHERE ${running} AND runner = ${runner}
           RETURNING id
-        `
+        `.pipe(Effect.orDie)
         return rows.length
-      }).pipe(Effect.orDie, Effect.withSpan("ImportJobStore.failUnfinished"))
+      })
     })
   })
 )
