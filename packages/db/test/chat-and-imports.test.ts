@@ -1,5 +1,6 @@
 import { assert, describe, layer } from "@effect/vitest"
 import {
+  ChatCardId,
   ChatMessage,
   ChatThreadId,
   ChatThreadStore,
@@ -10,13 +11,16 @@ import {
   ImportStage,
   MemberId,
   RecipeContent,
-  SilpoClientStore
+  SilpoClientStore,
+  ToolCard
 } from "@refood/domain"
 import { DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import {
   ChangeContext,
   ChatThreadRepository,
+  CheckpointRepository,
+  CheckpointRepositoryLive,
   ChatThreadRepositoryLive,
   ChatThreadStoreLive,
   HouseholdContextSourceLive,
@@ -28,7 +32,9 @@ import {
   RecipeRepositoryLive,
   SilpoAuthAttemptRepository,
   SilpoAuthAttemptRepositoryLive,
-  SilpoClientStoreLive
+  SilpoClientStoreLive,
+  SuggestionStore,
+  SuggestionStoreLive
 } from "../src/index.ts"
 import { hasTestDatabase, TestDatabase } from "./support/TestDatabase.ts"
 
@@ -62,7 +68,7 @@ const seed = Effect.gen(function* () {
 })
 
 const said = (text: string, author: "member" | "agent" = "member", holdsImported = false) =>
-  Effect.map(DateTime.now, (at) => ChatMessage.make({ author, text, at, holdsImported }))
+  Effect.map(DateTime.now, (at) => ChatMessage.make({ author, text, at, holdsImported, cards: [] }))
 
 const saveSoup = (scope: typeof olia) =>
   Effect.flatMap(RecipeRepository, (recipes) => recipes.create(soup)).pipe(
@@ -92,7 +98,8 @@ describe.skipIf(!hasTestDatabase)("chat threads, ImportJobs, Household context a
       HouseholdContextSourceLive,
       ImportJobStoreLive,
       SilpoAuthAttemptRepositoryLive,
-      SilpoClientStoreLive
+      SilpoClientStoreLive,
+      SuggestionStoreLive
     ).pipe(Layer.provideMerge(TestDatabase))
   )((it) => {
     it.effect("set up two Households", () => seed)
@@ -309,6 +316,63 @@ describe.skipIf(!hasTestDatabase)("chat threads, ImportJobs, Household context a
         assert.strictEqual((yield* clients.saveIfAbsent({ issuer, clientId: "first" })).clientId, "first")
         assert.strictEqual((yield* clients.saveIfAbsent({ issuer, clientId: "second" })).clientId, "first")
       })
+    )
+
+    it.effect("keep a reply's cards with it, and save a suggestion once until it is undone", () =>
+      Effect.gen(function* () {
+        const threads = yield* ChatThreadRepository
+        const store = yield* ChatThreadStore
+        const suggestions = yield* SuggestionStore
+        const thread = yield* threads.createNew(olia)
+        const card = {
+          id: ChatCardId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3c01"),
+          card: ToolCard.cases.Suggestion.make({ content: soup, photo: Option.none(), savedAs: Option.none() })
+        }
+        const note = {
+          id: ChatCardId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3c02"),
+          card: ToolCard.cases.ImportJob.make({ jobId: job("71") })
+        }
+        // Shown before the reply ends, so it can be saved at once.
+        yield* store.showCard(olia, thread.id, card)
+        assert.strictEqual(
+          (yield* Effect.flip(store.showCard(taras, thread.id, card)))._tag,
+          "ChatThreadNotFound"
+        )
+        const first = yield* suggestions.save(olia, card.id)
+        assert.deepStrictEqual(first.recipe.content, soup)
+        yield* store.append(
+          olia,
+          thread.id,
+          ChatMessage.make({
+            author: "agent",
+            text: "Ось.",
+            at: yield* DateTime.now,
+            holdsImported: false,
+            cards: [card, note]
+          })
+        )
+
+        const [reply] = yield* threads.messages(olia, thread.id, 10)
+        assert.deepStrictEqual(
+          reply?.cards.map((shown) => shown.id),
+          [card.id, note.id]
+        )
+        const shown = reply?.cards[0]?.card
+        assert.deepStrictEqual(shown?._tag === "Suggestion" ? shown.savedAs : null, Option.some(first.recipe.id))
+
+        assert.strictEqual((yield* suggestions.save(olia, card.id)).recipe.id, first.recipe.id)
+        for (const viewer of [taras, stranger]) {
+          assert.strictEqual((yield* Effect.flip(suggestions.save(viewer, card.id)))._tag, "SuggestionNotFound")
+        }
+        assert.strictEqual((yield* Effect.flip(suggestions.save(olia, note.id)))._tag, "SuggestionNotFound")
+
+        const checkpoints = yield* CheckpointRepository
+        yield* checkpoints.undo(Option.getOrThrow(first.checkpointId))
+        const [undone] = yield* threads.messages(olia, thread.id, 10)
+        const after = undone?.cards[0]?.card
+        assert.deepStrictEqual(after?._tag === "Suggestion" ? after.savedAs : null, Option.none())
+        assert.notStrictEqual((yield* suggestions.save(olia, card.id)).recipe.id, first.recipe.id)
+      }).pipe(Effect.provide(CheckpointRepositoryLive.pipe(Layer.provide(Layer.succeed(HouseholdScope, olia)))))
     )
   })
 })

@@ -28,6 +28,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           rows.map((row) => row.table_name),
           [
             "agent_checkpoints",
+            "chat_cards",
             "chat_messages",
             "chat_threads",
             "checkpoint_entries",

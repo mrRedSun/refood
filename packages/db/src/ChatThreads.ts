@@ -1,4 +1,6 @@
 import {
+  ChatCard,
+  ChatCardId,
   ChatMessage,
   ChatStoreUnavailable,
   ChatThread,
@@ -8,7 +10,9 @@ import {
   type ChatViewer,
   clipText,
   HouseholdId,
-  MemberId
+  MemberId,
+  RecipeId,
+  ToolCard
 } from "@refood/domain"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
@@ -23,6 +27,7 @@ const ThreadRow = Schema.Struct({
 })
 
 const MessageRow = Schema.Struct({
+  position: Schema.Int,
   author: Schema.Literals(["member", "agent"]),
   text: Schema.String,
   at: Schema.DateTimeUtcFromDate,
@@ -38,12 +43,28 @@ const toThread = (row: typeof ThreadRow.Type): ChatThread => ({
   createdAt: row.created_at
 })
 
-const toMessage = (row: typeof MessageRow.Type): ChatMessage => ({
+const CardRow = Schema.Struct({
+  id: ChatCardId,
+  position: Schema.Int,
+  card: ToolCard,
+  /** The live Recipe a suggestion was saved as. */
+  saved: Schema.NullOr(RecipeId)
+})
+
+const toCard = (row: typeof CardRow.Type): ChatCard => ({
+  id: row.id,
+  card: row.card._tag === "Suggestion" ? { ...row.card, savedAs: Option.fromNullOr(row.saved) } : row.card
+})
+
+const toMessage = (row: typeof MessageRow.Type, cards: readonly (typeof CardRow.Type)[]): ChatMessage => ({
   author: row.author,
   text: row.text,
   at: row.at,
-  holdsImported: row.holds_imported
+  holdsImported: row.holds_imported,
+  cards: cards.filter((card) => card.position === row.position).map(toCard)
 })
+
+const encodeCard = Schema.encodeEffect(ToolCard)
 
 const unavailable = (cause: unknown) => new ChatStoreUnavailable({ cause })
 
@@ -88,6 +109,44 @@ const makeChatStore = Effect.gen(function* () {
     `.pipe(Effect.mapError(unavailable))
   })
 
+  /** The thread, locked for writing, when the viewer owns it. */
+  const lockOwn = (viewer: ChatViewer, id: ChatThreadId) =>
+    sql<{ title: string | null }>`
+      SELECT title FROM chat_threads
+      WHERE id = ${id}
+        AND member_id = ${viewer.memberId}
+        AND household_id = ${viewer.householdId}
+        AND deleted_at IS NULL
+      FOR UPDATE
+    `.pipe(Effect.flatMap(firstRow))
+
+  /** Stores a card under its id, replacing it, but never another thread's. */
+  const putCard = Effect.fnUntraced(function* (
+    threadId: ChatThreadId,
+    { id, card }: ChatCard,
+    position: number | null,
+    ordinal: number
+  ) {
+    const encoded = JSON.stringify(yield* Effect.orDie(encodeCard(card)))
+    yield* sql`
+      INSERT INTO chat_cards (id, thread_id, position, ordinal, card)
+      VALUES (${id}, ${threadId}, ${position}, ${ordinal}, ${encoded}::jsonb)
+      ON CONFLICT (id) DO UPDATE
+      SET card = EXCLUDED.card, position = coalesce(EXCLUDED.position, chat_cards.position), ordinal = EXCLUDED.ordinal
+      WHERE chat_cards.thread_id = EXCLUDED.thread_id
+    `
+  })
+
+  const showCard = Effect.fn("ChatThreadStore.showCard")(function* (
+    viewer: ChatViewer,
+    id: ChatThreadId,
+    card: ChatCard
+  ) {
+    yield* sql
+      .withTransaction(Effect.andThen(lockOwn(viewer, id), putCard(id, card, null, 0)))
+      .pipe(Effect.mapError((error) => (error._tag === "ChatThreadNotFound" ? error : unavailable(error))))
+  })
+
   const append = Effect.fn("ChatThreadStore.append")(function* (
     viewer: ChatViewer,
     id: ChatThreadId,
@@ -96,16 +155,8 @@ const makeChatStore = Effect.gen(function* () {
     yield* sql
       .withTransaction(
         Effect.gen(function* () {
-          const locked = yield* sql<{ title: string | null }>`
-            SELECT title FROM chat_threads
-            WHERE id = ${id}
-              AND member_id = ${viewer.memberId}
-              AND household_id = ${viewer.householdId}
-              AND deleted_at IS NULL
-            FOR UPDATE
-          `
-          const row = yield* firstRow(locked)
-          yield* sql`
+          const row = yield* lockOwn(viewer, id)
+          const inserted = yield* sql<{ position: number }>`
             INSERT INTO chat_messages (thread_id, position, author, text, at, holds_imported)
             VALUES (
               ${id},
@@ -115,7 +166,11 @@ const makeChatStore = Effect.gen(function* () {
               ${message.at.epochMilliseconds}::bigint * interval '1 millisecond' + timestamptz 'epoch',
               ${message.holdsImported}
             )
+            RETURNING position
           `
+          for (const [ordinal, card] of message.cards.entries()) {
+            yield* putCard(id, card, inserted[0]?.position ?? 0, ordinal)
+          }
           if (row.title === null && message.author === "member") {
             const firstLine = message.text.trim().replace(/\s+/gu, " ")
             if (firstLine !== "") {
@@ -150,7 +205,7 @@ const makeChatStore = Effect.gen(function* () {
     yield* readVisible(viewer, id)
     const bounded = Math.min(200, Math.max(0, Math.trunc(limit)))
     const rows = yield* sql`
-      SELECT author, text, at, holds_imported
+      SELECT position, author, text, at, holds_imported
       FROM (
         SELECT position, author, text, at, holds_imported
         FROM chat_messages
@@ -161,7 +216,19 @@ const makeChatStore = Effect.gen(function* () {
       ORDER BY position ASC
     `.pipe(Effect.mapError(unavailable))
     const decoded = yield* Schema.decodeUnknownEffect(Schema.Array(MessageRow))(rows).pipe(Effect.orDie)
-    return decoded.map(toMessage)
+    const first = decoded[0]
+    if (first === undefined) {
+      return []
+    }
+    const cardRows = yield* sql`
+      SELECT c.id, c.position, c.card, r.id AS saved
+      FROM chat_cards c
+      LEFT JOIN recipes r ON r.id = c.saved_recipe_id AND r.deleted_at IS NULL
+      WHERE c.thread_id = ${id} AND c.position >= ${first.position}
+      ORDER BY c.position, c.ordinal
+    `.pipe(Effect.mapError(unavailable))
+    const cards = yield* Schema.decodeUnknownEffect(Schema.Array(CardRow))(cardRows).pipe(Effect.orDie)
+    return decoded.map((row) => toMessage(row, cards))
   })
 
   const list = Effect.fn("ChatThreadRepository.list")(function* (viewer: ChatViewer) {
@@ -246,6 +313,7 @@ const makeChatStore = Effect.gen(function* () {
     get,
     create,
     append,
+    showCard,
     setShared,
     recent,
     list,
@@ -298,6 +366,7 @@ export const ChatThreadStoreLive = Layer.effect(
       get: store.get,
       create: store.create,
       append: store.append,
+      showCard: store.showCard,
       setShared: (viewer, id, shared) => Effect.asVoid(store.setShared(viewer, id, shared)),
       recent: store.recent
     })
