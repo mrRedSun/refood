@@ -11,14 +11,21 @@ export const HeroPhoto = ({
   title,
   photo,
   underlay = false,
+  shaded = false,
   className
 }: {
   readonly title: string
   readonly photo: Option.Option<RecipePhoto>
   readonly underlay?: boolean
+  /** Words stand on its foot, over a shade. */
+  readonly shaded?: boolean
   readonly className?: string
 }) => (
-  <div data-hero="photo" className={cx("absolute inset-0", className)}>
+  <div
+    data-hero="photo"
+    data-shaded={shaded && Option.isSome(photo) ? "" : undefined}
+    className={cx("absolute inset-0", className)}
+  >
     <DishArt name={title} className="absolute inset-0" />
     {Option.match(photo, {
       onNone: () => null,

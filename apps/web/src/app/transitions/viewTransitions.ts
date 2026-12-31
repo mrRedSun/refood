@@ -1,4 +1,7 @@
 import { moveBetween, type Move, type Place } from "./moves.ts"
+import { obeyPresses } from "./running.ts"
+
+obeyPresses()
 
 // Set when the browser's own back or forward gesture has already shown the move.
 let drawnByBrowser = false

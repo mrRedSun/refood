@@ -8,6 +8,7 @@ import { useLookForPhotos } from "../../../api/useLookForPhotos.ts"
 import { useRemote } from "../../../api/useRemote.ts"
 import { useLayout } from "../../../app/layout.tsx"
 import { useKept, type Preview } from "../../../app/transitions/kept.tsx"
+import { useSettled } from "../../../app/transitions/useSettled.ts"
 import { EmptyState } from "../../../components/EmptyState.tsx"
 import { DesktopScreen, Toolbar } from "../../../components/Toolbar.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
@@ -52,16 +53,21 @@ const Loaded = (props: DetailProps) => {
 /** The page as far as it is known before the Recipe is read; nothing on it can be changed yet. */
 const Previewed = ({
   preview: { content, photo },
-  onBack
+  onBack,
+  onCook
 }: {
   readonly preview: Preview
   readonly onBack: () => void
+  readonly onCook: DetailScreenProps["onCook"]
 }) => {
   const { t } = useI18n()
   const desktop = useLayout() === "desktop"
   const nothing = () => undefined
   return (
-    <div role="status" aria-label={t.loading} aria-busy="true" className="h-full">
+    <div aria-busy="true" className="h-full">
+      <p role="status" className="sr-only">
+        {t.loading}
+      </p>
       <RecipePage
         content={content}
         writtenServings={content.servings}
@@ -70,9 +76,14 @@ const Previewed = ({
         timerKey="preview"
         back={{ label: desktop ? t.recipes.title : t.kitchen.recipe.back, run: onBack }}
         actions={[]}
-        plan={{ icon: CalendarDays, label: t.kitchen.cards.addToPlan, run: nothing, disabled: true }}
-        cook={content.steps.length === 0 ? Option.none() : Option.some(nothing)}
-        busy
+        plan={{ icon: CalendarDays, label: t.kitchen.cards.addToPlan, run: nothing }}
+        cook={
+          content.steps.length === 0
+            ? Option.none()
+            : Option.some(() => {
+                onCook(content.servings, content.locale)
+              })
+        }
       />
     </div>
   )
@@ -84,9 +95,13 @@ export const DetailScreen = ({ id, onBack, onRestored, onCook }: DetailScreenPro
   const query = useMemo(() => recipeCalls.get(id), [id])
   const { state, reload, replace } = useRemote(query)
   const preview = useKept()?.previews.get(id)
+  const settled = useSettled()
+  // What is already known stays up while it is being carried onto the screen.
+  if (preview !== undefined && state._tag !== "Failed" && (state._tag === "Loading" || !settled)) {
+    return <Previewed preview={preview} onBack={onBack} onCook={onCook} />
+  }
   switch (state._tag) {
     case "Loading":
-      if (preview !== undefined) return <Previewed preview={preview} onBack={onBack} />
       return (
         <div role="status" aria-label={t.loading} className="flex max-w-xl flex-col gap-4 p-4">
           <Skeleton className="aspect-[4/3] w-full rounded-xl" />

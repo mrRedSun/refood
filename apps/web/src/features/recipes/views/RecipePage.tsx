@@ -188,7 +188,7 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
         ))}
       </div>
       <header className="relative isolate flex min-h-[max(20rem,min(28.25rem,62dvh))] flex-col justify-end overflow-hidden text-on-photo">
-        <HeroPhoto title={content.title} photo={photo} underlay className="-z-20" />
+        <HeroPhoto title={content.title} photo={photo} underlay shaded className="-z-20" />
         <PhotoFoot shaded={Option.isSome(photo)} className="px-5 pb-5.5">
           <h1
             data-hero="title"

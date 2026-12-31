@@ -35,7 +35,8 @@ const Signed = ({ children }: { readonly children: ReactNode }) => (
 export const Shell = () => {
   const { t } = useI18n()
   const navigate = useNavigate()
-  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  // The screen that is drawn, not the one asked for: a transition pictures the old one first.
+  const pathname = useRouterState({ select: (state) => state.matches.at(-1)?.pathname ?? state.location.pathname })
   const active = tabFromPath(pathname)
   const desktop = useLayout() === "desktop"
   useEffect(preloadScreens, [])

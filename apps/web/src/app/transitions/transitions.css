@@ -22,9 +22,6 @@
   html:active-view-transition-type(open, close) :is([data-travel], [data-recipe-page]) [data-hero="photo"] {
     view-transition-name: hero;
   }
-  html:active-view-transition-type(open, close) :is([data-travel], [data-recipe-page]) [data-hero="shade"] {
-    view-transition-name: shade;
-  }
   html:active-view-transition-type(open, close) :is([data-travel], [data-recipe-page]) [data-hero="title"] {
     view-transition-name: dish;
   }
@@ -47,8 +44,15 @@
   ::view-transition-group(hero) {
     z-index: 1;
   }
-  ::view-transition-group(shade) {
-    z-index: 2;
+  /*
+   * The shade behind a title lies outside the photo's box, which travels above it. While it travels,
+   * the box carries a shade of its own, so the words stay readable and nothing darkens at the end.
+   */
+  html:active-view-transition-type(open, close) [data-hero="photo"][data-shaded]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(transparent 40%, var(--rf-color-photo-shade));
   }
   ::view-transition-group(dish),
   ::view-transition-group(row),
@@ -71,8 +75,6 @@
   }
   ::view-transition-old(hero),
   ::view-transition-new(hero),
-  ::view-transition-old(shade),
-  ::view-transition-new(shade),
   ::view-transition-old(dock),
   ::view-transition-new(dock) {
     width: 100%;
