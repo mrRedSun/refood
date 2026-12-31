@@ -7,8 +7,12 @@ import type { SilpoTools, ToolError } from "./Tools.ts"
 /**
  * What a cart change did. `changed` is what took effect, read back from the cart, and is what the
  * AgentCheckpoint records. `notApplied` lists the products whose quantity is not what was asked.
- * `verified` is false when the cart could not be read again: `changed` then holds the writes Silpo
- * accepted, unconfirmed.
+ *
+ * `verified` is false when the cart could not be read again: `changed` then holds only the writes
+ * Silpo acknowledged, unconfirmed. A write whose answer was lost in transit may still have
+ * happened, and it is in `notApplied`, not `changed`, so undo will not reverse it. The message the
+ * Member sees for an unverified change has to say so, and ask them to check those products in their
+ * Silpo cart.
  */
 export interface CartChangeResult {
   readonly changed: CartDiff
@@ -56,6 +60,9 @@ const rereadCart = (tools: SilpoTools): Effect.Effect<Cart, ToolError> =>
  * retry: a write that failed in transit may still have happened, so the cart is read again and the
  * difference that read shows is the answer. Nothing is written unless every write tool it needs
  * passed its pin.
+ *
+ * It cannot be interrupted, so a cancelled caller does not leave the cart half changed; every write
+ * and read keeps its own timeout.
  */
 const applyPlanned = (tools: SilpoTools, before: Cart, planned: CartDiff): Effect.Effect<CartChangeResult, ToolError> =>
   Effect.gen(function* () {
@@ -85,7 +92,7 @@ const applyPlanned = (tools: SilpoTools, before: Cart, planned: CartDiff): Effec
         .map((change) => change.productId),
       verified: true
     }
-  })
+  }).pipe(Effect.uninterruptible)
 
 /**
  * Sets each product in `wanted` to its quantity (0 removes it) as one diff against the cart as it

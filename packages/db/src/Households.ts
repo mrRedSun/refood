@@ -4,6 +4,7 @@ import {
   FoodConstraints,
   Household,
   HouseholdId,
+  HouseholdTarget,
   type HouseholdView,
   Locale,
   MemberId,
@@ -14,7 +15,7 @@ import {
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { type AggregateSql, restoreRow, updateState } from "./Aggregates.ts"
-import { NotFound } from "./Errors.ts"
+import type { NotFound } from "./Errors.ts"
 import { lockMemberWithoutHousehold } from "./MemberLock.ts"
 import { type ChangeContext, HouseholdScope } from "./Scope.ts"
 
@@ -79,8 +80,7 @@ export const restoreHousehold = (id: string, before: Option.Option<unknown>, bas
 
 /**
  * Households and their Members, as the Household sees them. Profiles come from `members` alone, so
- * no read here can reach `member_private`. The caller's Household comes from `HouseholdScope` on
- * each call. Changing who belongs to it is part of signing up and invites.
+ * no read here can reach `member_private`.
  */
 export class HouseholdRepository extends Context.Service<
   HouseholdRepository,
@@ -89,11 +89,13 @@ export class HouseholdRepository extends Context.Service<
     readonly create: (memberId: MemberId, name: string) => Effect.Effect<HouseholdView, AlreadyInHousehold>
     /** The caller's Household and its Members, ordered by when they joined refood. */
     readonly current: Effect.Effect<HouseholdView, never, HouseholdScope>
-    readonly get: Effect.Effect<Household, never, HouseholdScope>
+    /** Renames the caller's Household when `expected` is its current version. */
     readonly rename: (
       expected: AggregateVersion,
       name: string
-    ) => Effect.Effect<Household, NotFound | RevisionConflict, ChangeContext | HouseholdScope>
+    ) => Effect.Effect<Household, NotFound | RevisionConflict, HouseholdScope | ChangeContext>
+    /** The goals the Household set for its meals. */
+    readonly targets: Effect.Effect<readonly HouseholdTarget[], never, HouseholdScope>
   }
 >()("@refood/db/HouseholdRepository") {}
 
@@ -161,18 +163,6 @@ export const HouseholdRepositoryLive = Layer.effect(
       Effect.withSpan("HouseholdRepository.current")
     )
 
-    const read = Effect.gen(function* () {
-      const scope = yield* HouseholdScope
-      const rows = yield* sql`
-        SELECT id, name, version FROM households WHERE id = ${scope.householdId} AND deleted_at IS NULL
-      `
-      const row = yield* Effect.fromOption(Option.fromNullishOr(rows[0]), () => new NotFound({ kind: "Household" }))
-      return yield* Schema.decodeUnknownEffect(Household)(row)
-    })
-
-    // The scope comes from an authenticated Member, whose Household exists.
-    const get = Effect.orDie(read).pipe(Effect.withSpan("HouseholdRepository.get"))
-
     const rename = Effect.fn("HouseholdRepository.rename")((expected: AggregateVersion, name: string) =>
       sql
         .withTransaction(
@@ -180,15 +170,28 @@ export const HouseholdRepositoryLive = Layer.effect(
             const scope = yield* HouseholdScope
             const state = yield* Schema.decodeUnknownEffect(HouseholdState)({ name })
             yield* updateState(householdSql, scope.householdId, expected, state)
-            return yield* Effect.orDie(read)
+            return (yield* readView(scope.householdId)).household
           })
         )
         .pipe(
           Effect.provideService(SqlClient.SqlClient, sql),
-          Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die })
+          Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die, NoSuchElementError: Effect.die })
         )
     )
 
-    return HouseholdRepository.of({ create, current, get, rename })
+    const targets = Effect.gen(function* () {
+      const scope = yield* HouseholdScope
+      const rows = yield* sql<{ target: unknown }>`
+        SELECT target FROM household_targets
+        WHERE household_id = ${scope.householdId} AND deleted_at IS NULL
+        ORDER BY id
+      `
+      return yield* Schema.decodeUnknownEffect(Schema.Array(HouseholdTarget))(rows.map((row) => row.target))
+    }).pipe(
+      Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die }),
+      Effect.withSpan("HouseholdRepository.targets")
+    )
+
+    return HouseholdRepository.of({ create, current, rename, targets })
   })
 )

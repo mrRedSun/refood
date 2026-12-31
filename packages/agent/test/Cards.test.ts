@@ -12,6 +12,7 @@ const view = Schema.decodeUnknownSync(RecipeView)({
   revisionNumber: 1,
   version: 0,
   content: { title: "Борщ", locale: "uk", servings: 4, ingredients: [], steps: [] },
+  image: null,
   authorId: id,
   revisedAt: "2026-12-31T00:00:00Z"
 })

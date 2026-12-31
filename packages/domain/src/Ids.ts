@@ -39,11 +39,17 @@ export type ShoppingListId = typeof ShoppingListId.Type
 export const SilpoConnectionId = Uuid.pipe(Schema.brand("SilpoConnectionId"))
 export type SilpoConnectionId = typeof SilpoConnectionId.Type
 
+export const ShoppingListItemId = Uuid.pipe(Schema.brand("ShoppingListItemId"))
+export type ShoppingListItemId = typeof ShoppingListItemId.Type
+
 export const ChatThreadId = Uuid.pipe(Schema.brand("ChatThreadId"))
 export type ChatThreadId = typeof ChatThreadId.Type
 
 export const CookingSessionId = Uuid.pipe(Schema.brand("CookingSessionId"))
 export type CookingSessionId = typeof CookingSessionId.Type
+
+export const MediaId = Uuid.pipe(Schema.brand("MediaId"))
+export type MediaId = typeof MediaId.Type
 
 export const InviteId = Uuid.pipe(Schema.brand("InviteId"))
 export type InviteId = typeof InviteId.Type

@@ -8,12 +8,23 @@ import { type ChatThread, SilpoConnection } from "./Records.ts"
 // Ports: services that a package uses without importing the package that owns the I/O. Each is
 // implemented elsewhere and joined at an app's entry point (docs/ARCHITECTURE.md, "Import matrix").
 
-/** A recipe from the read-only Food.com catalogue. It has ingredient names and a method, never amounts. */
+/** The page a catalogue recipe came from, cited where grounding contributes to a Recipe: an `http(s)` URL. */
+export const CatalogueSourceUrl = Schema.String.check(
+  Schema.isMaxLength(2048),
+  Schema.isPattern(/^https?:\/\/[^\s/?#]+\S*$/)
+)
+export type CatalogueSourceUrl = typeof CatalogueSourceUrl.Type
+
+/**
+ * A recipe from the read-only Food.com catalogue. It has ingredient names and a method, never
+ * amounts. `url` is its source page, absent when the catalogue has none that is a web address.
+ */
 export const CatalogueRecipe = Schema.Struct({
   id: Schema.Int,
   title: Schema.NonEmptyString,
   ingredients: Schema.Array(Schema.NonEmptyString),
-  steps: Schema.Array(Schema.String)
+  steps: Schema.Array(Schema.String),
+  url: Schema.optionalKey(CatalogueSourceUrl)
 })
 export type CatalogueRecipe = typeof CatalogueRecipe.Type
 
@@ -107,6 +118,9 @@ export class SilpoRefreshInterrupted extends Schema.TaggedError<SilpoRefreshInte
   {}
 ) {}
 
+/** The connection was removed while a refresh waited for its lock; there is nothing to refresh. */
+export class SilpoConnectionGone extends Schema.TaggedError<SilpoConnectionGone>()("SilpoConnectionGone", {}) {}
+
 /**
  * Single-flight Silpo token refresh across processes, since Silpo may accept a refresh token only
  * once (docs/ARCHITECTURE.md, `packages/silpo`).
@@ -116,7 +130,8 @@ export class SilpoRefreshInterrupted extends Schema.TaggedError<SilpoRefreshInte
  * (the call to Silpo, which returns the new ciphertext), stores the result and clears the mark in
  * one write, and only then releases the lock. A typed failure of `refresh` clears the mark, since
  * no new token was issued; a defect or an interruption leaves it. A mark found when the lock is
- * taken is reported as `SilpoRefreshInterrupted`.
+ * taken is reported as `SilpoRefreshInterrupted`, and a connection removed meanwhile as
+ * `SilpoConnectionGone`. `packages/db` provides it as `SilpoRefreshLockLive`.
  */
 export class SilpoRefreshLock extends Context.Service<
   SilpoRefreshLock,
@@ -124,7 +139,11 @@ export class SilpoRefreshLock extends Context.Service<
     readonly run: <E, R>(
       id: SilpoConnectionId,
       refresh: Effect.Effect<EncryptedSilpoTokens, E, R>
-    ) => Effect.Effect<void, E | SilpoRefreshBusy | SilpoRefreshInterrupted | SilpoStoreUnavailable, R>
+    ) => Effect.Effect<
+      void,
+      E | SilpoRefreshBusy | SilpoRefreshInterrupted | SilpoConnectionGone | SilpoStoreUnavailable,
+      R
+    >
   }
 >()("@refood/domain/SilpoRefreshLock") {}
 

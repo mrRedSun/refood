@@ -1,14 +1,11 @@
 import { CatalogueUnavailable, RecipeCatalogue, RecipeTranslator, TranslationUnavailable } from "@refood/domain"
 import { ImportJobs } from "@refood/mcp-server"
-import { SilpoClient, SilpoUnavailable } from "@refood/silpo"
 import { Effect, Layer } from "effect"
-
-const silpoDown = Effect.fail(new SilpoUnavailable({ reason: "Registration" }))
 
 /**
  * Stand-ins for what this deployment cannot do yet: importing and translating need the agent's
- * model provider (issue #19), the Food.com catalogue its pull request, and Silpo its stores and
- * settings. Each tool that needs one answers with a typed failure.
+ * model provider (issue #19), and the Food.com catalogue its file. Each tool that needs one answers
+ * with a typed failure. Silpo is `SilpoLive`.
  */
 export const UnavailableFeatures = Layer.mergeAll(
   ImportJobs.unavailable,
@@ -18,14 +15,5 @@ export const UnavailableFeatures = Layer.mergeAll(
   Layer.succeed(RecipeTranslator, {
     version: "none",
     translate: () => Effect.fail(new TranslationUnavailable({ cause: "not configured" }))
-  }),
-  Layer.succeed(SilpoClient, {
-    startAuthorization: () => silpoDown,
-    completeAuthorization: () => silpoDown,
-    cartConnection: () => silpoDown,
-    withSession: () => silpoDown,
-    setShared: () => silpoDown,
-    disconnect: () => silpoDown,
-    reencryptTokens: () => silpoDown
   })
 )

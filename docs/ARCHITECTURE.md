@@ -86,11 +86,13 @@ It also implements `RecipeCatalogue` over a read-only SQLite file of Food.com re
 
 Effect client for Silpo's Streamable HTTP MCP server at `https://mcp.silpo.ua/mcp`.
 
+- It speaks MCP 2026-07-28 and 2025-11-25, and asks `server/discover` first. A server that lists 2026-07-28 is used statelessly: no handshake and no session id, the protocol version and client capabilities in each request's `_meta`, and the `Mcp-Method` and `Mcp-Name` headers on each POST. Any other answer that is not a 2026-07-28 error gets the `initialize` handshake at 2025-11-25. A server that speaks neither is refused. On an SSE answer, events without data are skipped, and resuming a closed stream with `Last-Event-ID` is not supported. `pnpm silpo:live-tools` prints the version negotiated and each listed tool's description and schemas.
+
 - A SilpoConnection belongs to the Member who made it, because a Silpo account is personal (phone number, bonuses, addresses). That Member grants the Household access to the cart explicitly, and can withdraw it. The grant ends when they disconnect or leave the Household. A Household has at most one shared cart at a time: sharing another one asks to replace it. Cart writes need their own MCP scope, `silpo:cart`, separate from the recipe scopes.
 - OAuth 2.1 with PKCE S256. refood registers **one** client with Silpo for the whole app, not one per Household, using a Client ID Metadata Document where Silpo supports it and Dynamic Client Registration otherwise ([ADR 0005](adr/0005-client-id-metadata-documents.md)). Stored credentials are keyed by issuer, and the client checks the `iss` returned with an authorization response (RFC 9207).
 - Tokens are encrypted with an authenticated cipher before they reach `SilpoConnectionStore`, with the SilpoConnection id as associated data, so a row copied to another connection does not decrypt. The key comes from `Config` at the app's edge, and only `packages/silpo` decrypts. Keys carry an id, so a new key can encrypt while old rows are re-encrypted in the background.
-- Refresh is single-flight per SilpoConnection across processes, since a refresh token may be usable only once. It takes a **session** advisory lock on a dedicated connection with a short timeout, outside any transaction, calls Silpo, and writes the new tokens before releasing the lock. If the process dies after Silpo rotated the token but before it was stored, the next attempt fails and the connection moves to `SilpoReauthorizationRequired`, which asks the Member to connect again.
-- A closed, default-deny allowlist of tools, each a typed method, with pinned schema hashes checked on every connection ([ADR 0004](adr/0004-silpo-no-checkout-guardrail.md)). Results are parsed, and a changed tool is refused with `SilpoToolChanged`.
+- Refresh is single-flight per SilpoConnection across processes, since a refresh token may be usable only once. It takes a **session** advisory lock on a dedicated connection with a short timeout, outside any transaction, calls Silpo, and writes the new tokens before releasing the lock. The whole locked section is shielded from interruption, so a cancelled request cannot lose rotated tokens; its timeouts still apply. Cart writes are shielded the same way, and a caller that records them in an AgentCheckpoint shields both together. If the process dies after Silpo rotated the token but before it was stored, the next attempt fails and the connection moves to `SilpoReauthorizationRequired`, which asks the Member to connect again.
+- A closed, default-deny allowlist of tools, each a typed method, with pinned schema hashes checked on every connection ([ADR 0004](adr/0004-silpo-no-checkout-guardrail.md)). Results are parsed, and a changed tool is refused with `SilpoToolChanged`. The allowlist stays empty, so no tool can be called, until a reviewed `tools/list` fills it; tests use their own allowlist over invented tools.
 - Cart changes are applied at once as a diff, shown to the Member, and undone with one tap. There is no confirmation step.
 
 ### `packages/importer`
@@ -105,28 +107,52 @@ Turns a link, text, photo or video into a Recipe draft. `ImportJob.run` returns 
 
 The video pipeline keeps the behavior v1 learned in production:
 
-1. Normalize the URL to a canonical YouTube or Instagram form, and reject everything else.
+1. Normalize the URL to a canonical YouTube video or Instagram `/p/` or `/reel/` form, and reject everything else (`/live/`, `/embed/`, `/share/` and `/<user>/reel/` included). A link is also found inside a message's prose.
 2. Fetch metadata with `yt-dlp --dump-single-json`, anonymously: no cookies, no account, `--ignore-config`. Instagram wraps one Reel in a playlist, so a playlist with exactly one entry is flattened to it, and one with more is an unsupported source.
 3. Reject live and overlong videos before downloading.
-4. Download at up to 720p with `--load-info-json` from the saved metadata, which avoids a second extraction and its rate limits.
+4. Download at up to 720p (the shorter side, so a portrait Reel counts as 720p at 720×1280) with `--load-info-json` from the saved metadata, which avoids a second extraction and its rate limits.
 5. Collect captions, and on YouTube the uploader's own comments. Both are optional: a failure is recorded, and the import goes on.
 6. Measure the file with `ffprobe`, since metadata can be missing or wrong, and apply the duration limit again.
 7. Sample up to 12 frames with `ffmpeg`, limiting the **long** edge so portrait Reels are not enlarged.
-8. Ask the model for evidence, then for the Recipe. `glm-5.3-flash` receives the frames, or the video itself where the provider accepts it.
+8. Ask the model, in one call without tools, for the Recipe with the evidence claimed for each amount, and check every claim. `glm-5.3-flash` receives the frames, or the MP4 itself where the provider accepts it (`REFOOD_IMPORT_NATIVE_VIDEO_BYTES`, off by default), falling back to the frames when it refuses the request. There is no OCR step.
 
 Each job works in its own scoped directory on tmpfs, removed on success, failure and interruption. Subprocess time, output size, file size and the number of concurrent jobs are all limited, and the largest file times the most concurrent jobs must fit in the tmpfs size the deployment sets: the defaults are 200 MB and 2 jobs against a 512 MB tmpfs.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `REFOOD_IMPORT_MAX_VIDEO_SECONDS` | 240 | Longest video, 15 to 900. |
+| `REFOOD_IMPORT_MAX_VIDEO_BYTES` | 200000000 | Largest download. |
+| `REFOOD_IMPORT_CONCURRENCY` | 2 | Videos processed at once. |
+| `REFOOD_IMPORT_TMPFS_BYTES` | 536870912 | The tmpfs budget. Start fails unless bytes × concurrency fits. |
+| `REFOOD_IMPORT_TMP_DIR` | system temp | The tmpfs mount. |
+| `REFOOD_IMPORT_NATIVE_VIDEO_BYTES` | 0 | An MP4 up to this size is sent to the model itself; 0 sends sampled frames. |
+| `REFOOD_YTDLP_PATH`, `REFOOD_FFMPEG_PATH`, `REFOOD_FFPROBE_PATH` | the tool's name | Executables, or sandbox wrappers. |
+
+`ImportJobs` starts a job in a fiber it owns and returns its id. Readers subscribe by id, get the latest update first, and can leave without stopping the job; cancel interrupts it. Both check the Household. Jobs are kept in memory, at most 20 running or waiting, until `packages/db` stores them.
+
+`node packages/importer/src/probe.ts <URL>` is an opt-in check against one public video: it runs steps 1 to 7 with the real tools and prints counts and sizes only. It needs `yt-dlp`, `deno`, `ffmpeg` and `ffprobe` on `PATH`.
 
 #### Sandboxing tools and fetches
 
 - **The guarded fetcher**, `GuardedFetch`, is owned by `packages/importer`. `apps/api` imports it from there for CIMD documents, as the import matrix allows, so pages, images and client metadata all go through the same code. It resolves the name, checks every address, then connects to the checked address itself and sends the original Host and SNI, so a second DNS answer cannot point it somewhere else. Redirects repeat the whole check. Public addresses that lead back to the deployment itself, such as the host's own public IPs, are listed in `REFOOD_FETCH_DENY` and refused like private ones, so a page cannot reach what listens on the host's public interface.
-- **`yt-dlp`** runs with `--use-extractors youtube,instagram`, so a URL that slipped past normalization cannot reach the generic extractor, plus `--ignore-config` and no cookies. It runs in its own sandbox container (or network namespace), apart from `apps/api` and `apps/bot`, which still reach Postgres and Authelia. That sandbox may reach public addresses only, enforced by its egress rules rather than by trust in the tool, and yt-dlp's own ffmpeg merge step runs inside it too.
-- **`ffmpeg` and `ffprobe`** read untrusted files, so they run inside the same sandbox with `-protocol_whitelist file,pipe`, a forced demuxer where the format is known, no network, a read-only filesystem except the job directory, and memory and time limits.
+- **`yt-dlp`** runs with `--use-extractors youtube,instagram`, so a URL that slipped past normalization cannot reach the generic extractor, plus `--ignore-config`, no cookies, and `--` before the URL. It downloads one video stream, so it merges nothing.
+- **`ffmpeg` and `ffprobe`** read untrusted files with `-protocol_whitelist file,pipe` and a forced demuxer (`mov` for MP4, `matroska` for WebM and MKV). Any other file is refused, so a playlist or a concat script is never followed.
+- **The code also enforces,** for all three: a bare environment (`PATH`, and the job directory as `HOME`, `TMPDIR` and cache), so no secret of the app reaches them; a timeout and a stdout limit per call; a process group of their own, killed on timeout, failure or interruption; and stderr classified into a reason, never logged.
+- **The deployment must enforce the rest** (#25), in a sandbox container apart from `apps/bot` and the parts of `apps/api` that reach Postgres and Authelia:
+
+| Limit | Mechanism |
+| --- | --- |
+| Public addresses only for `yt-dlp` | The sandbox network's egress rules refuse private, link-local and metadata ranges. |
+| No network for `ffmpeg` and `ffprobe` | A wrapper set as `REFOOD_FFMPEG_PATH` and `REFOOD_FFPROBE_PATH` that drops the network namespace. |
+| Read-only filesystem except the job directory | `read_only: true`, with a tmpfs mounted at `REFOOD_IMPORT_TMP_DIR`. |
+| Memory | The container's memory limit, covering the tmpfs, the frames and, when enabled, one native video per job. |
+| No privileges | Non-root user, all capabilities dropped, `no-new-privileges`. |
 
 #### Confidence of imported amounts
 
 The model's evidence is itself model output, so it is checked before it counts.
 
-- `FromSource` is given only when the quoted span is found, on word boundaries and after normalizing case, whitespace and decimal commas, in the collected text: page text, captions, the transcript (a platform's auto-generated captions, fetched with the other captions), uploader comments or pasted text. The claimed amount must also appear in the quoted span. Anything else is `Estimated`.
+- `FromSource` is given only when the quoted span is found, on word boundaries and after normalizing case, whitespace and decimal commas, in the collected text: page text, captions, the transcript (a platform's auto-generated captions, fetched with the other captions), uploader comments or pasted text. The quoted span must hold exactly one amount, which is the claimed number with the claimed unit written after it (a piece may have no unit), and must name the ingredient. Anything else is `Estimated`.
 - `FromFrame` covers amounts read from a video frame or a photo, which cannot be checked against text. It is shown like an estimate, with the frame or photo it came from.
 - An amount stated in a page's JSON-LD or typed by a Member carries no confidence value.
 
@@ -134,6 +160,7 @@ The model's evidence is itself model output, so it is checked before it counts.
 
 The one tool surface, over Streamable HTTP, targeting the MCP specification dated 2026-07-28, which is pinned and changed only by a pull request that reviews the new version. That version is stateless and closing the response stream cancels the request, so long work such as a video import returns an ImportJob handle at once and reports progress through it, never inside the tool call.
 
+- The planning calls that `apps/api` and the tools share: the week, its slots and copies, ShoppingList generation and edits, Silpo matching and cart sync, and undo. They take the caller's `PlanningStore` and write through the ambient `ChangeContext`. In `apps/api`, each planning write is an AgentCheckpoint of its own, so the Member can undo it.
 - Tools and resources for Recipes, RecipeRevisions, AgentCheckpoints, WeeklyPlans, ShoppingLists, the Household with its KitchenNotes, ImportJobs, and the safe part of Silpo.
 - Every handler runs with a caller: Member, Household and scopes. Outside clients get it from their access token; the built-in agent gets it from the signed-in Member.
 - Mutating tools write through the ambient `ChangeContext`, which carries the author and the open AgentCheckpoint.
@@ -143,7 +170,7 @@ The one tool surface, over Streamable HTTP, targeting the MCP specification date
 - A `silpo_sync_cart` cut off part way (the client disconnects) still reads the cart and records what landed. If that read fails, it records every planned change, which undo applies only to products still holding the planned quantity.
 - `/mcp` also answers clients that still `initialize` a 2025-11-25 session. Every request is authenticated on its own, whichever version it speaks. A Member without a Household gets 403, not 401.
 - A Recipe does not yet record whether it was imported, so every result carrying stored Recipe text marks the turn.
-- The app supplies `McpAuthenticator` (its tokens), and `ImportJobs` comes from the package's in-memory runner until ImportJobs are stored (issue #15).
+- The app supplies `McpAuthenticator` (its tokens), and `ImportJobs` is a view of `packages/importer`'s in-memory `ImportJobs`, two imports running at a time, until ImportJobs are stored (issue #15).
 
 ### `packages/agent`
 
@@ -160,9 +187,10 @@ The built-in agent: an Effect loop that calls `packages/mcp-server` in process: 
 
 Imported content is data in every turn, not only during extraction. Recipe text, captions, transcripts, comments, translations, ImportJob results and anything else that came from outside the Household reach the model wrapped as quoted data, with a fixed marker the prompt modules explain, and never as instructions.
 
-- **Code marks the turn, not the model.** A turn is marked the moment any of its context or any tool result carries imported content: prompt assembly marks it when the prompt holds some, and every tool whose result can hold imported content (reading a Recipe that was imported, an ImportJob result, a translation, a catalogue match) says so in its result type, which marks the turn when the result arrives mid-turn. A mark is never removed within the turn.
+- **Code marks the turn, not the model.** A turn is marked the moment any of its context or any tool result carries imported content: prompt assembly marks it when the prompt holds some, and every tool whose result can hold imported content (reading a Recipe that was imported, an ImportJob result, a translation, a catalogue match, a Silpo product search, reading the cart) says so in its result type, which marks the turn when the result arrives mid-turn. A mark is never removed within the turn.
 - In a marked turn, `mcp-server` refuses destructive tools (deleting a Recipe, clearing a WeeklyPlan, removing items from the cart) and KitchenNote writes outright, whatever the Member's message said. A chat message keeps whether it can hold imported content, so a later turn that reads it is marked too. The agent proposes the change instead, and the Member applies it with a structured action, a button in the web app or the bot, which runs it as a new call outside the marked turn and records its own AgentCheckpoint.
 - In an unmarked turn the model sees only the Member's own messages and the Household's own data, so the rule "the Member's own message asks for it" has no outside text to be steered by.
+- **Outside MCP clients are not marked.** The server can't see where an outside client's turn begins, so it can't tell that a client read an imported Recipe before calling a destructive tool. For them the destructive tools and KitchenNote writes need a scope of their own, `refood:destructive`, which the consent screen offers unticked, and they carry MCP's `destructiveHint` annotation so a client asks the Member before calling one. Each such call is its own checkpoint, so Undo covers it.
 - Undo stays the safety net, but it only helps when a Member notices, so these rules come first.
 
 ### `packages/ui`

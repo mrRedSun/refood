@@ -3,6 +3,7 @@ import {
   ingredientKey,
   Meal,
   MealSlot,
+  mergeShoppingList,
   MondayDate,
   type PlannedRecipe,
   planShopping,
@@ -12,17 +13,22 @@ import {
   ShoppingList,
   ShoppingListId,
   ShoppingListItem,
+  ShoppingListItemId,
   AggregateVersion,
   WeeklyPlan
 } from "@refood/domain"
 import { Effect, Option, Schema } from "effect"
+import { randomUUID } from "node:crypto"
 import { TargetWeekNotEmpty } from "../Errors.ts"
 import { type CallContext, defineTool, encoded, trusted, untrusted } from "../Tool.ts"
 
 const Day = MealSlot.fields.day
 
 /** Whether replacing `current` with `next` drops any line a Member has on the list. */
-export const dropsItems = (current: readonly ShoppingListItem[], next: readonly ShoppingListItem[]): boolean => {
+export const dropsItems = (
+  current: readonly Pick<ShoppingListItem, "name">[],
+  next: readonly Pick<ShoppingListItem, "name">[]
+): boolean => {
   const kept = new Set(next.map((item) => ingredientKey(item.name)))
   return current.some((item) => !kept.has(ingredientKey(item.name)))
 }
@@ -171,8 +177,14 @@ export const planningTools = [
           context,
           slots.flatMap((slot) => Option.toArray(slot.recipeId))
         )
-        const { items, missingRecipes } = planShopping(slots, (id) => Option.fromNullishOr(recipes.get(id)))
+        const { items: needs, missingRecipes } = planShopping(slots, (id) => Option.fromNullishOr(recipes.get(id)))
         const existing = yield* context.repositories.lists.forPlan(plan.id)
+        // Members' own lines and ticks stay, as when the app regenerates the list.
+        const items = mergeShoppingList(
+          Option.match(existing, { onNone: () => [], onSome: (list) => list.items }),
+          needs,
+          yield* Effect.forEach(needs, () => Effect.sync(() => ShoppingListItemId.make(randomUUID())))
+        )
         if (Option.isSome(existing) && dropsItems(existing.value.items, items)) {
           yield* context.authorize([], "destructive")
         }

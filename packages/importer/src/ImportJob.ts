@@ -8,14 +8,19 @@ import {
   Extraction,
   extractionPrompt,
   fromExtraction,
+  fromVideoExtraction,
   localeOfText,
-  type Material
+  type Material,
+  VideoExtraction,
+  type VideoMaterial
 } from "./Extraction.ts"
 import { type FetchError, GuardedFetch } from "./GuardedFetch.ts"
 import { gapsOf, ground, maxMatches } from "./Grounding.ts"
 import { declaredCharset, mainText } from "./Html.ts"
 import { findPageRecipe, isComplete, type PageRecipe } from "./JsonLd.ts"
 import { checkUrl } from "./Url.ts"
+import { VideoCollector, type VideoEvidence } from "./VideoCollector.ts"
+import { canonicalUrl, parseVideoUrl } from "./VideoSource.ts"
 
 /** Limits on one ImportJob's work. Every external call has one. */
 export interface ImportLimits {
@@ -23,6 +28,7 @@ export interface ImportLimits {
   readonly pageBytes: number
   readonly photoBytes: number
   readonly modelTimeout: Duration.Input
+  readonly videoModelTimeout: Duration.Input
   readonly catalogueTimeout: Duration.Input
 }
 
@@ -31,6 +37,7 @@ export const defaultImportLimits: ImportLimits = {
   pageBytes: 3_000_000,
   photoBytes: 10_000_000,
   modelTimeout: "90 seconds",
+  videoModelTimeout: "4 minutes",
   catalogueTimeout: "5 seconds"
 }
 
@@ -83,6 +90,23 @@ export const photoMediaType = (bytes: Uint8Array): Option.Option<string> => {
   return starts(0x52, 0x49, 0x46, 0x46) && webp ? Option.some("image/webp") : Option.none()
 }
 
+/** Whether the provider turned the request itself down, as one that takes no video does. */
+const refusedRequest = (error: AiError.AiError): boolean =>
+  error.reason._tag === "InvalidRequestError" || error.reason._tag === "InvalidUserInputError"
+
+const videoMaterial = (evidence: VideoEvidence, media: VideoMaterial["media"]): VideoMaterial => ({
+  _tag: "Video",
+  title: evidence.title,
+  description: evidence.description,
+  captions: evidence.captions,
+  transcripts: evidence.transcripts,
+  comments: evidence.comments,
+  durationSeconds: evidence.durationSeconds,
+  frames: evidence.frames,
+  frameIntervalSeconds: evidence.frameIntervalSeconds,
+  media
+})
+
 const fallbackTitle = { en: "Imported recipe", uk: "Імпортований рецепт" } as const
 
 /** A draft from the page's JSON-LD, with any gaps the model's reading of the page filled. */
@@ -118,9 +142,12 @@ const progress = (stage: ImportStage) => ImportUpdate.cases.Progress.make({ stag
 
 const unsupported: Effect.Effect<never, ImportStopped> = Effect.fail(stop("unsupportedSource"))
 
-/** A source refused before anything is read: a page URL that breaks the URL rules. */
+/** A source refused before anything is read: a URL that breaks the page or video URL rules. */
 const validate = (source: ImportSource): Effect.Effect<void, ImportStopped> =>
-  source._tag === "Page" && checkUrl(source.url)._tag === "Refused" ? unsupported : Effect.void
+  (source._tag === "Page" && checkUrl(source.url)._tag === "Refused") ||
+  (source._tag === "Video" && Option.isNone(parseVideoUrl(source.url)))
+    ? unsupported
+    : Effect.void
 
 /** Page text worth sending to the model. */
 const readable = (text: string): Effect.Effect<string, ImportStopped> =>
@@ -152,8 +179,7 @@ const finish = (draft: ImportDraft): Effect.Effect<Terminal, ImportStopped> => {
 }
 
 /**
- * Runs one ImportJob for a page, pasted text or a photo. Video is slice 11's, and is refused here
- * as an unsupported source for now.
+ * Runs one ImportJob for a page, pasted text, a photo or a public YouTube or Instagram video.
  */
 export class ImportJob extends Context.Service<
   ImportJob,
@@ -173,24 +199,59 @@ export class ImportJob extends Context.Service<
         const model = yield* LanguageModel.LanguageModel
         const catalogue = yield* RecipeCatalogue
         const files = yield* FileSystem.FileSystem
+        const videos = yield* VideoCollector
+
+        /** One model call without tools, bounded in time, whose output must be a recipe. */
+        const bounded = <A extends { readonly found: boolean }, R>(
+          call: Effect.Effect<{ readonly value: A }, AiError.AiError, R>,
+          timeout: Duration.Input
+        ) =>
+          call.pipe(
+            Effect.mapError((error) => stop(modelFailure(error))),
+            Effect.timeoutOrElse({ duration: timeout, orElse: () => Effect.fail(stop("timedOut")) }),
+            Effect.flatMap((response) =>
+              response.value.found ? Effect.succeed(response.value) : Effect.fail(stop("noRecipeFound"))
+            )
+          )
 
         const extract = (material: Material) =>
-          model
-            .generateObject({
+          bounded(
+            model.generateObject({
               prompt: extractionPrompt(material),
               schema: Extraction,
               objectName: "recipe",
               toolChoice: "none"
-            })
-            .pipe(
-              Effect.mapError((error) => stop(modelFailure(error))),
-              Effect.timeoutOrElse({ duration: limits.modelTimeout, orElse: () => Effect.fail(stop("timedOut")) }),
-              Effect.flatMap((response) =>
-                response.value.found
-                  ? Effect.succeed(fromExtraction(response.value, material))
-                  : Effect.fail(stop("noRecipeFound"))
+            }),
+            limits.modelTimeout
+          ).pipe(Effect.map((extraction) => fromExtraction(extraction, material)))
+
+        const askAboutVideo = (material: VideoMaterial) =>
+          model.generateObject({
+            prompt: extractionPrompt(material),
+            schema: VideoExtraction,
+            objectName: "recipe",
+            toolChoice: "none"
+          })
+
+        /** Sends the video itself when it was collected, and its frames when the provider refuses it. */
+        const extractVideo = (evidence: VideoEvidence) => {
+          const frames = videoMaterial(evidence, { _tag: "Frames" })
+          const fromFrames = askAboutVideo(frames).pipe(Effect.map((response) => ({ response, material: frames })))
+          const call = Option.match(evidence.video, {
+            onNone: () => fromFrames,
+            onSome: (data) => {
+              const whole = videoMaterial(evidence, { _tag: "Mp4", data })
+              return askAboutVideo(whole).pipe(
+                Effect.map((response) => ({ response, material: whole })),
+                Effect.catchIf(refusedRequest, () => fromFrames)
               )
-            )
+            }
+          })
+          return bounded(
+            call.pipe(Effect.map(({ response, material }) => ({ value: { ...response.value, material } }))),
+            limits.videoModelTimeout
+          ).pipe(Effect.map((value) => fromVideoExtraction(value, value.material)))
+        }
 
         const readPage = (url: string) =>
           fetch
@@ -250,11 +311,28 @@ export class ImportJob extends Context.Service<
           return merge(Option.none(), Option.some(extracted), Option.none())
         })
 
+        const fromVideo = Effect.fnUntraced(function* (
+          url: string,
+          emit: (update: ImportUpdate) => Effect.Effect<void>
+        ) {
+          const source = yield* Option.match(parseVideoUrl(url), {
+            onNone: () => unsupported,
+            onSome: (parsed) => Effect.succeed(parsed)
+          })
+          yield* emit(progress(ImportStage.cases.ReadingSource.make({})))
+          const evidence = yield* videos
+            .collect(source, (step) => emit(progress(ImportStage.cases[step].make({}))))
+            .pipe(Effect.mapError((rejected) => stop(rejected.reason)))
+          yield* emit(progress(ImportStage.cases.Extracting.make({})))
+          const extracted = yield* extractVideo(evidence)
+          return merge(Option.none(), Option.some(extracted), Option.some(canonicalUrl(source)))
+        })
+
         /** Reads the source and extracts a draft from it, the model reading only what JSON-LD lacks. */
         const draftFrom = (source: ImportSource, emit: (update: ImportUpdate) => Effect.Effect<void>) => {
           switch (source._tag) {
             case "Video":
-              return unsupported
+              return fromVideo(source.url, emit)
             case "Page":
               return fromPage(source.url, emit)
             case "Text":
@@ -325,6 +403,6 @@ export class ImportJob extends Context.Service<
       })
     )
 
-  /** Needs `GuardedFetch`, `LanguageModel`, `RecipeCatalogue` and `FileSystem`. */
+  /** Needs `GuardedFetch`, `LanguageModel`, `RecipeCatalogue`, `VideoCollector` and `FileSystem`. */
   static readonly layer = ImportJob.layerWith(defaultImportLimits)
 }

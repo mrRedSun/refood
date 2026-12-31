@@ -24,6 +24,7 @@ const view = (recipe: StoredRecipe): RecipeView => ({
   revisionNumber: recipe.revisionNumber,
   version: recipe.version,
   content: recipe.content,
+  image: recipe.image,
   authorId: recipe.authorId,
   revisedAt: recipe.revisedAt
 })
@@ -126,14 +127,13 @@ export const recipeTools = Effect.gen(function* () {
       run: ({ id, revisionId, basedOn }, { repositories, change }) =>
         Effect.gen(function* () {
           const history = yield* repositories.recipes.history(id)
-          const content = yield* Effect.fromOption(
-            Option.flatMap(
-              Option.fromNullishOr(history.find((revision) => revision.id === revisionId)),
-              (revision) => revision.content
-            ),
-            () => new NotFound({ kind: "RecipeRevision" })
+          const notFound = () => new NotFound({ kind: "RecipeRevision" })
+          const entry = yield* Effect.fromOption(
+            Option.fromNullishOr(history.find((revision) => revision.id === revisionId)),
+            notFound
           )
-          const recipe = yield* change(repositories.recipes.revise(id, basedOn, content))
+          const content = yield* Effect.fromOption(entry.content, notFound)
+          const recipe = yield* change(repositories.recipes.revise(id, basedOn, content, entry.image))
           return untrusted(yield* encoded(RecipeView, view(recipe)))
         })
     }),
