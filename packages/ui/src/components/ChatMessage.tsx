@@ -52,7 +52,7 @@ const Caret = () => (
 export const AssistantMessage = ({ text, streaming = false, children }: AssistantMessageProps) => (
   <Enter className="flex flex-col gap-3">
     <div aria-live="polite" aria-busy={streaming} className="max-w-[72ch] text-body text-text">
-      <Markdown text={text} streaming={streaming} trailing={streaming ? <Caret /> : undefined} />
+      <Markdown text={text} streaming={streaming} trailing={streaming && text !== "" ? <Caret /> : undefined} />
     </div>
     {children}
   </Enter>
