@@ -8,11 +8,16 @@ import { draftOf } from "../model/draft.ts"
 import { perServing, timedMinutes } from "../model/library.ts"
 import { useCall } from "../../../api/useCall.ts"
 import { useNotices } from "../../../app/Notices.tsx"
+import { splitDuration } from "../../cooking/model/duration.ts"
+import { Extras } from "../parts/Extras.tsx"
+import { IngredientList } from "../parts/IngredientList.tsx"
+import { MethodList } from "../parts/Method.tsx"
+import type { LinkingControls } from "../parts/useLinking.ts"
 import type { TranslationView } from "../useTranslation.ts"
 import { HistorySheet } from "./HistorySheet.tsx"
 import { PhotoSheet } from "./PhotoSheet.tsx"
 import { RecipeEditor } from "./RecipeEditor.tsx"
-import { failureText, IngredientAmount, PhotoCreditLine, Problem } from "./shared.tsx"
+import { failureText, PhotoCreditLine, Problem } from "./shared.tsx"
 import type { Detail } from "./useDetail.ts"
 
 export const Macros = ({ content }: { readonly content: RecipeContent }) => {
@@ -128,20 +133,39 @@ export const Photo = ({ detail, change }: { readonly detail: Detail; readonly ch
 
 export const Heading = ({ detail, className }: { readonly detail: Detail; readonly className: string }) => {
   const { t } = useI18n()
+  const words = t.kitchen.cards
+  const { content } = detail.recipe
+  const duration = (minutes: number) => {
+    const { hours, minutes: rest } = splitDuration(minutes * 60)
+    return t.kitchen.cooking.duration(hours, rest, 0)
+  }
+  const times = [
+    content.totalMinutes === undefined ? undefined : words.total(duration(content.totalMinutes)),
+    content.prepMinutes === undefined ? undefined : words.handsOn(duration(content.prepMinutes))
+  ].filter((time) => time !== undefined)
   return (
     <header className="flex flex-col gap-1">
-      <h1 className={cx("text-text", className)} lang={detail.textLang}>
+      <h1 className={cx("break-words text-text", className)} lang={detail.textLang}>
         {detail.shown.title}
       </h1>
-      {Option.match(timedMinutes(detail.recipe.content), {
-        onNone: () => null,
-        onSome: (minutes) => <p className="text-callout text-text-muted">{t.kitchen.facts.timed(minutes)}</p>
-      })}
+      {detail.shown.description === undefined ? null : (
+        <p className="max-w-[68ch] text-body text-text-muted" lang={detail.textLang}>
+          {detail.shown.description}
+        </p>
+      )}
+      {times.length > 0 ? (
+        <p className="text-callout text-text-muted">{times.join(" · ")}</p>
+      ) : (
+        Option.match(timedMinutes(content), {
+          onNone: () => null,
+          onSome: (minutes) => <p className="text-callout text-text-muted">{t.kitchen.facts.timed(minutes)}</p>
+        })
+      )}
     </header>
   )
 }
 
-export const Ingredients = ({ detail }: { readonly detail: Detail }) => {
+export const Ingredients = ({ detail, linking }: { readonly detail: Detail; readonly linking: LinkingControls }) => {
   const { t } = useI18n()
   const words = t.kitchen.recipe
   return (
@@ -158,34 +182,29 @@ export const Ingredients = ({ detail }: { readonly detail: Detail }) => {
           onChange={detail.setServings}
         />
       </div>
-      <ul className="divide-y divide-border">
-        {detail.shown.ingredients.map((ingredient, index) => (
-          <li
-            key={`${ingredient.name}-${String(index)}`}
-            className="flex items-center justify-between gap-4 py-3 dense:py-2"
-          >
-            <span className="text-body text-text dense:text-callout">{ingredient.name}</span>
-            <IngredientAmount ingredient={ingredient} />
-          </li>
-        ))}
-      </ul>
+      <div lang={detail.textLang}>
+        <IngredientList content={detail.shown} linking={linking} />
+      </div>
     </section>
   )
 }
 
-export const Method = ({ detail }: { readonly detail: Detail }) => {
+/** The method, with the Recipe's tips, equipment and storage after it. */
+export const Method = ({ detail, linking }: { readonly detail: Detail; readonly linking: LinkingControls }) => {
   const { t } = useI18n()
+  const written = detail.recipe.content.servings
   return (
-    <section className="flex flex-col gap-3">
+    <section className="@container flex flex-col gap-3">
       <h2 className="text-title text-text">{t.kitchen.recipe.method}</h2>
-      <ol className="flex flex-col gap-4 dense:gap-5">
-        {detail.shown.steps.map((step, index) => (
-          <li key={index} className="flex gap-3">
-            <span className="w-6 shrink-0 text-headline tabular-nums text-text-muted">{index + 1}</span>
-            <p className="max-w-[68ch] text-body text-text">{step.text}</p>
-          </li>
-        ))}
-      </ol>
+      <div lang={detail.textLang} className="flex flex-col gap-6">
+        <MethodList
+          content={detail.shown}
+          linking={linking}
+          timerKey={`recipe:${detail.recipe.id}`}
+          writtenFor={detail.chosen === written ? Option.none() : Option.some(written)}
+        />
+        <Extras content={detail.shown} />
+      </div>
     </section>
   )
 }

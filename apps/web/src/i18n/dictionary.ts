@@ -100,8 +100,6 @@ export interface Dictionary {
     readonly kinds: Readonly<Record<ChangeKind, string>>
     readonly cartTitle: (added: number) => string
     readonly cartLine: (from: number, to: number) => string
-    readonly recipeCard: string
-    readonly showRecipe: string
     readonly saveRecipe: string
     readonly savedRecipe: string
     readonly openRecipe: string

@@ -51,7 +51,7 @@ const Caret = () => (
 /** The agent's reply: formatted text on the page, no bubble, announced as it streams. */
 export const AssistantMessage = ({ text, streaming = false, children }: AssistantMessageProps) => (
   <Enter className="flex flex-col gap-3">
-    <div aria-live="polite" aria-busy={streaming} className="text-body text-text">
+    <div aria-live="polite" aria-busy={streaming} className="max-w-[72ch] text-body text-text">
       <Markdown text={text} streaming={streaming} trailing={streaming ? <Caret /> : undefined} />
     </div>
     {children}

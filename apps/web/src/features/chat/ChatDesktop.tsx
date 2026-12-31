@@ -223,12 +223,12 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
             role="log"
             aria-label={t.chat.conversation}
             aria-live="off"
-            className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-5"
+            className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-6 py-5"
           >
             <Transcript view={view} />
             {view.empty ? <Start view={view} /> : null}
           </div>
-          <div className="sticky bottom-0 mx-auto w-full max-w-3xl bg-bg px-5 pt-1 pb-3">
+          <div className="sticky bottom-0 mx-auto w-full max-w-6xl bg-bg px-5 pt-1 pb-3">
             <ChatInput view={view} />
             {view.readOnly ? null : <p className="px-2 pt-1.5 text-caption text-text-muted">{t.desktop.sendHint}</p>}
           </div>

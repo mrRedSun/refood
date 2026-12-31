@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { render, screen } from "@testing-library/react"
+import { cleanup, render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 import { AssistantMessage, Markdown, parseMarkdown, safeHref, UserMessage } from "../src/index.ts"
 import { setupComponentTests } from "./setup.ts"
@@ -364,5 +364,30 @@ describe("Markdown component rendering and security", () => {
     )
     expect(region?.getAttribute("aria-busy")).toBe("false")
     expect(container.querySelector("[data-caret]")).toBeNull()
+  })
+})
+
+describe("tables and other marks", () => {
+  const table = "| Dish | Minutes |\n|:--|--:|\n| **Borshch** | 90 |\n| Syrnyky | 30 |"
+
+  it("draws a table as a table", () => {
+    const { container } = render(<Markdown text={table} />)
+    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Dish", "Minutes"])
+    expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Borshch", "90", "Syrnyky", "30"])
+    expect(container.textContent).not.toContain("|")
+  })
+
+  it("never shows a table's marks while it arrives", () => {
+    for (let end = 1; end <= table.length; end += 1) {
+      const { container } = render(<Markdown text={`Here:\n\n${table.slice(0, end)}`} streaming />)
+      expect(container.textContent, table.slice(0, end)).not.toMatch(/[|*]|--/)
+      cleanup()
+    }
+  })
+
+  it("drops fences, quote marks and deeper heading marks, and draws a divider", () => {
+    const { container } = render(<Markdown text={"#### Tips\n> Salt early.\n\n---\n```\nboil\n```"} />)
+    expect(container.textContent).toBe("TipsSalt early.boil")
+    expect(container.querySelector("hr")).not.toBeNull()
   })
 })

@@ -5,17 +5,22 @@ import {
   ChefSheet,
   CurrentStep,
   HelpSheet,
-  IngredientChecks,
+  CookingIngredients,
   OtherTimers,
   ServingsControl,
   WakeLine
 } from "./cookingParts.tsx"
+import { Option } from "effect"
+import { stepTarget } from "../../recipes/model/linking.ts"
+import { useLinking } from "../../recipes/parts/useLinking.ts"
 import type { CookingControls } from "./useCooking.ts"
 
 export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls }) => {
   const { t } = useI18n()
   const words = t.kitchen.cooking
   const { scaled, session, current, last, others, go, setSheet, sheet } = cooking
+  // The ingredients of the step on screen are lit until another one is chosen.
+  const linking = useLinking(Option.some(stepTarget(session.step)))
   return (
     <div className="mx-auto flex h-dvh max-w-lg flex-col bg-bg pt-[env(safe-area-inset-top)]">
       <header className="flex items-center gap-1 px-2 py-1">
@@ -48,7 +53,7 @@ export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls })
         {current === undefined ? (
           <EmptyState icon={ChefHat} title={words.noSteps} hint="" />
         ) : (
-          <CurrentStep cooking={cooking} step={current} />
+          <CurrentStep cooking={cooking} linking={linking} step={current} />
         )}
       </main>
 
@@ -106,7 +111,7 @@ export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls })
         title={words.ingredients}
         closeLabel={t.close}
       >
-        <IngredientChecks cooking={cooking} />
+        <CookingIngredients cooking={cooking} linking={linking} />
       </Sheet>
       <HelpSheet cooking={cooking} text={words.helpText} />
       <ChefSheet cooking={cooking} />

@@ -111,9 +111,18 @@ export type ConversationAction =
       readonly event: ProposalSignal
     }
 
+/**
+ * A card shown again under its id replaces itself. A suggestion saved meanwhile stays saved: the
+ * agent's later copy, such as the one bringing its photo, knows nothing of the save.
+ */
+const replaced = (old: ChatCard, next: ChatCard): ChatCard =>
+  old.card._tag === "Suggestion" && next.card._tag === "Suggestion" && Option.isNone(next.card.savedAs)
+    ? { id: next.id, card: { ...next.card, savedAs: old.card.savedAs } }
+    : next
+
 const shown = (cards: readonly ChatCard[], next: ChatCard): readonly ChatCard[] =>
   cards.some((card) => card.id === next.id)
-    ? cards.map((card) => (card.id === next.id ? next : card))
+    ? cards.map((card) => (card.id === next.id ? replaced(card, next) : card))
     : [...cards, next]
 
 /** Marks a suggestion's card saved, or not saved once its save was undone. */

@@ -2,7 +2,7 @@
  * Pure, zero-dependency Markdown parser for assistant replies.
  *
  * Parses a safe subset (paragraphs with line breaks, h1-h3 headings, nested unordered and ordered
- * lists, bold, italic, inline code, and http/https links) into a typed AST. Raw HTML is never
+ * lists, tables, dividers, bold, italic, inline code, and http/https links) into a typed AST. Raw HTML is never
  * interpreted; unsafe link schemes stay plain text. When `streaming` is true, incomplete markers at
  * the active end of the text are closed or omitted so raw syntax does not flash mid-token.
  */
@@ -24,7 +24,22 @@ export interface MarkdownListItem {
   readonly sublists: readonly MarkdownListBlock[]
 }
 
+export type TableAlignment = "start" | "center" | "end"
+
+export type MarkdownCell = readonly MarkdownInline[]
+
+export interface MarkdownTable {
+  readonly _tag: "Table"
+  /** One per column, from the delimiter row. */
+  readonly alignments: readonly TableAlignment[]
+  readonly header: readonly MarkdownCell[]
+  /** Every row has as many cells as the header. */
+  readonly rows: readonly (readonly MarkdownCell[])[]
+}
+
 export type MarkdownBlock =
+  | MarkdownTable
+  | { readonly _tag: "Divider" }
   | { readonly _tag: "Paragraph"; readonly children: readonly MarkdownInline[] }
   | { readonly _tag: "Heading"; readonly level: 1 | 2 | 3; readonly children: readonly MarkdownInline[] }
   | MarkdownListBlock
@@ -38,6 +53,11 @@ const maxListDepth = 6
 
 const blankLine = /^[ \t]*$/
 const headingLine = /^[ \t]{0,3}(#{1,6})[ \t]+(.+)$/
+const dividerLine = /^[ \t]{0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/
+/** A code fence, whose marks are dropped and whose lines are read as text. */
+const fenceLine = /^[ \t]{0,3}(?:```|~~~)/
+const quoteMarks = /^[ \t]{0,3}(?:>[ \t]?)+/
+const delimiterCell = /^:?-+:?$/
 const trailingHashes = /[ \t]+#+[ \t]*$/
 const unorderedItem = /^([ \t]*)[-*][ \t]+(.*)$/
 const orderedItem = /^([ \t]*)(\d+)\.[ \t]+(.*)$/
@@ -45,7 +65,7 @@ const streamingIncompleteBlockTail = /^[ \t]*(?:#{1,6}|[-*]|\d+\.)[ \t]*$/
 const wordCharacter = /[\p{L}\p{N}]/u
 const whitespaceCharacter = /\s/
 const httpScheme = /^https?:\/\//i
-const escapableCharacters = new Set(["\\", "*", "_", "`", "[", "]", "(", ")", "#", "-"])
+const escapableCharacters = new Set(["\\", "*", "_", "`", "[", "]", "(", ")", "#", "-", "|"])
 
 const hasControlOrWhitespace = (value: string): boolean => {
   for (let i = 0; i < value.length; i += 1) {
@@ -130,6 +150,7 @@ const matchHeading = (line: string): HeadingMatch | undefined => {
   const hashes = match[1] ?? "#"
   const raw = (match[2] ?? "").replace(trailingHashes, "")
   if (raw.trim().length === 0) return undefined
+  // Deeper headings read as the third level.
   const level: 1 | 2 | 3 = hashes.length === 1 ? 1 : hashes.length === 2 ? 2 : 3
   return { level, content: raw }
 }
@@ -578,7 +599,76 @@ interface RawListBlock {
   readonly items: RawListItem[]
 }
 
+/** The cells of a table line: split at unescaped pipes, without the outer ones. */
+const tableCells = (line: string): readonly string[] => {
+  const cells: string[] = []
+  let cell = ""
+  const trimmed = line.trim()
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const char = trimmed[i] ?? ""
+    if (char === "\\" && trimmed[i + 1] === "|") {
+      cell += "|"
+      i += 1
+    } else if (char === "|") {
+      cells.push(cell.trim())
+      cell = ""
+    } else {
+      cell += char
+    }
+  }
+  cells.push(cell.trim())
+  if (trimmed.startsWith("|")) cells.shift()
+  if (trimmed.endsWith("|") && cells.at(-1) === "") cells.pop()
+  return cells
+}
+
+/** The column alignments, when `line` is the row under a table's header. */
+const delimiterRow = (line: string): readonly TableAlignment[] | undefined => {
+  if (!line.includes("|")) return undefined
+  const cells = tableCells(line)
+  if (cells.length === 0 || !cells.every((cell) => delimiterCell.test(cell))) return undefined
+  return cells.map((cell) => (!cell.endsWith(":") ? "start" : cell.startsWith(":") ? "center" : "end"))
+}
+
+interface RawTable {
+  readonly _tag: "Table"
+  readonly alignments: readonly TableAlignment[]
+  readonly header: readonly string[]
+  readonly rows: readonly (readonly string[])[]
+}
+
+/** The table starting at `index`: a header line with pipes over its delimiter row, then its rows. */
+const parseRawTable = (
+  lines: readonly string[],
+  index: number
+): { readonly table: RawTable; readonly nextIndex: number } | undefined => {
+  const header = lines[index] ?? ""
+  const alignments = delimiterRow(lines[index + 1] ?? "")
+  if (!header.includes("|") || alignments === undefined) return undefined
+  const names = tableCells(header)
+  if (names.length !== alignments.length) return undefined
+  const rows: (readonly string[])[] = []
+  let next = index + 2
+  while (next < lines.length && !isBlank(lines[next] ?? "") && (lines[next] ?? "").includes("|")) {
+    const cells = tableCells(lines[next] ?? "")
+    rows.push(names.map((_, column) => cells[column] ?? ""))
+    next += 1
+  }
+  return { table: { _tag: "Table", alignments, header: names, rows }, nextIndex: next }
+}
+
+/**
+ * Whether the lines from `index` to the end can still become a table. Until the delimiter row has
+ * arrived they are only pipes and dashes, so a streaming reply holds them back.
+ */
+const isArrivingTable = (lines: readonly string[], index: number): boolean =>
+  (lines[index] ?? "").trimStart().startsWith("|") &&
+  lines.length - index <= 2 &&
+  (lines.length - index === 1 || /^[ \t|:-]*$/.test(lines[index + 1] ?? ""))
+
 type RawBlock =
+  | RawTable
+  | { readonly _tag: "Divider" }
   | { readonly _tag: "Paragraph"; readonly lines: readonly string[] }
   | { readonly _tag: "Heading"; readonly level: 1 | 2 | 3; readonly content: string }
   | { readonly _tag: "List"; readonly list: RawListBlock }
@@ -686,7 +776,11 @@ const finalizeList = (raw: RawListBlock, streamingTail: boolean): MarkdownListBl
 export const parseMarkdown = (source: string, options: ParseMarkdownOptions = {}): readonly MarkdownBlock[] => {
   if (source.length === 0) return []
   const streaming = options.streaming ?? false
-  const lines = source.replace(/\r\n?/g, "\n").split("\n")
+  const lines = source
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .filter((line) => !fenceLine.test(line) && !(streaming && /^[ \t]{0,3}(?:`{1,2}|~{1,2})$/.test(line)))
+    .map((line) => line.replace(quoteMarks, ""))
   const endsWithBlankLine = isBlank(lines.at(-1) ?? "")
 
   const rawBlocks: RawBlock[] = []
@@ -704,6 +798,20 @@ export const parseMarkdown = (source: string, options: ParseMarkdownOptions = {}
       index += 1
       continue
     }
+
+    if (dividerLine.test(line)) {
+      rawBlocks.push({ _tag: "Divider" })
+      index += 1
+      continue
+    }
+
+    const table = parseRawTable(lines, index)
+    if (table !== undefined) {
+      rawBlocks.push(table.table)
+      index = table.nextIndex
+      continue
+    }
+    if (streaming && isArrivingTable(lines, index)) break
 
     const heading = matchHeading(line)
     if (heading !== undefined) {
@@ -730,6 +838,8 @@ export const parseMarkdown = (source: string, options: ParseMarkdownOptions = {}
         break
       }
       if (matchHeading(nextLine) !== undefined || matchListMarker(nextLine) !== undefined) break
+      if (dividerLine.test(nextLine) || parseRawTable(lines, index) !== undefined) break
+      if (streaming && isArrivingTable(lines, index)) break
       paragraphLines.push(nextLine)
       index += 1
     }
@@ -742,6 +852,22 @@ export const parseMarkdown = (source: string, options: ParseMarkdownOptions = {}
     if (raw === undefined) continue
     const isActiveStreamingTail = streaming && !endsWithBlankLine && i === rawBlocks.length - 1
     switch (raw._tag) {
+      case "Divider":
+        blocks.push({ _tag: "Divider" })
+        break
+      case "Table": {
+        // Only the last row can still be arriving, and it may hold fewer cells than it will.
+        const cell = (text: string, arriving: boolean) =>
+          parseInlines(text, { streaming: arriving, allowLinks: true, depth: 0 })
+        const lastRow = raw.rows.length - 1
+        blocks.push({
+          _tag: "Table",
+          alignments: raw.alignments,
+          header: raw.header.map((text) => cell(text, false)),
+          rows: raw.rows.map((row, r) => row.map((text) => cell(text, isActiveStreamingTail && r === lastRow)))
+        })
+        break
+      }
       case "Heading": {
         const children = parseInlines(raw.content, {
           streaming: isActiveStreamingTail,

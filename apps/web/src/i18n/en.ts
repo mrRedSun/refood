@@ -107,8 +107,6 @@ export const en: Dictionary = {
     kinds: { added: "Added", removed: "Removed", changed: "Changed" },
     cartTitle: (added) => `Silpo cart: +${String(added)}`,
     cartLine: (from, to) => `A product: ${String(from)} to ${String(to)}`,
-    recipeCard: "Recipe",
-    showRecipe: "Ingredients and method",
     saveRecipe: "Save recipe",
     savedRecipe: "Saved to your recipes",
     openRecipe: "Open recipe",

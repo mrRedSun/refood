@@ -1,6 +1,8 @@
 import { assert, describe, layer } from "@effect/vitest"
 import {
   ChatCardId,
+  type RecipeImage,
+  MediaId,
   ChatMessage,
   ChatThreadId,
   ChatThreadStore,
@@ -369,6 +371,36 @@ describe.skipIf(!hasTestDatabase)("chat threads, ImportJobs, Household context a
         const after = undone?.cards[0]?.card
         assert.deepStrictEqual(after?._tag === "Suggestion" ? after.savedAs : null, Option.none())
         assert.notStrictEqual((yield* suggestions.save(olia, card.id)).recipe.id, first.recipe.id)
+      }).pipe(Effect.provide(CheckpointRepositoryLive.pipe(Layer.provide(Layer.succeed(HouseholdScope, olia)))))
+    )
+
+    it.effect("give a suggestion saved before its photo arrived that photo, inside the same save", () =>
+      Effect.gen(function* () {
+        const threads = yield* ChatThreadRepository
+        const store = yield* ChatThreadStore
+        const suggestions = yield* SuggestionStore
+        const checkpoints = yield* CheckpointRepository
+        const thread = yield* threads.createNew(olia)
+        const content = ToolCard.cases.Suggestion.make({ content: soup, photo: Option.none(), savedAs: Option.none() })
+        const card = { id: ChatCardId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3c03"), card: content }
+        const photo: RecipeImage = {
+          mediaId: MediaId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3c04"),
+          source: "openverse",
+          license: "CC0",
+          sourceUrl: Option.none(),
+          author: Option.none()
+        }
+        yield* store.showCard(olia, thread.id, card)
+        const saved = yield* suggestions.save(olia, card.id)
+        yield* store.showCard(olia, thread.id, { id: card.id, card: { ...content, photo: Option.some(photo) } })
+
+        const after = yield* suggestions.save(olia, card.id)
+        assert.strictEqual(after.recipe.revisionNumber, 2)
+        assert.deepStrictEqual(after.recipe.image, Option.some(photo))
+        // One Undo still takes back the whole save.
+        yield* checkpoints.undo(Option.getOrThrow(saved.checkpointId))
+        const again = yield* suggestions.save(olia, card.id)
+        assert.notStrictEqual(again.recipe.id, saved.recipe.id)
       }).pipe(Effect.provide(CheckpointRepositoryLive.pipe(Layer.provide(Layer.succeed(HouseholdScope, olia)))))
     )
   })

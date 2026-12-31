@@ -88,6 +88,39 @@ export interface KitchenStrings {
     readonly photoBy: (author: string) => string
     readonly photoSource: string
   }
+  /** Recipe cards, and the ingredient and method parts every screen shares. */
+  readonly cards: {
+    readonly showRecipe: string
+    readonly hideRecipe: string
+    readonly total: (duration: string) => string
+    readonly handsOn: (duration: string) => string
+    readonly mainIngredients: string
+    readonly more: (count: number) => string
+    readonly amount: string
+    readonly weight: string
+    readonly preparation: string
+    readonly substitutes: string
+    readonly source: string
+    readonly nutritionForAmount: string
+    readonly nutritionPer100g: string
+    readonly nutritionLine: (kcal: string, protein: string, fat: string, carbs: string) => string
+    readonly optional: string
+    readonly usedIn: string
+    readonly stepNumber: (position: number) => string
+    readonly goesIn: string
+    readonly goesInChosenStep: string
+    readonly doneWhen: string
+    readonly amountsInText: (servings: string) => string
+    readonly addToPlan: string
+    readonly planTitle: (title: string) => string
+    readonly week: string
+    readonly thisWeek: string
+    readonly nextWeek: string
+    readonly day: string
+    readonly add: string
+    readonly added: (title: string, day: string) => string
+    readonly addFailed: string
+  }
   readonly confidence: {
     readonly fromText: string
     readonly fromCaption: string

@@ -3,10 +3,12 @@ import { motion } from "motion/react"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { DetailPanels, Heading, Ingredients, Macros, Method, Photo, TranslationBar } from "./detailParts.tsx"
 import type { Detail } from "./useDetail.ts"
+import { useLinking } from "../parts/useLinking.ts"
 
 export const DetailPhone = ({ detail }: { readonly detail: Detail }) => {
   const { t } = useI18n()
   const words = t.kitchen.recipe
+  const linking = useLinking()
   const { reduced, transition } = useSpring("gentle")
   const { recipe, shown } = detail
   return (
@@ -49,8 +51,8 @@ export const DetailPhone = ({ detail }: { readonly detail: Detail }) => {
           onLanguage={detail.setLanguage}
         />
         <Macros content={shown} />
-        <Ingredients detail={detail} />
-        <Method detail={detail} />
+        <Ingredients detail={detail} linking={linking} />
+        <Method detail={detail} linking={linking} />
         {shown.steps.length === 0 ? null : (
           <div className="sticky bottom-(--nav-bottom) -mx-4 border-t border-border bg-bg px-4 py-2">
             <Button

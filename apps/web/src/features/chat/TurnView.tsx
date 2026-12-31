@@ -3,9 +3,7 @@ import {
   Button,
   Check,
   Clock,
-  CookingPot,
   Icon,
-  RecipeMessageCard,
   RotateCcw,
   useSpring,
   X,
@@ -19,7 +17,7 @@ import { useI18n } from "../../i18n/I18n.tsx"
 import { UndoableCard } from "../undo/UndoableCard.tsx"
 import { useChatSession } from "./ChatSession.tsx"
 import { ProposalRow } from "./ProposalRow.tsx"
-import { SuggestionCard } from "./SuggestionCard.tsx"
+import { ChatRecipeCard } from "./cards/RecipeCard.tsx"
 import { toolKind } from "./tools.ts"
 import { changedWithoutCard, type AgentTurn, type ToolRun } from "./turn.ts"
 
@@ -108,54 +106,50 @@ export const TurnView = ({ turnKey, turn }: { readonly turnKey: number; readonly
         </ul>
       )}
       <AssistantMessage text={turn.text} streaming={turn.status._tag === "Streaming"}>
-        {turn.cards.map(({ card, id }) => {
-          switch (card._tag) {
-            case "Suggestion":
-              return (
-                <SuggestionCard
-                  key={id}
-                  turnKey={turnKey}
-                  cardId={id}
-                  card={card}
-                  saved={Option.fromUndefinedOr(turn.saves.find((save) => save.cardId === id)?.recorded)}
-                />
-              )
-            case "Recipe":
-              return (
-                <RecipeMessageCard
-                  key={id}
-                  title={card.content.title}
-                  details={[t.chat.recipeCard]}
-                  icon={CookingPot}
-                  onOpen={() => {
-                    void navigate({ to: "/recipes/$recipeId", params: { recipeId: card.recipeId } })
-                  }}
-                />
-              )
-            case "ImportJob":
-              return (
-                <div key={card.jobId} className="flex flex-col items-start gap-1">
-                  <p className="text-callout text-text-muted">{t.chat.importStarted}</p>
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      void navigate({ to: "/recipes", search: { job: card.jobId } })
-                    }}
-                  >
-                    {t.kitchen.library.resumeImport}
-                  </Button>
-                </div>
-              )
-            // Drawn in full with the chat's card designs.
-            case "RecipeList":
-            case "WeeklyPlan":
-            case "ShoppingList":
-            case "Products":
-            case "KitchenNote":
-            case "CartChange":
-              return null
-          }
-        })}
+        {turn.cards.length === 0 ? null : (
+          // Recipe cards stand side by side where the column is wide enough.
+          <div className="@container">
+            <div className="grid grid-flow-row-dense gap-3 @4xl:grid-cols-2">
+              {turn.cards.map(({ card, id }) => {
+                switch (card._tag) {
+                  case "Suggestion":
+                  case "Recipe":
+                    return (
+                      <ChatRecipeCard
+                        key={id}
+                        turnKey={turnKey}
+                        cardId={id}
+                        card={card}
+                        saved={Option.fromUndefinedOr(turn.saves.find((save) => save.cardId === id)?.recorded)}
+                      />
+                    )
+                  case "ImportJob":
+                    return (
+                      <div key={card.jobId} className="col-span-full flex flex-col items-start gap-1">
+                        <p className="text-callout text-text-muted">{t.chat.importStarted}</p>
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            void navigate({ to: "/recipes", search: { job: card.jobId } })
+                          }}
+                        >
+                          {t.kitchen.library.resumeImport}
+                        </Button>
+                      </div>
+                    )
+                  // Drawn in full with the chat's card designs.
+                  case "RecipeList":
+                  case "WeeklyPlan":
+                  case "ShoppingList":
+                  case "Products":
+                  case "KitchenNote":
+                  case "CartChange":
+                    return null
+                }
+              })}
+            </div>
+          </div>
+        )}
         {Option.match(turn.recorded, {
           onNone: () => null,
           onSome: (recorded) => (

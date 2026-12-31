@@ -1,8 +1,9 @@
-import { AgentCheckpointId, AgentEvent, CheckpointNotUndoable, UndoConflict } from "@refood/domain"
+import { AgentCheckpointId, AgentEvent, ChatCardId, CheckpointNotUndoable, UndoConflict } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { changedWithoutCard, conversationReducer, isStreaming, type Conversation } from "../src/features/chat/turn.ts"
 import { undoStateOf } from "../src/features/undo/undo.ts"
+import { recipeIds } from "./kitchen.ts"
 import { planIds } from "./planFixtures.ts"
 
 const event = Schema.decodeUnknownSync(AgentEvent)
@@ -64,5 +65,38 @@ describe("undoStateOf", () => {
     })
     expect(undoStateOf({ _tag: "Err", error: new CheckpointNotUndoable({ state: "Undone" }) })._tag).toBe("Undone")
     expect(undoStateOf({ _tag: "Ok", value: { undoCheckpointId: id, cart: Option.none() } })._tag).toBe("Undone")
+  })
+})
+
+describe("a suggestion saved before its photo arrived", () => {
+  const cardId = "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3c01"
+  const card = (photo: unknown) => ({
+    _tag: "Card",
+    id: cardId,
+    card: {
+      _tag: "Suggestion",
+      content: { title: "Soup", locale: "en", servings: 2, ingredients: [], steps: [] },
+      photo,
+      savedAs: null
+    }
+  })
+
+  it("stays saved when the card comes again with the photo", () => {
+    const shown = after(sent, card(null))
+    const saved = conversationReducer(shown, {
+      _tag: "CardSaved",
+      key: 1,
+      cardId: ChatCardId.make(cardId),
+      recipeId: recipeIds.syrnyky,
+      checkpointId: Option.none()
+    })
+    const again = after(
+      saved,
+      card({ mediaId: planIds.checkpoint, source: "openverse", license: "CC0", sourceUrl: null, author: null })
+    )
+    const shownCard = turnOf(again).cards[0]?.card
+    if (shownCard?._tag !== "Suggestion") throw new Error("no suggestion")
+    expect(shownCard.savedAs).toEqual(Option.some(recipeIds.syrnyky))
+    expect(Option.isSome(shownCard.photo)).toBe(true)
   })
 })

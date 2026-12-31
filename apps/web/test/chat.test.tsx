@@ -149,7 +149,11 @@ describe("a suggested recipe", () => {
     const user = userEvent.setup()
 
     expect(await screen.findByRole("heading", { name: "Buttered beets" })).toBeDefined()
-    expect(screen.getByText("Beetroot: 400 g")).toBeDefined()
+    expect(screen.getByText("Beetroot")).toBeDefined()
+    await user.click(screen.getByRole("button", { name: "Show recipe" }))
+    expect(screen.getByRole("button", { name: "Beetroot 400 g" })).toBeDefined()
+    await user.click(screen.getByRole("button", { name: "More servings" }))
+    expect(screen.getByRole("button", { name: "Beetroot 600 g" })).toBeDefined()
     await user.click(screen.getByRole("button", { name: "Save recipe" }))
     expect(saveSuggestion).toHaveBeenCalledWith(cardId)
     expect(await screen.findByRole("button", { name: "Open recipe" })).toBeDefined()

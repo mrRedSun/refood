@@ -2,7 +2,10 @@ import {
   AgentCheckpointId,
   type ChatCardId,
   type ChatViewer,
+  HouseholdId,
+  MemberId,
   RecipeId,
+  type RecipeImage,
   SuggestionNotFound,
   ToolCard
 } from "@refood/domain"
@@ -37,6 +40,48 @@ const Row = Schema.Struct({
   card: ToolCard.cases.Suggestion,
   saved_recipe_id: Schema.NullOr(RecipeId),
   saved_checkpoint_id: Schema.NullOr(AgentCheckpointId)
+})
+
+const Unillustrated = Schema.Struct({
+  saved_recipe_id: RecipeId,
+  saved_checkpoint_id: AgentCheckpointId,
+  author_id: MemberId,
+  household_id: HouseholdId,
+  closed_at: Schema.String
+})
+
+/**
+ * Gives the Recipe saved from a card the photo that reached the card after the save. It is a new
+ * revision recorded in the save's own AgentCheckpoint, so one Undo still takes back the whole save.
+ * Nothing happens once the save was undone, or the Recipe changed or has a photo. It runs inside the
+ * caller's transaction, which holds the card's row.
+ */
+export const attachSavedPhoto = Effect.fnUntraced(function* (cardId: ChatCardId, photo: RecipeImage) {
+  const sql = yield* SqlClient.SqlClient
+  const rows = yield* sql`
+    SELECT c.saved_recipe_id, c.saved_checkpoint_id, k.author_id, k.household_id, k.closed_at::text AS closed_at
+    FROM chat_cards c JOIN agent_checkpoints k ON k.id = c.saved_checkpoint_id
+    WHERE c.id = ${cardId} AND c.saved_recipe_id IS NOT NULL AND k.state = 'Closed'
+    FOR UPDATE OF k
+  `
+  if (rows[0] === undefined) return
+  const save = yield* Effect.orDie(Schema.decodeUnknownEffect(Unillustrated)(rows[0]))
+  const scope = { memberId: save.author_id, householdId: save.household_id }
+  const recipes = yield* makeRecipeRepository.pipe(Effect.provideService(HouseholdScope, scope))
+  const saved = yield* recipes.get(save.saved_recipe_id).pipe(Effect.option)
+  if (Option.isNone(saved) || saved.value.revisionNumber !== 1 || Option.isSome(saved.value.image)) return
+
+  // Only an open checkpoint takes entries. No other transaction sees it open.
+  yield* sql`UPDATE agent_checkpoints SET state = 'Open', closed_at = NULL WHERE id = ${save.saved_checkpoint_id}`
+  yield* recipes.revise(saved.value.id, saved.value.revisionId, saved.value.content, Option.some(photo)).pipe(
+    Effect.provideService(ChangeContext, { checkpoint: Option.some(save.saved_checkpoint_id) }),
+    // The row was read and locked in this transaction, so neither can happen.
+    Effect.orDie
+  )
+  yield* sql`
+    UPDATE agent_checkpoints SET state = 'Closed', closed_at = ${save.closed_at}::timestamptz
+    WHERE id = ${save.saved_checkpoint_id}
+  `
 })
 
 export const SuggestionStoreLive = Layer.effect(
