@@ -1,6 +1,6 @@
 import { Option, Schema } from "effect"
 import type { NutritionPer100g } from "./Nutrition.ts"
-import { dimensionOf, toBase } from "./Quantity.ts"
+import { dimensionOf, PositiveQuantity, toBase } from "./Quantity.ts"
 import type { Ingredient, RecipeContent } from "./Recipe.ts"
 
 const NonNegative = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))
@@ -91,8 +91,10 @@ export const recipeTotal = (content: RecipeContent): MacroTotal => {
   )
 }
 
-/** The nutrition of one serving, or of `servings` servings, of a Recipe. */
-export const servingTotal = (content: RecipeContent, servings = 1): MacroTotal => {
+const oneServing = PositiveQuantity.make(1)
+
+/** The nutrition of one serving, or of `servings` servings (which may be a fraction), of a Recipe. */
+export const servingTotal = (content: RecipeContent, servings: PositiveQuantity = oneServing): MacroTotal => {
   const whole = recipeTotal(content)
   return totalOf(scaleTotals(whole.totals, servings / content.servings), missingOf(whole))
 }

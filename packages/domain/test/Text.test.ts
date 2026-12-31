@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Schema } from "effect"
-import { clipText } from "../src/index.ts"
+import { clipText, type LengthMeasure } from "../src/index.ts"
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" })
 const graphemes = (text: string): readonly string[] => Array.from(segmenter.segment(text), (s) => s.segment)
@@ -46,25 +46,57 @@ describe("clipText", () => {
     }
   })
 
-  it.prop(
-    "is idempotent",
-    [Schema.String, Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 40 }))],
-    ([text, limit]) => {
-      const once = clipText(text, limit, { measure: "utf16", ellipsis: "…" })
-      return clipText(once, limit, { measure: "utf16", ellipsis: "…" }) === once
-    }
+  it("clips everything away for a limit that is not a number or is below zero", () => {
+    assert.strictEqual(clipText("abcdef", Number.NaN, { ellipsis: "…" }), "")
+    assert.strictEqual(clipText("abcdef", -1), "")
+    assert.strictEqual(clipText("abcdef", Number.POSITIVE_INFINITY), "abcdef")
+  })
+
+  // Texts built from the segments that are easy to split wrongly: Cyrillic, combining marks, ZWJ
+  // families, flags, a lone regional indicator, skin tones, Hangul syllables and CRLF.
+  const segments = [
+    "a",
+    " ",
+    "Ї",
+    "ж",
+    "и\u0306",
+    "e\u0301\u0302",
+    "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}",
+    "\u{1F1FA}\u{1F1E6}",
+    "\u{1F1FA}",
+    "\u{1F44D}\u{1F3FD}",
+    "\u1100\u1161\u11A8",
+    "\r\n",
+    "食",
+    "\u{1F35C}"
+  ] as const
+  const text = Schema.Array(Schema.Literals(segments))
+  const limit = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 40 }))
+  const measures: readonly LengthMeasure[] = ["graphemes", "utf16", "utf8"]
+  const sizeOf = (value: string, measure: LengthMeasure): number =>
+    measure === "graphemes"
+      ? graphemes(value).length
+      : measure === "utf16"
+        ? value.length
+        : Array.from(value).reduce((bytes, char) => {
+            const code = char.codePointAt(0) ?? 0
+            return bytes + (code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4)
+          }, 0)
+
+  it.prop("is idempotent in every measure", [text, limit], ([parts, max]) =>
+    measures.every((measure) => {
+      const once = clipText(parts.join(""), max, { measure, ellipsis: "…" })
+      return clipText(once, max, { measure, ellipsis: "…" }) === once
+    })
   )
 
-  it.prop(
-    "never exceeds the limit and never splits a grapheme",
-    [Schema.String, Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 40 }))],
-    ([text, limit]) => {
-      const clipped = clipText(text, limit, { measure: "utf16" })
-      const kept = graphemes(clipped)
-      const original = graphemes(text)
-      return clipped.length <= Math.max(limit, 0) || clipped === text
-        ? kept.every((segment, index) => segment === original[index])
-        : false
-    }
+  it.prop("never exceeds the limit and never splits a grapheme, in every measure", [text, limit], ([parts, max]) =>
+    measures.every((measure) => {
+      const whole = parts.join("")
+      const clipped = clipText(whole, max, { measure, ellipsis: "…" })
+      const original = graphemes(whole)
+      const kept = graphemes(clipped.endsWith("…") && clipped !== whole ? clipped.slice(0, -1) : clipped)
+      return sizeOf(clipped, measure) <= max && kept.every((segment, index) => segment === original[index])
+    })
   )
 })

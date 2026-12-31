@@ -32,8 +32,10 @@ export const PositiveQuantity = Schema.Finite.check(Schema.isGreaterThan(0)).pip
 export type PositiveQuantity = typeof PositiveQuantity.Type
 
 /**
- * An amount of an ingredient, such as 200 g or 2 tbsp. A stored or typed quantity lies between
- * 0.001 and 1,000,000, so every conversion between units stays finite and above zero.
+ * An amount of an ingredient, such as 200 g or 2 tbsp, as a Member types it or an import reads it:
+ * between 0.001 and 1,000,000. Conversions and scaling keep a quantity finite and above zero, but
+ * a derived amount can fall outside these bounds (1,000,000 kg is 1e9 g). Derived amounts are for
+ * display and totals; check one with `Schema.is(Amount)` before storing it as typed content.
  */
 export const Amount = Schema.Struct({
   quantity: PositiveQuantity.check(Schema.isBetween({ minimum: 0.001, maximum: 1_000_000 })),
