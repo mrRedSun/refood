@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect"
 import { ShoppingListItemId } from "./Ids.ts"
+import { inKitchenUnits } from "./Measure.ts"
 import { dimensionOf, type Dimension, PositiveQuantity, toBase, Unit } from "./Quantity.ts"
 import type { Ingredient } from "./Recipe.ts"
 
@@ -33,16 +34,16 @@ export type ShoppingListItem = typeof ShoppingListItem.Type
 export const ingredientKey = (name: string): string => name.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase()
 
 /**
- * Adds up ingredient lines from several Recipes into a ShoppingList. Lines merge when their names
- * match and their amounts measure the same thing; "200 g butter" and "2 tbsp butter" stay two
- * lines, because adding them needs a density. A line without an amount ("salt to taste") is its
+ * Adds up ingredient lines from several Recipes into a ShoppingList, in pieces, grams and
+ * millilitres (`inKitchenUnits`). Lines merge when their names match and their amounts measure the
+ * same thing; "2 lemons" and "30 ml lemon" stay two lines. A line without an amount ("salt to taste") is its
  * own item, beside any line of the same ingredient that has one. Items keep the order in which
  * they first appear.
  */
 export const aggregateShoppingList = (lines: readonly Ingredient[]): readonly ShoppingNeed[] => {
   const items = new Map<string, { name: string; quantity: number; dimension: Option.Option<Dimension> }>()
   for (const line of lines) {
-    const base = Option.map(line.amount, toBase)
+    const base = Option.map(inKitchenUnits(line).amount, toBase)
     const dimension = Option.map(base, (amount) => dimensionOf(amount.unit))
     const key = `${ingredientKey(line.name)}|${Option.getOrElse(dimension, () => "none")}`
     const existing = items.get(key)

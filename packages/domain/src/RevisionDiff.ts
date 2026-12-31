@@ -1,4 +1,4 @@
-import { Equal } from "effect"
+import { Equal, Option } from "effect"
 import type { Ingredient, RecipeContent, RecipeStep } from "./Recipe.ts"
 import { ingredientKey } from "./Shopping.ts"
 
@@ -10,20 +10,29 @@ export type RecipeChange =
   | { readonly _tag: "IngredientRemoved"; readonly ingredient: Ingredient }
   | { readonly _tag: "IngredientChanged"; readonly before: Ingredient; readonly after: Ingredient }
   | { readonly _tag: "StepsChanged"; readonly before: readonly RecipeStep[]; readonly after: readonly RecipeStep[] }
+  | {
+      readonly _tag: "DetailChanged"
+      readonly detail: RecipeDetail
+      readonly before: Option.Option<string>
+      readonly after: Option.Option<string>
+    }
 
-const sameIngredient = (left: Ingredient, right: Ingredient): boolean =>
-  left.name === right.name &&
-  Equal.equals(left.amount, right.amount) &&
-  Equal.equals(left.confidence, right.confidence) &&
-  Equal.equals(left.grams, right.grams) &&
-  Equal.equals(left.nutrition, right.nutrition)
+/** What a Recipe says about itself beside its title, servings, ingredients and method. */
+export const recipeDetails = [
+  "description",
+  "prepMinutes",
+  "cookMinutes",
+  "totalMinutes",
+  "equipment",
+  "tips",
+  "storage"
+] as const
+export type RecipeDetail = (typeof recipeDetails)[number]
 
-const sameSteps = (left: readonly RecipeStep[], right: readonly RecipeStep[]): boolean =>
-  left.length === right.length &&
-  left.every((step, index) => {
-    const other = right[index]
-    return step.text === other?.text && Equal.equals(step.timerSeconds, other.timerSeconds)
-  })
+const detailText = (content: RecipeContent, detail: RecipeDetail): Option.Option<string> =>
+  Option.map(Option.fromUndefinedOr(content[detail]), (value) =>
+    typeof value === "object" ? value.join("; ") : String(value)
+  )
 
 const byKey = (ingredients: readonly Ingredient[]): Map<string, Ingredient[]> => {
   const groups = new Map<string, Ingredient[]>()
@@ -70,7 +79,7 @@ export const diffRecipe = (before: RecipeContent, after: RecipeContent): readonl
     const candidates = unmatched.get(key) ?? []
     const rest: Ingredient[] = []
     for (const ingredient of group) {
-      const same = candidates.findIndex((candidate) => sameIngredient(ingredient, candidate))
+      const same = candidates.findIndex((candidate) => Equal.equals(ingredient, candidate))
       if (same === -1) {
         rest.push(ingredient)
       } else {
@@ -98,7 +107,17 @@ export const diffRecipe = (before: RecipeContent, after: RecipeContent): readonl
       changes.push({ _tag: "IngredientAdded", ingredient })
     }
   }
-  if (!sameSteps(before.steps, after.steps)) {
+  for (const detail of recipeDetails) {
+    if (!Equal.equals(before[detail], after[detail])) {
+      changes.push({
+        _tag: "DetailChanged",
+        detail,
+        before: detailText(before, detail),
+        after: detailText(after, detail)
+      })
+    }
+  }
+  if (!Equal.equals(before.steps, after.steps)) {
     changes.push({ _tag: "StepsChanged", before: before.steps, after: after.steps })
   }
   return changes

@@ -1,7 +1,9 @@
 import { Context, Data, type Effect, type Option, Schema } from "effect"
+import { ChatCard } from "./AgentEvent.ts"
 import type { HouseholdTarget, KitchenNote, MemberPrivateData, MemberProfile } from "./Household.ts"
 import type { ChatThreadId, HouseholdId, MemberId, RecipeRevisionId, SilpoConnectionId } from "./Ids.ts"
 import type { Locale } from "./Locale.ts"
+import type { RecipeImage } from "./Photo.ts"
 import { type ChatThread, SilpoConnection } from "./Records.ts"
 import type { RecipeText } from "./Translation.ts"
 
@@ -181,7 +183,9 @@ export const ChatMessage = Schema.Struct({
    * Whether the message can carry imported content, as an agent reply from a marked turn does.
    * A later turn that reads it is marked too (docs/ARCHITECTURE.md, "Untrusted content in turns").
    */
-  holdsImported: Schema.Boolean
+  holdsImported: Schema.Boolean,
+  /** The cards shown with the message, in order. A Member's message has none. */
+  cards: Schema.Array(ChatCard)
 })
 export type ChatMessage = typeof ChatMessage.Type
 
@@ -217,6 +221,16 @@ export class ChatThreadStore extends Context.Service<
       viewer: ChatViewer,
       id: ChatThreadId,
       message: ChatMessage
+    ) => Effect.Effect<void, ChatThreadNotFound | ChatStoreUnavailable>
+    /**
+     * Keeps one card of the reply that is still being written, so a suggestion can be saved and the
+     * card survives a reload before the reply ends. Called again, it replaces the card. `append`
+     * then places the message's cards with it. Only the owner can.
+     */
+    readonly showCard: (
+      viewer: ChatViewer,
+      id: ChatThreadId,
+      card: ChatCard
     ) => Effect.Effect<void, ChatThreadNotFound | ChatStoreUnavailable>
     /** Shares a thread with the Household, or stops sharing it. Only the owner can. */
     readonly setShared: (
@@ -262,6 +276,18 @@ export class RecipeTranslator extends Context.Service<
     readonly translate: (request: TranslationRequest) => Effect.Effect<RecipeText, TranslationUnavailable>
   }
 >()("@refood/domain/RecipeTranslator") {}
+
+/** A photo of a dish for a card, stored for the viewer's Household with its credit. */
+export class DishPhotos extends Context.Service<
+  DishPhotos,
+  {
+    /**
+     * A fitting photo of `dish` from the openly licensed photo sources, or none. It never fails:
+     * a source that does not answer, or nothing that fits, is none.
+     */
+    readonly find: (viewer: ChatViewer, dish: string) => Effect.Effect<Option.Option<RecipeImage>>
+  }
+>()("@refood/domain/DishPhotos") {}
 
 /**
  * What shapes a turn: the Household's KitchenNotes, targets and Members, and the viewer's own
