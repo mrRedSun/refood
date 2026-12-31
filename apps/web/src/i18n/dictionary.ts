@@ -312,6 +312,7 @@ export interface Dictionary {
     readonly quantityChange: (from: number, to: number) => string
     readonly unnamedProduct: string
     readonly nothingToAdd: string
+    readonly slotPassed: string
     readonly notApplied: (count: number) => string
     readonly unverified: string
     readonly connectTitle: string

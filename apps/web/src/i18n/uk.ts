@@ -388,6 +388,8 @@ export const uk: Dictionary = {
     quantityChange: (from, to) => `Кількість: було ${formatNumber("uk", from)}, стало ${formatNumber("uk", to)}`,
     unnamedProduct: "Товар",
     nothingToAdd: "У кошику вже є все зі списку.",
+    slotPassed:
+      "Час доставки в кошику вже минув, тож ціни й наявність показано для найближчої можливої доставки. Перед замовленням оберіть новий час у Сільпо.",
     notApplied: (count) =>
       `Не вдалося додати ${countOf("uk", count, { one: "товар", few: "товари", many: "товарів", other: "товару" })}`,
     unverified: "Сільпо не підтвердило кошик, тож перевірте його перед замовленням.",

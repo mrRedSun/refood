@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { AgentCheckpointId, CartDiff, ItemMatch, SilpoCartRefused } from "@refood/domain"
+import { AgentCheckpointId, CartDiff, ItemMatch, ShoppingListItemId, SilpoCartRefused } from "@refood/domain"
 import { screen, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Effect, Option, Schema } from "effect"
@@ -110,6 +110,28 @@ describe("shopping", () => {
     await user.click(within(card).getByRole("button", { name: "Undo" }))
     expect(await within(card).findByText("Undone")).toBeDefined()
     expect(screen.getByRole("link", { name: "Open Silpo" }).getAttribute("href")).toBe("https://silpo.ua/")
+  })
+
+  it("says once that prices are for the next possible delivery when the cart's slot has passed", async () => {
+    const user = userEvent.setup()
+    const passed = Schema.decodeUnknownSync(Schema.Array(ItemMatch))(
+      [planIds.milk, planIds.slot].map((itemId) => ({
+        itemId,
+        candidates: [{ productId: "plain", title: "Plain milk", price: 42, unit: "l", inStock: true }],
+        suggestion: null,
+        slotPassed: true
+      }))
+    )
+    const list = shoppingList()
+    const second = list.items.map((item) => ({ ...item, id: ShoppingListItemId.make(planIds.slot), name: "Flour" }))
+    const twoLines = { ...list, items: [...list.items, ...second] }
+    const api = fakeApi({
+      currentList: Effect.succeed(Option.some(twoLines)),
+      matchList: () => Effect.succeed(passed)
+    })
+    renderApp(view, { api })
+    await user.click(await screen.findByRole("button", { name: "Find products" }))
+    expect(await screen.findAllByText(/prices and stock are for the next possible delivery/)).toHaveLength(1)
   })
 
   it("asks the Member to connect Silpo", async () => {
