@@ -52,6 +52,7 @@ Packages that need a capability without importing its owner use a **port**: a se
 | `RecipeCatalogue` | importer | db (Food.com) |
 | `SilpoConnectionStore` | silpo | db |
 | `ChatThreadStore` | agent | db |
+| `HouseholdContextSource` | agent | the apps, over db repositories |
 | `RecipeTranslator` | mcp-server | agent (a tool-less model call) |
 | `LanguageModel` (from `effect/ai`) | importer, agent | agent's provider layer |
 
@@ -137,20 +138,20 @@ The one tool surface, over Streamable HTTP, targeting the MCP specification date
 - Every handler runs with a caller: Member, Household and scopes. Outside clients get it from their access token; the built-in agent gets it from the signed-in Member.
 - Mutating tools write through the ambient `ChangeContext`, which carries the author and the open AgentCheckpoint.
 - Tool errors are written for a model to act on and contain no internals.
-- Both ways in go through one registry, `McpTools`. The agent holds a `turn` open across calls, which share one AgentCheckpoint and one untrusted mark; each outside call is a session of its own. A checkpoint is opened by the first write, so reading records none.
+- Both ways in go through one registry, `McpTools`. The agent holds a `turn` open across calls, which share one AgentCheckpoint and one untrusted mark; each outside call is a session of its own. A checkpoint is opened by the first write, so reading records none, and a turn's `recorded` names it only when it holds a change to undo.
 - `/mcp` also answers clients that still `initialize` a 2025-11-25 session. Every request is authenticated on its own, whichever version it speaks. A Member without a Household gets 403, not 401.
 - A Recipe does not yet record whether it was imported, so every result carrying stored Recipe text marks the turn.
 - The app supplies `McpAuthenticator` (its tokens), and `ImportJobs` comes from the package's in-memory runner until ImportJobs are stored (issue #15).
 
 ### `packages/agent`
 
-The built-in agent: an Effect loop that calls `packages/mcp-server` through an in-process transport.
+The built-in agent: an Effect loop that calls `packages/mcp-server` in process: each turn is one `McpTools.turn`. A turn is a `Stream` of `AgentEvent` (declared in `domain`, so the web app can read it) that ends in `Done` or `Failed`.
 
-- The model is a swappable `LanguageModel` layer, chosen by `Config`. The default is `glm-5.3-flash` on OpenCode Go, which expects the app's own `User-Agent` and a stable `x-opencode-session` for each thread, used for routing and prompt caching. The session value is a random id stored with the thread.
-- OpenCode Go is a subscription meant for coding agents, with a monthly allowance and 5-hour and weekly caps. Before it is the production default, its terms are checked for this kind of use. The fallback is any OpenAI-compatible pay-as-you-go endpoint behind the same `LanguageModel` layer, chosen by `Config`, serving the same model or one tested to match it in Ukrainian. It takes over automatically when Go answers with a quota error; which endpoint and model it is, and whether it is enabled, are configuration, not code. Each Household has a daily model budget, so one Household cannot use up the allowance for the others.
+- The model is a swappable `LanguageModel` layer, chosen by `Config`. The default is `glm-5.3-flash` on OpenCode Go, which expects the app's own `User-Agent` and a stable `x-opencode-session` for each thread, used for routing and prompt caching. The session value is `ses_` and the thread's id, which is a random UUID stored with it.
+- OpenCode Go is a subscription meant for coding agents, with a monthly allowance and 5-hour and weekly caps. Before it is the production default, its terms are checked for this kind of use. The fallback is any OpenAI-compatible pay-as-you-go endpoint behind the same `LanguageModel` layer, chosen by `Config`, serving the same model or one tested to match it in Ukrainian. It takes over automatically when Go answers with a quota error, a rate limit or a server error, or does not answer, as long as no part of an answer has arrived; which endpoint and model it is, and whether it is enabled, are configuration, not code. Each Household has a daily model budget, so one Household cannot use up the allowance for the others (not built yet).
 - Culinary, Ukrainian cooking, macro, meal-prep, Silpo and import skills are structured prompt modules, loaded when a turn needs them.
 - Chat threads belong to one Member, who can share a thread with the Household and stop sharing it.
-- KitchenNotes shape every turn, and Members can read, edit and delete them. Because they reach every later turn for the whole Household, the agent creates or changes a KitchenNote only when the Member's own message in that turn asks for it, never on the strength of a tool result or imported content, and never in a marked turn (below). Each new or changed note is shown in the chat with Undo.
+- KitchenNotes shape every turn, and Members can read, edit and delete them. Because they reach every later turn for the whole Household, the agent creates or changes a KitchenNote only when the Member's own message in that turn asks for it, never on the strength of a tool result or imported content, and never in a marked turn (below). Code checks the first part: the note's text must be a whole clause of the Member's message, not cut out of a negation or a question. Each new or changed note is shown in the chat with Undo.
 - Each mutating turn records one AgentCheckpoint. Steps, tokens and time per turn are limited.
 
 #### Untrusted content in turns
@@ -158,7 +159,7 @@ The built-in agent: an Effect loop that calls `packages/mcp-server` through an i
 Imported content is data in every turn, not only during extraction. Recipe text, captions, transcripts, comments, translations, ImportJob results and anything else that came from outside the Household reach the model wrapped as quoted data, with a fixed marker the prompt modules explain, and never as instructions.
 
 - **Code marks the turn, not the model.** A turn is marked the moment any of its context or any tool result carries imported content: prompt assembly marks it when the prompt holds some, and every tool whose result can hold imported content (reading a Recipe that was imported, an ImportJob result, a translation, a catalogue match) says so in its result type, which marks the turn when the result arrives mid-turn. A mark is never removed within the turn.
-- In a marked turn, `mcp-server` refuses destructive tools (deleting a Recipe, clearing a WeeklyPlan, removing items from the cart) and KitchenNote writes outright, whatever the Member's message said. The agent proposes the change instead, and the Member applies it with a structured action, a button in the web app or the bot, which runs it as a new call outside the marked turn and records its own AgentCheckpoint.
+- In a marked turn, `mcp-server` refuses destructive tools (deleting a Recipe, clearing a WeeklyPlan, removing items from the cart) and KitchenNote writes outright, whatever the Member's message said. A chat message keeps whether it can hold imported content, so a later turn that reads it is marked too. The agent proposes the change instead, and the Member applies it with a structured action, a button in the web app or the bot, which runs it as a new call outside the marked turn and records its own AgentCheckpoint.
 - In an unmarked turn the model sees only the Member's own messages and the Household's own data, so the rule "the Member's own message asks for it" has no outside text to be steered by.
 - Undo stays the safety net, but it only helps when a Member notices, so these rules come first.
 
