@@ -16,6 +16,7 @@ import {
   WeeklyPlanId
 } from "./Ids.ts"
 import { NutritionTotals } from "./Macros.ts"
+import { RecipeImage } from "./Photo.ts"
 import { RecipeContent, Servings } from "./Recipe.ts"
 import { ShoppingListItem } from "./Shopping.ts"
 import { AggregateVersion } from "./Version.ts"
@@ -32,30 +33,9 @@ export const Recipe = Schema.Struct({
 })
 export type Recipe = typeof Recipe.Type
 
-/** Licenses a found dish photo may have. Non-commercial and no-derivatives licenses are refused. */
+/** Licenses a dish photo may have. Non-commercial and no-derivatives licenses are refused. */
 export const ImageLicense = Schema.Literals(["CC0", "PD", "CC-BY", "CC-BY-SA", "uploaded"])
 export type ImageLicense = typeof ImageLicense.Type
-
-/**
- * A dish photo, with the attribution shown beside it. CC-BY and CC-BY-SA require the author and
- * the source to be named, so a photo under those licenses cannot be stored without them; an
- * uploaded, CC0 or public-domain photo may leave them out.
- */
-export const RecipeImage = Schema.Union([
-  Schema.Struct({
-    path: Schema.NonEmptyString,
-    license: Schema.Literals(["CC0", "PD", "uploaded"]),
-    sourceUrl: Schema.OptionFromNullOr(Schema.NonEmptyString),
-    author: Schema.OptionFromNullOr(Schema.NonEmptyString)
-  }),
-  Schema.Struct({
-    path: Schema.NonEmptyString,
-    license: Schema.Literals(["CC-BY", "CC-BY-SA"]),
-    sourceUrl: Schema.NonEmptyString,
-    author: Schema.NonEmptyString
-  })
-])
-export type RecipeImage = typeof RecipeImage.Type
 
 /**
  * The unchangeable content of a Recipe as it stood after one change. `macroOverride` replaces the
