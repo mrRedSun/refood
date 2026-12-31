@@ -13,8 +13,10 @@ import {
 import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { motion } from "motion/react"
+import { useState } from "react"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { UndoableCard } from "../undo/UndoableCard.tsx"
+import { ChefAtWork } from "./ChefAtWork.tsx"
 import { useChatSession } from "./ChatSession.tsx"
 import { ProposalRow } from "./ProposalRow.tsx"
 import { ChatRecipeCard } from "./cards/RecipeCard.tsx"
@@ -85,7 +87,16 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
 }
 
 /** One reply of the chef: what it did, what it says, and what the Member can undo or apply. */
-export const TurnView = ({ turnKey, turn }: { readonly turnKey: number; readonly turn: AgentTurn }) => {
+export const TurnView = ({
+  turnKey,
+  turn,
+  latest
+}: {
+  readonly turnKey: number
+  readonly turn: AgentTurn
+  /** The last entry of the conversation. */
+  readonly latest: boolean
+}) => {
   const { t } = useI18n()
   const navigate = useNavigate()
   const { undo, reload, streaming } = useChatSession()
@@ -96,11 +107,15 @@ export const TurnView = ({ turnKey, turn }: { readonly turnKey: number; readonly
     Option.isNone(turn.recorded) &&
     turn.proposals.length === 0
   const changes = useTurnChanges(turn)
+  // A reply watched as it came keeps the room the chef's line took, so nothing jumps when it ends.
+  const [watched] = useState(turn.status._tag === "Streaming")
+  // While the reply streams, the chef's line names the running tool.
+  const tools = turn.status._tag === "Streaming" ? turn.tools.filter((run) => Option.isSome(run.outcome)) : turn.tools
   return (
     <div className="flex flex-col gap-3">
-      {turn.tools.length === 0 ? null : (
+      {tools.length === 0 ? null : (
         <ul className="flex flex-wrap gap-2">
-          {turn.tools.map((run) => (
+          {tools.map((run) => (
             <ToolPill key={run.callId} run={run} />
           ))}
         </ul>
@@ -167,17 +182,20 @@ export const TurnView = ({ turnKey, turn }: { readonly turnKey: number; readonly
         ))}
       </AssistantMessage>
       {turn.imported ? <p className="text-footnote text-text-muted">{t.chat.imported}</p> : null}
-      {turn.status._tag === "Failed" ? (
-        <p role="alert" className="text-callout text-danger">
-          {t.chat.failures[turn.status.reason]}
-        </p>
-      ) : null}
-      {reloadable && !streaming ? (
-        <Button variant="secondary" icon={RotateCcw} onClick={reload}>
-          {t.chat.reload}
-        </Button>
-      ) : null}
-      {turn.status._tag === "Stopped" ? <p className="text-footnote text-text-muted">{t.chat.stopped}</p> : null}
+      <div className={latest && watched ? "flex min-h-11 flex-col items-start justify-center gap-3" : "contents"}>
+        <ChefAtWork turn={turn} />
+        {turn.status._tag === "Failed" ? (
+          <p role="alert" className="text-callout text-danger">
+            {t.chat.failures[turn.status.reason]}
+          </p>
+        ) : null}
+        {reloadable && !streaming ? (
+          <Button variant="secondary" icon={RotateCcw} onClick={reload}>
+            {t.chat.reload}
+          </Button>
+        ) : null}
+        {turn.status._tag === "Stopped" ? <p className="text-footnote text-text-muted">{t.chat.stopped}</p> : null}
+      </div>
     </div>
   )
 }

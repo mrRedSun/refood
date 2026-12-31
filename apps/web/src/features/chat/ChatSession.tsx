@@ -163,7 +163,9 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
       const key = nextKey.current
       nextKey.current += 2
       scrollTarget.current = key
-      dispatch({ _tag: "Sent", key, text })
+      // The clock and the chance are read here, so the reducer stays pure.
+      const seed = Math.floor(Math.random() * 4_294_967_296)
+      dispatch({ _tag: "Sent", key, text, at: performance.now(), seed })
       const controller = new AbortController()
       turnAbort.current = controller
       let id = current.current
@@ -191,7 +193,7 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
         (api) => api.turn(thread, text, locale),
         (event) => {
           answered = true
-          if (current.current === thread) dispatch({ _tag: "Event", key: key + 1, event })
+          if (current.current === thread) dispatch({ _tag: "Event", key: key + 1, event, at: performance.now() })
         },
         controller.signal
       ).then((how) => {

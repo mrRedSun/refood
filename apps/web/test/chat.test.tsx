@@ -462,3 +462,28 @@ describe("a chat turn", () => {
     expect(sent.querySelector("strong")).toBeNull()
   })
 })
+
+describe("while the chef works", () => {
+  it("says so once, shows a line until the reply is over, and leaves no line behind", async () => {
+    const events = await Effect.runPromise(Queue.unbounded<AgentEvent>())
+    renderApp("/chat", { api: fakeApi({ turn: () => Stream.fromQueue(events) }) })
+    await send("Dinner?")
+    const announced = screen.getByText("The chef is working on it")
+    expect(announced.getAttribute("role")).toBe("status")
+    await waitFor(() => {
+      expect(document.querySelector("[data-thinking] [data-simmer]")).not.toBeNull()
+    })
+    await Effect.runPromise(Queue.offer(events, event({ _tag: "ToolStarted", callId: "a", tool: "get_weekly_plan" })))
+    expect(await screen.findByText("Checking the plan")).toBeDefined()
+    expect(screen.queryByText("Looking at the plan")).toBeNull()
+    await Effect.runPromise(Queue.offer(events, event({ _tag: "TextDelta", text: "Borshch." })))
+    await waitFor(() => {
+      expect(document.querySelector("[data-thinking]")).toBeNull()
+    })
+    await Effect.runPromise(Queue.offer(events, event({ _tag: "Done" })))
+    await waitFor(() => {
+      expect(announced.textContent).toBe("")
+    })
+    expect(document.querySelector("[data-thinking]")).toBeNull()
+  })
+})

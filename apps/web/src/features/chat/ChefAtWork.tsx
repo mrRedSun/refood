@@ -1,0 +1,62 @@
+import { reducedTransition, Simmer, usePrefersReducedMotion } from "@refood/ui"
+import { Option } from "effect"
+import { AnimatePresence, motion } from "motion/react"
+import { useEffect, useState } from "react"
+import { useI18n } from "../../i18n/I18n.tsx"
+import { thinkingOf } from "./thinking.ts"
+import type { AgentTurn } from "./turn.ts"
+
+/** The page's clock, read a few times a second while `ticking`. */
+const useNow = (ticking: boolean): number => {
+  const [now, setNow] = useState(() => performance.now())
+  useEffect(() => {
+    if (!ticking) return undefined
+    const timer = setInterval(() => {
+      setNow(performance.now())
+    }, 250)
+    return () => {
+      clearInterval(timer)
+    }
+  }, [ticking])
+  return now
+}
+
+/** A line giving way to the next; at once when the Member asks for less motion. */
+const Line = ({ text }: { readonly text: string }) => {
+  const reduced = usePrefersReducedMotion()
+  return reduced ? (
+    <span>{text}</span>
+  ) : (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.span
+        key={text}
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -6 }}
+        transition={reducedTransition}
+      >
+        {text}
+      </motion.span>
+    </AnimatePresence>
+  )
+}
+
+/** The simmering line and what the chef is muttering, while a reply is on its way and quiet. */
+export const ChefAtWork = ({ turn }: { readonly turn: AgentTurn }) => {
+  const { t } = useI18n()
+  const now = useNow(turn.status._tag === "Streaming")
+  const words = t.chat.thinking
+  const thinking = thinkingOf(turn, now, words.lines.length)
+  if (thinking._tag === "Away") return null
+  const text = thinking.line._tag === "Tool" ? words.tools[thinking.line.kind] : words.lines[thinking.line.index]
+  return (
+    <div data-thinking="" className="flex min-h-11 items-center gap-2.5 text-callout text-text-muted">
+      <Simmer />
+      <Line text={text ?? words.announce} />
+      {Option.match(thinking.seconds, {
+        onNone: () => null,
+        onSome: (seconds) => <span className="text-footnote tabular-nums">{words.seconds(seconds)}</span>
+      })}
+    </div>
+  )
+}

@@ -94,6 +94,8 @@
 
   --animate-shimmer: rf-shimmer 1.6s ease-in-out infinite;
   --animate-caret: rf-caret 1s steps(2, start) infinite;
+  --animate-simmer-drift: rf-simmer-drift 1.4s linear infinite;
+  --animate-simmer-swell: rf-simmer-swell 2.3s ease-in-out infinite;
 }
 
 /*
@@ -181,6 +183,32 @@
 
   @media (prefers-reduced-transparency: reduce) {
     border-color: var(--rf-color-border-strong);
+  }
+}
+
+/* The simmering line fades out at both ends, like steam. */
+@utility simmer-window {
+  -webkit-mask-image: linear-gradient(to right, transparent, black 30%, black 70%, transparent);
+  mask-image: linear-gradient(to right, transparent, black 30%, black 70%, transparent);
+}
+
+/* One stretch of the line is 28px long. */
+@keyframes rf-simmer-drift {
+  to {
+    transform: translateX(-28px);
+  }
+}
+
+@keyframes rf-simmer-swell {
+  0%,
+  100% {
+    transform: scaleY(0.6);
+  }
+  40% {
+    transform: scaleY(1.05);
+  }
+  65% {
+    transform: scaleY(0.85);
   }
 }
 

@@ -71,7 +71,7 @@ describe("what was dropped on the add form", () => {
 
 describe("what a chat is about", () => {
   it("is the Recipe a reply proposes to change, and not one a card already shows", () => {
-    const sent = conversationReducer([], { _tag: "Sent", key: 0, text: "What is for dinner?" })
+    const sent = conversationReducer([], { _tag: "Sent", key: 0, text: "What is for dinner?", at: 0, seed: 1 })
     expect(recipeBesideTalk(sent)).toEqual(Option.none())
     const card = Schema.decodeUnknownSync(AgentEvent)({
       _tag: "Card",
@@ -88,9 +88,9 @@ describe("what a chat is about", () => {
       _tag: "Proposal",
       action: { tool: "delete_recipe", input: { id: recipeId, version: 1 } }
     })
-    const proposed = conversationReducer(sent, { _tag: "Event", key: 1, event: proposal })
+    const proposed = conversationReducer(sent, { _tag: "Event", key: 1, event: proposal, at: 100 })
     expect(recipeBesideTalk(proposed)).toEqual(Option.some(recipeId))
-    const shown = conversationReducer(proposed, { _tag: "Event", key: 1, event: card })
+    const shown = conversationReducer(proposed, { _tag: "Event", key: 1, event: card, at: 100 })
     expect(recipeBesideTalk(shown)).toEqual(Option.none())
   })
 })

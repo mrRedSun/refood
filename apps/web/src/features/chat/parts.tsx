@@ -10,6 +10,10 @@ export const Transcript = ({ view }: { readonly view: ChatView }) => {
   const { history, conversation, threadId, open, retry, streaming } = view.session
   return (
     <>
+      {/* Says once that the chef is at work; the changing lines are not announced. */}
+      <p role="status" className="sr-only">
+        {streaming ? t.chat.thinking.announce : ""}
+      </p>
       {history === "loading" ? (
         <div role="status" aria-label={t.loading} className="flex flex-col gap-3">
           <Skeleton className="h-10 w-2/3 self-end rounded-xl" />
@@ -31,7 +35,7 @@ export const Transcript = ({ view }: { readonly view: ChatView }) => {
           </Button>
         </div>
       ) : null}
-      {conversation.map((entry) => (
+      {conversation.map((entry, index) => (
         <div key={entry.key} id={`chat-entry-${String(entry.key)}`} className="scroll-mt-20 dense:scroll-mt-4">
           {entry._tag === "Member" ? (
             <div className="flex flex-col gap-2">
@@ -55,7 +59,7 @@ export const Transcript = ({ view }: { readonly view: ChatView }) => {
               ) : null}
             </div>
           ) : (
-            <TurnView turnKey={entry.key} turn={entry.turn} />
+            <TurnView turnKey={entry.key} turn={entry.turn} latest={index === conversation.length - 1} />
           )}
         </div>
       ))}
