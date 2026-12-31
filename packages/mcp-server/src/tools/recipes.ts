@@ -4,22 +4,29 @@ import {
   AggregateVersion,
   applyRecipeText,
   CatalogueRecipe,
+  dishOf,
+  fittingPhotos,
   linkStepReferences,
   Locale,
+  PhotoRef,
+  PhotoSourceName,
   RecipeCatalogue,
   RecipeContent,
   RecipeId,
+  type RecipeImage,
   RecipeRevisionId,
   recipeText,
   RecipeTranslator,
   RecipeView,
+  RevisionConflict,
   RevisionEntry,
   stepSentence,
   translatableFields,
   TranslationUnavailable
 } from "@refood/domain"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Equal, Option, Schema } from "effect"
 import { recipeCard, recipeListCards } from "../Cards.ts"
+import { RecipePhotos } from "../RecipePhotos.ts"
 import { type CallContext, defineTool, encoded, trusted, untrusted } from "../Tool.ts"
 
 const Limit = Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })))
@@ -29,6 +36,38 @@ export const stepReferences =
   "A step's text may name an ingredient the step uses as {{n|words}}: n is the position in that step's uses, from 0, and words the ingredient exactly as the sentence needs it, in any case and article. Its amount is never written in the text: readers are shown it from the data, after the words."
 /** For a tool that saves content, which also takes a name in place of the position. */
 const writingReferences = `${stepReferences} {{ingredient name|words}} is accepted too.`
+
+// Anything passes: the name only helps to find a photo, so it must never refuse a call.
+const DishName = Schema.optionalKey(
+  Schema.Unknown.annotate({
+    description: '{"en": "fried rice", "uk": "смажений рис"}: the short common name, to find a photo'
+  })
+)
+
+/** The page a photo came from, when it has one: it tells one photo from another. */
+const sourcePages = (image: Option.Option<RecipeImage>) =>
+  Option.toArray(
+    Option.flatMap(image, ({ sourceUrl }) => (typeof sourceUrl === "string" ? Option.some(sourceUrl) : sourceUrl))
+  )
+
+/** The most photos one search offers. */
+const offered = 6
+
+const PhotoOffers = Schema.Struct({
+  /** The revision to base `set_recipe_photo` on. */
+  basedOn: RecipeRevisionId,
+  offers: Schema.Array(
+    Schema.Struct({
+      photo: PhotoRef,
+      title: Schema.String,
+      source: Schema.Literals(["wikimediaCommons", "openverse"]),
+      license: Schema.String,
+      author: Schema.NullOr(Schema.String)
+    })
+  ),
+  /** The photo sources that did not answer. */
+  unavailable: Schema.Array(PhotoSourceName)
+})
 
 const view = (recipe: StoredRecipe): RecipeView => ({
   id: recipe.id,
@@ -48,6 +87,7 @@ const view = (recipe: StoredRecipe): RecipeView => ({
 export const recipeTools = Effect.gen(function* () {
   const catalogue = yield* RecipeCatalogue
   const translator = yield* RecipeTranslator
+  const photos = yield* RecipePhotos
 
   const list = ({ repositories }: CallContext, query: Option.Option<string>, limit = 30) =>
     repositories.recipes
@@ -95,12 +135,7 @@ export const recipeTools = Effect.gen(function* () {
       description: `Saves a new Recipe. ${writingReferences}`,
       input: Schema.Struct({
         content: RecipeContent,
-        // Anything passes: the name only helps to find a photo, so it must never refuse a Recipe.
-        dishName: Schema.optionalKey(
-          Schema.Unknown.annotate({
-            description: '{"en": "fried rice", "uk": "смажений рис"}: the short common name, to find a photo'
-          })
-        )
+        dishName: DishName
       }),
       scopes: ["recipes:write"],
       readOnly: false,
@@ -119,6 +154,65 @@ export const recipeTools = Effect.gen(function* () {
         change(repositories.recipes.revise(id, basedOn, linkStepReferences(content, "equal"))).pipe(
           Effect.flatMap((recipe) => shown(recipe, trusted))
         )
+    }),
+    defineTool({
+      name: "find_recipe_photos",
+      description:
+        "Openly licensed photos that show a saved Recipe's dish, best first, with their credit. query searches by other words; without it the dish is named as dishName does, or by its title. Photos the Recipe has or had are left out, and so are those in without.",
+      input: Schema.Struct({
+        id: RecipeId,
+        query: Schema.optionalKey(Query),
+        dishName: DishName,
+        without: Schema.optionalKey(
+          Schema.Array(PhotoRef)
+            .check(Schema.isMaxLength(50))
+            .annotate({ description: "photos the Member was offered and does not want" })
+        )
+      }),
+      scopes: ["recipes:read"],
+      readOnly: true,
+      run: ({ id, query, dishName, without = [] }, { repositories }) =>
+        Effect.gen(function* () {
+          const recipe = yield* repositories.recipes.get(id)
+          const history = yield* repositories.recipes.history(id)
+          // The source page tells one photo from another, the current one included.
+          const had = new Set([recipe.image, ...history.map((revision) => revision.image)].flatMap(sourcePages))
+          const dish = query === undefined ? dishOf(recipe.content.title, dishName) : { title: query }
+          const { candidates, unavailable } = yield* photos.search(dish)
+          const offers = fittingPhotos(dish, candidates)
+            .filter(({ credit, ref }) => !had.has(credit.sourceUrl) && !without.some((seen) => Equal.equals(seen, ref)))
+            .slice(0, offered)
+            .map(({ credit, ref, title }) => ({
+              photo: ref,
+              title,
+              source: ref._tag === "Commons" ? ("wikimediaCommons" as const) : ("openverse" as const),
+              license: credit.license,
+              author: typeof credit.author === "string" ? credit.author : Option.getOrNull(credit.author)
+            }))
+          // Titles and authors are the sources' own words.
+          return untrusted(yield* encoded(PhotoOffers, { basedOn: recipe.revisionId, offers, unavailable }))
+        })
+    }),
+    defineTool({
+      name: "set_recipe_photo",
+      description:
+        "Makes one offered photo the Recipe's photo, as a new revision that can be undone. basedOn is the current revisionId.",
+      input: Schema.Struct({ id: RecipeId, basedOn: RecipeRevisionId, photo: PhotoRef }),
+      scopes: ["recipes:write"],
+      readOnly: false,
+      run: ({ id, basedOn, photo }, { repositories, change, memberId, householdId }) =>
+        Effect.gen(function* () {
+          const recipe = yield* repositories.recipes.get(id)
+          // Refused before anything is downloaded.
+          if (recipe.revisionId !== basedOn) {
+            yield* Effect.fail(new RevisionConflict({ kind: "Recipe", current: recipe.version }))
+          }
+          const revised = yield* photos.keep({ memberId, householdId }, photo, (image) =>
+            change(repositories.recipes.revise(id, basedOn, recipe.content, Option.some(image)))
+          )
+          // The result holds ids only, so it brings no outside text into the turn.
+          return trusted({ id, revisionId: revised.revisionId }, recipeCard(revised))
+        })
     }),
     defineTool({
       name: "delete_recipe",

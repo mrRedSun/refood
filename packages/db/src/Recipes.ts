@@ -333,6 +333,14 @@ export const makeRecipeRepository = Effect.gen(function* () {
               after: Option.some(state),
               versionAfter: after
             })
+            // A photo given by anyone ends the lookups still to bring one, so that none comes back
+            // after it is undone.
+            if (image !== undefined && Option.isSome(image)) {
+              yield* sql`
+                DELETE FROM photo_lookups
+                WHERE recipe_id = ${id} OR card_id IN (SELECT id FROM chat_cards WHERE saved_recipe_id = ${id})
+              `
+            }
             const stored = yield* readCurrent(id)
             return yield* Effect.fromOption(stored).pipe(Effect.orDie)
           })

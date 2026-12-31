@@ -10,9 +10,6 @@ import {
   CurrentMember,
   diffImage,
   diffRecipe,
-  ImageTooLarge,
-  ImageUnavailable,
-  ImageUnsupported,
   type PhotoChoice,
   PhotoNotFound,
   PhotoSourceUnavailable,
@@ -26,13 +23,12 @@ import {
   RevisionPurged,
   translatableFields
 } from "@refood/domain"
-import { type FetchError, GuardedFetch, imageFetchLimits, PhotoSearch } from "@refood/importer"
-import { foundAttribution, MediaStore, toPreview } from "@refood/mcp-server"
+import { GuardedFetch, imageFetchLimits, PhotoSearch } from "@refood/importer"
+import { attachPhoto, type Attribution, fetchFailure, foundPhoto, MediaStore, toPreview } from "@refood/mcp-server"
 import { Context, Effect, Layer, Match, Option } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiClient } from "effect/http-api"
 import { SqlClient } from "effect/sql"
-import { attachPhoto, type Attribution } from "../media/Attach.ts"
 import { MediaAccess } from "../media/MediaAccess.ts"
 import { RecipeTranslations } from "../RecipeTranslations.ts"
 import { ApiSettings } from "../Settings.ts"
@@ -79,16 +75,6 @@ export const view = (recipe: StoredRecipe): RecipeView => ({
   authorId: recipe.authorId,
   revisedAt: recipe.revisedAt
 })
-
-/** Why a download failed, in the terms the api answers with. */
-const fetchFailure = (error: FetchError) =>
-  Match.valueTags(error, {
-    FetchRefused: (refused) =>
-      refused.reason === "contentType" ? new ImageUnsupported() : new ImageUnavailable({ reason: "refused" }),
-    FetchTooLarge: () => new ImageTooLarge(),
-    FetchTimedOut: () => new ImageUnavailable({ reason: "timedOut" }),
-    FetchFailed: () => new ImageUnavailable({ reason: "unreachable" })
-  })
 
 /** Paths of this api on the app's own origin, built from the contract. */
 const paths = HttpApiClient.urlBuilder(RefoodApi)
@@ -166,13 +152,7 @@ export const RecipeHandlers = HttpApiBuilder.group(
               }
             }))
           ),
-        Found: ({ ref }) =>
-          Effect.gen(function* () {
-            const found = yield* photos.resolve(ref)
-            const candidate = yield* Effect.fromOption(found, () => new PhotoNotFound())
-            const bytes = yield* photos.download(candidate, maxImageBytes).pipe(Effect.mapError(fetchFailure))
-            return { bytes, attribution: foundAttribution(ref, candidate.credit) }
-          }).pipe(Effect.catchTag("SourceUnavailable", () => Effect.fail(new PhotoSourceUnavailable())))
+        Found: ({ ref }) => foundPhoto(photos, ref, maxImageBytes)
       })
 
     return handlers

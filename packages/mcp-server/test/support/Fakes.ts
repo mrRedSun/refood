@@ -35,7 +35,7 @@ import { ImportJob } from "@refood/importer"
 import { type CartChangeResult, SilpoClient, type SilpoSession } from "@refood/silpo"
 import { DateTime, Effect, FileSystem, Layer, Option, Stream } from "effect"
 import { randomUUID } from "node:crypto"
-import { HouseholdData, ImportJobs, McpTools, type Repositories } from "../../src/index.ts"
+import { HouseholdData, ImportJobs, McpTools, RecipePhotos, type Repositories } from "../../src/index.ts"
 
 export const home = { memberId: MemberId.make(randomUUID()), householdId: HouseholdId.make(randomUUID()) }
 export const neighbour = { memberId: MemberId.make(randomUUID()), householdId: HouseholdId.make(randomUUID()) }
@@ -322,6 +322,7 @@ const endlessImport = (world: World) =>
 export const fakeServices = (world: World, cartSession: Partial<SilpoSession> = {}) =>
   Layer.mergeAll(
     fakeHouseholdData(world),
+    Layer.succeed(RecipePhotos, { search: unused, keep: unused }),
     ImportJobs.layerFor("api").pipe(
       Layer.provide([endlessImport(world), fakeImportStore(), fakeHouseholdData(world), FileSystem.layerNoop({})])
     ),

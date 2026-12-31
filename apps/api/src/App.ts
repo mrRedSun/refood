@@ -26,6 +26,7 @@ import {
   ImportJobs,
   McpTools,
   PhotoRetries,
+  RecipePhotos,
   MediaSettings,
   MediaStore,
   PlanningAccess
@@ -106,7 +107,9 @@ const repositoriesWith = (media: ReturnType<typeof mediaWith>) =>
     TranslationCacheAccess.layer,
     SilpoLive,
     SuggestionStoreLive,
-    Layer.merge(DishPhotosLive, PhotoRetries).pipe(Layer.provide([media, MediaSettingsLive, PhotoLookupStoreLive])),
+    Layer.mergeAll(DishPhotosLive, PhotoRetries, RecipePhotos.layer).pipe(
+      Layer.provide([media, MediaSettingsLive, PhotoLookupStoreLive])
+    ),
     PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
     HouseholdData.layer,
     MediaAccess.layer,
