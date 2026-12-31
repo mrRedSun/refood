@@ -20,7 +20,7 @@ import {
 import { jsonSchemaOf } from "@refood/mcp-server"
 import { Option, Predicate, Result, Schema, SchemaIssue, Struct } from "effect"
 import { Tool } from "effect/ai"
-import { inKitchenUnit, isWater, settled, tidied } from "./SuggestionRepair.ts"
+import { inKitchenUnit, isWater, settled, tidied, withStepUses } from "./SuggestionRepair.ts"
 
 // The chat-only tool that suggests a Recipe and saves nothing. The model names a step's ingredients
 // rather than counting them, which it gets right far more often.
@@ -323,7 +323,7 @@ const assembled = (draft: Draft): Result.Result<RecipeContent, readonly Problem[
  * ingredient a step uses but the list lacks, or anything the chef's standard refuses.
  */
 export const readSuggestion = (input: unknown): Result.Result<RecipeContent, Refusal> => {
-  const tidy = tidied(input)
+  const tidy = withStepUses(tidied(input))
   const title = Option.map(titled(tidy), (recipe) => recipe.title)
   const decoded = decodeDraft(tidy, { errors: "all" })
   const read = Result.isFailure(decoded) ? Result.fail(schemaProblems(decoded.failure)) : assembled(decoded.success)

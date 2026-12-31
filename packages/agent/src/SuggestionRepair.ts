@@ -31,6 +31,39 @@ export const tidied = (value: unknown, key = ""): unknown => {
   )
 }
 
+/** A step's entry for an ingredient, when it is a bare name or names it under `name`. */
+const used = (entry: unknown): unknown => {
+  if (typeof entry === "string") {
+    return { ingredient: entry }
+  }
+  if (
+    !Predicate.isObject(entry) ||
+    Predicate.hasProperty(entry, "ingredient") ||
+    !Predicate.hasProperty(entry, "name")
+  ) {
+    return entry
+  }
+  const { name, ...rest } = entry
+  return { ...rest, ingredient: name }
+}
+
+/** A step whose ingredients are written under `ingredients`, or as `used` reads them, under `uses`. */
+const stepWithUses = (step: unknown): unknown => {
+  if (!Predicate.isObject(step)) {
+    return step
+  }
+  const own = Predicate.hasProperty(step, "uses") && Array.isArray(step.uses) ? step.uses : []
+  const other = Predicate.hasProperty(step, "ingredients") && Array.isArray(step.ingredients) ? step.ingredients : []
+  const uses = own.length > 0 ? own : other
+  return uses.length === 0 ? step : { ...step, uses: uses.map(used) }
+}
+
+/** The arguments of a suggestion with every step's ingredients under `uses`. */
+export const withStepUses = (value: unknown): unknown =>
+  Predicate.isObject(value) && Predicate.hasProperty(value, "steps") && Array.isArray(value.steps)
+    ? { ...value, steps: value.steps.map(stepWithUses) }
+    : value
+
 /** A unit as a model may write it, and how many of a kitchen unit one of it is. */
 const spellings: readonly (readonly [Unit, number, readonly string[]])[] = [
   ["g", 1, ["g", "gr", "gram", "grams", "г", "гр", "грам", "грами", "грамів"]],

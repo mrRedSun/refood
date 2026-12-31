@@ -110,6 +110,29 @@ describe("a suggestion our own rules can settle", () => {
     assert.isUndefined(content.tips)
   })
 
+  it("reads a step's ingredients under another key, by name or as bare words", () => {
+    const written = omelette().steps[0]?.uses ?? []
+    for (const [key, entries] of [
+      ["ingredients", written],
+      ["ingredients", written.map(({ ingredient }) => ingredient)],
+      ["uses", written.map(({ ingredient, quantity }) => ({ name: ingredient, quantity }))]
+    ] as const) {
+      const content = read((recipe) => ({
+        ...recipe,
+        steps: recipe.steps.map((given, index) => ({ ...given, uses: [], [key]: index === 0 ? entries : [] }))
+      }))
+      assert.deepStrictEqual(usedIn(content), usedIn(read((recipe) => recipe)))
+    }
+  })
+
+  it("still refuses a list no step's data names, however the words read", () => {
+    const result = readSuggestion({
+      ...omelette(),
+      steps: [{ ...step, text: "Beat the eggs with the salt.", uses: [] }]
+    })
+    assert.strictEqual(result._tag, "Failure")
+  })
+
   it("converts the units the unit rule settles, in the list and in the steps alike", () => {
     const content = read((recipe) => ({
       ...recipe,
