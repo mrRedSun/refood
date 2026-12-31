@@ -1,4 +1,5 @@
-import { ConfigProvider, Context, Duration, Effect, Layer, Option, Redacted, References } from "effect"
+import { NodeFileSystem } from "@effect/platform-node"
+import { ConfigProvider, Context, Duration, Effect, FileSystem, Layer, Option, Redacted, References } from "effect"
 import { HttpServer } from "effect/http"
 import { makeServer } from "../../../src/App.ts"
 import { ApiSettings, type ApiSettingsShape } from "../../../src/Settings.ts"
@@ -20,7 +21,7 @@ export const ukrainian: Readonly<Record<string, string>> = {
   "Grate it and add the dill.": "Натерти його й додати кріп."
 }
 
-const settingsFor = (issuer: string): ApiSettingsShape => ({
+const settingsFor = (issuer: string, mediaRoot: string): ApiSettingsShape => ({
   origin: appOrigin,
   port: 0,
   host: "127.0.0.1",
@@ -34,7 +35,7 @@ const settingsFor = (issuer: string): ApiSettingsShape => ({
   inviteLifetime: Duration.days(7),
   webDir: Option.none(),
   media: {
-    root: "/nonexistent",
+    root: mediaRoot,
     maxImageBytes: 64 * 1024,
     userAgent: "refood-e2e",
     theMealDbKey: Option.none()
@@ -58,8 +59,11 @@ export const startApp = Effect.gen(function* () {
   const databaseUrl = yield* freshDatabase
   const issuer = yield* makeIssuer
   const model = yield* scriptedModel(ukrainian)
+  const mediaRoot = yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>
+    fs.makeTempDirectoryScoped({ prefix: "refood-e2e-media-" })
+  ).pipe(Effect.provide(NodeFileSystem.layer))
   const server = makeServer({
-    settings: Layer.succeed(ApiSettings, settingsFor(issuer.issuer())),
+    settings: Layer.succeed(ApiSettings, settingsFor(issuer.issuer(), mediaRoot)),
     model: model.layer
   }).pipe(
     Layer.provide(
