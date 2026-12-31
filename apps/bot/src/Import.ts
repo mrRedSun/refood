@@ -129,7 +129,14 @@ export class Imports extends Context.Service<
               .pipe(
                 Effect.flatMap((last) => conclusion(actor, locale, last)),
                 Effect.flatMap(({ buttons, html }) => finish(html, buttons)),
-                // A broken import still ends its status line. Only the fact is logged: a defect can quote content.
+                // A broken import still ends its status line. A photo that cannot be fetched or stored is a
+                // typed failure; of a defect only the fact is logged, since it can quote content.
+                Effect.catch((error) =>
+                  Effect.logWarning("An import failed").pipe(
+                    Effect.annotateLogs({ errorTag: error._tag }),
+                    Effect.andThen(finish(escapeHtml(text.importFailed.sourceUnavailable), []))
+                  )
+                ),
                 Effect.catchDefect(() =>
                   Effect.logError("An import died").pipe(
                     Effect.andThen(finish(escapeHtml(text.importFailed.sourceUnavailable), []))

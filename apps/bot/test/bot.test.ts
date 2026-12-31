@@ -130,6 +130,17 @@ describe("an import", () => {
     )
   })
 
+  it.effect("ends its status line when a photo cannot be stored", () => {
+    const world = linked()
+    return inWorld(
+      world,
+      Effect.gen(function* () {
+        yield* deliver(message(olena, "", { text: "", photo: [{ file_id: "f", width: 1, height: 1 }] }))
+        assert.strictEqual(world.posted.at(-1)?.text, "I could not read it. It may be private or removed.")
+      })
+    )
+  })
+
   it.effect("is interrupted by /reset, ends its status line, and the chat goes on", () => {
     const world = linked()
     world.importRun = () => Stream.never
