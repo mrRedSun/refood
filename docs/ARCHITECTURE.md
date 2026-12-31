@@ -233,7 +233,7 @@ A thin Telegram shell and the second entry point.
 
 ### `apps/web`
 
-A mobile-first PWA: Vite, React 19, TanStack Router, Tailwind v4 and `motion/react`, in English and Ukrainian. It has four tabs, along the bottom on a phone and in a side rail on a desktop:
+A PWA: Vite, React 19, TanStack Router, Tailwind v4 and `motion/react`, in English and Ukrainian, with its own layouts for a phone and for a desktop. It has four tabs, along the bottom on a phone and in a sidebar on a desktop:
 
 - **Chat:** agent threads, with Undo on each mutating turn.
 - **Recipes:** the library, import, and the fullscreen CookingSession with Wake Lock, step timers inline, a servings scaler and Ask Chef.
@@ -243,6 +243,7 @@ A mobile-first PWA: Vite, React 19, TanStack Router, Tailwind v4 and `motion/rea
 How it is put together:
 
 - **One runtime.** `src/main.tsx` builds the only `ManagedRuntime`, over `WebApi`: the client `HttpApiClient` derives from the `RefoodApi` contract, with transport and decoding failures mapped to `ApiUnavailable`. Views receive a `Run` function through context and use hooks (`useRemote`) over the Effect values in `calls`; nothing fetches directly, and tests hand the same views a runtime over a fake `WebApi`.
+- **Phone and desktop.** `src/app/layout.tsx` alone decides which is on screen (desktop from 64rem). A screen keeps its data and state in one hook (`useChatView`, `usePlanView`, `useLibrary`, `useDetail`, `useCooking`) and its content in shared parts, and arranges them in two files, `…Phone.tsx` and `…Desktop.tsx`. A desktop screen is a toolbar over columns that scroll by themselves; the window does not scroll. Under `OverlayLayout`, `packages/ui`'s `Sheet` becomes a dialog or a side panel, and `data-density="compact"` (a desktop with a fine pointer) makes its controls smaller, so a wide touch screen keeps 44px targets.
 - **Session.** `GET /api/auth/me` decides between the sign-in screen and the app. Signing in is a plain `GET` form to the api's `/auth/sign-in?returnTo=…`, which redirects to Authelia and back. Writes are same-origin `fetch` calls, so the session cookie and the `Origin` header the api checks go with them.
 - **URL.** Each tab is a path (`/chat`, `/recipes`, `/plan`, `/profile`) and its own lazily loaded chunk. The HttpApi contract lives under `/api`, apart from `/health` and `/media`, the api renders its own pages under `/auth`, `/invite`, `/oauth`, `/privacy` and `/terms`, and Silpo returns the browser to `/silpo/callback`; anything else is the web app, so a tab and an endpoint never share a path.
 - **Chat, plan and shopping.** `src/features/chat`, `plan` and `undo` hold each feature's pure reducers and selectors beside its views. The open conversation lives above the tabs, so a reply keeps streaming and keeps its Undo while another tab is shown. A turn and an applied proposal are `POST`s answered with server-sent `AgentEvent`s, which the derived client gives as a `Stream`; interrupting it closes the request. A stream that breaks or stays silent is `ApiUnavailable` (`src/api/streamed.ts`), and a dropped turn can be reloaded from the saved history. Weekly Plan, Shopping List, Silpo match/sync and Checkpoint undo calls derive from `RefoodApi` too. The open thread, the week and the shopping view are in the URL.

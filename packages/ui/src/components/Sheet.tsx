@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useDragControls, type PanInfo } from "motion/react"
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react"
+import { createContext, use, useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { cx } from "../cx.ts"
 import { X } from "../icons.tsx"
@@ -15,7 +15,17 @@ export interface SheetProps {
   readonly children: ReactNode
   /** A bar pinned to the bottom of the sheet, for its primary action. */
   readonly footer?: ReactNode
+  /** On a desktop: a centred dialog, or a panel along the right edge. A phone always gets the sheet. */
+  readonly desktop?: "dialog" | "panel"
+  /** A dialog with room for an editor or a grid of photos. */
+  readonly wide?: boolean
 }
+
+/**
+ * How overlays present below this provider. The app sets it once, so every Sheet becomes a dialog
+ * or a side panel on a desktop without its caller knowing.
+ */
+export const OverlayLayout = createContext<"sheet" | "desktop">("sheet")
 
 /** How far, in CSS pixels, or how fast, in px/s, a downward drag must go to dismiss the sheet. */
 export const dismissDistance = 120
@@ -56,12 +66,43 @@ export const Sheet = (props: SheetProps) => {
   )
 }
 
-const SheetPanel = ({ onClose, title, closeLabel, children, footer }: SheetProps) => {
+type Presentation = "sheet" | "dialog" | "panel"
+
+const overlayClass: Readonly<Record<Presentation, string>> = {
+  sheet: "items-end justify-center",
+  dialog: "items-center justify-center p-6",
+  panel: "items-stretch justify-end"
+}
+
+const panelClass: Readonly<Record<Presentation, string>> = {
+  sheet: "max-h-[92dvh] w-full max-w-lg rounded-t-sheet",
+  dialog: "max-h-[85dvh] w-full max-w-lg rounded-xl border border-border",
+  panel: "h-full w-full max-w-md border-l border-border"
+}
+
+const SheetPanel = ({ onClose, title, closeLabel, children, footer, desktop = "dialog", wide = false }: SheetProps) => {
   const titleId = useId()
   const overlay = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const drag = useDragControls()
   const { reduced, transition } = useSpring("sheet")
+  const presentation: Presentation = use(OverlayLayout) === "sheet" ? "sheet" : desktop
+  const fade = { opacity: 0 }
+  const shown = { opacity: 1 }
+  const hidden = reduced
+    ? fade
+    : presentation === "sheet"
+      ? { y: "100%" }
+      : presentation === "panel"
+        ? { x: "100%" }
+        : { opacity: 0, scale: 0.97 }
+  const visible = reduced
+    ? shown
+    : presentation === "sheet"
+      ? { y: 0 }
+      : presentation === "panel"
+        ? { x: 0 }
+        : { opacity: 1, scale: 1 }
 
   useEffect(() => {
     const root = document.documentElement
@@ -99,7 +140,7 @@ const SheetPanel = ({ onClose, title, closeLabel, children, footer }: SheetProps
   }
 
   return (
-    <div ref={overlay} className="fixed inset-0 z-40 flex items-end justify-center">
+    <div ref={overlay} className={cx("fixed inset-0 z-40 flex", overlayClass[presentation])}>
       <motion.div
         aria-hidden="true"
         data-testid="sheet-scrim"
@@ -118,14 +159,16 @@ const SheetPanel = ({ onClose, title, closeLabel, children, footer }: SheetProps
         tabIndex={-1}
         onKeyDown={onKeyDown}
         className={cx(
-          "relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-sheet bg-surface text-text shadow-sheet",
-          "outline-none"
+          "relative flex flex-col bg-surface text-text shadow-sheet outline-none",
+          panelClass[presentation],
+          presentation === "dialog" && wide && "max-w-2xl"
         )}
-        initial={reduced ? { opacity: 0 } : { y: "100%" }}
-        animate={reduced ? { opacity: 1 } : { y: 0 }}
-        exit={reduced ? { opacity: 0 } : { y: "100%" }}
+        data-presentation={presentation}
+        initial={hidden}
+        animate={visible}
+        exit={hidden}
         transition={transition}
-        drag={reduced ? false : "y"}
+        drag={reduced || presentation !== "sheet" ? false : "y"}
         dragControls={drag}
         dragListener={false}
         dragConstraints={{ top: 0, bottom: 0 }}
@@ -135,13 +178,19 @@ const SheetPanel = ({ onClose, title, closeLabel, children, footer }: SheetProps
         }}
       >
         <div
-          className="flex cursor-grab touch-none flex-col items-center pt-2 active:cursor-grabbing"
+          className={cx(
+            "flex flex-col items-center pt-2",
+            presentation === "sheet" && "cursor-grab touch-none active:cursor-grabbing"
+          )}
           onPointerDown={(event) => {
+            if (presentation !== "sheet") return
             if (event.target instanceof Element && event.target.closest("button") !== null) return
             drag.start(event)
           }}
         >
-          <span aria-hidden="true" className="h-1.5 w-10 rounded-full bg-border-strong opacity-40" />
+          {presentation === "sheet" ? (
+            <span aria-hidden="true" className="h-1.5 w-10 rounded-full bg-border-strong opacity-40" />
+          ) : null}
           <div className="flex w-full items-center gap-2 px-4 pb-2 pt-1">
             <h2 id={titleId} className="flex-1 truncate text-headline text-text">
               {title}

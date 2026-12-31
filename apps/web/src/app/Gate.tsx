@@ -6,6 +6,8 @@ import { LegalLinks } from "../components/LegalLinks.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { useSession } from "../session/Session.tsx"
 import { returnToFor } from "../session/session.ts"
+import { SignInDesktop } from "./desktop/SignInDesktop.tsx"
+import { useLayout } from "./layout.tsx"
 
 const FullScreen = ({ children }: { readonly children: ReactNode }) => (
   <div className="mx-auto flex min-h-dvh max-w-lg flex-col bg-bg px-6 pt-[env(safe-area-inset-top)] pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
@@ -19,19 +21,24 @@ const FullScreen = ({ children }: { readonly children: ReactNode }) => (
  */
 export const SignInScreen = () => {
   const { t } = useI18n()
+  const desktop = useLayout() === "desktop"
   const returnTo = useRouterState({ select: (state) => state.location.href })
+  const form = (
+    <form method="get" action="/auth/sign-in">
+      <input type="hidden" name="returnTo" value={returnToFor(returnTo)} />
+      <Button type="submit" size="lg" fullWidth={!desktop}>
+        {t.signIn.button}
+      </Button>
+    </form>
+  )
+  if (desktop) return <SignInDesktop>{form}</SignInDesktop>
   return (
     <FullScreen>
       <div className="flex flex-1 flex-col justify-center gap-3">
         <h1 className="text-display text-text">{t.appName}</h1>
         <p className="max-w-sm text-body text-text-muted">{t.signIn.tagline}</p>
       </div>
-      <form method="get" action="/auth/sign-in">
-        <input type="hidden" name="returnTo" value={returnToFor(returnTo)} />
-        <Button type="submit" size="lg" fullWidth>
-          {t.signIn.button}
-        </Button>
-      </form>
+      {form}
       <LegalLinks className="mt-2" />
     </FullScreen>
   )
@@ -41,35 +48,36 @@ export const SignInScreen = () => {
 export const Gate = ({ children }: { readonly children: ReactNode }) => {
   const { t } = useI18n()
   const { view, retry } = useSession()
+  const desktop = useLayout() === "desktop"
   switch (view._tag) {
-    case "Checking":
-      return (
-        <FullScreen>
-          <div className="flex flex-1 items-center justify-center" role="status">
-            <span className="text-title text-text-muted">{t.appName}</span>
-            <span className="sr-only">{t.signIn.checking}</span>
-          </div>
-        </FullScreen>
+    case "Checking": {
+      const wait = (
+        <div className="flex flex-1 items-center justify-center" role="status">
+          <span className="text-title text-text-muted">{t.appName}</span>
+          <span className="sr-only">{t.signIn.checking}</span>
+        </div>
       )
+      return desktop ? <div className="flex min-h-dvh bg-bg">{wait}</div> : <FullScreen>{wait}</FullScreen>
+    }
     case "SignedOut":
       return <SignInScreen />
-    case "Unreachable":
-      return (
-        <FullScreen>
-          <div className="flex flex-1 items-center justify-center">
-            <EmptyState
-              icon={CloudOff}
-              title={t.signIn.failedTitle}
-              hint={t.signIn.failedHint}
-              action={
-                <Button variant="secondary" icon={RotateCcw} onClick={retry}>
-                  {t.tryAgain}
-                </Button>
-              }
-            />
-          </div>
-        </FullScreen>
+    case "Unreachable": {
+      const failed = (
+        <div className="flex flex-1 items-center justify-center">
+          <EmptyState
+            icon={CloudOff}
+            title={t.signIn.failedTitle}
+            hint={t.signIn.failedHint}
+            action={
+              <Button variant="secondary" icon={RotateCcw} onClick={retry}>
+                {t.tryAgain}
+              </Button>
+            }
+          />
+        </div>
       )
+      return desktop ? <div className="flex min-h-dvh bg-bg">{failed}</div> : <FullScreen>{failed}</FullScreen>
+    }
     case "SignedIn":
       return children
   }

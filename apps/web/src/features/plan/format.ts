@@ -16,3 +16,7 @@ export const weekRange = (locale: Locale, week: Week): string =>
     dayOfWeek(week, 0),
     dayOfWeek(week, 6)
   )
+
+/** "Mon 28", the head of a day's column. */
+export const shortDayName = (locale: Locale, week: Week, day: number): string =>
+  new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", timeZone: "UTC" }).format(dayOfWeek(week, day))

@@ -51,9 +51,9 @@ export const TextField = ({
           aria-invalid={error === undefined ? undefined : true}
           aria-describedby={describedBy.length > 0 ? describedBy : undefined}
           className={cx(
-            "h-12 w-full rounded-md bg-surface-muted px-4 text-body text-text placeholder:text-text-muted",
+            "h-12 w-full rounded-md bg-surface-muted px-4 text-body text-text placeholder:text-text-muted dense:h-9 dense:px-3 dense:text-callout",
             "outline-none ring-0 transition-shadow focus-visible:shadow-[0_0_0_2px_var(--rf-color-focus)]",
-            leadingIcon !== undefined && "pl-10",
+            leadingIcon !== undefined && "pl-10 dense:pl-10",
             error !== undefined && "shadow-[0_0_0_1.5px_var(--rf-color-danger)]"
           )}
           {...rest}

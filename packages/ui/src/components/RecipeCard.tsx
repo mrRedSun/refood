@@ -20,7 +20,7 @@ export const RecipeCard = ({ title, details, thumbnail, onOpen, className }: Rec
     type="button"
     onClick={onOpen}
     className={cx(
-      "group flex w-full flex-col gap-2 rounded-lg text-left transition-transform duration-150 active:scale-[0.98]",
+      "group flex w-full cursor-pointer flex-col gap-2 rounded-lg text-left transition-transform duration-150 active:scale-[0.98]",
       className
     )}
   >

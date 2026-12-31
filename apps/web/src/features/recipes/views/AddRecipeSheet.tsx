@@ -1,12 +1,14 @@
 import { Servings, type ImportJobId, type RecipeContent, type RecipeId } from "@refood/domain"
-import { Button, Check, cx, Icon, SegmentedControl, Sheet, Stepper, TextField } from "@refood/ui"
+import { Button, Check, cx, Icon, SegmentedControl, Sheet, Stepper, TextField, Upload } from "@refood/ui"
 import { Option } from "effect"
 import { motion } from "motion/react"
 import { useCallback, useEffect, useReducer, useState } from "react"
 import { useCall } from "../../../api/useCall.ts"
+import { useLayout } from "../../../app/layout.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { recipeCalls } from "../api/RecipeApi.ts"
 import { emptyDraft } from "../model/draft.ts"
+import { dropped } from "../model/dropped.ts"
 import {
   editing,
   followingJob,
@@ -183,6 +185,8 @@ const AddRecipe = ({ job, onJob, onDone }: Omit<AddRecipeSheetProps, "open" | "o
   const { t, locale } = useI18n()
   const words = t.kitchen.importing
   const call = useCall()
+  const desktop = useLayout() === "desktop"
+  const [over, setOver] = useState(false)
   const [mode, setMode] = useState<ImportMode | "manual">("link")
   const [link, setLink] = useState("")
   const [text, setText] = useState("")
@@ -227,6 +231,40 @@ const AddRecipe = ({ job, onJob, onDone }: Omit<AddRecipeSheetProps, "open" | "o
       } else if (outcome._tag === "Err") dispatch({ _tag: "Refused", failure: outcome.error })
     })
   }, [mode, link, text, file, call, onJob])
+
+  // A recipe being typed by hand is not switched away from, and a running import takes nothing new.
+  const accepting = state._tag === "Editing" && mode !== "manual"
+  const take = useCallback(
+    (files: readonly File[], data: string): boolean =>
+      Option.match(accepting ? dropped(files, data) : Option.none(), {
+        onNone: () => false,
+        onSome: (found) => {
+          setProblem(Option.none())
+          if (found._tag === "Photo") {
+            setMode("photo")
+            setFile(Option.some(found.file))
+          } else {
+            setMode(found.mode)
+            setLink(found.link)
+          }
+          return true
+        }
+      }),
+    [accepting]
+  )
+
+  useEffect(() => {
+    const paste = (event: ClipboardEvent) => {
+      // A paste into a field is the field's own.
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+      const clipboard = event.clipboardData
+      if (clipboard !== null && take([...clipboard.files], clipboard.getData("text/plain"))) event.preventDefault()
+    }
+    window.addEventListener("paste", paste)
+    return () => {
+      window.removeEventListener("paste", paste)
+    }
+  }, [take])
 
   const reset = () => {
     onJob(Option.none())
@@ -276,7 +314,36 @@ const AddRecipe = ({ job, onJob, onDone }: Omit<AddRecipeSheetProps, "open" | "o
   }
 
   return (
-    <div className="flex flex-col gap-4 pb-2">
+    <div
+      className="flex flex-col gap-4 pb-2"
+      onDragOver={(event) => {
+        if (!accepting) return
+        event.preventDefault()
+        setOver(true)
+      }}
+      onDragLeave={(event) => {
+        // Moving between the form's own children does not leave it.
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setOver(false)
+      }}
+      onDrop={(event) => {
+        setOver(false)
+        if (!accepting) return
+        event.preventDefault()
+        const data = event.dataTransfer
+        take([...data.files], data.getData("text/uri-list") || data.getData("text/plain"))
+      }}
+    >
+      {desktop && accepting ? (
+        <p
+          className={cx(
+            "flex items-center justify-center gap-2 rounded-lg border-2 border-dashed px-4 py-6 text-center text-callout transition-colors",
+            over ? "border-accent bg-accent-soft text-on-accent-soft" : "border-border-strong text-text-muted"
+          )}
+        >
+          <Icon icon={Upload} size={20} />
+          {words.drop}
+        </p>
+      ) : null}
       <SegmentedControl
         label={words.modeLabel}
         value={mode}
@@ -332,6 +399,12 @@ const AddRecipe = ({ job, onJob, onDone }: Omit<AddRecipeSheetProps, "open" | "o
           {mode === "photo" ? (
             <label className="flex flex-col gap-2 text-footnote font-medium text-text-muted">
               {words.photoLabel}
+              {Option.match(file, {
+                // A dropped or pasted photo is not in the file input, so its name is shown here.
+                onNone: () => null,
+                onSome: (chosen) =>
+                  chosen instanceof File ? <span className="text-callout text-text">{chosen.name}</span> : null
+              })}
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -362,7 +435,7 @@ const AddRecipe = ({ job, onJob, onDone }: Omit<AddRecipeSheetProps, "open" | "o
 export const AddRecipeSheet = ({ open, onClose, ...rest }: AddRecipeSheetProps) => {
   const { t } = useI18n()
   return (
-    <Sheet open={open} onClose={onClose} title={t.kitchen.importing.title} closeLabel={t.close}>
+    <Sheet open={open} onClose={onClose} title={t.kitchen.importing.title} closeLabel={t.close} wide>
       <AddRecipe {...rest} />
     </Sheet>
   )

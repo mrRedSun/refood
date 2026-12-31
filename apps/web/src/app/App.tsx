@@ -5,6 +5,7 @@ import { MotionConfig } from "motion/react"
 import { RunProvider, type Run } from "../api/Run.tsx"
 import { I18nProvider } from "../i18n/I18n.tsx"
 import { browserLocale, resolveLocale } from "../i18n/locale.ts"
+import { LayoutProvider } from "./layout.tsx"
 import { PreferencesProvider, usePreferences, type PreferenceStore } from "../preferences/Preferences.tsx"
 import { SessionProvider, useSession } from "../session/Session.tsx"
 import type { AppRouter } from "./router.tsx"
@@ -37,7 +38,9 @@ export const App = ({ run, router, store }: AppProps) => (
       <PreferencesProvider {...(store === undefined ? {} : { store })}>
         <SessionProvider>
           <Localized>
-            <RouterProvider router={router} />
+            <LayoutProvider>
+              <RouterProvider router={router} />
+            </LayoutProvider>
           </Localized>
         </SessionProvider>
       </PreferencesProvider>

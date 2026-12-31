@@ -1,0 +1,132 @@
+import { scaleRecipe, Servings, type RecipeContent } from "@refood/domain"
+import { start, type TimerState } from "@refood/ui"
+import { Option } from "effect"
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
+import { useI18n } from "../../../i18n/I18n.tsx"
+import type { RecipeRecord } from "../../recipes/api/RecipeApi.ts"
+import type { Chime } from "../chime.ts"
+import { newlyDone, sessionReducer, startSession, stepDurations, timerId, timerState } from "../model/session.ts"
+import { useWakeLock } from "../useWakeLock.ts"
+
+export interface CookingProps {
+  readonly recipe: RecipeRecord
+  /** The text on screen, in the language being cooked in, at the Recipe's own servings. */
+  readonly content: RecipeContent
+  readonly initialServings: Servings
+  readonly onExit: () => void
+  readonly now: () => number
+  readonly chime: () => Chime
+}
+
+export type CookingSheet = "none" | "ingredients" | "chef" | "help"
+
+/** A CookingSession on screen: its step, servings, timers and the one clock that rings them. */
+export const useCooking = ({ recipe, content, initialServings, onExit, now, chime }: CookingProps) => {
+  const { t, locale } = useI18n()
+  const words = t.kitchen.cooking
+  const wake = useWakeLock()
+  const [session, dispatch] = useReducer(sessionReducer, startSession(content.steps.length, initialServings))
+  const [at, setAt] = useState(() => now())
+  const [sheet, setSheet] = useState<"none" | "ingredients" | "chef" | "help">("none")
+  const [bell] = useState(chime)
+  const [announcement, setAnnouncement] = useState("")
+  const scaled = useMemo(() => scaleRecipe(content, session.servings), [content, session.servings])
+  const running = Object.values(session.timers).some(
+    (timer) => timer.state._tag === "Running" && Option.isNone(timer.finishedAt)
+  )
+  const sessionRef = useRef(session)
+  useEffect(() => {
+    sessionRef.current = session
+  }, [session])
+
+  useEffect(
+    () => () => {
+      bell.close()
+    },
+    [bell]
+  )
+
+  // One clock for every timer, so one on another step still rings.
+  useEffect(() => {
+    if (!running) return
+    const tick = () => {
+      const time = now()
+      setAt(time)
+      const done = newlyDone(sessionRef.current, time)
+      if (done.length === 0) return
+      // The ref moves on at once, so the next tick cannot ring the same timer again.
+      sessionRef.current = sessionReducer(sessionRef.current, { _tag: "Ticked", now: time })
+      dispatch({ _tag: "Ticked", now: time })
+      bell.ring()
+      // The step on screen announces its own timer; this speaks for the others.
+      const elsewhere = done.filter((timer) => timer.step !== sessionRef.current.step)
+      setAnnouncement(elsewhere.map((timer) => words.finished(timer.step + 1, new Date(time))).join(". "))
+    }
+    document.addEventListener("visibilitychange", tick)
+    const interval = window.setInterval(tick, 250)
+    return () => {
+      document.removeEventListener("visibilitychange", tick)
+      window.clearInterval(interval)
+    }
+  }, [running, now, bell, words])
+
+  const change = useCallback(
+    (step: number, id: string, state: TimerState) => {
+      bell.prime()
+      setAt(now())
+      dispatch({ _tag: "TimerChanged", id, step, state })
+    },
+    [bell, now]
+  )
+
+  const go = useCallback((step: number) => {
+    dispatch({ _tag: "WentTo", step })
+  }, [])
+
+  const current = scaled.steps[session.step]
+  const last = session.step >= scaled.steps.length - 1
+
+  /** Starts the timer of a written duration in the step on screen. */
+  const startTimer = (index: number) => {
+    if (current === undefined) return
+    const seconds = stepDurations(current)[index] ?? 0
+    const id = timerId(session.step, index)
+    const state = timerState(session, id, seconds)
+    // A timer that is running, or has rung, is left alone.
+    if (state._tag !== "Running") change(session.step, id, start(state, now()))
+  }
+
+  return {
+    recipe,
+    onExit,
+    now,
+    locale,
+    wake,
+    session,
+    scaled,
+    current,
+    last,
+    at,
+    sheet,
+    setSheet,
+    announcement,
+    change,
+    startTimer,
+    go,
+    scale: (value: number) => {
+      dispatch({ _tag: "Scaled", servings: Servings.make(value) })
+    },
+    check: (ingredient: number, on: boolean) => {
+      dispatch({ _tag: "Checked", ingredient, on })
+    },
+    dismiss: (id: string) => {
+      dispatch({ _tag: "Dismissed", id })
+    },
+    /** Timers running or rung that the step on screen does not show. */
+    others: Object.values(session.timers).filter(
+      (timer) => timer.state._tag === "Running" && (timer.step !== session.step || Option.isSome(timer.finishedAt))
+    )
+  }
+}
+
+export type CookingControls = ReturnType<typeof useCooking>

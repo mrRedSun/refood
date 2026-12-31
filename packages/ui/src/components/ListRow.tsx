@@ -26,7 +26,7 @@ export const ListRow = ({ title, description, icon, leading, trailing, onPress, 
           </span>
         ))}
       <span className="flex min-w-0 flex-1 flex-col text-left">
-        <span className="text-body text-text">{title}</span>
+        <span className="text-body text-text dense:text-callout">{title}</span>
         {description === undefined ? null : <span className="text-footnote text-text-muted">{description}</span>}
       </span>
       {trailing ??
@@ -37,14 +37,17 @@ export const ListRow = ({ title, description, icon, leading, trailing, onPress, 
         ))}
     </>
   )
-  const base = cx("flex min-h-14 w-full items-center gap-3 px-4 py-2", className)
+  const base = cx("flex min-h-14 w-full items-center gap-3 px-4 py-2 dense:min-h-11 dense:py-1.5", className)
   return onPress === undefined ? (
     <div className={base}>{content}</div>
   ) : (
     <button
       type="button"
       onClick={onPress}
-      className={cx(base, "transition-colors duration-150 hover:bg-surface-muted active:bg-surface-pressed")}
+      className={cx(
+        base,
+        "cursor-pointer transition-colors duration-150 hover:bg-surface-muted active:bg-surface-pressed"
+      )}
     >
       {content}
     </button>

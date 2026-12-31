@@ -84,6 +84,8 @@ export const Composer = ({
         onKeyDown={onKeyDown}
         className={cx(
           "max-h-42 min-h-11 flex-1 resize-none bg-transparent py-2.5 text-body text-text outline-none",
+          // Level with the smaller buttons beside it.
+          "dense:min-h-9 dense:py-1.5",
           "placeholder:text-text-muted",
           onAttach === undefined && "pl-3"
         )}

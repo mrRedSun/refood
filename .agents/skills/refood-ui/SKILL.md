@@ -5,7 +5,7 @@ description: Interface craft and en/uk localization rules for refood. Use before
 
 # refood interface
 
-The app is used one-handed in a kitchen, on a phone, often with wet hands. Build at 360px first, then widen.
+The app is used one-handed in a kitchen, on a phone, often with wet hands, and at a desk with a mouse and a keyboard. The two get their own layouts: build the phone at 360px, then compose the desktop for 1024 to 2560px.
 
 ## Components
 
@@ -13,9 +13,21 @@ The app is used one-handed in a kitchen, on a phone, often with wet hands. Build
 - **Colors, radii, shadows and type sizes come from semantic tokens** (`surface`, `text-muted`, `accent`, `danger`), named for their role. A raw color belongs only in the theme definitions.
 - **Three themes ship together:** Light, Dark and Pretty Pink. A new token gets a value in all three, with text contrast of at least 4.5:1 and 3:1 for icons and control outlines.
 - **Icons come from the `packages/ui` icon primitives,** one family at one stroke weight. Interface chrome uses these icons wherever an emoji might be tempting. An icon-only control has a translated accessible name.
-- **Touch targets are at least 44×44px,** with 8px between neighbours. Primary actions sit within thumb reach, clear of the safe-area insets.
+- **Touch targets are at least 44×44px,** with 8px between neighbours, wherever a finger may be used. Primary actions on a phone sit within thumb reach, clear of the safe-area insets.
 - **Motion uses the `packages/ui` spring primitives** and explains a change of state or place. Under `prefers-reduced-motion`, movement becomes a short fade or an instant change.
 - **Accessibility:** semantic elements first, visible focus, focus returned when a sheet closes, and live regions for streamed chat, import progress and timers.
+
+## Desktop
+
+A desktop screen is not the phone screen made wider.
+
+- **Compose, do not stretch.** Put the screen's data and state in one hook and its content in shared parts, and arrange them in `…Phone.tsx` and `…Desktop.tsx`. `useLayout` (`apps/web/src/app/layout.tsx`) picks one. A desktop arrangement is not written with `lg:` classes on phone markup.
+- **Use the width for more things side by side:** a list beside what it opens, a panel beside the work. No single narrow centred column and no single stretched one. Running text stays near 68 characters wide.
+- **A toolbar row** (`components/Toolbar.tsx`) holds the screen's title and actions; the columns under it scroll by themselves.
+- **Overlays** are dialogs, or side panels for work that goes on beside the screen (`<Sheet desktop="panel">`). No bottom sheets.
+- **Controls are dense** (about 36px, the `dense:` variant), labelled with text and as wide as their words. No full-width pill buttons. Hover, focus and active states all show.
+- **The keyboard does everything the mouse does,** including whatever can be dragged. Enter sends and Shift+Enter breaks a line.
+- **Look at it at 1024, 1440, 1920 and 2560px.**
 
 ## State
 
@@ -55,6 +67,6 @@ Add a row when a review corrects a term.
 
 ## Done
 
-- The screen has been looked at in all three themes and both languages, at 360px and at desktop width.
+- The screen has been looked at in all three themes and both languages, at 360px and at the desktop widths above.
 - It works by keyboard, and with reduced motion on.
 - Each view state has been rendered, including empty and failed.

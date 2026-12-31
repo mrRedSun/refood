@@ -18,7 +18,7 @@ const variantClass: Readonly<Record<IconButtonVariant, string>> = {
   primary: "bg-primary text-on-primary hover:opacity-90"
 }
 
-/** A 44px icon-only control. */
+/** An icon-only control: 44px, or 36px in compact density. */
 export const IconButton = ({
   icon,
   label,
@@ -32,7 +32,7 @@ export const IconButton = ({
     aria-label={label}
     title={label}
     className={cx(
-      "inline-flex size-11 shrink-0 select-none items-center justify-center rounded-full",
+      "inline-flex size-11 shrink-0 cursor-pointer select-none items-center justify-center rounded-full dense:size-9 dense:rounded-md",
       "transition-[transform,background-color,opacity] duration-150 ease-out active:scale-[0.94]",
       "disabled:pointer-events-none disabled:opacity-40",
       variantClass[variant],

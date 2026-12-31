@@ -1,4 +1,4 @@
-import type { AgentCheckpointId, AgentEvent, ChatThreadId, Locale, ProposedAction } from "@refood/domain"
+import type { AgentCheckpointId, AgentEvent, ChatThread, ChatThreadId, Locale, ProposedAction } from "@refood/domain"
 import { Effect, Stream } from "effect"
 import {
   createContext,
@@ -13,15 +13,22 @@ import {
 } from "react"
 import type { TurnStream } from "../../api/chatApi.ts"
 import { outcomeOf } from "../../api/remote.ts"
+import { useRemote, type RemoteHandle } from "../../api/useRemote.ts"
 import { useRun } from "../../api/Run.tsx"
-import { withApi, type WebApiShape } from "../../api/WebApi.ts"
+import { calls, withApi, type WebApiShape } from "../../api/WebApi.ts"
 import { useUndo } from "../undo/useUndo.ts"
 import type { Description } from "./proposal.ts"
 import { conversationReducer, isStreaming, type Conversation, type ProposalSignal } from "./turn.ts"
 
 export type History = "ready" | "loading" | "failed"
 
+/** The Member's chats, loaded once for the sidebar, the list beside a chat and the phone's sheet. */
+export type Threads = RemoteHandle<readonly ChatThread[], Effect.Error<typeof calls.threads>>
+
 export interface ChatSession {
+  readonly threads: Threads
+  /** Creates a chat, without opening it. Nothing when it could not be created. */
+  readonly startThread: () => Promise<ChatThreadId | undefined>
   readonly threadId: ChatThreadId | undefined
   readonly history: History
   readonly conversation: Conversation
@@ -53,6 +60,11 @@ const ChatContext = createContext<ChatSession | undefined>(undefined)
 export const ChatSessionProvider = ({ children }: { readonly children: ReactNode }) => {
   const run = useRun()
   const undoCheckpoint = useUndo()
+  const { state: threadsState, reload: reloadThreads, replace: replaceThreads } = useRemote(calls.threads)
+  const threads = useMemo(
+    () => ({ state: threadsState, reload: reloadThreads, replace: replaceThreads }),
+    [threadsState, reloadThreads, replaceThreads]
+  )
   const [conversation, dispatch] = useReducer(conversationReducer, [])
   const [threadId, setThreadId] = useState<ChatThreadId | undefined>(undefined)
   const [history, setHistory] = useState<History>("ready")
@@ -107,6 +119,13 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
     if (current.current !== undefined) load(current.current)
   }, [load])
 
+  const startThread = useCallback(async () => {
+    const created = outcomeOf(await run(calls.createThread))
+    if (created._tag !== "Ok") return undefined
+    reloadThreads()
+    return created.value.id
+  }, [run, reloadThreads])
+
   /** Runs one streamed call, handing over each event. Resolves with how the stream ended. */
   const consume = useCallback(
     async (stream: (api: WebApiShape) => TurnStream, onEvent: (event: AgentEvent) => void, signal: AbortSignal) => {
@@ -153,6 +172,7 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
         current.current = id
         setThreadId(id)
         setHistory("ready")
+        reloadThreads()
       }
       const thread = id
       let answered = false
@@ -168,10 +188,12 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
         if (current.current !== thread) return
         if (how === "connectionLost" && !answered) dispatch({ _tag: "NotSent", key })
         else dispatch({ _tag: "Cut", key: key + 1, how })
+        // The server names a chat from what was said in it.
+        reloadThreads()
       })
       return true
     },
-    [run, consume]
+    [run, consume, reloadThreads]
   )
 
   const retry = useCallback(
@@ -220,6 +242,8 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
 
   const session = useMemo<ChatSession>(
     () => ({
+      threads,
+      startThread,
       threadId,
       history,
       conversation,
@@ -233,7 +257,21 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
       undo,
       takeScrollTarget
     }),
-    [threadId, history, conversation, open, reload, send, retry, stop, apply, undo, takeScrollTarget]
+    [
+      threads,
+      startThread,
+      threadId,
+      history,
+      conversation,
+      open,
+      reload,
+      send,
+      retry,
+      stop,
+      apply,
+      undo,
+      takeScrollTarget
+    ]
   )
 
   return <ChatContext value={session}>{children}</ChatContext>

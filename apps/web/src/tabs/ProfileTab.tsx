@@ -5,9 +5,11 @@ import { outcomeOf } from "../api/remote.ts"
 import { useRun } from "../api/Run.tsx"
 import { useRemote } from "../api/useRemote.ts"
 import { calls } from "../api/WebApi.ts"
+import { useLayout } from "../app/layout.tsx"
 import { useNotices } from "../app/Notices.tsx"
 import { LegalLinks } from "../components/LegalLinks.tsx"
 import { ConnectionsSection } from "../features/connections/ConnectionsSection.tsx"
+import { DesktopScreen, Toolbar } from "../components/Toolbar.tsx"
 import { SilpoSection } from "../features/silpo/SilpoSection.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { Appearance } from "../profile/Appearance.tsx"
@@ -40,6 +42,7 @@ const HouseholdLine = ({ section }: { readonly section: Section }) => {
 export const ProfileTab = () => {
   const { t } = useI18n()
   const member = useMember()
+  const desktop = useLayout() === "desktop"
   const { markSignedOut } = useSession()
   const { notify } = useNotices()
   const run = useRun()
@@ -67,47 +70,73 @@ export const ProfileTab = () => {
     })
   }
 
+  const identity = (
+    <div className="flex items-center gap-4 px-1">
+      <Avatar name={member.displayName} size="lg" />
+      <div className="flex min-w-0 flex-col">
+        <p className="truncate text-headline text-text">{member.displayName}</p>
+        <HouseholdLine section={section} />
+      </div>
+    </div>
+  )
+  const sections = [
+    <Appearance key="appearance" />,
+    <HouseholdSection
+      key="household"
+      section={section}
+      me={member.id}
+      onRetry={household.reload}
+      onCreated={(view) => {
+        household.replace(Option.some(view))
+      }}
+    />,
+    <ListGroup key="targets" heading={t.profile.targets}>
+      <ListRow icon={Flame} title={t.profile.targetsEmpty} description={t.profile.targetsHint} />
+    </ListGroup>,
+    <ListGroup key="notes" heading={t.profile.kitchenNotes}>
+      <ListRow icon={NotebookPen} title={t.profile.kitchenNotesEmpty} description={t.profile.kitchenNotesHint} />
+    </ListGroup>,
+    <SilpoSection key="silpo" me={member.id} />,
+    <ConnectionsSection key="connections" />
+  ]
+  const signOut = (
+    <Button variant="danger" icon={LogOut} fullWidth={!desktop} disabled={signingOut} onClick={onSignOut}>
+      {t.profile.signOut}
+    </Button>
+  )
+
+  if (desktop) {
+    return (
+      <DesktopScreen
+        toolbar={
+          <Toolbar title={t.profile.title}>
+            <div className="ml-auto">{signOut}</div>
+          </Toolbar>
+        }
+      >
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">
+          {/* Sections flow into as many columns as the window has room for. */}
+          <div className="columns-2 gap-6 2xl:columns-3 min-[137.5rem]:columns-4">
+            {[<div key="identity">{identity}</div>, ...sections].map((part) => (
+              <div key={part.key} className="mb-6 break-inside-avoid">
+                {part}
+              </div>
+            ))}
+          </div>
+          <LegalLinks className="justify-start" />
+        </div>
+      </DesktopScreen>
+    )
+  }
+
   return (
     <div>
       <TopBar large title={t.profile.title} />
-      <div className="flex flex-col gap-7 px-4 pb-10 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
-        <div className="flex items-center gap-4 px-1 lg:col-span-2">
-          <Avatar name={member.displayName} size="lg" />
-          <div className="flex min-w-0 flex-col">
-            <p className="truncate text-headline text-text">{member.displayName}</p>
-            <HouseholdLine section={section} />
-          </div>
-        </div>
-
-        <Appearance />
-
-        <HouseholdSection
-          section={section}
-          me={member.id}
-          onRetry={household.reload}
-          onCreated={(view) => {
-            household.replace(Option.some(view))
-          }}
-        />
-
-        <ListGroup heading={t.profile.targets}>
-          <ListRow icon={Flame} title={t.profile.targetsEmpty} description={t.profile.targetsHint} />
-        </ListGroup>
-
-        <ListGroup heading={t.profile.kitchenNotes}>
-          <ListRow icon={NotebookPen} title={t.profile.kitchenNotesEmpty} description={t.profile.kitchenNotesHint} />
-        </ListGroup>
-
-        <SilpoSection me={member.id} />
-
-        <ConnectionsSection />
-
-        <div className="lg:col-span-2 lg:w-80 lg:justify-self-center">
-          <Button variant="danger" icon={LogOut} fullWidth disabled={signingOut} onClick={onSignOut}>
-            {t.profile.signOut}
-          </Button>
-        </div>
-        <LegalLinks className="lg:col-span-2" />
+      <div className="flex flex-col gap-7 px-4 pb-10">
+        {identity}
+        {sections}
+        {signOut}
+        <LegalLinks />
       </div>
     </div>
   )

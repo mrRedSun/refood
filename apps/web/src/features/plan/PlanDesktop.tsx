@@ -1,0 +1,286 @@
+import {
+  Button,
+  ChevronLeft,
+  ChevronRight,
+  CloudOff,
+  Copy,
+  CookingPot,
+  cx,
+  IconButton,
+  RotateCcw,
+  SegmentedControl,
+  ShoppingBasket,
+  Skeleton,
+  X
+} from "@refood/ui"
+import { useEffect, useState } from "react"
+import type { Week } from "../../api/planApi.ts"
+import { useRoomy, useVast } from "../../app/layout.tsx"
+import { EmptyState } from "../../components/EmptyState.tsx"
+import { DesktopScreen, Toolbar } from "../../components/Toolbar.tsx"
+import { useI18n } from "../../i18n/I18n.tsx"
+import { weekRange } from "./format.ts"
+import { WeekDialogs } from "./parts.tsx"
+import type { Carried } from "./placing.ts"
+import { RecipePicker } from "./RecipePicker.tsx"
+import { ShoppingView } from "./ShoppingView.tsx"
+import type { PlanView } from "./usePlanView.ts"
+import { useWeek } from "./useWeek.ts"
+import { useWeekEditor } from "./useWeekEditor.ts"
+import { WeekBoard } from "./WeekBoard.tsx"
+
+type PanelTab = "shopping" | "recipes"
+
+const BoardLoading = () => {
+  const { t } = useI18n()
+  return (
+    <div role="status" aria-label={t.loading} className="grid grid-cols-7 gap-1.5 p-4">
+      {Array.from({ length: 28 }, (_, index) => (
+        <Skeleton key={index} className="h-18 w-full rounded-lg" />
+      ))}
+    </div>
+  )
+}
+
+interface WeekProps {
+  readonly week: Week
+  readonly panel: boolean
+  readonly initialTab: PanelTab
+  readonly batching: boolean
+  readonly onBatchingChange: (open: boolean) => void
+  readonly onClosePanel: () => void
+}
+
+const DesktopWeek = ({ week, panel, initialTab, batching, onBatchingChange, onClosePanel }: WeekProps) => {
+  const { t } = useI18n()
+  const vast = useVast()
+  const { view, recipes, retry } = useWeek(week)
+  const editor = useWeekEditor(week, view.reload, { open: batching, setOpen: onBatchingChange })
+  const [picked, setPicked] = useState<Carried | undefined>(undefined)
+  const [dragged, setDragged] = useState<Carried | undefined>(undefined)
+  const [tab, setTab] = useState<PanelTab>(initialTab)
+
+  useEffect(() => {
+    if (picked === undefined) return
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPicked(undefined)
+    }
+    window.addEventListener("keydown", cancel)
+    return () => {
+      window.removeEventListener("keydown", cancel)
+    }
+  }, [picked])
+
+  const board = () => {
+    if (view.state._tag === "Failed" || recipes.state._tag === "Failed") {
+      const homeless = view.state._tag === "Failed" && view.state.error._tag === "HouseholdRequired"
+      return (
+        <EmptyState
+          icon={CloudOff}
+          title={homeless ? t.plan.householdNeeded : t.plan.loadFailed}
+          hint={homeless ? t.plan.emptyHint : t.signIn.failedHint}
+          action={
+            <Button variant="secondary" icon={RotateCcw} onClick={retry}>
+              {t.tryAgain}
+            </Button>
+          }
+        />
+      )
+    }
+    if (view.state._tag === "Loading" || recipes.state._tag === "Loading") return <BoardLoading />
+    return (
+      <WeekBoard
+        week={week}
+        view={view.state.value}
+        recipes={recipes.state.value}
+        editor={editor}
+        picked={picked}
+        dragged={dragged}
+        onDrag={setDragged}
+        onPlaced={() => {
+          setPicked(undefined)
+          setDragged(undefined)
+        }}
+      />
+    )
+  }
+
+  const picker =
+    recipes.state._tag === "Ready" ? (
+      <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
+        <p className="px-1 text-caption text-text-muted">{t.desktop.dragHint}</p>
+        <RecipePicker
+          fill
+          recipes={recipes.state.value}
+          selected={picked?._tag === "Recipe" ? picked.recipeId : undefined}
+          onSelect={(recipe) => {
+            setPicked({
+              _tag: "Recipe",
+              recipeId: recipe.id,
+              title: recipe.content.title,
+              servings: recipe.content.servings
+            })
+          }}
+          drag={{
+            start: (recipe) => {
+              setDragged({
+                _tag: "Recipe",
+                recipeId: recipe.id,
+                title: recipe.content.title,
+                servings: recipe.content.servings
+              })
+            },
+            end: () => {
+              setDragged(undefined)
+            }
+          }}
+        />
+      </div>
+    ) : (
+      <div className="p-3">
+        <Skeleton className="h-40 w-full rounded-lg" />
+      </div>
+    )
+
+  const shopping = (
+    <div className="min-h-0 flex-1 overflow-y-auto py-3">
+      <ShoppingView week={week} />
+    </div>
+  )
+
+  const panelClass = "flex min-h-0 flex-col border-l border-border bg-bg"
+
+  return (
+    <div className="relative flex min-h-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
+        {picked === undefined ? null : (
+          <div role="status" className="flex items-center gap-3 bg-accent-soft px-4 py-1.5 text-on-accent-soft">
+            <span className="min-w-0 flex-1 truncate text-callout">{t.desktop.placing(picked.title)}</span>
+            <Button
+              variant="ghost"
+              icon={X}
+              onClick={() => {
+                setPicked(undefined)
+              }}
+            >
+              {t.desktop.cancel}
+            </Button>
+          </div>
+        )}
+        {board()}
+      </div>
+      {!panel ? null : vast ? (
+        <>
+          <aside aria-label={t.recipes.title} className={cx(panelClass, "w-72 shrink-0")}>
+            <h2 className="px-4 pt-3 text-headline text-text">{t.recipes.title}</h2>
+            {picker}
+          </aside>
+          <aside aria-label={t.shopping.list} className={cx(panelClass, "w-96 shrink-0")}>
+            {shopping}
+          </aside>
+        </>
+      ) : (
+        <aside
+          aria-label={t.desktop.planPanel}
+          className={cx(
+            panelClass,
+            "absolute inset-y-0 right-0 z-20 w-80 shadow-sheet xl:static xl:w-72 xl:shadow-none 2xl:w-80"
+          )}
+        >
+          <div className="flex items-center gap-2 px-3 pt-3">
+            <SegmentedControl
+              className="min-w-0 flex-1"
+              label={t.desktop.planPanel}
+              value={tab}
+              options={[
+                { value: "shopping", label: t.plan.shoppingView },
+                { value: "recipes", label: t.recipes.title }
+              ]}
+              onChange={setTab}
+            />
+            <IconButton icon={X} label={t.desktop.hidePanel} onClick={onClosePanel} />
+          </div>
+          {tab === "shopping" ? shopping : picker}
+        </aside>
+      )}
+      <WeekDialogs week={week} recipes={recipes.state._tag === "Ready" ? recipes.state.value : []} editor={editor} />
+    </div>
+  )
+}
+
+export const PlanDesktop = ({ plan }: { readonly plan: PlanView }) => {
+  const { t, locale } = useI18n()
+  const roomy = useRoomy()
+  const [chosen, setChosen] = useState<boolean | undefined>(undefined)
+  const panel = chosen ?? (roomy || plan.view === "shopping")
+  const [batching, setBatching] = useState(false)
+  const { week, thisWeek, view, show } = plan
+
+  return (
+    <DesktopScreen
+      toolbar={
+        <Toolbar title={week === thisWeek ? t.plan.title : t.plan.otherWeek}>
+          <div className="flex items-center gap-1">
+            <IconButton icon={ChevronLeft} label={t.plan.previousWeek} onClick={plan.previous} />
+            <p aria-live="polite" className="min-w-36 text-center text-callout font-semibold tabular-nums text-text">
+              {weekRange(locale, week)}
+            </p>
+            <IconButton icon={ChevronRight} label={t.plan.nextWeek} onClick={plan.next} />
+            <Button
+              variant="secondary"
+              disabled={week === thisWeek}
+              onClick={() => {
+                show(thisWeek, view)
+              }}
+            >
+              {t.plan.today}
+            </Button>
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            <Button
+              variant="ghost"
+              icon={Copy}
+              onClick={() => {
+                plan.setCopying(true)
+              }}
+            >
+              {t.plan.copyWeek}
+            </Button>
+            <Button
+              variant="ghost"
+              icon={CookingPot}
+              onClick={() => {
+                setBatching(true)
+              }}
+            >
+              {t.plan.batchAdd}
+            </Button>
+            {panel ? null : (
+              <Button
+                variant="secondary"
+                icon={ShoppingBasket}
+                onClick={() => {
+                  setChosen(true)
+                }}
+              >
+                {t.desktop.planPanel}
+              </Button>
+            )}
+          </div>
+        </Toolbar>
+      }
+    >
+      <DesktopWeek
+        key={plan.key}
+        week={week}
+        panel={panel}
+        initialTab="shopping"
+        batching={batching}
+        onBatchingChange={setBatching}
+        onClosePanel={() => {
+          setChosen(false)
+        }}
+      />
+    </DesktopScreen>
+  )
+}

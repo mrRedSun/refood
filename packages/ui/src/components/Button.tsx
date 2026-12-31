@@ -23,8 +23,8 @@ const variantClass: Readonly<Record<ButtonVariant, string>> = {
 }
 
 const sizeClass: Readonly<Record<ButtonSize, string>> = {
-  md: "min-h-11 px-5 text-callout",
-  lg: "min-h-13 px-6 text-body"
+  md: "min-h-11 px-5 text-callout dense:min-h-9 dense:rounded-md dense:px-3.5 dense:text-footnote",
+  lg: "min-h-13 px-6 text-body dense:min-h-10 dense:rounded-md dense:px-5 dense:text-callout"
 }
 
 /** A labelled action. One primary Button per screen; the rest are secondary or ghost. */
@@ -43,10 +43,10 @@ export const Button = ({
     className={cx(
       "inline-flex select-none items-center justify-center gap-2 rounded-full font-medium",
       "transition-[transform,background-color,opacity] duration-150 ease-out active:scale-[0.97]",
-      "disabled:pointer-events-none disabled:opacity-40",
+      "cursor-pointer disabled:pointer-events-none disabled:opacity-40",
       variantClass[variant],
       sizeClass[size],
-      fullWidth && "w-full",
+      fullWidth && "w-full dense:w-auto dense:self-end",
       className
     )}
     {...rest}
