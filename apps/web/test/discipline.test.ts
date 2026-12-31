@@ -12,6 +12,15 @@ const defaultPalette =
 const emoji = /\p{Extended_Pictographic}/u
 const directFetch = /\bfetch\(|XMLHttpRequest|from "lucide-react"/
 
+// The api serves the app with `style-src 'self'`, which blocks every inline <style>. motion inserts one
+// for "popLayout" and for view transitions.
+const inlineStyle = /<style\b|createElement\(["'`]style|popLayout|\b(?:AnimateView|animateView)\b|insertRule/
+const uiSources: Readonly<Record<string, string>> = import.meta.glob(["../../../packages/ui/src/**/*.{ts,tsx}"], {
+  query: "?raw",
+  import: "default",
+  eager: true
+})
+
 describe("web app discipline", () => {
   it("finds the sources", () => {
     expect(Object.keys(sources).length).toBeGreaterThan(20)
@@ -22,5 +31,10 @@ describe("web app discipline", () => {
     expect(source).not.toMatch(defaultPalette)
     expect(source).not.toMatch(emoji)
     expect(source).not.toMatch(directFetch)
+  })
+
+  it.each(Object.entries({ ...sources, ...uiSources }))("%s inserts no inline <style>", (_path, source) => {
+    // Comments may name what the code avoids.
+    expect(source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")).not.toMatch(inlineStyle)
   })
 })
