@@ -159,13 +159,17 @@ export default Effect.gen(function* () {
       author_id uuid NOT NULL REFERENCES members (id),
       state text NOT NULL CHECK (state IN ('Open', 'Closed', 'Undone')),
       cart_diff jsonb,
+      -- The SilpoConnection whose cart the diff changed. No foreign key: a deleted connection
+      -- leaves the record, and undo then reports that the cart can't be reached.
+      cart_connection_id uuid,
       undo_of uuid REFERENCES agent_checkpoints (id),
       created_at timestamptz NOT NULL DEFAULT now(),
       closed_at timestamptz,
       undone_at timestamptz,
       purged_at timestamptz,
       CHECK ((state = 'Open') = (closed_at IS NULL)),
-      CHECK ((state = 'Undone') = (undone_at IS NOT NULL))
+      CHECK ((state = 'Undone') = (undone_at IS NOT NULL)),
+      CHECK ((cart_diff IS NULL) = (cart_connection_id IS NULL))
     )
   `
   yield* sql`
