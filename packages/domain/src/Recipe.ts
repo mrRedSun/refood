@@ -12,13 +12,14 @@ const Name = Schema.NonEmptyString.check(Schema.isTrimmed(), Schema.isMaxLength(
  * - `amount` is none for "salt to taste".
  * - `confidence` is none when a page stated the amount or a Member typed it.
  * - `grams` is the weight the amount stands for, needed when the amount is not a mass (2 eggs) and
- *   the ingredient has nutrition. Without it the ingredient cannot be counted in a macro total.
+ *   the ingredient has nutrition. Without it the ingredient cannot be counted in a macro total. It
+ *   has the same bounds as a typed quantity.
  */
 export const Ingredient = Schema.Struct({
   name: Name,
   amount: Schema.OptionFromNullOr(Amount),
   confidence: Schema.OptionFromNullOr(Confidence),
-  grams: Schema.OptionFromNullOr(PositiveQuantity),
+  grams: Schema.OptionFromNullOr(PositiveQuantity.check(Schema.isBetween({ minimum: 0.001, maximum: 1_000_000 }))),
   nutrition: Schema.OptionFromNullOr(NutritionPer100g)
 })
 export type Ingredient = typeof Ingredient.Type
