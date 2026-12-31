@@ -70,7 +70,7 @@ const recipeId = McpSchema.param("id", Schema.String)
 const ToolsAndResources = Layer.unwrap(
   Effect.gen(function* () {
     const tools = yield* McpTools
-    const listed = tools.definitions.map(toMcpTool)
+    const listed = tools.definitions.filter((tool) => tool.offeredTo !== "chef").map(toMcpTool)
 
     const call = (name: string, input: unknown) =>
       Effect.flatMap(Effect.service(RequestCaller), (caller) => tools.call(caller, caller.scopes, name, input))

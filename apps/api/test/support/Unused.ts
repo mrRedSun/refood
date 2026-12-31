@@ -18,7 +18,7 @@ export const UnusedChat = Layer.mergeAll(
     forConversation: unused,
     resetConversation: unused
   }),
-  Layer.succeed(SuggestionStore, { save: unused }),
+  Layer.succeed(SuggestionStore, { save: unused, attachPhotos: unused }),
   Layer.succeed(HouseholdContextSource, { load: unused }),
   Layer.succeed(AgentRuntime, { run: unusedStream, apply: unusedStream }),
   Layer.succeed(AskChef, { ask: unusedStream })

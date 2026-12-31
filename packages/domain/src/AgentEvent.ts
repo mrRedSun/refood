@@ -121,6 +121,11 @@ export const AgentEvent = Schema.TaggedUnion({
   // end of the turn. Sent again under the id when the Recipe is written again. It is not stored.
   Writing: { id: ChatCardId, title: ShortText },
   // A card under an id already shown replaces it, as when its photo arrives after it.
+  /**
+   * A suggestion's card was saved as this Recipe. The card may be in an earlier reply, so it is
+   * marked where it stands instead of being sent again.
+   */
+  SuggestionSaved: { cardId: ChatCardId, recipeId: RecipeId },
   Card: { ...ChatCard.fields },
   Proposal: { action: ProposedAction },
   Checkpoint: { checkpointId: AgentCheckpointId },

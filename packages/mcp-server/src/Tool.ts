@@ -1,6 +1,14 @@
 import type { ChangeContext } from "@refood/db"
-import type { CartDiff, HouseholdId, McpScope, MemberId, SilpoConnectionId, ToolCard } from "@refood/domain"
-import { Effect, Schema } from "effect"
+import type {
+  CartDiff,
+  ChatThreadId,
+  HouseholdId,
+  McpScope,
+  MemberId,
+  SilpoConnectionId,
+  ToolCard
+} from "@refood/domain"
+import { Effect, type Option, Schema } from "effect"
 import { InvalidToolInput, type MissingScope, type TaintedTurnToolRefused, type ToolFailure } from "./Errors.ts"
 import type { Repositories } from "./HouseholdData.ts"
 import type { AfterImport } from "./ImportJobs.ts"
@@ -18,6 +26,8 @@ export interface ToolOutput {
 export interface CallContext {
   readonly memberId: MemberId
   readonly householdId: HouseholdId
+  /** The chat thread whose turn is calling; none for an outside client and for a Member's tap. */
+  readonly threadId: Option.Option<ChatThreadId>
   /** What an import started by this call does with its draft, set where the session is made. */
   readonly afterImport: AfterImport
   readonly repositories: Repositories
@@ -41,6 +51,8 @@ export interface ToolDefinition {
   readonly inputSchema: Readonly<Record<string, unknown>>
   readonly scopes: readonly McpScope[]
   readonly readOnly: boolean
+  /** Who is offered the tool: refood's own chef, outside clients, or, by default, both. */
+  readonly offeredTo: "chef" | "outside" | "both"
   /** What every call risks. `mayDestroy` marks tools that decide it per call with `authorize`. */
   readonly risk: Risk | "mayDestroy"
   readonly execute: (input: unknown, context: CallContext) => Effect.Effect<ToolOutput, ToolFailure>
@@ -65,6 +77,7 @@ export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definiti
   readonly scopes: readonly McpScope[]
   readonly readOnly: boolean
   readonly risk?: ToolDefinition["risk"]
+  readonly offeredTo?: ToolDefinition["offeredTo"]
   readonly run: (input: S["Type"], context: CallContext) => Effect.Effect<ToolOutput, ToolFailure>
 }): ToolDefinition => {
   const decode = Schema.decodeUnknownEffect(definition.input)
@@ -76,6 +89,7 @@ export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definiti
     scopes: definition.scopes,
     readOnly: definition.readOnly,
     risk: definition.risk ?? "none",
+    offeredTo: definition.offeredTo ?? "both",
     execute: (input, context) =>
       decode(input, { onExcessProperty: "error" }).pipe(
         Effect.mapError((error) => new InvalidToolInput({ detail: error.message })),

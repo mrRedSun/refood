@@ -14,7 +14,7 @@ export const sourceOfUrl = (url: string): ImportSource =>
 
 /** What the chat agent reads with a job that saves itself. */
 const savesItself =
-  "The Recipe is saved by itself when the job completes: do not call create_recipe for it. A job that needs servings waits for the Member's answer on the import screen."
+  "The Recipe is saved by itself when the job completes: do not save it again. A job that needs servings waits for the Member's answer on the import screen."
 
 const started = (jobId: ImportJobId, after: AfterImport) =>
   trusted(after === "saveRecipe" ? { jobId, note: savesItself } : { jobId }, ToolCard.cases.ImportJob.make({ jobId }))
@@ -51,7 +51,7 @@ export const importTools = Effect.gen(function* () {
       name: "get_import_job",
       description: `The latest progress of an import job. A finished one carries the draft, to save with create_recipe; one that needs servings also needs the Member's answer first. ${stepReferences}`,
       chatDescription:
-        "The latest progress of an import job. One started in this chat saves its Recipe by itself when it completes and then carries its recipeId: never call create_recipe for it. One that needs servings waits for the Member's answer on the import screen.",
+        "The latest progress of an import job. One started in this chat saves its Recipe by itself when it completes and then carries its recipeId: never save it again. One that needs servings waits for the Member's answer on the import screen.",
       input: Schema.Struct({ jobId: ImportJobId }),
       scopes: ["import"],
       readOnly: true,

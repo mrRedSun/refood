@@ -18,6 +18,7 @@ import {
 } from "@refood/db"
 import {
   ChatCardId,
+  type ChatThread,
   ChatThreadStore,
   DishPhotos,
   HouseholdId,
@@ -333,6 +334,43 @@ describe.skipIf(!hasTestDatabase)("dish photos that are tried again", () => {
         assert.deepStrictEqual((yield* recipes.get(saved.recipe.id)).image, Option.some(own))
         assert.deepStrictEqual(yield* cardPhoto(id), Option.none())
         assert.strictEqual(yield* waiting, 0)
+      })
+    )
+
+    it.effect("reach the Recipe a turn saved, once the turn's checkpoint closes, and one Undo takes both", () =>
+      Effect.gen(function* () {
+        const { id, card } = yield* suggestion
+        const checkpoints = yield* CheckpointRepository
+        const suggestions = yield* SuggestionStore
+        const recipes = yield* RecipeRepository
+        const threads = yield* ChatThreadRepository
+        const store = yield* ChatThreadStore
+        const checkpoint = yield* checkpoints.open
+        const thread = yield* threads.createNew(olia)
+        const elsewhere = { thread: Option.some(thread.id), checkpoint: Option.some(checkpoint) }
+        assert.strictEqual((yield* Effect.flip(suggestions.save(olia, id, elsewhere)))._tag, "SuggestionNotFound")
+        const { recipe } = yield* suggestions.save(olia, id, {
+          thread: Option.none(),
+          checkpoint: Option.some(checkpoint)
+        })
+        const found: RecipeImage = {
+          mediaId: MediaId.make(randomUUID()),
+          source: "upload",
+          license: "uploaded",
+          sourceUrl: Option.none(),
+          author: Option.none()
+        }
+        const [own] = yield* (yield* SqlClient.SqlClient)<{ threadId: ChatThread["id"] }>`
+          SELECT thread_id AS "threadId" FROM chat_cards WHERE id = ${id}
+        `
+        yield* store.showCard(olia, own?.threadId ?? thread.id, { id, card: { ...card, photo: Option.some(found) } })
+        assert.deepStrictEqual((yield* recipes.get(recipe.id)).image, Option.none())
+
+        yield* checkpoints.close(checkpoint, Option.none())
+        yield* suggestions.attachPhotos(olia, checkpoint)
+        assert.deepStrictEqual((yield* recipes.get(recipe.id)).image, Option.some(found))
+        yield* checkpoints.undo(checkpoint)
+        assert.strictEqual((yield* Effect.flip(recipes.get(recipe.id)))._tag, "NotFound")
       })
     )
 

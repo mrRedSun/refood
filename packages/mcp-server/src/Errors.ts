@@ -5,7 +5,8 @@ import {
   McpScope,
   type RevisionConflict,
   type TranslationUnavailable,
-  type UndoConflict
+  type UndoConflict,
+  type SuggestionNotFound
 } from "@refood/domain"
 import type { ImportJobsBusy } from "@refood/importer"
 import type {
@@ -54,6 +55,7 @@ export type ToolFailure =
   | TargetWeekNotEmpty
   | ImportJobsBusy
   | PhotoRefusal
+  | SuggestionNotFound
   | ToolCrashed
   | NotFound
   | AlreadyExists
@@ -85,6 +87,8 @@ export const describeFailure = (failure: ToolFailure): string => {
       return "The target week already has planned meals. Remove them first or choose another week."
     case "ImportJobsBusy":
       return "Too many imports are running or waiting. Wait for one to finish, then try again."
+    case "SuggestionNotFound":
+      return "This conversation shows no suggestion with that cardId."
     case "PhotoNotFound":
       return "That photo is no longer at its source, or its licence is not one refood accepts. Set another offer."
     case "PhotoSourceUnavailable":

@@ -1,11 +1,12 @@
 import {
   AgentCheckpointId,
   type ChatCardId,
+  type ChatThreadId,
   type ChatViewer,
   HouseholdId,
   MemberId,
   RecipeId,
-  type RecipeImage,
+  RecipeImage,
   type RecipeRevisionId,
   SuggestionNotFound,
   ToolCard
@@ -22,6 +23,16 @@ export interface SavedCard {
   readonly checkpointId: Option.Option<AgentCheckpointId>
 }
 
+/** What bounds a save that a chef's turn makes. */
+export interface SaveWithin {
+  /** The only thread whose cards may be saved. */
+  readonly thread: Option.Option<ChatThreadId>
+  /** The open AgentCheckpoint the save joins. Without one it gets a checkpoint of its own. */
+  readonly checkpoint: Option.Option<AgentCheckpointId>
+}
+
+const anywhere: SaveWithin = { thread: Option.none(), checkpoint: Option.none() }
+
 /**
  * Saving a Recipe the chef suggested, exactly as its card showed it. The model is not asked again.
  */
@@ -29,11 +40,21 @@ export class SuggestionStore extends Context.Service<
   SuggestionStore,
   {
     /**
-     * Saves the card's Recipe, under an AgentCheckpoint of its own. Once saved, it answers with that
-     * Recipe however often it is called; after the save is undone or the Recipe deleted, it saves a
-     * new one. A card the viewer cannot see, or that is no suggestion, is `SuggestionNotFound`.
+     * Saves the card's Recipe, for the card's button and the chef's tool alike. Once saved, it
+     * answers with that Recipe however often it is called; after the save is undone or the Recipe
+     * deleted, it saves a new one. A card the viewer cannot see, one outside `thread` when that is
+     * given, or one that is no suggestion, is `SuggestionNotFound`.
      */
-    readonly save: (viewer: ChatViewer, cardId: ChatCardId) => Effect.Effect<SavedCard, SuggestionNotFound>
+    readonly save: (
+      viewer: ChatViewer,
+      cardId: ChatCardId,
+      within?: SaveWithin
+    ) => Effect.Effect<SavedCard, SuggestionNotFound>
+    /**
+     * Gives the Recipes saved in an AgentCheckpoint the photos their cards got while it was open.
+     * Called once it is closed.
+     */
+    readonly attachPhotos: (viewer: ChatViewer, checkpointId: AgentCheckpointId) => Effect.Effect<void>
   }
 >()("@refood/db/SuggestionStore") {}
 
@@ -57,12 +78,12 @@ const SavedFromCard = Schema.Struct({ ...Save.fields, saved_recipe_id: RecipeId 
  * Gives a saved Recipe its photo as a new revision recorded in the AgentCheckpoint that saved it, so
  * one Undo still takes back the whole save. `save` is that checkpoint's row, locked by the caller's
  * transaction. Answers the new revision, or none when the Recipe changed, is gone or has a photo:
- * `revisionId` names the only one that gets it, or else the first revision does.
+ * `onto` names the only revision that gets it, the first one, or whichever is current.
  */
 export const attachInCheckpoint = Effect.fnUntraced(function* (
   row: unknown,
   recipeId: RecipeId,
-  revisionId: RecipeRevisionId | undefined,
+  onto: RecipeRevisionId | "first" | "current",
   photo: RecipeImage
 ) {
   const sql = yield* SqlClient.SqlClient
@@ -72,7 +93,8 @@ export const attachInCheckpoint = Effect.fnUntraced(function* (
   const saved = yield* recipes.get(recipeId).pipe(Effect.option)
   if (
     Option.isNone(saved) ||
-    (revisionId === undefined ? saved.value.revisionNumber !== 1 : saved.value.revisionId !== revisionId) ||
+    (onto === "first" && saved.value.revisionNumber !== 1) ||
+    (onto !== "first" && onto !== "current" && saved.value.revisionId !== onto) ||
     Option.isSome(saved.value.image)
   ) {
     return Option.none<RecipeRevisionId>()
@@ -114,15 +136,48 @@ export const attachSavedPhoto = Effect.fnUntraced(function* (cardId: ChatCardId,
   `
   if (rows[0] === undefined) return
   const { saved_recipe_id } = yield* Effect.orDie(Schema.decodeUnknownEffect(SavedFromCard)(rows[0]))
-  yield* attachInCheckpoint(rows[0], saved_recipe_id, undefined, photo)
+  yield* attachInCheckpoint(rows[0], saved_recipe_id, "first", photo)
 })
+
+/** A card saved in a checkpoint that has a photo its Recipe may lack. */
+const Photographed = Schema.Struct({ ...SavedFromCard.fields, photo: RecipeImage })
 
 export const SuggestionStoreLive = Layer.effect(
   SuggestionStore,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
 
-    const save = Effect.fn("SuggestionStore.save")(function* (viewer: ChatViewer, cardId: ChatCardId) {
+    const attachPhotos = Effect.fn("SuggestionStore.attachPhotos")(function* (
+      viewer: ChatViewer,
+      checkpointId: AgentCheckpointId
+    ) {
+      yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            const rows = yield* sql`
+              SELECT c.saved_recipe_id, c.card->'photo' AS photo, k.id AS checkpoint_id, k.author_id,
+                k.household_id, k.closed_at::text AS closed_at
+              FROM chat_cards c JOIN agent_checkpoints k ON k.id = c.saved_checkpoint_id
+              WHERE k.id = ${checkpointId} AND k.household_id = ${viewer.householdId} AND k.state = 'Closed'
+                AND c.saved_recipe_id IS NOT NULL AND c.card->>'photo' IS NOT NULL
+              FOR UPDATE OF k
+            `
+            for (const row of rows) {
+              const { photo, saved_recipe_id } = yield* Effect.orDie(Schema.decodeUnknownEffect(Photographed)(row))
+              yield* attachInCheckpoint(row, saved_recipe_id, "current", photo).pipe(
+                Effect.provideService(SqlClient.SqlClient, sql)
+              )
+            }
+          })
+        )
+        .pipe(Effect.catchTag("SqlError", Effect.die))
+    })
+
+    const save = Effect.fn("SuggestionStore.save")(function* (
+      viewer: ChatViewer,
+      cardId: ChatCardId,
+      within: SaveWithin = anywhere
+    ) {
       const scope = { memberId: viewer.memberId, householdId: viewer.householdId }
       const scoped = <A, E>(effect: Effect.Effect<A, E, SqlClient.SqlClient | HouseholdScope>) =>
         effect.pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.provideService(HouseholdScope, scope))
@@ -141,6 +196,7 @@ export const SuggestionStoreLive = Layer.effect(
                 AND t.household_id = ${viewer.householdId}
                 AND t.deleted_at IS NULL
                 AND (t.member_id = ${viewer.memberId} OR t.shared_with_household)
+                AND ${Option.match(within.thread, { onNone: () => sql`TRUE`, onSome: (id) => sql`t.id = ${id}` })}
               FOR UPDATE OF c
             `
             const found = yield* Effect.fromOption(Option.fromNullishOr(rows[0]), () => new SuggestionNotFound())
@@ -151,11 +207,14 @@ export const SuggestionStoreLive = Layer.effect(
                 return { recipe: saved.value, checkpointId: Option.fromNullOr(row.saved_checkpoint_id) }
               }
             }
-            const checkpoint = yield* checkpoints.open
+            const checkpoint = Option.isSome(within.checkpoint) ? within.checkpoint.value : yield* checkpoints.open
             const recipe = yield* recipes
               .create(row.card.content, row.card.photo)
               .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.some(checkpoint) }))
-            yield* Effect.orDie(checkpoints.close(checkpoint, Option.none()))
+            // A turn closes its own.
+            if (Option.isNone(within.checkpoint)) {
+              yield* Effect.orDie(checkpoints.close(checkpoint, Option.none()))
+            }
             yield* sql`
               UPDATE chat_cards SET saved_recipe_id = ${recipe.id}, saved_checkpoint_id = ${checkpoint}
               WHERE id = ${cardId}
@@ -166,6 +225,6 @@ export const SuggestionStoreLive = Layer.effect(
         .pipe(Effect.catchTag("SqlError", Effect.die))
     })
 
-    return SuggestionStore.of({ save })
+    return SuggestionStore.of({ save, attachPhotos })
   })
 )

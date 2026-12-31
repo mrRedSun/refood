@@ -1,5 +1,6 @@
 import {
   ChangeContext,
+  SuggestionStore,
   type CheckpointSummary,
   ImportJobStore,
   NotFound,
@@ -323,6 +324,7 @@ export const fakeServices = (world: World, cartSession: Partial<SilpoSession> = 
   Layer.mergeAll(
     fakeHouseholdData(world),
     Layer.succeed(RecipePhotos, { search: unused, keep: unused }),
+    Layer.succeed(SuggestionStore, { save: unused, attachPhotos: () => Effect.void }),
     ImportJobs.layerFor("api").pipe(
       Layer.provide([endlessImport(world), fakeImportStore(), fakeHouseholdData(world), FileSystem.layerNoop({})])
     ),
