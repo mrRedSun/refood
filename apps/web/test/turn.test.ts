@@ -45,6 +45,15 @@ describe("conversationReducer", () => {
   })
 })
 
+describe("a message that got no answer", () => {
+  it("is marked unsent without its empty reply, and can be taken out", () => {
+    const failed = conversationReducer(sent, { _tag: "NotSent", key: 0 })
+    expect(failed).toEqual([{ _tag: "Member", key: 0, text: "Plan dinner", delivery: "failed" }])
+    expect(isStreaming(failed)).toBe(false)
+    expect(conversationReducer(failed, { _tag: "Dropped", key: 0 })).toEqual([])
+  })
+})
+
 describe("undoStateOf", () => {
   const id = Schema.decodeUnknownSync(AgentCheckpointId)(planIds.checkpoint)
 

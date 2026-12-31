@@ -116,6 +116,34 @@ describe("a chat turn", () => {
     expect(screen.queryByText("The connection dropped before the reply finished.")).toBeNull()
   })
 
+  it("keeps a message that got no answer, and sends it again on Retry", async () => {
+    let attempts = 0
+    const turn = vi.fn(() => {
+      attempts += 1
+      return attempts === 1
+        ? Stream.fail(new ApiUnavailable({ cause: "offline" }))
+        : Stream.fromIterable([event({ _tag: "TextDelta", text: "Borshch." }), event({ _tag: "Done" })])
+    })
+    renderApp("/chat", { api: fakeApi({ turn }) })
+    const user = await send("Plan dinner")
+    expect(await screen.findByText("Couldn't send the message.")).toBeDefined()
+    expect(screen.getByText("Plan dinner")).toBeDefined()
+    await user.click(screen.getByRole("button", { name: "Retry" }))
+    expect(await screen.findByText("Borshch.")).toBeDefined()
+    expect(screen.queryByText("Couldn't send the message.")).toBeNull()
+    expect(screen.getAllByText("Plan dinner")).toHaveLength(1)
+  })
+
+  it("says at the message that it was not sent when no chat could be started", async () => {
+    const turn = vi.fn(() => Stream.fromIterable([event({ _tag: "Done" })]))
+    const createThread = Effect.fail(new ApiUnavailable({ cause: "offline" }))
+    renderApp("/chat", { api: fakeApi({ createThread, turn }) })
+    await send("Plan dinner")
+    expect(await screen.findByText("Couldn't send the message.")).toBeDefined()
+    expect(screen.getByRole("button", { name: "Retry" })).toBeDefined()
+    expect(turn).not.toHaveBeenCalled()
+  })
+
   it("names a reply that was cut short", async () => {
     const turn = () => Stream.fromIterable([event({ _tag: "Failed", reason: "replyIncomplete" })])
     renderApp("/chat", { api: fakeApi({ turn }) })

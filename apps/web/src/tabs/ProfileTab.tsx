@@ -1,16 +1,4 @@
-import {
-  Avatar,
-  Button,
-  Flame,
-  ListGroup,
-  ListRow,
-  LogOut,
-  NotebookPen,
-  Plug,
-  Send,
-  Skeleton,
-  TopBar
-} from "@refood/ui"
+import { Avatar, Button, Flame, ListGroup, ListRow, LogOut, NotebookPen, Skeleton, TopBar } from "@refood/ui"
 import { Option } from "effect"
 import { useState } from "react"
 import { outcomeOf } from "../api/remote.ts"
@@ -19,16 +7,13 @@ import { useRemote } from "../api/useRemote.ts"
 import { calls } from "../api/WebApi.ts"
 import { useNotices } from "../app/Notices.tsx"
 import { LegalLinks } from "../components/LegalLinks.tsx"
+import { ConnectionsSection } from "../features/connections/ConnectionsSection.tsx"
 import { SilpoSection } from "../features/silpo/SilpoSection.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { Appearance } from "../profile/Appearance.tsx"
 import { householdSection, type HouseholdSection as Section } from "../profile/household.ts"
 import { HouseholdSection } from "../profile/HouseholdSection.tsx"
 import { useMember, useSession } from "../session/Session.tsx"
-
-const Status = ({ text }: { readonly text: string }) => (
-  <span className="text-right text-callout text-text-muted">{text}</span>
-)
 
 const HouseholdLine = ({ section }: { readonly section: Section }) => {
   const { t } = useI18n()
@@ -115,10 +100,7 @@ export const ProfileTab = () => {
 
         <SilpoSection me={member.id} />
 
-        <ListGroup heading={t.profile.connections}>
-          <ListRow icon={Send} title={t.profile.telegram} trailing={<Status text={t.profile.telegramNotLinked} />} />
-          <ListRow icon={Plug} title={t.profile.mcpClients} trailing={<Status text={t.profile.mcpClientsNone} />} />
-        </ListGroup>
+        <ConnectionsSection />
 
         <div className="lg:col-span-2 lg:w-80 lg:justify-self-center">
           <Button variant="danger" icon={LogOut} fullWidth disabled={signingOut} onClick={onSignOut}>

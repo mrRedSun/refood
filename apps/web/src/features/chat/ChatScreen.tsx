@@ -82,9 +82,7 @@ export const ChatScreen = () => {
     }
     setDraft("")
     void session.send(text, locale).then((sent) => {
-      if (sent) return
-      setDraft(text)
-      notify(t.chat.actionFailed)
+      if (!sent) setDraft(text)
     })
   }
 
@@ -162,7 +160,26 @@ export const ChatScreen = () => {
         {conversation.map((entry) => (
           <div key={entry.key} id={`chat-entry-${String(entry.key)}`} className="scroll-mt-20">
             {entry._tag === "Member" ? (
-              <UserMessage text={entry.text} />
+              <div className="flex flex-col gap-2">
+                <UserMessage text={entry.text} />
+                {entry.delivery === "failed" ? (
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <p role="alert" className="text-footnote text-danger">
+                      {t.chat.notSent}
+                    </p>
+                    <Button
+                      variant="secondary"
+                      icon={RotateCcw}
+                      disabled={session.streaming}
+                      onClick={() => {
+                        session.retry(entry.key, entry.text, locale)
+                      }}
+                    >
+                      {t.chat.retry}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
             ) : (
               <TurnView turnKey={entry.key} turn={entry.turn} />
             )}

@@ -11,6 +11,7 @@ import { Context, Effect, Layer, Option } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { chatApi, type ChatApiShape } from "./chatApi.ts"
+import { connectionsApi, type ConnectionsApiShape } from "./connectionsApi.ts"
 import { ApiUnavailable, callTimeout, transportFailures } from "./errors.ts"
 import { planApi, type PlanApiShape } from "./planApi.ts"
 import { silpoApi, type SilpoApiShape } from "./silpoApi.ts"
@@ -18,7 +19,7 @@ import { silpoApi, type SilpoApiShape } from "./silpoApi.ts"
 export { ApiUnavailable } from "./errors.ts"
 
 /** Everything the web app asks of apps/api. Views reach it through hooks, never by fetching. */
-export interface WebApiShape extends ChatApiShape, PlanApiShape, SilpoApiShape {
+export interface WebApiShape extends ChatApiShape, ConnectionsApiShape, PlanApiShape, SilpoApiShape {
   /** The signed-in Member, or `SignInRequired` when the session cookie is missing or expired. */
   readonly me: Effect.Effect<SignedInMember, SignInRequired | ApiUnavailable>
   readonly signOut: Effect.Effect<void, ApiUnavailable>
@@ -43,6 +44,7 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
         const client = yield* HttpApiClient.make(RefoodApi, { baseUrl })
         return WebApi.of({
           ...chatApi(client),
+          ...connectionsApi(client),
           ...planApi(client),
           ...silpoApi(client),
           me: client.auth.me().pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
@@ -88,5 +90,8 @@ export const calls = {
   threads: withApi((api) => api.threads),
   createThread: withApi((api) => api.createThread),
   currentList: withApi((api) => api.currentList),
-  silpoStatus: withApi((api) => api.silpoStatus)
+  silpoStatus: withApi((api) => api.silpoStatus),
+  mcpClients: withApi((api) => api.mcpClients),
+  personalTokens: withApi((api) => api.personalTokens),
+  telegramAccounts: withApi((api) => api.telegramAccounts)
 } as const
