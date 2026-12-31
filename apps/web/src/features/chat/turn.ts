@@ -7,7 +7,8 @@ import {
   type ChatMessage,
   type ImportJobId,
   type ProposedAction,
-  type RecipeId
+  type RecipeId,
+  type DishChange
 } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { readyToUndo, type UndoState } from "../undo/undo.ts"
@@ -19,6 +20,8 @@ export interface ToolRun {
   readonly callId: string
   readonly tool: string
   readonly outcome: Option.Option<ToolOutcome>
+  /** The dishes it changed. */
+  readonly changes: readonly DishChange[]
 }
 
 export type TurnStatus =
@@ -198,12 +201,17 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
     case "TextDelta":
       return { ...turn, text: turn.text + event.text }
     case "ToolStarted":
-      return { ...turn, tools: [...turn.tools, { callId: event.callId, tool: event.tool, outcome: Option.none() }] }
+      return {
+        ...turn,
+        tools: [...turn.tools, { callId: event.callId, tool: event.tool, outcome: Option.none(), changes: [] }]
+      }
     case "ToolFinished":
       return {
         ...turn,
         tools: turn.tools.map((run) =>
-          run.callId === event.callId ? { ...run, outcome: Option.some(event.outcome) } : run
+          run.callId === event.callId
+            ? { ...run, outcome: Option.some(event.outcome), changes: event.changes ?? [] }
+            : run
         )
       }
     case "Writing":
@@ -454,12 +462,12 @@ export const cardChange = (turn: AgentTurn, cardId: ChatCardId): "none" | "photo
   return tool === "set_recipe_photo" ? "photo" : "other"
 }
 
-/** The tools that changed something and show no card of their own. */
+/** The tools that changed something, show no card of their own and name no dish. */
 export const changedWithoutCard = (turn: AgentTurn): readonly string[] => {
   const carded =
     /^(create_recipe|update_recipe$|set_recipe_photo|restore_recipe|update_kitchen_notes|silpo_sync_cart|import_)/u
   return turn.tools
-    .filter((run) => Option.contains(run.outcome, "succeeded"))
+    .filter((run) => Option.contains(run.outcome, "succeeded") && run.changes.length === 0)
     .map((run) => run.tool)
     .filter((tool) => !readOnlyTool.test(tool) && !carded.test(tool))
 }

@@ -110,7 +110,8 @@ describe("the chips of an answer", () => {
     const run = (callId: string, tool: string, outcome: ToolOutcome) => ({
       callId,
       tool,
-      outcome: Option.some(outcome)
+      outcome: Option.some(outcome),
+      changes: []
     })
     const runs = [
       run("a", "get_recipe", "failed"),
