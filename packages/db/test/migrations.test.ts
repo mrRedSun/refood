@@ -1,0 +1,100 @@
+import { assert, describe, layer } from "@effect/vitest"
+import { Effect } from "effect"
+import { SqlClient } from "effect/sql"
+import { hasTestDatabase, TestDatabase } from "./support/TestDatabase.ts"
+
+const ids = {
+  household: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a50",
+  member: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a51",
+  recipe: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a52",
+  revision: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a53",
+  plan: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a54",
+  otherPlan: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a55"
+}
+
+describe.skipIf(!hasTestDatabase)("migrations", () => {
+  layer(TestDatabase)((it) => {
+    it.effect("create every table from an empty database", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const rows = yield* sql<{ table_name: string }>`
+          SELECT table_name FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name <> 'refood_migrations'
+          ORDER BY table_name
+        `
+        assert.deepStrictEqual(
+          rows.map((row) => row.table_name),
+          [
+            "agent_checkpoints",
+            "chat_messages",
+            "chat_threads",
+            "checkpoint_entries",
+            "cooking_sessions",
+            "household_invites",
+            "household_targets",
+            "households",
+            "import_jobs",
+            "kitchen_notes",
+            "meal_slots",
+            "media",
+            "member_private",
+            "member_sessions",
+            "members",
+            "recipe_revisions",
+            "recipes",
+            "shopping_lists",
+            "silpo_connections",
+            "telegram_link_tokens",
+            "telegram_links",
+            "weekly_plans"
+          ]
+        )
+      })
+    )
+
+    it.effect("keep recipe revisions append-only, except for the purge", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`INSERT INTO households (id, name) VALUES (${ids.household}, 'Home')`
+        yield* sql`
+          INSERT INTO members (id, household_id, oidc_subject, display_name, locale)
+          VALUES (${ids.member}, ${ids.household}, 'subject-1', 'Оля', 'uk')
+        `
+        yield* sql.withTransaction(
+          Effect.gen(function* () {
+            yield* sql`
+              INSERT INTO recipes (id, household_id, current_revision_id)
+              VALUES (${ids.recipe}, ${ids.household}, ${ids.revision})
+            `
+            yield* sql`
+              INSERT INTO recipe_revisions (id, recipe_id, number, content, author_id)
+              VALUES (${ids.revision}, ${ids.recipe}, 1, '{"title": "Борщ"}', ${ids.member})
+            `
+          })
+        )
+        const edit = yield* Effect.flip(
+          sql`UPDATE recipe_revisions SET content = '{"title": "x"}' WHERE id = ${ids.revision}`
+        )
+        assert.strictEqual(edit._tag, "SqlError")
+        const remove = yield* Effect.flip(sql`DELETE FROM recipe_revisions WHERE id = ${ids.revision}`)
+        assert.strictEqual(remove._tag, "SqlError")
+        yield* sql`UPDATE recipe_revisions SET content = NULL, purged_at = now() WHERE id = ${ids.revision}`
+      })
+    )
+
+    it.effect("accept only a Monday as the start of a WeeklyPlan", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`
+          INSERT INTO weekly_plans (id, household_id, week_start)
+          VALUES (${ids.plan}, ${ids.household}, '2026-12-28')
+        `
+        const tuesday = yield* Effect.flip(sql`
+          INSERT INTO weekly_plans (id, household_id, week_start)
+          VALUES (${ids.otherPlan}, ${ids.household}, '2026-12-29')
+        `)
+        assert.strictEqual(tuesday._tag, "SqlError")
+      })
+    )
+  })
+})
