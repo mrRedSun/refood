@@ -10,9 +10,11 @@ export const CheckpointState = Schema.Literals(["Open", "Closed", "Undone"])
 export type CheckpointState = typeof CheckpointState.Type
 
 /** A checkpoint that is not `Closed` cannot be undone. Crosses HTTP and MCP, so it is a schema. */
-export class CheckpointNotUndoable extends Schema.TaggedError<CheckpointNotUndoable>()("CheckpointNotUndoable", {
-  state: Schema.Literals(["Open", "Undone"])
-}) {}
+export class CheckpointNotUndoable extends Schema.TaggedError<CheckpointNotUndoable>()(
+  "CheckpointNotUndoable",
+  { state: Schema.Literals(["Open", "Undone"]) },
+  { httpApiStatus: 409 }
+) {}
 
 /** A checkpoint can be closed only while its turn is open. A broken invariant, so it stays in memory. */
 export class CheckpointNotOpen extends Data.TaggedError("CheckpointNotOpen")<{ readonly state: CheckpointState }> {}
@@ -60,9 +62,11 @@ export const CheckpointEntry = Schema.Struct({
 export type CheckpointEntry = typeof CheckpointEntry.Type
 
 /** A later change got in the way of undo. Names every aggregate that changed since the checkpoint. */
-export class UndoConflict extends Schema.TaggedError<UndoConflict>()("UndoConflict", {
-  changedSince: Schema.Array(AggregateRef)
-}) {}
+export class UndoConflict extends Schema.TaggedError<UndoConflict>()(
+  "UndoConflict",
+  { changedSince: Schema.Array(AggregateRef) },
+  { httpApiStatus: 409 }
+) {}
 
 /** One step of an undo: put the aggregate back to `restore`, or delete it again when that is none. */
 export interface UndoStep {
