@@ -1,5 +1,5 @@
-import { Context, type Effect, type Option, Schema } from "effect"
-import type { ChatThreadId, MemberId, RecipeRevisionId, SilpoConnectionId } from "./Ids.ts"
+import { Context, Data, type Effect, type Option, Schema } from "effect"
+import type { ChatThreadId, HouseholdId, MemberId, RecipeRevisionId, SilpoConnectionId } from "./Ids.ts"
 import type { Locale } from "./Locale.ts"
 import type { RecipeContent } from "./Recipe.ts"
 import { type ChatThread, SilpoConnection } from "./Records.ts"
@@ -16,9 +16,8 @@ export const CatalogueRecipe = Schema.Struct({
 })
 export type CatalogueRecipe = typeof CatalogueRecipe.Type
 
-export class CatalogueUnavailable extends Schema.TaggedError<CatalogueUnavailable>()("CatalogueUnavailable", {
-  cause: Schema.Defect()
-}) {}
+/** An I/O failure. It stays in memory: its cause is never sent over HTTP or MCP, or logged as is. */
+export class CatalogueUnavailable extends Data.TaggedError("CatalogueUnavailable")<{ readonly cause: unknown }> {}
 
 /**
  * Similar recipes for grounding an import. The index is English with Porter stemming, so `terms`
@@ -47,10 +46,14 @@ export const StoredSilpoConnection = Schema.Struct({
 })
 export type StoredSilpoConnection = typeof StoredSilpoConnection.Type
 
-export class SilpoStoreUnavailable extends Schema.TaggedError<SilpoStoreUnavailable>()("SilpoStoreUnavailable", {
-  cause: Schema.Defect()
-}) {}
+/** An I/O failure. It stays in memory: its cause is never sent over HTTP or MCP, or logged as is. */
+export class SilpoStoreUnavailable extends Data.TaggedError("SilpoStoreUnavailable")<{ readonly cause: unknown }> {}
 
+/**
+ * SilpoConnections and their tokens. Tokens and settings are written by separate methods, so a
+ * Member changing a setting at the moment a refresh stores rotated tokens cannot write the old
+ * ciphertext back.
+ */
 export class SilpoConnectionStore extends Context.Service<
   SilpoConnectionStore,
   {
@@ -58,7 +61,21 @@ export class SilpoConnectionStore extends Context.Service<
     readonly forMember: (
       memberId: MemberId
     ) => Effect.Effect<Option.Option<StoredSilpoConnection>, SilpoStoreUnavailable>
-    readonly save: (stored: StoredSilpoConnection) => Effect.Effect<void, SilpoStoreUnavailable>
+    /** The connection a Member of this Household shared with it, if any. */
+    readonly sharedFor: (
+      householdId: HouseholdId
+    ) => Effect.Effect<Option.Option<StoredSilpoConnection>, SilpoStoreUnavailable>
+    /** Stores a new connection for its Member, replacing any earlier one. */
+    readonly create: (stored: StoredSilpoConnection) => Effect.Effect<void, SilpoStoreUnavailable>
+    readonly saveTokens: (
+      id: SilpoConnectionId,
+      tokens: EncryptedSilpoTokens
+    ) => Effect.Effect<void, SilpoStoreUnavailable>
+    readonly setShared: (id: SilpoConnectionId, shared: boolean) => Effect.Effect<void, SilpoStoreUnavailable>
+    readonly setStatus: (
+      id: SilpoConnectionId,
+      status: SilpoConnection["status"]
+    ) => Effect.Effect<void, SilpoStoreUnavailable>
     readonly remove: (id: SilpoConnectionId) => Effect.Effect<void, SilpoStoreUnavailable>
   }
 >()("@refood/domain/SilpoConnectionStore") {}
@@ -73,34 +90,42 @@ export type ChatMessage = typeof ChatMessage.Type
 
 export class ChatThreadNotFound extends Schema.TaggedError<ChatThreadNotFound>()("ChatThreadNotFound", {}) {}
 
-export class ChatStoreUnavailable extends Schema.TaggedError<ChatStoreUnavailable>()("ChatStoreUnavailable", {
-  cause: Schema.Defect()
-}) {}
+/** An I/O failure. It stays in memory: its cause is never sent over HTTP or MCP, or logged as is. */
+export class ChatStoreUnavailable extends Data.TaggedError("ChatStoreUnavailable")<{ readonly cause: unknown }> {}
+
+/** Who is reading or writing a chat thread. */
+export interface ChatViewer {
+  readonly memberId: MemberId
+  readonly householdId: HouseholdId
+}
 
 /**
- * Chat threads for the agent. Every method is scoped to the calling Member by the implementation,
- * so a thread that belongs to someone else, and is not shared with their Household, reads as
- * `ChatThreadNotFound`.
+ * Chat threads for the agent. Every method takes the viewer. A thread the viewer neither owns nor
+ * sees as shared with their Household reads as `ChatThreadNotFound`. Only the owner can append to
+ * a thread or create one, so a shared thread is read-only for the rest of the Household.
  */
 export class ChatThreadStore extends Context.Service<
   ChatThreadStore,
   {
-    readonly get: (id: ChatThreadId) => Effect.Effect<ChatThread, ChatThreadNotFound | ChatStoreUnavailable>
-    readonly create: (thread: ChatThread) => Effect.Effect<void, ChatStoreUnavailable>
+    readonly get: (
+      viewer: ChatViewer,
+      id: ChatThreadId
+    ) => Effect.Effect<ChatThread, ChatThreadNotFound | ChatStoreUnavailable>
+    readonly create: (viewer: ChatViewer, thread: ChatThread) => Effect.Effect<void, ChatStoreUnavailable>
     readonly append: (
+      viewer: ChatViewer,
       id: ChatThreadId,
       message: ChatMessage
     ) => Effect.Effect<void, ChatThreadNotFound | ChatStoreUnavailable>
     readonly recent: (
+      viewer: ChatViewer,
       id: ChatThreadId,
       limit: number
     ) => Effect.Effect<readonly ChatMessage[], ChatThreadNotFound | ChatStoreUnavailable>
   }
 >()("@refood/domain/ChatThreadStore") {}
 
-export class TranslationUnavailable extends Schema.TaggedError<TranslationUnavailable>()("TranslationUnavailable", {
-  cause: Schema.Defect()
-}) {}
+export class TranslationUnavailable extends Data.TaggedError("TranslationUnavailable")<{ readonly cause: unknown }> {}
 
 /**
  * Translates a RecipeRevision's text into the other language. The implementation is a model call

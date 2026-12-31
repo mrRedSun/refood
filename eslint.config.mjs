@@ -13,11 +13,19 @@ const pureDomain =
   "packages/domain stays pure: no Node, platform or I/O modules. Put I/O behind a service in an outer package."
 
 /**
- * Extra import bans for packages/domain. `effect/http-api` stays allowed: it only declares
- * endpoints, and the `HttpApi` contract shared by apps/api and apps/web lives in domain.
+ * Extra import bans for packages/domain. The declaration modules of `effect/http-api` stay
+ * allowed, because the `HttpApi` contract shared by apps/api and apps/web lives in domain; the
+ * modules that serve or call it do not.
  */
 const domainBans = {
-  paths: builtinModules.map((name) => ({ name, message: pureDomain })),
+  paths: [
+    ...builtinModules.map((name) => ({ name, message: pureDomain })),
+    {
+      name: "effect/http-api",
+      importNames: ["HttpApiBuilder", "HttpApiClient", "HttpApiScalar", "HttpApiSwagger", "HttpApiTest"],
+      message: `${pureDomain} Domain declares the HttpApi contract; serving it and calling it belong to the apps.`
+    }
+  ],
   patterns: [
     {
       regex:

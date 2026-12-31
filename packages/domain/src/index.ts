@@ -1,7 +1,7 @@
 export * from "./Api.ts"
 export * from "./Cart.ts"
 export * from "./Checkpoint.ts"
-export * from "./Confidence.ts"
+export { Confidence, EvidenceSource } from "./Confidence.ts"
 export * from "./Energy.ts"
 export * from "./Errors.ts"
 export * from "./Evidence.ts"

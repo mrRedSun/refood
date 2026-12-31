@@ -108,3 +108,13 @@ export const recipeMacros = (content: RecipeContent, override: Option.Option<Nut
     onNone: () => recipeTotal(content),
     onSome: (totals) => MacroTotal.cases.Complete.make({ totals })
   })
+
+/** The nutrition of `servings` servings, using a Member's override when there is one. */
+export const servingMacros = (
+  content: RecipeContent,
+  override: Option.Option<NutritionTotals>,
+  servings = 1
+): MacroTotal => {
+  const whole = recipeMacros(content, override)
+  return totalOf(scaleTotals(whole.totals, servings / content.servings), missingOf(whole))
+}

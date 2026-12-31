@@ -28,7 +28,11 @@ describe("ports", () => {
           Layer.succeed(SilpoConnectionStore, {
             get: () => Effect.succeed(Option.none()),
             forMember: () => Effect.succeed(Option.none()),
-            save: () => Effect.void,
+            sharedFor: () => Effect.succeed(Option.none()),
+            create: () => Effect.void,
+            saveTokens: () => Effect.void,
+            setShared: () => Effect.void,
+            setStatus: () => Effect.void,
             remove: () => Effect.void
           })
         )

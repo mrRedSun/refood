@@ -14,8 +14,15 @@ export type EvidenceSource = typeof EvidenceSource.Type
  *
  * An amount stated in a page's JSON-LD or typed by a Member carries no confidence value at all.
  */
+/**
+ * A quote the evidence check found in the collected text. The public entry point doesn't export
+ * it, so outside `packages/domain` the only ways to hold a `FromSource` are `checkEvidence` and
+ * decoding one that was stored.
+ */
+export const VerifiedQuote = Schema.NonEmptyString.pipe(Schema.brand("VerifiedQuote"))
+
 export const Confidence = Schema.TaggedUnion({
-  FromSource: { source: EvidenceSource, quote: Schema.NonEmptyString },
+  FromSource: { source: EvidenceSource, quote: VerifiedQuote },
   FromFrame: {
     media: Schema.Literals(["frame", "photo"]),
     index: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
