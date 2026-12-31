@@ -96,8 +96,10 @@ export class AskChef extends Context.Service<
 
         const answer = (question: ChefQuestion, emit: (event: ChefEvent) => Effect.Effect<void>) =>
           Effect.gen(function* () {
-            let said = false
-            let finish: Response.FinishReason | undefined
+            const heard: { said: boolean; finish: Response.FinishReason | undefined } = {
+              said: false,
+              finish: undefined
+            }
             yield* model
               .streamText({
                 prompt: [
@@ -110,11 +112,11 @@ export class AskChef extends Context.Service<
                 Stream.mapError((error) => stop(error.reason._tag)),
                 Stream.runForEach((part) => {
                   if (part.type === "text-delta") {
-                    said ||= part.delta.trim() !== ""
+                    heard.said ||= part.delta.trim() !== ""
                     return emit(ChefEvent.cases.TextDelta.make({ text: part.delta }))
                   }
                   if (part.type === "finish") {
-                    finish = part.reason
+                    heard.finish = part.reason
                   }
                   return part.type === "error" ? Effect.fail(stop("StreamError")) : Effect.void
                 }),
@@ -122,6 +124,7 @@ export class AskChef extends Context.Service<
                 OpenAiLanguageModel.withConfigOverride({ max_output_tokens: limits.maxOutputTokens })
               )
             // An empty, blocked or cut off answer is not one to cook by.
+            const { finish, said } = heard
             if (!said || finish === undefined || finish === "length" || finish === "content-filter") {
               yield* stop(finish ?? "Unfinished")
             }

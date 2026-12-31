@@ -26,7 +26,7 @@ export {
   type ResolvedAddress,
   type TransportResponse
 } from "./GuardedFetch.ts"
-export { defaultImportLimits, ImportJob, type ImportLimits } from "./ImportJob.ts"
+export { defaultImportLimits, ImportJob, type ImportLimits, photoMediaType } from "./ImportJob.ts"
 export {
   defaultImportJobsLimits,
   ImportJobNotFound,
