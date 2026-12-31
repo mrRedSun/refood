@@ -225,6 +225,7 @@ describe("a suggestion our own rules can settle", () => {
     assert.deepStrictEqual(settled(30, "g", [undefined]), { total: 30, uses: [30] })
     assert.deepStrictEqual(settled(30, "g", [undefined, undefined]), { total: 30, uses: [undefined, undefined] })
     assert.deepStrictEqual(settled(400, "g", [200]), { total: 400, uses: [200] })
+    assert.deepStrictEqual(settled(1.5, "g", [0.5]), { total: 1.5, uses: [0.5] })
     assert.deepStrictEqual(settled(3, "piece", [2]), { total: 3, uses: [2] })
   })
 })

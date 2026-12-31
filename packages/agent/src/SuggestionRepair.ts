@@ -102,8 +102,12 @@ const water = /^(?:(?:cold|hot|boiling) )?water$|^(?:(?:холодна|гаря�
 /** Water a step pours in without listing it. */
 export const isWater = (name: string): boolean => water.test(ingredientKey(name).replace(/[’ʼ]/gu, "'"))
 
-/** How far a list may sit from what its steps add up to and still be settled by the steps. */
-const slack = (listed: number, unit: string): number => (unit === "piece" ? 0 : Math.max(listed * 0.1, 1))
+/**
+ * How far a list may sit from what its steps add up to and still be settled by the steps: a tenth,
+ * or for a small amount up to 1 g or ml and never more than a quarter of it. Pieces are exact.
+ */
+const slack = (listed: number, unit: string): number =>
+  unit === "piece" ? 0 : Math.max(listed * 0.1, Math.min(1, listed * 0.25))
 
 export interface Settled {
   /** The amount for the list. */
