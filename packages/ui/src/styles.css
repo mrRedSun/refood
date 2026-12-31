@@ -9,6 +9,12 @@
 @import "tailwindcss";
 @plugin "./theme/tailwindPlugin.ts";
 
+/*
+ * Compact density: controls for a mouse, about 36px high with their natural width. The app puts
+ * data-density="compact" on <html> for a wide window with a fine pointer; phones keep 44px targets.
+ */
+@custom-variant dense (&:where([data-density="compact"] *));
+
 @source ".";
 
 @theme inline {

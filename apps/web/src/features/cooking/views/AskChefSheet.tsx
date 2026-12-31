@@ -63,6 +63,7 @@ export const AskChefSheet = ({ open, onClose, context }: AskChefSheetProps) => {
       open={open}
       onClose={onClose}
       title={words.title}
+      desktop="panel"
       closeLabel={t.close}
       footer={
         <Composer

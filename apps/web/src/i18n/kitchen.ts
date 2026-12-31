@@ -135,6 +135,8 @@ export interface KitchenStrings {
     readonly videoLabel: string
     readonly textLabel: string
     readonly photoLabel: string
+    /** The drop target on a desktop. */
+    readonly drop: string
     readonly start: string
     readonly invalidLink: string
     readonly invalidVideo: string
@@ -195,6 +197,9 @@ export interface KitchenStrings {
     readonly finish: string
     readonly ingredients: string
     readonly askChef: string
+    /** The list of steps beside the current one, on a desktop. */
+    readonly steps: string
+    readonly keyHint: string
     readonly help: string
     readonly helpTitle: string
     readonly helpText: string

@@ -81,6 +81,8 @@ export type ImportProblem = "invalidLink" | "invalidVideo" | "emptyText" | "noPh
 
 const videoHosts = ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "instagram.com", "www.instagram.com"]
 
+export const isVideoLink = (url: URL): boolean => videoHosts.includes(url.hostname)
+
 const httpsUrl = (text: string): Option.Option<URL> => {
   const url = URL.parse(text.trim())
   return url?.protocol === "https:" ? Option.some(url) : Option.none()
@@ -98,10 +100,10 @@ export const importRequest = (
         onSome: (url) => ({ _tag: "Page", url: url.href })
       })
     case "video":
-      return Option.match(
-        Option.filter(httpsUrl(input.link), (url) => videoHosts.includes(url.hostname)),
-        { onNone: () => "invalidVideo", onSome: (url) => ({ _tag: "Video", url: url.href }) }
-      )
+      return Option.match(Option.filter(httpsUrl(input.link), isVideoLink), {
+        onNone: () => "invalidVideo",
+        onSome: (url) => ({ _tag: "Video", url: url.href })
+      })
     case "text":
       return input.text.trim() === "" ? "emptyText" : { _tag: "Text", text: input.text.trim() }
     case "photo":

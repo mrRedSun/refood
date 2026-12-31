@@ -20,7 +20,7 @@ export const Chip = ({ label, selected, onToggle, className }: ChipProps) => (
       onToggle(!selected)
     }}
     className={cx(
-      "inline-flex min-h-11 shrink-0 select-none items-center gap-1.5 rounded-full px-4 text-callout font-medium",
+      "inline-flex min-h-11 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-full px-4 text-callout font-medium dense:min-h-8 dense:px-3 dense:text-footnote",
       "transition-[background-color,color,transform] duration-150 active:scale-[0.97]",
       selected ? "bg-accent-soft text-on-accent-soft" : "bg-surface-muted text-text hover:bg-surface-pressed",
       className
@@ -113,7 +113,7 @@ export const SegmentedControl = <Value extends string>({
       role="radiogroup"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={cx("flex rounded-full bg-surface-muted p-1", className)}
+      className={cx("flex rounded-full bg-surface-muted p-1 dense:rounded-lg dense:p-0.5", className)}
     >
       {options.map((option) => {
         const selected = option.value === value
@@ -129,7 +129,7 @@ export const SegmentedControl = <Value extends string>({
               onChange(option.value)
             }}
             className={cx(
-              "relative min-h-11 flex-1 rounded-full px-3 text-callout font-medium transition-colors duration-150",
+              "relative min-h-11 flex-1 cursor-pointer rounded-full px-3 text-callout font-medium transition-colors duration-150 dense:min-h-8 dense:rounded-md dense:text-footnote",
               selected ? "text-text" : "text-text-muted hover:text-text"
             )}
           >
@@ -137,7 +137,7 @@ export const SegmentedControl = <Value extends string>({
               <motion.span
                 layoutId={layoutId}
                 transition={transition}
-                className="absolute inset-0 rounded-full bg-surface shadow-raised"
+                className="absolute inset-0 rounded-full bg-surface shadow-raised dense:rounded-md"
               />
             ) : null}
             <span className="relative">{option.label}</span>

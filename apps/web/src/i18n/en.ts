@@ -21,7 +21,28 @@ export const en: Dictionary = {
     button: "Sign in",
     checking: "Checking whether you're signed in",
     failedTitle: "Couldn't reach refood",
-    failedHint: "Check your connection and try again."
+    failedHint: "Check your connection and try again.",
+    features: {
+      chat: { title: "Ask the chef", hint: "Talk through dinner, swap an ingredient or plan the whole week." },
+      recipes: { title: "Keep your recipes", hint: "Add them from a link, a video, a photo or by hand." },
+      plan: { title: "Plan and shop", hint: "Lay out the week and get one shopping list for it." }
+    }
+  },
+  desktop: {
+    recentChats: "Recent chats",
+    searchChats: "Search chats",
+    showPanel: "Show details",
+    hidePanel: "Hide panel",
+    about: "About this chat",
+    panelFailed: "Could not load this.",
+    openPlan: "Open the plan",
+    openRecipe: "Open the recipe",
+    sendHint: "Enter sends. Shift+Enter starts a new line.",
+    planPanel: "Shopping and recipes",
+    dragHint: "Drag a recipe onto a meal, or pick it and then choose the meal.",
+    placing: (title) => `Choose a meal for “${title}”.`,
+    putHere: (title, meal, day) => `Put ${title} into ${meal}, ${day}`,
+    cancel: "Cancel"
   },
   chat: {
     title: "Chef",

@@ -1,13 +1,12 @@
-import type { ChatThread, ChatThreadId, MemberId } from "@refood/domain"
+import type { ChatThreadId, MemberId } from "@refood/domain"
 import { Button, Check, Icon, ListGroup, ListRow, RotateCcw, Sheet, Skeleton, SquarePen, Toggle } from "@refood/ui"
-import { DateTime, Option } from "effect"
-import { useState } from "react"
 import { outcomeOf } from "../../api/remote.ts"
 import { useRun } from "../../api/Run.tsx"
-import { useRemote } from "../../api/useRemote.ts"
-import { calls, withApi } from "../../api/WebApi.ts"
+import { withApi } from "../../api/WebApi.ts"
 import { useNotices } from "../../app/Notices.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
+import { useChatSession } from "./ChatSession.tsx"
+import { threadTitle, useStartChat } from "./threads.ts"
 
 export interface ThreadsProps {
   readonly me: MemberId
@@ -16,40 +15,33 @@ export interface ThreadsProps {
   readonly onClose: () => void
 }
 
-const ThreadList = ({ me, active, onSelect }: Omit<ThreadsProps, "onClose">) => {
+/** Shares one of the Member's chats with the Household, or takes it back. */
+export const useShareThread = () => {
   const { t } = useI18n()
   const run = useRun()
   const { notify } = useNotices()
-  const threads = useRemote(calls.threads)
-  const [creating, setCreating] = useState(false)
-
-  const newChat = () => {
-    setCreating(true)
-    void run(calls.createThread).then((exit) => {
-      setCreating(false)
-      const outcome = outcomeOf(exit)
-      if (outcome._tag === "Ok") onSelect(outcome.value.id)
-      else notify(t.chat.actionFailed)
-    })
-  }
-
-  const share = (all: readonly ChatThread[], id: ChatThreadId, shared: boolean) => {
+  const { threads } = useChatSession()
+  return (id: ChatThreadId, shared: boolean) => {
     void run(withApi((api) => api.shareThread(id, shared))).then((exit) => {
       const outcome = outcomeOf(exit)
-      if (outcome._tag === "Ok") {
-        threads.replace(all.map((thread) => (thread.id === id ? outcome.value : thread)))
+      if (outcome._tag === "Ok" && threads.state._tag === "Ready") {
+        threads.replace(threads.state.value.map((thread) => (thread.id === id ? outcome.value : thread)))
       } else {
         notify(t.chat.actionFailed)
       }
     })
   }
+}
 
-  const titleOf = (thread: ChatThread): string =>
-    Option.getOrElse(thread.title, () => t.chat.untitled(DateTime.toDateUtc(thread.createdAt)))
+const ThreadList = ({ me, active, onSelect }: Omit<ThreadsProps, "onClose">) => {
+  const { t } = useI18n()
+  const { threads } = useChatSession()
+  const { start, starting } = useStartChat(onSelect)
+  const share = useShareThread()
 
   return (
     <div className="flex flex-col gap-4">
-      <Button icon={SquarePen} fullWidth disabled={creating} onClick={newChat}>
+      <Button icon={SquarePen} fullWidth disabled={starting} onClick={start}>
         {t.chat.newChat}
       </Button>
       {threads.state._tag === "Loading" ? <Skeleton className="h-14 w-full rounded-lg" /> : null}
@@ -66,11 +58,11 @@ const ThreadList = ({ me, active, onSelect }: Omit<ThreadsProps, "onClose">) => 
       ) : null}
       {threads.state._tag === "Ready" && threads.state.value.length > 0 ? (
         <ListGroup>
-          {threads.state.value.map((thread, _index, all) => (
+          {threads.state.value.map((thread) => (
             <div key={thread.id} className="flex items-center gap-1 pr-2">
               <ListRow
                 className="min-w-0 flex-1"
-                title={titleOf(thread)}
+                title={threadTitle(t, thread)}
                 {...(thread.sharedWithHousehold ? { description: t.chat.sharedWith } : {})}
                 trailing={thread.id === active ? <Icon icon={Check} size={18} /> : null}
                 onPress={() => {
@@ -80,9 +72,9 @@ const ThreadList = ({ me, active, onSelect }: Omit<ThreadsProps, "onClose">) => 
               {thread.memberId === me ? (
                 <Toggle
                   checked={thread.sharedWithHousehold}
-                  label={t.chat.share(titleOf(thread))}
+                  label={t.chat.share(threadTitle(t, thread))}
                   onChange={(shared) => {
-                    share(all, thread.id, shared)
+                    share(thread.id, shared)
                   }}
                 />
               ) : null}

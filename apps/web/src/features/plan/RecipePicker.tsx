@@ -8,18 +8,27 @@ import { useI18n } from "../../i18n/I18n.tsx"
 export const RecipePicker = ({
   recipes,
   selected,
-  onSelect
+  onSelect,
+  drag,
+  fill = false
 }: {
   readonly recipes: readonly RecipeSummary[]
   readonly selected: RecipeId | undefined
   readonly onSelect: (recipe: RecipeSummary) => void
+  /** Lets each row be dragged, as onto the week on a desktop. */
+  readonly drag?: {
+    readonly start: (recipe: RecipeSummary) => void
+    readonly end: () => void
+  }
+  /** Takes the height it is given instead of scrolling in a small window of its own. */
+  readonly fill?: boolean
 }) => {
   const { t, locale } = useI18n()
   const [query, setQuery] = useState("")
   const needle = query.trim().toLocaleLowerCase(locale)
   const shown = recipes.filter((recipe) => recipe.content.title.toLocaleLowerCase(locale).includes(needle))
   return (
-    <div className="flex flex-col gap-2">
+    <div className={fill ? "flex min-h-0 flex-1 flex-col gap-2" : "flex flex-col gap-2"}>
       <TextField
         type="search"
         label={t.plan.searchRecipes}
@@ -32,24 +41,34 @@ export const RecipePicker = ({
       {shown.length === 0 ? (
         <p className="py-4 text-center text-callout text-text-muted">{t.plan.noRecipes}</p>
       ) : (
-        <div className="max-h-64 overflow-y-auto">
+        <div className={fill ? "min-h-0 flex-1 overflow-y-auto" : "max-h-64 overflow-y-auto"}>
           <ListGroup>
             {shown.map((recipe) => (
-              <ListRow
+              <div
                 key={recipe.id}
-                title={recipe.content.title}
-                trailing={
-                  recipe.id === selected ? (
-                    <span className="text-accent">
-                      <Icon icon={Check} size={18} />
-                      <span className="sr-only">{t.plan.recipe}</span>
-                    </span>
-                  ) : null
-                }
-                onPress={() => {
-                  onSelect(recipe)
+                draggable={drag !== undefined}
+                onDragStart={(event) => {
+                  // Firefox starts no drag without data.
+                  event.dataTransfer.setData("text/plain", recipe.content.title)
+                  drag?.start(recipe)
                 }}
-              />
+                onDragEnd={drag?.end}
+              >
+                <ListRow
+                  title={recipe.content.title}
+                  trailing={
+                    recipe.id === selected ? (
+                      <span className="text-accent">
+                        <Icon icon={Check} size={18} />
+                        <span className="sr-only">{t.plan.recipe}</span>
+                      </span>
+                    ) : null
+                  }
+                  onPress={() => {
+                    onSelect(recipe)
+                  }}
+                />
+              </div>
             ))}
           </ListGroup>
         </div>

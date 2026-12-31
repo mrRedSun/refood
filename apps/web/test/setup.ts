@@ -1,17 +1,24 @@
 import { cleanup } from "@testing-library/react"
 import { MotionGlobalConfig } from "motion/react"
 import { afterEach, beforeEach, expect, vi } from "vitest"
+import { desktopQuery, roomyQuery } from "../src/app/layout.tsx"
 
 // As in packages/ui: happy-dom's Web Animations reject when cancelled, so motion uses its frame loop.
 Reflect.deleteProperty(Element.prototype, "animate")
 
-/** Answers media queries: reduced motion and a dark system scheme, each on or off. */
-export const mediaQueries = (answers: { readonly reducedMotion?: boolean; readonly dark?: boolean } = {}) => {
+/**
+ * Answers media queries: reduced motion, a dark system scheme and a laptop window with a mouse, each on
+ * or off. A test sees the phone layout unless it asks for `desktop`.
+ */
+export const mediaQueries = (
+  answers: { readonly reducedMotion?: boolean; readonly dark?: boolean; readonly desktop?: boolean } = {}
+) => {
   vi.spyOn(window, "matchMedia").mockImplementation((query: string) => {
     const list: MediaQueryList = Object.assign(new EventTarget(), {
       matches:
         (answers.reducedMotion === true && query.includes("prefers-reduced-motion: reduce")) ||
-        (answers.dark === true && query.includes("prefers-color-scheme: dark")),
+        (answers.dark === true && query.includes("prefers-color-scheme: dark")) ||
+        (answers.desktop === true && [desktopQuery, roomyQuery, "(pointer: fine)"].includes(query)),
       media: query,
       onchange: null,
       addListener: () => undefined,
@@ -34,6 +41,7 @@ export const setupViewTests = () => {
     vi.restoreAllMocks()
     MotionGlobalConfig.skipAnimations = false
     delete document.documentElement.dataset["theme"]
+    delete document.documentElement.dataset["density"]
     expect(inlineStyles, "inline <style> elements").toBe(0)
   })
 }

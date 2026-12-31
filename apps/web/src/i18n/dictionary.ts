@@ -42,6 +42,26 @@ export interface Dictionary {
     readonly checking: string
     readonly failedTitle: string
     readonly failedHint: string
+    /** What the app does, shown beside the sign-in button on a desktop. */
+    readonly features: Readonly<Record<"chat" | "recipes" | "plan", { readonly title: string; readonly hint: string }>>
+  }
+  /** Words only the desktop layouts use. */
+  readonly desktop: {
+    readonly recentChats: string
+    readonly searchChats: string
+    readonly showPanel: string
+    readonly hidePanel: string
+    /** Names the panel about what the chat is discussing. */
+    readonly about: string
+    readonly panelFailed: string
+    readonly openPlan: string
+    readonly openRecipe: string
+    readonly sendHint: string
+    readonly planPanel: string
+    readonly dragHint: string
+    readonly placing: (title: string) => string
+    readonly putHere: (title: string, meal: string, day: string) => string
+    readonly cancel: string
   }
   readonly chat: {
     readonly title: string

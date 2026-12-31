@@ -1,0 +1,109 @@
+import { Avatar, Icon, IconButton, SquarePen, type IconGlyph } from "@refood/ui"
+import { useNavigate } from "@tanstack/react-router"
+import { useChatSession } from "../../features/chat/ChatSession.tsx"
+import { threadTitle, useStartChat } from "../../features/chat/threads.ts"
+import { useI18n } from "../../i18n/I18n.tsx"
+import { useMember } from "../../session/Session.tsx"
+import { tabPaths, tabs, type Tab } from "../tabs.ts"
+
+/** How many chats the sidebar lists; the rest are on the Chat screen. */
+const recentCount = 8
+
+const Recents = () => {
+  const { t } = useI18n()
+  const navigate = useNavigate()
+  const { threads, threadId } = useChatSession()
+  if (threads.state._tag !== "Ready" || threads.state.value.length === 0) return null
+  return (
+    <ul className="flex flex-col gap-px">
+      {threads.state.value.slice(0, recentCount).map((thread) => (
+        <li key={thread.id}>
+          <button
+            type="button"
+            aria-current={thread.id === threadId ? "true" : undefined}
+            onClick={() => {
+              void navigate({ to: "/chat", search: { thread: thread.id } })
+            }}
+            className="w-full cursor-pointer truncate rounded-md px-2.5 py-1.5 text-left text-footnote text-text-muted transition-colors hover:bg-surface-muted hover:text-text active:bg-surface-pressed"
+          >
+            {threadTitle(t, thread)}
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * The desktop navigation: the four destinations, the latest chats and the Member. Between 1024 and
+ * 1280 pixels it is a rail of icons. On the Chat screen the chats are listed there instead.
+ */
+export const Sidebar = ({
+  active,
+  icons
+}: {
+  readonly active: Tab
+  readonly icons: Readonly<Record<Tab, IconGlyph>>
+}) => {
+  const { t } = useI18n()
+  const navigate = useNavigate()
+  const member = useMember()
+  const { start, starting } = useStartChat()
+  return (
+    <div className="flex w-16 shrink-0 flex-col gap-3 border-r border-border bg-surface px-2 py-3 xl:w-60 xl:px-3">
+      <p className="px-2.5 text-center text-headline text-text xl:text-left xl:text-title">
+        <span className="xl:hidden" aria-hidden="true">
+          {t.appName.slice(0, 1)}
+        </span>
+        <span className="hidden xl:inline">{t.appName}</span>
+      </p>
+      <nav aria-label={t.tabBarLabel}>
+        <ul className="flex flex-col gap-0.5">
+          {tabs.map((tab) => (
+            <li key={tab}>
+              <button
+                type="button"
+                aria-current={tab === active ? "page" : undefined}
+                aria-label={t.tabs[tab]}
+                title={t.tabs[tab]}
+                onClick={() => {
+                  void navigate({ to: tabPaths[tab] })
+                }}
+                className="flex h-10 w-full cursor-pointer items-center justify-center gap-3 rounded-md text-callout font-medium text-text-muted transition-colors hover:bg-surface-muted hover:text-text active:bg-surface-pressed aria-[current=page]:bg-surface-muted aria-[current=page]:font-semibold aria-[current=page]:text-text xl:justify-start xl:px-2.5"
+              >
+                <Icon icon={icons[tab]} size={20} />
+                <span className="hidden xl:inline">{t.tabs[tab]}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className="flex min-h-0 flex-1 flex-col gap-1 border-t border-border pt-3">
+        {active === "chat" ? null : (
+          <>
+            <div className="flex items-center justify-center gap-2 xl:justify-between">
+              <h2 className="hidden px-2.5 text-caption text-text-muted xl:block">{t.desktop.recentChats}</h2>
+              <IconButton icon={SquarePen} label={t.chat.newChat} disabled={starting} onClick={start} />
+            </div>
+            <div className="hidden min-h-0 overflow-y-auto xl:block">
+              <Recents />
+            </div>
+          </>
+        )}
+      </div>
+      {member === undefined ? null : (
+        <button
+          type="button"
+          title={member.displayName}
+          onClick={() => {
+            void navigate({ to: "/profile" })
+          }}
+          className="flex cursor-pointer items-center justify-center gap-2.5 rounded-md p-1.5 transition-colors hover:bg-surface-muted active:bg-surface-pressed xl:justify-start"
+        >
+          <Avatar name={member.displayName} size="sm" />
+          <span className="hidden min-w-0 truncate text-callout text-text xl:inline">{member.displayName}</span>
+        </button>
+      )}
+    </div>
+  )
+}

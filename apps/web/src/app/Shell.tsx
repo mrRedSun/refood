@@ -4,6 +4,8 @@ import { motion } from "motion/react"
 import { ChatSessionProvider } from "../features/chat/ChatSession.tsx"
 import { SilpoReturnNotice } from "../features/silpo/SilpoReturnNotice.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
+import { Sidebar } from "./desktop/Sidebar.tsx"
+import { useLayout } from "./layout.tsx"
 import { NoticesProvider } from "./Notices.tsx"
 import { OfflineNotice } from "./OfflineNotice.tsx"
 import { isImmersive, tabFromPath, tabPaths, tabs, type Tab } from "./tabs.ts"
@@ -16,8 +18,9 @@ const tabIcons: Readonly<Record<Tab, IconGlyph>> = {
 }
 
 /**
- * The signed-in app: the active tab above the bottom navigation. A tab enters on the gentle spring,
- * or with a short fade under reduced motion; the tab bar itself stays put.
+ * The signed-in app: on a phone the active tab above the bottom navigation, on a desktop beside the
+ * sidebar. On a phone a tab enters on the gentle spring, or with a short fade under reduced motion; on
+ * a desktop it only fades, so a big window does not move.
  */
 export const Shell = () => {
   const { t } = useI18n()
@@ -25,6 +28,7 @@ export const Shell = () => {
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const active = tabFromPath(pathname)
   const { reduced, transition } = useSpring("gentle")
+  const desktop = useLayout() === "desktop"
 
   // Guided Cooking Mode takes the whole screen, without the tab bar.
   if (isImmersive(pathname)) {
@@ -38,10 +42,36 @@ export const Shell = () => {
     )
   }
 
+  if (desktop) {
+    // The window itself never scrolls: each screen scrolls its own columns under its toolbar.
+    return (
+      <NoticesProvider>
+        <ChatSessionProvider>
+          <div className="flex h-dvh overflow-hidden bg-bg">
+            <Sidebar active={active} icons={tabIcons} />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <OfflineNotice />
+              <SilpoReturnNotice />
+              <motion.main
+                key={active}
+                className="min-h-0 flex-1"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.12 }}
+              >
+                <Outlet />
+              </motion.main>
+            </div>
+          </div>
+        </ChatSessionProvider>
+      </NoticesProvider>
+    )
+  }
+
   return (
     <NoticesProvider>
       <ChatSessionProvider>
-        <div className="mx-auto min-h-dvh max-w-lg bg-bg pr-[env(safe-area-inset-right)] pb-(--nav-bottom) pl-[env(safe-area-inset-left)] lg:max-w-none lg:pl-56">
+        <div className="mx-auto min-h-dvh max-w-lg bg-bg pr-[env(safe-area-inset-right)] pb-(--nav-bottom) pl-[env(safe-area-inset-left)]">
           <motion.main
             key={active}
             initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
@@ -55,8 +85,7 @@ export const Shell = () => {
         </div>
       </ChatSessionProvider>
       <TabBar
-        rail
-        className="fixed inset-x-0 bottom-0 z-30 lg:inset-y-0 lg:right-auto lg:w-56"
+        className="fixed inset-x-0 bottom-0 z-30"
         label={t.tabBarLabel}
         active={active}
         items={tabs.map((id) => ({ id, label: t.tabs[id], icon: tabIcons[id] }))}

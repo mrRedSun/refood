@@ -210,7 +210,7 @@ const History = ({ recipe, onRecipe, onReload, onClose }: Omit<HistorySheetProps
 export const HistorySheet = ({ open, ...props }: HistorySheetProps) => {
   const { t } = useI18n()
   return (
-    <Sheet open={open} onClose={props.onClose} title={t.kitchen.history.title} closeLabel={t.close}>
+    <Sheet open={open} onClose={props.onClose} title={t.kitchen.history.title} closeLabel={t.close} desktop="panel">
       <History {...props} />
     </Sheet>
   )

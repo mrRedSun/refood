@@ -31,3 +31,13 @@ export const dayOfWeek = (week: Week, day: number): Date => {
   date.setUTCDate(date.getUTCDate() + day)
   return date
 }
+
+/** Whether a day of a week is `today` by the device's own calendar. */
+export const isToday = (week: Week, day: number, today: Date): boolean => {
+  const date = dayOfWeek(week, day)
+  return (
+    date.getUTCFullYear() === today.getFullYear() &&
+    date.getUTCMonth() === today.getMonth() &&
+    date.getUTCDate() === today.getDate()
+  )
+}

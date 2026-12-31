@@ -137,6 +137,7 @@ export const kitchenEn: KitchenStrings = {
     videoLabel: "YouTube or Instagram Reel link",
     textLabel: "Paste the recipe",
     photoLabel: "Photo of a recipe",
+    drop: "Drop or paste a link or a photo of a recipe",
     start: "Import",
     invalidLink: "Enter a full https link.",
     invalidVideo: "Enter a YouTube or Instagram link.",
@@ -219,6 +220,8 @@ export const kitchenEn: KitchenStrings = {
     finish: "Done cooking",
     ingredients: "Ingredients",
     askChef: "Ask Chef",
+    steps: "Steps",
+    keyHint: "← and → turn the steps. Space starts or pauses the timer.",
     help: "About timers",
     helpTitle: "Timers and your screen",
     helpText:

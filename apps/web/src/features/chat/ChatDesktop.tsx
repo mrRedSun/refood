@@ -1,0 +1,247 @@
+import {
+  Button,
+  ChefHat,
+  cx,
+  Icon,
+  IconButton,
+  Plus,
+  RotateCcw,
+  Search,
+  Skeleton,
+  SquarePen,
+  TextField,
+  Toggle,
+  Info
+} from "@refood/ui"
+import { useState } from "react"
+import { useRoomy } from "../../app/layout.tsx"
+import { DesktopScreen, Toolbar } from "../../components/Toolbar.tsx"
+import { useI18n } from "../../i18n/I18n.tsx"
+import { recipeInTalk } from "./context.ts"
+import { ContextPanel } from "./ContextPanel.tsx"
+import { ChatImport, ChatInput, Transcript } from "./parts.tsx"
+import { threadTitle, useStartChat } from "./threads.ts"
+import { useShareThread } from "./ThreadsSheet.tsx"
+import type { ChatView } from "./useChatView.ts"
+
+const ThreadColumn = ({ view }: { readonly view: ChatView }) => {
+  const { t, locale } = useI18n()
+  const { threads, threadId } = view.session
+  const { start, starting } = useStartChat()
+  const share = useShareThread()
+  const [query, setQuery] = useState("")
+  const needle = query.trim().toLocaleLowerCase(locale)
+
+  const list = () => {
+    switch (threads.state._tag) {
+      case "Loading":
+        return (
+          <div role="status" aria-label={t.loading} className="flex flex-col gap-2 px-2">
+            <Skeleton className="h-9 w-full rounded-md" />
+            <Skeleton className="h-9 w-full rounded-md" />
+          </div>
+        )
+      case "Failed":
+        return (
+          <div role="alert" className="flex flex-col items-start gap-2 px-3">
+            <p className="text-footnote text-danger">{t.chat.threadsFailed}</p>
+            <Button variant="secondary" icon={RotateCcw} onClick={threads.reload}>
+              {t.tryAgain}
+            </Button>
+          </div>
+        )
+      case "Ready": {
+        const shown = threads.state.value.filter((thread) =>
+          threadTitle(t, thread).toLocaleLowerCase(locale).includes(needle)
+        )
+        return shown.length === 0 ? (
+          <p className="px-3 text-footnote text-text-muted">{t.chat.threadsEmpty}</p>
+        ) : (
+          <ul className="flex flex-col gap-px px-2">
+            {shown.map((thread) => {
+              const title = threadTitle(t, thread)
+              const current = thread.id === threadId
+              return (
+                <li
+                  key={thread.id}
+                  className={cx(
+                    "group flex items-center rounded-md transition-colors hover:bg-surface-muted",
+                    current && "bg-surface-muted"
+                  )}
+                >
+                  <button
+                    type="button"
+                    aria-current={current ? "true" : undefined}
+                    onClick={() => {
+                      view.select(thread.id)
+                    }}
+                    className="min-w-0 flex-1 cursor-pointer rounded-md px-2.5 py-2 text-left"
+                  >
+                    <span className={cx("line-clamp-2 text-callout text-text", current && "font-semibold")}>
+                      {title}
+                    </span>
+                    {thread.sharedWithHousehold ? (
+                      <span className="block text-caption text-text-muted">{t.chat.sharedWith}</span>
+                    ) : null}
+                  </button>
+                  {thread.memberId === view.member?.id ? (
+                    <Toggle
+                      className={cx(
+                        "scale-75 focus-visible:opacity-100",
+                        !thread.sharedWithHousehold && !current && "opacity-0 group-hover:opacity-100"
+                      )}
+                      checked={thread.sharedWithHousehold}
+                      label={t.chat.share(title)}
+                      onChange={(shared) => {
+                        share(thread.id, shared)
+                      }}
+                    />
+                  ) : null}
+                </li>
+              )
+            })}
+          </ul>
+        )
+      }
+    }
+  }
+
+  return (
+    <aside aria-label={t.chat.threads} className="flex w-60 shrink-0 flex-col gap-2 border-r border-border 2xl:w-72">
+      <div className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
+        <h2 className="text-headline text-text">{t.chat.threads}</h2>
+        <Button variant="secondary" icon={SquarePen} disabled={starting} onClick={start}>
+          {t.chat.newChat}
+        </Button>
+      </div>
+      <TextField
+        type="search"
+        className="px-3"
+        label={t.desktop.searchChats}
+        labelVisible={false}
+        placeholder={t.desktop.searchChats}
+        leadingIcon={Search}
+        value={query}
+        onValueChange={setQuery}
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto pb-3">{list()}</div>
+    </aside>
+  )
+}
+
+/** An empty thread: what the chef does, and ways to begin, laid out across the width. */
+const Start = ({ view }: { readonly view: ChatView }) => {
+  const { t } = useI18n()
+  const cardClass =
+    "flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-surface p-4 text-left text-callout text-text transition-colors hover:border-border-strong hover:bg-surface-muted active:bg-surface-pressed"
+  return (
+    <div className="m-auto flex w-full max-w-2xl flex-col gap-6 py-6">
+      <div className="flex flex-col gap-2">
+        <span className="flex size-14 items-center justify-center rounded-xl bg-accent-soft text-on-accent-soft">
+          <Icon icon={ChefHat} size={28} />
+        </span>
+        <p className="text-display text-text">{t.chat.emptyTitle}</p>
+        <p className="max-w-md text-body text-text-muted">{t.chat.emptyHint}</p>
+      </div>
+      {view.readOnly ? null : (
+        <div className="grid grid-cols-2 gap-3">
+          {t.chat.starters.map((starter) => (
+            <button
+              key={starter}
+              type="button"
+              className={cardClass}
+              onClick={() => {
+                view.send(starter)
+              }}
+            >
+              <span className="text-accent">
+                <Icon icon={ChefHat} size={18} />
+              </span>
+              {starter}
+            </button>
+          ))}
+          <button
+            type="button"
+            className={cardClass}
+            onClick={() => {
+              view.setImporting(true)
+            }}
+          >
+            <span className="text-accent">
+              <Icon icon={Plus} size={18} />
+            </span>
+            {t.chat.importTitle}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
+  const { t } = useI18n()
+  const roomy = useRoomy()
+  // Open by default only where there is room for it beside the conversation.
+  const [chosen, setChosen] = useState<boolean | undefined>(undefined)
+  const panel = chosen ?? roomy
+  const { session, active } = view
+
+  return (
+    <div className="relative flex h-full min-h-0">
+      <ThreadColumn view={view} />
+      <div className="min-w-0 flex-1">
+        <DesktopScreen
+          toolbar={
+            <Toolbar title={active === undefined ? t.chat.title : threadTitle(t, active)}>
+              <div className="ml-auto flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  icon={Plus}
+                  onClick={() => {
+                    view.setImporting(true)
+                  }}
+                >
+                  {t.chat.attach}
+                </Button>
+                {panel ? null : (
+                  <IconButton
+                    icon={Info}
+                    label={t.desktop.showPanel}
+                    onClick={() => {
+                      setChosen(true)
+                    }}
+                  />
+                )}
+              </div>
+            </Toolbar>
+          }
+        >
+          <div
+            role="log"
+            aria-label={t.chat.conversation}
+            aria-live="off"
+            className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-5"
+          >
+            <Transcript view={view} />
+            {view.empty ? <Start view={view} /> : null}
+          </div>
+          <div className="sticky bottom-0 mx-auto w-full max-w-3xl bg-bg px-5 pt-1 pb-3">
+            <ChatInput view={view} />
+            {view.readOnly ? null : <p className="px-2 pt-1.5 text-caption text-text-muted">{t.desktop.sendHint}</p>}
+          </div>
+        </DesktopScreen>
+      </div>
+      {panel ? (
+        <ContextPanel
+          recipe={recipeInTalk(session.conversation)}
+          streaming={session.streaming}
+          onClose={() => {
+            setChosen(false)
+          }}
+          className="absolute inset-y-0 right-0 z-20 flex w-80 shrink-0 flex-col border-l border-border bg-bg shadow-sheet xl:static xl:shadow-none 2xl:w-96"
+        />
+      ) : null}
+      <ChatImport view={view} />
+    </div>
+  )
+}

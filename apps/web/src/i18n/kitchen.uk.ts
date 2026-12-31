@@ -139,6 +139,7 @@ export const kitchenUk: KitchenStrings = {
     videoLabel: "Посилання на YouTube або Instagram Reel",
     textLabel: "Вставте текст рецепта",
     photoLabel: "Фото рецепта",
+    drop: "Перетягніть або вставте посилання чи фото рецепта",
     start: "Імпортувати",
     invalidLink: "Введіть повне посилання з https.",
     invalidVideo: "Введіть посилання на YouTube або Instagram.",
@@ -221,6 +222,8 @@ export const kitchenUk: KitchenStrings = {
     finish: "Готово",
     ingredients: "Інгредієнти",
     askChef: "Запитати шефа",
+    steps: "Кроки",
+    keyHint: "← та → гортають кроки. Пробіл запускає або зупиняє таймер.",
     help: "Про таймери",
     helpTitle: "Таймери та екран",
     helpText:
