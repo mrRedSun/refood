@@ -79,23 +79,25 @@ const packs = (amount: Amount, pack: PackSize, gramsPerPiece: number | undefined
   return Option.map(Option.fromUndefinedOr(gramsPerPiece), (grams) => base.quantity / grams / pack.quantity)
 }
 
-/** The share of the need that is enough to do without one more step. */
-const enough = 0.9
+/** The most of the need, as a share of it, that may be left out to save a step. */
+const spared = 0.1
 
 /**
- * The steps to take for `desired`: rounded up, or one fewer when that still covers nine tenths.
- * Never none.
+ * The steps to take for `desired`: rounded up, or one fewer when the last step would be mostly
+ * unused, that is when what it is for is under half a step and at most a tenth of the need. A need
+ * of a whole number of steps gets them all. Never none.
  */
 const stepsFor = (desired: number, step: number): number => {
   const up = Math.ceil((desired - 1e-9) / step)
-  const down = up - 1
-  return Math.max(1, down * step >= desired * enough - 1e-9 ? down : up)
+  const left = desired - (up - 1) * step
+  const wasted = left < step / 2 - 1e-9 && left <= desired * spared + 1e-9
+  return Math.max(1, wasted ? up - 1 : up)
 }
 
 /**
  * The cart quantity of one product that covers every line it was chosen for: their amounts add up
  * first and are rounded to the product's step once, so two half bottles of oil make one bottle.
- * A shortfall of at most a tenth does not buy another step: 515 ml is one half-litre bottle.
+ * A last step that would be mostly unused is not bought: 515 ml is one half-litre bottle.
  * A line whose amount cannot be compared with the pack adds nothing to what the others need, and
  * when none can be compared it is one step. The shop's stock caps the answer.
  */
