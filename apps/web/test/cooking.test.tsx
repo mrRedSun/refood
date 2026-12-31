@@ -138,23 +138,25 @@ describe("Guided Cooking Mode", () => {
   it("asks the chef about the step on screen and streams the answer", async () => {
     const ask = vi.fn<ChefApiShape["ask"]>((_question, onText) =>
       Effect.sync(() => {
-        onText("Yes, ")
-        onText("use butter.")
+        onText("Yes, use **butter**:\n- *Low heat*\n- [Guide](https://example.org/butter)")
       })
     )
     const { user } = cook({ kitchen: { chef: { ask } } })
     await user.click(await screen.findByRole("button", { name: "Next step" }))
     await user.click(screen.getByRole("button", { name: "Ask Chef" }))
     const sheet = await screen.findByRole("dialog", { name: "Ask Chef" })
-    await user.type(within(sheet).getByRole("textbox", { name: "Your question" }), "Butter instead?{Enter}")
-    expect(await within(sheet).findByText("Yes, use butter.")).toBeDefined()
+    await user.type(within(sheet).getByRole("textbox", { name: "Your question" }), "**Butter** instead?{Enter}")
+    expect((await within(sheet).findByText("butter")).tagName).toBe("STRONG")
+    expect(within(sheet).getByText("Low heat").tagName).toBe("EM")
+    expect(within(sheet).getByRole("link", { name: "Guide" }).getAttribute("href")).toBe("https://example.org/butter")
+    expect(within(sheet).getByText("**Butter** instead?").querySelector("strong")).toBeNull()
     expect(ask.mock.calls[0]?.[0]).toMatchObject({
       recipeId: recipeIds.syrnyky,
       revisionId: recipeIds.second,
       step: 1,
       servings: 2,
       locale: "en",
-      question: "Butter instead?"
+      question: "**Butter** instead?"
     })
   })
 
