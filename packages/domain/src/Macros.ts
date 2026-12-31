@@ -93,7 +93,11 @@ export const recipeTotal = (content: RecipeContent): MacroTotal => {
 
 const oneServing = PositiveQuantity.make(1)
 
-/** The nutrition of one serving, or of `servings` servings (which may be a fraction), of a Recipe. */
+/**
+ * The nutrition computed from a Recipe's ingredients for one serving, or for `servings` servings
+ * (which may be a fraction). It ignores a Member's override, so a plan or a day rolls up with
+ * `servingMacros`, which applies it.
+ */
 export const servingTotal = (content: RecipeContent, servings: PositiveQuantity = oneServing): MacroTotal => {
   const whole = recipeTotal(content)
   return totalOf(scaleTotals(whole.totals, servings / content.servings), missingOf(whole))
