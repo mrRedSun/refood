@@ -10,3 +10,14 @@
     overscroll-behavior-y: none;
   }
 }
+
+/* The room the navigation takes: the tab bar at the bottom, or a rail at the side from `lg` up. */
+:root {
+  --nav-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 64rem) {
+  :root {
+    --nav-bottom: 0px;
+  }
+}

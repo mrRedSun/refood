@@ -90,7 +90,7 @@ export const ChatScreen = () => {
   if (member === undefined) return null
 
   return (
-    <div className="flex min-h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom))] flex-col">
+    <div className="flex min-h-[calc(100dvh-var(--nav-bottom))] flex-col">
       <TopBar
         large
         title={t.chat.title}
@@ -105,7 +105,12 @@ export const ChatScreen = () => {
         }
       />
       {threadId === undefined ? null : <ReadOnlyWatch key={threadId} threadId={threadId} onChange={setReadOnly} />}
-      <div role="log" aria-label={t.chat.conversation} aria-live="off" className="flex flex-1 flex-col gap-5 px-4 py-4">
+      <div
+        role="log"
+        aria-label={t.chat.conversation}
+        aria-live="off"
+        className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-5 px-4 py-4"
+      >
         {session.history === "loading" ? (
           <div role="status" aria-label={t.loading} className="flex flex-col gap-3">
             <Skeleton className="h-10 w-2/3 self-end rounded-xl" />
@@ -156,7 +161,7 @@ export const ChatScreen = () => {
           </div>
         ))}
       </div>
-      <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] bg-bg px-3 pt-1 pb-3">
+      <div className="sticky bottom-(--nav-bottom) mx-auto w-full max-w-4xl bg-bg px-3 pt-1 pb-3">
         {readOnly ? (
           <p className="py-3 text-center text-footnote text-text-muted">{t.chat.readOnly}</p>
         ) : (

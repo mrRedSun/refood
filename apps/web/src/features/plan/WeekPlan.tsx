@@ -155,67 +155,69 @@ const Days = ({ week, view, recipes, reload }: Loaded) => {
         </Button>
       </ListGroup>
 
-      {days.map((day) => {
-        const name = dayName(locale, week, day)
-        const total = view.days[day]
-        const planned = view.slots.some((entry) => entry.slot.day === day)
-        return (
-          <section key={day} aria-label={name} className="flex flex-col gap-2">
-            <div className="px-4">
-              <h2 className="text-headline text-text first-letter:uppercase">{name}</h2>
-              {planned && total !== undefined ? <Totals total={total} /> : null}
-            </div>
-            <ul className="grid grid-cols-1 gap-2 px-4 sm:grid-cols-2">
-              {Meal.literals.map((meal) => {
-                const filled = slotsAt(day, meal)
-                const label = t.plan.meals[meal]
-                return (
-                  <li key={meal} className="flex flex-col gap-2">
-                    {filled.length === 0 ? (
-                      <button
-                        type="button"
-                        aria-label={t.plan.addSlot(label, name)}
-                        onClick={() => {
-                          setTarget({ _tag: "Empty", day, meal })
-                        }}
-                        className="flex min-h-14 w-full items-center gap-2 rounded-lg border border-dashed border-border px-3 text-left text-callout text-text-muted transition-colors hover:bg-surface-muted active:bg-surface-pressed"
-                      >
-                        <Icon icon={Plus} size={16} />
-                        {label}
-                      </button>
-                    ) : null}
-                    {filled.map(({ slot, macros }) => (
-                      <button
-                        key={slot.id}
-                        type="button"
-                        aria-label={t.plan.editSlot(label, name, titleOf(slot.recipeId))}
-                        // The label names the slot; servings and macros follow as its description.
-                        aria-describedby={`slot-${slot.id}`}
-                        onClick={() => {
-                          setTarget({ _tag: "Filled", slot })
-                        }}
-                        className="flex min-h-14 w-full flex-col rounded-lg bg-surface-muted px-3 py-2 text-left transition-[background-color,transform] hover:bg-surface-pressed active:scale-[0.98] motion-reduce:active:scale-100"
-                      >
-                        <span className="text-caption text-text-muted">{label}</span>
-                        <span className="text-callout font-semibold text-text">{titleOf(slot.recipeId)}</span>
-                        <span id={`slot-${slot.id}`} className="block">
-                          <span className="text-footnote tabular-nums text-text-muted">
-                            {t.plan.servingsCount(slot.servings)}
+      <div className="flex flex-col gap-7 lg:grid lg:grid-cols-3 lg:items-start lg:gap-x-0 2xl:grid-cols-4">
+        {days.map((day) => {
+          const name = dayName(locale, week, day)
+          const total = view.days[day]
+          const planned = view.slots.some((entry) => entry.slot.day === day)
+          return (
+            <section key={day} aria-label={name} className="flex flex-col gap-2">
+              <div className="px-4">
+                <h2 className="text-headline text-text first-letter:uppercase">{name}</h2>
+                {planned && total !== undefined ? <Totals total={total} /> : null}
+              </div>
+              <ul className="grid grid-cols-1 gap-2 px-4 sm:grid-cols-2 lg:grid-cols-1">
+                {Meal.literals.map((meal) => {
+                  const filled = slotsAt(day, meal)
+                  const label = t.plan.meals[meal]
+                  return (
+                    <li key={meal} className="flex flex-col gap-2">
+                      {filled.length === 0 ? (
+                        <button
+                          type="button"
+                          aria-label={t.plan.addSlot(label, name)}
+                          onClick={() => {
+                            setTarget({ _tag: "Empty", day, meal })
+                          }}
+                          className="flex min-h-14 w-full items-center gap-2 rounded-lg border border-dashed border-border px-3 text-left text-callout text-text-muted transition-colors hover:bg-surface-muted active:bg-surface-pressed"
+                        >
+                          <Icon icon={Plus} size={16} />
+                          {label}
+                        </button>
+                      ) : null}
+                      {filled.map(({ slot, macros }) => (
+                        <button
+                          key={slot.id}
+                          type="button"
+                          aria-label={t.plan.editSlot(label, name, titleOf(slot.recipeId))}
+                          // The label names the slot; servings and macros follow as its description.
+                          aria-describedby={`slot-${slot.id}`}
+                          onClick={() => {
+                            setTarget({ _tag: "Filled", slot })
+                          }}
+                          className="flex min-h-14 w-full flex-col rounded-lg bg-surface-muted px-3 py-2 text-left transition-[background-color,transform] hover:bg-surface-pressed active:scale-[0.98] motion-reduce:active:scale-100"
+                        >
+                          <span className="text-caption text-text-muted">{label}</span>
+                          <span className="text-callout font-semibold text-text">{titleOf(slot.recipeId)}</span>
+                          <span id={`slot-${slot.id}`} className="block">
+                            <span className="text-footnote tabular-nums text-text-muted">
+                              {t.plan.servingsCount(slot.servings)}
+                            </span>
+                            {Option.match(macros, {
+                              onNone: () => null,
+                              onSome: (total) => <Totals total={total} />
+                            })}
                           </span>
-                          {Option.match(macros, {
-                            onNone: () => null,
-                            onSome: (total) => <Totals total={total} />
-                          })}
-                        </span>
-                      </button>
-                    ))}
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
-        )
-      })}
+                        </button>
+                      ))}
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          )
+        })}
+      </div>
 
       <SlotSheet
         week={week}

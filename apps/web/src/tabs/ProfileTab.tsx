@@ -85,8 +85,8 @@ export const ProfileTab = () => {
   return (
     <div>
       <TopBar large title={t.profile.title} />
-      <div className="flex flex-col gap-7 px-4 pb-10">
-        <div className="flex items-center gap-4 px-1">
+      <div className="flex flex-col gap-7 px-4 pb-10 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
+        <div className="flex items-center gap-4 px-1 lg:col-span-2">
           <Avatar name={member.displayName} size="lg" />
           <div className="flex min-w-0 flex-col">
             <p className="truncate text-headline text-text">{member.displayName}</p>
@@ -126,7 +126,7 @@ export const ProfileTab = () => {
         <Button variant="danger" icon={LogOut} fullWidth disabled={signingOut} onClick={onSignOut}>
           {t.profile.signOut}
         </Button>
-        <LegalLinks />
+        <LegalLinks className="lg:col-span-2" />
       </div>
     </div>
   )

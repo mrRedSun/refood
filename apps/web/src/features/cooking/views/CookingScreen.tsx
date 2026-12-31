@@ -180,7 +180,7 @@ const Cooking = ({
   )
 
   return (
-    <div className="mx-auto flex h-dvh max-w-lg flex-col bg-bg pt-[env(safe-area-inset-top)]">
+    <div className="mx-auto flex h-dvh max-w-lg flex-col bg-bg pt-[env(safe-area-inset-top)] lg:max-w-5xl">
       <header className="flex items-center gap-1 px-2 py-1">
         <IconButton icon={X} label={words.exit} onClick={onExit} />
         <h1 className="flex-1 truncate text-center text-headline text-text">{scaled.title}</h1>

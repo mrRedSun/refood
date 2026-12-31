@@ -32,7 +32,7 @@ export const NoticesProvider = ({ children }: { readonly children: ReactNode }) 
     <NoticesContext value={value}>
       {children}
       <Toast
-        className="bottom-[calc(4.5rem+env(safe-area-inset-bottom))]"
+        className="bottom-[calc(var(--nav-bottom)+1rem)]"
         open={notice !== undefined}
         id={notice?.id ?? 0}
         message={notice?.message ?? ""}

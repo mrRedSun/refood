@@ -222,84 +222,91 @@ const Detail = ({
           </>
         }
       />
-      <div className="flex flex-col gap-6 px-4">
-        <div className="flex flex-col gap-1.5">
-          <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl bg-surface-muted text-text-muted">
-            {Option.match(recipe.photo, {
-              onNone: () => <Icon icon={ChefHat} size={48} />,
-              onSome: (photo) => <img src={photo.url} alt="" className="size-full object-cover" />
-            })}
-          </div>
-          {Option.match(recipe.photo, { onNone: () => null, onSome: (photo) => <PhotoCreditLine photo={photo} /> })}
-          <Button
-            variant="ghost"
-            icon={Image}
-            onClick={() => {
-              setPanel("photo")
-            }}
-          >
-            {words.photo}
-          </Button>
-        </div>
-        <header className="flex flex-col gap-1">
-          <h1
-            className="text-display text-text"
-            lang={translation._tag === "Translated" ? language : recipe.content.locale}
-          >
-            {shown.title}
-          </h1>
-          {Option.match(timedMinutes(recipe.content), {
-            onNone: () => null,
-            onSome: (minutes) => <p className="text-callout text-text-muted">{t.kitchen.facts.timed(minutes)}</p>
-          })}
-        </header>
-        <TranslationBar
-          view={translation}
-          canonical={recipe.content.locale}
-          language={language}
-          onLanguage={setLanguage}
-        />
-        <Macros content={shown} />
-
-        <section className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-title text-text">{words.ingredients}</h2>
-            <Stepper
-              value={chosen}
-              min={1}
-              max={100}
-              valueLabel={t.kitchen.facts.servings(chosen)}
-              decreaseLabel={words.fewer}
-              increaseLabel={words.more}
-              onChange={(value) => {
-                setServings(Option.some(Servings.make(value)))
+      <div className="flex flex-col gap-6 px-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10">
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-1.5">
+            <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl bg-surface-muted text-text-muted">
+              {Option.match(recipe.photo, {
+                onNone: () => <Icon icon={ChefHat} size={48} />,
+                onSome: (photo) => <img src={photo.url} alt="" className="size-full object-cover" />
+              })}
+            </div>
+            {Option.match(recipe.photo, { onNone: () => null, onSome: (photo) => <PhotoCreditLine photo={photo} /> })}
+            <Button
+              variant="ghost"
+              icon={Image}
+              onClick={() => {
+                setPanel("photo")
               }}
-            />
+            >
+              {words.photo}
+            </Button>
           </div>
-          <ul className="divide-y divide-border">
-            {shown.ingredients.map((ingredient, index) => (
-              <li key={`${ingredient.name}-${String(index)}`} className="flex items-center justify-between gap-4 py-3">
-                <span className="text-body text-text">{ingredient.name}</span>
-                <IngredientAmount ingredient={ingredient} />
-              </li>
-            ))}
-          </ul>
-        </section>
+          <header className="flex flex-col gap-1">
+            <h1
+              className="text-display text-text"
+              lang={translation._tag === "Translated" ? language : recipe.content.locale}
+            >
+              {shown.title}
+            </h1>
+            {Option.match(timedMinutes(recipe.content), {
+              onNone: () => null,
+              onSome: (minutes) => <p className="text-callout text-text-muted">{t.kitchen.facts.timed(minutes)}</p>
+            })}
+          </header>
+          <TranslationBar
+            view={translation}
+            canonical={recipe.content.locale}
+            language={language}
+            onLanguage={setLanguage}
+          />
+          <Macros content={shown} />
+        </div>
 
-        <section className="flex flex-col gap-3">
-          <h2 className="text-title text-text">{words.method}</h2>
-          <ol className="flex flex-col gap-4">
-            {shown.steps.map((step, index) => (
-              <li key={index} className="flex gap-3">
-                <span className="w-6 shrink-0 text-headline tabular-nums text-text-muted">{index + 1}</span>
-                <p className="text-body text-text">{step.text}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
+        <div className="flex flex-col gap-6">
+          <section className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-title text-text">{words.ingredients}</h2>
+              <Stepper
+                value={chosen}
+                min={1}
+                max={100}
+                valueLabel={t.kitchen.facts.servings(chosen)}
+                decreaseLabel={words.fewer}
+                increaseLabel={words.more}
+                onChange={(value) => {
+                  setServings(Option.some(Servings.make(value)))
+                }}
+              />
+            </div>
+            <ul className="divide-y divide-border">
+              {shown.ingredients.map((ingredient, index) => (
+                <li
+                  key={`${ingredient.name}-${String(index)}`}
+                  className="flex items-center justify-between gap-4 py-3"
+                >
+                  <span className="text-body text-text">{ingredient.name}</span>
+                  <IngredientAmount ingredient={ingredient} />
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="flex flex-col gap-3">
+            <h2 className="text-title text-text">{words.method}</h2>
+            <ol className="flex flex-col gap-4">
+              {shown.steps.map((step, index) => (
+                <li key={index} className="flex gap-3">
+                  <span className="w-6 shrink-0 text-headline tabular-nums text-text-muted">{index + 1}</span>
+                  <p className="text-body text-text">{step.text}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
 
         {shown.steps.length === 0 ? null : (
-          <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] -mx-4 border-t border-border bg-bg px-4 py-2">
+          <div className="sticky bottom-(--nav-bottom) -mx-4 border-t border-border bg-bg px-4 py-2 lg:col-span-2">
             <Button
               size="lg"
               fullWidth

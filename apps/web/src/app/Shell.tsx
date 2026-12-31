@@ -40,7 +40,7 @@ export const Shell = () => {
   return (
     <NoticesProvider>
       <ChatSessionProvider>
-        <div className="mx-auto min-h-dvh max-w-lg bg-bg pr-[env(safe-area-inset-right)] pb-[calc(3.5rem+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)]">
+        <div className="mx-auto min-h-dvh max-w-lg bg-bg pr-[env(safe-area-inset-right)] pb-(--nav-bottom) pl-[env(safe-area-inset-left)] lg:max-w-none lg:pl-56">
           <motion.main
             key={active}
             initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
@@ -53,7 +53,8 @@ export const Shell = () => {
         </div>
       </ChatSessionProvider>
       <TabBar
-        className="fixed inset-x-0 bottom-0 z-30"
+        rail
+        className="fixed inset-x-0 bottom-0 z-30 lg:inset-y-0 lg:right-auto lg:w-56"
         label={t.tabBarLabel}
         active={active}
         items={tabs.map((id) => ({ id, label: t.tabs[id], icon: tabIcons[id] }))}
