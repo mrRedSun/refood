@@ -1,4 +1,3 @@
-import { OpenAiLanguageModel } from "@effect/ai-openai-compat"
 import {
   AgentEvent,
   type AgentFailure,
@@ -33,13 +32,13 @@ import {
   type Scope,
   Stream
 } from "effect"
-import { AiError, LanguageModel, Prompt, type Response, Tool, Toolkit } from "effect/ai"
+import { LanguageModel, Prompt, Toolkit } from "effect/ai"
 import { cardEvent, makeTurnCards } from "./Cards.ts"
 import { diagnose } from "./Diagnosis.ts"
 import { statesNote } from "./Guard.ts"
-import { withModelSession } from "./ModelProvider.ts"
+import { askModel, type ModelTools, modelTool, type ToolRequest } from "./ModelStep.ts"
 import { assemblePrompt, quoteImported, type TurnMark } from "./PromptAssembly.ts"
-import { createProblems, readSuggestion, suggestTool, suggestToolName } from "./Suggestion.ts"
+import { createProblems, readSuggestion, type Refusal, suggestTool, suggestToolName } from "./Suggestion.ts"
 
 export interface TurnLimits {
   /** The most model calls in one turn. */
@@ -50,9 +49,17 @@ export interface TurnLimits {
   readonly maxTokens: number
   /** Output tokens of one model call, reasoning included. */
   readonly maxOutputTokens: number
+  /** The longest a model may send nothing at all: no text, arguments or reasoning. */
+  readonly silenceTimeout: Duration.Duration
+  /** How long after its last whole tool call a silent stream is taken to have ended. */
+  readonly stallTimeout: Duration.Duration
+  /** How long after text that ends a sentence, with no tool call, a silent stream is taken to have ended. */
+  readonly textStallTimeout: Duration.Duration
+  /** The longest a model call may run without having shown the Member anything. */
+  readonly unshownTimeout: Duration.Duration
   /** The whole turn. It stays well under the 30 minutes after which a checkpoint counts as abandoned. */
   readonly turnTimeout: Duration.Duration
-  /** One model call. */
+  /** One model call, however much it shows. */
   readonly stepTimeout: Duration.Duration
   /** One tool or storage call. */
   readonly toolTimeout: Duration.Duration
@@ -65,6 +72,13 @@ export const defaultTurnLimits: TurnLimits = {
   maxTokens: 200_000,
   // Three complete Recipes in one answer, and the model's reasoning.
   maxOutputTokens: 16_000,
+  silenceTimeout: Duration.seconds(30),
+  // A second tool call has been seen 2.3 seconds after the first.
+  stallTimeout: Duration.seconds(4),
+  // Longer, since ending at a sentence would lose a tool call the model was about to write.
+  textStallTimeout: Duration.seconds(8),
+  // Two attempts that show nothing take 200 seconds at most, well inside the turn's limit.
+  unshownTimeout: Duration.seconds(100),
   turnTimeout: Duration.minutes(5),
   stepTimeout: Duration.minutes(3),
   toolTimeout: Duration.seconds(60),
@@ -97,6 +111,10 @@ interface ToolAnswer {
   readonly result: string
 }
 
+interface SuggestionAnswer extends ToolAnswer {
+  readonly refusedByChecks: boolean
+}
+
 type Emit = (event: AgentEvent) => Effect.Effect<void>
 
 /** How long a finished answer waits for photos still being looked for. */
@@ -109,12 +127,24 @@ interface SavedPhoto {
   readonly photo: Option.Option<RecipeImage>
 }
 
-const notShown = (problems: readonly string[]) =>
-  clip(`Not shown. Correct these and call again: ${problems.join(" ")}`, maxToolResult)
+const notShown = ({ problems, title }: Refusal) =>
+  clip(
+    [
+      `Not shown${Option.match(title, { onNone: () => "", onSome: (dish) => `: "${dish}"` })}.`,
+      "Correct these and call again for this dish only; the dishes shown as cards are done.",
+      ...problems.map((problem) => problem.message)
+    ].join(" "),
+    maxToolResult
+  )
 
-/** The arguments of a suggestion once they have all arrived: an object that parses is complete. */
-const completeArguments = (text: string): Option.Option<unknown> =>
-  text.trimEnd().endsWith("}") ? Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))(text) : Option.none()
+/** Which rules refused a Recipe, and how often: names and counts, never what it says. */
+const logRefused = (tool: string, problems: readonly { readonly rule: string }[]) => {
+  const rules: Record<string, number> = {}
+  for (const { rule } of problems) {
+    rules[rule] = (rules[rule] ?? 0) + 1
+  }
+  return Effect.logInfo("A Recipe was refused", { tool, rules })
+}
 
 /** What a turn has said and shown, and whether it has held imported content. A mark is never removed. */
 const turnState = () => {
@@ -128,6 +158,11 @@ const turnState = () => {
     },
     say: (text: string) => {
       reply += text
+    },
+    length: () => reply.length,
+    /** Keeps `text` as what was said since the reply was `from` long. */
+    rewrite: (from: number, text: string) => {
+      reply = reply.slice(0, from) + text
     },
     /** The reply so far, handed over once. */
     takeReply: () => {
@@ -165,17 +200,6 @@ const logToolFailure = (tool: string, error: string) => Effect.logInfo("A tool c
 const noteAllowed = (input: Schema.Json, message: string): boolean =>
   isNoteRemoval(input) || (isNoteText(input) && statesNote(message, input.change.text))
 
-const modelFailure = (error: AiError.AiError | Schema.SchemaError): TurnStopped =>
-  stop(
-    AiError.isAiError(error) && error.reason._tag === "QuotaExhaustedError" ? "quotaExhausted" : "modelUnavailable",
-    diagnose(error)
-  )
-
-const modelTool = (tool: ToolDefinition) =>
-  Tool.dynamic(tool.name, { description: tool.chatDescription, parameters: tool.inputSchema })
-
-type ModelTools = Record<string, ReturnType<typeof modelTool>>
-
 /** The tools as the model sees them. The loop runs the calls itself, so the toolkit never does. */
 const toolkitOf = (definitions: readonly ToolDefinition[]): Toolkit.WithHandler<ModelTools> => ({
   tools: {
@@ -184,12 +208,6 @@ const toolkitOf = (definitions: readonly ToolDefinition[]): Toolkit.WithHandler<
   },
   handle: () => Effect.die(new Error("The agent loop resolves tool calls itself"))
 })
-
-interface ModelCall {
-  readonly id: string
-  readonly name: string
-  readonly params: unknown
-}
 
 export class AgentRuntime extends Context.Service<
   AgentRuntime,
@@ -325,11 +343,17 @@ export class AgentRuntime extends Context.Service<
               )
 
             /** Checks a suggestion and shows its card. */
-            const suggest = (input: unknown): Effect.Effect<ToolAnswer> =>
+            const suggest = (input: unknown, shows: () => void): Effect.Effect<SuggestionAnswer> =>
               Result.match(readSuggestion(input), {
-                onFailure: (problems) => Effect.succeed({ outcome: "failed", result: notShown(problems) } as const),
+                onFailure: (refusal) =>
+                  Effect.as(logRefused(suggestToolName, refusal.problems), {
+                    outcome: "failed",
+                    result: notShown(refusal),
+                    refusedByChecks: true
+                  } as const),
                 onSuccess: (content) =>
                   Effect.gen(function* () {
+                    shows()
                     const { id } = yield* show(
                       ToolCard.cases.Suggestion.make({ content, photo: Option.none(), savedAs: Option.none() })
                     )
@@ -343,13 +367,11 @@ export class AgentRuntime extends Context.Service<
                     )
                     return {
                       outcome: "succeeded",
-                      result: "Shown to the Member as a card, not saved. Do not repeat the Recipe in your text."
+                      result: "Shown to the Member as a card, not saved. Do not repeat the Recipe in your text.",
+                      refusedByChecks: false
                     } as const
                   })
               })
-
-            /** Suggestions already answered while the model was still writing, by call id. */
-            const answeredEarly = new Map<string, ToolAnswer>()
 
             const proposed = new Set<string>()
             /** A change proposed twice in one turn gets one button. */
@@ -365,11 +387,20 @@ export class AgentRuntime extends Context.Service<
               return emit(event)
             }
 
+            /** A call that was not handled early shows nothing an attempt has to know about. */
+            const alreadyAnswered = (): void => undefined
+            /** Whether a call of the step before was refused by the checks. */
+            let correcting = false
             /** Checks one call against the turn's rules, and runs it when they allow. */
-            const answer = (call: ModelCall): Effect.Effect<ToolAnswer> =>
+            const answer = (
+              call: ToolRequest,
+              early: ReadonlyMap<string, SuggestionAnswer>
+            ): Effect.Effect<ToolAnswer> =>
               Effect.gen(function* () {
                 if (call.name === suggestToolName) {
-                  return answeredEarly.get(call.id) ?? (yield* suggest(call.params))
+                  const answered = early.get(call.id) ?? (yield* suggest(call.params, alreadyAnswered))
+                  correcting ||= answered.refusedByChecks
+                  return answered
                 }
                 const tool = byName.get(call.name)
                 if (tool === undefined) {
@@ -385,9 +416,14 @@ export class AgentRuntime extends Context.Service<
                 }
                 const problems = tool.name === "create_recipe" ? createProblems(input) : []
                 if (problems.length > 0) {
+                  correcting = true
+                  yield* logRefused(tool.name, problems)
                   return {
                     outcome: "failed",
-                    result: clip(`Not saved. Correct these: ${problems.join(" ")}`, maxToolResult)
+                    result: clip(
+                      `Not saved. Correct these: ${problems.map((problem) => problem.message).join(" ")}`,
+                      maxToolResult
+                    )
                   }
                 }
                 const answered = yield* callTool(session, tool.name, input, emitOnce, (card) =>
@@ -415,77 +451,33 @@ export class AgentRuntime extends Context.Service<
             let tokens = 0
             let toolCalls = 0
             for (let step = 1; ; step++) {
-              let text = ""
-              const calls: ModelCall[] = []
-              let used: number | undefined
-              let finish: Response.FinishReason | undefined
-              const arriving = new Map<string, string>()
-              yield* model
-                .streamText({
+              const holdText = correcting
+              correcting = false
+              const { calls, early, text } = yield* askModel(
+                {
+                  model,
                   prompt,
                   toolkit,
-                  disableToolCallResolution: true,
-                  toolCallValidation: "deferred"
-                })
-                .pipe(
-                  Stream.mapError(modelFailure),
-                  Stream.runForEach((part) => {
-                    if (part.type === "text-delta") {
-                      text += part.delta
-                      state.say(part.delta)
-                      return emit(AgentEvent.cases.TextDelta.make({ text: part.delta }))
+                  sessionId: threadId,
+                  limits,
+                  voice: {
+                    length: state.length,
+                    rewrite: state.rewrite,
+                    say: (delta) => {
+                      state.say(delta)
+                      return emit(AgentEvent.cases.TextDelta.make({ text: delta }))
                     }
-                    // Each dish is shown as soon as its own arguments are whole, not when the answer ends.
-                    if (part.type === "tool-params-start" && part.name === suggestToolName) {
-                      arriving.set(part.id, "")
-                    }
-                    if (part.type === "tool-params-delta") {
-                      const before = arriving.get(part.id)
-                      if (before !== undefined) {
-                        const text = before + part.delta
-                        arriving.set(part.id, text)
-                        const whole = completeArguments(text)
-                        if (Option.isSome(whole)) {
-                          arriving.delete(part.id)
-                          return Effect.flatMap(suggest(whole.value), (answer) =>
-                            Effect.sync(() => {
-                              answeredEarly.set(part.id, answer)
-                            })
-                          )
-                        }
-                      }
-                    }
-                    if (part.type === "tool-call") {
-                      calls.push({ id: part.id, name: part.name, params: part.params })
-                    }
-                    if (part.type === "finish") {
-                      finish = part.reason
-                      const input = part.usage.inputTokens.total
-                      const output = part.usage.outputTokens.total
-                      used = input === undefined || output === undefined ? undefined : input + output
-                    }
-                    return part.type === "error"
-                      ? Effect.fail(stop("modelUnavailable", `error in the stream: ${diagnose(part.error)}`))
-                      : Effect.void
-                  }),
-                  withModelSession(threadId),
-                  OpenAiLanguageModel.withConfigOverride({ max_output_tokens: limits.maxOutputTokens }),
-                  Effect.timeoutOrElse({
-                    duration: limits.stepTimeout,
-                    orElse: () => Effect.fail(stop("modelUnavailable", `step ${step.toString()} timed out`))
-                  })
-                )
-              // A provider that reports no usage is counted by length, so the limit still holds.
-              tokens += used ?? Math.ceil((JSON.stringify(prompt.content).length + text.length) / 4)
-              // A cut off or blocked answer is not finished, and its tool calls may be incomplete.
-              if (finish === undefined || finish === "length" || finish === "content-filter") {
-                yield* stop("replyIncomplete", `step ${step.toString()} finished with ${finish ?? "nothing"}`)
-              }
+                  },
+                  hasCards: () => state.cards.all().length > 0,
+                  holdText,
+                  early: { name: suggestToolName, handle: suggest },
+                  spent: (used) => {
+                    tokens += used
+                  }
+                },
+                step
+              ).pipe(Effect.mapError(({ detail, reason }) => stop(reason, detail)))
               if (calls.length === 0) {
-                // Ending on silence would leave the Member with nothing and no reason why.
-                if (text.trim() === "" && state.cards.all().length === 0) {
-                  yield* stop("replyIncomplete", `step ${step.toString()} said nothing`)
-                }
                 yield* FiberSet.awaitEmpty(lookups).pipe(Effect.timeoutOption(photoPatience))
                 // Added only now, so a new revision never gets in the way of the model's own edits.
                 for (const { photo, recipeId, revisionId } of saved) {
@@ -509,7 +501,7 @@ export class AgentRuntime extends Context.Service<
               const results: Prompt.ToolMessagePartEncoded[] = []
               for (const call of calls) {
                 yield* emit(AgentEvent.cases.ToolStarted.make({ callId: call.id, tool: call.name }))
-                const { outcome, result } = yield* answer(call)
+                const { outcome, result } = yield* answer(call, early)
                 yield* emit(AgentEvent.cases.ToolFinished.make({ callId: call.id, tool: call.name, outcome }))
                 results.push({
                   type: "tool-result",

@@ -1,40 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
-import { type AgentEvent, MediaId, type RecipeImage } from "@refood/domain"
-import { Effect, Option, Stream } from "effect"
+import { type AgentEvent, MediaId, type RecipeContent, type RecipeImage } from "@refood/domain"
+import { Effect, Option, Stream, Struct } from "effect"
 import type { Response } from "effect/ai"
 import { readSuggestion } from "../src/index.ts"
+import { inKitchenUnit, positionOf, settled } from "../src/SuggestionRepair.ts"
 import { callsTools, checkpointIds, fakeKitchen, finish, outcomes, says, scriptedModel, tags, world } from "./fakes.ts"
-
-const omelette = (title = "Omelette") => ({
-  title,
-  locale: "en",
-  servings: 1,
-  description: "A soft omelette.",
-  prepMinutes: 3,
-  cookMinutes: 4,
-  totalMinutes: 7,
-  equipment: ["frying pan, 20 cm"],
-  storage: "Eat at once.",
-  ingredients: [
-    { name: "eggs", quantity: 2, unit: "piece" },
-    { name: "salt", quantity: 2, unit: "g" }
-  ],
-  steps: [
-    {
-      title: "Cook",
-      text: "Beat the eggs with the salt and fry.",
-      minutes: 4,
-      heat: { _tag: "Hob", level: "medium" },
-      doneWhen: "The top is just set.",
-      uses: [
-        { ingredient: "Eggs", quantity: 2 },
-        { ingredient: "salt", quantity: 2 }
-      ]
-    }
-  ]
-})
-
-const suggest = (recipe: unknown) => ["suggest_recipe", recipe] as const
+import { frittata } from "./support/frittata.ts"
+import { omelette, suggest } from "./support/recipes.ts"
 
 const photo: RecipeImage = {
   mediaId: MediaId.make("00000000-0000-4000-8000-000000000009"),
@@ -70,9 +42,214 @@ describe("reading a suggestion", () => {
     })
     assert.strictEqual(wrong._tag, "Failure")
     if (wrong._tag === "Failure") {
-      assert.include(wrong.failure.join(" "), 'uses "butter", which is not listed')
-      assert.include(wrong.failure.join(" "), '"salt" is listed, but no step uses it')
+      assert.include(
+        wrong.failure.problems.map((problem) => problem.message).join(" "),
+        'uses "butter", which is not listed'
+      )
+      assert.include(
+        wrong.failure.problems.map((problem) => problem.message).join(" "),
+        '"salt" is listed, but no step uses it'
+      )
     }
+  })
+})
+
+/** What is read from the omelette with `change` applied to it. */
+const read = (change: (recipe: ReturnType<typeof omelette>) => unknown) => {
+  const result = readSuggestion(change(omelette()))
+  if (result._tag === "Failure") {
+    assert.fail(result.failure.problems.map((problem) => problem.message).join(" "))
+  }
+  return result.success
+}
+
+const listedIn = (content: RecipeContent) =>
+  content.ingredients.map(({ amount, name }) =>
+    Option.match(amount, {
+      onNone: () => name,
+      onSome: ({ quantity, unit }) => `${name}: ${String(quantity)} ${unit}`
+    })
+  )
+
+const usedIn = (content: RecipeContent) =>
+  content.steps.map((step) => (step.uses ?? []).map((use) => [use.ingredient, use.amount?.quantity]))
+
+const step = {
+  title: "Serve",
+  text: "Serve with the rest.",
+  minutes: 1,
+  doneWhen: "On the plate.",
+  uses: []
+}
+
+describe("a suggestion our own rules can settle", () => {
+  it("reads nulls, empty texts, stray spaces and keys, and numbers written as text", () => {
+    const content = read((recipe) => ({
+      ...recipe,
+      title: "  Omelette ",
+      locale: "en-US",
+      servings: "1",
+      tips: null,
+      difficulty: "easy",
+      ingredients: recipe.ingredients.map((ingredient) => ({ ...ingredient, note: "", group: null }))
+    }))
+    assert.strictEqual(content.title, "Omelette")
+    assert.strictEqual(content.locale, "en")
+    assert.isUndefined(content.tips)
+  })
+
+  it("converts the units the unit rule settles, in the list and in the steps alike", () => {
+    const content = read((recipe) => ({
+      ...recipe,
+      ingredients: [
+        { name: "eggs", quantity: 2, unit: "pcs" },
+        { name: "salt", quantity: 1, unit: "pinch" },
+        { name: "milk", quantity: 2, unit: "tbsp" },
+        { name: "garlic", quantity: 1, unit: "clove" }
+      ],
+      steps: [
+        {
+          ...recipe.steps[0],
+          uses: [
+            { ingredient: "eggs", quantity: 2 },
+            { ingredient: "salt", quantity: 1, unit: "pinch" },
+            { ingredient: "milk", quantity: 2 },
+            { ingredient: "garlic", quantity: 1 }
+          ]
+        }
+      ]
+    }))
+    assert.deepStrictEqual(listedIn(content), ["eggs: 2 piece", "salt: 0.5 g", "milk: 30 ml", "garlic: 1 piece"])
+    assert.deepStrictEqual(usedIn(content), [
+      [
+        [0, 2],
+        [1, 0.5],
+        [2, 30],
+        [3, 1]
+      ]
+    ])
+  })
+
+  it("settles an amount split over steps, a rounding, and an ingredient written twice", () => {
+    const content = read((recipe) => ({
+      ...recipe,
+      ingredients: [
+        { name: "butter", quantity: 10, unit: "g" },
+        { name: "salt", quantity: 3, unit: "g" },
+        { name: "butter", quantity: 5, unit: "g" }
+      ],
+      steps: [
+        {
+          ...recipe.steps[0],
+          uses: [
+            { ingredient: "butter", quantity: 10 },
+            { ingredient: "salt", quantity: 2.5 }
+          ]
+        },
+        { ...step, uses: [{ ingredient: "butter" }] }
+      ]
+    }))
+    assert.deepStrictEqual(listedIn(content), ["butter: 15 g", "salt: 2.5 g"])
+    assert.deepStrictEqual(usedIn(content), [
+      [
+        [0, 10],
+        [1, 2.5]
+      ],
+      [[0, 5]]
+    ])
+  })
+
+  it("lets a garnish stay out of the steps, adds poured water, and mends times and heat", () => {
+    const content = read((recipe) => ({
+      ...recipe,
+      totalMinutes: 2,
+      ingredients: [...recipe.ingredients, { name: "dill", quantity: 5, unit: "g", optional: true }],
+      steps: [
+        {
+          ...recipe.steps[0],
+          minutes: 0.5,
+          heat: { level: "medium-low" },
+          uses: [...(recipe.steps[0]?.uses ?? []), { ingredient: "boiling water", quantity: 500 }]
+        }
+      ]
+    }))
+    assert.strictEqual(content.totalMinutes, 4)
+    assert.deepStrictEqual(content.steps[0]?.heat, { _tag: "Hob", level: "mediumLow" })
+    assert.deepStrictEqual(content.steps[0]?.timerSeconds, Option.some(60))
+    assert.deepStrictEqual(listedIn(content).at(-1), "boiling water: 500 ml")
+  })
+
+  it("does not guess: a large disagreement and an unknown unit are named by their rule", () => {
+    const recipe = omelette()
+    const result = readSuggestion({
+      ...recipe,
+      ingredients: [
+        { name: "eggs", quantity: 4, unit: "piece" },
+        { name: "salt", quantity: 1, unit: "handful" }
+      ]
+    })
+    assert.strictEqual(result._tag, "Failure")
+    if (result._tag === "Failure") {
+      assert.deepStrictEqual(result.failure.title, Option.some("Omelette"))
+      assert.deepStrictEqual(
+        result.failure.problems.map((problem) => problem.rule),
+        ["unit", "amount-sum", "no-amount"]
+      )
+    }
+  })
+
+  it("names the field of a schema refusal, without positions or values", () => {
+    const recipe = omelette()
+    const result = readSuggestion({ ...recipe, steps: recipe.steps.map(Struct.omit(["doneWhen"])) })
+    assert.strictEqual(result._tag, "Failure")
+    if (result._tag === "Failure") {
+      assert.deepStrictEqual(
+        result.failure.problems.map((problem) => problem.rule),
+        ["schema:steps.doneWhen"]
+      )
+    }
+  })
+
+  it("matches a name only when one ingredient can be meant", () => {
+    assert.deepStrictEqual(positionOf(["eggs, large", "salt"], "Eggs"), Option.some(0))
+    assert.deepStrictEqual(positionOf(["onion (red)", "onion (white)"], "onion"), Option.none())
+    assert.deepStrictEqual(positionOf(["peanut butter"], "butter"), Option.none())
+  })
+
+  it("leaves a unit it cannot settle as it was written", () => {
+    assert.deepStrictEqual(inKitchenUnit("quince paste", { quantity: 1, unit: "tbsp" }), { quantity: 1, unit: "tbsp" })
+    assert.deepStrictEqual(inKitchenUnit("flour", { quantity: 1, unit: "кг" }), { quantity: 1000, unit: "g" })
+  })
+
+  it("fills only what has one reading", () => {
+    const cases = [
+      [settled(undefined, "g", [5, 5]), 10, [5, 5]],
+      [settled(30, "g", [undefined]), 30, [30]],
+      [settled(30, "g", [undefined, undefined]), 30, [undefined, undefined]],
+      [settled(400, "g", [200]), 400, [200]],
+      [settled(1.5, "g", [0.5]), 1.5, [0.5]],
+      [settled(3, "piece", [2]), 3, [2]],
+      // Twelve eggs against six listed is a repeat; eight is a disagreement.
+      [settled(6, "piece", [6, 2]), 6, [6, 2]]
+    ] as const
+    for (const [result, total, uses] of cases) {
+      assert.deepStrictEqual(result, { total, uses, repeats: false })
+    }
+    assert.deepStrictEqual(settled(6, "piece", [6, 6]), { total: 6, uses: [6], repeats: true })
+  })
+
+  it("counts once what a later step names again, as in a model's own frittata", () => {
+    const result = readSuggestion(frittata)
+    if (result._tag === "Failure") {
+      assert.fail(result.failure.problems.map((problem) => problem.message).join(" "))
+    }
+    const eggs = result.success.ingredients.findIndex((ingredient) => ingredient.name === "яйця")
+    assert.deepStrictEqual(
+      result.success.steps.map((step) =>
+        (step.uses ?? []).flatMap((use) => (use.ingredient === eggs ? [Number(use.amount?.quantity)] : []))
+      ),
+      [[], [], [6], [], []]
+    )
   })
 })
 

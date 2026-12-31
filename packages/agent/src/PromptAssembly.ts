@@ -9,6 +9,7 @@ import {
 import { Option } from "effect"
 import type { Prompt } from "effect/ai"
 import { suggestionDigest } from "./Cards.ts"
+import { withoutRepetition } from "./Repetition.ts"
 import { coreInstructions } from "./skills/core.ts"
 import { selectSkills, type Skill } from "./skills/index.ts"
 
@@ -99,9 +100,11 @@ const said = (message: ChatMessage): string => {
   const shown = message.cards.flatMap(({ card }) =>
     card._tag === "Suggestion" ? [suggestionDigest(card.content)] : []
   )
+  // A reply stored before repetitions were cut must not teach the model to repeat itself.
+  const text = message.author === "agent" ? withoutRepetition(clip(message.text, maxHistoryMessage * 3)) : message.text
   return shown.length === 0
-    ? clip(message.text, maxHistoryMessage)
-    : clip(`${message.text}\n\n[Shown as Recipe cards: ${shown.join(", ")}]`, maxHistoryMessage * 3)
+    ? clip(text, maxHistoryMessage)
+    : clip(`${text}\n\n[Shown as Recipe cards: ${shown.join(", ")}]`, maxHistoryMessage * 3)
 }
 
 const historyMessage = (message: ChatMessage): Prompt.MessageEncoded => {

@@ -1,0 +1,185 @@
+import { ChatThreadId, type Locale } from "@refood/domain"
+import { Clock, Duration, Effect, Layer, Logger, Option, References, Schema, Stream } from "effect"
+import type { LanguageModel } from "effect/ai"
+import { randomUUID } from "node:crypto"
+import { AgentRuntime } from "../../src/index.ts"
+import { fakeKitchen, owner, world } from "../fakes.ts"
+
+// Asks the real chef a fixed set of questions over an empty kitchen, and measures what a Member
+// would notice. The model is the caller's.
+
+export interface Question {
+  readonly locale: Locale
+  readonly message: string
+}
+
+export const questions: readonly Question[] = [
+  { locale: "en", message: "Suggest three chicken dinners." },
+  { locale: "en", message: "What can I cook in 30 minutes?" },
+  { locale: "uk", message: "Запропонуй одну страву з яєць." },
+  { locale: "uk", message: "Запропонуй три вечері з рибою." },
+  { locale: "uk", message: "Скільки рису взяти на чотирьох і як його зварити?" },
+  { locale: "uk", message: "Як зварити борщ?" }
+]
+
+export interface Measured {
+  readonly question: Question
+  /** Milliseconds from asking. */
+  readonly firstText: Option.Option<number>
+  readonly firstCard: Option.Option<number>
+  readonly end: number
+  readonly outcome: string
+  /** Why it failed, as logged: tags and codes. */
+  readonly detail: Option.Option<string>
+  /** Answers ended here because the provider stopped sending. */
+  readonly stalls: number
+  readonly dishes: readonly string[]
+  readonly textLength: number
+  readonly modelCalls: number
+  /** Why calls were asked again. */
+  readonly askedAgain: readonly string[]
+  /** Refused Recipes' rules, and how often. */
+  readonly refused: Readonly<Record<string, number>>
+  readonly repetitions: number
+}
+
+const Refused = Schema.Tuple([
+  Schema.Literal("A Recipe was refused"),
+  Schema.Struct({ rules: Schema.Record(Schema.String, Schema.Number) })
+])
+const AskedAgain = Schema.Tuple([
+  Schema.Literal("A model call is asked again"),
+  Schema.Struct({ detail: Schema.String })
+])
+const Started = Schema.Tuple([Schema.Literal("A model call starts")])
+const Stopped = Schema.Tuple([Schema.Literal("An agent turn stopped"), Schema.Struct({ detail: Schema.String })])
+const Stalled = Schema.Tuple([Schema.Literal("A stalled answer was ended"), Schema.Unknown])
+const Cut = Schema.Tuple([Schema.Literal("A repeating answer was cut"), Schema.Unknown])
+
+/** What the chef's own log lines say about one turn. */
+const turnLog = () => {
+  const askedAgain: string[] = []
+  const refused: Record<string, number> = {}
+  let repetitions = 0
+  let modelCalls = 0
+  let stalls = 0
+  let detail = Option.none<string>()
+  const logger = Logger.make(({ message }) => {
+    if (Option.isSome(Schema.decodeUnknownOption(Started)(message))) {
+      modelCalls += 1
+    }
+    const rejected = Schema.decodeUnknownOption(Refused)(message)
+    if (Option.isSome(rejected)) {
+      for (const [rule, count] of Object.entries(rejected.value[1].rules)) {
+        refused[rule] = (refused[rule] ?? 0) + count
+      }
+    }
+    const stopped = Schema.decodeUnknownOption(Stopped)(message)
+    if (Option.isSome(stopped)) {
+      detail = Option.some(stopped.value[1].detail)
+    }
+    if (Option.isSome(Schema.decodeUnknownOption(Stalled)(message))) {
+      stalls += 1
+    }
+    const again = Schema.decodeUnknownOption(AskedAgain)(message)
+    if (Option.isSome(again)) {
+      askedAgain.push(again.value[1].detail)
+    }
+    if (Option.isSome(Schema.decodeUnknownOption(Cut)(message))) {
+      repetitions += 1
+    }
+  })
+  return { logger, read: () => ({ askedAgain, detail, modelCalls, refused, repetitions, stalls }) }
+}
+
+/** One question through the chef, given up after `patience`. */
+export const measure = <R>(
+  model: Layer.Layer<LanguageModel.LanguageModel, never, R>,
+  question: Question,
+  patience: Duration.Duration
+) =>
+  Effect.gen(function* () {
+    const log = turnLog()
+    const { layer } = world({
+      model: { layer: Layer.succeedContext(yield* Layer.build(model)), asked: [] },
+      kitchen: fakeKitchen({ definitions: [] })
+    })
+    const started = yield* Clock.currentTimeMillis
+    let firstText = Option.none<number>()
+    let firstCard = Option.none<number>()
+    let outcome = `gave up after ${String(Duration.toSeconds(patience))} s`
+    let textLength = 0
+    const dishes = new Map<string, string>()
+    yield* Effect.flatMap(AgentRuntime, (runtime) =>
+      Stream.runForEach(
+        runtime.run({ viewer: owner, threadId: ChatThreadId.make(randomUUID()), ...question }),
+        (event) =>
+          Effect.map(Clock.currentTimeMillis, (now) => {
+            const after = now - started
+            if (event._tag === "TextDelta") {
+              firstText = Option.orElse(firstText, () => Option.some(after))
+              textLength += event.text.length
+            } else if (event._tag === "Card" && event.card._tag === "Suggestion") {
+              firstCard = Option.orElse(firstCard, () => Option.some(after))
+              dishes.set(event.id, event.card.content.title)
+            } else if (event._tag === "Done") {
+              outcome = "done"
+            } else if (event._tag === "Failed") {
+              outcome = `failed: ${event.reason}`
+            }
+          })
+      )
+    ).pipe(
+      Effect.provide(layer),
+      Effect.timeoutOption(patience),
+      Effect.provide(Logger.layer([log.logger])),
+      Effect.provideService(References.MinimumLogLevel, "Debug")
+    )
+    return {
+      question,
+      firstText,
+      firstCard,
+      end: (yield* Clock.currentTimeMillis) - started,
+      outcome,
+      dishes: [...dishes.values()],
+      textLength,
+      ...log.read()
+    } satisfies Measured
+  }).pipe(Effect.scoped)
+
+const seconds = (milliseconds: Option.Option<number>): string =>
+  Option.match(milliseconds, { onNone: () => "never", onSome: (value) => `${(value / 1000).toFixed(1)} s` })
+
+const counts = (rules: Readonly<Record<string, number>>): string =>
+  Object.entries(rules)
+    .map(([rule, count]) => `${rule} ×${String(count)}`)
+    .join(", ")
+
+export const report = (measured: Measured): string =>
+  [
+    `[${measured.question.locale}] ${measured.question.message}`,
+    `  ${measured.outcome}${Option.match(measured.detail, { onNone: () => "", onSome: (why) => ` (${why})` })}; first text ${seconds(measured.firstText)}, first card ${seconds(measured.firstCard)}, end ${seconds(Option.some(measured.end))}`,
+    `  model calls ${String(measured.modelCalls)}, asked again: ${measured.askedAgain.join("; ") || "never"}`,
+    `  refused checks: ${counts(measured.refused) || "none"}; repetitions cut: ${String(measured.repetitions)}; stalled answers ended: ${String(measured.stalls)}`,
+    `  ${String(measured.textLength)} characters of text, ${String(measured.dishes.length)} dishes: ${measured.dishes.join(", ")}`
+  ].join("\n")
+
+/** Every question, several at a time, each reported as it ends. */
+export const evaluate = <R>(
+  model: Layer.Layer<LanguageModel.LanguageModel, never, R>,
+  options: {
+    readonly concurrency: number
+    readonly patience: Duration.Duration
+    readonly print: (line: string) => void
+  }
+) =>
+  Effect.forEach(
+    questions,
+    (question) =>
+      Effect.tap(measure(model, question, options.patience), (measured) =>
+        Effect.sync(() => {
+          options.print(report(measured))
+        })
+      ),
+    { concurrency: options.concurrency }
+  )

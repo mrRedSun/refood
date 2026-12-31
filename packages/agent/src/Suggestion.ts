@@ -1,8 +1,10 @@
 import {
   Amount,
+  type ChefProblem,
   chefStandardProblems,
   Heat,
   ingredientKey,
+  kitchenUnits,
   Locale,
   LongText,
   Minutes,
@@ -11,8 +13,9 @@ import {
   ShortText
 } from "@refood/domain"
 import { jsonSchemaOf } from "@refood/mcp-server"
-import { Option, Result, Schema } from "effect"
+import { Option, Predicate, Result, Schema, SchemaIssue, Struct } from "effect"
 import { Tool } from "effect/ai"
+import { inKitchenUnit, isWater, positionOf, settled, tidied } from "./SuggestionRepair.ts"
 
 // The chat-only tool that suggests a Recipe and saves nothing. The model names a step's ingredients
 // rather than counting them, which it gets right far more often.
@@ -23,41 +26,87 @@ const Name = ShortText
 const Quantity = Schema.Finite.annotate({ description: "pieces, grams or millilitres" })
 const Unit = Schema.Literals(["g", "ml", "piece"])
 
-const SuggestedIngredient = Schema.Struct({
+const ingredientFields = {
   name: Name,
-  quantity: Quantity,
-  unit: Unit.annotate({ description: "piece for what is counted, g for other solids, ml for liquids" }),
   note: Schema.optionalKey(ShortText.annotate({ description: "how to prepare it, such as finely diced" })),
   group: Schema.optionalKey(ShortText.annotate({ description: "such as For the sauce" })),
   optional: Schema.optionalKey(Schema.Boolean),
   substitutes: Schema.optionalKey(Schema.Array(ShortText))
-})
+}
 
-const SuggestedStep = Schema.Struct({
+const stepFields = {
   title: ShortText,
   text: Schema.NonEmptyString.check(Schema.isMaxLength(4000)),
-  minutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })),
-  heat: Schema.optionalKey(Heat),
-  doneWhen: LongText.annotate({ description: "how to tell the step is done" }),
-  uses: Schema.Array(Schema.Struct({ ingredient: Name, quantity: Quantity })).annotate({
-    description: "what goes in at this step, named as in ingredients, in the same unit; empty when nothing does"
-  })
-})
+  doneWhen: LongText.annotate({ description: "how to tell the step is done" })
+}
 
-export const SuggestedRecipe = Schema.Struct({
+const recipeFields = {
   title: Name,
+  description: LongText,
+  equipment: Schema.Array(ShortText).annotate({ description: "tools and pans with their sizes" }),
+  tips: Schema.optionalKey(Schema.Array(LongText)),
+  storage: LongText.annotate({ description: "how to store and reheat it" })
+}
+
+/** What the model is asked for. */
+export const SuggestedRecipe = Schema.Struct({
+  ...recipeFields,
   locale: Locale,
   servings: Schema.Int,
-  description: LongText,
   prepMinutes: Minutes,
   cookMinutes: Minutes,
   totalMinutes: Minutes,
-  equipment: Schema.Array(ShortText).annotate({ description: "tools and pans with their sizes" }),
-  ingredients: Schema.Array(SuggestedIngredient),
-  steps: Schema.Array(SuggestedStep),
-  tips: Schema.optionalKey(Schema.Array(LongText)),
-  storage: LongText.annotate({ description: "how to store and reheat it" })
+  ingredients: Schema.Array(
+    Schema.Struct({
+      ...ingredientFields,
+      quantity: Quantity,
+      unit: Unit.annotate({ description: "piece for what is counted, g for other solids, ml for liquids" })
+    })
+  ),
+  steps: Schema.Array(
+    Schema.Struct({
+      ...stepFields,
+      minutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })),
+      heat: Schema.optionalKey(Heat),
+      uses: Schema.Array(Schema.Struct({ ingredient: Name, quantity: Quantity })).annotate({
+        description: "what goes in at this step, named as in ingredients, in the same unit; empty when nothing does"
+      })
+    })
+  )
 })
+
+const Time = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 10_000 }))
+
+/** What is read: the same, as far as it may stray and still be settled (`SuggestionRepair`). */
+const DraftRecipe = Schema.Struct({
+  ...recipeFields,
+  locale: Schema.String,
+  servings: Schema.Finite,
+  prepMinutes: Schema.optionalKey(Time),
+  cookMinutes: Schema.optionalKey(Time),
+  totalMinutes: Schema.optionalKey(Time),
+  ingredients: Schema.Array(
+    Schema.Struct({ ...ingredientFields, quantity: Schema.optionalKey(Quantity), unit: Schema.String })
+  ),
+  steps: Schema.Array(
+    Schema.Struct({
+      ...stepFields,
+      minutes: Time,
+      heat: Schema.optionalKey(Schema.Unknown),
+      uses: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({
+            ingredient: Name,
+            quantity: Schema.optionalKey(Quantity),
+            unit: Schema.optionalKey(Schema.String)
+          })
+        )
+      )
+    })
+  )
+})
+
+type Draft = typeof DraftRecipe.Type
 
 export const suggestTool = Tool.dynamic(suggestToolName, {
   description:
@@ -65,59 +114,194 @@ export const suggestTool = Tool.dynamic(suggestToolName, {
   parameters: jsonSchemaOf(SuggestedRecipe)
 })
 
-const decodeSuggested = Schema.decodeUnknownResult(SuggestedRecipe)
+/** One thing to correct, under a rule's name, which is fit for the log. */
+interface Problem {
+  readonly rule: string
+  readonly message: string
+}
+
+/** Why a suggestion is not shown. */
+export interface Refusal {
+  /** The dish, when the arguments name one. */
+  readonly title: Option.Option<string>
+  readonly problems: readonly Problem[]
+}
+
+const decodeDraft = Schema.decodeUnknownResult(DraftRecipe)
 const decodeContent = Schema.decodeUnknownResult(Schema.toType(RecipeContent))
+const decodeHeat = Schema.decodeUnknownOption(Heat)
 const decodeAmount = Schema.decodeUnknownOption(Amount)
 const decodeServings = Schema.decodeUnknownOption(Servings)
+const decodeLocale = Schema.decodeUnknownOption(Locale)
+const titled = Schema.decodeUnknownOption(Schema.Struct({ title: Name }))
+const issuesOf = SchemaIssue.makeFormatterStandardSchemaV1()
+
+/** Where the schema refused, by field names alone: positions and values stay out of the log. */
+const schemaProblems = (error: Schema.SchemaError): readonly Problem[] =>
+  issuesOf(error.issue).issues.map((issue) => {
+    const path = (issue.path ?? []).map((segment) => (Predicate.isObject(segment) ? segment.key : segment))
+    const fields = path.filter((segment) => typeof segment === "string").join(".")
+    return { rule: `schema:${fields}`, message: `${path.map(String).join(".")}: ${issue.message}` }
+  })
+
+const hobLevels: ReadonlyMap<string, string> = new Map(
+  ["low", "mediumLow", "medium", "mediumHigh", "high"].map((level) => [level.toLowerCase(), level])
+)
+
+/** A step's heat, however its tag and level are written. Heat is optional, so what is unreadable goes. */
+const readHeat = (heat: unknown): Option.Option<Heat> => {
+  const given = typeof heat === "string" ? { level: heat } : heat
+  if (!Predicate.isObject(given)) {
+    return Option.none()
+  }
+  if (Predicate.hasProperty(given, "celsius")) {
+    return decodeHeat({ _tag: "Oven", celsius: given.celsius })
+  }
+  return Predicate.hasProperty(given, "level") && typeof given.level === "string"
+    ? decodeHeat({ _tag: "Hob", level: hobLevels.get(given.level.toLowerCase().replace(/[^a-z]/gu, "")) })
+    : Option.none()
+}
+
+/** An ingredient in kitchen units, with the unit it was written in, which its steps count in too. */
+type Line = Draft["ingredients"][number] & { readonly written: string }
+
+/** The list in kitchen units, with one line for an ingredient written twice in one unit. */
+const listed = (ingredients: Draft["ingredients"]): readonly Line[] => {
+  const lines = new Map<string, Line>()
+  for (const given of ingredients) {
+    const ingredient = { ...given, written: given.unit }
+    const measured =
+      ingredient.quantity === undefined
+        ? ingredient
+        : {
+            ...ingredient,
+            ...inKitchenUnit(ingredient.name, { quantity: ingredient.quantity, unit: ingredient.unit })
+          }
+    const key = `${ingredientKey(measured.name)}\n${measured.unit}`
+    const before = lines.get(key)
+    lines.set(
+      key,
+      before?.quantity === undefined || measured.quantity === undefined
+        ? (before ?? measured)
+        : {
+            ...before,
+            quantity: before.quantity + measured.quantity,
+            optional: (before.optional ?? false) && (measured.optional ?? false)
+          }
+    )
+  }
+  return [...lines.values()]
+}
+
+/** The draft as a Recipe: kitchen units, steps that count their ingredients, times that agree. */
+const assembled = (draft: Draft): Result.Result<RecipeContent, readonly Problem[]> => {
+  const problems: Problem[] = []
+  const ingredients = [...listed(draft.ingredients)]
+  const uses = draft.steps.map((step, stepIndex) =>
+    (step.uses ?? []).flatMap((use) => {
+      const names = ingredients.map((ingredient) => ingredient.name)
+      let position = Option.getOrUndefined(positionOf(names, use.ingredient))
+      if (position === undefined && isWater(use.ingredient)) {
+        position = ingredients.push({ name: use.ingredient, unit: "ml", written: "ml" }) - 1
+      }
+      const ingredient = position === undefined ? undefined : ingredients[position]
+      if (position === undefined || ingredient === undefined) {
+        problems.push({
+          rule: "unlisted-ingredient",
+          message: `Step ${String(stepIndex + 1)} uses "${use.ingredient}", which is not listed in ingredients.`
+        })
+        return []
+      }
+      const given =
+        use.quantity === undefined
+          ? undefined
+          : inKitchenUnit(ingredient.name, { quantity: use.quantity, unit: use.unit ?? ingredient.written })
+      if (given !== undefined && use.unit !== undefined && given.unit !== ingredient.unit) {
+        problems.push({
+          rule: "step-unit",
+          message: `Step ${String(stepIndex + 1)} must give "${ingredient.name}" in ${ingredient.unit}.`
+        })
+      }
+      return [{ ingredient: position, quantity: given?.quantity }]
+    })
+  )
+  const agreed = ingredients.map((ingredient, index) =>
+    settled(
+      ingredient.quantity,
+      ingredient.unit,
+      uses.flatMap((step) => step.filter((use) => use.ingredient === index).map((use) => use.quantity))
+    )
+  )
+  /** How many of each ingredient's uses have been read, in step order. */
+  const read = agreed.map(() => 0)
+  const { locale, servings, steps, prepMinutes, cookMinutes, totalMinutes, ...rest } = draft
+  const prep = prepMinutes === undefined ? undefined : Math.round(prepMinutes)
+  const cook = cookMinutes === undefined ? undefined : Math.round(cookMinutes)
+  const total =
+    totalMinutes === undefined && (prep === undefined || cook === undefined)
+      ? undefined
+      : Math.max(Math.round(totalMinutes ?? (prep ?? 0) + (cook ?? 0)), prep ?? 0, cook ?? 0)
+  const content = decodeContent({
+    ...rest,
+    locale: Option.getOrUndefined(decodeLocale(locale.slice(0, 2).toLowerCase())),
+    servings: Option.getOrUndefined(decodeServings(Math.round(servings))),
+    ...(prep === undefined ? {} : { prepMinutes: prep }),
+    ...(cook === undefined ? {} : { cookMinutes: cook }),
+    ...(total === undefined ? {} : { totalMinutes: total }),
+    ingredients: ingredients.map((line, index) => {
+      const ingredient = Struct.omit(line, ["quantity", "unit", "written"])
+      // A missing amount is the chef's standard to refuse; this says why it is missing.
+      const amount = decodeAmount({ quantity: agreed[index]?.total, unit: line.unit })
+      if (!kitchenUnits.some((unit) => unit === line.unit)) {
+        problems.push({ rule: "unit", message: `"${line.name}" is in ${line.unit}. Give it in g, ml or piece.` })
+      }
+      return { ...ingredient, amount, confidence: Option.none(), grams: Option.none(), nutrition: Option.none() }
+    }),
+    steps: steps.map((written, stepIndex) => {
+      const step = Struct.omit(written, ["minutes", "heat", "uses"])
+      const cooked = readHeat(written.heat)
+      return {
+        ...step,
+        ...(Option.isSome(cooked) ? { heat: cooked.value } : {}),
+        // A step takes at least a minute.
+        timerSeconds: Option.some(Math.max(1, Math.round(written.minutes)) * 60),
+        uses: (uses[stepIndex] ?? []).flatMap(({ ingredient }) => {
+          const at = read[ingredient] ?? 0
+          read[ingredient] = at + 1
+          // A repeat goes: the step's text still names it, and the card counts it once.
+          if (at > 0 && agreed[ingredient]?.repeats === true) {
+            return []
+          }
+          const amount = decodeAmount({ quantity: agreed[ingredient]?.uses[at], unit: ingredients[ingredient]?.unit })
+          return [{ ingredient, ...(Option.isSome(amount) ? { amount: amount.value } : {}) }]
+        })
+      }
+    })
+  })
+  if (Result.isFailure(content)) {
+    return Result.fail([...problems, ...schemaProblems(content.failure)])
+  }
+  const all = [...problems, ...chefStandardProblems(content.success)]
+  return all.length > 0 ? Result.fail(all) : Result.succeed(content.success)
+}
 
 /**
  * The model's arguments as the Recipe a card shows, or what to correct: the schema's complaint, an
  * ingredient a step uses but the list lacks, or anything the chef's standard refuses.
  */
-export const readSuggestion = (input: unknown): Result.Result<RecipeContent, readonly string[]> => {
-  const decoded = decodeSuggested(input, { onExcessProperty: "error" })
-  if (Result.isFailure(decoded)) {
-    return Result.fail([decoded.failure.message])
-  }
-  const { ingredients, servings, steps, ...rest } = decoded.success
-  const positions = new Map(ingredients.map((ingredient, index) => [ingredientKey(ingredient.name), index]))
-  const problems: string[] = []
-  const content = decodeContent({
-    ...rest,
-    servings: Option.getOrUndefined(decodeServings(servings)),
-    ingredients: ingredients.map(({ quantity, unit, ...ingredient }) => {
-      const amount = decodeAmount({ quantity, unit })
-      if (Option.isNone(amount)) {
-        problems.push(`"${ingredient.name}" needs an amount above zero.`)
-      }
-      return { ...ingredient, amount, confidence: Option.none(), grams: Option.none(), nutrition: Option.none() }
-    }),
-    steps: steps.map(({ minutes, uses, ...step }, index) => ({
-      ...step,
-      timerSeconds: Option.some(minutes * 60),
-      uses: uses.flatMap((use) => {
-        const position = positions.get(ingredientKey(use.ingredient))
-        if (position === undefined) {
-          problems.push(`Step ${String(index + 1)} uses "${use.ingredient}", which is not listed in ingredients.`)
-          return []
-        }
-        const amount = decodeAmount({ quantity: use.quantity, unit: ingredients[position]?.unit })
-        return [{ ingredient: position, ...(Option.isSome(amount) ? { amount: amount.value } : {}) }]
-      })
-    }))
-  })
-  if (Result.isFailure(content)) {
-    return Result.fail([...problems, content.failure.message])
-  }
-  const all = [...problems, ...chefStandardProblems(content.success)]
-  return all.length > 0 ? Result.fail(all) : Result.succeed(content.success)
+export const readSuggestion = (input: unknown): Result.Result<RecipeContent, Refusal> => {
+  const tidy = tidied(input)
+  const title = Option.map(titled(tidy), (recipe) => recipe.title)
+  const decoded = decodeDraft(tidy, { errors: "all" })
+  const read = Result.isFailure(decoded) ? Result.fail(schemaProblems(decoded.failure)) : assembled(decoded.success)
+  return Result.mapError(read, (problems) => ({ title, problems }))
 }
 
 const SavedContent = Schema.Struct({ content: RecipeContent })
 const decodeSaved = Schema.decodeUnknownOption(SavedContent)
 
 /** What the chef's own `create_recipe` call must correct. Arguments that do not parse are the tool's to refuse. */
-export const createProblems = (input: unknown): readonly string[] =>
+export const createProblems = (input: unknown): readonly ChefProblem[] =>
   Option.match(decodeSaved(input), {
     onNone: () => [],
     onSome: ({ content }) => chefStandardProblems(content)

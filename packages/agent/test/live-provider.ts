@@ -32,9 +32,10 @@ const settings = Layer.succeed(ModelProviderSettings, {
     model: process.env["MODEL_MODEL"] ?? defaultModel
   },
   fallback: Option.none(),
+  reasoningEffort: Option.none(),
   userAgent,
   requestTimeout: Duration.seconds(90),
-  maxResponseBytes: 2_000_000,
+  maxResponseBytes: 16_000_000,
   retries: 1
 })
 
