@@ -246,11 +246,11 @@ describe.skipIf(!hasTestDatabase)("KitchenNote, WeeklyPlan, MealSlot, ShoppingLi
         Effect.gen(function* () {
           const households = yield* HouseholdRepository
           const checkpoints = yield* CheckpointRepository
-          const before = yield* households.get
+          const before = (yield* households.current).household
           const { id } = yield* turn(households.rename(before.version, "Кухня на Подолі"))
-          assert.strictEqual((yield* households.get).name, "Кухня на Подолі")
+          assert.strictEqual((yield* households.current).household.name, "Кухня на Подолі")
           yield* checkpoints.undo(id)
-          assert.strictEqual((yield* households.get).name, before.name)
+          assert.strictEqual((yield* households.current).household.name, before.name)
         })
       )
     )
@@ -334,18 +334,22 @@ describe.skipIf(!hasTestDatabase)("KitchenNote, WeeklyPlan, MealSlot, ShoppingLi
           )
           const list = yield* inApp(lists.create(Option.none(), items(["Морква", 300])))
           const note = yield* inApp(notes.create("Чайник протікає"))
-          const household = yield* households.get
+          const household = (yield* households.current).household
 
           interface Case {
             readonly kind: string
             readonly change: Effect.Effect<
               { readonly version: AggregateVersion },
               NotFound | RevisionConflict,
-              ChangeContext
+              ChangeContext | HouseholdScope
             >
             readonly later: (
               version: AggregateVersion
-            ) => Effect.Effect<{ readonly version: AggregateVersion }, NotFound | RevisionConflict, ChangeContext>
+            ) => Effect.Effect<
+              { readonly version: AggregateVersion },
+              NotFound | RevisionConflict,
+              ChangeContext | HouseholdScope
+            >
           }
           const cases: readonly Case[] = [
             {

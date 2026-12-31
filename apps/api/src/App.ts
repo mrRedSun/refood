@@ -1,0 +1,41 @@
+import {
+  DatabaseLive,
+  HouseholdRepositoryLive,
+  InviteRepositoryLive,
+  MemberRepositoryLive,
+  SessionRepositoryLive,
+  SignInAttemptRepositoryLive
+} from "@refood/db"
+import { Layer } from "effect"
+import { SecureRandom } from "effect/crypto"
+import { FetchHttpClient } from "effect/http"
+import { ApiRoutes } from "./http/ApiHandlers.ts"
+import { PageRoutes } from "./http/Pages.ts"
+import { SecurityMiddleware } from "./http/Security.ts"
+import { OidcClient } from "./oidc/OidcClient.ts"
+import { ApiSettings } from "./Settings.ts"
+import { WebSessions } from "./WebSessions.ts"
+
+/**
+ * Every route the api serves, with the origin check and security headers around them. It needs
+ * the repositories, the OIDC client and the settings, so tests can give it fakes.
+ */
+export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, SecurityMiddleware).pipe(
+  Layer.provide(WebSessions.layer)
+)
+
+/** The repositories on Postgres, migrated before the first request. */
+export const RepositoriesLive = Layer.mergeAll(
+  MemberRepositoryLive,
+  SessionRepositoryLive,
+  SignInAttemptRepositoryLive,
+  HouseholdRepositoryLive,
+  InviteRepositoryLive
+).pipe(Layer.provide(DatabaseLive))
+
+/** The live services behind `AppRoutes`, read from the environment. */
+export const ServicesLive = Layer.mergeAll(
+  OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
+  RepositoriesLive,
+  SecureRandom.layerWebCrypto
+).pipe(Layer.provideMerge(ApiSettings.layer))

@@ -2,7 +2,8 @@ import { PgClient } from "@effect/sql-pg"
 import { Config, Context, Effect, Layer, type Redacted } from "effect"
 import { Migrator } from "effect/sql"
 import initial from "./migrations/0001_initial.ts"
-import rowOrder from "./migrations/0002_row_order.ts"
+import signInAndInvites from "./migrations/0002_sign_in_and_invites.ts"
+import rowOrder from "./migrations/0003_row_order.ts"
 
 /**
  * Migrations, in order. They are forward-only and must be safe to run while the previous release
@@ -10,7 +11,8 @@ import rowOrder from "./migrations/0002_row_order.ts"
  */
 export const migrations = Migrator.fromRecord({
   "0001_initial": initial,
-  "0002_row_order": rowOrder
+  "0002_sign_in_and_invites": signInAndInvites,
+  "0003_row_order": rowOrder
 })
 
 const runMigrations = Migrator.make({})
