@@ -35,3 +35,11 @@ export const countOf = (locale: Locale, count: number, forms: PluralForms): stri
 /** A calendar date as the locale writes it, such as "3 Jan 2027" or "3 січ. 2027 р.". */
 export const formatDate = (locale: Locale, date: Date): string =>
   new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(date)
+
+/** A number as the locale writes it, to at most one decimal place. */
+export const formatNumber = (locale: Locale, value: number): string =>
+  new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value)
+
+/** An amount of hryvnias as the locale writes it. */
+export const formatMoney = (locale: Locale, uah: number): string =>
+  new Intl.NumberFormat(locale, { style: "currency", currency: "UAH" }).format(uah)
