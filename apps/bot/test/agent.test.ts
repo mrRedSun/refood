@@ -8,9 +8,9 @@ import {
   TelegramLinkRepository
 } from "@refood/db"
 import { GuardedFetch } from "@refood/importer"
-import { ConfigProvider, Duration, Effect, Layer, Redacted } from "effect"
+import { ConfigProvider, Duration, Effect, FileSystem, Layer, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { FetchHttpClient } from "effect/http"
+import { FetchHttpClient, HttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { PgClient } from "@effect/sql-pg"
 import { agentWith, BotServices } from "../src/App.ts"
@@ -22,11 +22,16 @@ import { deliver, fakeTelegram, makeWorld, type World } from "./support/world.ts
 import { inThread, message, olena, tap } from "./support/updates.ts"
 
 /** The bot with the real agent, tools and Postgres; Telegram and the model are fakes. */
-const realBot = (world: World, url: string, model: ReturnType<typeof scriptedModel>) =>
+const realBot = (world: World, url: string, mediaRoot: string, model: ReturnType<typeof scriptedModel>) =>
   BotServices.pipe(
     Layer.provideMerge(Identity.layer),
     Layer.provideMerge(
-      agentWith({ model: model.layer, fetcher: GuardedFetch.layerLive, silpoHttp: FetchHttpClient.layer })
+      agentWith({
+        model: model.layer,
+        fetcher: GuardedFetch.layerLive,
+        silpoHttp: FetchHttpClient.layer,
+        photoHttp: NoPhotoSources
+      })
     ),
     Layer.provideMerge(fakeTelegram(world)),
     Layer.provide(
@@ -38,8 +43,18 @@ const realBot = (world: World, url: string, model: ReturnType<typeof scriptedMod
       })
     ),
     Layer.provide(NodeServices.layer),
-    Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { DATABASE_URL: url, MODEL_API_KEY: "test" } })))
+    Layer.provide(
+      ConfigProvider.layer(
+        ConfigProvider.fromEnv({ env: { DATABASE_URL: url, MODEL_API_KEY: "test", REFOOD_MEDIA_DIR: mediaRoot } })
+      )
+    )
   )
+
+/** Every photo source is out of reach, so a suggestion's card has no photo. */
+const NoPhotoSources = Layer.succeed(
+  HttpClient.HttpClient,
+  HttpClient.make(() => Effect.die(new Error("Photo sources are not part of this suite")))
+)
 
 const database = (url: string) => PgClient.layer({ url: Redacted.make(url) })
 
@@ -58,6 +73,29 @@ const signUp = (url: string) =>
       )
     )
   )
+
+/** The arguments of a `suggest_recipe` call that meets the chef's standard. */
+const suggestion = {
+  title: "Buttered beets",
+  locale: "en",
+  servings: 2,
+  description: "Sweet beets glazed in butter.",
+  prepMinutes: 5,
+  cookMinutes: 20,
+  totalMinutes: 25,
+  equipment: ["saucepan, 2 l"],
+  ingredients: [{ name: "Beetroot", quantity: 400, unit: "g" }],
+  steps: [
+    {
+      title: "Glaze",
+      text: "Cook the beetroot until tender.",
+      minutes: 20,
+      doneWhen: "A knife goes through easily.",
+      uses: [{ ingredient: "Beetroot", quantity: 400 }]
+    }
+  ],
+  storage: "Keeps two days in the fridge."
+}
 
 /** Database and tool calls take real time, so the test waits for what it expects. */
 const until = (condition: () => boolean, expected: string) =>
@@ -82,6 +120,9 @@ describe.skipIf(!hasTestDatabase)("the bot on the real agent and database", () =
   it.live("links, answers in the thread asked in, keeps threads apart, and undoes a change", () =>
     Effect.gen(function* () {
       const url = yield* freshDatabase
+      const mediaRoot = yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>
+        fs.makeTempDirectoryScoped({ prefix: "refood-bot-media-" })
+      )
       const memberId = yield* signUp(url)
       const world = makeWorld()
       const model = scriptedModel()
@@ -131,6 +172,14 @@ describe.skipIf(!hasTestDatabase)("the bot on the real agent and database", () =
         const notes = yield* sql`SELECT id FROM kitchen_notes WHERE deleted_at IS NULL`
         assert.strictEqual(notes.length, 0)
 
+        model.scripts.push(callsTool("suggest_recipe", suggestion), says("A quick one."))
+        yield* deliver(message(olena, "What can I cook?", inThread(5)))
+        yield* until(() => world.posted.some((post) => post.text.includes("Buttered beets")), "the suggestion")
+        yield* deliver(tap(olena, buttonData(world, "Save recipe"), undefined, inThread(5)))
+        yield* until(() => world.posted.some((post) => post.text === "Saved to your recipes."), "the save")
+        const recipes = yield* sql`SELECT id FROM recipes WHERE deleted_at IS NULL`
+        assert.strictEqual(recipes.length, 1)
+
         yield* deliver(message(olena, "/reset", inThread(9)))
         yield* answered(world, "The conversation starts over.")
         const left = yield* sql`SELECT conversation_key FROM chat_threads WHERE deleted_at IS NULL`
@@ -138,7 +187,7 @@ describe.skipIf(!hasTestDatabase)("the bot on the real agent and database", () =
           left.map((row) => row["conversation_key"]),
           ["telegram:111:5"]
         )
-      }).pipe(Effect.provide(Layer.merge(realBot(world, url, model), database(url))))
-    })
+      }).pipe(Effect.provide(Layer.merge(realBot(world, url, mediaRoot, model), database(url))))
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
   )
 })

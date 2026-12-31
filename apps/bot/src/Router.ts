@@ -1,5 +1,5 @@
 import { checkUrl, canonicalUrl, findVideoSource } from "@refood/importer"
-import { AgentCheckpointId, type TelegramAccount, TelegramUserId } from "@refood/domain"
+import { AgentCheckpointId, ChatCardId, type TelegramAccount, TelegramUserId } from "@refood/domain"
 import { DateTime, Duration, Option, Schema } from "effect"
 import type { Message, Update } from "./telegram/Update.ts"
 
@@ -23,7 +23,8 @@ export const Command = Schema.TaggedUnion({
   /** A private message with nothing the bot reads, such as a voice note or a sticker. */
   Unsupported: {},
   Undo: { callbackId: Schema.String, checkpointId: AgentCheckpointId },
-  Apply: { callbackId: Schema.String, actionId: Schema.String }
+  Apply: { callbackId: Schema.String, actionId: Schema.String },
+  Save: { callbackId: Schema.String, cardId: ChatCardId }
 })
 export type Command = typeof Command.Type
 
@@ -42,6 +43,7 @@ export interface Incoming {
 type User = NonNullable<Message["from"]>
 
 const isCheckpointId = Schema.is(AgentCheckpointId)
+const isCardId = Schema.is(ChatCardId)
 
 const accountOf = (user: User): TelegramAccount => ({
   userId: TelegramUserId.make(user.id),
@@ -171,6 +173,9 @@ const callbackCommand = (callbackId: string, data: string): Option.Option<Comman
   const [kind, value = ""] = data.split(":")
   if (kind === "u" && isCheckpointId(value)) {
     return Option.some(Command.cases.Undo.make({ callbackId, checkpointId: value }))
+  }
+  if (kind === "s" && isCardId(value)) {
+    return Option.some(Command.cases.Save.make({ callbackId, cardId: value }))
   }
   return kind === "a" && value !== ""
     ? Option.some(Command.cases.Apply.make({ callbackId, actionId: value }))

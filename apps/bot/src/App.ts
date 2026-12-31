@@ -7,15 +7,20 @@ import {
   HouseholdContextSourceLive,
   HouseholdRepositoryLive,
   ImportJobStoreLive,
+  SuggestionStoreLive,
   TelegramLinkRepositoryLive
 } from "@refood/db"
-import { GuardedFetch } from "@refood/importer"
+import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
 import {
   CatalogueLive,
+  DishPhotosLive,
   HouseholdData,
   ImporterLive,
   ImportJobs,
   McpTools,
+  mediaConfig,
+  MediaSettings,
+  MediaStore,
   PlanningAccess,
   SilpoClientLive
 } from "@refood/mcp-server"
@@ -24,7 +29,7 @@ import type { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, type HttpClient, HttpRouter } from "effect/http"
 import { createServer } from "node:http"
-import { ChatAgentLive, CulinaryAssistantLive, HouseholdWritesLive } from "./Adapters.ts"
+import { CardPhotosLive, ChatAgentLive, CulinaryAssistantLive, HouseholdWritesLive } from "./Adapters.ts"
 import { Bot } from "./Bot.ts"
 import { Chats } from "./Chat.ts"
 import { HealthRoutes, PollHealth } from "./Health.ts"
@@ -70,19 +75,37 @@ export interface AgentParts {
   readonly fetcher: Layer.Layer<GuardedFetch, Config.ConfigError>
   /** The HTTP client toward Silpo's authorization server and MCP endpoint. */
   readonly silpoHttp: Layer.Layer<HttpClient.HttpClient>
+  /** The HTTP client toward the openly licensed photo sources. */
+  readonly photoHttp: Layer.Layer<HttpClient.HttpClient>
 }
+
+/** The images on the volume the api serves them from, and the dish photo finder. */
+const mediaWith = (photoHttp: Layer.Layer<HttpClient.HttpClient>) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const media = yield* mediaConfig
+      const settings = Layer.succeed(MediaSettings, media)
+      return Layer.mergeAll(
+        settings,
+        MediaStore.layer.pipe(Layer.provide(settings)),
+        PhotoSearch.layer.pipe(Layer.provide([photoHttp, Layer.succeed(PhotoSearchSettings, media)]))
+      )
+    })
+  )
 
 /**
  * The repositories on the database the api migrates, which this process only attaches to, and what
  * else needs the database.
  */
-const StoresLive = Layer.mergeAll(
+const storesWith = (media: ReturnType<typeof mediaWith>) => Layer.mergeAll(
   TelegramLinkRepositoryLive,
   ChatThreadStoreLive,
   ChatThreadRepositoryLive,
   HouseholdContextSourceLive,
   ImportJobStoreLive,
   SilpoClientLive,
+  SuggestionStoreLive,
+  DishPhotosLive.pipe(Layer.provide(media)),
   PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
   HouseholdData.layer
 ).pipe(Layer.provide(Layer.merge(AttachedDatabaseLive, SecureRandom.layerWebCrypto)))
@@ -91,8 +114,9 @@ const StoresLive = Layer.mergeAll(
  * The bot's ports over the same agent, tool surface, threads and stores as the api. Configuration
  * (`DATABASE_URL`, `MODEL_*`, `SILPO_*`, `REFOOD_*`) comes from the current `ConfigProvider`.
  */
-export const agentWith = (parts: AgentParts) =>
-  Layer.mergeAll(ChatAgentLive, CulinaryAssistantLive, HouseholdWritesLive).pipe(
+export const agentWith = (parts: AgentParts) => {
+  const media = mediaWith(parts.photoHttp)
+  return Layer.mergeAll(ChatAgentLive, CulinaryAssistantLive, HouseholdWritesLive, CardPhotosLive).pipe(
     Layer.provideMerge(AgentRuntime.layer),
     Layer.provideMerge(McpTools.layer),
     Layer.provideMerge(Layer.mergeAll(ImportJobs.layerFor("bot"), RecipeTranslatorLive)),
@@ -100,18 +124,21 @@ export const agentWith = (parts: AgentParts) =>
     Layer.provideMerge(ImporterLive),
     Layer.provideMerge(
       Layer.mergeAll(
-        StoresLive.pipe(Layer.provide(parts.silpoHttp)),
+        storesWith(media).pipe(Layer.provide(parts.silpoHttp)),
+        media,
         CatalogueLive,
         parts.model.pipe(Layer.provideMerge(ModelProviderSettings.layer), Layer.provide(FetchHttpClient.layer))
       )
     ),
     Layer.provideMerge(Layer.mergeAll(parts.fetcher, SecureRandom.layerWebCrypto))
   )
+}
 
 const Agent = agentWith({
   model: ModelProviderLive,
   fetcher: GuardedFetch.layerLive,
-  silpoHttp: FetchHttpClient.layer
+  silpoHttp: FetchHttpClient.layer,
+  photoHttp: FetchHttpClient.layer
 })
 
 const Telegram = Layer.unwrap(Effect.map(Effect.service(BotSettings), (settings) => TelegramApiLive(settings)))

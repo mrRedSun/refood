@@ -1,10 +1,33 @@
-import { clipText, type Confidence, type Ingredient, type Locale } from "@refood/domain"
-import type { ImportDraft } from "@refood/importer"
-import { Option } from "effect"
+import {
+  type Amount,
+  clipText,
+  type Confidence,
+  type Heat,
+  type Ingredient,
+  type Locale,
+  type RecipeContent,
+  type RecipeImage,
+  type RecipeStep,
+  type ToolCard
+} from "@refood/domain"
+import type { ImportDraft, RecipeDetails } from "@refood/importer"
+import { DateTime, Option } from "effect"
 import { type Messages, messages } from "./Messages.ts"
 import { escapeHtml, telegramLimit } from "./Text.ts"
 
 const clip = (text: string, limit: number) => clipText(text, limit, { measure: "utf16", ellipsis: "…" })
+
+/**
+ * Free text made safe for one line. Escaping can multiply its length, so a text that grows too long
+ * for a message is cut shorter rather than sent in a line Telegram would refuse.
+ */
+const safe = (text: string, limit: number): string => {
+  const escaped = escapeHtml(clip(text, limit))
+  return escaped.length <= telegramLimit - 500 ? escaped : escapeHtml(clip(text, 500))
+}
+
+const formatAmount = (amount: Amount, locale: Locale): string =>
+  `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(amount.quantity)} ${messages[locale].units[amount.unit]}`
 
 const confidenceNote = (confidence: Confidence, text: Messages): Option.Option<string> => {
   switch (confidence._tag) {
@@ -17,16 +40,213 @@ const confidenceNote = (confidence: Confidence, text: Messages): Option.Option<s
   }
 }
 
-const ingredientLine = (ingredient: Ingredient, text: Messages): string => {
+const ingredientLine = (ingredient: Ingredient, locale: Locale): string => {
+  const text = messages[locale]
   const amount = Option.match(ingredient.amount, {
     onNone: () => "",
-    onSome: (value) => ` — ${value.quantity.toString()} ${value.unit}`
+    onSome: (value) => ` — ${formatAmount(value, locale)}`
   })
+  const asides = [
+    ...(ingredient.note === undefined ? [] : [ingredient.note]),
+    ...(ingredient.optional === true ? [text.optional] : []),
+    ...((ingredient.substitutes?.length ?? 0) === 0
+      ? []
+      : [text.substitutes((ingredient.substitutes ?? []).join(", "))]),
+    ...(ingredient.asWritten === undefined ? [] : [text.asWritten(ingredient.asWritten)])
+  ]
+  const aside = asides.length === 0 ? "" : `, ${safe(asides.join("; "), 300)}`
   const note = Option.match(
     Option.flatMap(ingredient.confidence, (confidence) => confidenceNote(confidence, text)),
     { onNone: () => "", onSome: (value) => ` <i>(${escapeHtml(value)})</i>` }
   )
-  return `• ${escapeHtml(clip(ingredient.name, 120) + amount)}${note}`
+  return `• ${safe(ingredient.name, 120)}${escapeHtml(amount)}${aside}${note}`
+}
+
+/** The ingredient lines, with a heading wherever the part of the dish changes. */
+const ingredientLines = (ingredients: readonly Ingredient[], locale: Locale): readonly string[] =>
+  ingredients.flatMap((ingredient, index) => [
+    ...(ingredient.group !== undefined && ingredient.group !== ingredients[index - 1]?.group
+      ? [`<i>${safe(ingredient.group, 120)}</i>`]
+      : []),
+    ingredientLine(ingredient, locale)
+  ])
+
+const heatText = (heat: Heat, text: Messages): string =>
+  heat._tag === "Hob" ? text.hob[heat.level] : text.oven(heat.celsius)
+
+const stepLines = (
+  step: RecipeStep,
+  index: number,
+  ingredients: readonly Ingredient[],
+  locale: Locale
+): readonly string[] => {
+  const text = messages[locale]
+  const timing = [
+    ...(step.heat === undefined ? [] : [heatText(step.heat, text)]),
+    ...Option.match(step.timerSeconds, {
+      onNone: () => [],
+      onSome: (seconds) => [text.minutes(Math.ceil(seconds / 60))]
+    })
+  ]
+  const uses = (step.uses ?? []).flatMap((use) => {
+    const name = ingredients[use.ingredient]?.name
+    return name === undefined
+      ? []
+      : [use.amount === undefined ? name : `${name} ${formatAmount(use.amount, locale)}`]
+  })
+  const title = step.title === undefined ? "" : `<b>${safe(step.title, 120)}</b>. `
+  return [
+    `${(index + 1).toString()}. ${title}${safe(step.text, 1500)}${timing.length === 0 ? "" : ` <i>(${escapeHtml(timing.join(", "))})</i>`}`,
+    ...(uses.length === 0 ? [] : [`<i>${safe(text.inStep(uses.join(", ")), 500)}</i>`]),
+    ...(step.doneWhen === undefined ? [] : [`<i>${safe(text.doneWhen(step.doneWhen), 500)}</i>`])
+  ]
+}
+
+/** What a message shows of a Recipe: an import's draft, or the content of a chat card. */
+type ShownRecipe = Pick<ImportDraft, "title" | "servings" | "ingredients" | "steps"> & RecipeDetails
+
+const headerLines = (recipe: ShownRecipe, locale: Locale): readonly string[] => {
+  const text = messages[locale]
+  const times = (
+    [
+      [recipe.prepMinutes, text.prepTime],
+      [recipe.cookMinutes, text.cookTime],
+      [recipe.totalMinutes, text.totalTime]
+    ] as const
+  ).flatMap(([minutes, label]) => (minutes === undefined ? [] : [label(text.minutes(minutes))]))
+  return [
+    `<b>${safe(recipe.title, 200)}</b>`,
+    ...(recipe.description === undefined ? [] : [safe(recipe.description, 600)]),
+    ...(times.length === 0 ? [] : [escapeHtml(times.join(" · "))]),
+    ...Option.match(recipe.servings, { onNone: () => [], onSome: (count) => [text.servings(count)] }),
+    ...((recipe.equipment?.length ?? 0) === 0
+      ? []
+      : [safe(text.equipment((recipe.equipment ?? []).join(", ")), 500)])
+  ]
+}
+
+/** Ingredients, then the numbered method, then tips and storage. Every line is complete markup. */
+const bodyLines = (recipe: ShownRecipe, locale: Locale): readonly string[] => {
+  const text = messages[locale]
+  return [
+    ...(recipe.ingredients.length > 0 ? [`\n<b>${text.ingredients}</b>`] : []),
+    ...ingredientLines(recipe.ingredients, locale),
+    ...(recipe.steps.length > 0 ? [`\n<b>${text.method}</b>`] : []),
+    ...recipe.steps.flatMap((step, index) => stepLines(step, index, recipe.ingredients, locale)),
+    ...((recipe.tips?.length ?? 0) === 0 ? [] : [`\n<b>${text.tips}</b>`]),
+    ...(recipe.tips ?? []).map((tip) => `• ${safe(tip, 600)}`),
+    ...(recipe.storage === undefined ? [] : [`\n<b>${text.storage}</b>`, safe(recipe.storage, 600)])
+  ]
+}
+
+/** Whole lines joined into as few messages as hold them. */
+const inMessages = (lines: readonly string[]): readonly string[] =>
+  lines.reduce<readonly string[]>((messages, line) => {
+    const last = messages.at(-1)
+    return last === undefined || last.length + line.length + 1 > telegramLimit
+      ? [...messages, line.replace(/^\n/u, "")]
+      : [...messages.slice(0, -1), `${last}\n${line}`]
+  }, [])
+
+/** A chat card's Recipe, whole, as HTML messages. */
+export const renderRecipeMessages = (content: RecipeContent, locale: Locale): readonly string[] => {
+  const recipe: ShownRecipe = { ...content, servings: Option.some(content.servings) }
+  return inMessages([...headerLines(recipe, locale), ...bodyLines(recipe, locale)])
+}
+
+/** An author and a link are required under an attribution license and optional otherwise. */
+const stated = (value: string | Option.Option<string>): string | null =>
+  typeof value === "string" ? value : Option.getOrNull(value)
+
+/** The caption of a dish photo: the title, and the credit its license asks for. */
+export const photoCaption = (title: string, photo: RecipeImage, locale: Locale): string => {
+  const author = stated(photo.author)
+  const url = stated(photo.sourceUrl)
+  const credit = [
+    ...(author === null ? [] : [clip(author, 200)]),
+    ...(photo.license === "uploaded" ? [] : [photo.license]),
+    // A link too long to keep whole is left out rather than cut.
+    ...(url === null || url.length > 500 ? [] : [url])
+  ].join(" · ")
+  return [
+    `<b>${escapeHtml(clip(title, 100))}</b>`,
+    ...(credit === "" ? [] : [escapeHtml(messages[locale].photoCredit(credit))])
+  ].join("\n")
+}
+
+
+
+/** The most lines one short card adds to a reply. */
+const maxCardLines = 30
+
+const listed = (heading: string, lines: readonly string[]): string =>
+  [heading, ...lines.slice(0, maxCardLines), ...(lines.length > maxCardLines ? ["…"] : [])].join("\n")
+
+const dayName = (weekStart: string, day: number, locale: Locale): string =>
+  new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(
+    DateTime.toDateUtc(DateTime.add(DateTime.makeUnsafe(weekStart), { days: day }))
+  )
+
+/** A card that reads as a few lines of plain text in the reply. A Recipe is sent on its own. */
+export type ShortCard = Exclude<ToolCard, { readonly _tag: "Recipe" | "Suggestion" }>
+
+export const cardText = (card: ShortCard, locale: Locale): string => {
+  const text = messages[locale]
+  switch (card._tag) {
+    case "RecipeList":
+      return listed(
+        text.recipeList,
+        card.recipes.map((recipe) =>
+          recipe.totalMinutes === undefined
+            ? `• ${recipe.title}`
+            : `• ${recipe.title} — ${text.minutes(recipe.totalMinutes)}`
+        )
+      )
+    case "WeeklyPlan": {
+      const planned = card.slots.flatMap((slot) =>
+        Option.match(slot.recipe, {
+          onNone: () => [],
+          onSome: ({ title }) => [
+            `• ${dayName(card.weekStart, slot.day, locale)}, ${text.meals[slot.meal]} — ${title} (${text.servings(slot.servings)})`
+          ]
+        })
+      )
+      return listed(text.weekPlan(card.weekStart), planned.length === 0 ? [text.emptyPlan] : planned)
+    }
+    case "ShoppingList": {
+      const items = card.items.map((item) => {
+        const amount = Option.match(item.amount, {
+          onNone: () => "",
+          onSome: (value) => ` — ${formatAmount(value, locale)}`
+        })
+        return `${item.checked ? "✓" : "•"} ${item.name}${amount}`
+      })
+      return listed(text.shoppingList, items.length === 0 ? [text.emptyShoppingList] : items)
+    }
+    case "Products":
+      return listed(
+        text.products,
+        card.products.map((product) => {
+          const price = new Intl.NumberFormat(locale, { style: "currency", currency: "UAH" }).format(product.price)
+          const stock = product.inStock ? "" : ` (${text.outOfStock})`
+          return `• ${product.title} — ${price} / ${product.unit}${stock}`
+        })
+      )
+    case "CartChange": {
+      const added = card.diff.filter((change) => change.from === 0).length
+      const removed = card.diff.filter((change) => change.to === 0).length
+      return listed(
+        text.cartCard(added, removed, card.diff.length - added - removed),
+        card.diff.map(
+          (change) => `• ${change.title ?? change.productId}: ${change.from.toString()} → ${change.to.toString()}`
+        )
+      )
+    }
+    case "KitchenNote":
+      return text.noteCard(card.text)
+    case "ImportJob":
+      return text.importCard
+  }
 }
 
 /**
@@ -35,16 +255,8 @@ const ingredientLine = (ingredient: Ingredient, text: Messages): string => {
  */
 export const renderRecipeCard = (draft: ImportDraft, locale: Locale, footnote: string): string => {
   const text = messages[locale]
-  const header = [
-    `<b>${escapeHtml(clip(draft.title, 200))}</b>`,
-    ...Option.match(draft.servings, { onNone: () => [], onSome: (count) => [text.servings(count)] })
-  ]
-  const body = [
-    ...(draft.ingredients.length > 0 ? [`\n<b>${text.ingredients}</b>`] : []),
-    ...draft.ingredients.map((ingredient) => ingredientLine(ingredient, text)),
-    ...(draft.steps.length > 0 ? [`\n<b>${text.method}</b>`] : []),
-    ...draft.steps.map((step, index) => `${(index + 1).toString()}. ${escapeHtml(clip(step.text, 600))}`)
-  ]
+  const header = headerLines(draft, locale)
+  const body = bodyLines(draft, locale)
   // A link too long to keep whole is left out rather than cut.
   const link = Option.filter(draft.sourceUrl, (url) => url.length <= 500)
   const footer = [

@@ -27,6 +27,7 @@ describe("long polling", () => {
             return batches.shift() ?? Effect.never
           }),
         send: () => unused,
+        sendPhoto: () => unused,
         edit: () => unused,
         editOnce: () => unused,
         answerCallback: () => unused,
@@ -65,6 +66,7 @@ describe("long polling", () => {
         getMe: Effect.succeed(bot),
         getUpdates: () => Effect.suspend(() => batches.shift() ?? Effect.never),
         send: () => unused,
+        sendPhoto: () => unused,
         edit: () => unused,
         editOnce: () => unused,
         answerCallback: () => unused,

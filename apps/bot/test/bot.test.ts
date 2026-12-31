@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Deferred, Effect, Stream } from "effect"
+import { ChatCardId, MediaId, RecipeContent, ToolCard } from "@refood/domain"
+import { Deferred, Effect, Option, Schema, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import type { Bot } from "../src/Bot.ts"
 import { BotUnderTest, checkpoint, deliver, makeWorld, memberOf, type World } from "./support/world.ts"
@@ -212,6 +213,81 @@ describe("chat with the agent", () => {
         yield* deliver(message(olena, "eggs?"))
         assert.strictEqual(world.posted.at(-1)?.text, "Use &lt;2 eggs")
         assert.strictEqual(world.posted.at(-1)?.buttons[0]?.text, "Undo")
+      })
+    )
+  })
+
+  it.effect("sends a suggested Recipe whole, after its photo, and saves it from its button", () => {
+    const world = makeWorld()
+    const member = memberOf("Olena")
+    world.members.set(olena.id, member)
+    const card = ToolCard.cases.Suggestion.make({
+      content: Schema.decodeUnknownSync(Schema.toType(RecipeContent))({
+        title: "Buttered <beets>",
+        locale: "en",
+        servings: 2,
+        totalMinutes: 25,
+        ingredients: [
+          {
+            name: "Beetroot",
+            amount: Option.some({ quantity: 400, unit: "g" }),
+            confidence: Option.none(),
+            grams: Option.none(),
+            nutrition: Option.none(),
+            note: "peeled"
+          }
+        ],
+        steps: [
+          {
+            title: "Glaze",
+            text: "Cook until tender.",
+            timerSeconds: Option.some(1200),
+            heat: { _tag: "Hob", level: "low" },
+            doneWhen: "A knife goes through.",
+            uses: [{ ingredient: 0, amount: { quantity: 400, unit: "g" } }]
+          }
+        ]
+      }),
+      photo: Option.some({
+        mediaId: MediaId.make("8d7a1c52-19b7-4f0e-9a43-2d3b6c5e7f10"),
+        source: "openverse",
+        license: "CC-BY",
+        sourceUrl: "https://photos.example/beets",
+        author: "Test Author"
+      }),
+      savedAs: Option.none()
+    })
+    const id = ChatCardId.make("5b0e2c9a-4f1d-4f7a-8b2e-6c9d1a3e5f70")
+    // The same card shown again under its id replaces itself.
+    world.turn = () =>
+      Stream.make(
+        { _tag: "Card", id, card: { ...card, photo: Option.none() } },
+        { _tag: "Card", id, card },
+        { _tag: "Done" }
+      )
+    return inWorld(
+      world,
+      Effect.gen(function* () {
+        yield* deliver(message(olena, "something with beets"))
+        const [photo, recipe, ...rest] = world.posted.filter((post) => post.kind !== "edit").slice(1)
+        assert.strictEqual(rest.length, 0)
+        assert.strictEqual(photo?.kind, "photo")
+        assert.include(photo?.text ?? "", "Photo: Test Author · CC-BY · https://photos.example/beets")
+        for (const line of [
+          "<b>Buttered &lt;beets&gt;</b>",
+          "Total 25 min",
+          "• Beetroot — 400 g, peeled",
+          "1. <b>Glaze</b>. Cook until tender. <i>(low heat, 20 min)</i>",
+          "<i>In this step: Beetroot 400 g</i>",
+          "<i>Done when: A knife goes through.</i>"
+        ]) {
+          assert.include(recipe?.text ?? "", line)
+        }
+        assert.deepStrictEqual(recipe?.buttons, [{ text: "Save recipe", data: `s:${id}` }])
+
+        yield* deliver(tap(olena, `s:${id}`))
+        assert.deepStrictEqual(world.savedCards, [`${member.id}:${id}`])
+        assert.deepStrictEqual(world.posted.at(-1)?.buttons, [{ text: "Undo", data: `u:${checkpoint}` }])
       })
     )
   })
