@@ -22,6 +22,12 @@ export interface Dictionary {
   readonly close: string
   readonly tryAgain: string
   readonly loading: string
+  /** A tab that failed to load or to render. */
+  readonly routeError: {
+    readonly title: string
+    readonly hint: string
+    readonly reload: string
+  }
   readonly signIn: {
     readonly tagline: string
     readonly button: string

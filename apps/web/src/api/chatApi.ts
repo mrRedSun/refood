@@ -10,7 +10,7 @@ import {
   type ChatThreadNotFound,
   type ProposedAction
 } from "./agentContract.ts"
-import { ApiUnavailable, transportFailures } from "./errors.ts"
+import { ApiUnavailable, callTimeout, transportFailures } from "./errors.ts"
 
 type Common = SignInRequired | HouseholdRequired | ApiUnavailable
 export type TurnStream = Stream.Stream<AgentEvent, SignInRequired | ApiUnavailable>
@@ -67,11 +67,14 @@ export const chatApi = (
   http: HttpClient.HttpClient,
   baseUrl: string
 ): ChatApiShape => ({
-  threads: client.chat.threads().pipe(Effect.catchTags(transportFailures)),
-  createThread: client.chat.createThread().pipe(Effect.catchTags(transportFailures)),
-  messages: (id) => client.chat.messages({ params: { id } }).pipe(Effect.catchTags(transportFailures)),
+  threads: client.chat.threads().pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+  createThread: client.chat.createThread().pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+  messages: (id) =>
+    client.chat.messages({ params: { id } }).pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   shareThread: (id, shared) =>
-    client.chat.share({ params: { id }, payload: { shared } }).pipe(Effect.catchTags(transportFailures)),
+    client.chat
+      .share({ params: { id }, payload: { shared } })
+      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   turn: (id, message, locale) =>
     events(http, new URL(`/api/chat/threads/${id}/turns`, baseUrl).href, { message, locale }),
   apply: (action) => events(http, new URL("/api/chat/actions", baseUrl).href, action)

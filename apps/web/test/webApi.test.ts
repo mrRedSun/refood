@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Layer, Option, Schema, Stream } from "effect"
+import { Effect, Fiber, Layer, Option, Schema, Stream } from "effect"
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
-import { ChatThreadId } from "@refood/domain"
+import { TestClock } from "effect/testing"
+import { ChatThreadId, ShoppingListId } from "@refood/domain"
 import { WebApi } from "../src/api/WebApi.ts"
 import { householdJson, inviteJson, martaJson } from "./fixtures.ts"
 import { planIds } from "./planFixtures.ts"
@@ -46,13 +47,13 @@ const offline = WebApi.layer("https://refood.example.org").pipe(
 )
 
 describe("WebApi over the RefoodApi contract", () => {
-  it.effect("reads the signed-in Member from /auth/me on the api's origin", () => {
-    const api = answering({ "GET /auth/me": [200, martaJson] })
+  it.effect("reads the signed-in Member from /api/auth/me on the api's origin", () => {
+    const api = answering({ "GET /api/auth/me": [200, martaJson] })
     return Effect.gen(function* () {
       const member = yield* (yield* WebApi).me
       assert.strictEqual(member.displayName, "Marta Koval")
       assert.isTrue(Option.isSome(member.householdId))
-      assert.deepStrictEqual(api.seen, [{ method: "GET", url: "https://refood.example.org/auth/me" }])
+      assert.deepStrictEqual(api.seen, [{ method: "GET", url: "https://refood.example.org/api/auth/me" }])
     }).pipe(Effect.provide(api.layer))
   })
 
@@ -60,20 +61,20 @@ describe("WebApi over the RefoodApi contract", () => {
     Effect.gen(function* () {
       const error = yield* Effect.flip((yield* WebApi).me)
       assert.strictEqual(error._tag, "SignInRequired")
-    }).pipe(Effect.provide(answering({ "GET /auth/me": [401, { _tag: "SignInRequired" }] }).layer))
+    }).pipe(Effect.provide(answering({ "GET /api/auth/me": [401, { _tag: "SignInRequired" }] }).layer))
   )
 
   it.effect("reads no Household as none, not as a failure", () =>
     Effect.gen(function* () {
       const api = yield* WebApi
       assert.isTrue(Option.isNone(yield* api.currentHousehold))
-    }).pipe(Effect.provide(answering({ "GET /households/current": [409, { _tag: "HouseholdRequired" }] }).layer))
+    }).pipe(Effect.provide(answering({ "GET /api/households/current": [409, { _tag: "HouseholdRequired" }] }).layer))
   )
 
   it.effect("creates a Household and an invite", () => {
     const api = answering({
-      "POST /households": [201, householdJson],
-      "POST /households/current/invites": [201, inviteJson]
+      "POST /api/households": [201, householdJson],
+      "POST /api/households/current/invites": [201, inviteJson]
     })
     return Effect.gen(function* () {
       const webApi = yield* WebApi
@@ -92,14 +93,14 @@ describe("WebApi over the RefoodApi contract", () => {
     Effect.gen(function* () {
       const error = yield* Effect.flip((yield* WebApi).createHousehold("Second"))
       assert.strictEqual(error._tag, "AlreadyInHousehold")
-    }).pipe(Effect.provide(answering({ "POST /households": [409, { _tag: "AlreadyInHousehold" }] }).layer))
+    }).pipe(Effect.provide(answering({ "POST /api/households": [409, { _tag: "AlreadyInHousehold" }] }).layer))
   )
 
   it.effect("signs out with a POST", () => {
-    const api = answering({ "POST /auth/sign-out": [204, null] })
+    const api = answering({ "POST /api/auth/sign-out": [204, null] })
     return Effect.gen(function* () {
       yield* (yield* WebApi).signOut
-      assert.deepStrictEqual(api.seen, [{ method: "POST", url: "https://refood.example.org/auth/sign-out" }])
+      assert.deepStrictEqual(api.seen, [{ method: "POST", url: "https://refood.example.org/api/auth/sign-out" }])
     }).pipe(Effect.provide(api.layer))
   })
 
@@ -114,8 +115,26 @@ describe("WebApi over the RefoodApi contract", () => {
     Effect.gen(function* () {
       const error = yield* Effect.flip((yield* WebApi).me)
       assert.strictEqual(error._tag, "ApiUnavailable")
-    }).pipe(Effect.provide(answering({ "GET /auth/me": [200, { id: "not-a-uuid" }] }).layer))
+    }).pipe(Effect.provide(answering({ "GET /api/auth/me": [200, { id: "not-a-uuid" }] }).layer))
   )
+
+  it.effect("gives up on an api that never answers, and aborts the request", () => {
+    let signal: AbortSignal | undefined
+    const hung = HttpClient.make((_request, _url, abort) => {
+      signal = abort
+      return Effect.never
+    })
+    return Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(Effect.flip((yield* WebApi).me))
+      yield* TestClock.adjust("11 seconds")
+      assert.strictEqual((yield* Fiber.join(fiber))._tag, "ApiUnavailable")
+      assert.isTrue(signal?.aborted)
+    }).pipe(
+      Effect.provide(
+        WebApi.layer("https://refood.example.org").pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, hung)))
+      )
+    )
+  })
 })
 
 /** An api whose turn answers `body` as server-sent events. */
@@ -167,5 +186,47 @@ describe("a turn over server-sent events", () => {
       const error = yield* Effect.flip(turn)
       assert.strictEqual(error._tag, "SignInRequired")
     }).pipe(Effect.provide(streaming(401, "")))
+  )
+})
+
+describe("the calls RefoodApi does not hold yet", () => {
+  /** Runs `call` against an api that never answers, and reports how it ended after `wait`. */
+  const hung = <A, E extends { readonly _tag: string }>(
+    call: (api: WebApi["Service"]) => Effect.Effect<A, E>,
+    wait: "11 seconds" | "61 seconds"
+  ) => {
+    const seen: { url?: string; signal?: AbortSignal } = {}
+    const never = HttpClient.make((_request, url, signal) => {
+      seen.url = url.pathname
+      seen.signal = signal
+      return Effect.never
+    })
+    return Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(Effect.flip(call(yield* WebApi)))
+      yield* TestClock.adjust(wait)
+      return { error: yield* Fiber.join(fiber), url: seen.url, aborted: seen.signal?.aborted }
+    }).pipe(
+      Effect.provide(
+        WebApi.layer("https://refood.example.org").pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, never)))
+      )
+    )
+  }
+
+  it.effect("asks for Recipes under /api and gives up after ten seconds", () =>
+    Effect.gen(function* () {
+      const result = yield* hung((api) => api.recipes, "11 seconds")
+      assert.strictEqual(result.error._tag, "ApiUnavailable")
+      assert.strictEqual(result.url, "/api/recipes")
+      assert.isTrue(result.aborted)
+    })
+  )
+
+  it.effect("waits longer for Silpo, and still gives up", () =>
+    Effect.gen(function* () {
+      const list = Schema.decodeUnknownSync(ShoppingListId)(planIds.list)
+      const result = yield* hung((api) => api.matchList(list), "61 seconds")
+      assert.strictEqual(result.error._tag, "ApiUnavailable")
+      assert.isTrue(result.aborted)
+    })
   )
 })

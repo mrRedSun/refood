@@ -201,7 +201,7 @@ describe("signing in against a test OIDC issuer", () => {
         }
         assert.strictEqual(setCookie(response, "__Host-refood_sign_in"), "")
 
-        const me = yield* app.request("GET", "/auth/me", { session })
+        const me = yield* app.request("GET", "/api/auth/me", { session })
         const body: unknown = yield* Effect.promise(() => me.json())
         assert.deepInclude(body, { displayName: "Олена Коваль", locale: "uk", householdId: null })
         assert.strictEqual([...state.members.values()][0]?.subject, "authelia-subject-olena")

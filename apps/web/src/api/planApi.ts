@@ -12,7 +12,7 @@ import type {
 import { Effect, Option } from "effect"
 import type { HttpApiClient } from "effect/http-api"
 import type { ApiUnavailable } from "./errors.ts"
-import { transportFailures } from "./errors.ts"
+import { callTimeout, silpoTimeout, transportFailures } from "./errors.ts"
 import type {
   CartLine,
   CartSyncResult,
@@ -105,39 +105,55 @@ type Client = HttpApiClient.Client<
 
 /** `PlanApiShape` over the derived client. */
 export const planApi = (client: Client): PlanApiShape => ({
-  week: (weekStart) => client.plans.week({ params: { weekStart } }).pipe(Effect.catchTags(transportFailures)),
+  week: (weekStart) =>
+    client.plans.week({ params: { weekStart } }).pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   putSlots: (weekStart, payload) =>
-    client.plans.putSlots({ params: { weekStart }, payload }).pipe(Effect.catchTags(transportFailures)),
+    client.plans
+      .putSlots({ params: { weekStart }, payload })
+      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   removeSlot: (weekStart, slotId, version) =>
     client.plans
       .removeSlot({ params: { weekStart, slotId }, query: { version } })
-      .pipe(Effect.catchTags(transportFailures)),
+      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   copyWeek: (from, targetWeekStart) =>
     client.plans
       .copy({ params: { weekStart: from }, payload: { targetWeekStart } })
-      .pipe(Effect.catchTags(transportFailures)),
-  recipes: client.recipes.list({ query: { limit: 100 } }).pipe(Effect.catchTags(transportFailures)),
+      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+  recipes: client.recipes
+    .list({ query: { limit: 100 } })
+    .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   currentList: client.shoppingLists.current().pipe(
     Effect.map(Option.some),
+    Effect.timeout(callTimeout),
     Effect.catchTags({
       ...transportFailures,
       ShoppingListNotFound: () => Effect.succeed(Option.none<ShoppingList>())
     })
   ),
   generateList: (weekStart) =>
-    client.shoppingLists.generate({ payload: { weekStart } }).pipe(Effect.catchTags(transportFailures)),
+    client.shoppingLists
+      .generate({ payload: { weekStart } })
+      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   addItem: (id, payload) =>
-    client.shoppingLists.addItem({ params: { id }, payload }).pipe(Effect.catchTags(transportFailures)),
+    client.shoppingLists
+      .addItem({ params: { id }, payload })
+      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   patchItem: (id, itemId, payload) =>
-    client.shoppingLists.patchItem({ params: { id, itemId }, payload }).pipe(Effect.catchTags(transportFailures)),
+    client.shoppingLists
+      .patchItem({ params: { id, itemId }, payload })
+      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   removeItem: (id, itemId, version) =>
     client.shoppingLists
       .removeItem({ params: { id, itemId }, query: { version } })
-      .pipe(Effect.catchTags(transportFailures)),
-  matchList: (id) => client.shoppingLists.match({ params: { id } }).pipe(Effect.catchTags(transportFailures)),
+      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+  matchList: (id) =>
+    client.shoppingLists
+      .match({ params: { id } })
+      .pipe(Effect.timeout(silpoTimeout), Effect.catchTags(transportFailures)),
   syncCart: (id, version, lines) =>
     client.shoppingLists
       .sync({ params: { id }, payload: { version, lines } })
-      .pipe(Effect.catchTags(transportFailures)),
-  undo: (id) => client.checkpoints.undo({ params: { id } }).pipe(Effect.catchTags(transportFailures))
+      .pipe(Effect.timeout(silpoTimeout), Effect.catchTags(transportFailures)),
+  undo: (id) =>
+    client.checkpoints.undo({ params: { id } }).pipe(Effect.timeout(silpoTimeout), Effect.catchTags(transportFailures))
 })

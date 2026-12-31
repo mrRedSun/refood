@@ -299,4 +299,4 @@ export class RecipesGroup extends HttpApiGroup.make("recipes")
     })
   )
   .middleware(SessionAuth)
-  .prefix("/recipes") {}
+  .prefix("/api/recipes") {}

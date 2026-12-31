@@ -12,7 +12,7 @@ import { FetchHttpClient, HttpClient } from "effect/http"
 import { HttpApi, HttpApiClient } from "effect/http-api"
 import { ChatGroup } from "./agentContract.ts"
 import { chatApi, type ChatApiShape } from "./chatApi.ts"
-import { ApiUnavailable, transportFailures } from "./errors.ts"
+import { ApiUnavailable, callTimeout, transportFailures } from "./errors.ts"
 import { planApi, type PlanApiShape } from "./planApi.ts"
 import { CheckpointsGroup, PlansGroup, RecipesGroup, ShoppingListsGroup } from "./planContract.ts"
 
@@ -55,18 +55,25 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
         return WebApi.of({
           ...chatApi(pending, http, baseUrl),
           ...planApi(pending),
-          me: client.auth.me().pipe(Effect.catchTags(transportFailures)),
-          signOut: client.auth.signOut().pipe(Effect.asVoid, Effect.catchTags(transportFailures)),
+          me: client.auth.me().pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+          signOut: client.auth
+            .signOut()
+            .pipe(Effect.asVoid, Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
           currentHousehold: client.households.current().pipe(
             Effect.map(Option.some),
+            Effect.timeout(callTimeout),
             Effect.catchTags({
               ...transportFailures,
               HouseholdRequired: () => Effect.succeed(Option.none<HouseholdView>())
             })
           ),
           createHousehold: (name) =>
-            client.households.create({ payload: { name } }).pipe(Effect.catchTags(transportFailures)),
-          createInvite: client.households.createInvite().pipe(Effect.catchTags(transportFailures))
+            client.households
+              .create({ payload: { name } })
+              .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+          createInvite: client.households
+            .createInvite()
+            .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures))
         })
       })
     )

@@ -6,25 +6,17 @@ import { defineConfig } from "vite"
 const apiTarget = process.env["REFOOD_API_URL"] ?? "http://localhost:3000"
 
 /**
- * The paths apps/api answers: the HttpApi contract (`/health`, `/auth`, `/households`, `/api`,
- * `/recipes`) and the
- * pages it renders itself (`/auth/sign-in`, `/auth/callback`, `/invite/:token`). Everything else is
- * the web app. The proxy keeps the Host header, so cookies stay on the dev server's origin.
+ * The paths apps/api answers: the HttpApi contract (`/api/*` and `/health`) and the pages it renders
+ * itself (`/auth/sign-in`, `/auth/callback`, `/invite/:token`). Everything else is the web app, so no
+ * tab's path may start with one of these. The proxy keeps the Host header, so cookies stay on the dev
+ * server's origin.
  */
-const apiPaths = ["/health", "/auth", "/households", "/invite", "/api"]
+const apiPaths = ["/api", "/health", "/auth", "/invite"]
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    proxy: {
-      ...Object.fromEntries(apiPaths.map((path) => [path, { target: apiTarget, changeOrigin: false }])),
-      // `/recipes` is both the api's Recipe list and the app's tab: a page load gets the app.
-      "/recipes": {
-        target: apiTarget,
-        changeOrigin: false,
-        bypass: (request) => (request.headers.accept?.includes("text/html") === true ? "/index.html" : undefined)
-      }
-    }
+    proxy: Object.fromEntries(apiPaths.map((path) => [path, { target: apiTarget, changeOrigin: false }]))
   },
   build: {
     outDir: "dist",

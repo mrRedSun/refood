@@ -8,7 +8,7 @@ export type SessionView =
   | { readonly _tag: "Unreachable" }
   | { readonly _tag: "SignedIn"; readonly member: SignedInMember }
 
-/** The session from the answer to `GET /auth/me`, and whether the Member just signed out here. */
+/** The session from the answer to `GET /api/auth/me`, and whether this page has since signed out. */
 export const sessionView = (
   me: Remote<SignedInMember, { readonly _tag: "SignInRequired" | "ApiUnavailable" | "UnexpectedFailure" }>,
   signedOutHere: boolean

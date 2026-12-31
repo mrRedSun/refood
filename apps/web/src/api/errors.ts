@@ -8,4 +8,13 @@ export class ApiUnavailable extends Data.TaggedError("ApiUnavailable")<{ readonl
 
 const unavailable = (cause: unknown) => Effect.fail(new ApiUnavailable({ cause }))
 
-export const transportFailures = { HttpClientError: unavailable, SchemaError: unavailable } as const
+export const transportFailures = {
+  HttpClientError: unavailable,
+  SchemaError: unavailable,
+  TimeoutError: unavailable
+} as const
+
+/** No call waits longer than this. On expiry the request is aborted and reads as `ApiUnavailable`. */
+export const callTimeout = "10 seconds"
+/** For calls the api answers only after it has been to Silpo. */
+export const silpoTimeout = "60 seconds"

@@ -19,14 +19,17 @@ export const InviteSheetView = ({ sheet, householdName, onRetry, onClose }: Invi
   const [copied, setCopied] = useState<{ readonly url: string; readonly ok: boolean } | undefined>(undefined)
 
   const copy = (url: string) => {
-    navigator.clipboard.writeText(url).then(
-      () => {
-        setCopied({ url, ok: true })
-      },
-      () => {
-        setCopied({ url, ok: false })
-      }
-    )
+    // Inside `then`, so a page without a clipboard (an insecure origin) fails like a refused write.
+    void Promise.resolve()
+      .then(() => navigator.clipboard.writeText(url))
+      .then(
+        () => {
+          setCopied({ url, ok: true })
+        },
+        () => {
+          setCopied({ url, ok: false })
+        }
+      )
   }
 
   return (
