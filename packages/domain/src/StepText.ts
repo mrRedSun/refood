@@ -1,3 +1,5 @@
+import type { Locale } from "./Locale.ts"
+import type { Amount, Unit } from "./Quantity.ts"
 import type { RecipeStep } from "./Recipe.ts"
 
 // A step's sentence names an ingredient as `{{n|words}}`: `n` is the position in the step's own
@@ -18,7 +20,13 @@ const broken = /\{\{|\}\}|\{\d+\|/u
 
 /** The text a reader gets for what is left between references: its words, without any of the marks. */
 const readable = (text: string): string =>
-  broken.test(text) ? text.replace(/\{+\s*\d*\s*\|/gu, "").replace(/[{}]/gu, "") : text
+  broken.test(text)
+    ? text
+        // A reference by something other than a number, such as a name, still has its words.
+        .replace(/\{\{[^{}|]*\|([^{}]*)\}\}/gu, "$1")
+        .replace(/\{+\s*\d*\s*\|/gu, "")
+        .replace(/[{}]/gu, "")
+    : text
 
 /**
  * The parts of a step's sentence, in order, with no two Text parts side by side and none empty.
@@ -56,4 +64,85 @@ export const stepParts = (step: RecipeStep): readonly StepPart[] => {
   text += step.text.slice(end)
   flush()
   return parts
+}
+
+/** A reference in its stored form. */
+export const stepReference = (use: number, words: string): string => `{{${String(use)}|${words}}}`
+
+/** The step's sentence without amounts or marks: every reference reads as its words. */
+export const stepWords = (step: RecipeStep): string =>
+  stepParts(step)
+    .map((part) => (part._tag === "Text" ? part.text : part.words))
+    .join("")
+
+type Forms = Partial<Record<Intl.LDMLPluralRule, string>> & { readonly other: string }
+
+const only = (other: string): Forms => ({ other })
+
+// A piece is counted by the number alone ("2 eggs"), so it has no word here.
+const unitWords: Record<Locale, Record<Exclude<Unit, "piece">, Forms>> = {
+  en: {
+    g: only("g"),
+    kg: only("kg"),
+    ml: only("ml"),
+    l: only("l"),
+    tsp: only("tsp"),
+    tbsp: only("tbsp"),
+    cup: { one: "cup", other: "cups" },
+    glass: { one: "glass", other: "glasses" }
+  },
+  uk: {
+    g: only("г"),
+    kg: only("кг"),
+    ml: only("мл"),
+    l: only("л"),
+    tsp: only("ч. л."),
+    tbsp: only("ст. л."),
+    cup: { one: "чашка", few: "чашки", many: "чашок", other: "чашки" },
+    glass: { one: "склянка", few: "склянки", many: "склянок", other: "склянки" }
+  }
+}
+
+const amountBefore = (amount: Amount, locale: Locale): string => {
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(amount.quantity)
+  if (amount.unit === "piece") {
+    return number
+  }
+  const forms = unitWords[locale][amount.unit]
+  return `${number} ${forms[new Intl.PluralRules(locale).select(amount.quantity)] ?? forms.other}`
+}
+
+/**
+ * The step's sentence as plain text, with each used ingredient's amount before its words: what every
+ * reader other than a web screen is shown. `locale` is the language the sentence is written in. For
+ * another number of servings, scale the Recipe first (`scaleRecipe`).
+ */
+export const stepSentence = (step: RecipeStep, locale: Locale): string =>
+  stepParts(step)
+    .map((part) => {
+      if (part._tag === "Text") {
+        return part.text
+      }
+      const amount = step.uses?.[part.use]?.amount
+      return amount === undefined ? part.words : `${amountBefore(amount, locale)} ${part.words}`
+    })
+    .join("")
+
+/**
+ * A translated sentence with only the references its source has: a translator may drop one, which
+ * leaves its words, but cannot add one.
+ */
+export const keptReferences = (translated: string, source: RecipeStep): string => {
+  if (!/[{}]/u.test(translated)) {
+    return translated
+  }
+  const named = new Set(stepParts(source).flatMap((part) => (part._tag === "Use" ? [part.use] : [])))
+  return stepParts({ ...source, text: translated })
+    .map((part) => {
+      if (part._tag === "Text") {
+        return part.text
+      }
+      return named.has(part.use) ? stepReference(part.use, part.words) : part.words
+    })
+    .join("")
 }

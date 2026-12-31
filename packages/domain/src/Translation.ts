@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect"
-import { LongText, type RecipeContent, ShortText } from "./Recipe.ts"
+import { LongText, type RecipeContent, type RecipeStep, ShortText } from "./Recipe.ts"
+import { keptReferences } from "./StepText.ts"
 
 // Reading a RecipeRevision in the other language (docs/ARCHITECTURE.md, "Two languages"). Only the
 // text a cook reads is translated. Amounts, units, grams, nutrition, confidence, timers, heat, the
@@ -139,8 +140,18 @@ export const applyRecipeText = (content: RecipeContent, translated: RecipeText):
     ...details,
     title: title ?? content.title,
     ingredients: content.ingredients.map((ingredient, index) => ({ ...ingredient, ...ingredients?.[index] })),
-    steps: content.steps.map((step, index) => ({ ...step, ...steps?.[index] }))
+    steps: content.steps.map((step, index) => translatedStep(step, steps?.[index]))
   })
+}
+
+/** One step with its translated words, naming no ingredient its source did not name. */
+const translatedStep = (step: RecipeStep, words: typeof StepWords.Type | undefined): RecipeStep => {
+  if (words === undefined) {
+    return step
+  }
+  const text = keptReferences(words.text, step)
+  // A sentence of nothing but dropped marks has no words to show.
+  return { ...step, ...words, text: text === "" ? step.text : text }
 }
 
 /** Whether a field of a translated Recipe is the canonical text or a translation of it. */
