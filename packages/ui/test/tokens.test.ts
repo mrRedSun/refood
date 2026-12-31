@@ -10,7 +10,7 @@ import {
   textPairs,
   themeNames,
   themes,
-  themeStylesheet,
+  themeRules,
   themeVariables
 } from "../src/index.ts"
 
@@ -64,7 +64,6 @@ describe("theme tokens", () => {
 
 describe("stylesheet", () => {
   const referenced = [...styles.matchAll(/var\((--rf-[a-z0-9-]+)\)/g)].map((match) => match[1] ?? "")
-  const css = themeStylesheet()
 
   it("emits every variable that styles.css reads, for every theme", () => {
     expect(referenced.length).toBeGreaterThan(40)
@@ -82,8 +81,9 @@ describe("stylesheet", () => {
 
   it("scopes each theme to its data-theme attribute", () => {
     for (const name of themeNames) {
-      expect(css).toContain(`[data-theme="${name}"]{color-scheme:${themes[name].colorScheme};`)
-      expect(css).toContain(`--rf-color-accent:${themes[name].colors.accent};`)
+      const rule = themeRules().find(({ selector }) => selector === `[data-theme="${name}"]`)
+      expect(rule?.declarations.get("color-scheme")).toBe(themes[name].colorScheme)
+      expect(rule?.declarations.get("--rf-color-accent")).toBe(themes[name].colors.accent)
     }
   })
 })

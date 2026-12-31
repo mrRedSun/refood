@@ -254,8 +254,8 @@ const Cooking = ({
         {current === undefined ? (
           <EmptyState icon={ChefHat} title={words.noSteps} hint="" />
         ) : (
-          /* Both steps share one grid cell while they cross over. Motion's `popLayout` would do this with
-             an injected <style> element, which the server's content security policy blocks. */
+          // The leaving and the arriving step share one grid cell, so they cross over in place. motion's
+          // "popLayout" would do it with an inline <style>, which the Content-Security-Policy blocks.
           <div className="grid grid-cols-1">
             <AnimatePresence initial={false}>
               <motion.div
@@ -265,7 +265,7 @@ const Cooking = ({
                 exit={{ opacity: 0 }}
                 transition={transition}
                 onPanEnd={swipe}
-                className="touch-pan-y [grid-area:1/1]"
+                className="col-start-1 row-start-1 touch-pan-y"
               >
                 <CookingStep
                   large
