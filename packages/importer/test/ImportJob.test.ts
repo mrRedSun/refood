@@ -7,6 +7,7 @@ import type { ImportUpdate } from "../src/Draft.ts"
 import type { Extraction } from "../src/Extraction.ts"
 import { FetchFailed, FetchRefused, FetchTimedOut, GuardedFetch } from "../src/GuardedFetch.ts"
 import { ImportJob } from "../src/ImportJob.ts"
+import { VideoCollector } from "../src/VideoCollector.ts"
 import { graphPage, incompletePage, injectionPage, plainPage } from "./fixtures.ts"
 
 const encoder = new TextEncoder()
@@ -106,6 +107,9 @@ const fakeFiles = (files: Readonly<Record<string, Uint8Array>>) =>
     }
   })
 
+/** Video has its own tests; here nothing may reach the media tools. */
+const noVideos = Layer.succeed(VideoCollector, { collect: () => Effect.die("no video in these tests") })
+
 interface World {
   readonly pages?: Readonly<Record<string, Page>>
   readonly replies?: readonly Reply[]
@@ -122,7 +126,9 @@ const world = (setup: World) => {
     logs.push(line)
   })
   const layer = Layer.mergeAll(
-    ImportJob.layer.pipe(Layer.provide([web.layer, model.layer, catalogue.layer, fakeFiles(setup.files ?? {})])),
+    ImportJob.layer.pipe(
+      Layer.provide([web.layer, model.layer, catalogue.layer, fakeFiles(setup.files ?? {}), noVideos])
+    ),
     Logger.layer([logger])
   )
   return { layer, web, model, catalogue, logs }

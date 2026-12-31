@@ -36,7 +36,39 @@ export const Extraction = Schema.Struct({
 })
 export type Extraction = typeof Extraction.Type
 
-/** What the model reads from. */
+/** An ingredient read from a video, with where the model says its amount came from. */
+export const VideoIngredient = Schema.Struct({
+  ...ExtractedIngredient.fields,
+  from: Schema.NullOr(Schema.Literals(["caption", "transcript", "comment"])).annotate({
+    description: "Which section of text the quote is copied from, or null without a quote."
+  }),
+  seenAt: Schema.NullOr(Schema.Finite).annotate({
+    description: "For an amount only seen on screen: the frame number, or the second of the video. Otherwise null."
+  })
+})
+export type VideoIngredient = typeof VideoIngredient.Type
+
+export const VideoExtraction = Schema.Struct({
+  ...Extraction.fields,
+  ingredients: Schema.Array(VideoIngredient)
+})
+export type VideoExtraction = typeof VideoExtraction.Type
+
+/** A video as the model reads it: its text, and either the video itself or sampled frames. */
+export interface VideoMaterial {
+  readonly _tag: "Video"
+  readonly title: string
+  readonly description: string
+  readonly captions: readonly string[]
+  readonly transcripts: readonly string[]
+  readonly comments: readonly { readonly pinned: boolean; readonly text: string }[]
+  readonly durationSeconds: number
+  readonly frames: readonly Uint8Array[]
+  readonly frameIntervalSeconds: number
+  readonly media: { readonly _tag: "Frames" } | { readonly _tag: "Mp4"; readonly data: Uint8Array }
+}
+
+/** What the model reads from a page, pasted text or a photo. */
 export type Material =
   | { readonly _tag: "Text"; readonly origin: "page" | "pasted"; readonly text: string }
   | { readonly _tag: "Photo"; readonly data: Uint8Array; readonly mediaType: string }
@@ -62,11 +94,79 @@ const instructions = [
 /** Imported text cannot close the quote early: the markers inside it lose their angle brackets. */
 const neutralized = (text: string): string => text.replace(/<<<|>>>/gu, "")
 
+const videoInstructions = [
+  instructions,
+  "This material is a cooking video. Prefer what the creator states in the post's text or their own comments,",
+  "then what is said or written on screen, then what you see done. For an amount stated in a text section, copy",
+  "the quote and name the section in from. For an amount only visible in the video, leave quote and from null",
+  "and set seenAt."
+].join("\n")
+
+const quoted = (label: string, text: string): string => `${label}:\n${openMarker}\n${neutralized(text)}\n${closeMarker}`
+
+/** Graphemes of all captions and transcripts together, and of all comments, that reach the model. */
+const maxSpokenGraphemes = 16_000
+const maxCommentGraphemes = 6000
+
+/**
+ * The text of a video exactly as the model is given it, which is also the only text a quote is
+ * checked against.
+ */
+const videoText = (material: VideoMaterial) => {
+  const clipped = (parts: readonly string[], limit: number): readonly string[] => {
+    const joined = clipText(parts.join("\n\n"), limit)
+    return joined === "" ? [] : [joined]
+  }
+  return {
+    caption: [material.title, material.description, ...clipped(material.captions, maxSpokenGraphemes)].filter(
+      (text) => text !== ""
+    ),
+    transcript: clipped(material.transcripts, maxSpokenGraphemes),
+    comment: clipped(
+      material.comments.map((comment) => comment.text),
+      maxCommentGraphemes
+    )
+  }
+}
+
+const videoPrompt = (material: VideoMaterial): readonly Prompt.MessageEncoded[] => {
+  const text = videoText(material)
+  const sections = [
+    ["caption: the video's title, post text and uploaded subtitles", text.caption],
+    ["transcript: automatic captions", text.transcript],
+    ["comment: the uploader's own comments, pinned first", text.comment]
+  ] as const
+  const written = sections.flatMap(([label, texts]) => (texts.length > 0 ? [quoted(label, texts.join("\n\n"))] : []))
+  const seen =
+    material.media._tag === "Mp4"
+      ? [{ type: "file" as const, mediaType: "video/mp4", data: material.media.data }]
+      : material.frames.flatMap((data, index) => [
+          { type: "text" as const, text: `Frame ${String(index + 1)}:` },
+          { type: "file" as const, mediaType: "image/jpeg", data }
+        ])
+  return [
+    { role: "system", content: videoInstructions },
+    {
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: [`A cooking video of ${String(Math.round(material.durationSeconds))} seconds.`, ...written].join("\n\n")
+        },
+        ...seen
+      ]
+    }
+  ]
+}
+
 /**
  * The prompt for one extraction: fixed instructions as the system message, and the material as
  * quoted data, clipped to `maxMaterialGraphemes`.
  */
-export const extractionPrompt = (material: Material): readonly Prompt.MessageEncoded[] => {
+export const extractionPrompt = (material: Material | VideoMaterial): readonly Prompt.MessageEncoded[] => {
+  if (material._tag === "Video") {
+    return videoPrompt(material)
+  }
   const system: Prompt.MessageEncoded = { role: "system", content: instructions }
   switch (material._tag) {
     case "Text": {
@@ -131,7 +231,60 @@ const confidenceOf = (
   )
 }
 
-const ingredientOf = (extracted: ExtractedIngredient, material: Material): Option.Option<Ingredient> => {
+interface ReadAmount {
+  readonly quantity: PositiveQuantity
+  readonly unit: Unit
+}
+
+/** The sampled frame an on-screen amount points at, counted from 0, when the model named a real one. */
+const frameOf = (seenAt: number, material: VideoMaterial): Option.Option<number> => {
+  const last = material.frames.length - 1
+  if (material.media._tag === "Mp4") {
+    return seenAt >= 0 && seenAt <= material.durationSeconds
+      ? Option.some(Math.min(last, Math.floor(seenAt / material.frameIntervalSeconds)))
+      : Option.none()
+  }
+  const index = Math.round(seenAt) - 1
+  return index >= 0 && index <= last ? Option.some(index) : Option.none()
+}
+
+/**
+ * The confidence of an amount read from a video. A quote is `FromSource` only when the domain's
+ * evidence check finds it in the collected captions, transcript or comments, trying the section the
+ * model named first; a quote found nowhere is `Estimated`, whatever else the model claims. Without a
+ * quote, an amount seen on screen is `FromFrame`.
+ */
+const videoConfidenceOf = (
+  extracted: VideoIngredient,
+  name: string,
+  amount: ReadAmount,
+  material: VideoMaterial,
+  collected: ReturnType<typeof videoText>
+): Confidence => {
+  const quote = extracted.quote?.trim() ?? ""
+  if (quote !== "") {
+    const named = extracted.from ?? "caption"
+    const sources = [named, ...(["caption", "transcript", "comment"] as const).filter((source) => source !== named)]
+    const check = (source: (typeof sources)[number]) =>
+      checkEvidence(
+        { source, quote, ingredient: name, amount },
+        collected,
+        "the quoted words are not in the video's captions, transcript or comments"
+      )
+    return check(sources.find((source) => check(source)._tag === "FromSource") ?? named)
+  }
+  const frame = extracted.seenAt === null ? Option.none<number>() : frameOf(extracted.seenAt, material)
+  return Option.match(frame, {
+    onNone: () =>
+      Confidence.cases.Estimated.make({ basis: "the model estimated it; nothing in the video's text states it" }),
+    onSome: (index) => Confidence.cases.FromFrame.make({ media: "frame", index })
+  })
+}
+
+const ingredientOf = <I extends ExtractedIngredient>(
+  extracted: I,
+  confidence: (extracted: I, name: string, amount: ReadAmount) => Confidence
+): Option.Option<Ingredient> => {
   const name = clipText(extracted.name.trim(), 200).trim()
   const amount = Option.fromNullishOr(extracted.quantity).pipe(
     Option.flatMap((quantity) => asQuantity(Math.round(quantity * 1000) / 1000)),
@@ -140,7 +293,7 @@ const ingredientOf = (extracted: ExtractedIngredient, material: Material): Optio
   return asIngredient({
     name,
     amount: Option.getOrNull(amount),
-    confidence: Option.getOrNull(Option.map(amount, (value) => confidenceOf(extracted, name, value, material))),
+    confidence: Option.getOrNull(Option.map(amount, (value) => confidence(extracted, name, value))),
     grams: null,
     nutrition: null
   }).pipe(
@@ -159,7 +312,10 @@ export interface ExtractedDraft {
   readonly englishSearch: Option.Option<string>
 }
 
-export const fromExtraction = (extraction: Extraction, material: Material): ExtractedDraft => {
+const draftOf = <I extends ExtractedIngredient>(
+  extraction: Omit<Extraction, "ingredients"> & { readonly ingredients: readonly I[] },
+  confidence: (extracted: I, name: string, amount: ReadAmount) => Confidence
+): ExtractedDraft => {
   const title = clipText(extraction.title.trim(), 200).trim()
   const search = clipText(extraction.englishSearch.replace(/\s+/gu, " ").trim(), 200)
   return {
@@ -168,12 +324,22 @@ export const fromExtraction = (extraction: Extraction, material: Material): Extr
     servings: extraction.servings === null ? Option.none() : asServings(Math.round(extraction.servings)),
     ingredients: extraction.ingredients
       .slice(0, maxLines)
-      .flatMap((ingredient) => Option.toArray(ingredientOf(ingredient, material))),
+      .flatMap((ingredient) => Option.toArray(ingredientOf(ingredient, confidence))),
     steps: extraction.steps
       .slice(0, maxLines)
       .flatMap((text) => Option.toArray(asStep({ text: clipText(text.trim(), 4000), timerSeconds: null }))),
     englishSearch: search === "" ? Option.none() : Option.some(search)
   }
+}
+
+export const fromExtraction = (extraction: Extraction, material: Material): ExtractedDraft =>
+  draftOf(extraction, (extracted, name, amount) => confidenceOf(extracted, name, amount, material))
+
+export const fromVideoExtraction = (extraction: VideoExtraction, material: VideoMaterial): ExtractedDraft => {
+  const collected = videoText(material)
+  return draftOf(extraction, (extracted, name, amount) =>
+    videoConfidenceOf(extracted, name, amount, material, collected)
+  )
 }
 
 /** The language a text is most likely in: Ukrainian when it has more Cyrillic letters than Latin ones. */
