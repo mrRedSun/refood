@@ -132,7 +132,7 @@ const modelFailure = (error: AiError.AiError | Schema.SchemaError): TurnStopped 
   )
 
 const modelTool = (tool: ToolDefinition) =>
-  Tool.dynamic(tool.name, { description: tool.description, parameters: tool.inputSchema })
+  Tool.dynamic(tool.name, { description: tool.chatDescription, parameters: tool.inputSchema })
 
 type ModelTools = Record<string, ReturnType<typeof modelTool>>
 

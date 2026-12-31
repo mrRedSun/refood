@@ -48,9 +48,9 @@ const runningAtMostTwo = Layer.effect(
 type Caller = HouseholdScope["Service"]
 
 /**
- * What becomes of a finished draft. A job a Member starts in the app saves its Recipe by itself.
- * One started through a tool keeps the draft, for the agent or client to show and then save with
- * `create_recipe`, which its AgentCheckpoint records.
+ * What becomes of a finished draft. A job a Member starts in the app or in refood's chat saves its
+ * Recipe by itself. One an outside client starts over `/mcp` keeps the draft, for the client to show
+ * and then save with `create_recipe`, which its AgentCheckpoint records.
  */
 export type AfterImport = "saveRecipe" | "keepDraft"
 
