@@ -26,7 +26,7 @@ import { RecipePicker } from "./RecipePicker.tsx"
 import { ShoppingView } from "./ShoppingView.tsx"
 import type { PlanView } from "./usePlanView.ts"
 import { useWeek } from "./useWeek.ts"
-import { useWeekEditor, type WeekEditor } from "./useWeekEditor.ts"
+import { useWeekEditor } from "./useWeekEditor.ts"
 import { WeekBoard } from "./WeekBoard.tsx"
 
 type PanelTab = "shopping" | "recipes"
@@ -47,43 +47,15 @@ interface WeekProps {
   readonly panel: boolean
   readonly initialTab: PanelTab
   readonly batching: boolean
-  readonly onBatchingDone: () => void
+  readonly onBatchingChange: (open: boolean) => void
   readonly onClosePanel: () => void
 }
 
-/** The dialogs, with the toolbar's request to plan a batch passed on to them. */
-const Dialogs = ({
-  week,
-  recipes,
-  editor,
-  batching,
-  onBatchingDone
-}: {
-  readonly week: Week
-  readonly recipes: Parameters<typeof WeekDialogs>[0]["recipes"]
-  readonly editor: WeekEditor
-  readonly batching: boolean
-  readonly onBatchingDone: () => void
-}) => (
-  <WeekDialogs
-    week={week}
-    recipes={recipes}
-    editor={{
-      ...editor,
-      batching: batching || editor.batching,
-      setBatching: (open) => {
-        editor.setBatching(open)
-        if (!open) onBatchingDone()
-      }
-    }}
-  />
-)
-
-const DesktopWeek = ({ week, panel, initialTab, batching, onBatchingDone, onClosePanel }: WeekProps) => {
+const DesktopWeek = ({ week, panel, initialTab, batching, onBatchingChange, onClosePanel }: WeekProps) => {
   const { t } = useI18n()
   const vast = useVast()
   const { view, recipes, retry } = useWeek(week)
-  const editor = useWeekEditor(week, view.reload)
+  const editor = useWeekEditor(week, view.reload, { open: batching, setOpen: onBatchingChange })
   const [picked, setPicked] = useState<Carried | undefined>(undefined)
   const [dragged, setDragged] = useState<Carried | undefined>(undefined)
   const [tab, setTab] = useState<PanelTab>(initialTab)
@@ -231,13 +203,7 @@ const DesktopWeek = ({ week, panel, initialTab, batching, onBatchingDone, onClos
           {tab === "shopping" ? shopping : picker}
         </aside>
       )}
-      <Dialogs
-        week={week}
-        recipes={recipes.state._tag === "Ready" ? recipes.state.value : []}
-        editor={editor}
-        batching={batching}
-        onBatchingDone={onBatchingDone}
-      />
+      <WeekDialogs week={week} recipes={recipes.state._tag === "Ready" ? recipes.state.value : []} editor={editor} />
     </div>
   )
 }
@@ -310,9 +276,7 @@ export const PlanDesktop = ({ plan }: { readonly plan: PlanView }) => {
         panel={panel}
         initialTab="shopping"
         batching={batching}
-        onBatchingDone={() => {
-          setBatching(false)
-        }}
+        onBatchingChange={setBatching}
         onClosePanel={() => {
           setChosen(false)
         }}
