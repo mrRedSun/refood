@@ -7,3 +7,8 @@ import { Schema } from "effect"
 export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
   kind: Schema.String
 }) {}
+
+/** The Household already has one of these where only one may exist, such as a plan for a given week. */
+export class AlreadyExists extends Schema.TaggedError<AlreadyExists>()("AlreadyExists", {
+  kind: Schema.String
+}) {}

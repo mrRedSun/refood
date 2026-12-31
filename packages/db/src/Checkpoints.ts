@@ -14,7 +14,11 @@ import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { appendEntry, type Change } from "./Entries.ts"
 import { NotFound } from "./Errors.ts"
+import { restoreHousehold } from "./Households.ts"
+import { restoreKitchenNote } from "./KitchenNotes.ts"
+import { restoreMealSlot, restoreWeeklyPlan } from "./Plans.ts"
 import { restoreRecipe } from "./Recipes.ts"
+import { restoreShoppingList } from "./ShoppingLists.ts"
 import { HouseholdScope } from "./Scope.ts"
 
 /**
@@ -136,12 +140,15 @@ export const CheckpointRepositoryLive = Layer.effect(
         case "Recipe":
           return restoreRecipe(RecipeId.make(ref.id), before, basedOn)
         case "WeeklyPlan":
+          return restoreWeeklyPlan(ref.id, before, basedOn)
         case "MealSlot":
+          return restoreMealSlot(ref.id, before, basedOn)
         case "ShoppingList":
+          return restoreShoppingList(ref.id, before, basedOn)
         case "KitchenNote":
+          return restoreKitchenNote(ref.id, before, basedOn)
         case "Household":
-          // Only aggregates with a repository can appear in a checkpoint; these arrive with theirs.
-          return Effect.die(new Error(`Undo of ${ref.kind} is not implemented`))
+          return restoreHousehold(ref.id, before, basedOn)
       }
     }
 
