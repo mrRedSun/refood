@@ -1,4 +1,3 @@
-import { ThemeStyles } from "@refood/ui"
 import { RouterProvider } from "@tanstack/react-router"
 import { Option } from "effect"
 import { useEffect, type ReactNode } from "react"
@@ -34,7 +33,6 @@ export interface AppProps {
 /** Everything below `src/main.tsx`: the runtime, preferences, session, language and routes. */
 export const App = ({ run, router, store }: AppProps) => (
   <MotionConfig reducedMotion="user">
-    <ThemeStyles />
     <RunProvider run={run}>
       <PreferencesProvider {...(store === undefined ? {} : { store })}>
         <SessionProvider>

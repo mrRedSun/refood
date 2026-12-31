@@ -6,7 +6,6 @@ import {
   MessageCircle,
   Sheet,
   TabBar,
-  ThemeStyles,
   Toast,
   User,
   useSpring,
@@ -70,7 +69,6 @@ export const App = () => {
 
   return (
     <MotionConfig reducedMotion="user">
-      <ThemeStyles />
       <div className="mx-auto min-h-dvh max-w-lg bg-bg pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
         <AnimatePresence mode="wait" initial={false}>
           <motion.main

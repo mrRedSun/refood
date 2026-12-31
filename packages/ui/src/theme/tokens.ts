@@ -1,7 +1,7 @@
 /**
  * refood design tokens. This file and nothing else holds raw colour values: components refer to
  * roles (`surface`, `text-muted`, `accent`) through Tailwind utilities that read the CSS variables
- * emitted by `themeStylesheet`.
+ * that `themeRules` defines.
  */
 
 export const themeNames = ["light", "dark", "pink"] as const
