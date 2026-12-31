@@ -8,6 +8,7 @@ import { ApiSettings } from "../Settings.ts"
 import { hashToken, newToken } from "../Tokens.ts"
 import { WebSessions } from "../WebSessions.ts"
 import { householdScope } from "./HouseholdScope.ts"
+import { MediaHandlers } from "./MediaHandlers.ts"
 import { RecipeHandlers } from "./RecipeHandlers.ts"
 import { clearCookie, readCookie, sessionCookieName } from "./Cookies.ts"
 
@@ -91,6 +92,6 @@ export const HouseholdHandlers = HttpApiBuilder.group(
 
 /** The `HttpApi` routes, with their handlers and the session middleware. */
 export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
-  Layer.provide([SystemHandlers, AuthHandlers, HouseholdHandlers, RecipeHandlers]),
+  Layer.provide([SystemHandlers, AuthHandlers, HouseholdHandlers, RecipeHandlers, MediaHandlers]),
   Layer.provide(SessionAuthLive)
 )

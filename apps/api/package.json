@@ -15,6 +15,7 @@
     "@refood/mcp-server": "workspace:*",
     "@refood/silpo": "workspace:*",
     "effect": "catalog:",
-    "jose": "6.3.1"
+    "jose": "6.3.1",
+    "sharp": "0.35.6"
   }
 }
