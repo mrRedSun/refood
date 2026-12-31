@@ -41,8 +41,8 @@ const slowTools = (
   })
   return {
     usable: new Set(["getMyCart", "readCart", "addCartItem", "updateCartItem", "removeCartItem"]),
-    searchProducts: () => Effect.succeed([]),
-    searchProductsBatch: (queries) => Effect.succeed(queries.map(() => [])),
+    searchProducts: () => Effect.succeed({ found: [], slotPassed: false }),
+    searchProductsBatch: (queries) => Effect.succeed({ found: queries.map(() => []), slotPassed: false }),
     productDetails: () => Effect.die("not used"),
     readCartSnapshot: Effect.sync(snapshot),
     readCartById: () => Effect.sync(snapshot),
@@ -178,4 +178,57 @@ describe("applying a cart change", () => {
       assert.isTrue(undone.verified)
     })
   )
+})
+
+describe("adding to a cart from a list", () => {
+  const holding = (quantity: number) =>
+    new Map<SilpoProductId, SilpoCartLine>(
+      quantity === 0
+        ? []
+        : [
+            [
+              p(PRODUCT_MILK),
+              {
+                id: lineIdOf(1),
+                productId: p(PRODUCT_MILK),
+                companyId: COMPANY_ID,
+                branchId: BRANCH_ID,
+                quantity,
+                comment: undefined
+              }
+            ]
+          ]
+    )
+
+  for (const [inCart, listed, ends] of [
+    [3, 2, 3],
+    [1, 2, 2],
+    [0, 2, 2],
+    [3, 0, 3]
+  ] as const) {
+    it.effect(
+      `leaves ${String(ends)} of ${String(inCart)} in the cart and ${String(listed)} listed, and undoes it`,
+      () =>
+        Effect.gen(function* () {
+          const lines = holding(inCart)
+          const tools = slowTools(lines)
+          const adding = yield* Effect.forkChild(
+            applyCartChanges(tools, new Map([[p(PRODUCT_MILK), listed]]), undefined, "atLeast")
+          )
+          yield* TestClock.adjust("5 seconds")
+          const added = yield* Fiber.join(adding)
+          assert.strictEqual(lines.get(p(PRODUCT_MILK))?.quantity ?? 0, ends)
+          assert.deepStrictEqual(
+            added.changed.map(({ from, to }) => [from, to]),
+            inCart === ends ? [] : [[inCart, ends]]
+          )
+          assert.deepStrictEqual(added.notApplied, [])
+
+          const undoing = yield* Effect.forkChild(undoCartChanges(tools, added.changed))
+          yield* TestClock.adjust("5 seconds")
+          yield* Fiber.join(undoing)
+          assert.strictEqual(lines.get(p(PRODUCT_MILK))?.quantity ?? 0, inCart)
+        })
+    )
+  }
 })

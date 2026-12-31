@@ -95,11 +95,13 @@ const fakeProducts = [
 const session: SilpoSession = {
   connectionId,
   searchProducts: () =>
-    silpo.broken ? Effect.fail(new SilpoToolChanged({ tool: "searchProducts" })) : Effect.succeed(fakeProducts),
+    silpo.broken
+      ? Effect.fail(new SilpoToolChanged({ tool: "searchProducts" }))
+      : Effect.succeed({ found: fakeProducts, slotPassed: false }),
   searchProductsBatch: (queries) =>
     silpo.broken
       ? Effect.fail(new SilpoToolChanged({ tool: "searchProducts" }))
-      : Effect.succeed(queries.map(() => fakeProducts)),
+      : Effect.succeed({ found: queries.map(() => fakeProducts), slotPassed: false }),
   productDetails: () => Effect.die(new Error("Not used")),
   readCart: Effect.sync(() => silpo.cart),
   applyCartChanges: (wanted) =>

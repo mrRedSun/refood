@@ -310,6 +310,40 @@ describe("an outside client's call", () => {
     )
   })
 
+  it.effect("says the cart's slot has passed beside what a search found, and not beside nothing", () => {
+    const beet = {
+      id: milk,
+      title: "Буряк",
+      slug: "beet-1",
+      price: 20,
+      displayPrice: 20,
+      oldPrice: null,
+      unit: "kg",
+      displayRatio: null,
+      weighted: true,
+      step: 0.1,
+      stock: 5,
+      inStock: true,
+      companyId: null,
+      branchId: null,
+      image: null,
+      specialPrices: null,
+      externalProductId: null
+    }
+    return inTools(
+      makeWorld(),
+      Effect.gen(function* () {
+        const tools = yield* McpTools
+        const search = (query: string) => tools.call(home, everyScope, "silpo_search_products", { query })
+        const found = yield* search("буряк")
+        const nothing = yield* search("трюфель")
+        assert.match(JSON.stringify(found.content), /slotNote.*next possible delivery/)
+        assert.notMatch(JSON.stringify(nothing.content), /slot/i)
+      }),
+      { searchProducts: (query) => Effect.succeed({ found: query === "буряк" ? [beet] : [], slotPassed: true }) }
+    )
+  })
+
   it.effect("names a cart change on its card from the products Silpo has answered with", () =>
     inTools(
       makeWorld(),
@@ -328,27 +362,30 @@ describe("an outside client's call", () => {
       }),
       {
         searchProducts: () =>
-          Effect.succeed([
-            {
-              id: milk,
-              title: "Молоко 2.5%",
-              slug: "milk-1",
-              price: 42,
-              displayPrice: 42,
-              oldPrice: null,
-              unit: "900г",
-              displayRatio: "900г",
-              weighted: false,
-              step: 1,
-              stock: 5,
-              inStock: true,
-              companyId: null,
-              branchId: null,
-              image: null,
-              specialPrices: null,
-              externalProductId: null
-            }
-          ])
+          Effect.succeed({
+            slotPassed: false,
+            found: [
+              {
+                id: milk,
+                title: "Молоко 2.5%",
+                slug: "milk-1",
+                price: 42,
+                displayPrice: 42,
+                oldPrice: null,
+                unit: "900г",
+                displayRatio: "900г",
+                weighted: false,
+                step: 1,
+                stock: 5,
+                inStock: true,
+                companyId: null,
+                branchId: null,
+                image: null,
+                specialPrices: null,
+                externalProductId: null
+              }
+            ]
+          })
       }
     )
   )

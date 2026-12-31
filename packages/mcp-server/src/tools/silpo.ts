@@ -29,6 +29,10 @@ const landedChanges = (
     )
   )
 
+/** Said beside search results when they are for another slot than the cart's. */
+const slotNote =
+  "The cart's delivery slot has passed. These prices and stock are for the next possible delivery, and the Member has to choose a new slot in Silpo before ordering."
+
 /** How many product names are remembered for cart cards. */
 const remembered = 1000
 
@@ -70,7 +74,7 @@ export const silpoTools = Effect.gen(function* () {
     defineTool({
       name: "silpo_search_products",
       description:
-        "Searches Silpo's products at the active cart's branch. Returns id, title, slug, price, displayPrice, displayRatio, weighted, step, stock, inStock, companyId and branchId. When weighted=true, step and cart quantity are ALWAYS in kilograms (even if displayRatio says 100г).",
+        "Searches Silpo's products at the active cart's branch. Returns id, title, slug, price, displayPrice, displayRatio, weighted, step, stock, inStock, companyId and branchId. When weighted=true, step and cart quantity are ALWAYS in kilograms (even if displayRatio says 100г). A result with slotNote holds the products under products.",
       input: Schema.Struct({
         query: Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
         limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 30 })))
@@ -81,11 +85,12 @@ export const silpoTools = Effect.gen(function* () {
         silpo
           .withSession(actor(context), (session) => session.searchProducts(query, limit ?? 10))
           .pipe(
-            Effect.tap(names.see),
-            Effect.flatMap((products) =>
+            Effect.tap(({ found }) => names.see(found)),
+            Effect.flatMap(({ found: products, slotPassed }) =>
               Effect.map(encoded(Schema.Array(SilpoProduct), products), (data) =>
                 untrusted(
-                  data,
+                  // Nothing found has nothing to do with the slot, so it carries no note.
+                  slotPassed && products.length > 0 ? { slotNote, products: data } : data,
                   ...(products.length === 0
                     ? []
                     : [

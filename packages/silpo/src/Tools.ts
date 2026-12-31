@@ -1,9 +1,10 @@
 import { type Cart, SilpoProductId } from "@refood/domain"
-import { Effect, Option, Schema } from "effect"
+import { DateTime, Effect, Option, Schema } from "effect"
 import type { ToolAllowlist, ToolMethod } from "./Allowlist.ts"
 import { SilpoInvalidInput, SilpoNoActiveCart, SilpoToolChanged, SilpoUnavailable } from "./Errors.ts"
 import type { CallToolResult, McpSession, McpUnauthorized } from "./Mcp.ts"
 import { required } from "./Require.ts"
+import { searchSlot } from "./Slot.ts"
 
 // One typed method per allowlisted tool, with its own input and output schemas. There is no
 // generic call: a tool without a method here cannot be reached.
@@ -117,6 +118,13 @@ export interface SilpoCartContext {
   readonly deliveryType: DeliveryType
   readonly timeslotStart: string
   readonly timeslotEnd: string
+}
+
+/** What a batch search found, one list per query, and for which delivery. */
+export interface SilpoSearch<Found> {
+  readonly found: Found
+  /** True when the cart's slot has passed, so prices and stock are for the next possible delivery. */
+  readonly slotPassed: boolean
 }
 
 /** One line currently in the Silpo cart, keeping both `productId` and Silpo's line-item `id`. */
@@ -322,11 +330,14 @@ export type ToolError = SilpoToolChanged | SilpoInvalidInput | SilpoNoActiveCart
 export interface SilpoTools {
   /** The allowlisted tools whose pinned hash matched in this session. */
   readonly usable: ReadonlySet<ToolMethod>
-  readonly searchProducts: (query: string, limit: number) => Effect.Effect<readonly SilpoProduct[], ToolError>
+  readonly searchProducts: (
+    query: string,
+    limit: number
+  ) => Effect.Effect<SilpoSearch<readonly SilpoProduct[]>, ToolError>
   readonly searchProductsBatch: (
     queries: readonly string[],
     limit: number
-  ) => Effect.Effect<readonly (readonly SilpoProduct[])[], ToolError>
+  ) => Effect.Effect<SilpoSearch<readonly (readonly SilpoProduct[])[]>, ToolError>
   readonly productDetails: (slug: string) => Effect.Effect<SilpoProductDetails, ToolError>
   readonly readCartSnapshot: Effect.Effect<SilpoCartSnapshot, ToolError>
   readonly readCartById: (shoppingCartId: string) => Effect.Effect<SilpoCartSnapshot, ToolError>
@@ -533,10 +544,20 @@ export const makeTools = (
     return yield* required(snapshot.context, new SilpoNoActiveCart())
   })
 
+  /** The branch, delivery type and slot to ask Silpo about now. */
+  const searchContext = Effect.gen(function* () {
+    const { branchId, deliveryType, timeslotStart, timeslotEnd } = yield* ensureContext
+    const slot = searchSlot({ start: timeslotStart, end: timeslotEnd }, yield* DateTime.now)
+    return {
+      args: { branchId, deliveryType, timeslotStart: slot.start, timeslotEnd: slot.end },
+      slotPassed: slot.moved
+    }
+  })
+
   const searchProductsBatch = (
     queries: readonly string[],
     limit: number
-  ): Effect.Effect<readonly (readonly SilpoProduct[])[], ToolError> =>
+  ): Effect.Effect<SilpoSearch<readonly (readonly SilpoProduct[])[]>, ToolError> =>
     Effect.gen(function* () {
       yield* requireUsable("searchProducts")
       if (queries.length === 0) yield* Effect.fail(new SilpoInvalidInput({ tool: "searchProducts" }))
@@ -550,14 +571,11 @@ export const makeTools = (
         )
         trimmed.push(parsed)
       }
-      const context = yield* ensureContext
+      const { args, slotPassed } = yield* searchContext
       const results: (readonly SilpoProduct[])[] = []
       for (const batch of chunkOf(trimmed, MAX_BATCH_QUERIES)) {
         const out = yield* call("searchProducts", BatchSearchInput, BatchSearchOutput, {
-          branchId: context.branchId,
-          deliveryType: context.deliveryType,
-          timeslotStart: context.timeslotStart,
-          timeslotEnd: context.timeslotEnd,
+          ...args,
           products: batch,
           limit: validLimit
         })
@@ -572,11 +590,14 @@ export const makeTools = (
           results.push(mapped)
         }
       }
-      return results
+      return { found: results, slotPassed }
     })
 
-  const searchProducts = (query: string, limit: number): Effect.Effect<readonly SilpoProduct[], ToolError> =>
-    Effect.map(searchProductsBatch([query], limit), (batches) => batches[0] ?? [])
+  const searchProducts = (query: string, limit: number) =>
+    Effect.map(searchProductsBatch([query], limit), ({ found, slotPassed }) => ({
+      found: found[0] ?? [],
+      slotPassed
+    }))
 
   const productDetails = (slug: string): Effect.Effect<SilpoProductDetails, ToolError> =>
     Effect.gen(function* () {
@@ -584,14 +605,8 @@ export const makeTools = (
       const validSlug = yield* Schema.decodeUnknownEffect(SlugInput)(slug).pipe(
         Effect.mapError(() => new SilpoInvalidInput({ tool: "productDetails" }))
       )
-      const context = yield* ensureContext
-      const out = yield* call("productDetails", DetailsInput, DetailsOutput, {
-        branchId: context.branchId,
-        slug: validSlug,
-        deliveryType: context.deliveryType,
-        timeslotStart: context.timeslotStart,
-        timeslotEnd: context.timeslotEnd
-      })
+      const { args } = yield* searchContext
+      const out = yield* call("productDetails", DetailsInput, DetailsOutput, { ...args, slug: validSlug })
       if (!out.success) yield* Effect.fail(toolFailed)
       const raw = out.product
       const base = mapProduct(raw, !raw.hasOfferAtBranch)

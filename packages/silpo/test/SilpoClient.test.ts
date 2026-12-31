@@ -273,7 +273,7 @@ describe("allowlisted tools", () => {
           return { found, cart, apply }
         })
       )
-      assert.strictEqual(outcome.found[0]?.id, PRODUCT_BEET)
+      assert.strictEqual(outcome.found.found[0]?.id, PRODUCT_BEET)
       assert.strictEqual(outcome.cart.size, 0)
       assert.strictEqual(outcome.apply._tag, "SilpoToolChanged")
       assert.strictEqual(outcome.apply._tag === "SilpoToolChanged" ? outcome.apply.tool : "", "addCartItem")
@@ -306,9 +306,10 @@ describe("allowlisted tools", () => {
     return Effect.gen(function* () {
       yield* connect(OKSANA)
       const client = yield* SilpoClient
-      const [found, details] = yield* client.withSession(OKSANA, (session) =>
+      const [search, details] = yield* client.withSession(OKSANA, (session) =>
         Effect.all([session.searchProducts("буряк", 5), session.productDetails("smetana-15-2002")])
       )
+      const { found } = search
       assert.strictEqual(found[0]?.title, "Буряк столовий")
       assert.strictEqual(found[0]?.weighted, true)
       assert.strictEqual(found[0]?.step, 0.35)
@@ -336,6 +337,27 @@ describe("allowlisted tools", () => {
       assert.strictEqual(details.hasOfferAtBranch, true)
       assert.strictEqual(details.inStock, true)
       assert.strictEqual(details.unit, "350г")
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("asks about the next possible delivery once the cart's slot has passed", () => {
+    const { state, layer } = setup({
+      timeslotStart: "1969-12-28T10:00:00+03:00",
+      timeslotEnd: "1969-12-28T12:00:00+03:00"
+    })
+    return Effect.gen(function* () {
+      yield* connect(OKSANA)
+      const client = yield* SilpoClient
+      const [search] = yield* client.withSession(OKSANA, (session) =>
+        Effect.all([session.searchProducts("буряк", 5), session.productDetails("smetana-15-2002")])
+      )
+      assert.isTrue(search.slotPassed)
+      // The test clock stands at the epoch, 03:00 in Kyiv.
+      const next = { timeslotStart: "1970-01-01T10:00:00+03:00", timeslotEnd: "1970-01-01T12:00:00+03:00" }
+      for (const call of [state.searchCalls[0], state.detailsCalls[0]]) {
+        assert.deepInclude(call, next)
+      }
+      assert.deepStrictEqual(state.writes, [])
     }).pipe(Effect.provide(layer))
   })
 
