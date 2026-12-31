@@ -11,11 +11,11 @@ export interface PackSize {
 }
 
 const packUnits: Readonly<Record<string, { readonly unit: PackSize["unit"]; readonly base: number }>> = {
-  "г": { unit: "g", base: 1 },
-  "кг": { unit: "g", base: 1000 },
-  "мл": { unit: "ml", base: 1 },
-  "л": { unit: "ml", base: 1000 },
-  "шт": { unit: "piece", base: 1 }
+  г: { unit: "g", base: 1 },
+  кг: { unit: "g", base: 1000 },
+  мл: { unit: "ml", base: 1 },
+  л: { unit: "ml", base: 1000 },
+  шт: { unit: "piece", base: 1 }
 }
 
 const number = String.raw`\d+(?:[.,]\d+)?`

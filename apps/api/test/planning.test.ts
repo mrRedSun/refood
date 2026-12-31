@@ -16,12 +16,14 @@ import {
   HouseholdId,
   MemberId,
   planCartUndo,
+  ProductMatcher,
+  ProductMatcherUnavailable,
   SilpoConnectionId,
   SilpoProductId
 } from "@refood/domain"
 import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
 import { SilpoClient, SilpoNotConnected, type SilpoSession, SilpoToolChanged } from "@refood/silpo"
-import { DateTime, Effect, Layer, Schema } from "effect"
+import { DateTime, Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpServer } from "effect/http"
 import { SqlClient } from "effect/sql"
@@ -30,6 +32,7 @@ import { RecipeAccess } from "../src/http/RecipeHandlers.ts"
 import { ApiSettings } from "../src/Settings.ts"
 import { SilpoDisabled } from "../src/Silpo.ts"
 import { SilpoAccounts } from "../src/SilpoAccounts.ts"
+import { TranslationLimiter } from "../src/TranslationLimiter.ts"
 import { hashToken } from "../src/Tokens.ts"
 import { fakeFetcher } from "./support/FakeMcp.ts"
 import { serve, testSettings, UnusedMedia, UnusedOidc, UnusedTranslations } from "./support/TestApp.ts"
@@ -139,6 +142,17 @@ const FakeSilpo = Layer.succeed(
   })
 )
 
+/** A matcher that knows the beetroot, and can be made to fail as a slow model does. */
+const matcher = { down: false }
+const whenUp = <A>(answer: A) =>
+  Effect.suspend(() =>
+    matcher.down ? Effect.fail(new ProductMatcherUnavailable({ cause: "down" })) : Effect.succeed(answer)
+  )
+const FakeMatcher = Layer.succeed(ProductMatcher, {
+  searches: (lines) => whenUp(lines.map(() => Option.some({ queries: ["буряк"], gramsPerPiece: Option.none() }))),
+  judge: (lines) => whenUp(lines.map(({ products }) => Option.some(products.map((_, index) => index))))
+})
+
 const untooled = (silpoLayer: Layer.Layer<SilpoClient>) =>
   Layer.mergeAll(
     MemberRepositoryLive,
@@ -160,6 +174,8 @@ const untooled = (silpoLayer: Layer.Layer<SilpoClient>) =>
     AvatarRepositoryLive,
     UnusedOidc,
     UnusedTranslations,
+    FakeMatcher,
+    TranslationLimiter.layer,
     SecureRandom.layerWebCrypto,
     Layer.succeed(ApiSettings, testSettings("https://auth.test")),
     HttpServer.layerServices
@@ -208,7 +224,8 @@ const Listed = Schema.Struct({ checkpointId: Schema.String, list: List })
 const Matches = Schema.Array(
   Schema.Struct({
     itemId: Schema.String,
-    suggestion: Schema.NullOr(Schema.Struct({ productId: Schema.String, substituted: Schema.Boolean }))
+    suggestion: Schema.NullOr(Schema.Struct({ productId: Schema.String, substituted: Schema.Boolean })),
+    unjudged: Schema.optionalKey(Schema.Boolean)
   })
 )
 const Synced = Schema.Struct({ checkpointId: Schema.NullOr(Schema.String) })
@@ -416,6 +433,10 @@ describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
         silpo.broken = false
         const matches = yield* read(Matches, yield* call("POST", `${base}/silpo/match`))
         assert.deepStrictEqual(matches, [{ itemId: item.id, suggestion: { productId: beet, substituted: true } }])
+        matcher.down = true
+        const unjudged = yield* read(Matches, yield* call("POST", `${base}/silpo/match`))
+        assert.deepStrictEqual(unjudged, [{ itemId: item.id, suggestion: null, unjudged: true }])
+        matcher.down = false
 
         const synced = yield* read(Synced, yield* call("POST", `${base}/silpo/sync`, sync))
         const id = synced.checkpointId

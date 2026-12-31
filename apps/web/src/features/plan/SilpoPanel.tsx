@@ -172,7 +172,7 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
     if (known === undefined) return
     const lines = cartLines(matchedItems(list.items, known, choices))
     if (lines.length === 0) {
-      notify(t.shopping.nothingToAdd)
+      notify(t.shopping.nothingChosen)
       return
     }
     const outcome = outcomeOf(await run(withApi((api) => api.syncCart(list.id, list.version, lines))))
@@ -195,6 +195,22 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
     void work().finally(() => {
       setWorking(false)
     })
+  }
+
+  const unchosenTitle = (match: ItemMatch): string => {
+    if (match.notShopped === true) return t.shopping.notShopped
+    if (match.candidates.length === 0) return t.shopping.notFound
+    return match.unjudged === true ? t.shopping.choose : t.shopping.outOfStock
+  }
+
+  const description = ({ choice, item, substituted }: Matched): string => {
+    if (choice._tag === "Unchosen") return item.name
+    return [
+      item.name,
+      t.shopping.price(choice.product.price, choice.product.unit),
+      ...(substituted ? [t.shopping.substituted] : []),
+      ...(choice._tag === "CountedWith" ? [t.shopping.countedWith(choice.name)] : [])
+    ].join(" · ")
   }
 
   const changes = (result: CartSyncResult): readonly Change[] =>
@@ -234,19 +250,8 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
             {matched.map((entry) => (
               <ListRow
                 key={entry.item.id}
-                title={Option.match(entry.product, {
-                  onNone: () => t.shopping.notFound,
-                  onSome: (product) => product.title
-                })}
-                description={Option.match(entry.product, {
-                  onNone: () => entry.item.name,
-                  onSome: (product) =>
-                    [
-                      entry.item.name,
-                      t.shopping.price(product.price, product.unit),
-                      ...(entry.substituted ? [t.shopping.substituted] : [])
-                    ].join(" · ")
-                })}
+                title={entry.choice._tag === "Unchosen" ? unchosenTitle(entry.match) : entry.choice.product.title}
+                description={description(entry)}
                 {...(entry.match.candidates.length === 0
                   ? {}
                   : {
@@ -259,7 +264,9 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
                             setSwapping(entry.item.id)
                           }}
                         >
-                          <span aria-hidden="true">{`× ${formatNumber(locale, entry.quantity)}`}</span>
+                          {entry.choice._tag === "Counted" ? (
+                            <span aria-hidden="true">{`× ${formatNumber(locale, entry.choice.quantity)}`}</span>
+                          ) : null}
                         </Button>
                       )
                     })}

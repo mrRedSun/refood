@@ -54,6 +54,7 @@ Packages that need a capability without importing its owner use a **port**: a se
 | `ChatThreadStore` | agent | db |
 | `HouseholdContextSource` | agent | the apps, over db repositories |
 | `RecipeTranslator` | mcp-server | agent (a tool-less model call) |
+| `ProductMatcher` | mcp-server | agent (tool-less model calls) |
 | `DishPhotos` | agent | mcp-server (over the importer's photo sources and the media store) |
 | `PhotoSourcePauses` | importer | db |
 | `LanguageModel` (from `effect/ai`) | importer, agent | agent's provider layer |
@@ -345,10 +346,23 @@ sequenceDiagram
 
 1. A Member connects their own Silpo account through Silpo's own OAuth page, then chooses whether to share its cart with the Household. The callback is bound to the Member's session: the `state` is stored only as a hash, beside a hash of the session, works once and for 10 minutes, and any other session finds nothing to finish. The browser then returns to a path of this app, with the outcome in its `silpo` parameter.
 2. "Fill the cart" uses the acting Member's own SilpoConnection when they have one, and otherwise the Household's shared cart. It matches the ShoppingList to products and shows any substitution.
+
+   Silpo's search matches words in a Ukrainian catalogue, so the first answer to a line's name is often not the food ([Matching products](#matching-products)).
 3. `packages/silpo` reads the cart, applies the diff at once, reads it again, and records the difference that took effect in the AgentCheckpoint, together with the SilpoConnection id, so undo goes to the same cart. The Member sees that difference with Undo.
 4. The Member opens Silpo and places the order there.
 
 The guardrail is the allowlist inside `packages/silpo`: neither the agent nor an outside client can name a tool that is missing from it, and an allowed tool whose schema changed is refused.
+
+#### Matching products
+
+`matchItems` in `packages/mcp-server` asks a `ProductMatcher` twice, with one call each for the whole list (per 30 lines, for a long one):
+
+1. **Search words.** One to three short Ukrainian queries for the plain product of each line, none for what is not bought (tap water), and what one piece weighs where the line counts. They are remembered by line name in the api process.
+2. **Judging.** From the products Silpo returned, those that are the food, best first. An answer can only name positions it was given. Only these are candidates, and the first one in stock is suggested.
+
+Names and product titles reach the model as quoted data, and neither call has tools. When a call fails or is too slow (10 s for words, 15 s for judging), or the Member's allowance of model calls (shared with translations) is used up, lines are searched by their names, marked `unjudged`, and nothing is suggested: the Member picks.
+
+How much to take is pure (`cartQuantity` in `domain`): a pack label (`500г`, `1,8л`, `5*80г`, `10шт`, `60+15г`) is read and packs cover the amount, and a weighed product is taken in kilograms. The web app adds up the lines that chose one product and counts it once. `pnpm match:eval` counts right and wrong choices with the real model over recorded Silpo answers.
 
 ### Suggesting and saving a Recipe
 

@@ -23,7 +23,6 @@ import {
   SilpoClient,
   type SilpoAccessError,
   type SilpoProduct,
-  type SilpoSession,
   type SilpoSessionError
 } from "@refood/silpo"
 import { Effect, Option } from "effect"
@@ -165,8 +164,14 @@ const judgements = Effect.fnUntraced(function* (lines: readonly Line[]) {
  */
 export const matchItems = Effect.fn("SilpoCart.matchItems")(function* (
   items: readonly ShoppingListItem[],
-  search: SilpoSession["searchProductsBatch"]
-) {
+  search: (
+    queries: readonly string[],
+    limit: number
+  ) => Effect.Effect<
+    { readonly found: readonly (readonly SilpoProduct[])[]; readonly slotPassed: boolean },
+    SilpoSessionError
+  >
+): Effect.fn.Return<readonly ItemMatch[], SilpoSessionError, ProductMatcher> {
   const matcher = yield* ProductMatcher
   const searches = yield* matcher
     .searches(items.map(({ amount, name }) => ({ name, amount })))

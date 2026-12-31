@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Layer, Option, Stream } from "effect"
+import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
 import { readFile } from "node:fs/promises"
@@ -15,6 +15,16 @@ const textOf = (content: unknown): string =>
         .join("")
     : String(content)
 
+const Asked = Schema.fromJsonString(
+  Schema.Array(
+    Schema.Struct({
+      line: Schema.Int,
+      ingredient: Schema.String,
+      products: Schema.optionalKey(Schema.Array(Schema.Unknown))
+    })
+  )
+)
+
 /** Searches the onion and the carrot by the right words, and takes the first product offered. */
 const scripted = Layer.effect(
   LanguageModel.LanguageModel,
@@ -24,11 +34,7 @@ const scripted = Layer.effect(
         .filter((message) => message.role === "user")
         .map((message) => textOf(message.content))
         .join("")
-      const data = JSON.parse(asked.slice(quoteOpen.length, -quoteClose.length)) as readonly {
-        readonly line: number
-        readonly ingredient: string
-        readonly products?: readonly unknown[]
-      }[]
+      const data = Schema.decodeUnknownSync(Asked)(asked.slice(quoteOpen.length, -quoteClose.length))
       const words: Readonly<Record<string, readonly string[]>> = {
         Onion: ["цибуля ріпчаста"],
         Carrot: ["морква"]

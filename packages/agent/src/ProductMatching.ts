@@ -8,7 +8,7 @@ import {
   type ShopLine
 } from "@refood/domain"
 import { Array as Arr, type Duration, Effect, Layer, Option, Ref, Schema } from "effect"
-import { LanguageModel } from "effect/ai"
+import { type AiError, LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
 import { withModelSession } from "./ModelProvider.ts"
 import { quote, quotingRule } from "./Quoting.ts"
@@ -106,31 +106,21 @@ export const ProductMatcherLive: Layer.Layer<
         Effect.andThen(Effect.fail(new ProductMatcherUnavailable({ cause })))
       )
 
-    /** One call about some lines, numbered from 1 in the data and the answer. */
-    const ask = <S extends Schema.Codec<unknown, Record<string, unknown>>>(
-      step: keyof typeof patience,
-      schema: S,
-      instructions: string,
-      data: unknown
-    ) =>
+    const prompt = (instructions: string, data: unknown) => [
+      { role: "system" as const, content: instructions },
+      { role: "user" as const, content: quote(data) }
+    ]
+
+    /** A model call as its own job, within the step's time limit, its failures as one error. */
+    const ask = <A, R>(step: keyof typeof patience, call: Effect.Effect<{ readonly value: A }, AiError.AiError, R>) =>
       Effect.gen(function* () {
         const session = yield* random.uuidV4()
-        const response = yield* model
-          .generateObject({
-            objectName: step,
-            schema,
-            prompt: [
-              { role: "system", content: instructions },
-              { role: "user", content: quote(data) }
-            ]
-          })
-          .pipe(withModelSession(session), Effect.timeout(patience[step]))
+        const response = yield* call.pipe(withModelSession(session), Effect.timeout(patience[step]))
         return response.value
       }).pipe(
         Effect.catchTags({
           AiError: (error) => unavailable(step, error.reason._tag, error),
-          TimeoutError: (error) => unavailable(step, "Timeout", error),
-          PlatformError: (error) => unavailable(step, "NoRandomness", error)
+          TimeoutError: (error) => unavailable(step, "Timeout", error)
         })
       )
 
@@ -139,16 +129,18 @@ export const ProductMatcherLive: Layer.Layer<
       items: readonly A[],
       answer: (chunk: readonly A[]) => Effect.Effect<readonly B[], E>
     ): Effect.Effect<readonly B[], E> =>
-      Effect.map(
-        Effect.forEach(Arr.chunksOf(items, linesPerCall), answer, { concurrency: 4 }),
-        (chunks) => chunks.flat()
+      Effect.map(Effect.forEach(Arr.chunksOf(items, linesPerCall), answer, { concurrency: 4 }), (chunks) =>
+        chunks.flat()
       )
 
     const searches = Effect.fn("ProductMatcher.searches")(function* (lines: readonly ShopLine[]) {
       const cache = yield* Ref.get(known)
       // A counted line and a weighed one of the same name want different weights per piece.
       const keyOf = (line: ShopLine) =>
-        `${ingredientKey(line.name)}|${Option.getOrElse(Option.map(line.amount, (a) => a.unit), () => "")}`
+        `${ingredientKey(line.name)}|${Option.getOrElse(
+          Option.map(line.amount, (a) => a.unit),
+          () => ""
+        )}`
       const unknown = Arr.dedupeWith(
         lines.filter((line) => !cache.has(keyOf(line))),
         (a, b) => keyOf(a) === keyOf(b)
@@ -157,9 +149,14 @@ export const ProductMatcherLive: Layer.Layer<
         Effect.map(
           ask(
             "searches",
-            SearchAnswer,
-            searchInstructions,
-            chunk.map((line, index) => ({ line: index + 1, ingredient: line.name, amount: amountText(line) }))
+            model.generateObject({
+              objectName: "shop_searches",
+              schema: SearchAnswer,
+              prompt: prompt(
+                searchInstructions,
+                chunk.map((line, index) => ({ line: index + 1, ingredient: line.name, amount: amountText(line) }))
+              )
+            })
           ),
           (answer) =>
             chunk.map((line, index) => {
@@ -179,14 +176,19 @@ export const ProductMatcherLive: Layer.Layer<
         Effect.map(
           ask(
             "judge",
-            JudgeAnswer,
-            judgeInstructions,
-            chunk.map(({ line, products }, index) => ({
-              line: index + 1,
-              ingredient: line.name,
-              amount: amountText(line),
-              products: products.map((product, position) => ({ product: position + 1, ...product }))
-            }))
+            model.generateObject({
+              objectName: "shop_judgement",
+              schema: JudgeAnswer,
+              prompt: prompt(
+                judgeInstructions,
+                chunk.map(({ line, products }, index) => ({
+                  line: index + 1,
+                  ingredient: line.name,
+                  amount: amountText(line),
+                  products: products.map((product, position) => ({ product: position + 1, ...product }))
+                }))
+              )
+            })
           ),
           (answer) =>
             chunk.map(({ products }, index) =>

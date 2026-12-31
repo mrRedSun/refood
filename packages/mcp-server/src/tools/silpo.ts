@@ -29,12 +29,21 @@ const landedChanges = (
     )
   )
 
+/** A product as the chef is given it. */
+const ListedProduct = Schema.Struct({
+  ...SilpoProduct.fields,
+  packSize: Schema.optionalKey(Schema.Struct({ quantity: Schema.Finite, unit: Schema.Literals(["g", "ml", "piece"]) }))
+})
+
 /** A packed product with what one pack holds read out of its label, for the chef's arithmetic. */
 const withPackSize = <A extends { readonly weighted: boolean; readonly displayRatio: string | null }>(product: A) =>
-  Option.match(product.weighted ? Option.none() : Option.flatMap(Option.fromNullishOr(product.displayRatio), packSize), {
-    onNone: () => product,
-    onSome: (pack) => ({ ...product, packSize: pack })
-  })
+  Option.match(
+    product.weighted ? Option.none() : Option.flatMap(Option.fromNullishOr(product.displayRatio), packSize),
+    {
+      onNone: () => product,
+      onSome: (pack) => ({ ...product, packSize: pack })
+    }
+  )
 
 /** Said beside search results when they are for another slot than the cart's. */
 const slotNote =
@@ -91,7 +100,7 @@ export const silpoTools = Effect.gen(function* () {
           .pipe(
             Effect.tap(({ found }) => names.see(found)),
             Effect.flatMap(({ found: products, slotPassed }) =>
-              Effect.map(encoded(Schema.Array(SilpoProduct), products), (data) =>
+              Effect.map(encoded(Schema.Array(ListedProduct), products.map(withPackSize)), (data) =>
                 untrusted(
                   // Nothing found has nothing to do with the slot, so it carries no note.
                   slotPassed && products.length > 0 ? { slotNote, products: data } : data,

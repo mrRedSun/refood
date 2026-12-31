@@ -10,7 +10,6 @@ import {
   type Unit
 } from "@refood/domain"
 import { matchItems } from "@refood/mcp-server"
-import type { SilpoProduct } from "@refood/silpo"
 import { Clock, Effect, Option, Ref, Schema } from "effect"
 
 // Runs the real matching over Silpo's recorded answers and says, line by line, whether the choice
@@ -34,11 +33,14 @@ const Recorded = Schema.Struct({
 })
 type Recorded = typeof Recorded.Type
 
+/** A product as the matching takes it from Silpo. */
+type SilpoProduct = Effect.Success<ReturnType<Parameters<typeof matchItems>[1]>>["found"][number][number]
+
 /** One JSON object per line. */
 export const readRecorded = (text: string) =>
   Effect.forEach(
     text.split("\n").filter((line) => line.trim() !== ""),
-    Schema.decodeUnknownEffect(Schema.fromJsonString(Recorded))
+    (line) => Schema.decodeUnknownEffect(Schema.fromJsonString(Recorded))(line)
   )
 
 const words = (query: string): ReadonlySet<string> =>
@@ -109,7 +111,12 @@ export const lists: readonly EvaluatedList[] = [
     lines: [
       { name: "Short-grain or Japanese rice", amount: [300, "g"], right: rice },
       { name: "Chicken breast fillets", amount: [2, "piece"], right: chicken, wrong: processed },
-      { name: "Plain flour, for dredging", amount: [50, "g"], right: /^Борошно.*пшеничне/u, wrong: /спельт|цільнозерн/u },
+      {
+        name: "Plain flour, for dredging",
+        amount: [50, "g"],
+        right: /^Борошно.*пшеничне/u,
+        wrong: /спельт|цільнозерн/u
+      },
       { name: "Eggs, beaten", amount: [2, "piece"], right: /^Яйця курячі/u },
       { name: "Panko breadcrumbs", amount: [150, "g"], right: /Panko|панірувальн/iu, wrong: /спеці|Tempura/iu },
       { name: "Vegetable oil, for frying", amount: [200, "ml"], right: oil, wrong: /нерафінована/u },
@@ -135,7 +142,12 @@ export const lists: readonly EvaluatedList[] = [
       { name: "Морква", amount: [1, "piece"], right: carrot, wrong: cooked },
       { name: "Цибуля", amount: [1, "piece"], right: onion, wrong: /гранульован|синя|шалот/u },
       { name: "Томатна паста", amount: [60, "g"], right: /^Паста томатна/u },
-      { name: "Яловичина", amount: [500, "g"], right: /^Яловичина.*(охолоджен|Гуляш)/u, wrong: /тушкован|в.ялен|Jerky/u },
+      {
+        name: "Яловичина",
+        amount: [500, "g"],
+        right: /^Яловичина.*(охолоджен|Гуляш)/u,
+        wrong: /тушкован|в.ялен|Jerky/u
+      },
       { name: "Сметана", amount: [200, "g"], right: /^Сметана/u },
       { name: "Часник", amount: [3, "piece"], right: /^Часник$/u },
       { name: "Кріп свіжий", amount: [20, "g"], right: /^Кріп пучок/u },
