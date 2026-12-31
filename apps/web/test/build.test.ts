@@ -56,6 +56,20 @@ describe("the built web app under its Content-Security-Policy", () => {
     for (const [tag] of html.matchAll(/<script\b[^>]*>/gi)) expect(tag).toContain("src=")
   })
 
+  it("serves its fonts as hashed assets and preloads the two text faces", () => {
+    const fonts = [...css.matchAll(/url\(["']?([^"')]+\.woff2)["']?\)/g)].map((match) => match[1] ?? "")
+    expect(fonts).toHaveLength(6)
+    for (const url of fonts) expect(files.has(url.slice(1)), url).toBe(true)
+    for (const url of fonts) expect(url).toMatch(/^\/assets\/fixel-(?:text|display)-[a-z-]+-[\w-]{8}\.woff2$/)
+
+    const preloads = (files.get("index.html") ?? "").match(/<link rel="preload"[^>]*>/g) ?? []
+    expect(preloads).toHaveLength(2)
+    for (const preload of preloads) {
+      expect(preload).toMatch(/as="font" type="font\/woff2" crossorigin/)
+      expect(fonts.filter((url) => preload.includes(`href="${url}"`))).toHaveLength(1)
+    }
+  })
+
   it("embeds no fonts or workers as data: or blob: addresses", () => {
     expect(css).not.toMatch(/url\(["']?data:(?:font|application)/i)
     for (const [name, text] of files)
