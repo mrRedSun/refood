@@ -61,7 +61,7 @@ describe("CatalogueRecipe", () => {
 })
 
 describe("RefoodApi", () => {
-  it("has a top-level health endpoint", () => {
+  it("has a health endpoint, the session endpoints and the Household endpoints", () => {
     const endpoints: string[] = []
     HttpApi.reflect(RefoodApi, {
       onGroup: () => undefined,
@@ -69,6 +69,15 @@ describe("RefoodApi", () => {
         endpoints.push(`${endpoint.method} ${endpoint.path}`)
       }
     })
-    assert.deepStrictEqual(endpoints, ["GET /health"])
+    assert.deepStrictEqual(endpoints, [
+      "GET /health",
+      "GET /auth/me",
+      "POST /auth/sign-out",
+      "POST /households",
+      "GET /households/current",
+      "POST /households/current/invites",
+      "GET /households/current/invites",
+      "DELETE /households/current/invites/:id"
+    ])
   })
 })

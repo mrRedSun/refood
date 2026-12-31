@@ -2,13 +2,15 @@ import { PgClient } from "@effect/sql-pg"
 import { Config, Context, Effect, Layer, type Redacted } from "effect"
 import { Migrator } from "effect/sql"
 import initial from "./migrations/0001_initial.ts"
+import signInAndInvites from "./migrations/0002_sign_in_and_invites.ts"
 
 /**
  * Migrations, in order. They are forward-only and must be safe to run while the previous release
  * is still serving: add first, backfill, and only remove in a later release.
  */
 export const migrations = Migrator.fromRecord({
-  "0001_initial": initial
+  "0001_initial": initial,
+  "0002_sign_in_and_invites": signInAndInvites
 })
 
 const runMigrations = Migrator.make({})
