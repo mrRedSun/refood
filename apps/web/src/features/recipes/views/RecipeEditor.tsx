@@ -4,7 +4,15 @@ import { Option } from "effect"
 import { useRef, useState } from "react"
 import { useI18n, languageNames, languageOrder } from "../../../i18n/I18n.tsx"
 import type { Dictionary } from "../../../i18n/dictionary.ts"
-import { emptyIngredient, emptyStep, parseDraft, type DraftProblem, type RecipeDraft } from "../model/draft.ts"
+import {
+  changeLine,
+  emptyIngredient,
+  emptyStep,
+  parseDraft,
+  type DraftProblem,
+  type RecipeDraft
+} from "../model/draft.ts"
+import { More, RecipeDetailFields, IngredientDetailFields, StepDetailFields } from "./editorDetails.tsx"
 import { IngredientAmount, Problem } from "./shared.tsx"
 
 const units: readonly Unit[] = ["g", "kg", "ml", "l", "tsp", "tbsp", "cup", "glass", "piece"]
@@ -41,6 +49,14 @@ const problemText = (t: Dictionary, problem: DraftProblem): string => {
       return words.errorStep(problem.position)
     case "Timer":
       return words.errorTimer(problem.position)
+    case "Minutes":
+      return words.errorMinutes
+    case "Oven":
+      return words.errorOven(problem.position)
+    case "UseAmount":
+      return words.errorUseAmount(problem.position)
+    case "TooLong":
+      return words.errorTooLong
   }
 }
 
@@ -109,7 +125,8 @@ export const RecipeEditor = ({ initial, saving, onSave }: RecipeEditorProps) => 
         {draft.ingredients.map((line, index) => {
           const position = index + 1
           const set = (change: Partial<typeof line>) => {
-            patch({ ingredients: draft.ingredients.map((l) => (l.key === line.key ? { ...l, ...change } : l)) })
+            setDraft((current) => changeLine(current, line.key, change))
+            setProblem(Option.none())
           }
           return (
             <div key={line.key} className="flex flex-col gap-2 border-b border-border pb-3">
@@ -167,6 +184,9 @@ export const RecipeEditor = ({ initial, saving, onSave }: RecipeEditorProps) => 
                   onSome: (original) => <IngredientAmount ingredient={original} />
                 }
               )}
+              <More label={words.moreIngredient(position)}>
+                <IngredientDetailFields line={line} position={position} onChange={set} />
+              </More>
             </div>
           )
         })}
@@ -220,6 +240,9 @@ export const RecipeEditor = ({ initial, saving, onSave }: RecipeEditorProps) => 
                   }}
                 />
               </div>
+              <More label={words.moreStep(position)}>
+                <StepDetailFields step={step} position={position} lines={draft.ingredients} onChange={set} />
+              </More>
             </div>
           )
         })}
@@ -233,6 +256,10 @@ export const RecipeEditor = ({ initial, saving, onSave }: RecipeEditorProps) => 
           {words.addStep}
         </Button>
       </fieldset>
+
+      <More label={words.moreRecipe}>
+        <RecipeDetailFields draft={draft} onChange={patch} />
+      </More>
 
       {Option.match(problem, { onNone: () => null, onSome: (p) => <Problem text={problemText(t, p)} /> })}
       <Button type="submit" size="lg" fullWidth disabled={saving}>

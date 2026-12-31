@@ -173,6 +173,27 @@ export interface KitchenStrings {
     readonly errorStep: (position: number) => string
     readonly errorTimer: (position: number) => string
     readonly discardAndReload: string
+    readonly moreRecipe: string
+    readonly moreIngredient: (position: number) => string
+    readonly moreStep: (position: number) => string
+    readonly onePerLine: (field: string) => string
+    readonly note: string
+    readonly group: string
+    readonly substitutes: string
+    readonly optional: string
+    readonly stepTitle: string
+    readonly heat: string
+    readonly noHeat: string
+    readonly oven: string
+    readonly celsius: string
+    readonly doneWhen: string
+    readonly uses: string
+    readonly useAmount: (name: string, unit: string) => string
+    readonly unnamed: (position: number) => string
+    readonly errorMinutes: string
+    readonly errorOven: (position: number) => string
+    readonly errorUseAmount: (position: number) => string
+    readonly errorTooLong: string
   }
   readonly importing: {
     readonly title: string

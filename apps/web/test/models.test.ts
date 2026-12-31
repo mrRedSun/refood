@@ -9,7 +9,7 @@ import { newlyDone, sessionReducer, startSession, stepDurations } from "../src/f
 import { parseLibrarySearch, parseCookSearch } from "../src/features/search.ts"
 import { confidenceText, formatAmount } from "../src/features/recipes/model/amounts.ts"
 import { lineDiff, revisionLines } from "../src/features/recipes/model/diff.ts"
-import { draftOf, parseDraft } from "../src/features/recipes/model/draft.ts"
+import { changeLine, draftOf, parseDraft } from "../src/features/recipes/model/draft.ts"
 import { editing, importReducer, importRequest } from "../src/features/recipes/model/importing.ts"
 import { filterRecipes } from "../src/features/recipes/model/library.ts"
 import { ApiUnavailable } from "../src/api/WebApi.ts"
@@ -156,23 +156,55 @@ describe("the manual editor", () => {
     ]
   })
 
-  it("keeps everything it has no field for", () => {
+  it("keeps every detail of an untouched recipe", () => {
     expect(parseDraft(draftOf(detailed))).toEqual({ _tag: "Valid", content: detailed })
   })
 
-  it("moves a step's uses with their ingredient lines, and drops what a retyped amount made stale", () => {
-    const edited = draftOf(detailed)
-    const [, beetroot] = edited.ingredients
-    const parsed = parseDraft({
-      ...edited,
-      ingredients: beetroot === undefined ? [] : [{ ...beetroot, quantity: "300" }]
-    })
+  it("moves a step's uses with their ingredient lines, and clears what a retyped amount made stale", () => {
+    const [dill, beetroot] = draftOf(detailed).ingredients
+    const retyped = changeLine(draftOf(detailed), beetroot?.key ?? -1, { quantity: "300" })
+    expect(retyped.steps[0]?.uses).toContainEqual({ line: beetroot?.key, quantity: "", unit: "g" })
+    const parsed = parseDraft({ ...retyped, ingredients: retyped.ingredients.filter((line) => line.key !== dill?.key) })
     expect(parsed._tag).toBe("Valid")
     if (parsed._tag === "Valid") {
       expect(parsed.content.steps[0]?.uses).toEqual([{ ingredient: 0 }])
       expect(parsed.content.ingredients[0]?.note).toBe("chopped beetroot")
       expect(parsed.content.ingredients[0]?.asWritten).toBeUndefined()
     }
+  })
+
+  it("writes the details the Member types, and leaves blank ones out", () => {
+    const typed = draftOf(detailed)
+    const parsed = parseDraft({
+      ...typed,
+      description: "",
+      prepMinutes: "10",
+      equipment: "pot\n\n grater ",
+      ingredients: typed.ingredients.map((line) => ({ ...line, note: "", substitutes: "chard, kale" })),
+      steps: typed.steps.map((step) => ({ ...step, title: "", heat: { _tag: "Oven", celsius: "180" } as const }))
+    })
+    expect(parsed._tag).toBe("Valid")
+    if (parsed._tag === "Valid") {
+      expect(parsed.content.description).toBeUndefined()
+      expect(parsed.content.prepMinutes).toBe(10)
+      expect(parsed.content.equipment).toEqual(["pot", "grater"])
+      expect(parsed.content.ingredients[0]?.note).toBeUndefined()
+      expect(parsed.content.ingredients[0]?.substitutes).toEqual(["chard", "kale"])
+      expect(parsed.content.steps[0]?.title).toBeUndefined()
+      expect(parsed.content.steps[0]?.heat).toEqual({ _tag: "Oven", celsius: 180 })
+    }
+  })
+
+  it("names a time, oven or step amount that is not a number", () => {
+    const typed = draftOf(detailed)
+    expect(parseDraft({ ...typed, totalMinutes: "soon" })).toEqual({ _tag: "Invalid", problem: { _tag: "Minutes" } })
+    const hot = typed.steps.map((step) => ({ ...step, heat: { _tag: "Oven", celsius: "900" } as const }))
+    expect(parseDraft({ ...typed, steps: hot })).toEqual({ _tag: "Invalid", problem: { _tag: "Oven", position: 1 } })
+    const vague = typed.steps.map((step) => ({ ...step, uses: [{ line: 0, quantity: "some", unit: "g" as const }] }))
+    expect(parseDraft({ ...typed, steps: vague })).toEqual({
+      _tag: "Invalid",
+      problem: { _tag: "UseAmount", position: 1 }
+    })
   })
 
   it("settles an estimate the Member retypes", () => {
