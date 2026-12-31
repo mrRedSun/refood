@@ -8,6 +8,7 @@ import {
   SystemGroup,
   TelegramGroup
 } from "./Api.ts"
+import { AvatarsGroup } from "./AvatarApi.ts"
 import { ChatGroup } from "./ChatApi.ts"
 import { ImportsGroup } from "./ImportApi.ts"
 import { CheckpointsGroup, PlansGroup, ShoppingListsGroup } from "./PlanningApi.ts"
@@ -33,4 +34,5 @@ export class RefoodApi extends HttpApi.make("refood")
   .add(ImportsGroup)
   .add(SilpoGroup)
   .add(MediaGroup)
+  .add(AvatarsGroup)
   .add(TelegramGroup) {}

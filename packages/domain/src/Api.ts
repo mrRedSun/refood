@@ -3,6 +3,7 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpAp
 import { RevisionConflict } from "./Errors.ts"
 import { Household, MemberProfile } from "./Household.ts"
 import {
+  AvatarId,
   HouseholdId,
   InviteId,
   McpGrantId,
@@ -439,7 +440,13 @@ const mediaEndpoint = {
 export class MediaGroup extends HttpApiGroup.make("media")
   .add(
     HttpApiEndpoint.get("image", "/:id", mediaEndpoint),
-    HttpApiEndpoint.get("thumbnail", "/:id/thumbnail", mediaEndpoint)
+    HttpApiEndpoint.get("thumbnail", "/:id/thumbnail", mediaEndpoint),
+    // A profile picture: the Member's own, or one of their Household's. Needs no Household.
+    HttpApiEndpoint.get("avatar", "/avatars/:id", {
+      params: { id: AvatarId },
+      success: WebpBytes,
+      error: MediaNotFound
+    })
   )
   .middleware(SessionAuth)
   .prefix("/media") {}

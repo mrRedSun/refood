@@ -1,6 +1,7 @@
 /** Kept for the apps' workspace smoke tests until they compose real layers. */
 export const packageName = "@refood/db"
 
+export * from "./Avatars.ts"
 export * from "./ChatThreads.ts"
 export * from "./Checkpoints.ts"
 export * from "./Database.ts"

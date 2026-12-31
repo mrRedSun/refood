@@ -1,4 +1,5 @@
 import {
+  AvatarRepository,
   HouseholdRepository,
   HouseholdScope,
   InviteRepository,
@@ -11,6 +12,7 @@ import {
 import {
   AggregateVersion,
   AlreadyInHousehold,
+  type AvatarId,
   checkOneTimeToken,
   HouseholdId,
   type HouseholdInvite,
@@ -56,6 +58,7 @@ export interface FakeState {
   readonly invites: Map<string, StoredInvite>
   readonly linkTokens: Map<string, OneTimeTokenState & { readonly account: TelegramAccount }>
   readonly links: Map<TelegramUserId, { readonly memberId: MemberId; readonly account: TelegramAccount }>
+  readonly avatars: Map<MemberId, AvatarId>
 }
 
 export const emptyState = (): FakeState => ({
@@ -65,7 +68,8 @@ export const emptyState = (): FakeState => ({
   households: new Map(),
   invites: new Map(),
   linkTokens: new Map(),
-  links: new Map()
+  links: new Map(),
+  avatars: new Map()
 })
 
 const signedIn = (id: MemberId, member: StoredMember): SignedInMember => ({
@@ -312,7 +316,38 @@ export const fakeRepositories = (state: FakeState) => {
         : Effect.fail(new TelegramLinkNotFound())
   })
 
+  /** The pictures a Member sees: their own, and those of the Members of their Household. */
+  const visible = (viewer: MemberId) => {
+    const household = Option.flatMap(Option.fromNullishOr(state.members.get(viewer)), (member) => member.householdId)
+    return [...state.avatars].flatMap(([memberId, avatarId]) => {
+      const owner = state.members.get(memberId)
+      const shared =
+        Option.isSome(household) && owner !== undefined && Option.contains(owner.householdId, household.value)
+      return memberId === viewer || shared ? [{ memberId, avatarId }] : []
+    })
+  }
+  const taking = (memberId: MemberId, change: () => void) =>
+    Effect.sync(() => {
+      const before = Option.fromNullishOr(state.avatars.get(memberId))
+      change()
+      return before
+    })
+  const avatars = AvatarRepository.of({
+    visibleTo: (viewer) => Effect.sync(() => visible(viewer)),
+    ownerFor: (viewer, avatarId) =>
+      Effect.sync(() =>
+        Option.map(
+          Option.fromNullishOr(visible(viewer).find((picture) => picture.avatarId === avatarId)),
+          (picture) => picture.memberId
+        )
+      ),
+    replace: (memberId, avatarId) => taking(memberId, () => void state.avatars.set(memberId, avatarId)),
+    remove: (memberId) => taking(memberId, () => void state.avatars.delete(memberId)),
+    all: Effect.sync(() => new Set(state.avatars.values()))
+  })
+
   return Layer.mergeAll(
+    Layer.succeed(AvatarRepository, avatars),
     Layer.succeed(TelegramLinkRepository, telegram),
     Layer.succeed(MemberRepository, members),
     Layer.succeed(SessionRepository, sessions),

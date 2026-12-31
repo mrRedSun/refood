@@ -54,6 +54,10 @@ export type CookingSessionId = typeof CookingSessionId.Type
 export const MediaId = Uuid.pipe(Schema.brand("MediaId"))
 export type MediaId = typeof MediaId.Type
 
+/** One stored profile picture. A new picture gets a new id, so its URL can be cached. */
+export const AvatarId = Uuid.pipe(Schema.brand("AvatarId"))
+export type AvatarId = typeof AvatarId.Type
+
 export const InviteId = Uuid.pipe(Schema.brand("InviteId"))
 export type InviteId = typeof InviteId.Type
 

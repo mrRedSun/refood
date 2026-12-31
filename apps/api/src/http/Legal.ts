@@ -52,6 +52,7 @@ const privacyCopy: Readonly<Record<Locale, LegalDocument>> = {
         paragraphs: ["All application data is stored in this instance's PostgreSQL database and local media storage:"],
         items: [
           "Account identity from Authelia OIDC sign-in: subject identifier, display name, and email address (when provided).",
+          "A profile picture, if you set one. It is re-encoded on the server without its metadata and shown to your Household only.",
           "Optional private Member body metrics (age, sex, height, weight, and activity level), used only to compute local Mifflin-St Jeor daily energy targets. They are never logged, never shown to other Household members, and never sent to AI models.",
           "Household content: recipes, uploaded or imported photos, recipe revisions, weekly plans, shopping lists, chat threads, and KitchenNotes.",
           "Encrypted Сільпо OAuth tokens (AES-256-GCM) when a Member links their Сільпо account.",
@@ -107,6 +108,7 @@ const privacyCopy: Readonly<Record<Locale, LegalDocument>> = {
         ],
         items: [
           "Дані облікового запису зі входу через Authelia OIDC: ідентифікатор користувача, ім’я для відображення та електронна пошта (якщо передається).",
+          "Фото профілю, якщо ви його додали. Сервер перекодовує його без метаданих і показує лише вашому домогосподарству.",
           "Необов’язкові приватні параметри тіла учасника (вік, стать, зріст, вага, рівень активності) — використовуються лише локально для розрахунку добової потреби в енергії за формулою Міффліна — Сан-Жеора. Вони ніколи не потрапляють у журнали, не показуються іншим учасникам домогосподарства і не передаються моделям ШІ.",
           "Дані домогосподарства: рецепти, завантажені чи імпортовані фото, історія змін рецептів, тижневі плани, списки покупок, чати та кухонні нотатки (KitchenNotes).",
           "Зашифровані OAuth-токени Сільпо (AES-256-GCM), якщо учасник під’єднав обліковий запис Сільпо.",

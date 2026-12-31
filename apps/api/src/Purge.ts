@@ -1,4 +1,5 @@
-import { purgeExpired } from "@refood/db"
+import { AvatarRepository, purgeExpired } from "@refood/db"
+import { MediaStore, sweepAvatars } from "@refood/mcp-server"
 import { Effect, Layer, Schedule } from "effect"
 
 const interval = "6 hours"
@@ -18,3 +19,12 @@ export const purgeOnSchedule = <R>(purge: Effect.Effect<object, { readonly _tag:
   )
 
 export const PurgeSchedule = Layer.effectDiscard(purgeOnSchedule(purgeExpired))
+
+/** Deletes, on the same schedule, the picture files that no Member has any more. */
+export const AvatarSweepSchedule = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const store = yield* MediaStore
+    const records = yield* AvatarRepository
+    yield* purgeOnSchedule(sweepAvatars({ store, records }))
+  })
+)

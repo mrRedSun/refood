@@ -63,6 +63,28 @@ export const toWebp = Effect.fn("Images.toWebp")(function* (bytes: Uint8Array) {
   return { full: yield* render(bytes, imageEdge), thumbnail: yield* render(bytes, thumbnailEdge) }
 })
 
+/** The edge of a stored profile picture. */
+export const avatarEdge = 512
+
+/**
+ * A profile picture as it is stored: upright, cut to a square around the middle, at most
+ * `avatarEdge` wide, on white where it was transparent. Only pixels are carried over.
+ */
+export const toAvatar = Effect.fn("Images.toAvatar")(function* (bytes: Uint8Array) {
+  yield* checkImage(bytes)
+  const { autoOrient: size } = yield* decode(() => sharp(bytes, { limitInputPixels: false }).metadata())
+  const edge = Math.min(size.width, size.height, avatarEdge)
+  return yield* decode(() =>
+    sharp(bytes, { limitInputPixels: maxImagePixels, failOn: "error" })
+      .autoOrient()
+      .resize({ width: edge, height: edge, fit: "cover" })
+      .flatten({ background: "white" })
+      .webp({ quality: 82 })
+      .timeout({ seconds: 20 })
+      .toBuffer()
+  )
+})
+
 /** A found photo's preview: a thumbnail that is served and not stored. */
 export const toPreview = Effect.fn("Images.toPreview")(function* (bytes: Uint8Array) {
   yield* checkImage(bytes)

@@ -1,7 +1,14 @@
-import { type HouseholdId, ImageTooLarge, type ImageUnsupported, type MediaId } from "@refood/domain"
-import { Context, Effect, FileSystem, Layer, Option, Path, Semaphore } from "effect"
+import {
+  AvatarId,
+  type HouseholdId,
+  ImageTooLarge,
+  type ImageUnsupported,
+  type MediaId,
+  MemberId
+} from "@refood/domain"
+import { Context, Effect, FileSystem, Layer, Option, Path, Schema, Semaphore } from "effect"
 import { randomUUID } from "node:crypto"
-import { toWebp } from "./Images.ts"
+import { toAvatar, toWebp } from "./Images.ts"
 
 export type MediaVariant = "full" | "thumbnail"
 
@@ -13,11 +20,25 @@ export class MediaSettings extends Context.Service<
 
 const fileName = (id: MediaId, variant: MediaVariant) => (variant === "full" ? `${id}.webp` : `${id}.thumb.webp`)
 
+/** The directory of the profile pictures, beside the Households'. No HouseholdId can spell it. */
+const avatarDirectory = "members"
+
+/** A profile picture's file, as `avatars` finds it. */
+export interface StoredAvatar {
+  readonly memberId: MemberId
+  readonly avatarId: AvatarId
+  readonly modifiedAt: number
+}
+
+/** `<memberId>/<avatarId>.webp`, the only names under `avatarDirectory` that are pictures. */
+const parseAvatarPath = Schema.decodeUnknownOption(Schema.Tuple([MemberId, AvatarId]))
+
 /**
- * The image files, one directory per Household under `REFOOD_MEDIA_DIR`. Paths are built only from a
- * HouseholdId and a MediaId, both UUIDs, so no caller-supplied text reaches the file system. A file
- * appears whole or not at all: it is written beside its place and renamed into it. Disk failures
- * are defects.
+ * The image files under `REFOOD_MEDIA_DIR`: one directory per Household for its dish photos, and
+ * `members/<memberId>/` for profile pictures, which go with their Member and not with a Household.
+ * Paths are built only from ids, all UUIDs, so no caller-supplied text reaches the file system. A
+ * file appears whole or not at all: it is written beside its place and renamed into it. Disk
+ * failures are defects.
  */
 export class MediaStore extends Context.Service<
   MediaStore,
@@ -34,6 +55,16 @@ export class MediaStore extends Context.Service<
       variant: MediaVariant
     ) => Effect.Effect<Option.Option<Uint8Array>>
     readonly remove: (householdId: HouseholdId, id: MediaId) => Effect.Effect<void>
+    /** Checks an image and stores it as a square profile picture. */
+    readonly saveAvatar: (
+      memberId: MemberId,
+      id: AvatarId,
+      bytes: Uint8Array
+    ) => Effect.Effect<void, ImageUnsupported | ImageTooLarge>
+    readonly readAvatar: (memberId: MemberId, id: AvatarId) => Effect.Effect<Option.Option<Uint8Array>>
+    readonly removeAvatar: (memberId: MemberId, id: AvatarId) => Effect.Effect<void>
+    /** Every profile picture on disk. */
+    readonly avatars: Effect.Effect<readonly StoredAvatar[]>
   }
 >()("@refood/mcp-server/MediaStore") {
   static readonly layer = Layer.effect(
@@ -86,19 +117,70 @@ export class MediaStore extends Context.Service<
         return images.full.length
       })
 
-      const read = Effect.fn("MediaStore.read")(function* (
-        householdId: HouseholdId,
-        id: MediaId,
-        variant: MediaVariant
-      ) {
-        const file = place(householdId, id, variant)
+      const readFile = Effect.fnUntraced(function* (file: string) {
         if (!(yield* fs.exists(file))) {
           return Option.none<Uint8Array>()
         }
         return Option.some(yield* fs.readFile(file))
       }, Effect.orDie)
 
-      return MediaStore.of({ save, read, remove })
+      const read = Effect.fn("MediaStore.read")((householdId: HouseholdId, id: MediaId, variant: MediaVariant) =>
+        readFile(place(householdId, id, variant))
+      )
+
+      const avatarPlace = (memberId: MemberId, id: AvatarId) => path.join(root, avatarDirectory, memberId, `${id}.webp`)
+
+      const saveAvatar = Effect.fn("MediaStore.saveAvatar")(function* (
+        memberId: MemberId,
+        id: AvatarId,
+        bytes: Uint8Array
+      ) {
+        if (bytes.length > maxImageBytes) {
+          yield* Effect.fail(new ImageTooLarge())
+        }
+        const image = yield* encoding.withPermit(toAvatar(bytes))
+        yield* Effect.gen(function* () {
+          yield* fs.makeDirectory(path.join(root, avatarDirectory, memberId), { recursive: true })
+          yield* writeAtomic(avatarPlace(memberId, id), image)
+        }).pipe(Effect.orDie)
+      })
+
+      const readAvatar = Effect.fn("MediaStore.readAvatar")((memberId: MemberId, id: AvatarId) =>
+        readFile(avatarPlace(memberId, id))
+      )
+
+      const removeAvatar = Effect.fn("MediaStore.removeAvatar")(function* (memberId: MemberId, id: AvatarId) {
+        yield* fs.remove(avatarPlace(memberId, id), { force: true })
+      }, Effect.orDie)
+
+      const avatars = Effect.gen(function* () {
+        const directory = path.join(root, avatarDirectory)
+        if (!(yield* fs.exists(directory))) {
+          return []
+        }
+        const names = yield* fs.readDirectory(directory, { recursive: true })
+        const found = yield* Effect.forEach(
+          names,
+          (name) => {
+            const [member, file, ...rest] = name.split(path.sep)
+            const ids =
+              file?.endsWith(".webp") === true && rest.length === 0
+                ? parseAvatarPath([member, file.slice(0, -".webp".length)])
+                : Option.none()
+            if (Option.isNone(ids)) {
+              return Effect.succeed(Option.none<StoredAvatar>())
+            }
+            const [memberId, avatarId] = ids.value
+            return Effect.map(fs.stat(path.join(directory, name)), (info) =>
+              Option.map(info.mtime, (mtime) => ({ memberId, avatarId, modifiedAt: mtime.getTime() }))
+            )
+          },
+          { concurrency: 8 }
+        )
+        return found.flatMap(Option.toArray)
+      }).pipe(Effect.orDie, Effect.withSpan("MediaStore.avatars"))
+
+      return MediaStore.of({ save, read, remove, saveAvatar, readAvatar, removeAvatar, avatars })
     })
   )
 }

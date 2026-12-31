@@ -11,6 +11,7 @@ import chatAndImports from "./migrations/0007_chat_and_imports.ts"
 import importRunner from "./migrations/0008_import_runner.ts"
 import chatCards from "./migrations/0009_chat_cards.ts"
 import photoLookups from "./migrations/0010_photo_lookups.ts"
+import memberAvatars from "./migrations/0011_member_avatars.ts"
 
 /**
  * Migrations, in order. They are forward-only and must be safe to run while the previous release
@@ -26,7 +27,8 @@ const files = {
   "0007_chat_and_imports": chatAndImports,
   "0008_import_runner": importRunner,
   "0009_chat_cards": chatCards,
-  "0010_photo_lookups": photoLookups
+  "0010_photo_lookups": photoLookups,
+  "0011_member_avatars": memberAvatars
 }
 
 export const migrations = Migrator.fromRecord(files)

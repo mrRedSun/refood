@@ -94,7 +94,15 @@ const unused = () => Effect.die(new Error("Media is not part of this test"))
 /** Images that are never reached. */
 export const UnusedMedia = Layer.mergeAll(
   Layer.succeed(MediaAccess, { forScope: unused }),
-  Layer.succeed(MediaStore, { save: unused, read: unused, remove: unused }),
+  Layer.succeed(MediaStore, {
+    save: unused,
+    read: unused,
+    remove: unused,
+    saveAvatar: unused,
+    readAvatar: unused,
+    removeAvatar: unused,
+    avatars: unused()
+  }),
   Layer.succeed(PhotoSearch, { find: unused, resolve: unused, preview: unused, download: unused })
 )
 
