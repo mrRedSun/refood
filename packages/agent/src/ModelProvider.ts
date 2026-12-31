@@ -27,6 +27,8 @@ export interface ModelEndpoint {
   readonly baseUrl: string
   readonly apiKey: Redacted.Redacted
   readonly model: string
+  /** Sent as `reasoning_effort` when set, and otherwise left to the endpoint's default. */
+  readonly reasoningEffort: Option.Option<ReasoningEffort>
 }
 
 /** How hard a reasoning model thinks before it answers, as chat completions endpoints name it. */
@@ -34,8 +36,6 @@ export const ReasoningEffort = Schema.Literals(["none", "minimal", "low", "mediu
 export type ReasoningEffort = typeof ReasoningEffort.Type
 
 export interface ModelProviderSettingsShape {
-  /** Sent to both endpoints when set, and otherwise left to the provider's default. */
-  readonly reasoningEffort: Option.Option<ReasoningEffort>
   readonly primary: ModelEndpoint
   /** Asked when the primary endpoint's allowance or rate limit is spent. */
   readonly fallback: Option.Option<ModelEndpoint>
@@ -60,6 +60,28 @@ export const defaultModel = "kimi-k3.2-flash"
 
 const HttpsUrl = Schema.URL.check(Schema.makeFilter((url: URL) => url.protocol === "https:" || "must use https"))
 
+/**
+ * What the primary endpoint is asked when `MODEL_REASONING_EFFORT` is not set. At the default model's
+ * own effort it thinks for over a minute before the first Recipe (docs/ARCHITECTURE.md, "packages/agent").
+ */
+export const defaultReasoningEffort: ReasoningEffort = "low"
+
+/** `default` sends no effort, for an endpoint that does not take the field. */
+const effortConfig = Config.option(
+  Config.schema(Schema.Literals([...ReasoningEffort.literals, "default"]), "MODEL_REASONING_EFFORT")
+).pipe(
+  Config.map((given) =>
+    Option.match(given, {
+      // An endpoint nobody said anything about may not take the field, so the fallback is sent none.
+      onNone: () => ({ primary: Option.some(defaultReasoningEffort), fallback: Option.none<ReasoningEffort>() }),
+      onSome: (value) => {
+        const effort = value === "default" ? Option.none<ReasoningEffort>() : Option.some(value)
+        return { primary: effort, fallback: effort }
+      }
+    })
+  )
+)
+
 /** The endpoint read from `<prefix>BASE_URL`, `<prefix>API_KEY` and `<prefix>MODEL`. */
 const endpointConfig = (prefix: string, defaults: { readonly baseUrl?: string; readonly model?: string }) =>
   Config.all({
@@ -71,7 +93,7 @@ const endpointConfig = (prefix: string, defaults: { readonly baseUrl?: string; r
       defaults.model === undefined ? (config) => config : Config.withDefault(defaults.model)
     )
   }).pipe(
-    Config.map((values): ModelEndpoint => ({
+    Config.map((values): Omit<ModelEndpoint, "reasoningEffort"> => ({
       baseUrl: values.baseUrl.href.replace(/\/$/u, ""),
       apiKey: values.apiKey,
       model: values.model
@@ -90,7 +112,7 @@ const fallbackConfig = Config.all({
   Config.flatMap((values) => {
     const given = [values.baseUrl, values.apiKey, values.model].filter(Option.isSome).length
     if (given === 0) {
-      return Config.succeed(Option.none<ModelEndpoint>())
+      return Config.succeed(Option.none<Omit<ModelEndpoint, "reasoningEffort">>())
     }
     if (given < 3) {
       return Config.fail(
@@ -111,14 +133,21 @@ export class ModelProviderSettings extends Context.Service<ModelProviderSettings
   static readonly config: Config.Config<ModelProviderSettingsShape> = Config.all({
     primary: endpointConfig("MODEL_", { baseUrl: openCodeGoBaseUrl, model: defaultModel }),
     fallback: fallbackConfig,
-    reasoningEffort: Config.option(Config.schema(ReasoningEffort, "MODEL_REASONING_EFFORT")),
+    effort: effortConfig,
     requestTimeout: Config.Duration("MODEL_REQUEST_TIMEOUT").pipe(Config.withDefault(Duration.seconds(90))),
     maxResponseBytes: Config.Int("MODEL_MAX_RESPONSE_BYTES").pipe(
       // A streamed answer costs some 300 bytes a token, so the longest one allowed needs about 5 MB.
       Config.withDefault(16_000_000)
     ),
     retries: Config.Int("MODEL_RETRIES").pipe(Config.withDefault(2))
-  }).pipe(Config.map((values) => ({ ...values, userAgent })))
+  }).pipe(
+    Config.map(({ effort, fallback, primary, ...values }) => ({
+      ...values,
+      primary: { ...primary, reasoningEffort: effort.primary },
+      fallback: Option.map(fallback, (endpoint) => ({ ...endpoint, reasoningEffort: effort.fallback })),
+      userAgent
+    }))
+  )
 
   static readonly layer = Layer.effect(ModelProviderSettings, ModelProviderSettings.config)
 }
@@ -240,13 +269,16 @@ export const fallsBack = (error: AiError.AiError): boolean =>
 /**
  * One client over two endpoints: every chat request goes to the primary, and goes again to the
  * fallback, with the fallback's model, when the primary's allowance or rate limit is spent, after
- * the primary's own retries. Under `PreferFallback` it goes to the fallback alone.
+ * the primary's own retries. Under `PreferFallback` it goes to the fallback alone. The fallback is
+ * asked with its own model and reasoning effort.
  */
 const withFallback = (
   primary: OpenAiClient.Service,
   fallback: OpenAiClient.Service,
-  model: string
+  endpoint: ModelEndpoint
 ): OpenAiClient.Service => {
+  // A field left undefined is not sent.
+  const own = { model: endpoint.model, reasoning_effort: Option.getOrUndefined(endpoint.reasoningEffort) }
   const retry =
     <A>(again: Effect.Effect<A, AiError.AiError>) =>
     (error: AiError.AiError) =>
@@ -261,9 +293,9 @@ const withFallback = (
   return {
     client: primary.client,
     createResponse: (request) =>
-      either(primary.createResponse(request), fallback.createResponse({ ...request, model })),
+      either(primary.createResponse(request), fallback.createResponse({ ...request, ...own })),
     createResponseStream: (request) =>
-      either(primary.createResponseStream(request), fallback.createResponseStream({ ...request, model })),
+      either(primary.createResponseStream(request), fallback.createResponseStream({ ...request, ...own })),
     // Embedding models differ between providers, so embeddings never fall back.
     createEmbedding: primary.createEmbedding
   }
@@ -290,10 +322,10 @@ export const ModelProviderLive: Layer.Layer<
     const primary = yield* clientFor(settings.primary)
     const client = yield* Option.match(settings.fallback, {
       onNone: () => Effect.succeed(primary),
-      onSome: (fallback) => Effect.map(clientFor(fallback), (other) => withFallback(primary, other, fallback.model))
+      onSome: (fallback) => Effect.map(clientFor(fallback), (other) => withFallback(primary, other, fallback))
     })
     // Chat completions takes it as a top-level `reasoning_effort`, which the client passes through.
-    const config = Option.match(settings.reasoningEffort, {
+    const config = Option.match(settings.primary.reasoningEffort, {
       onNone: () => ({}),
       onSome: (effort) => ({ reasoning_effort: effort })
     })
