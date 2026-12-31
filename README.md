@@ -48,6 +48,12 @@ Container images hold one app and the packages it imports: `docker build --build
 
 The gate files (CI, checks, workspace config, `Dockerfile`, `scripts/`, agent rules) have the owner as code owner (`.github/CODEOWNERS`).
 
+## Images
+
+The api keeps uploaded and found photos under `MEDIA_ROOT` (default `/data/media`), one directory per Household. Each is re-encoded to WebP without metadata, and served only to Members of the Household that owns it. In a container, mount a persistent volume there (`-v refood-media:/data/media`), or the images are lost when the container is replaced. Back it up together with the database, which records who owns each file.
+
+A new photo can be uploaded, fetched from a pasted link, or found on Wikimedia Commons and Openverse (CC0, public domain, CC BY and CC BY-SA only). Wikipedia and TheMealDB are asked too, but only lead to Commons files. TheMealDB is skipped without `THEMEALDB_API_KEY`.
+
 ## Documentation
 
 - [Glossary](GLOSSARY.md)
