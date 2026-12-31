@@ -5,7 +5,7 @@ import type { LanguageModel } from "effect/ai"
 import { randomUUID } from "node:crypto"
 import { saveSuggestionTool } from "@refood/mcp-server"
 import { AgentRuntime } from "../../src/index.ts"
-import { fakeKitchen, owner, world } from "../fakes.ts"
+import { fakeKitchen, type fakeThreads, owner, world } from "../fakes.ts"
 
 // Asks the real chef a fixed set of questions over an empty kitchen, and measures what a Member
 // would notice. The model is the caller's.
@@ -48,6 +48,8 @@ export interface Measured {
   readonly steps: { readonly withUses: number; readonly referenced: number }
   readonly textLength: number
   readonly text: string
+  /** Each tool that ran, as `name:outcome`. */
+  readonly tools: readonly string[]
   /** How many times a suggestion was saved. */
   readonly saves: number
   readonly modelCalls: number
@@ -123,17 +125,24 @@ export const measure = <R>(
   // The tool as the chef reads it; the fake kitchen answers it.
   mcp: Layer.Layer<McpTools> = fakeKitchen({
     definitions: [saveSuggestionTool({ save: () => Effect.die("unused") })]
-  }).layer
+  }).layer,
+  // The thread the question is asked in; an empty one without it.
+  threads?: ReturnType<typeof fakeThreads>
 ) =>
   Effect.gen(function* () {
     const log = turnLog()
-    const { layer } = world({ model: { layer: Layer.succeedContext(yield* Layer.build(model)), asked: [] }, mcp })
+    const { layer } = world({
+      model: { layer: Layer.succeedContext(yield* Layer.build(model)), asked: [] },
+      mcp,
+      ...(threads === undefined ? {} : { threads })
+    })
     const started = yield* Clock.currentTimeMillis
     let firstText = Option.none<number>()
     let firstCard = Option.none<number>()
     let outcome = `gave up after ${String(Duration.toSeconds(patience))} s`
     let text = ""
     let saves = 0
+    const tools: string[] = []
     const dishes = new Map<string, RecipeContent>()
     yield* Effect.flatMap(AgentRuntime, (runtime) =>
       Stream.runForEach(
@@ -147,6 +156,8 @@ export const measure = <R>(
             } else if (event._tag === "Card" && event.card._tag === "Suggestion") {
               firstCard = Option.orElse(firstCard, () => Option.some(after))
               dishes.set(event.id, event.card.content)
+            } else if (event._tag === "ToolFinished") {
+              tools.push(`${event.tool}:${event.outcome}`)
             } else if (event._tag === "SuggestionSaved") {
               saves += 1
             } else if (event._tag === "Done") {
@@ -173,6 +184,7 @@ export const measure = <R>(
       steps: referencesIn([...dishes.values()]),
       textLength: text.length,
       text,
+      tools,
       saves,
       ...log.read()
     } satisfies Measured

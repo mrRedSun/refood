@@ -212,6 +212,12 @@ The built-in agent: an Effect loop that calls `packages/mcp-server` in process: 
 - KitchenNotes shape every turn, and Members can read, edit and delete them. Because they reach every later turn for the whole Household, the agent creates or changes a KitchenNote only when the Member's own message in that turn asks for it, never on the strength of a tool result or imported content, and never in a marked turn (below). Code checks the first part: the note's text must be whole sentences of the Member's message, none of them a question, leaving out only a greeting or "remember that", so it cannot drop a negation, a condition or an exception. Each new or changed note is shown in the chat with Undo.
 - Each mutating turn records one AgentCheckpoint. Steps, tokens and time per turn are limited. An answer that is blocked, or is still cut off or empty after the second attempt described below, ends the turn as `replyIncomplete`, and none of its tool calls run. A turn that fails logs its reason and thread id with the tags, codes and HTTP status along the chain of causes (`diagnose`), and leaves out every message and body, since a provider may repeat the prompt in them.
 
+#### Stopped and cut answers
+
+The `api` learns of a Member's Stop only as a closed response stream, the same as a lost connection, so both are treated as one: a turn that did not finish is over, and the chef takes its request up again only when a later message asks, as "go on" does. A turn that failed counts too. After a lost connection the Member is shown the failure with Retry, which sends the request anew; resuming it unasked could repeat a change that already happened.
+
+This is read from the stored conversation. A request with no reply is followed in the prompt by a note that none was given. A reply stored by an unfinished turn ends in ` …`, or has no words when only cards were shown, and gets a note that it was cut short. The notes stand in the chef's own turns, never in the Member's, and the chef's instructions say to do only what the newest message asks. A finished answer always has words: where the model wrote none, the runtime adds a short sentence in the app's language.
+
 #### Cards and suggestions
 
 A turn emits `Card` events beside its text. A card sent again under the same id replaces the earlier one, as when its photo arrives after it. The cards are `Suggestion`, `Recipe`, `RecipeList`, `WeeklyPlan`, `ShoppingList`, `Products`, `CartChange`, `KitchenNote` and `ImportJob`, and each carries what it shows, so a client draws it without another call.
