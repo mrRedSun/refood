@@ -91,6 +91,8 @@ describe("RefoodApi", () => {
       "POST /api/recipes/:id/undelete",
       "GET /api/recipes/:id/revisions",
       "GET /api/recipes/:id/diff",
+      "GET /api/recipes/:id/revisions/:revisionId/translations/:locale",
+      "DELETE /api/recipes/:id/revisions/:revisionId/translations/:locale",
       "POST /api/recipes/:id/restore",
       "GET /api/recipes/:id/photos",
       "PUT /api/recipes/:id/photo",

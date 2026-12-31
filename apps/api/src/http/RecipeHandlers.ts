@@ -25,7 +25,8 @@ import {
   RefoodApi,
   type RecipeView,
   RevisionNotFound,
-  RevisionPurged
+  RevisionPurged,
+  translatableFields
 } from "@refood/domain"
 import { type FetchError, GuardedFetch, imageFetchLimits, PhotoSearch } from "@refood/importer"
 import { Context, Effect, Layer, Match, Option, Stream } from "effect"
@@ -35,7 +36,9 @@ import { SqlClient } from "effect/sql"
 import { attachPhoto, type Attribution } from "../media/Attach.ts"
 import { MediaAccess } from "../media/MediaAccess.ts"
 import { MediaStore } from "../media/MediaStore.ts"
+import { RecipeTranslations } from "../RecipeTranslations.ts"
 import { ApiSettings } from "../Settings.ts"
+import { webClient } from "../TranslationLimiter.ts"
 import { householdScope } from "./HouseholdScope.ts"
 
 /**
@@ -125,17 +128,18 @@ export const RecipeHandlers = HttpApiBuilder.group(
   "recipes",
   Effect.fn(function* (handlers) {
     const access = yield* RecipeAccess
+    const translations = yield* RecipeTranslations
     const media = yield* MediaAccess
     const store = yield* MediaStore
     const photos = yield* PhotoSearch
     const fetcher = yield* GuardedFetch
     const { maxImageBytes } = (yield* ApiSettings).media
 
-    /** The signed-in Member's repository, or `HouseholdRequired` before they have a Household. */
-    const repository = Effect.gen(function* () {
-      const scope = yield* householdScope(yield* CurrentMember)
-      return yield* access.forScope(scope)
-    })
+    /** The signed-in Member's Household scope, or `HouseholdRequired` before they have a Household. */
+    const scope = Effect.flatMap(Effect.service(CurrentMember), householdScope)
+
+    /** The signed-in Member's repository. */
+    const repository = Effect.flatMap(scope, access.forScope)
 
     /** One revision of a Recipe with its content and photo, or why it cannot be read. */
     const revisionState = (recipes: RecipeRepository["Service"], id: RecipeId, revisionId: string) =>
@@ -266,6 +270,33 @@ export const RecipeHandlers = HttpApiBuilder.group(
           const before = yield* revisionState(recipes, params.id, query.from)
           const after = yield* revisionState(recipes, params.id, query.to)
           return [...diffRecipe(before.content, after.content), ...diffImage(before.image, after.image)]
+        }).pipe(Effect.catchTag("NotFound", notFound))
+      )
+      .handle("translation", ({ params, query }) =>
+        Effect.gen(function* () {
+          const recipes = yield* repository
+          const { content } = yield* revisionState(recipes, params.id, params.revisionId)
+          return yield* translations.read({
+            scope: yield* scope,
+            clientId: webClient,
+            recipeId: params.id,
+            revisionId: params.revisionId,
+            content,
+            locale: params.locale,
+            fields: query.fields ?? translatableFields
+          })
+        }).pipe(Effect.catchTag("NotFound", notFound))
+      )
+      .handle("evictTranslation", ({ params }) =>
+        Effect.gen(function* () {
+          const recipes = yield* repository
+          // Reading the history first answers another Household's Recipe as RecipeNotFound.
+          yield* recipes.history(params.id)
+          const evicted = yield* translations.evict(yield* scope, params.id, params.revisionId, params.locale)
+          if (!evicted) {
+            yield* Effect.fail(new RevisionNotFound())
+          }
+          return HttpServerResponse.empty({ status: 204 })
         }).pipe(Effect.catchTag("NotFound", notFound))
       )
       .handle("restore", ({ params, payload }) =>
