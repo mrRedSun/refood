@@ -54,4 +54,24 @@ describe("prototype", () => {
     expect(await screen.findByRole("button", { name: "Завершити готування" })).toBeDefined()
     expect(screen.getAllByRole("timer").length).toBeGreaterThan(0)
   })
+
+  it("shows the Silpo cart change on the Plan tab with its own Undo, not only in the toast", async () => {
+    render(<App />)
+    await userEvent.click(tab("План"))
+    await userEvent.click(await screen.findByRole("button", { name: /Список покупок ·/ }))
+    const sheet = await screen.findByRole("dialog", { name: "Список покупок" })
+    await userEvent.click(within(sheet).getByRole("button", { name: "Додати в кошик Сільпо" }))
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull()
+    })
+
+    const change = (await screen.findByRole("heading", { name: /У кошику Сільпо/, level: 3 })).closest("section")
+    if (change === null) throw new Error("the cart change has no card")
+    const status = screen.getByRole("status")
+    // The toast offers Undo as a shortcut; the card on the screen keeps it after the toast leaves.
+    expect(within(status).getByRole("button", { name: "Скасувати" })).toBeDefined()
+    await userEvent.click(within(change).getByRole("button", { name: "Скасувати" }))
+    expect(within(change).getByText("Кошик повернуто до попереднього стану")).toBeDefined()
+    expect(within(change).queryByRole("button", { name: "Скасувати" })).toBeNull()
+  })
 })

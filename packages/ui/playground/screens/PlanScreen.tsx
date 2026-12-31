@@ -1,6 +1,7 @@
 import { useState } from "react"
 import {
   Button,
+  ChangesAppliedCard,
   CheckRow,
   ChefHat,
   IconButton,
@@ -13,7 +14,7 @@ import {
   Undo2,
   cx
 } from "../../src/index.ts"
-import { batchPrep, plan, recipeById, shopping, weekStart } from "../data.ts"
+import { batchPrep, plan, recipeById, shopping, weekStart, type ShoppingItem } from "../data.ts"
 import type { ScreenProps } from "../shared.tsx"
 
 const today = 2
@@ -23,15 +24,27 @@ const capitalize = (text: string, locale: string): string =>
   text.length === 0 ? text : `${text.charAt(0).toLocaleUpperCase(locale)}${text.slice(1)}`
 const itemCount = shopping.reduce((sum, aisle) => sum + aisle.items.length, 0)
 
+/** What the last "Add to Silpo cart" did, shown on the screen with its own Undo, not only in the toast. */
+type CartChange =
+  | { readonly _tag: "None" }
+  | { readonly _tag: "Filled"; readonly items: readonly ShoppingItem[] }
+  | { readonly _tag: "Restored"; readonly items: readonly ShoppingItem[] }
+
 export const PlanScreen = ({ t, locale, notify, openRecipe }: ScreenProps) => {
   const [day, setDay] = useState(today)
   const [listOpen, setListOpen] = useState(false)
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
+  const [cart, setCart] = useState<CartChange>({ _tag: "None" })
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" })
   const longDate = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })
   const dateOf = (index: number) => new Date(weekStart.getTime() + index * 86_400_000)
   const slots = plan[day] ?? []
   const toBuy = itemCount - checked.size
+
+  const undoCart = () => {
+    setCart((current) => (current._tag === "Filled" ? { _tag: "Restored", items: current.items } : current))
+    notify({ message: t.plan.cartRestored })
+  }
 
   return (
     <div>
@@ -125,6 +138,21 @@ export const PlanScreen = ({ t, locale, notify, openRecipe }: ScreenProps) => {
         >
           {t.plan.shoppingList(toBuy)}
         </Button>
+
+        {cart._tag === "None" ? null : (
+          <ChangesAppliedCard
+            title={t.plan.cartFilled(cart.items.length)}
+            changes={cart.items.map((item) => ({
+              kind: "added",
+              text: `${item.name[locale]} · ${item.amount[locale]}`
+            }))}
+            kindLabels={t.chat.changeKinds}
+            undoLabel={t.plan.undo}
+            undoneLabel={t.plan.cartRestored}
+            undone={cart._tag === "Restored"}
+            onUndo={undoCart}
+          />
+        )}
       </div>
 
       <Sheet
@@ -142,13 +170,15 @@ export const PlanScreen = ({ t, locale, notify, openRecipe }: ScreenProps) => {
               disabled={toBuy === 0}
               onClick={() => {
                 setListOpen(false)
+                setCart({
+                  _tag: "Filled",
+                  items: shopping.flatMap((aisle) => aisle.items).filter((item) => !checked.has(item.id))
+                })
                 notify({
                   message: t.plan.cartFilled(toBuy),
                   actionLabel: t.plan.undo,
                   actionIcon: Undo2,
-                  onAction: () => {
-                    notify({ message: t.plan.cartRestored })
-                  }
+                  onAction: undoCart
                 })
               }}
             >
