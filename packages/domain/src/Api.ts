@@ -1,4 +1,4 @@
-import { Context, Schema } from "effect"
+import { Context, Schema, SchemaTransformation } from "effect"
 import {
   HttpApi,
   HttpApiEndpoint,
@@ -7,10 +7,14 @@ import {
   HttpApiSchema,
   HttpApiSecurity
 } from "effect/http-api"
+import { RevisionConflict } from "./Errors.ts"
 import { Household, MemberProfile } from "./Household.ts"
-import { HouseholdId, InviteId, MemberId } from "./Ids.ts"
+import { HouseholdId, InviteId, MemberId, RecipeId, RecipeRevisionId } from "./Ids.ts"
 import { CreatedInvite, HouseholdInvite, TokenRefusal } from "./Invite.ts"
 import { Locale } from "./Locale.ts"
+import { Ingredient, RecipeContent, RecipeStep } from "./Recipe.ts"
+import { TextOrigin, TranslatableField } from "./Translation.ts"
+import { AggregateVersion } from "./Version.ts"
 
 /** The answer to a health check. */
 export const Health = Schema.Struct({ status: Schema.Literal("ok") })
@@ -123,9 +127,187 @@ export class HouseholdsGroup extends HttpApiGroup.make("households")
   .middleware(SessionAuth)
   .prefix("/households") {}
 
+/** A Recipe as the api returns it: the aggregate with the content of its current revision. */
+export const RecipeView = Schema.Struct({
+  id: RecipeId,
+  revisionId: RecipeRevisionId,
+  revisionNumber: Schema.Int,
+  version: AggregateVersion,
+  content: RecipeContent,
+  authorId: MemberId,
+  revisedAt: Schema.DateTimeUtcFromString
+})
+export type RecipeView = typeof RecipeView.Type
+
+/** One entry of a Recipe's history. A purged revision keeps its place but no content. */
+export const RevisionEntry = Schema.Struct({
+  id: RecipeRevisionId,
+  number: Schema.Int,
+  content: Schema.OptionFromNullOr(RecipeContent),
+  createdAt: Schema.DateTimeUtcFromString
+})
+export type RevisionEntry = typeof RevisionEntry.Type
+
+/** One difference between two RecipeRevisions, as `diffRecipe` reports it. */
+export const RecipeChangeView = Schema.TaggedUnion({
+  TitleChanged: { before: Schema.String, after: Schema.String },
+  ServingsChanged: { before: Schema.Int, after: Schema.Int },
+  IngredientAdded: { ingredient: Ingredient },
+  IngredientRemoved: { ingredient: Ingredient },
+  IngredientChanged: { before: Ingredient, after: Ingredient },
+  StepsChanged: { before: Schema.Array(RecipeStep), after: Schema.Array(RecipeStep) }
+})
+
+/** No live Recipe of the caller's Household has this id. Another Household's reads the same. */
+export class RecipeNotFound extends Schema.TaggedError<RecipeNotFound>()(
+  "RecipeNotFound",
+  {},
+  { httpApiStatus: 404 }
+) {}
+
+/** The Recipe has no revision with this id. */
+export class RevisionNotFound extends Schema.TaggedError<RevisionNotFound>()(
+  "RevisionNotFound",
+  {},
+  { httpApiStatus: 404 }
+) {}
+
+/** The revision's content was purged after the undo window, so it cannot be shown or restored. */
+export class RevisionPurged extends Schema.TaggedError<RevisionPurged>()(
+  "RevisionPurged",
+  {},
+  { httpApiStatus: 410 }
+) {}
+
+/** A translation was asked for more often than the Member's or the client's limit allows. */
+export class TranslationRateLimited extends Schema.TaggedError<TranslationRateLimited>()(
+  "TranslationRateLimited",
+  { retryAfterSeconds: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) },
+  { httpApiStatus: 429 }
+) {}
+
+/** The model could not translate the Recipe just now. The canonical text can still be read. */
+export class TranslationFailed extends Schema.TaggedError<TranslationFailed>()(
+  "TranslationFailed",
+  {},
+  { httpApiStatus: 503 }
+) {}
+
+/**
+ * The fields of a Recipe to read in another language, comma-separated in a query string, such as
+ * `title` for a list or `title,ingredients,steps` for the whole Recipe.
+ */
+export const TranslatableFields = Schema.String.pipe(
+  Schema.decodeTo(
+    Schema.Array(Schema.String),
+    SchemaTransformation.transform<readonly string[], string>({
+      decode: (text: string) => text.split(","),
+      encode: (fields: readonly string[]) => fields.join(",")
+    })
+  ),
+  Schema.decodeTo(Schema.Array(TranslatableField).check(Schema.isMinLength(1), Schema.isMaxLength(3)))
+)
+
+/**
+ * A RecipeRevision as read in `locale`. `content.locale` stays the canonical language, the one it
+ * was written in, and `fields` says which parts are that canonical text and which are translated.
+ * Amounts, units, timers and ids are always the canonical values. `translatorVersion` names the
+ * translator of the translated fields, and is none when nothing is translated.
+ */
+export const TranslatedRecipeView = Schema.Struct({
+  recipeId: RecipeId,
+  revisionId: RecipeRevisionId,
+  locale: Locale,
+  translatorVersion: Schema.OptionFromNullOr(Schema.String),
+  fields: Schema.Struct({ title: TextOrigin, ingredients: TextOrigin, steps: TextOrigin }),
+  content: RecipeContent
+})
+export type TranslatedRecipeView = typeof TranslatedRecipeView.Type
+
+const recipeParams = { id: RecipeId }
+const recipeErrors = [HouseholdRequired, RecipeNotFound] as const
+
+/**
+ * The Household's Recipes. Every change appends a RecipeRevision, a write names the revision or
+ * version it was based on, and a stale one is `RevisionConflict`. A revision can be read in the
+ * other language, translated field by field and cached; evicting a cached translation makes the
+ * next read translate it again.
+ */
+export class RecipesGroup extends HttpApiGroup.make("recipes")
+  .add(
+    HttpApiEndpoint.get("list", "/", {
+      query: {
+        q: Schema.optional(Schema.Trim.check(Schema.isMaxLength(200))),
+        limit: Schema.optional(
+          Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 100 }))
+        )
+      },
+      success: Schema.Array(RecipeView),
+      error: HouseholdRequired
+    }),
+    HttpApiEndpoint.post("create", "/", {
+      payload: RecipeContent,
+      success: RecipeView.pipe(HttpApiSchema.status(201)),
+      error: HouseholdRequired
+    }),
+    HttpApiEndpoint.get("get", "/:id", { params: recipeParams, success: RecipeView, error: recipeErrors }),
+    HttpApiEndpoint.put("revise", "/:id", {
+      params: recipeParams,
+      payload: Schema.Struct({ basedOn: RecipeRevisionId, content: RecipeContent }),
+      success: RecipeView,
+      error: [...recipeErrors, RevisionConflict]
+    }),
+    HttpApiEndpoint.delete("remove", "/:id", {
+      params: recipeParams,
+      query: { version: Schema.NumberFromString.pipe(Schema.decodeTo(AggregateVersion)) },
+      success: HttpApiSchema.NoContent,
+      error: [...recipeErrors, RevisionConflict]
+    }),
+    HttpApiEndpoint.post("undelete", "/:id/undelete", {
+      params: recipeParams,
+      payload: Schema.Struct({ version: AggregateVersion }),
+      success: RecipeView,
+      error: [...recipeErrors, RevisionConflict]
+    }),
+    HttpApiEndpoint.get("history", "/:id/revisions", {
+      params: recipeParams,
+      success: Schema.Array(RevisionEntry),
+      error: recipeErrors
+    }),
+    HttpApiEndpoint.get("diff", "/:id/diff", {
+      params: recipeParams,
+      query: { from: RecipeRevisionId, to: RecipeRevisionId },
+      success: Schema.Array(RecipeChangeView),
+      error: [...recipeErrors, RevisionNotFound, RevisionPurged]
+    }),
+    HttpApiEndpoint.get("translation", "/:id/revisions/:revisionId/translations/:locale", {
+      params: { ...recipeParams, revisionId: RecipeRevisionId, locale: Locale },
+      query: { fields: Schema.optional(TranslatableFields) },
+      success: TranslatedRecipeView,
+      error: [...recipeErrors, RevisionNotFound, RevisionPurged, TranslationRateLimited, TranslationFailed]
+    }),
+    HttpApiEndpoint.delete("evictTranslation", "/:id/revisions/:revisionId/translations/:locale", {
+      params: { ...recipeParams, revisionId: RecipeRevisionId, locale: Locale },
+      success: HttpApiSchema.NoContent,
+      error: [...recipeErrors, RevisionNotFound]
+    }),
+    HttpApiEndpoint.post("restore", "/:id/restore", {
+      params: recipeParams,
+      payload: Schema.Struct({ revisionId: RecipeRevisionId, basedOn: RecipeRevisionId }),
+      success: RecipeView,
+      error: [...recipeErrors, RevisionNotFound, RevisionPurged, RevisionConflict]
+    })
+  )
+  .middleware(SessionAuth)
+  .prefix("/recipes") {}
+
 /**
  * The `HttpApi` contract shared by `apps/api`, which serves it, and `apps/web`, which derives its
  * client from it. Later slices add their groups here. Browser pages that `apps/api` renders itself
  * (sign-in redirects and confirm pages) are routes of the app, not part of this contract.
  */
-export class RefoodApi extends HttpApi.make("refood").add(SystemGroup).add(AuthGroup).add(HouseholdsGroup) {}
+export class RefoodApi extends HttpApi.make("refood")
+  .add(SystemGroup)
+  .add(AuthGroup)
+  .add(HouseholdsGroup)
+  .add(RecipesGroup) {}

@@ -1,3 +1,4 @@
+import { ModelProviderLive, ModelProviderSettings, RecipeTranslatorLive } from "@refood/agent"
 import {
   DatabaseLive,
   HouseholdRepositoryLive,
@@ -10,6 +11,9 @@ import { Layer } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { ApiRoutes } from "./http/ApiHandlers.ts"
+import { RecipeAccess } from "./http/RecipeHandlers.ts"
+import { RecipeTranslations, TranslationCacheAccess } from "./RecipeTranslations.ts"
+import { TranslationLimiter } from "./TranslationLimiter.ts"
 import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
 import { OidcClient } from "./oidc/OidcClient.ts"
@@ -30,12 +34,30 @@ export const RepositoriesLive = Layer.mergeAll(
   SessionRepositoryLive,
   SignInAttemptRepositoryLive,
   HouseholdRepositoryLive,
-  InviteRepositoryLive
+  InviteRepositoryLive,
+  RecipeAccess.layer,
+  TranslationCacheAccess.layer
 ).pipe(Layer.provide(DatabaseLive))
 
+/**
+ * Reading Recipes in the other language: the translator on the configured model, the cache and
+ * the rate limit. It needs an `HttpClient`, the cache access and secure randomness.
+ */
+export const TranslationsLive = RecipeTranslations.layer.pipe(
+  Layer.provide(Layer.mergeAll(RecipeTranslatorLive, TranslationLimiter.layer)),
+  Layer.provide(ModelProviderLive),
+  Layer.provide(ModelProviderSettings.layer)
+)
+
 /** The live services behind `AppRoutes`, read from the environment. */
-export const ServicesLive = Layer.mergeAll(
-  OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
-  RepositoriesLive,
-  SecureRandom.layerWebCrypto
-).pipe(Layer.provideMerge(ApiSettings.layer))
+export const ServicesLive = TranslationsLive.pipe(
+  Layer.provide(FetchHttpClient.layer),
+  Layer.provideMerge(
+    Layer.mergeAll(
+      OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
+      RepositoriesLive,
+      SecureRandom.layerWebCrypto
+    )
+  ),
+  Layer.provideMerge(ApiSettings.layer)
+)

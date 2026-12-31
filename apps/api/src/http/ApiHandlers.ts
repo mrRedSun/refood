@@ -1,12 +1,5 @@
 import { HouseholdRepository, HouseholdScope, InviteRepository } from "@refood/db"
-import {
-  CurrentMember,
-  HouseholdRequired,
-  RefoodApi,
-  SessionAuth,
-  SignInRequired,
-  type SignedInMember
-} from "@refood/domain"
+import { CurrentMember, RefoodApi, SessionAuth, SignInRequired } from "@refood/domain"
 import { DateTime, Effect, Layer, Option, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpServerResponse } from "effect/http"
@@ -14,6 +7,8 @@ import { HttpApiBuilder } from "effect/http-api"
 import { ApiSettings } from "../Settings.ts"
 import { hashToken, newToken } from "../Tokens.ts"
 import { WebSessions } from "../WebSessions.ts"
+import { householdScope } from "./HouseholdScope.ts"
+import { RecipeHandlers } from "./RecipeHandlers.ts"
 import { clearCookie, readCookie, sessionCookieName } from "./Cookies.ts"
 
 /** Resolves the session cookie to the signed-in Member. */
@@ -34,12 +29,7 @@ export const SessionAuthLive = Layer.effect(
   })
 )
 
-/** The Household scope of a signed-in Member, or `HouseholdRequired` when they have none yet. */
-export const householdScope = (member: SignedInMember) =>
-  Option.match(member.householdId, {
-    onNone: () => Effect.fail(new HouseholdRequired()),
-    onSome: (householdId) => Effect.succeed({ memberId: member.id, householdId })
-  })
+export { householdScope } from "./HouseholdScope.ts"
 
 const inHousehold = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
@@ -101,6 +91,6 @@ export const HouseholdHandlers = HttpApiBuilder.group(
 
 /** The `HttpApi` routes, with their handlers and the session middleware. */
 export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
-  Layer.provide([SystemHandlers, AuthHandlers, HouseholdHandlers]),
+  Layer.provide([SystemHandlers, AuthHandlers, HouseholdHandlers, RecipeHandlers]),
   Layer.provide(SessionAuthLive)
 )
