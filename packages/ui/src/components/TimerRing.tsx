@@ -124,13 +124,7 @@ export const TimerRing = ({ value, onValueChange, labels, length, now, onDone, l
           sign={running ? "pause" : "play"}
           progress={value.durationMs > 0 && !idle ? 1 - left / value.durationMs : 0}
         />
-        {done ? (
-          <span>{labels.done}</span>
-        ) : idle ? (
-          <span>{length}</span>
-        ) : (
-          <span role="timer">{formatClock(left)}</span>
-        )}
+        {done ? <span>{labels.done}</span> : <span role="timer">{idle ? length : formatClock(left)}</span>}
       </button>
       <span className="sr-only" aria-live="assertive">
         {done ? labels.done : ""}
