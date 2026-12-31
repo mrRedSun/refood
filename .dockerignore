@@ -1,0 +1,23 @@
+# Allowlist: the image needs only the workspace manifests and the package sources.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!packages/
+!apps/
+
+# Never send these, even from inside an allowed directory.
+**/node_modules
+**/dist
+**/coverage
+**/.tsbuild
+**/*.tsbuildinfo
+**/.npmrc
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.sqlite
+**/*.sqlite3
+**/*.db
+**/data

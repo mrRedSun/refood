@@ -1,0 +1,19 @@
+{
+  "name": "@refood/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "@refood/agent": "workspace:*",
+    "@refood/db": "workspace:*",
+    "@refood/domain": "workspace:*",
+    "@refood/importer": "workspace:*",
+    "@refood/mcp-server": "workspace:*",
+    "@refood/silpo": "workspace:*",
+    "effect": "catalog:"
+  }
+}

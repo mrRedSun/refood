@@ -1,0 +1,11 @@
+{
+  "name": "@refood/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@refood/domain": "workspace:*",
+    "@refood/ui": "workspace:*",
+    "effect": "catalog:"
+  }
+}

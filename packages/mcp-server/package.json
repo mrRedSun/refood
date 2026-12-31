@@ -1,0 +1,16 @@
+{
+  "name": "@refood/mcp-server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@refood/db": "workspace:*",
+    "@refood/domain": "workspace:*",
+    "@refood/importer": "workspace:*",
+    "@refood/silpo": "workspace:*",
+    "effect": "catalog:"
+  }
+}
