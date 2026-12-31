@@ -7,10 +7,15 @@ const cart = (entries: Record<string, number>): Cart =>
   new Map(Object.entries(entries).map(([product, quantity]) => [id(product), quantity]))
 const asRecord = (value: Cart): Record<string, number> => Object.fromEntries(value)
 
-const ArbitraryCart = Schema.Record(
-  Schema.Literals(["milk", "bread", "beet", "dill", "eggs"]),
-  Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5 }))
-)
+const Quantity = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5 }))
+/** Carts where any product may be missing, so diffs include additions and removals. */
+const ArbitraryCart = Schema.Struct({
+  milk: Schema.optionalKey(Quantity),
+  bread: Schema.optionalKey(Quantity),
+  beet: Schema.optionalKey(Quantity),
+  dill: Schema.optionalKey(Quantity),
+  eggs: Schema.optionalKey(Quantity)
+})
 
 describe("cart diffs", () => {
   it.prop("applying diff(a, b) to a gives b, and its inverse restores a", [ArbitraryCart, ArbitraryCart], ([a, b]) => {
@@ -38,6 +43,14 @@ describe("planCartUndo", () => {
     const plan = planCartUndo(cart({ milk: 2, bread: 3 }), recorded)
     assert.deepStrictEqual(plan.restore, [{ productId: id("milk"), from: 2, to: 1 }])
     assert.deepStrictEqual(plan.changedSince, [id("bread")])
+  })
+})
+
+describe("planCartUndo properties", () => {
+  it.prop("on the cart a diff left, restores exactly its inverse", [ArbitraryCart, ArbitraryCart], ([a, b]) => {
+    const recorded = diffCart(cart(a), cart(b))
+    const plan = planCartUndo(cart(b), recorded)
+    return plan.changedSince.length === 0 && JSON.stringify(plan.restore) === JSON.stringify(invertCartDiff(recorded))
   })
 })
 

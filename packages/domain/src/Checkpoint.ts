@@ -47,7 +47,8 @@ export type AggregateRef = typeof AggregateRef.Type
 
 /**
  * One change in an AgentCheckpoint. `before` is none for a creation and `after` is none for a
- * delete, which leaves a tombstone holding `before`. `versionAfter` is the version the change
+ * delete, which leaves a tombstone holding `before`. Aggregate states are JSON objects, so a JSON
+ * `null` never stands for a state and `null` can mean "none". `versionAfter` is the version the change
  * produced, which undo compares with the current one.
  */
 export const CheckpointEntry = Schema.Struct({
@@ -71,22 +72,36 @@ export interface UndoStep {
 }
 
 /**
- * Plans an undo, all or nothing. When any aggregate's current version differs from the version the
- * checkpoint left it at, nothing is undone and every such aggregate is named. Otherwise the steps
- * restore the earlier content, last change first. `currentVersion` gives each aggregate's version
+ * Plans an undo, all or nothing. A turn can change one aggregate several times, so entries are
+ * grouped by aggregate: the aggregate must still be at the version its last entry produced, and
+ * undo restores what its first entry found, in one step based on that last version. When any
+ * aggregate moved on since, nothing is undone and every such aggregate is named. Steps run in the
+ * reverse order of each aggregate's last change. `currentVersion` gives each aggregate's version
  * now, its tombstone's for a deleted one.
  */
 export const planUndo = (
   entries: readonly CheckpointEntry[],
   currentVersion: (ref: AggregateRef) => AggregateVersion
 ): Result.Result<readonly UndoStep[], UndoConflict> => {
-  const changedSince = entries
-    .filter((entry) => currentVersion(entry.ref) !== entry.versionAfter)
-    .map((entry) => entry.ref)
+  const byRef = new Map<string, { ref: AggregateRef; first: CheckpointEntry; last: CheckpointEntry; order: number }>()
+  entries.forEach((entry, order) => {
+    const key = `${entry.ref.kind}:${entry.ref.id}`
+    const seen = byRef.get(key)
+    byRef.set(
+      key,
+      seen === undefined ? { ref: entry.ref, first: entry, last: entry, order } : { ...seen, last: entry, order }
+    )
+  })
+  const groups = [...byRef.values()]
+  const changedSince = groups
+    .filter((group) => currentVersion(group.ref) !== group.last.versionAfter)
+    .map((group) => group.ref)
   if (changedSince.length > 0) {
     return Result.fail(new UndoConflict({ changedSince }))
   }
   return Result.succeed(
-    [...entries].reverse().map((entry) => ({ ref: entry.ref, restore: entry.before, basedOn: entry.versionAfter }))
+    groups
+      .sort((left, right) => right.order - left.order)
+      .map((group) => ({ ref: group.ref, restore: group.first.before, basedOn: group.last.versionAfter }))
   )
 }

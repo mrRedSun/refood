@@ -4,21 +4,22 @@ import type { Ingredient } from "./Recipe.ts"
 
 /**
  * One line of a ShoppingList: an ingredient name with the total amount needed, in the base unit of
- * its dimension. `amount` is none when at least one Recipe asks for it without an amount ("salt to
- * taste") and none says how much.
+ * its dimension. `amount` is none for lines that came without an amount ("salt to taste").
  */
 export interface ShoppingListItem {
   readonly name: string
   readonly amount: Option.Option<Amount>
 }
 
-/** The key two ingredient lines are merged under: the same name in any case or spacing. */
-export const ingredientKey = (name: string): string => name.trim().replace(/\s+/gu, " ").toLocaleLowerCase()
+/** The key two ingredient lines are merged under: the same name in any case, spacing or Unicode form. */
+export const ingredientKey = (name: string): string => name.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase()
 
 /**
  * Adds up ingredient lines from several Recipes into a ShoppingList. Lines merge when their names
  * match and their amounts measure the same thing; "200 g butter" and "2 tbsp butter" stay two
- * lines, because adding them needs a density. Items keep the order in which they first appear.
+ * lines, because adding them needs a density. A line without an amount ("salt to taste") is its
+ * own item, beside any line of the same ingredient that has one. Items keep the order in which
+ * they first appear.
  */
 export const aggregateShoppingList = (lines: readonly Ingredient[]): readonly ShoppingListItem[] => {
   const items = new Map<string, { name: string; quantity: number; dimension: Option.Option<Dimension> }>()

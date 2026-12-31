@@ -39,6 +39,17 @@ describe("aggregateShoppingList", () => {
     )
   })
 
+  it("merges names written in different Unicode forms", () => {
+    const items = aggregateShoppingList([
+      line("Йогурт", { quantity: 200, unit: "g" }),
+      line("И\u0306огурт", { quantity: 100, unit: "g" })
+    ])
+    assert.deepStrictEqual(
+      items.map((item) => plain(item.amount)),
+      [{ quantity: 300, unit: "g" }]
+    )
+  })
+
   it("lists an ingredient without an amount once", () => {
     const items = aggregateShoppingList([line("Salt", null), line("salt", null)])
     assert.strictEqual(items.length, 1)
