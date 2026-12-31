@@ -2,7 +2,7 @@ import { Servings, type ImportJobId, type RecipeContent, type RecipeId } from "@
 import { Button, Check, cx, Icon, SegmentedControl, Sheet, Stepper, TextField, Upload } from "@refood/ui"
 import { Option } from "effect"
 import { motion } from "motion/react"
-import { useCallback, useEffect, useReducer, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useCall } from "../../../api/useCall.ts"
 import { useLayout } from "../../../app/layout.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
@@ -12,13 +12,14 @@ import { dropped } from "../model/dropped.ts"
 import {
   editing,
   followingJob,
-  importReducer,
   importRequest,
+  importStages,
   isTerminal,
   type ImportMode,
   type ImportProblem,
   type ImportState
 } from "../model/importing.ts"
+import { useImport } from "./useImport.ts"
 import { RecipeEditor } from "./RecipeEditor.tsx"
 import { failureText, Problem } from "./shared.tsx"
 
@@ -31,8 +32,6 @@ export interface AddRecipeSheetProps {
   readonly onJob: (job: Option.Option<ImportJobId>) => void
   readonly onDone: (id: RecipeId) => void
 }
-
-const order = ["Validating", "ReadingSource", "Downloading", "SamplingFrames", "Extracting", "Grounding"] as const
 
 /** The one question a job can be answered from here: how many the Recipe serves. */
 const ServingsAnswer = ({ jobId, onAnswered }: { readonly jobId: ImportJobId; readonly onAnswered: () => void }) => {
@@ -89,7 +88,7 @@ const Progress = ({
   const words = t.kitchen.importing
   const stage = Option.map(state.progress, (progress) => progress.stage)
   const tag = Option.match(stage, { onNone: () => "Validating" as const, onSome: (s) => s._tag })
-  const reached = order.findIndex((name) => name === tag)
+  const reached = importStages.findIndex((name) => name === tag)
   const over = Option.exists(state.progress, isTerminal)
   // A job that is gone has nothing to reconnect to or to cancel.
   const gone = state._tag === "Disconnected" && state.failure._tag === "ImportGone"
@@ -122,7 +121,7 @@ const Progress = ({
       {asksServings ? <ServingsAnswer jobId={state.jobId} onAnswered={onAnswered} /> : null}
       {over || gone ? null : (
         <ol aria-label={words.progress} className="flex flex-col gap-2">
-          {order.map((name, index) => (
+          {importStages.map((name, index) => (
             <motion.li
               layout
               key={name}
@@ -194,27 +193,7 @@ const AddRecipe = ({ job, onJob, onDone }: Omit<AddRecipeSheetProps, "open" | "o
   const [problem, setProblem] = useState<Option.Option<ImportProblem>>(Option.none())
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<Option.Option<string>>(Option.none())
-  const [state, dispatch] = useReducer(
-    importReducer,
-    Option.match(job, { onNone: () => editing, onSome: followingJob })
-  )
-  const following = state._tag === "Following" ? state.jobId : undefined
-  const round = state._tag === "Following" ? state.round : undefined
-
-  useEffect(() => {
-    if (following === undefined) return
-    const controller = new AbortController()
-    const follow = recipeCalls.followImport(following, (progress) => {
-      dispatch({ _tag: "Progressed", progress })
-    })
-    void call(follow, controller).then((outcome) => {
-      if (outcome._tag === "Err") dispatch({ _tag: "Lost", failure: outcome.error })
-    })
-    // Closing the sheet stops watching; the job goes on and can be resumed.
-    return () => {
-      controller.abort()
-    }
-  }, [following, round, call])
+  const [state, dispatch] = useImport(Option.match(job, { onNone: () => editing, onSome: followingJob }))
 
   const start = useCallback(() => {
     if (mode === "manual") return
@@ -230,7 +209,7 @@ const AddRecipe = ({ job, onJob, onDone }: Omit<AddRecipeSheetProps, "open" | "o
         onJob(Option.some(outcome.value))
       } else if (outcome._tag === "Err") dispatch({ _tag: "Refused", failure: outcome.error })
     })
-  }, [mode, link, text, file, call, onJob])
+  }, [mode, link, text, file, call, onJob, dispatch])
 
   // A recipe being typed by hand is not switched away from, and a running import takes nothing new.
   const accepting = state._tag === "Editing" && mode !== "manual"

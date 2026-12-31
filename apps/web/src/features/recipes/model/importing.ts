@@ -75,6 +75,16 @@ export const importReducer = (state: ImportState, event: ImportEvent): ImportSta
   }
 }
 
+/** The stages a job passes on its way, in order. */
+export const importStages = [
+  "Validating",
+  "ReadingSource",
+  "Downloading",
+  "SamplingFrames",
+  "Extracting",
+  "Grounding"
+] as const
+
 export const isTerminal = (progress: ImportProgress): boolean => isFinalStage(progress.stage)
 
 export type ImportProblem = "invalidLink" | "invalidVideo" | "emptyText" | "noPhoto"

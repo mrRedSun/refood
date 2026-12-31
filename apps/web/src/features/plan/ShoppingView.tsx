@@ -13,12 +13,11 @@ import {
   TextField
 } from "@refood/ui"
 import { Option } from "effect"
-import { useCallback, useState } from "react"
+import { useEffect, useState } from "react"
 import type { Week } from "../../api/planApi.ts"
 import { outcomeOf } from "../../api/remote.ts"
 import { useRun } from "../../api/Run.tsx"
-import { useRemote } from "../../api/useRemote.ts"
-import { calls, withApi } from "../../api/WebApi.ts"
+import { withApi } from "../../api/WebApi.ts"
 import { useNotices } from "../../app/Notices.tsx"
 import { EmptyState } from "../../components/EmptyState.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
@@ -26,6 +25,7 @@ import { formatNumber } from "../../i18n/plural.ts"
 import { useChangeNotice } from "../undo/useChangeNotice.ts"
 import { ItemSheet } from "./ItemSheet.tsx"
 import { withPendingTicks } from "./shopping.ts"
+import { useShoppingStore } from "./ShoppingListStore.tsx"
 import { SilpoPanel } from "./SilpoPanel.tsx"
 import { useShoppingList } from "./useShoppingList.ts"
 
@@ -67,7 +67,7 @@ interface BoardProps {
 
 const Board = ({ week, list, replace, reload }: BoardProps) => {
   const { t, locale } = useI18n()
-  const { write, tick, pending, saving } = useShoppingList(list, replace, reload)
+  const { write, tick, pending, saving } = useShoppingList()
   const changed = useChangeNotice()
   const { generate, generating } = useGenerate(week, replace, reload)
   const [name, setName] = useState("")
@@ -175,17 +175,11 @@ const Board = ({ week, list, replace, reload }: BoardProps) => {
 
 export const ShoppingView = ({ week }: { readonly week: Week }) => {
   const { t } = useI18n()
-  const current = useRemote(calls.currentList)
-  const { replace: replaceRemote, reload } = current
-  const replace = useCallback(
-    (list: ShoppingList) => {
-      replaceRemote(Option.some(list))
-    },
-    [replaceRemote]
-  )
+  const { state, refresh: reload, show: replace } = useShoppingStore()
+  useEffect(reload, [reload])
   const { generate, generating } = useGenerate(week, replace, reload)
 
-  switch (current.state._tag) {
+  switch (state._tag) {
     case "Loading":
       return (
         <div role="status" aria-label={t.loading} className="flex flex-col gap-3 px-4">
@@ -194,7 +188,7 @@ export const ShoppingView = ({ week }: { readonly week: Week }) => {
         </div>
       )
     case "Failed": {
-      const homeless = current.state.error._tag === "HouseholdRequired"
+      const homeless = state.error._tag === "HouseholdRequired"
       return (
         <EmptyState
           icon={CloudOff}
@@ -209,7 +203,7 @@ export const ShoppingView = ({ week }: { readonly week: Week }) => {
       )
     }
     case "Ready":
-      return Option.match(current.state.value, {
+      return Option.match(state.value, {
         onNone: () => (
           <EmptyState
             icon={ShoppingBasket}
