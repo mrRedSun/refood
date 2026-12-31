@@ -8,7 +8,7 @@ import {
   SignedInMember,
   TranslatedRecipeView
 } from "@refood/domain"
-import { Effect, Exit, Fiber, Option, Schema, Scope } from "effect"
+import { Effect, Exit, Fiber, Option, Schema, Scope, Schedule } from "effect"
 import { json } from "./support/Browser.ts"
 import { hasTestDatabase } from "./support/Database.ts"
 import { appOrigin, startApp } from "./support/E2eApp.ts"
@@ -365,41 +365,40 @@ describe.skipIf(!hasTestDatabase)(
       )
     })
 
-    it.live("shuts down gracefully: stops accepting, lets an open request finish, then closes", () =>
-      Effect.gen(function* () {
-        const scope = yield* Scope.make()
-        const app = yield* startApp().pipe(Scope.provide(scope))
-        const browser = app.browser()
-        assert.strictEqual((yield* browser.request("GET", "/health")).status, 200)
-        const { browser: member } = yield* inHousehold(person("Olena"), "Kovals").pipe(Effect.provideService(E2e, app))
-        const recipe = yield* createRecipe(member)
+    it.live(
+      "shuts down gracefully: stops accepting, lets an open request finish, then closes",
+      () =>
+        Effect.gen(function* () {
+          const scope = yield* Scope.make()
+          const app = yield* startApp().pipe(Scope.provide(scope))
+          const browser = app.browser()
+          assert.strictEqual((yield* browser.request("GET", "/health")).status, 200)
+          const { browser: member } = yield* inHousehold(person("Olena"), "Kovals").pipe(
+            Effect.provideService(E2e, app)
+          )
+          const recipe = yield* createRecipe(member)
 
-        // A translation is in flight, held inside the model, when shutdown begins.
-        const held = yield* app.model.hold
-        const inFlight = yield* Effect.forkChild(member.request("GET", translationPath(recipe, "uk")))
-        yield* held.started
-        const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void))
+          // A translation is in flight, held inside the model, when shutdown begins.
+          const held = yield* app.model.hold
+          const inFlight = yield* Effect.forkChild(member.request("GET", translationPath(recipe, "uk")))
+          yield* held.started
+          const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void))
 
-        // New connections are refused once the server stops listening.
-        const refused = yield* Effect.promise(async () => {
-          for (let attempt = 0; attempt < 200; attempt += 1) {
-            const outcome = await fetch(`${app.address}/health`).then(
-              () => "answered" as const,
-              () => "refused" as const
-            )
-            if (outcome === "refused") return true
-            await new Promise((resolve) => setTimeout(resolve, 10))
-          }
-          return false
-        })
-        assert.isTrue(refused, "the server stopped accepting connections")
+          // New connections are refused once the server stops listening. How soon depends on the machine,
+          // so this asks until it is so, and only the test's own timeout ends the wait.
+          yield* Effect.tryPromise(() => fetch(`${app.address}/health`)).pipe(
+            Effect.match({ onFailure: () => "refused" as const, onSuccess: () => "answered" as const }),
+            Effect.repeat({ until: (outcome) => outcome === "refused", schedule: Schedule.spaced("10 millis") })
+          )
 
-        yield* held.release
-        const page = yield* Fiber.join(inFlight)
-        assert.strictEqual(page.status, 200, "the open request finished")
-        assert.strictEqual((yield* json(TranslatedRecipeView, page)).content.title, "Салат з буряка")
-        yield* Fiber.join(closing)
-      })
+          yield* held.release
+          const page = yield* Fiber.join(inFlight)
+          assert.strictEqual(page.status, 200, "the open request finished")
+          assert.strictEqual((yield* json(TranslatedRecipeView, page)).content.title, "Салат з буряка")
+          yield* Fiber.join(closing)
+        }),
+      // It proves an order of events, not a speed, and a loaded machine needs well over the default.
+      { timeout: 60_000 }
     )
   }
 )

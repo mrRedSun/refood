@@ -11,7 +11,7 @@
 // EVAL_CARD_RUNS, EVAL_DATE_RUNS and EVAL_SHOW_RUNS ask each question of that group that many times
 // and count: no list beside a card, a right date, and nothing written by a request to see. Start with
 // two runs, which should keep a group near a minute.
-import { IsoDate } from "@refood/domain"
+import { todayAt } from "@refood/domain"
 import { Config, DateTime, Duration, Effect, Layer, Option } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
@@ -40,7 +40,7 @@ const program = Effect.gen(function* () {
   )
   const selected = groups.filter(([, runs]) => runs > 0)
   if (selected.length > 0) {
-    const today = IsoDate.make(DateTime.formatIsoDateUtc(yield* DateTime.now))
+    const today = todayAt(yield* DateTime.now)
     for (const [group, runs] of selected) {
       yield* evaluateGroup(Model, group, {
         runs,

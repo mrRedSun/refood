@@ -51,6 +51,20 @@ describe("a turn", () => {
     })
   )
 
+  it.effect("tells the model the date it is in Kyiv, a new week included", () =>
+    Effect.gen(function* () {
+      // Sunday 22:30 UTC is Monday 00:30 in Kyiv.
+      yield* TestClock.setTime(Date.parse("2027-01-03T22:30:00Z"))
+      const model = scriptedModel(says("Ok"))
+      const { run } = world({ model })
+
+      yield* run("What is for dinner tomorrow?")
+
+      assert.include(model.asked[0]?.prompt, "Today is Monday, January 4 (2027-01-04).")
+      assert.include(model.asked[0]?.prompt, "This week, weekStart 2027-01-04")
+    })
+  )
+
   it.effect("records no checkpoint when it only reads", () =>
     Effect.gen(function* () {
       const { run, kitchen } = world({ model: scriptedModel(callsTools(["get_recipe", { id: borshch }]), says("Ok")) })
