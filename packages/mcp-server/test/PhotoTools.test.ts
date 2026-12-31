@@ -41,11 +41,17 @@ const soup = Schema.decodeUnknownSync(RecipeContent)({
 })
 
 /** What the fake sources hold, changed by each test. */
-const sources = {
+const sources: {
+  readonly files: readonly string[]
+  silent: readonly PhotoSourceName[]
+  down: boolean
+  searched: string[]
+  downloads: number
+} = {
   files: ["Borscht 1.jpg", "Borscht 2.jpg", "Unrelated.jpg"],
-  silent: [] as readonly PhotoSourceName[],
+  silent: [],
   down: false,
-  searched: [] as string[],
+  searched: [],
   downloads: 0
 }
 
