@@ -1,5 +1,6 @@
 import { assert, describe, layer } from "@effect/vitest"
 import {
+  AggregateVersion,
   AgentCheckpointId,
   type CheckpointCart,
   HouseholdId,
@@ -264,6 +265,51 @@ describe.skipIf(!hasTestDatabase)("RecipeRepository and CheckpointRepository", (
           const error = yield* Effect.flip(checkpoints.undo(turn))
           assert.strictEqual(error._tag, "CheckpointNotUndoable")
           assert.strictEqual(AgentCheckpointId.make(turn), turn)
+        })
+      )
+    )
+
+    it.effect("list the live Recipes, newest first, filtered by title as plain text", () =>
+      as(
+        home,
+        Effect.gen(function* () {
+          const recipes = yield* RecipeRepository
+          yield* inApp(recipes.create(content("Галушки 100%")))
+          const deleted = yield* inApp(recipes.create(content("Галушки з вишнями")))
+          yield* inApp(recipes.remove(deleted.id, deleted.version))
+          const all = yield* recipes.list({ query: Option.none(), limit: 50 })
+          assert.isTrue(all.every((recipe) => recipe.id !== deleted.id))
+          const found = yield* recipes.list({ query: Option.some("галушки"), limit: 50 })
+          assert.deepStrictEqual(
+            found.map((recipe) => recipe.content.title),
+            ["Галушки 100%"]
+          )
+          const wildcard = yield* recipes.list({ query: Option.some("%"), limit: 50 })
+          assert.deepStrictEqual(
+            wildcard.map((recipe) => recipe.content.title),
+            ["Галушки 100%"]
+          )
+          const none = yield* as(
+            neighbour,
+            Effect.flatMap(RecipeRepository, (other) => other.list({ query: Option.none(), limit: 50 }))
+          )
+          assert.isTrue(none.every((recipe) => recipe.id !== deleted.id))
+        })
+      )
+    )
+
+    it.effect("undelete brings a deleted Recipe back as a new revision, once", () =>
+      as(
+        home,
+        Effect.gen(function* () {
+          const recipes = yield* RecipeRepository
+          const recipe = yield* inApp(recipes.create(content("Пампушки")))
+          yield* inApp(recipes.remove(recipe.id, recipe.version))
+          const back = yield* inApp(recipes.undelete(recipe.id, AggregateVersion.make(recipe.version + 1)))
+          assert.strictEqual(back.content.title, "Пампушки")
+          assert.strictEqual(back.revisionNumber, 2)
+          const again = yield* Effect.flip(inApp(recipes.undelete(recipe.id, back.version)))
+          assert.strictEqual(again._tag, "NotFound")
         })
       )
     )
