@@ -222,6 +222,9 @@ export interface KitchenStrings {
     readonly restored: (number: number) => string
     readonly noChanges: string
     readonly purged: string
+    readonly photo: string
+    readonly photoChanged: string
+    readonly noPhoto: string
     readonly added: string
     readonly removed: string
     readonly titleLine: (title: string) => string

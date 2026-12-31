@@ -1,12 +1,23 @@
 import type { RecipeContent, RecipeRevisionId } from "@refood/domain"
-import { Button, ChangesAppliedCard, cx, Icon, Minus, Plus, RotateCcw, Sheet, Skeleton } from "@refood/ui"
+import {
+  Button,
+  ChangesAppliedCard,
+  type ChangesAppliedCardProps,
+  cx,
+  Icon,
+  Minus,
+  Plus,
+  RotateCcw,
+  Sheet,
+  Skeleton
+} from "@refood/ui"
 import { Option } from "effect"
 import { useMemo, useState } from "react"
 import { useCall } from "../../../api/useCall.ts"
 import { useRemote } from "../../../api/useRemote.ts"
 import { useI18n } from "../../../i18n/I18n.tsx"
-import { recipeCalls, type RecipeRecord, type RevisionRecord } from "../api/RecipeApi.ts"
-import { revisionLines, type DiffLine } from "../model/diff.ts"
+import { recipeCalls, type RecipePhoto, type RecipeRecord, type RevisionRecord } from "../api/RecipeApi.ts"
+import { photoChanged, revisionLines, type DiffLine } from "../model/diff.ts"
 import { failureText, Problem, type ViewFailure } from "./shared.tsx"
 
 export interface HistorySheetProps {
@@ -41,10 +52,53 @@ const Lines = ({ lines }: { readonly lines: readonly DiffLine[] }) => {
   )
 }
 
+/** One revision's picture under its name, or the room it would take. */
+const Picture = ({ name, photo }: { readonly name: string; readonly photo: Option.Option<RecipePhoto> }) => {
+  const { t } = useI18n()
+  const words = t.kitchen.history
+  return (
+    <figure className="flex min-w-0 flex-1 flex-col gap-1">
+      {Option.match(photo, {
+        onNone: () => (
+          <span className="flex aspect-4/3 items-center justify-center rounded-md bg-surface-muted text-footnote text-text-muted">
+            {words.noPhoto}
+          </span>
+        ),
+        onSome: ({ thumbnailUrl }) => (
+          <img src={thumbnailUrl} alt={words.photo} className="aspect-4/3 w-full rounded-md object-cover" />
+        )
+      })}
+      <figcaption className="text-footnote text-text-muted">{name}</figcaption>
+    </figure>
+  )
+}
+
+const PhotoChange = ({
+  number,
+  before,
+  after
+}: {
+  readonly number: number
+  readonly before: Option.Option<RecipePhoto>
+  readonly after: Option.Option<RecipePhoto>
+}) => {
+  const { t } = useI18n()
+  const words = t.kitchen.history
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-callout text-text">{words.photoChanged}</p>
+      <div className="flex gap-3">
+        <Picture name={words.revision(number)} photo={before} />
+        <Picture name={words.current} photo={after} />
+      </div>
+    </div>
+  )
+}
+
 interface Restored {
   readonly number: number
   readonly from: RecipeRevisionId
-  readonly lines: readonly DiffLine[]
+  readonly changes: ChangesAppliedCardProps["changes"]
   readonly undone: boolean
 }
 
@@ -104,6 +158,9 @@ const History = ({ recipe, onRecipe, onReload, onClose }: Omit<HistorySheetProps
               onSome: (content) => (
                 <div className="flex flex-col gap-2">
                   <p className="text-footnote text-text-muted">{words.comparing(revision.number, number)}</p>
+                  {photoChanged(revision.photo, recipe.photo) ? (
+                    <PhotoChange number={revision.number} before={revision.photo} after={recipe.photo} />
+                  ) : null}
                   <Lines lines={revisionLines(t, locale, content, current)} />
                   <Button
                     variant="secondary"
@@ -111,12 +168,15 @@ const History = ({ recipe, onRecipe, onReload, onClose }: Omit<HistorySheetProps
                     disabled={pending}
                     onClick={() => {
                       const from = recipe.revisionId
+                      const picture = photoChanged(recipe.photo, revision.photo)
+                        ? [{ kind: "changed" as const, text: words.photoChanged }]
+                        : []
                       restore(revision.id, () => {
                         setRestored(
                           Option.some({
                             number: revision.number,
                             from,
-                            lines: revisionLines(t, locale, current, content),
+                            changes: [...picture, ...revisionLines(t, locale, current, content)],
                             undone: false
                           })
                         )
@@ -169,7 +229,7 @@ const History = ({ recipe, onRecipe, onReload, onClose }: Omit<HistorySheetProps
         onSome: (done) => (
           <ChangesAppliedCard
             title={words.restored(done.number)}
-            changes={done.lines.map((line) => ({ kind: line.kind, text: line.text }))}
+            changes={done.changes}
             kindLabels={{ added: words.added, removed: words.removed, changed: words.changed }}
             undoLabel={words.undo}
             undoneLabel={words.undone}

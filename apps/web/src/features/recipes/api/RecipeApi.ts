@@ -53,6 +53,7 @@ export interface RevisionRecord {
   readonly id: RecipeRevisionId
   readonly number: number
   readonly content: Option.Option<RecipeContent>
+  readonly photo: Option.Option<RecipePhoto>
   readonly createdAt: Date
 }
 
@@ -192,6 +193,7 @@ const toRevision = (entry: RevisionEntry): RevisionRecord => ({
   id: entry.id,
   number: entry.number,
   content: entry.content,
+  photo: Option.map(entry.image, toPhoto),
   createdAt: DateTime.toDateUtc(entry.createdAt)
 })
 

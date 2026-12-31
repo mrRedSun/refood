@@ -186,8 +186,14 @@ describe("a recipe", () => {
     const restore = vi.fn<RecipeApiShape["restore"]>(() => Effect.succeed(restored))
     const history = () =>
       Effect.succeed([
-        { id: recipeIds.second, number: 2, content: Option.some(syrnykyContent), createdAt: new Date(0) },
-        { id: recipeIds.first, number: 1, content: Option.some(older), createdAt: new Date(0) }
+        {
+          id: recipeIds.second,
+          number: 2,
+          content: Option.some(syrnykyContent),
+          photo: syrnyky.photo,
+          createdAt: new Date(0)
+        },
+        { id: recipeIds.first, number: 1, content: Option.some(older), photo: Option.none(), createdAt: new Date(0) }
       ])
     const { user } = open(detail, { recipes: { history, restore } })
     await fromMore(user, "Version history")
@@ -195,9 +201,13 @@ describe("a recipe", () => {
     await user.click(await within(sheet).findByRole("button", { name: "Compare version 1 with the current one" }))
     expect(within(sheet).getByText("Title: Cheese pancakes")).toBeDefined()
     expect(within(sheet).getByText("Title: Syrnyky")).toBeDefined()
+    expect(within(sheet).getByText("The photo changed")).toBeDefined()
+    expect(within(sheet).getByRole("img", { name: "Photo of the dish" }).getAttribute("src")).toBe("/media/thumb")
+    expect(within(sheet).getByText("No photo")).toBeDefined()
     await user.click(within(sheet).getByRole("button", { name: "Restore version 1" }))
     expect(restore).toHaveBeenCalledWith(syrnyky.id, recipeIds.first, recipeIds.second)
     expect(await within(sheet).findByText("Restored version 1")).toBeDefined()
+    expect(within(sheet).getByText("The photo changed")).toBeDefined()
     await user.click(within(sheet).getByRole("button", { name: "Undo" }))
     expect(restore).toHaveBeenLastCalledWith(syrnyky.id, recipeIds.second, recipeIds.first)
     expect(await within(sheet).findByText("Undone")).toBeDefined()
