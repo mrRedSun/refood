@@ -1,0 +1,52 @@
+import { useId } from "react"
+import { cx } from "../cx.ts"
+import { Check, Icon } from "../icons.tsx"
+
+export interface CheckRowProps {
+  readonly title: string
+  /** e.g. the amount, "500 г". */
+  readonly description?: string
+  readonly checked: boolean
+  readonly onChange: (checked: boolean) => void
+  readonly className?: string
+}
+
+/** A ShoppingList line the Member ticks off. A native checkbox underneath keeps keyboard and screen readers right. */
+export const CheckRow = ({ title, description, checked, onChange, className }: CheckRowProps) => {
+  const id = useId()
+  return (
+    <label
+      htmlFor={id}
+      className={cx(
+        "flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-2 transition-colors duration-150 hover:bg-surface-muted",
+        className
+      )}
+    >
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => {
+          onChange(event.target.checked)
+        }}
+        className="peer sr-only"
+      />
+      <span
+        aria-hidden="true"
+        className={cx(
+          "flex size-6 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors duration-150",
+          "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus",
+          checked ? "border-accent bg-accent text-on-accent" : "border-border-strong text-transparent"
+        )}
+      >
+        <Icon icon={Check} size={14} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className={cx("text-body transition-colors", checked ? "text-text-muted line-through" : "text-text")}>
+          {title}
+        </span>
+        {description === undefined ? null : <span className="text-footnote text-text-muted">{description}</span>}
+      </span>
+    </label>
+  )
+}
