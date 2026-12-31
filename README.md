@@ -62,7 +62,7 @@ The gate files (CI, checks, workspace config, `Dockerfile`, `scripts/`, agent ru
 
 The api keeps uploaded and found photos under `REFOOD_MEDIA_DIR` (default `/data/media`), one directory per Household. Each is re-encoded to WebP without metadata, and served only to Members of the Household that owns it. In a container, mount a persistent volume there (`-v refood-media:/data/media`), or the images are lost when the container is replaced. Back it up together with the database, which records who owns each file.
 
-A new photo can be uploaded, fetched from a pasted link, or found on Wikimedia Commons and Openverse (CC0, public domain, CC BY and CC BY-SA only). Wikipedia and TheMealDB are asked too, but only lead to Commons files. TheMealDB is skipped without `THEMEALDB_API_KEY`.
+A new photo can be uploaded, fetched from a pasted link, or found on Wikimedia Commons and Openverse (CC0, public domain, CC BY and CC BY-SA only). Wikipedia and TheMealDB are asked too, but only lead to Commons files. TheMealDB is skipped without `THEMEALDB_API_KEY`. The sources limit unidentified callers tightly: see [Photo sources](docs/deploy.md#photo-sources).
 
 ## MCP access
 

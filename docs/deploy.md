@@ -118,6 +118,17 @@ The proxy terminates TLS for `refood.example.com` and forwards every path to the
 - **Allow uploads** of 10 MB for photos, or what `MEDIA_MAX_IMAGE_BYTES` says.
 - **Keep `/silpo/callback` queries out of the access log.** They carry a one-time code.
 
+## Photo sources
+
+The dish photo finder works without settings, within tight limits. It keeps answers for a day and leaves a source alone after it refuses, and two optional settings raise the limits:
+
+| Setting | Without it | With it |
+| --- | --- | --- |
+| `PHOTO_SEARCH_USER_AGENT` with a way to reach you in it, as [Wikimedia's policy](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy) asks | Wikipedia and Commons together allow 10 requests a minute from your address | 200 a minute |
+| `OPENVERSE_CLIENT_ID` and `OPENVERSE_CLIENT_SECRET` of a [registered client](https://api.openverse.org/v1/#tag/auth) | Openverse allows a few anonymous searches a day | its higher limits for a registered client |
+
+The default User-Agent names no operator. Whatever you put in it is sent to every photo source.
+
 ## First boot
 
 1. Put `compose.yaml` and `.env.example` from `deploy/` in a directory of their own on the host, and the catalogue file, if you have one, where `REFOOD_CATALOGUE_FILE` points (a relative path is relative to that directory).
