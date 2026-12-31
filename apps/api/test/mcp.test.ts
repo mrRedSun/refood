@@ -160,7 +160,7 @@ const signedInApp = Effect.gen(function* () {
   const oidc = OidcClient.layer.pipe(
     Layer.provide([FetchHttpClient.layer, Layer.succeed(ApiSettings, testSettings(issuer.issuer()))])
   )
-  const app = yield* makeTestApp(emptyState(), oidc, issuer.issuer(), documents)
+  const app = yield* makeTestApp(emptyState(), oidc, issuer.issuer(), undefined, documents)
 
   const signIn = (returnTo: string) =>
     Effect.gen(function* () {

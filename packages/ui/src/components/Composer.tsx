@@ -1,0 +1,101 @@
+import { useRef, type KeyboardEvent } from "react"
+import { cx } from "../cx.ts"
+import { ArrowUp, Plus, Square } from "../icons.tsx"
+import { IconButton } from "./IconButton.tsx"
+
+export interface ComposerProps {
+  readonly value: string
+  readonly onValueChange: (value: string) => void
+  /** Called with the trimmed text when the Member sends it. */
+  readonly onSend: (text: string) => void
+  /** The textarea's accessible name. */
+  readonly label: string
+  readonly placeholder: string
+  readonly sendLabel: string
+  readonly attachLabel?: string
+  readonly onAttach?: () => void
+  /** While the agent streams, the send button becomes a stop button. */
+  readonly streaming?: boolean
+  readonly stopLabel?: string
+  readonly onStop?: () => void
+  readonly className?: string
+}
+
+const maxHeight = 168
+
+/** The chat input. Enter sends, Shift+Enter starts a new line, and the field grows with its text. */
+export const Composer = ({
+  value,
+  onValueChange,
+  onSend,
+  label,
+  placeholder,
+  sendLabel,
+  attachLabel,
+  onAttach,
+  streaming = false,
+  stopLabel,
+  onStop,
+  className
+}: ComposerProps) => {
+  const field = useRef<HTMLTextAreaElement>(null)
+  const text = value.trim()
+  const canSend = text.length > 0 && !streaming
+
+  const fit = () => {
+    const element = field.current
+    if (element === null) return
+    element.style.height = "auto"
+    element.style.height = `${String(Math.min(element.scrollHeight, maxHeight))}px`
+  }
+
+  const send = () => {
+    if (!canSend) return
+    onSend(text)
+    const element = field.current
+    if (element !== null) element.style.height = "auto"
+  }
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      send()
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        send()
+      }}
+      className={cx("flex items-end gap-1 rounded-xl bg-surface-muted p-1.5 shadow-raised", className)}
+    >
+      {onAttach === undefined || attachLabel === undefined ? null : (
+        <IconButton icon={Plus} label={attachLabel} onClick={onAttach} />
+      )}
+      <textarea
+        ref={field}
+        rows={1}
+        value={value}
+        aria-label={label}
+        placeholder={placeholder}
+        onChange={(event) => {
+          onValueChange(event.target.value)
+          fit()
+        }}
+        onKeyDown={onKeyDown}
+        className={cx(
+          "max-h-42 min-h-11 flex-1 resize-none bg-transparent py-2.5 text-body text-text outline-none",
+          "placeholder:text-text-muted",
+          onAttach === undefined && "pl-3"
+        )}
+      />
+      {streaming && onStop !== undefined && stopLabel !== undefined ? (
+        <IconButton icon={Square} label={stopLabel} variant="primary" onClick={onStop} />
+      ) : (
+        <IconButton icon={ArrowUp} label={sendLabel} variant="primary" type="submit" disabled={!canSend} />
+      )}
+    </form>
+  )
+}

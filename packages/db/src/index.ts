@@ -6,10 +6,21 @@ export * from "./Database.ts"
 export * from "./Errors.ts"
 export * from "./Households.ts"
 export * from "./Invites.ts"
+export * from "./KitchenNotes.ts"
 export * from "./McpAuth.ts"
 export * from "./Members.ts"
+export * from "./Plans.ts"
 export * from "./Recipes.ts"
+export * from "./Retention.ts"
 export * from "./Scope.ts"
 export * from "./Sessions.ts"
 export * from "./PrivateData.ts"
+export * from "./ShoppingLists.ts"
 export * from "./SilpoStore.ts"
+export {
+  type FoodComCatalogue,
+  type FoodComCatalogueOptions,
+  FoodComCatalogueLive,
+  type FoodComRecipe,
+  makeFoodComCatalogue
+} from "./FoodComCatalogue.ts"

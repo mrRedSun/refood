@@ -7,12 +7,23 @@ import { type ChatThread, SilpoConnection } from "./Records.ts"
 // Ports: services that a package uses without importing the package that owns the I/O. Each is
 // implemented elsewhere and joined at an app's entry point (docs/ARCHITECTURE.md, "Import matrix").
 
-/** A recipe from the read-only Food.com catalogue. It has ingredient names and a method, never amounts. */
+/** The page a catalogue recipe came from, cited where grounding contributes to a Recipe: an `http(s)` URL. */
+export const CatalogueSourceUrl = Schema.String.check(
+  Schema.isMaxLength(2048),
+  Schema.isPattern(/^https?:\/\/[^\s/?#]+\S*$/)
+)
+export type CatalogueSourceUrl = typeof CatalogueSourceUrl.Type
+
+/**
+ * A recipe from the read-only Food.com catalogue. It has ingredient names and a method, never
+ * amounts. `url` is its source page, absent when the catalogue has none that is a web address.
+ */
 export const CatalogueRecipe = Schema.Struct({
   id: Schema.Int,
   title: Schema.NonEmptyString,
   ingredients: Schema.Array(Schema.NonEmptyString),
-  steps: Schema.Array(Schema.String)
+  steps: Schema.Array(Schema.String),
+  url: Schema.optionalKey(CatalogueSourceUrl)
 })
 export type CatalogueRecipe = typeof CatalogueRecipe.Type
 
@@ -50,9 +61,18 @@ export type StoredSilpoConnection = typeof StoredSilpoConnection.Type
 export class SilpoStoreUnavailable extends Data.TaggedError("SilpoStoreUnavailable")<{ readonly cause: unknown }> {}
 
 /**
+ * Another Member of the Household already shares their cart with it; a Household has at most one
+ * shared cart at a time, so that one has to stop sharing first.
+ */
+export class SilpoCartAlreadyShared extends Data.TaggedError("SilpoCartAlreadyShared") {}
+
+/**
  * SilpoConnections and their tokens. Tokens and settings are written by separate methods, so a
  * Member changing a setting at the moment a refresh stores rotated tokens cannot write the old
  * ciphertext back.
+ *
+ * The store takes Member and Household ids as arguments, so a caller passes only the acting
+ * Member's own ids from `HouseholdScope`, never ids that came with a request.
  */
 export class SilpoConnectionStore extends Context.Service<
   SilpoConnectionStore,
@@ -66,12 +86,17 @@ export class SilpoConnectionStore extends Context.Service<
       householdId: HouseholdId
     ) => Effect.Effect<Option.Option<StoredSilpoConnection>, SilpoStoreUnavailable>
     /** Stores a new connection for its Member, replacing any earlier one. */
-    readonly create: (stored: StoredSilpoConnection) => Effect.Effect<void, SilpoStoreUnavailable>
+    readonly create: (
+      stored: StoredSilpoConnection
+    ) => Effect.Effect<void, SilpoCartAlreadyShared | SilpoStoreUnavailable>
     readonly saveTokens: (
       id: SilpoConnectionId,
       tokens: EncryptedSilpoTokens
     ) => Effect.Effect<void, SilpoStoreUnavailable>
-    readonly setShared: (id: SilpoConnectionId, shared: boolean) => Effect.Effect<void, SilpoStoreUnavailable>
+    readonly setShared: (
+      id: SilpoConnectionId,
+      shared: boolean
+    ) => Effect.Effect<void, SilpoCartAlreadyShared | SilpoStoreUnavailable>
     readonly setStatus: (
       id: SilpoConnectionId,
       status: SilpoConnection["status"]
@@ -79,6 +104,72 @@ export class SilpoConnectionStore extends Context.Service<
     readonly remove: (id: SilpoConnectionId) => Effect.Effect<void, SilpoStoreUnavailable>
   }
 >()("@refood/domain/SilpoConnectionStore") {}
+
+/** Another process held a connection's refresh lock for longer than the wait allows. Try again later. */
+export class SilpoRefreshBusy extends Schema.TaggedError<SilpoRefreshBusy>()("SilpoRefreshBusy", {}) {}
+
+/**
+ * An earlier refresh started and never finished, so Silpo may have rotated the refresh token and
+ * the new one was never stored. `packages/silpo` reports this as `SilpoReauthorizationRequired`.
+ */
+export class SilpoRefreshInterrupted extends Schema.TaggedError<SilpoRefreshInterrupted>()(
+  "SilpoRefreshInterrupted",
+  {}
+) {}
+
+/** The connection was removed while a refresh waited for its lock; there is nothing to refresh. */
+export class SilpoConnectionGone extends Schema.TaggedError<SilpoConnectionGone>()("SilpoConnectionGone", {}) {}
+
+/**
+ * Single-flight Silpo token refresh across processes, since Silpo may accept a refresh token only
+ * once (docs/ARCHITECTURE.md, `packages/silpo`).
+ *
+ * `run` takes a session advisory lock for the connection on a dedicated database connection,
+ * outside any transaction, with a short wait. It then marks the refresh as started, runs `refresh`
+ * (the call to Silpo, which returns the new ciphertext), stores the result and clears the mark in
+ * one write, and only then releases the lock. A typed failure of `refresh` clears the mark, since
+ * no new token was issued; a defect or an interruption leaves it. A mark found when the lock is
+ * taken is reported as `SilpoRefreshInterrupted`, and a connection removed meanwhile as
+ * `SilpoConnectionGone`. `packages/db` provides it as `SilpoRefreshLockLive`.
+ */
+export class SilpoRefreshLock extends Context.Service<
+  SilpoRefreshLock,
+  {
+    readonly run: <E, R>(
+      id: SilpoConnectionId,
+      refresh: Effect.Effect<EncryptedSilpoTokens, E, R>
+    ) => Effect.Effect<
+      void,
+      E | SilpoRefreshBusy | SilpoRefreshInterrupted | SilpoConnectionGone | SilpoStoreUnavailable,
+      R
+    >
+  }
+>()("@refood/domain/SilpoRefreshLock") {}
+
+/**
+ * refood's one OAuth client at a Silpo authorization server, keyed by that server's issuer. A
+ * public client: it authenticates with PKCE, and holds no secret.
+ */
+export const SilpoClientRegistration = Schema.Struct({
+  issuer: Schema.NonEmptyString,
+  clientId: Schema.NonEmptyString
+})
+export type SilpoClientRegistration = typeof SilpoClientRegistration.Type
+
+/** The app-wide Silpo client registrations made with Dynamic Client Registration. */
+export class SilpoClientStore extends Context.Service<
+  SilpoClientStore,
+  {
+    readonly get: (issuer: string) => Effect.Effect<Option.Option<SilpoClientRegistration>, SilpoStoreUnavailable>
+    /**
+     * Stores a registration unless one exists for its issuer, and returns the one stored, so two
+     * processes that registered at once agree on one client.
+     */
+    readonly saveIfAbsent: (
+      registration: SilpoClientRegistration
+    ) => Effect.Effect<SilpoClientRegistration, SilpoStoreUnavailable>
+  }
+>()("@refood/domain/SilpoClientStore") {}
 
 /** One message in a ChatThread. */
 export const ChatMessage = Schema.Struct({
