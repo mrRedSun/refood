@@ -53,7 +53,7 @@ Generate each one on a trusted machine, put it in `deploy/.env`, and keep that f
 | `POSTGRES_PASSWORD` | See [Secrets](#secrets). |
 | `PUBLIC_URL` | The app's own origin, such as `https://refood.example.com`. |
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The [Authelia client](#register-refood-with-authelia). |
-| `MODEL_API_KEY` | See [Secrets](#secrets). `MODEL_BASE_URL` and `MODEL_MODEL` choose another endpoint, and `MODEL_REASONING_EFFORT` (optional) how hard it thinks. The default model, `kimi-k3.2-flash`, reads pictures and video; leave `REFOOD_IMPORT_NATIVE_VIDEO_BYTES` at 0 all the same. |
+| `MODEL_API_KEY` | See [Secrets](#secrets). `MODEL_BASE_URL` and `MODEL_MODEL` choose another endpoint, and `MODEL_REASONING_EFFORT` (optional, `low` for the primary endpoint when unset, `default` to send none) how hard it thinks. The default model, `kimi-k3.2-flash`, reads pictures and video; leave `REFOOD_IMPORT_NATIVE_VIDEO_BYTES` at 0 all the same. |
 | `TELEGRAM_BOT_TOKEN` | See [Secrets](#secrets). Without it the bot restarts over and over. |
 
 Set `REFOOD_FETCH_DENY` to the host's own public addresses as well, so that a link someone imports cannot reach what listens on them.

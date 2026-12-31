@@ -4,6 +4,7 @@ import {
   ChatCardId,
   type RecipeContent,
   type RecipeImage,
+  stepSentence,
   type ToolCard
 } from "@refood/domain"
 import { Option } from "effect"
@@ -88,5 +89,5 @@ export const suggestionDigest = (content: RecipeContent): string =>
         onSome: ({ quantity, unit }) => ({ quantity, unit })
       })
     })),
-    steps: content.steps.map((step) => step.title ?? step.text)
+    steps: content.steps.map((step) => step.title ?? stepSentence(step, content.locale))
   })

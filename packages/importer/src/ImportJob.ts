@@ -1,4 +1,11 @@
-import { type ImportFailure, type ImportSource, ImportStage, RecipeCatalogue } from "@refood/domain"
+import {
+  type ImportFailure,
+  type ImportSource,
+  ImportStage,
+  RecipeCatalogue,
+  linkStepReferences,
+  usesFromMentions
+} from "@refood/domain"
 import { Clock, Context, Data, type Duration, Effect, FileSystem, Layer, Option, Queue, Stream } from "effect"
 import { LanguageModel } from "effect/ai"
 import type { AiError } from "effect/ai"
@@ -127,8 +134,8 @@ const merge = (
     title: Option.getOrElse(titleText, () => fallbackTitle[locale]),
     locale,
     servings: Option.orElse(stated?.servings ?? Option.none(), () => read?.servings ?? Option.none()),
-    ingredients,
-    steps,
+    // The ingredients a step's sentence marks become its uses; any other mark reads as its words.
+    ...linkStepReferences(usesFromMentions({ ingredients, steps }), "equal"),
     sourceUrl,
     grounding: [],
     ...read?.details,

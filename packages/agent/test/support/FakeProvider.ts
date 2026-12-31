@@ -20,10 +20,10 @@ export const testSettings: ModelProviderSettingsShape = {
   primary: {
     baseUrl: "https://go.example.test/v1",
     apiKey: Redacted.make("primary-key"),
-    model: "kimi-k3.2-flash"
+    model: "kimi-k3.2-flash",
+    reasoningEffort: Option.none()
   },
   fallback: Option.none(),
-  reasoningEffort: Option.none(),
   userAgent: "refood/0.0.0",
   requestTimeout: Duration.seconds(30),
   maxResponseBytes: 10_000,

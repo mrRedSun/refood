@@ -169,7 +169,7 @@ describe("RecipeTranslator", () => {
   it.effect("names the prompt and the model in its version", () =>
     Effect.gen(function* () {
       const translator = yield* RecipeTranslator
-      assert.strictEqual(translator.version, "2/kimi-k3.2-flash")
+      assert.strictEqual(translator.version, "3/kimi-k3.2-flash")
     }).pipe(Effect.provide(translatorWith(scriptedModel([]).layer)))
   )
 

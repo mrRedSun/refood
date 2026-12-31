@@ -1,4 +1,4 @@
-import type { Heat, RecipeContent, RecipeStep } from "@refood/domain"
+import { type Heat, type RecipeContent, type RecipeStep, stepSentence } from "@refood/domain"
 import { cx, Icon, Info, start, StepTimer, Timer } from "@refood/ui"
 import { Option } from "effect"
 import { useI18n } from "../../../i18n/I18n.tsx"
@@ -151,7 +151,7 @@ const Step = ({
   readonly linking: LinkingControls
   readonly timerKey: string
 }) => {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const words = t.kitchen.cards
   const target = stepTarget(position)
   const linked = stepIsLinked(content, linking.active, position)
@@ -201,7 +201,7 @@ const Step = ({
           lang={content.locale}
           className="max-w-[68ch] text-body break-words text-text group-data-linked:text-on-accent-soft"
         >
-          {step.text}
+          {stepSentence(step, locale)}
         </p>
         {step.doneWhen === undefined ? null : <DoneWhen sign={step.doneWhen} lang={content.locale} />}
       </div>

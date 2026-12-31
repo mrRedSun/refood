@@ -45,24 +45,33 @@ describe("the model provider", () => {
     })
   )
 
-  it.effect("sends a reasoning effort only when one is set, to the fallback too", () =>
+  it.effect("sends each endpoint its own reasoning effort, and none where it has none", () =>
     Effect.gen(function* () {
       const unset = yield* generate([completion("a")], testSettings, Option.none())
       assert.notProperty(unset.seen[0]?.body, "reasoning_effort")
-      const set = yield* generate(
-        [{ status: 429, json: { error: { code: "insufficient_quota" } } }, completion("b")],
-        {
-          ...testSettings,
-          retries: 0,
-          reasoningEffort: Option.some("low"),
-          fallback: Option.some({ ...testSettings.primary, baseUrl: "https://payg.example.test/v1" })
-        },
-        Option.none()
-      )
+      const both = (fallback: Option.Option<"high">) =>
+        generate(
+          [{ status: 429, json: { error: { code: "insufficient_quota" } } }, completion("b")],
+          {
+            ...testSettings,
+            retries: 0,
+            primary: { ...testSettings.primary, reasoningEffort: Option.some("low") },
+            fallback: Option.some({
+              ...testSettings.primary,
+              baseUrl: "https://payg.example.test/v1",
+              reasoningEffort: fallback
+            })
+          },
+          Option.none()
+        )
+      const own = yield* both(Option.some("high"))
       assert.deepStrictEqual(
-        set.seen.map((request) => request.body["reasoning_effort"]),
-        ["low", "low"]
+        own.seen.map((request) => request.body["reasoning_effort"]),
+        ["low", "high"]
       )
+      const without = yield* both(Option.none())
+      assert.strictEqual(without.seen[0]?.body["reasoning_effort"], "low")
+      assert.notProperty(without.seen[1]?.body, "reasoning_effort")
     })
   )
 
@@ -159,7 +168,8 @@ describe("the model provider", () => {
         fallback: Option.some({
           baseUrl: "https://payg.example.test/api/v1",
           apiKey: Redacted.make("fallback-key"),
-          model: "kimi-k3.2-flash-payg"
+          model: "kimi-k3.2-flash-payg",
+          reasoningEffort: Option.none()
         })
       }
       const { result, seen } = yield* generate(
@@ -215,8 +225,25 @@ describe("the provider settings", () => {
       }
       const partial = yield* read({ MODEL_API_KEY: "a-key", MODEL_FALLBACK_BASE_URL: "https://payg.example.test/v1" })
       assert.strictEqual(partial._tag, "Failure")
-      const effort = yield* read({ MODEL_API_KEY: "a-key", MODEL_REASONING_EFFORT: "low" })
-      assert.isTrue(effort._tag === "Success" && Option.getOrNull(effort.success.reasoningEffort) === "low")
+      const efforts = (given: Record<string, string>) =>
+        Effect.map(
+          read({
+            MODEL_API_KEY: "a-key",
+            MODEL_FALLBACK_BASE_URL: "https://payg.example.test/v1",
+            MODEL_FALLBACK_API_KEY: "another-key",
+            MODEL_FALLBACK_MODEL: "other",
+            ...given
+          }),
+          (result) =>
+            result._tag === "Success" && Option.isSome(result.success.fallback)
+              ? [result.success.primary, result.success.fallback.value].map((endpoint) =>
+                  Option.getOrNull(endpoint.reasoningEffort)
+                )
+              : []
+        )
+      assert.deepStrictEqual(yield* efforts({}), ["low", null])
+      assert.deepStrictEqual(yield* efforts({ MODEL_REASONING_EFFORT: "high" }), ["high", "high"])
+      assert.deepStrictEqual(yield* efforts({ MODEL_REASONING_EFFORT: "default" }), [null, null])
       const unknown = yield* read({ MODEL_API_KEY: "a-key", MODEL_REASONING_EFFORT: "lots" })
       assert.strictEqual(unknown._tag, "Failure")
       const plain = yield* read({ MODEL_API_KEY: "a-key", MODEL_BASE_URL: "http://go.example.test/v1" })

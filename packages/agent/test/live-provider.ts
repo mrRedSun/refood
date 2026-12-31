@@ -29,10 +29,10 @@ const settings = Layer.succeed(ModelProviderSettings, {
   primary: {
     baseUrl: process.env["MODEL_BASE_URL"] ?? openCodeGoBaseUrl,
     apiKey: Redacted.make(key),
-    model: process.env["MODEL_MODEL"] ?? defaultModel
+    model: process.env["MODEL_MODEL"] ?? defaultModel,
+    reasoningEffort: Option.none()
   },
   fallback: Option.none(),
-  reasoningEffort: Option.none(),
   userAgent,
   requestTimeout: Duration.seconds(90),
   maxResponseBytes: 16_000_000,

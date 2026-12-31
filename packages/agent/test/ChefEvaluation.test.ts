@@ -25,6 +25,7 @@ describe("the chef's evaluation", () => {
       assert.deepStrictEqual(measured.dishes, ["Omelette"])
       assert.isTrue(Option.isSome(measured.firstCard))
       assert.include(report(measured), "refused checks: unused-ingredient ×1")
+      assert.include(report(measured), "steps per dish: 1; dishes without tips: 1")
     })
   )
 

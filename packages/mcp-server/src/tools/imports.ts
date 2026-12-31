@@ -1,6 +1,7 @@
 import { ImportJobId, ImportSource, ToolCard } from "@refood/domain"
 import { Effect, Schema } from "effect"
 import { type AfterImport, ImportJobs, ImportStatus } from "../ImportJobs.ts"
+import { stepReferences } from "./recipes.ts"
 import { defineTool, encoded, trusted, untrusted } from "../Tool.ts"
 
 const videoHosts = /(^|\.)(youtube\.com|youtu\.be|instagram\.com)$/u
@@ -48,8 +49,7 @@ export const importTools = Effect.gen(function* () {
     }),
     defineTool({
       name: "get_import_job",
-      description:
-        "The latest progress of an import job. A finished one carries the draft, to save with create_recipe; one that needs servings also needs the Member's answer first.",
+      description: `The latest progress of an import job. A finished one carries the draft, to save with create_recipe; one that needs servings also needs the Member's answer first. ${stepReferences}`,
       chatDescription:
         "The latest progress of an import job. One started in this chat saves its Recipe by itself when it completes and then carries its recipeId: never call create_recipe for it. One that needs servings waits for the Member's answer on the import screen.",
       input: Schema.Struct({ jobId: ImportJobId }),

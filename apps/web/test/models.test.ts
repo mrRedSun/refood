@@ -249,3 +249,53 @@ describe("imports", () => {
     expect(importReducer(lost, { _tag: "Reconnected" })).toEqual({ ...following, round: 1 })
   })
 })
+
+describe("editing a step that names its ingredients", () => {
+  const butter = Schema.decodeUnknownSync(RecipeContent)({
+    title: "Соус",
+    locale: "uk",
+    servings: 2,
+    ingredients: [
+      { name: "Масло", amount: { quantity: 20, unit: "g" }, confidence: null, grams: null, nutrition: null },
+      { name: "Борошно", amount: { quantity: 30, unit: "g" }, confidence: null, grams: null, nutrition: null }
+    ],
+    steps: [
+      {
+        text: "Розтопіть {{0|масла}} і всипте {{1|борошна}}.",
+        timerSeconds: null,
+        uses: [
+          { ingredient: 0, amount: { quantity: 20, unit: "g" } },
+          { ingredient: 1, amount: { quantity: 30, unit: "g" } }
+        ]
+      }
+    ]
+  })
+  const opened = draftOf(butter)
+  const saved = (change: Partial<typeof opened>) => {
+    const parsed = parseDraft({ ...opened, ...change })
+    return parsed._tag === "Valid" ? parsed.content.steps[0] : undefined
+  }
+  const typed = (text: string) => saved({ steps: opened.steps.map((step) => ({ ...step, text })) })?.text
+
+  it("shows the words alone and saves an untouched sentence as it was", () => {
+    expect(opened.steps[0]?.text).toBe("Розтопіть масла і всипте борошна.")
+    expect(saved({})).toEqual(butter.steps[0])
+  })
+
+  it("keeps the references when the lines are reordered, and the words of a removed one", () => {
+    const [oil, flour] = opened.ingredients
+    if (oil === undefined || flour === undefined) throw new Error("two lines expected")
+    expect(saved({ ingredients: [flour, oil] })?.text).toBe("Розтопіть {{0|масла}} і всипте {{1|борошна}}.")
+    expect(saved({ ingredients: [flour] })?.text).toBe("Розтопіть масла і всипте {{0|борошна}}.")
+  })
+
+  it("gives a named ingredient its retyped amount", () => {
+    const ingredients = opened.ingredients.map((line) => (line.name === "Масло" ? { ...line, quantity: "25" } : line))
+    expect(saved({ ingredients })?.uses?.[0]?.amount?.quantity).toBe(25)
+  })
+
+  it("puts the references back on a rewritten sentence, and lets a typed amount win", () => {
+    expect(typed("Добре розтопіть масла.")).toBe("Добре розтопіть {{0|масла}}.")
+    expect(typed("Розтопіть 50 г масла.")).toBe("Розтопіть 50 г масла.")
+  })
+})

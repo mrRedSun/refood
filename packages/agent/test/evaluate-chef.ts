@@ -7,7 +7,7 @@
 //
 // EVAL_CONCURRENCY (default 3) questions run at a time, each given up after EVAL_PATIENCE_SECONDS
 // (default 150).
-import { Config, Duration, Effect, Layer } from "effect"
+import { Config, Duration, Effect, Layer, Option } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { ModelProviderLive, ModelProviderSettings } from "../src/index.ts"
@@ -20,7 +20,7 @@ const program = Effect.gen(function* () {
   const concurrency = yield* Config.Int("EVAL_CONCURRENCY").pipe(Config.withDefault(3))
   const patience = yield* Config.Int("EVAL_PATIENCE_SECONDS").pipe(Config.withDefault(150))
   console.log(
-    `Model ${settings.primary.model}, reasoning effort ${settings.reasoningEffort._tag === "Some" ? settings.reasoningEffort.value : "the provider's default"}`
+    `Model ${settings.primary.model}, reasoning effort ${Option.getOrElse(settings.primary.reasoningEffort, () => "the provider's default")}`
   )
   const measured = yield* evaluate(Model, {
     concurrency,

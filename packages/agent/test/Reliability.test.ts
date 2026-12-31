@@ -217,7 +217,8 @@ describe("an attempt that comes to nothing", () => {
         fallback: Option.some({
           baseUrl: "https://payg.example.test/v1",
           apiKey: Redacted.make("fallback-key"),
-          model: "other-model"
+          model: "other-model",
+          reasoningEffort: Option.none()
         })
       })
       const limits = { silenceTimeout: Duration.minutes(2) }

@@ -8,6 +8,7 @@ import {
   type RecipeContent,
   type RecipeImage,
   type RecipeStep,
+  stepSentence,
   type ToolCard
 } from "@refood/domain"
 import type { ImportDraft, RecipeDetails } from "@refood/importer"
@@ -78,7 +79,8 @@ const stepLines = (
   step: RecipeStep,
   index: number,
   ingredients: readonly Ingredient[],
-  locale: Locale
+  locale: Locale,
+  written: Locale
 ): readonly string[] => {
   const text = messages[locale]
   const timing = [
@@ -94,14 +96,14 @@ const stepLines = (
   })
   const title = step.title === undefined ? "" : `<b>${safe(step.title, 120)}</b>. `
   return [
-    `${(index + 1).toString()}. ${title}${safe(step.text, 1500)}${timing.length === 0 ? "" : ` <i>(${escapeHtml(timing.join(", "))})</i>`}`,
+    `${(index + 1).toString()}. ${title}${safe(stepSentence(step, written), 1500)}${timing.length === 0 ? "" : ` <i>(${escapeHtml(timing.join(", "))})</i>`}`,
     ...(uses.length === 0 ? [] : [`<i>${safe(text.inStep(uses.join(", ")), 500)}</i>`]),
     ...(step.doneWhen === undefined ? [] : [`<i>${safe(text.doneWhen(step.doneWhen), 500)}</i>`])
   ]
 }
 
 /** What a message shows of a Recipe: an import's draft, or the content of a chat card. */
-type ShownRecipe = Pick<ImportDraft, "title" | "servings" | "ingredients" | "steps"> & RecipeDetails
+type ShownRecipe = Pick<ImportDraft, "title" | "locale" | "servings" | "ingredients" | "steps"> & RecipeDetails
 
 const headerLines = (recipe: ShownRecipe, locale: Locale): readonly string[] => {
   const text = messages[locale]
@@ -128,7 +130,7 @@ const bodyLines = (recipe: ShownRecipe, locale: Locale): readonly string[] => {
     ...(recipe.ingredients.length > 0 ? [`\n<b>${text.ingredients}</b>`] : []),
     ...ingredientLines(recipe.ingredients, locale),
     ...(recipe.steps.length > 0 ? [`\n<b>${text.method}</b>`] : []),
-    ...recipe.steps.flatMap((step, index) => stepLines(step, index, recipe.ingredients, locale)),
+    ...recipe.steps.flatMap((step, index) => stepLines(step, index, recipe.ingredients, locale, recipe.locale)),
     ...((recipe.tips?.length ?? 0) === 0 ? [] : [`\n<b>${text.tips}</b>`]),
     ...(recipe.tips ?? []).map((tip) => `• ${safe(tip, 600)}`),
     ...(recipe.storage === undefined ? [] : [`\n<b>${text.storage}</b>`, safe(recipe.storage, 600)])

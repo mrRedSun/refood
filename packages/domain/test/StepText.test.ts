@@ -67,10 +67,10 @@ describe("stepParts", () => {
       ["Add {{0|flour} now.", "Add flour now."],
       ["Add {{0|flour now.", "Add flour now."],
       ["Add {0|flour}} now.", "Add flour now."],
-      ["Add {{x|flour}} now.", "Add x|flour now."],
+      ["Add {{x|flour}} now.", "Add flour now."],
       ["Add {{flour}} now.", "Add flour now."],
       ["Add {{ 0 |flour}} now.", "Add flour now."],
-      ["Add {{-1|flour}} now.", "Add -1|flour now."],
+      ["Add {{-1|flour}} now.", "Add flour now."],
       ["Add {{0|{flour}}} now.", "Add flour now."],
       ["Add {{0|fl{our}} now.", "Add flour now."],
       ["Add flour}} now.", "Add flour now."]

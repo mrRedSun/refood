@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
-import { type McpScope, SilpoProductId } from "@refood/domain"
+import { type McpScope, SilpoProductId, PositiveQuantity, RecipeContent } from "@refood/domain"
 import { SilpoNoActiveCart, type SilpoSession, SilpoUnavailable } from "@refood/silpo"
-import { Deferred, Effect, Fiber, Option, Schema } from "effect"
+import { Deferred, Fiber, Option, Schema, Effect } from "effect"
 import { TestClock } from "effect/testing"
 import { McpTools, type ToolResult } from "../src/index.ts"
 import { fakeTools, home, makeWorld, milk, neighbour, soup, type World } from "./support/Fakes.ts"
@@ -464,4 +464,45 @@ describe("an interrupted cart sync", () => {
       })
     )
   }
+})
+
+describe("a step that names its ingredients", () => {
+  const flour = {
+    name: "Борошно",
+    amount: Option.some({ quantity: PositiveQuantity.make(30), unit: "g" as const }),
+    confidence: Option.none(),
+    grams: Option.none(),
+    nutrition: Option.none()
+  }
+  const sauce: RecipeContent = {
+    ...soup,
+    ingredients: [flour],
+    steps: [
+      {
+        text: "Всипте {{Борошно|борошна}}.",
+        timerSeconds: Option.none(),
+        uses: [{ ingredient: 0, amount: { quantity: PositiveQuantity.make(30), unit: "g" } }]
+      }
+    ]
+  }
+
+  it.effect("is saved in the stored form, and documented to the client that writes it", () => {
+    const world = makeWorld()
+    return inTools(
+      world,
+      Effect.gen(function* () {
+        const tools = yield* McpTools
+        yield* tools.call(home, everyScope, "create_recipe", {
+          content: Schema.encodeSync(RecipeContent)(sauce)
+        })
+        assert.deepStrictEqual(
+          [...world.recipes.values()].map((row) => row.recipe.content.steps[0]?.text),
+          ["Всипте {{0|борошна}}."]
+        )
+        for (const name of ["create_recipe", "update_recipe", "get_recipe", "get_import_job"]) {
+          assert.include(tools.definitions.find((tool) => tool.name === name)?.description, "{{n|words}}")
+        }
+      })
+    )
+  })
 })
