@@ -1,8 +1,12 @@
-import { NodeFileSystem, NodeHttpServer } from "@effect/platform-node"
-import { ModelProviderLive, ModelProviderSettings, RecipeTranslatorLive } from "@refood/agent"
+import { NodeFileSystem, NodeHttpServer, NodeServices } from "@effect/platform-node"
+import { AgentRuntime, AskChef, ModelProviderLive, ModelProviderSettings, RecipeTranslatorLive } from "@refood/agent"
 import {
+  ChatThreadRepositoryLive,
+  ChatThreadStoreLive,
   DatabaseLive,
+  HouseholdContextSourceLive,
   HouseholdRepositoryLive,
+  ImportJobStoreLive,
   InviteRepositoryLive,
   McpAuthRepositoryLive,
   MemberRepositoryLive,
@@ -10,25 +14,27 @@ import {
   SignInAttemptRepositoryLive,
   TelegramLinkRepositoryLive
 } from "@refood/db"
-import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
-import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
-import { Effect, Layer, Path } from "effect"
+import { GuardedFetch, ImportJob, PhotoSearch, PhotoSearchSettings, VideoCollector } from "@refood/importer"
+import { HouseholdData, ImportJobs, McpTools, PlanningAccess } from "@refood/mcp-server"
+import { type Config, Effect, Layer, Path } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, type HttpClient, HttpRouter, HttpServer } from "effect/http"
 import { createServer } from "node:http"
 import { ApiRoutes } from "./http/ApiHandlers.ts"
 import { RecipeAccess } from "./http/RecipeHandlers.ts"
+import { CatalogueLive } from "./Catalogue.ts"
+import { PurgeSchedule } from "./Purge.ts"
 import { RecipeTranslations, TranslationCacheAccess } from "./RecipeTranslations.ts"
 import { TranslationLimiter } from "./TranslationLimiter.ts"
 import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
+import { SilpoRoutes } from "./http/SilpoRoutes.ts"
 import { WebAppRoutes } from "./http/WebApp.ts"
 import { McpClients } from "./mcp/Clients.ts"
 import { McpEndpoint } from "./mcp/Endpoint.ts"
 import { McpTokens } from "./mcp/McpTokens.ts"
 import { McpRoutes } from "./mcp/Routes.ts"
-import { UnavailableFeatures } from "./mcp/Unavailable.ts"
 import { MediaAccess } from "./media/MediaAccess.ts"
 import { MediaStore } from "./media/MediaStore.ts"
 import { OidcClient } from "./oidc/OidcClient.ts"
@@ -44,14 +50,15 @@ import { WebSessions } from "./WebSessions.ts"
 export const AppRoutes = Layer.mergeAll(
   ApiRoutes,
   PageRoutes,
+  SilpoRoutes,
   McpRoutes,
   McpEndpoint,
   WebAppRoutes,
   SecurityMiddleware
 ).pipe(Layer.provide([WebSessions.layer, McpClients.layer, McpTokens.layer]))
 
-/** The repositories on Postgres, migrated before the first request. */
-export const RepositoriesLive = Layer.mergeAll(
+/** The repositories on Postgres, migrated before the first request, and what else needs the database. */
+const RepositoriesLive = Layer.mergeAll(
   MemberRepositoryLive,
   SessionRepositoryLive,
   SignInAttemptRepositoryLive,
@@ -59,82 +66,93 @@ export const RepositoriesLive = Layer.mergeAll(
   InviteRepositoryLive,
   McpAuthRepositoryLive,
   TelegramLinkRepositoryLive,
+  ChatThreadStoreLive,
+  ChatThreadRepositoryLive,
+  HouseholdContextSourceLive,
+  ImportJobStoreLive,
   RecipeAccess.layer,
   TranslationCacheAccess.layer,
   SilpoLive,
   PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
   HouseholdData.layer,
-  MediaAccess.layer
+  MediaAccess.layer,
+  PurgeSchedule
 ).pipe(Layer.provide(Layer.merge(DatabaseLive, SecureRandom.layerWebCrypto)))
 
-/** The model behind translations, given its settings, an `HttpClient` and secure randomness. */
+/** The model, given its settings, an `HttpClient` and secure randomness. */
 export type ModelLayer = Layer.Layer<
   LanguageModel.LanguageModel,
   never,
   ModelProviderSettings | HttpClient.HttpClient | SecureRandom.SecureRandom
 >
 
-/**
- * Reading Recipes in the other language: the translator on `model`, the cache and the rate limit.
- * It needs an `HttpClient`, the cache access and secure randomness.
- */
-export const translationsWith = (model: ModelLayer) =>
-  RecipeTranslations.layer.pipe(
-    Layer.provide(TranslationLimiter.layer),
-    Layer.provideMerge(RecipeTranslatorLive),
-    Layer.provide(model),
-    Layer.provide(ModelProviderSettings.layer)
-  )
+/** What `servicesWith` swaps for a test: the settings, and each way out to the internet. */
+export interface ServiceParts<E> {
+  /** The api's settings. `ApiSettings.layer` reads them from the environment. */
+  readonly settings: Layer.Layer<ApiSettings, E>
+  /** The model behind the agent, Ask Chef, imports and translations. */
+  readonly model: ModelLayer
+  /** Fetches the links people supply: pages, images and client metadata documents. */
+  readonly fetcher: Layer.Layer<GuardedFetch, Config.ConfigError>
+  /** The HTTP client toward Silpo's authorization server and MCP endpoint. */
+  readonly silpoHttp: Layer.Layer<HttpClient.HttpClient>
+}
 
-/**
- * Reading Recipes in the other language: the translator on the configured model, the cache and
- * the rate limit. It needs an `HttpClient`, the cache access and secure randomness.
- */
-export const TranslationsLive = translationsWith(ModelProviderLive)
+/** The parts main.ts runs with. */
+export const liveParts = {
+  settings: ApiSettings.layer,
+  model: ModelProviderLive,
+  fetcher: GuardedFetch.layerLive,
+  silpoHttp: FetchHttpClient.layer
+} satisfies ServiceParts<Config.ConfigError>
 
 const PhotoSettingsLive = Layer.effect(
   PhotoSearchSettings,
   Effect.map(Effect.service(ApiSettings), (settings) => settings.media)
 )
 
-/** Stored images, the dish photo finder, and the fetcher every supplied link goes through. */
+/** Stored images and the dish photo finder. Needs the fetcher every supplied link goes through. */
 const MediaLive = Layer.mergeAll(
   MediaStore.layer.pipe(Layer.provide([NodeFileSystem.layer, Path.layer])),
-  PhotoSearch.layer.pipe(Layer.provide([FetchHttpClient.layer, GuardedFetch.layerLive, PhotoSettingsLive])),
-  GuardedFetch.layerLive
+  PhotoSearch.layer.pipe(Layer.provide([FetchHttpClient.layer, PhotoSettingsLive]))
 )
 
-/** What `servicesWith` swaps: the settings and the model. main.ts uses the live ones. */
-export interface ServiceParts<E> {
-  /** The api's settings. `ApiSettings.layer` reads them from the environment. */
-  readonly settings: Layer.Layer<ApiSettings, E>
-  /** The model behind translations. `ModelProviderLive` calls the configured provider. */
-  readonly model: ModelLayer
-}
+/** ImportJobs over the whole importer. Needs the fetcher, the model, the catalogue and the stores. */
+const ImportsLive = ImportJobs.layer.pipe(
+  Layer.provide(ImportJob.layer),
+  Layer.provide(VideoCollector.layer),
+  Layer.provide(NodeServices.layer)
+)
+
+/** What asks the model: imports, translations with their cache and rate limit, and Ask Chef. */
+const ModelFeatures = Layer.mergeAll(
+  ImportsLive,
+  AskChef.layer,
+  RecipeTranslations.layer.pipe(Layer.provide(TranslationLimiter.layer), Layer.provideMerge(RecipeTranslatorLive))
+)
 
 /**
- * The services behind `AppRoutes`: Postgres from `DATABASE_URL` (migrated first), the OIDC
- * client, media storage and photo search, secure randomness, translations on `parts.model`, and
- * `parts.settings`. The rest of the configuration (`DATABASE_URL`, `MODEL_*`) comes from the
- * current `ConfigProvider`.
+ * The services behind `AppRoutes`: Postgres from `DATABASE_URL` (migrated first), the OIDC client,
+ * media, the model and what uses it, Silpo and the catalogue where they are configured, and the
+ * one tool surface that the agent and `/mcp` share. Configuration outside `parts.settings`
+ * (`DATABASE_URL`, `MODEL_*`, `SILPO_*`, `REFOOD_*`) comes from the current `ConfigProvider`.
  */
 export const servicesWith = <E>(parts: ServiceParts<E>) =>
-  translationsWith(parts.model).pipe(
-    Layer.provide(FetchHttpClient.layer),
+  AgentRuntime.layer.pipe(
+    Layer.provideMerge(McpTools.layer),
+    Layer.provideMerge(ModelFeatures),
     Layer.provideMerge(
       Layer.mergeAll(
-        OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
-        RepositoriesLive,
+        RepositoriesLive.pipe(Layer.provide(parts.silpoHttp)),
+        CatalogueLive,
         MediaLive,
-        UnavailableFeatures,
-        SecureRandom.layerWebCrypto
+        OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
+        parts.model.pipe(Layer.provideMerge(ModelProviderSettings.layer), Layer.provide(FetchHttpClient.layer))
       )
     ),
+    Layer.provideMerge(Layer.mergeAll(parts.fetcher, SecureRandom.layerWebCrypto)),
     Layer.provideMerge(parts.settings)
   )
-
-/** The live services behind `AppRoutes`, read from the environment. */
-export const ServicesLive = servicesWith({ settings: ApiSettings.layer, model: ModelProviderLive })
 
 const NodeServer = Layer.unwrap(
   Effect.map(Effect.service(ApiSettings), (settings) =>
@@ -161,4 +179,4 @@ export const makeServer = <E>(parts: ServiceParts<E>) =>
   )
 
 /** The api with its live services, as main.ts runs it. */
-export const ServerLive = makeServer({ settings: ApiSettings.layer, model: ModelProviderLive })
+export const ServerLive = makeServer(liveParts)

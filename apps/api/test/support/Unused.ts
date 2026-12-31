@@ -1,0 +1,44 @@
+import { AgentRuntime, AskChef } from "@refood/agent"
+import { ChatThreadRepository } from "@refood/db"
+import { HouseholdContextSource, RecipeTranslator, TranslationUnavailable } from "@refood/domain"
+import { ImportJobs, McpTools } from "@refood/mcp-server"
+import { Effect, Layer, Stream } from "effect"
+import { CatalogueOff } from "../../src/Catalogue.ts"
+
+const unused = () => Effect.die(new Error("This feature is not part of this test"))
+const unusedStream = () => Stream.die(new Error("This feature is not part of this test"))
+
+/** Chat that is never reached; `chat.test.ts` runs it against Postgres. */
+export const UnusedChat = Layer.mergeAll(
+  Layer.succeed(ChatThreadRepository, {
+    list: unused,
+    createNew: unused,
+    get: unused,
+    messages: unused,
+    setShared: unused,
+    forConversation: unused,
+    resetConversation: unused
+  }),
+  Layer.succeed(HouseholdContextSource, { load: unused }),
+  Layer.succeed(AgentRuntime, { run: unusedStream, apply: unusedStream }),
+  Layer.succeed(AskChef, { ask: unusedStream })
+)
+
+/** Imports that are never reached. */
+export const UnusedImports = Layer.succeed(ImportJobs, {
+  start: unused,
+  startPhoto: unused,
+  status: unused,
+  updates: unusedStream,
+  supplyServings: unused,
+  cancel: unused
+})
+
+/** Stand-in translator for tests that do not exercise translation. */
+export const UnavailableTranslator = Layer.succeed(RecipeTranslator, {
+  version: "none",
+  translate: () => Effect.fail(new TranslationUnavailable({ cause: "not configured" }))
+})
+
+/** The tool surface over what else the test provides, without a catalogue or a translator. */
+export const TestTools = McpTools.layer.pipe(Layer.provideMerge(Layer.merge(CatalogueOff, UnavailableTranslator)))
