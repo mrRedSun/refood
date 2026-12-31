@@ -358,11 +358,11 @@ The guardrail is the allowlist inside `packages/silpo`: neither the agent nor an
 `matchItems` in `packages/mcp-server` asks a `ProductMatcher` twice, with one call each for the whole list (per 30 lines, for a long one):
 
 1. **Search words.** One to three short Ukrainian queries for the plain product of each line, none for what is not bought (tap water), and what one piece weighs where the line counts. They are remembered by line name in the api process.
-2. **Judging.** From the products Silpo returned, those that are the food, best first. An answer can only name positions it was given. Only these are candidates, and the first one in stock is suggested.
+2. **Judging.** From the products Silpo returned, those that are the food, best first. An answer can only name positions it was given. Only these are candidates, and the first one in stock is suggested. The cart is read beside step 1, and an in-stock product it already holds comes ahead of the other fitting ones, so a sync raises that product rather than adding a second brand. A cart that cannot be read within 5 s counts as empty here.
 
 Names and product titles reach the model as quoted data, and neither call has tools. When a call fails or is too slow (10 s for words, 15 s for judging), or the Member's allowance of model calls (shared with translations) is used up, lines are searched by their names, marked `unjudged`, and nothing is suggested: the Member picks.
 
-How much to take is pure (`cartQuantity` in `domain`): a pack label (`500г`, `1,8л`, `5*80г`, `10шт`, `60+15г`) is read and packs cover the amount, and a weighed product is taken in kilograms. The web app adds up the lines that chose one product and counts it once. `pnpm match:eval` counts right and wrong choices with the real model over recorded Silpo answers.
+How much to take is pure (`cartQuantity` in `domain`): a pack label (`500г`, `1,8л`, `5*80г`, `10шт`, `60+15г`) is read and packs cover the amount, and a weighed product is taken in kilograms. A counted line that meets something sold by weight uses the weight per piece from step 1, or 100 g when there is none. One step fewer is taken when the last one would be mostly unused: what it is for is under half a step and at most a tenth of the summed need. A need of a whole number of steps gets them all, and never fewer than one is taken. The web app adds up the lines that chose one product and counts it once. `pnpm match:eval` counts right and wrong choices with the real model over recorded Silpo answers.
 
 ### Suggesting and saving a Recipe
 

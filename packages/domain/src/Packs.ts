@@ -60,28 +60,49 @@ const maxQuantity = 1000
 
 const round3 = (value: number): number => Number(value.toFixed(3))
 
-/** Kilograms of a weighed product that one amount asks for, or none when it cannot be told. */
-const kilograms = (amount: Amount, gramsPerPiece: number | undefined): Option.Option<number> => {
+/**
+ * What one piece is taken to weigh when a counted line meets something sold by weight and nobody
+ * said: a middling vegetable or fruit. One step instead would make ten lemons 200 g.
+ */
+const assumedGramsPerPiece = 100
+
+/** Kilograms of a weighed product that one amount asks for. */
+const kilograms = (amount: Amount, gramsPerPiece = assumedGramsPerPiece): number => {
   const base = toBase(amount)
   // A millilitre is taken to weigh a gram: close enough to choose how much to buy.
-  if (dimensionOf(base.unit) !== "count") return Option.some(base.quantity / 1000)
-  return Option.map(Option.fromUndefinedOr(gramsPerPiece), (grams) => (base.quantity * grams) / 1000)
+  return (dimensionOf(base.unit) === "count" ? base.quantity * gramsPerPiece : base.quantity) / 1000
 }
 
 /** Packs of `pack` that one amount asks for, not yet rounded, or none when it cannot be told. */
 const packs = (amount: Amount, pack: PackSize, gramsPerPiece: number | undefined): Option.Option<number> => {
   const base = toBase(amount)
   if (dimensionOf(base.unit) === "count") {
-    if (pack.unit === "piece") return Option.some(base.quantity / pack.quantity)
-    return Option.map(Option.fromUndefinedOr(gramsPerPiece), (grams) => (base.quantity * grams) / pack.quantity)
+    const each = pack.unit === "piece" ? 1 : (gramsPerPiece ?? assumedGramsPerPiece)
+    return Option.some((base.quantity * each) / pack.quantity)
   }
   if (pack.unit !== "piece") return Option.some(base.quantity / pack.quantity)
   return Option.map(Option.fromUndefinedOr(gramsPerPiece), (grams) => base.quantity / grams / pack.quantity)
 }
 
+/** The most of the need, as a share of it, that may be left out to save a step. */
+const spared = 0.1
+
+/**
+ * The steps to take for `desired`: rounded up, or one fewer when the last step would be mostly
+ * unused, that is when what it is for is under half a step and at most a tenth of the need. A need
+ * of a whole number of steps gets them all. Never none.
+ */
+const stepsFor = (desired: number, step: number): number => {
+  const up = Math.ceil((desired - 1e-9) / step)
+  const left = desired - (up - 1) * step
+  const wasted = left < step / 2 - 1e-9 && left <= desired * spared + 1e-9
+  return Math.max(1, wasted ? up - 1 : up)
+}
+
 /**
  * The cart quantity of one product that covers every line it was chosen for: their amounts add up
- * first and are rounded up to the product's step once, so two half bottles of oil make one bottle.
+ * first and are rounded to the product's step once, so two half bottles of oil make one bottle.
+ * A last step that would be mostly unused is not bought: 515 ml is one half-litre bottle.
  * A line whose amount cannot be compared with the pack adds nothing to what the others need, and
  * when none can be compared it is one step. The shop's stock caps the answer.
  */
@@ -96,13 +117,13 @@ export const cartQuantity = (
     Option.toArray(
       Option.flatMap(given, (amount) =>
         product.weighted === true
-          ? kilograms(amount, gramsPerPiece)
+          ? Option.some(kilograms(amount, gramsPerPiece))
           : Option.flatMap(pack, (size) => packs(amount, size, gramsPerPiece))
       )
     )
   )
   const desired = needed.length === 0 ? step : needed.reduce((sum, value) => sum + value, 0)
-  const steps = Math.min(Math.max(1, Math.ceil((desired - 1e-9) / step)), Math.floor(maxQuantity / step))
+  const steps = Math.min(stepsFor(desired, step), Math.floor(maxQuantity / step))
   const rounded = round3(steps * step)
   const stock = product.stock ?? 0
   if (stock <= 0 || rounded <= stock) return rounded
@@ -119,7 +140,7 @@ export interface ChosenLine {
 
 /**
  * The cart quantity of each chosen product, once, however many lines chose it. Lines are never
- * rounded one by one and added: 100 ml and 100 ml of oil are one bottle, 500 ml and 15 ml of a
+ * rounded one by one and added: 100 ml and 100 ml of oil are one bottle, 600 ml and 15 ml of a
  * 0.5 l one are two.
  */
 export const productQuantities = (lines: readonly ChosenLine[]): ReadonlyMap<SilpoProductId, number> =>

@@ -38,8 +38,9 @@ export const searchInstructions = [
   "onion is «цибуля ріпчаста», carrot is «морква», potatoes «картопля», eggs «яйця курячі», plain flour «борошно пшеничне», lemon «лимон».",
   "Add a second query when the shop could name the product otherwise, or when the line offers alternatives.",
   "Give an empty list when nothing needs buying: tap water, ice, or a line that accepts tap water as it is («water or stock»).",
-  "gramsPerPiece: when the amount is in pieces, what one piece typically weighs in grams (an onion 100, a carrot 90, a potato 130,",
-  "an egg 60, a garlic clove 5); otherwise null."
+  "gramsPerPiece: what one piece typically weighs in grams (an onion 100, a carrot 90, a potato 130, a lemon 120, an egg 60,",
+  "a garlic clove 5). Every line whose amount is in pieces must have a number, and a typical estimate is fine.",
+  "null is only for lines in grams or millilitres, or with no amount."
 ].join(" ")
 
 export const judgeInstructions = [

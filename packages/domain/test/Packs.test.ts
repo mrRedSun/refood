@@ -50,16 +50,42 @@ describe("cartQuantity", () => {
     assert.strictEqual(cartQuantity([amount(400, "g")], weighed(0.55)), 0.55)
   })
 
+  it("leaves out a last step that would be mostly unused", () => {
+    assert.strictEqual(cartQuantity([amount(600, "g")], weighed(0.55)), 0.55)
+    assert.strictEqual(cartQuantity([amount(515, "ml")], pack("0,5л")), 1)
+    assert.strictEqual(cartQuantity([amount(600, "ml")], pack("0,5л")), 2)
+    // Exactly nine tenths is enough.
+    assert.strictEqual(cartQuantity([amount(1000, "g")], pack("900г")), 1)
+    assert.strictEqual(cartQuantity([amount(100, "g")], weighed(0.55)), 0.55)
+    assert.strictEqual(cartQuantity([amount(500, "ml"), amount(15, "ml")], pack("0,5л")), 1)
+    assert.strictEqual(cartQuantity([amount(300, "g"), amount(300, "g")], weighed(0.55)), 0.55)
+    assert.strictEqual(cartQuantity([amount(11, "piece")], pack("10шт")), 1)
+  })
+
+  it("keeps a step that would be used, even within a tenth of the need", () => {
+    assert.strictEqual(cartQuantity([amount(10, "piece")], pack("шт")), 10)
+    assert.strictEqual(cartQuantity([amount(2, "kg")], weighed(0.1)), 2)
+    assert.strictEqual(cartQuantity([amount(1, "kg")], pack("100г")), 10)
+    // Half a step short is not mostly unused.
+    assert.strictEqual(cartQuantity([amount(5500, "g")], pack("1кг")), 6)
+  })
+
   it("adds up the lines of one product before rounding", () => {
     assert.strictEqual(cartQuantity([amount(200, "ml"), amount(15, "ml")], pack("0,5л")), 1)
     assert.strictEqual(cartQuantity([amount(400, "ml"), amount(200, "ml")], pack("0,5л")), 2)
     assert.strictEqual(cartQuantity([amount(300, "g"), amount(300, "g")], weighed(0.5)), 1)
   })
 
+  it("takes a piece to weigh 100 g when none is known, so ten are not one step", () => {
+    assert.strictEqual(cartQuantity([amount(10, "piece")], weighed(0.2)), 1)
+    assert.strictEqual(cartQuantity([amount(1, "piece")], weighed(0.2)), 0.2)
+    assert.strictEqual(cartQuantity([amount(10, "piece")], pack("500г")), 2)
+    assert.strictEqual(cartQuantity([amount(10, "piece")], pack("10шт")), 1)
+  })
+
   it("takes one step when nothing can be compared, and never more than the stock", () => {
     assert.strictEqual(cartQuantity([Option.none()], pack("500г")), 1)
-    assert.strictEqual(cartQuantity([amount(2, "piece")], pack("220г")), 1)
-    assert.strictEqual(cartQuantity([amount(3, "piece")], weighed(0.3)), 0.3)
+    assert.strictEqual(cartQuantity([amount(300, "g")], pack("10шт")), 1)
     assert.strictEqual(cartQuantity([amount(5, "kg")], weighed(0.5, 1.2)), 1)
     assert.strictEqual(cartQuantity([amount(5, "kg")], { ...pack("1кг"), stock: 3 }), 3)
   })
@@ -67,8 +93,19 @@ describe("cartQuantity", () => {
   const Grams = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100_000 }))
   const Size = Schema.Int.check(Schema.isBetween({ minimum: 100, maximum: 5000 }))
 
-  it.prop("covers the amount in the fewest whole packs", [Grams, Size], ([needed, size]) => {
+  const Steps = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 }))
+  const StepGrams = Schema.Int.check(Schema.isBetween({ minimum: 10, maximum: 1000 }))
+
+  it.prop("takes exactly the steps of a need that is a whole number of them", [Steps, StepGrams], ([steps, grams]) => {
+    const need = [amount(steps * grams, "g")]
+    const weight = cartQuantity(need, { weighted: true, step: grams / 1000 })
+    const packs = cartQuantity(need, { displayRatio: `${String(grams)}г` })
+    return weight === Number(((steps * grams) / 1000).toFixed(3)) && packs === steps
+  })
+
+  it.prop("covers nine tenths of the amount, and never a whole pack too many", [Grams, Size], ([needed, size]) => {
     const packs = cartQuantity([amount(needed, "g")], { displayRatio: `${String(size)}г` })
-    return Number.isInteger(packs) && (packs * size >= needed || packs === 1000) && (packs - 1) * size < needed
+    const enough = packs * size * 10 >= needed * 9 || packs === 1000
+    return Number.isInteger(packs) && packs >= 1 && enough && (packs - 1) * size < needed
   })
 })

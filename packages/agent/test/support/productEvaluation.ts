@@ -35,7 +35,9 @@ const Recorded = Schema.Struct({
 type Recorded = typeof Recorded.Type
 
 /** A product as the matching takes it from Silpo. */
-type SilpoProduct = Effect.Success<ReturnType<Parameters<typeof matchItems>[1]>>["found"][number][number]
+type SilpoProduct = Effect.Success<
+  ReturnType<Parameters<typeof matchItems>[1]["searchProductsBatch"]>
+>["found"][number][number]
 
 /** One JSON object per line. */
 export const readRecorded = (text: string) =>
@@ -88,6 +90,8 @@ interface Expected {
   readonly wrong?: RegExp
   /** Whether choosing nothing is as good as the food. */
   readonly mayBeEmpty?: boolean
+  /** The least and most kilograms a right choice of a weighed product may put in the cart. */
+  readonly kilograms?: readonly [number, number]
 }
 
 export interface EvaluatedList {
@@ -125,6 +129,7 @@ export const lists: readonly EvaluatedList[] = [
       { name: "Onion", amount: [2, "piece"], right: onion, wrong: /гранульован|синя|шалот/u },
       { name: "Carrot", amount: [2, "piece"], right: carrot, wrong: cooked },
       { name: "Potatoes", amount: [2, "piece"], right: potato, wrong: fried },
+      { name: "Lemons", amount: [10, "piece"], right: /^Лимон/u, kilograms: [0.9, 1.35] },
       {
         name: "Japanese curry roux blocks (e.g. Golden Curry, S&B)",
         amount: [100, "g"],
@@ -180,7 +185,10 @@ export type Verdict = "right" | "right (nothing)" | "WRONG" | "missing" | "not j
 
 export const verdictOf = (line: Expected, match: ItemMatch, title: Option.Option<string>): Verdict => {
   if (Option.isSome(title)) {
-    const fits = line.right?.test(title.value) === true && line.wrong?.test(title.value) !== true
+    const quantity = Option.getOrUndefined(match.suggestion)?.quantity
+    const [least, most] = line.kilograms ?? [0, Number.POSITIVE_INFINITY]
+    const enough = quantity === undefined || (quantity >= least && quantity <= most)
+    const fits = enough && line.right?.test(title.value) === true && line.wrong?.test(title.value) !== true
     return fits ? "right" : "WRONG"
   }
   if (match.unjudged === true) return "not judged"
@@ -230,7 +238,9 @@ export const evaluate = Effect.fnUntraced(function* (recorded: readonly Recorded
   })
   const items = list.lines.map(itemOf)
   const start = yield* Clock.currentTimeMillis
-  const matches = yield* matchItems(items, (queries) =>
+  // An empty cart: the choice is judged on the food alone.
+  const readCart = Effect.succeed(new Map<SilpoProductId, number>())
+  const searchProductsBatch = (queries: readonly string[]) =>
     Effect.succeed({
       slotPassed: false,
       found: queries.map((query) => {
@@ -242,7 +252,9 @@ export const evaluate = Effect.fnUntraced(function* (recorded: readonly Recorded
         return Option.match(entry, { onNone: () => [], onSome: (found) => found.products.map(product) })
       })
     })
-  ).pipe(Effect.provideService(ProductMatcher, watched))
+  const matches = yield* matchItems(items, { readCart, searchProductsBatch }).pipe(
+    Effect.provideService(ProductMatcher, watched)
+  )
   const end = yield* Clock.currentTimeMillis
   const searches = yield* Ref.get(asked)
   const rows = list.lines.map((line, index): Row => {

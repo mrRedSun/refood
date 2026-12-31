@@ -6,6 +6,7 @@ import {
   CartUndo,
   CheckpointNotFound,
   clipText,
+  inCartFirst,
   isUnaskedCured,
   type ItemMatch,
   type LineSearch,
@@ -24,6 +25,7 @@ import {
   SilpoClient,
   type SilpoAccessError,
   type SilpoProduct,
+  type SilpoSession,
   type SilpoSessionError
 } from "@refood/silpo"
 import { Effect, Option } from "effect"
@@ -72,13 +74,33 @@ const searchingFor = (item: ShoppingListItem, search: Option.Option<LineSearch>)
 
 const queriesOf = (searching: Searching): readonly string[] => (searching._tag === "Nothing" ? [] : searching.queries)
 
+/** How long the cart may take to read before it counts as unknown. */
+const cartPatience = "5 seconds"
+
+/**
+ * The products the cart holds, which matching prefers. A cart that cannot be read is treated as
+ * holding none: the suggestions are then what they would be without it.
+ */
+const heldProducts = (readCart: SilpoSession["readCart"]): Effect.Effect<ReadonlySet<SilpoProductId>> =>
+  readCart.pipe(
+    Effect.timeout(cartPatience),
+    Effect.map((cart) => new Set(cart.keys())),
+    Effect.catch((error) =>
+      Effect.logWarning("Cart not read for matching").pipe(
+        Effect.annotateLogs({ errorTag: error._tag }),
+        Effect.as(new Set<SilpoProductId>())
+      )
+    )
+  )
+
 /**
  * Each query's answers in turn, one product from each, so no query crowds out the others, without
- * those `dropped`.
+ * those `dropped`. The first few are kept, and any further one that the cart holds.
  */
 const merged = (
   answers: readonly (readonly SilpoProduct[])[],
-  dropped: (product: SilpoProduct) => boolean
+  dropped: (product: SilpoProduct) => boolean,
+  held: ReadonlySet<SilpoProductId>
 ): readonly SilpoProduct[] => {
   const products = new Map<SilpoProductId, SilpoProduct>()
   const longest = Math.max(0, ...answers.map((answer) => answer.length))
@@ -88,7 +110,7 @@ const merged = (
       if (product !== undefined && !dropped(product)) products.set(product.id, product)
     }
   }
-  return [...products.values()].slice(0, candidatesPerItem)
+  return [...products.values()].filter((product, rank) => rank < candidatesPerItem || held.has(product.id))
 }
 
 const offered = (product: SilpoProduct) => ({
@@ -104,15 +126,20 @@ interface Line {
 
 /**
  * One line's answer. `fitting` holds the products judged to be what the line asks for, best first,
- * or none when nothing judged them; then nothing is suggested.
+ * or none when nothing judged them; then nothing is suggested. Among those that fit, what the cart
+ * already holds and the shop still has comes first.
  */
 const matchOf = (
   { item, products, searching }: Line,
   fitting: Option.Option<readonly number[]>,
-  slotPassed: boolean
+  slotPassed: boolean,
+  held: ReadonlySet<SilpoProductId>
 ): ItemMatch => {
   const judged = Option.map(fitting, (positions) =>
-    positions.flatMap((position) => Option.toArray(Option.fromUndefinedOr(products[position])))
+    inCartFirst(
+      positions.flatMap((position) => Option.toArray(Option.fromUndefinedOr(products[position]))),
+      (product) => product.inStock && held.has(product.id)
+    )
   )
   const shown = Option.getOrElse(judged, () => products)
   const gramsPerPiece = searching._tag === "Words" ? searching.gramsPerPiece : Option.none<number>()
@@ -167,40 +194,43 @@ const judgements = Effect.fnUntraced(function* (lines: readonly Line[]) {
 
 /**
  * What the shop offers for each line. The model names what to search for and judges what came back
- * (`ProductMatcher`). Without it each line is searched by its name and nothing is suggested.
+ * (`ProductMatcher`). Without it each line is searched by its name and nothing is suggested. The
+ * cart is read alongside, so that what it holds is suggested before another brand of the same.
  */
 export const matchItems = Effect.fn("SilpoCart.matchItems")(function* (
   items: readonly ShoppingListItem[],
-  search: (
-    queries: readonly string[],
-    limit: number
-  ) => Effect.Effect<
-    { readonly found: readonly (readonly SilpoProduct[])[]; readonly slotPassed: boolean },
-    SilpoSessionError
-  >
+  shop: Pick<SilpoSession, "readCart" | "searchProductsBatch">
 ): Effect.fn.Return<readonly ItemMatch[], SilpoSessionError, ProductMatcher> {
   const matcher = yield* ProductMatcher
-  const searches = yield* matcher
-    .searches(items.map(({ amount, name }) => ({ name, amount })))
-    .pipe(Effect.catchTag("ProductMatcherUnavailable", () => Effect.succeed([])))
-  const wanted = items.map((item, index) => ({
-    item,
-    searching: searchingFor(item, searches[index] ?? Option.none())
-  }))
-  const queries = [...new Set(wanted.flatMap(({ searching }) => queriesOf(searching)))]
-  const { found, slotPassed } =
-    queries.length === 0 ? { found: [], slotPassed: false } : yield* search(queries, resultsPerQuery)
-  const answers = new Map(queries.map((query, index) => [query, found[index] ?? []]))
+  const searching = Effect.gen(function* () {
+    const searches = yield* matcher
+      .searches(items.map(({ amount, name }) => ({ name, amount })))
+      .pipe(Effect.catchTag("ProductMatcherUnavailable", () => Effect.succeed([])))
+    const wanted = items.map((item, index) => ({
+      item,
+      searching: searchingFor(item, searches[index] ?? Option.none())
+    }))
+    const queries = [...new Set(wanted.flatMap((line) => queriesOf(line.searching)))]
+    const { found, slotPassed } =
+      queries.length === 0
+        ? { found: [], slotPassed: false }
+        : yield* shop.searchProductsBatch(queries, resultsPerQuery)
+    return { wanted, slotPassed, answers: new Map(queries.map((query, index) => [query, found[index] ?? []])) }
+  })
+  const [held, { answers, slotPassed, wanted }] = yield* Effect.all([heldProducts(shop.readCart), searching], {
+    concurrency: 2
+  })
   const lines = wanted.map((line) => ({
     ...line,
     // Without the model the Member chooses, so then everything found is offered.
     products: merged(
       queriesOf(line.searching).map((query) => answers.get(query) ?? []),
-      (product) => line.searching._tag === "Words" && isUnaskedCured(line.item.name, product.title)
+      (product) => line.searching._tag === "Words" && isUnaskedCured(line.item.name, product.title),
+      held
     )
   }))
   const fitting = yield* judgements(lines)
-  return lines.map((line, index) => matchOf(line, fitting[index] ?? Option.none(), slotPassed))
+  return lines.map((line, index) => matchOf(line, fitting[index] ?? Option.none(), slotPassed, held))
 })
 
 /** Current Silpo products and prices for every line still to buy. Changes nothing. */
@@ -211,9 +241,7 @@ export const matchList = Effect.fn("SilpoCart.matchList")(function* (id: Shoppin
   const pending = list.items.filter((item) => !item.checked).slice(0, maxMatched)
   if (pending.length === 0) return []
   // Asked inside the session, so a Member without a cart costs no model call.
-  return yield* silpoFailure(
-    silpo.withSession(store.actor, (session) => matchItems(pending, session.searchProductsBatch))
-  )
+  return yield* silpoFailure(silpo.withSession(store.actor, (session) => matchItems(pending, session)))
 })
 
 /** The quantity wanted of each product; two lines for one product add up. */

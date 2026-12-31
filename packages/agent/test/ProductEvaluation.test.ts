@@ -37,13 +37,18 @@ const scripted = Layer.effect(
         .join("")
       const data = Schema.decodeUnknownSync(Asked)(asked.slice(quoteOpen.length, -quoteClose.length))
       const words: Readonly<Record<string, readonly string[]>> = {
+        Lemons: ["лимон"],
         Onion: ["цибуля ріпчаста"],
         Carrot: ["морква"]
       }
       const answer = {
         lines: data.map((entry) =>
           entry.products === undefined
-            ? { line: entry.line, queries: words[entry.ingredient] ?? [], gramsPerPiece: 100 }
+            ? {
+                line: entry.line,
+                queries: words[entry.ingredient] ?? [],
+                gramsPerPiece: entry.ingredient === "Lemons" ? null : 100
+              }
             : { line: entry.line, fits: [1] }
         )
       }
@@ -89,6 +94,8 @@ describe("the product matching evaluation", () => {
       const evaluation = yield* evaluate(recorded, english)
       const carrot = evaluation.rows.find((row) => row.line === "Carrot")
       assert.deepStrictEqual([carrot?.verdict, carrot?.quantity], ["right", "0.5 kg"])
+      const lemons = evaluation.rows.find((row) => row.line === "Lemons")
+      assert.strictEqual(lemons?.verdict, "right")
       assert.include(report("en", evaluation), "Морква")
       assert.include(summary([evaluation]), "WRONG: 0")
     }).pipe(Effect.provide(ProductMatcherLive.pipe(Layer.provide([scripted, SecureRandom.layerWebCrypto]))))
