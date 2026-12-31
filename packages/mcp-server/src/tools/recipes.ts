@@ -2,15 +2,19 @@ import type { StoredRecipe } from "@refood/db"
 import { NotFound } from "@refood/db"
 import {
   AggregateVersion,
+  applyRecipeText,
+  CatalogueRecipe,
   Locale,
   RecipeCatalogue,
   RecipeContent,
   RecipeId,
   RecipeRevisionId,
+  recipeText,
   RecipeTranslator,
   RecipeView,
   RevisionEntry,
-  CatalogueRecipe
+  translatableFields,
+  TranslationUnavailable
 } from "@refood/domain"
 import { Effect, Option, Schema } from "effect"
 import { type CallContext, defineTool, encoded, trusted, untrusted } from "../Tool.ts"
@@ -149,7 +153,21 @@ export const recipeTools = Effect.gen(function* () {
           const content =
             recipe.content.locale === locale
               ? recipe.content
-              : yield* translator.translate(recipe.revisionId, recipe.content, locale)
+              : yield* translator
+                  .translate({
+                    revisionId: recipe.revisionId,
+                    from: recipe.content.locale,
+                    to: locale,
+                    text: recipeText(recipe.content, translatableFields)
+                  })
+                  .pipe(
+                    Effect.flatMap((translated) =>
+                      Effect.fromOption(
+                        applyRecipeText(recipe.content, translated),
+                        () => new TranslationUnavailable({ cause: "translated shape mismatch" })
+                      )
+                    )
+                  )
           return untrusted(yield* encoded(RecipeContent, content))
         })
     }),

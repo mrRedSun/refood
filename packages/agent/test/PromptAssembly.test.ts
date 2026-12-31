@@ -118,10 +118,12 @@ describe("what a Member's message states", () => {
     ["We are vegetarian. My son is allergic to nuts.", "We are vegetarian. My son is allergic to nuts"]
   ]
   const notStated: readonly (readonly [string, string])[] = [
-    // A negation cut off the front.
+    // A negation cut off the front (including across bare newlines).
     ["We don't eat pork", "eat pork"],
     ["Ми не їмо свинину", "їмо свинину"],
     ["We never, ever eat pork", "ever eat pork"],
+    ["We never\neat pork", "eat pork"],
+    ["Ми не\nїмо свинину", "їмо свинину"],
     // A negation turned around, in both languages.
     ["We cannot eat pork", "eat pork"],
     ["We can't eat gluten", "eat gluten"],

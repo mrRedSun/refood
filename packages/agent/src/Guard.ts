@@ -4,7 +4,7 @@ import { normalizeEvidence } from "@refood/domain"
 // whole Household (docs/ARCHITECTURE.md, "packages/agent").
 
 const tidy = (text: string): string =>
-  normalizeEvidence(text.replace(/\n+/gu, " ; "))
+  normalizeEvidence(text)
     .replace(/[’ʼ`]/gu, "'")
     .replace(/^["«“'\s]+|["»”'.!…;\s]+$/gu, "")
 

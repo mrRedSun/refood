@@ -1,0 +1,12 @@
+/* The web app's Tailwind entry: packages/ui's tokens and utilities, plus this app's own sources. */
+@import "@refood/ui/styles.css";
+
+@source ".";
+
+@layer base {
+  html,
+  body {
+    min-height: 100%;
+    overscroll-behavior-y: none;
+  }
+}

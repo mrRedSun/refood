@@ -2,8 +2,8 @@ import { Context, Data, type Effect, type Option, Schema } from "effect"
 import type { HouseholdTarget, KitchenNote, MemberPrivateData, MemberProfile } from "./Household.ts"
 import type { ChatThreadId, HouseholdId, MemberId, RecipeRevisionId, SilpoConnectionId } from "./Ids.ts"
 import type { Locale } from "./Locale.ts"
-import type { RecipeContent } from "./Recipe.ts"
 import { type ChatThread, SilpoConnection } from "./Records.ts"
+import type { RecipeText } from "./Translation.ts"
 
 // Ports: services that a package uses without importing the package that owns the I/O. Each is
 // implemented elsewhere and joined at an app's entry point (docs/ARCHITECTURE.md, "Import matrix").
@@ -229,22 +229,33 @@ export class ChatThreadStore extends Context.Service<
   }
 >()("@refood/domain/ChatThreadStore") {}
 
+/**
+ * The model could not give a usable translation: the provider failed, timed out or ran out of
+ * allowance, or its answer did not parse or did not match the source's shape. It stays in memory:
+ * its cause is never sent over HTTP or MCP, or logged as is.
+ */
 export class TranslationUnavailable extends Data.TaggedError("TranslationUnavailable")<{ readonly cause: unknown }> {}
 
+/** What to translate: the text of some fields of one RecipeRevision, from its canonical language. */
+export interface TranslationRequest {
+  readonly revisionId: RecipeRevisionId
+  readonly from: Locale
+  readonly to: Locale
+  readonly text: RecipeText
+}
+
 /**
- * Translates a RecipeRevision's text into the other language. The implementation is a model call
- * without tools, treats the source as quoted data, parses its output with `RecipeContent`, and
- * keeps amounts, units and ids as they are. Callers cache by revision, locale and translator version.
+ * Translates the text of a RecipeRevision into the other language. It receives text only, never
+ * amounts, units or ids, and returns the same fields with the same number of entries. The
+ * implementation is a model call without tools, treats the source as quoted data, and parses its
+ * output with `RecipeText`. Callers cache the result by revision, locale, field and `version`, so a
+ * new prompt or model comes with a new `version`.
  */
 export class RecipeTranslator extends Context.Service<
   RecipeTranslator,
   {
     readonly version: string
-    readonly translate: (
-      revisionId: RecipeRevisionId,
-      content: RecipeContent,
-      to: Locale
-    ) => Effect.Effect<RecipeContent, TranslationUnavailable>
+    readonly translate: (request: TranslationRequest) => Effect.Effect<RecipeText, TranslationUnavailable>
   }
 >()("@refood/domain/RecipeTranslator") {}
 

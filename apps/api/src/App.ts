@@ -1,3 +1,4 @@
+import { ModelProviderLive, ModelProviderSettings, RecipeTranslatorLive } from "@refood/agent"
 import {
   DatabaseLive,
   HouseholdRepositoryLive,
@@ -15,6 +16,8 @@ import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { ApiRoutes } from "./http/ApiHandlers.ts"
 import { RecipeAccess } from "./http/RecipeHandlers.ts"
+import { RecipeTranslations, TranslationCacheAccess } from "./RecipeTranslations.ts"
+import { TranslationLimiter } from "./TranslationLimiter.ts"
 import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
 import { McpClients } from "./mcp/Clients.ts"
@@ -47,11 +50,23 @@ export const RepositoriesLive = Layer.mergeAll(
   InviteRepositoryLive,
   McpAuthRepositoryLive,
   RecipeAccess.layer,
+  TranslationCacheAccess.layer,
   SilpoLive,
   PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
   HouseholdData.layer,
   MediaAccess.layer
 ).pipe(Layer.provide(DatabaseLive))
+
+/**
+ * Reading Recipes in the other language: the translator on the configured model, the cache and
+ * the rate limit. It needs an `HttpClient`, the cache access and secure randomness.
+ */
+export const TranslationsLive = RecipeTranslations.layer.pipe(
+  Layer.provide(TranslationLimiter.layer),
+  Layer.provideMerge(RecipeTranslatorLive),
+  Layer.provide(ModelProviderLive),
+  Layer.provide(ModelProviderSettings.layer)
+)
 
 const PhotoSettingsLive = Layer.effect(
   PhotoSearchSettings,
@@ -66,10 +81,16 @@ const MediaLive = Layer.mergeAll(
 )
 
 /** The live services behind `AppRoutes`, read from the environment. */
-export const ServicesLive = Layer.mergeAll(
-  OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
-  RepositoriesLive,
-  MediaLive,
-  UnavailableFeatures,
-  SecureRandom.layerWebCrypto
-).pipe(Layer.provideMerge(ApiSettings.layer))
+export const ServicesLive = TranslationsLive.pipe(
+  Layer.provide(FetchHttpClient.layer),
+  Layer.provideMerge(
+    Layer.mergeAll(
+      OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
+      RepositoriesLive,
+      MediaLive,
+      UnavailableFeatures,
+      SecureRandom.layerWebCrypto
+    )
+  ),
+  Layer.provideMerge(ApiSettings.layer)
+)
