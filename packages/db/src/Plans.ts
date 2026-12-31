@@ -207,10 +207,14 @@ export const PlanRepositoryLive = Layer.effect(
         return yield* Effect.fromOption(Option.fromNullishOr(slot), () => new NotFound({ kind: "MealSlot" }))
       })
 
-    /** Checks that a slot's plan and Recipe are live and in the caller's Household. */
+    /**
+     * Checks that a slot's plan and Recipe are live and in the caller's Household. `FOR SHARE`
+     * holds both until the write commits, so a concurrent delete can't slip in between.
+     */
     const checkReferences = Effect.fnUntraced(function* (planId: string, recipeId: Option.Option<RecipeId>) {
       const plans = yield* sql`
         SELECT 1 FROM weekly_plans WHERE id = ${planId} AND household_id = ${scope.householdId} AND deleted_at IS NULL
+        FOR SHARE
       `
       if (plans.length === 0) {
         yield* Effect.fail(new NotFound({ kind: "WeeklyPlan" }))
@@ -219,6 +223,7 @@ export const PlanRepositoryLive = Layer.effect(
         const recipes = yield* sql`
           SELECT 1 FROM recipes
           WHERE id = ${recipeId.value} AND household_id = ${scope.householdId} AND deleted_at IS NULL
+          FOR SHARE
         `
         if (recipes.length === 0) {
           yield* Effect.fail(new NotFound({ kind: "Recipe" }))
@@ -320,8 +325,17 @@ export const PlanRepositoryLive = Layer.effect(
         )
     )
 
+    // Like updateSlot, a slot of a deleted plan is refused; undoing the plan's delete brings it back.
     const removeSlot = Effect.fn("PlanRepository.removeSlot")((id: MealSlotId, expected: AggregateVersion) =>
-      run(sql.withTransaction(removeRow(slotSql, id, expected)))
+      run(
+        sql.withTransaction(
+          Effect.gen(function* () {
+            const current = yield* readSlot(id)
+            yield* checkReferences(current.weeklyPlanId, Option.none())
+            yield* removeRow(slotSql, id, expected)
+          })
+        )
+      )
     )
 
     return PlanRepository.of({ forWeek, create, remove, addSlot, updateSlot, removeSlot })

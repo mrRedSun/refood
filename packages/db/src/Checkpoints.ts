@@ -8,10 +8,10 @@ import {
   CheckpointState,
   planUndo,
   RecipeId,
-  type UndoConflict
+  UndoConflict
 } from "@refood/domain"
 import { Context, Effect, Layer, Option, Schema } from "effect"
-import { SqlClient } from "effect/sql"
+import { SqlClient, type SqlError } from "effect/sql"
 import { appendEntry, type Change } from "./Entries.ts"
 import { NotFound, UndoWindowPassed } from "./Errors.ts"
 import { restoreHousehold } from "./Households.ts"
@@ -144,7 +144,14 @@ export const CheckpointRepositoryLive = Layer.effect(
         case "Recipe":
           return restoreRecipe(RecipeId.make(ref.id), before, basedOn)
         case "WeeklyPlan":
-          return restoreWeeklyPlan(ref.id, before, basedOn)
+          // A new plan for the same week since the delete: bringing the old one back would make two.
+          return restoreWeeklyPlan(ref.id, before, basedOn).pipe(
+            Effect.catchTag("SqlError", (error): Effect.Effect<never, UndoConflict | SqlError.SqlError> =>
+              error.reason._tag === "UniqueViolation" && error.reason.constraint === "weekly_plans_week_idx"
+                ? Effect.fail(new UndoConflict({ changedSince: [ref] }))
+                : Effect.fail(error)
+            )
+          )
         case "MealSlot":
           return restoreMealSlot(ref.id, before, basedOn)
         case "ShoppingList":

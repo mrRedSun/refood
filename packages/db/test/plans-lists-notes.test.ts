@@ -1,9 +1,18 @@
 import { assert, describe, layer } from "@effect/vitest"
-import { AggregateVersion, HouseholdId, MemberId, MondayDate, RecipeContent, ShoppingListItem } from "@refood/domain"
+import {
+  AggregateVersion,
+  HouseholdId,
+  type RevisionConflict,
+  MemberId,
+  MondayDate,
+  RecipeContent,
+  ShoppingListItem
+} from "@refood/domain"
 import { Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import {
   ChangeContext,
+  type NotFound,
   CheckpointRepository,
   CheckpointRepositoryLive,
   HouseholdRepository,
@@ -242,6 +251,144 @@ describe.skipIf(!hasTestDatabase)("KitchenNote, WeeklyPlan, MealSlot, ShoppingLi
           assert.strictEqual((yield* households.get).name, "Кухня на Подолі")
           yield* checkpoints.undo(id)
           assert.strictEqual((yield* households.get).name, before.name)
+        })
+      )
+    )
+
+    it.effect("another Household can read or change none of the plans, slots, lists or notes", () =>
+      Effect.gen(function* () {
+        const week = Schema.decodeUnknownSync(MondayDate)("2027-01-04")
+        const owned = yield* as(
+          home,
+          Effect.gen(function* () {
+            const plans = yield* PlanRepository
+            const lists = yield* ShoppingListRepository
+            const notes = yield* KitchenNoteRepository
+            const plan = yield* inApp(plans.create(week))
+            const slot = yield* inApp(
+              plans.addSlot(plan.id, { day: 1, meal: "lunch", recipeId: Option.none(), servings: 2 })
+            )
+            const list = yield* inApp(lists.create(Option.some(plan.id), items(["Цибуля", 200])))
+            const note = yield* inApp(notes.create("Ножі в лівій шухляді"))
+            return { plan, slot, list, note }
+          })
+        )
+        const slotInput = { day: 2, meal: "dinner" as const, recipeId: Option.none(), servings: 2 }
+        const refusals = yield* as(
+          neighbour,
+          Effect.gen(function* () {
+            const plans = yield* PlanRepository
+            const lists = yield* ShoppingListRepository
+            const notes = yield* KitchenNoteRepository
+            assert.isTrue(Option.isNone(yield* plans.forWeek(week)))
+            assert.isTrue(Option.isNone(yield* lists.forPlan(owned.plan.id)))
+            const tag = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
+              Effect.map(Effect.flip(inApp(effect)), (error) => error._tag)
+            return yield* Effect.all({
+              removePlan: tag(plans.remove(owned.plan.id, owned.plan.version)),
+              addSlot: tag(plans.addSlot(owned.plan.id, slotInput)),
+              updateSlot: tag(plans.updateSlot(owned.slot.id, owned.slot.version, slotInput)),
+              removeSlot: tag(plans.removeSlot(owned.slot.id, owned.slot.version)),
+              getList: tag(lists.get(owned.list.id)),
+              createList: tag(lists.create(Option.some(owned.plan.id), items())),
+              setItems: tag(lists.setItems(owned.list.id, owned.list.version, items())),
+              removeList: tag(lists.remove(owned.list.id, owned.list.version)),
+              updateNote: tag(notes.update(owned.note.id, owned.note.version, "інше"))
+            })
+          })
+        )
+        for (const [operation, result] of Object.entries(refusals)) {
+          assert.strictEqual(result, "NotFound", operation)
+        }
+        // Nothing the neighbour tried changed anything.
+        yield* as(
+          home,
+          Effect.gen(function* () {
+            const plan = yield* Effect.flatMap((yield* PlanRepository).forWeek(week), (found) =>
+              Effect.fromOption(found)
+            )
+            assert.deepStrictEqual(
+              plan.slots.map((slot) => slot.version),
+              [owned.slot.version]
+            )
+            const list = yield* (yield* ShoppingListRepository).get(owned.list.id)
+            assert.deepStrictEqual(list.items, owned.list.items)
+          })
+        )
+      })
+    )
+
+    it.effect("undo after a later change to any kind of aggregate changes nothing", () =>
+      as(
+        home,
+        Effect.gen(function* () {
+          const plans = yield* PlanRepository
+          const lists = yield* ShoppingListRepository
+          const notes = yield* KitchenNoteRepository
+          const households = yield* HouseholdRepository
+          const checkpoints = yield* CheckpointRepository
+          const week = Schema.decodeUnknownSync(MondayDate)("2027-01-11")
+          const plan = yield* inApp(plans.create(week))
+          const slot = yield* inApp(
+            plans.addSlot(plan.id, { day: 3, meal: "dinner", recipeId: Option.none(), servings: 2 })
+          )
+          const list = yield* inApp(lists.create(Option.none(), items(["Морква", 300])))
+          const note = yield* inApp(notes.create("Чайник протікає"))
+          const household = yield* households.get
+
+          interface Case {
+            readonly kind: string
+            readonly change: Effect.Effect<
+              { readonly version: AggregateVersion },
+              NotFound | RevisionConflict,
+              ChangeContext
+            >
+            readonly later: (
+              version: AggregateVersion
+            ) => Effect.Effect<{ readonly version: AggregateVersion }, NotFound | RevisionConflict, ChangeContext>
+          }
+          const cases: readonly Case[] = [
+            {
+              kind: "KitchenNote",
+              change: notes.update(note.id, note.version, "Чайник замінили"),
+              later: (version: AggregateVersion) => notes.update(note.id, version, "Новий чайник")
+            },
+            {
+              kind: "MealSlot",
+              change: plans.updateSlot(slot.id, slot.version, {
+                day: 3,
+                meal: "dinner",
+                recipeId: Option.none(),
+                servings: 4
+              }),
+              later: (version: AggregateVersion) =>
+                plans.updateSlot(slot.id, version, { day: 3, meal: "dinner", recipeId: Option.none(), servings: 6 })
+            },
+            {
+              kind: "ShoppingList",
+              change: lists.setItems(list.id, list.version, items(["Морква", 500])),
+              later: (version: AggregateVersion) => lists.setItems(list.id, version, items(["Морква", 700]))
+            },
+            {
+              kind: "Household",
+              change: households.rename(household.version, "Кухня"),
+              later: (version: AggregateVersion) => households.rename(version, "Кухня на Оболоні")
+            }
+          ]
+          for (const { kind, change, later } of cases) {
+            const { id, result } = yield* turn(change)
+            yield* inApp(later(result.version))
+            const refused = yield* Effect.flip(checkpoints.undo(id))
+            assert.strictEqual(refused._tag, "UndoConflict", kind)
+            assert.strictEqual(yield* checkpoints.state(id), "Closed", kind)
+          }
+
+          const { id: removal } = yield* turn(plans.remove(plan.id, plan.version))
+          yield* inApp(plans.create(week))
+          // A new plan for that week since the delete: bringing the old one back would make two.
+          const refused = yield* Effect.flip(checkpoints.undo(removal))
+          assert.strictEqual(refused._tag, "UndoConflict")
+          assert.strictEqual(yield* checkpoints.state(removal), "Closed")
         })
       )
     )
