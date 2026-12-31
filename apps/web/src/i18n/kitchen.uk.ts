@@ -204,6 +204,7 @@ export const kitchenUk: KitchenStrings = {
       timedOut: "Імпорт тривав надто довго.",
       cancelled: "Ви скасували імпорт."
     },
+    videoLimit: (length) => `Можна щонайбільше ${length}.`,
     asks: {
       pickRecipe: "Рецептів кілька. Виберіть, який залишити.",
       confirmEstimates: "Деякі кількості приблизні. Перевірте їх.",
@@ -244,6 +245,9 @@ export const kitchenUk: KitchenStrings = {
     restored: (number) => `Відновлено версію ${String(number)}`,
     noChanges: "У тексті рецепта змін немає.",
     purged: "Вміст цієї версії видалено.",
+    photo: "Фото страви",
+    photoChanged: "Фото змінилося",
+    noPhoto: "Без фото",
     added: "Додано",
     removed: "Прибрано",
     changed: "Змінено",

@@ -98,7 +98,7 @@ export const ImportUpdate = Schema.TaggedUnion({
   Progress: { stage: ImportStage },
   Completed: { draft: ImportDraft },
   NeedsInput: { ask: ImportAsk, draft: ImportDraft },
-  Failed: { reason: ImportFailure }
+  Failed: { reason: ImportFailure, maxVideoSeconds: Schema.optionalKey(Schema.Int) }
 })
 export type ImportUpdate = typeof ImportUpdate.Type
 
@@ -112,7 +112,7 @@ export const stageOf = (update: ImportUpdate): ImportStage => {
     case "NeedsInput":
       return ImportStage.cases.NeedsInput.make({ ask: update.ask })
     case "Failed":
-      return ImportStage.cases.Failed.make({ reason: update.reason })
+      return ImportStage.cases.Failed.make(Struct.omit(update, ["_tag"]))
   }
 }
 

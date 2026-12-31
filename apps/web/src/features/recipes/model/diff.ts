@@ -2,6 +2,7 @@ import { diffRecipe, type Heat, type Ingredient, type Locale, type RecipeContent
 import { formatClock } from "@refood/ui"
 import { Option } from "effect"
 import type { Dictionary } from "../../../i18n/dictionary.ts"
+import type { RecipePhoto } from "../api/RecipeApi.ts"
 import { amountText, confidenceText, formatAmount } from "./amounts.ts"
 
 export interface DiffLine {
@@ -85,6 +86,13 @@ export const lineDiff = (before: readonly string[], after: readonly string[]): r
   }
   return lines
 }
+
+/**
+ * Whether two revisions show different pictures. A stored image has one address, so the address
+ * names the picture.
+ */
+export const photoChanged = (before: Option.Option<RecipePhoto>, after: Option.Option<RecipePhoto>): boolean =>
+  Option.getOrUndefined(before)?.url !== Option.getOrUndefined(after)?.url
 
 /** The domain's revision diff as the lines a Member reads. */
 export const revisionLines = (

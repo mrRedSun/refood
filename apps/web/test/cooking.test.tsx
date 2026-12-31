@@ -107,6 +107,67 @@ describe("Guided Cooking Mode", () => {
     expect(screen.queryByText(/Step 2 timer finished at/, { selector: "button" })).toBeNull()
   })
 
+  it("takes the session up again after a reload, without ringing for a timer that ended meanwhile", async () => {
+    const before = cook()
+    await before.user.click(await screen.findByRole("button", { name: "Next step" }))
+    await before.user.click(screen.getByRole("button", { name: "Start a timer for 5 min" }))
+    await before.user.click(screen.getByRole("button", { name: "Next step" }))
+    await before.user.click(screen.getByRole("button", { name: "Start timer" }))
+    cleanup()
+
+    // Three minutes on, the 2 minute timer of step 3 has run out and the 5 minute one has not.
+    const after = cook()
+    after.clock.now = start + 180_000
+    expect(await screen.findByText("Step 3 of 3")).toBeDefined()
+    show()
+    expect(screen.getByText("Step 2: 2:00 left")).toBeDefined()
+    expect(screen.getAllByText("Time is up").length).toBeGreaterThan(0)
+    expect(after.chime.ring).not.toHaveBeenCalled()
+    await after.user.click(screen.getByRole("button", { name: "Previous step" }))
+    expect(after.chime.prime).toHaveBeenCalled()
+    after.clock.now = start + 600_000
+    show()
+    expect(after.chime.ring).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ["finishing", ["Next step", "Next step", "Done cooking"]],
+    ["leaving", ["Next step", "Stop cooking"]]
+  ])("starts over after %s", async (_way, buttons) => {
+    const { user } = cook()
+    await screen.findByText("Step 1 of 3")
+    for (const name of buttons) await user.click(screen.getByRole("button", { name }))
+    cleanup()
+    cook()
+    expect(await screen.findByText("Step 1 of 3")).toBeDefined()
+  })
+
+  it("starts over after going back, and when what was kept is unreadable or storage is blocked", async () => {
+    const first = cook()
+    await first.user.click(await screen.findByRole("button", { name: "Next step" }))
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"))
+    })
+    cleanup()
+    cook()
+    expect(await screen.findByText("Step 1 of 3")).toBeDefined()
+    cleanup()
+
+    window.localStorage.setItem(`refood.cooking.${recipeIds.syrnyky}`, "{not json")
+    cook()
+    expect(await screen.findByText("Step 1 of 3")).toBeDefined()
+    cleanup()
+
+    const refuse = () => {
+      throw new DOMException("blocked", "SecurityError")
+    }
+    vi.spyOn(window, "localStorage", "get").mockImplementation(refuse)
+    const blocked = cook()
+    await blocked.user.click(await screen.findByRole("button", { name: "Next step" }))
+    expect(screen.getByText("Step 2 of 3")).toBeDefined()
+    vi.restoreAllMocks()
+  })
+
   it("ticks off scaled ingredients and explains the timer limit", async () => {
     const { user } = cook()
     await user.click(await screen.findByRole("button", { name: "Ingredients" }))

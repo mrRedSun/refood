@@ -181,6 +181,11 @@ describe("a video ImportJob", () => {
       const { updates, model } = yield* run(scenario, [], url)
       const last = updates.at(-1)
       assert.strictEqual(last?._tag === "Failed" ? last.reason : undefined, reason)
+      // Only the duration limit is named to the Member.
+      assert.strictEqual(
+        last?._tag === "Failed" ? last.maxVideoSeconds : undefined,
+        reason === "tooLong" ? 240 : undefined
+      )
       assert.strictEqual(updates.length, stages)
       assert.strictEqual(model.calls.length, 0)
     })

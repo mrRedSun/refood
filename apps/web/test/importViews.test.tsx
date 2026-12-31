@@ -5,7 +5,7 @@ import { userEvent } from "@testing-library/user-event"
 import { Effect, Option } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { ImportGone, ImportsBusy, type RecipeApiShape } from "../src/features/recipes/api/RecipeApi.ts"
-import { renderApp } from "./harness.tsx"
+import { memoryStore, renderApp } from "./harness.tsx"
 import { fakeKitchen, recipeIds, type FakeKitchen } from "./kitchen.ts"
 import { setupViewTests } from "./setup.ts"
 
@@ -84,5 +84,22 @@ describe("an import that needs something", () => {
     expect(within(dialog).getByRole<HTMLInputElement>("textbox", { name: "Link to a recipe page" }).value).toBe(
       "https://example.org/r"
     )
+  })
+
+  it.each([
+    ["en", 240, "The video is too long. It can be up to 4 min."],
+    ["uk", 90, "Відео задовге. Можна щонайбільше 1 хв 30 с."]
+  ] as const)("says how long a video may be, in %s", async (locale, maxVideoSeconds, line) => {
+    const failed = ImportStage.cases.Failed.make({ reason: "tooLong", maxVideoSeconds })
+    renderApp(`/recipes?job=${recipeIds.job}`, {
+      kitchen: fakeKitchen({ recipes: { followImport: reporting(failed) } }),
+      store: memoryStore(JSON.stringify({ locale })).store
+    })
+    expect(await screen.findByText(line)).toBeDefined()
+  })
+
+  it("leaves the limit out when an older server does not name it", async () => {
+    open({ recipes: { followImport: reporting(ImportStage.cases.Failed.make({ reason: "tooLong" })) } })
+    expect(await screen.findByText("The video is too long.")).toBeDefined()
   })
 })

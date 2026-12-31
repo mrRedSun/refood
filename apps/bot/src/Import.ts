@@ -99,7 +99,9 @@ export class Imports extends Context.Service<
           const update = Option.getOrUndefined(last)
           if (update === undefined || update._tag === "Progress" || update._tag === "Failed") {
             const reason = update?._tag === "Failed" ? update.reason : "sourceUnavailable"
-            return { html: escapeHtml(text.importFailed[reason]), buttons: [] }
+            const longest = update?._tag === "Failed" ? update.maxVideoSeconds : undefined
+            const limit = longest === undefined ? [] : [text.videoLimit(Math.floor(longest / 60), longest % 60)]
+            return { html: escapeHtml([text.importFailed[reason], ...limit].join(" ")), buttons: [] }
           }
           const content = toRecipeContent(update.draft)
           if (Option.isNone(content)) {

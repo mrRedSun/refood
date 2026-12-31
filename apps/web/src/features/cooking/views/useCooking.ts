@@ -6,6 +6,8 @@ import { useI18n } from "../../../i18n/I18n.tsx"
 import type { RecipeRecord } from "../../recipes/api/RecipeApi.ts"
 import type { Chime } from "../chime.ts"
 import { newlyDone, sessionReducer, startSession, stepDurations, timerId, timerState } from "../model/session.ts"
+import { encodeSession, hasProgress, restoreSession } from "../model/stored.ts"
+import { sessionStore } from "../sessionStore.ts"
 import { useWakeLock } from "../useWakeLock.ts"
 
 export interface CookingProps {
@@ -25,7 +27,15 @@ export const useCooking = ({ recipe, content, initialServings, onExit, now, chim
   const { t, locale } = useI18n()
   const words = t.kitchen.cooking
   const wake = useWakeLock()
-  const [session, dispatch] = useReducer(sessionReducer, startSession(content.steps.length, initialServings))
+  // What an earlier page left of this cooking, such as one the phone dropped from the background.
+  const [session, dispatch] = useReducer(sessionReducer, undefined, () =>
+    sessionStore.read(recipe.id).pipe(
+      Option.flatMap((text) =>
+        restoreSession(text, { revisionId: recipe.revisionId, stepCount: content.steps.length, now: now() })
+      ),
+      Option.getOrElse(() => startSession(content.steps.length, initialServings))
+    )
+  )
   const [at, setAt] = useState(() => now())
   const [sheet, setSheet] = useState<"none" | "ingredients" | "chef" | "help">("none")
   const [bell] = useState(chime)
@@ -45,6 +55,44 @@ export const useCooking = ({ recipe, content, initialServings, onExit, now, chim
     },
     [bell]
   )
+
+  // Set once the cook leaves on purpose, so nothing still on screen writes the session back.
+  const left = useRef(false)
+  const forget = useCallback(() => {
+    left.current = true
+    sessionStore.remove(recipe.id)
+  }, [recipe.id])
+
+  useEffect(() => {
+    if (left.current) return
+    if (hasProgress(session, initialServings)) {
+      sessionStore.write(recipe.id, encodeSession(session, recipe.revisionId, now()))
+    } else sessionStore.remove(recipe.id)
+  }, [session, initialServings, recipe.id, recipe.revisionId, now])
+
+  // Going back, by the browser's button or a swipe, is leaving on purpose too. A reload is not.
+  useEffect(() => {
+    window.addEventListener("popstate", forget)
+    return () => {
+      window.removeEventListener("popstate", forget)
+    }
+  }, [forget])
+
+  // A restored timer must still ring, and a browser lets sound start only after a tap or a key.
+  const [restoredRunning] = useState(() => running)
+  useEffect(() => {
+    if (!restoredRunning) return
+    const prime = () => {
+      bell.prime()
+    }
+    const options = { once: true, capture: true }
+    window.addEventListener("pointerdown", prime, options)
+    window.addEventListener("keydown", prime, options)
+    return () => {
+      window.removeEventListener("pointerdown", prime, options)
+      window.removeEventListener("keydown", prime, options)
+    }
+  }, [restoredRunning, bell])
 
   // One clock for every timer, so one on another step still rings.
   useEffect(() => {
@@ -98,7 +146,11 @@ export const useCooking = ({ recipe, content, initialServings, onExit, now, chim
 
   return {
     recipe,
-    onExit,
+    /** Leaving, or finishing: the next Cooking Mode of this Recipe starts afresh. */
+    onExit: () => {
+      forget()
+      onExit()
+    },
     now,
     locale,
     wake,

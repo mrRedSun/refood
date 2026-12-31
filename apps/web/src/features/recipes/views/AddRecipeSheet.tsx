@@ -17,7 +17,8 @@ import {
   isTerminal,
   type ImportMode,
   type ImportProblem,
-  type ImportState
+  type ImportState,
+  failureLine
 } from "../model/importing.ts"
 import { useImport } from "./useImport.ts"
 import { RecipeEditor } from "./RecipeEditor.tsx"
@@ -111,7 +112,7 @@ const Progress = ({
           onNone: () => null,
           onSome: (current) =>
             current._tag === "Failed" ? (
-              <p className="text-callout text-danger">{words.failures[current.reason]}</p>
+              <p className="text-callout text-danger">{failureLine(t, current)}</p>
             ) : current._tag === "NeedsInput" ? (
               <p className="text-callout text-text-muted">{words.asks[current.ask]}</p>
             ) : null

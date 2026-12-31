@@ -6,7 +6,7 @@ import { useMemo } from "react"
 import { useRemote } from "../../../api/useRemote.ts"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { recipeCalls } from "../../recipes/api/RecipeApi.ts"
-import { followingJob, importStages, type ImportState } from "../../recipes/model/importing.ts"
+import { failureLine, followingJob, importStages, type ImportState } from "../../recipes/model/importing.ts"
 import { useMinutesText } from "../../recipes/parts/Facts.tsx"
 import { useImport } from "../../recipes/views/useImport.ts"
 import { DishThumb } from "./DishThumb.tsx"
@@ -103,7 +103,7 @@ const Standing = ({ state, reconnect }: { readonly state: Followed; readonly rec
     case "Failed":
       return (
         <div role="status" className="flex min-h-18 flex-col items-start justify-center">
-          <p className="text-callout text-danger">{words.failures[stage.reason]}</p>
+          <p className="text-callout text-danger">{failureLine(t, stage)}</p>
           {toImport(words.another)}
         </div>
       )

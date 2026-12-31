@@ -39,6 +39,8 @@ export const setupViewTests = () => {
     const inlineStyles = document.querySelectorAll("style").length
     cleanup()
     vi.restoreAllMocks()
+    // An unfinished CookingSession is kept on the device, and one test must not resume another's.
+    window.localStorage.clear()
     MotionGlobalConfig.skipAnimations = false
     delete document.documentElement.dataset["theme"]
     delete document.documentElement.dataset["density"]

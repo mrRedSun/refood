@@ -42,11 +42,20 @@ export interface VideoEvidence {
 /** The step a collection has reached, after the metadata. */
 export type CollectStep = "Downloading" | "SamplingFrames"
 
-export class VideoRejected extends Data.TaggedError("VideoRejected")<{ readonly reason: ImportFailure }> {}
+export class VideoRejected extends Data.TaggedError("VideoRejected")<{
+  readonly reason: ImportFailure
+  /** The limit a `tooLong` video is over. */
+  readonly maxVideoSeconds?: number
+}> {}
 
 const reject = (reason: ImportFailure) => Effect.fail(new VideoRejected({ reason }))
 
 const refuseWhen = (refused: boolean, reason: ImportFailure) => (refused ? reject(reason) : Effect.void)
+
+const refuseLonger = (durationSeconds: number, maxVideoSeconds: number) =>
+  isTooLong(durationSeconds, maxVideoSeconds)
+    ? Effect.fail(new VideoRejected({ reason: "tooLong", maxVideoSeconds }))
+    : Effect.void
 
 const required = <A>(value: Option.Option<A>, reason: ImportFailure) =>
   Option.match(value, { onNone: () => reject(reason), onSome: (present: A) => Effect.succeed(present) })
@@ -168,7 +177,7 @@ export class VideoCollector extends Context.Service<
           const info = yield* singleVideo(raw)
           const metadata = yield* required(decodeMetadata(info), "sourceUnavailable")
           yield* refuseWhen(isLive(metadata), "unsupportedSource")
-          yield* refuseWhen(isTooLong(metadata.duration ?? 0, settings.maxDurationSeconds), "tooLong")
+          yield* refuseLonger(metadata.duration ?? 0, settings.maxDurationSeconds)
           // The job directory was just made, so a failed write is a broken deployment.
           yield* files.writeFileString(snapshot, JSON.stringify(info), { mode: 0o600 }).pipe(Effect.orDie)
           yield* log("metadata", "ok", { bytes: raw.length })
@@ -231,7 +240,7 @@ export class VideoCollector extends Context.Service<
 
           const probed = yield* run("ffprobe", "probe", ffprobeArgs(demuxer, mediaPath), settings.timeouts.probe)
           const duration = yield* required(probeDuration(probed), "unsupportedSource")
-          yield* refuseWhen(isTooLong(duration, settings.maxDurationSeconds), "tooLong")
+          yield* refuseLonger(duration, settings.maxDurationSeconds)
 
           yield* onStep("SamplingFrames")
           const interval = frameInterval(duration)
