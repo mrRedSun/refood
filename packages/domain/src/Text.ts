@@ -29,7 +29,8 @@ const lengthOf = (text: string, measure: LengthMeasure): number => {
  * combining mark, an emoji sequence or a flag stays whole or is dropped whole. When the text has to
  * be clipped, `ellipsis` is appended and counts toward the limit.
  *
- * Telegram counts UTF-16 units, so a bot message is clipped with `measure: "utf16"`.
+ * Telegram counts UTF-16 units, so a bot message is clipped with `measure: "utf16"`. A limit that
+ * is not a number, or below zero, clips everything away.
  */
 export const clipText = (
   text: string,
@@ -38,6 +39,9 @@ export const clipText = (
 ): string => {
   const measure = options.measure ?? "graphemes"
   const ellipsis = options.ellipsis ?? ""
+  if (Number.isNaN(limit) || limit < 0) {
+    return ""
+  }
   if (lengthOf(text, measure) <= limit) {
     return text
   }
