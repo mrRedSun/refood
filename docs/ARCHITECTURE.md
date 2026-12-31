@@ -362,7 +362,7 @@ The guardrail is the allowlist inside `packages/silpo`: neither the agent nor an
 
 Names and product titles reach the model as quoted data, and neither call has tools. When a call fails or is too slow (10 s for words, 15 s for judging), or the Member's allowance of model calls (shared with translations) is used up, lines are searched by their names, marked `unjudged`, and nothing is suggested: the Member picks.
 
-How much to take is pure (`cartQuantity` in `domain`): a pack label (`500г`, `1,8л`, `5*80г`, `10шт`, `60+15г`) is read and packs cover the amount, and a weighed product is taken in kilograms. One step fewer is taken when the last one would be mostly unused: what it is for is under half a step and at most a tenth of the summed need. A need of a whole number of steps gets them all, and never fewer than one is taken. The web app adds up the lines that chose one product and counts it once. `pnpm match:eval` counts right and wrong choices with the real model over recorded Silpo answers.
+How much to take is pure (`cartQuantity` in `domain`): a pack label (`500г`, `1,8л`, `5*80г`, `10шт`, `60+15г`) is read and packs cover the amount, and a weighed product is taken in kilograms. A counted line that meets something sold by weight uses the weight per piece from step 1, or 100 g when there is none. One step fewer is taken when the last one would be mostly unused: what it is for is under half a step and at most a tenth of the summed need. A need of a whole number of steps gets them all, and never fewer than one is taken. The web app adds up the lines that chose one product and counts it once. `pnpm match:eval` counts right and wrong choices with the real model over recorded Silpo answers.
 
 ### Suggesting and saving a Recipe
 

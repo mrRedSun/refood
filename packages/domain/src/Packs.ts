@@ -60,20 +60,25 @@ const maxQuantity = 1000
 
 const round3 = (value: number): number => Number(value.toFixed(3))
 
-/** Kilograms of a weighed product that one amount asks for, or none when it cannot be told. */
-const kilograms = (amount: Amount, gramsPerPiece: number | undefined): Option.Option<number> => {
+/**
+ * What one piece is taken to weigh when a counted line meets something sold by weight and nobody
+ * said: a middling vegetable or fruit. One step instead would make ten lemons 200 g.
+ */
+const assumedGramsPerPiece = 100
+
+/** Kilograms of a weighed product that one amount asks for. */
+const kilograms = (amount: Amount, gramsPerPiece = assumedGramsPerPiece): number => {
   const base = toBase(amount)
   // A millilitre is taken to weigh a gram: close enough to choose how much to buy.
-  if (dimensionOf(base.unit) !== "count") return Option.some(base.quantity / 1000)
-  return Option.map(Option.fromUndefinedOr(gramsPerPiece), (grams) => (base.quantity * grams) / 1000)
+  return (dimensionOf(base.unit) === "count" ? base.quantity * gramsPerPiece : base.quantity) / 1000
 }
 
 /** Packs of `pack` that one amount asks for, not yet rounded, or none when it cannot be told. */
 const packs = (amount: Amount, pack: PackSize, gramsPerPiece: number | undefined): Option.Option<number> => {
   const base = toBase(amount)
   if (dimensionOf(base.unit) === "count") {
-    if (pack.unit === "piece") return Option.some(base.quantity / pack.quantity)
-    return Option.map(Option.fromUndefinedOr(gramsPerPiece), (grams) => (base.quantity * grams) / pack.quantity)
+    const each = pack.unit === "piece" ? 1 : (gramsPerPiece ?? assumedGramsPerPiece)
+    return Option.some((base.quantity * each) / pack.quantity)
   }
   if (pack.unit !== "piece") return Option.some(base.quantity / pack.quantity)
   return Option.map(Option.fromUndefinedOr(gramsPerPiece), (grams) => base.quantity / grams / pack.quantity)
@@ -112,7 +117,7 @@ export const cartQuantity = (
     Option.toArray(
       Option.flatMap(given, (amount) =>
         product.weighted === true
-          ? kilograms(amount, gramsPerPiece)
+          ? Option.some(kilograms(amount, gramsPerPiece))
           : Option.flatMap(pack, (size) => packs(amount, size, gramsPerPiece))
       )
     )

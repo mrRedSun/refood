@@ -90,6 +90,8 @@ interface Expected {
   readonly wrong?: RegExp
   /** Whether choosing nothing is as good as the food. */
   readonly mayBeEmpty?: boolean
+  /** The least and most kilograms a right choice of a weighed product may put in the cart. */
+  readonly kilograms?: readonly [number, number]
 }
 
 export interface EvaluatedList {
@@ -127,6 +129,7 @@ export const lists: readonly EvaluatedList[] = [
       { name: "Onion", amount: [2, "piece"], right: onion, wrong: /гранульован|синя|шалот/u },
       { name: "Carrot", amount: [2, "piece"], right: carrot, wrong: cooked },
       { name: "Potatoes", amount: [2, "piece"], right: potato, wrong: fried },
+      { name: "Lemons", amount: [10, "piece"], right: /^Лимон/u, kilograms: [0.9, 1.35] },
       {
         name: "Japanese curry roux blocks (e.g. Golden Curry, S&B)",
         amount: [100, "g"],
@@ -182,7 +185,10 @@ export type Verdict = "right" | "right (nothing)" | "WRONG" | "missing" | "not j
 
 export const verdictOf = (line: Expected, match: ItemMatch, title: Option.Option<string>): Verdict => {
   if (Option.isSome(title)) {
-    const fits = line.right?.test(title.value) === true && line.wrong?.test(title.value) !== true
+    const quantity = Option.getOrUndefined(match.suggestion)?.quantity
+    const [least, most] = line.kilograms ?? [0, Number.POSITIVE_INFINITY]
+    const enough = quantity === undefined || (quantity >= least && quantity <= most)
+    const fits = enough && line.right?.test(title.value) === true && line.wrong?.test(title.value) !== true
     return fits ? "right" : "WRONG"
   }
   if (match.unjudged === true) return "not judged"
