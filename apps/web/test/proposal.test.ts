@@ -36,10 +36,15 @@ const describeIn = (
   const locale = options.locale ?? "en"
   return Option.getOrUndefined(
     Option.flatMap(parseProposal({ tool, input }), (change) =>
-      describeChange(change, options.known ?? known, new Map([[noteId, "No pork"]]), {
-        t: locale === "en" ? en : uk,
-        locale
-      })
+      describeChange(
+        change,
+        options.known ?? known,
+        { notes: new Map([[noteId, "No pork"]]), suggestions: new Map() },
+        {
+          t: locale === "en" ? en : uk,
+          locale
+        }
+      )
     )
   )
 }

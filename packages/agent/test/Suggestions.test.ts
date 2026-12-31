@@ -5,6 +5,7 @@ import type { Response } from "effect/ai"
 import { readSuggestion } from "../src/index.ts"
 import { inKitchenUnit, settled } from "../src/SuggestionRepair.ts"
 import {
+  borshch,
   callsTools,
   checkpointIds,
   fakeKitchen,
@@ -107,6 +108,29 @@ describe("a suggestion our own rules can settle", () => {
     assert.strictEqual(content.title, "Omelette")
     assert.strictEqual(content.locale, "en")
     assert.isUndefined(content.tips)
+  })
+
+  it("reads a step's ingredients under another key, by name or as bare words", () => {
+    const written = omelette().steps[0]?.uses ?? []
+    for (const [key, entries] of [
+      ["ingredients", written],
+      ["ingredients", written.map(({ ingredient }) => ingredient)],
+      ["uses", written.map(({ ingredient, quantity }) => ({ name: ingredient, quantity }))]
+    ] as const) {
+      const content = read((recipe) => ({
+        ...recipe,
+        steps: recipe.steps.map((given, index) => ({ ...given, uses: [], [key]: index === 0 ? entries : [] }))
+      }))
+      assert.deepStrictEqual(usedIn(content), usedIn(read((recipe) => recipe)))
+    }
+  })
+
+  it("still refuses a list no step's data names, however the words read", () => {
+    const result = readSuggestion({
+      ...omelette(),
+      steps: [{ ...step, text: "Beat the eggs with the salt.", uses: [] }]
+    })
+    assert.strictEqual(result._tag, "Failure")
   })
 
   it("converts the units the unit rule settles, in the list and in the steps alike", () => {
@@ -364,21 +388,6 @@ describe("suggesting in a turn", () => {
       })
     )
   }
-
-  it.effect("refuses to save an incomplete Recipe, and runs nothing", () =>
-    Effect.gen(function* () {
-      const bare = { content: { title: "Soup", locale: "en", servings: 2, ingredients: [], steps: [] } }
-      const model = scriptedModel(callsTools(["create_recipe", bare]), says("Ok."))
-      const kitchen = fakeKitchen()
-      const { run } = world({ model, kitchen })
-
-      const events = yield* run("Save a soup")
-
-      assert.deepStrictEqual(outcomes(events), ["create_recipe:failed"])
-      assert.deepStrictEqual(kitchen.executed, [])
-      assert.include(model.asked[1]?.prompt, "Not saved")
-    })
-  )
 })
 
 describe("the ingredients a suggestion's sentences name", () => {
@@ -432,7 +441,7 @@ describe("the ingredients a suggestion's sentences name", () => {
           text: "Beat {{eggs|the eggs}} and fry."
         }))
       }
-      const model = scriptedModel(callsTools(["create_recipe", { content: named }]), says("Saved."))
+      const model = scriptedModel(callsTools(["update_recipe", { id: borshch, content: named }]), says("Saved."))
       const kitchen = fakeKitchen()
       const { run } = world({ model, kitchen })
 
@@ -481,13 +490,13 @@ describe("ingredients a suggestion's sentences name and its uses leave out", () 
         ...encoded,
         steps: encoded.steps.map((given) => ({ ...given, text: "Fry {{eggs|the eggs}} with {{salt|salt}}.", uses: [] }))
       }
-      const model = scriptedModel(callsTools(["create_recipe", { content }]), says("Saved."))
+      const model = scriptedModel(callsTools(["update_recipe", { id: borshch, content }]), says("Saved."))
       const kitchen = fakeKitchen()
       const { run } = world({ model, kitchen })
 
       const events = yield* run("Save an omelette")
 
-      assert.deepStrictEqual(outcomes(events), ["create_recipe:succeeded"])
+      assert.deepStrictEqual(outcomes(events), ["update_recipe:succeeded"])
       assert.include(JSON.stringify(kitchen.calls), "Fry {{0|the eggs}} with {{1|salt}}.")
     })
   )

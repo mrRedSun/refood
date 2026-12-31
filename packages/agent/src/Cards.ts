@@ -3,6 +3,7 @@ import {
   ChatCard,
   ChatCardId,
   type RecipeContent,
+  type RecipeId,
   type RecipeImage,
   stepSentence,
   type ToolCard
@@ -80,8 +81,14 @@ export const cardEvent = ({ id, card }: ChatCard): Extract<AgentEvent, { readonl
  * A suggestion the chef showed earlier, as short as the model needs to talk about it again. The
  * cards themselves are never sent to the model.
  */
-export const suggestionDigest = (content: RecipeContent): string =>
+export const suggestionDigest = (
+  cardId: ChatCardId,
+  content: RecipeContent,
+  savedAs: Option.Option<RecipeId>
+): string =>
   JSON.stringify({
+    cardId,
+    ...Option.match(savedAs, { onNone: () => ({}), onSome: (recipeId) => ({ savedAsRecipeId: recipeId }) }),
     title: content.title,
     servings: content.servings,
     totalMinutes: content.totalMinutes,

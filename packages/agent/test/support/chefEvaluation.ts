@@ -2,6 +2,7 @@ import { ChatThreadId, type Locale, type RecipeContent, stepParts } from "@refoo
 import { Clock, Duration, Effect, Layer, Logger, Option, References, Schema, Stream } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { randomUUID } from "node:crypto"
+import { saveSuggestionTool } from "@refood/mcp-server"
 import { AgentRuntime } from "../../src/index.ts"
 import { fakeKitchen, owner, world } from "../fakes.ts"
 
@@ -22,6 +23,12 @@ export const questions: readonly Question[] = [
   { locale: "uk", message: "Як зварити борщ?" }
 ]
 
+/** Each must save exactly one of the dishes it suggests, and show one card. */
+export const saveQuestions: readonly Question[] = [
+  { locale: "en", message: "Suggest one slow beef stew for four and save it to my recipes." },
+  { locale: "uk", message: "Запропонуй одне рагу з яловичини на чотирьох і збережи в мої рецепти." }
+]
+
 export interface Measured {
   readonly question: Question
   /** Milliseconds from asking. */
@@ -39,6 +46,8 @@ export interface Measured {
   /** The shown dishes' steps that use an ingredient, and how many of them name one by reference. */
   readonly steps: { readonly withUses: number; readonly referenced: number }
   readonly textLength: number
+  /** How many times a suggestion was saved. */
+  readonly saves: number
   readonly modelCalls: number
   /** Why calls were asked again. */
   readonly askedAgain: readonly string[]
@@ -114,13 +123,15 @@ export const measure = <R>(
     const log = turnLog()
     const { layer } = world({
       model: { layer: Layer.succeedContext(yield* Layer.build(model)), asked: [] },
-      kitchen: fakeKitchen({ definitions: [] })
+      // The tool as the chef reads it; the fake kitchen answers it.
+      kitchen: fakeKitchen({ definitions: [saveSuggestionTool({ save: () => Effect.die("unused") })] })
     })
     const started = yield* Clock.currentTimeMillis
     let firstText = Option.none<number>()
     let firstCard = Option.none<number>()
     let outcome = `gave up after ${String(Duration.toSeconds(patience))} s`
     let textLength = 0
+    let saves = 0
     const dishes = new Map<string, RecipeContent>()
     yield* Effect.flatMap(AgentRuntime, (runtime) =>
       Stream.runForEach(
@@ -134,6 +145,8 @@ export const measure = <R>(
             } else if (event._tag === "Card" && event.card._tag === "Suggestion") {
               firstCard = Option.orElse(firstCard, () => Option.some(after))
               dishes.set(event.id, event.card.content)
+            } else if (event._tag === "SuggestionSaved") {
+              saves += 1
             } else if (event._tag === "Done") {
               outcome = "done"
             } else if (event._tag === "Failed") {
@@ -157,6 +170,7 @@ export const measure = <R>(
       methods: [...dishes.values()].map((dish) => ({ steps: dish.steps.length, tips: dish.tips?.length ?? 0 })),
       steps: referencesIn([...dishes.values()]),
       textLength,
+      saves,
       ...log.read()
     } satisfies Measured
   }).pipe(Effect.scoped)
@@ -177,6 +191,7 @@ export const report = (measured: Measured): string =>
     `  refused checks: ${counts(measured.refused) || "none"}; repetitions cut: ${String(measured.repetitions)}; stalled answers ended: ${String(measured.stalls)}`,
     `  steps with uses ${String(measured.steps.withUses)}: ${String(measured.steps.referenced)} carried references, ${String(measured.steps.withUses - measured.steps.referenced)} fell back to plain words`,
     `  ${String(measured.textLength)} characters of text, ${String(measured.dishes.length)} dishes: ${measured.dishes.join(", ")}`,
+    `  suggestions saved: ${String(measured.saves)}`,
     `  steps per dish: ${measured.methods.map((method) => String(method.steps)).join(", ") || "none"}; dishes without tips: ${String(measured.methods.filter((method) => method.tips === 0).length)}`
   ].join("\n")
 
@@ -187,10 +202,11 @@ export const evaluate = <R>(
     readonly concurrency: number
     readonly patience: Duration.Duration
     readonly print: (line: string) => void
+    readonly asked?: readonly Question[]
   }
 ) =>
   Effect.forEach(
-    questions,
+    options.asked ?? questions,
     (question) =>
       Effect.tap(measure(model, question, options.patience), (measured) =>
         Effect.sync(() => {

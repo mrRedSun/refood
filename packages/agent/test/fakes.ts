@@ -129,6 +129,7 @@ const define = (name: string, risk: ToolDefinition["risk"], readOnly = false): T
   inputSchema: { type: "object" },
   scopes: [],
   readOnly,
+  offeredTo: "both",
   risk,
   execute: () => Effect.die(new Error("The fake runs tools itself"))
 })
@@ -136,12 +137,14 @@ const define = (name: string, risk: ToolDefinition["risk"], readOnly = false): T
 export const definitions: readonly ToolDefinition[] = [
   define("get_recipe", "none", true),
   define("create_recipe", "none"),
+  define("save_suggestion", "adopt"),
   define("update_recipe", "none"),
   define("delete_recipe", "destructive"),
   define("silpo_sync_cart", "mayDestroy"),
   define("update_kitchen_notes", "memory")
 ]
 
+const SaveInput = Schema.Struct({ cardId: Schema.String })
 const Named = Schema.Struct({ id: Schema.String, title: Schema.optional(Schema.String) })
 const Items = Schema.Struct({ add: Schema.optional(Schema.Int), remove: Schema.optional(Schema.Int) })
 const Note = Schema.Struct({
@@ -254,6 +257,12 @@ export const fakeKitchen = (
           write(name, { kind: "Recipe", id: created }, Option.some({ title: "Created" }))
           return { ...ok({ id: created }), cards: [recipeCard(created, 1, "Omelette", Option.none())] }
         }
+        case "save_suggestion": {
+          const { cardId } = Schema.decodeUnknownSync(SaveInput)(input)
+          const recipeId = RecipeId.make(uuid(201))
+          write(name, { kind: "Recipe", id: recipeId }, Option.some({ title: "Saved" }))
+          return ok({ cardId, recipeId, revisionId: RecipeRevisionId.make(uuid(501)) })
+        }
         case "silpo_sync_cart": {
           const items = Schema.decodeUnknownSync(Items)(input)
           const removal = (items.remove ?? 0) > 0 ? refused(name, "destructive") : Option.none<ToolResult>()
@@ -290,11 +299,6 @@ export const fakeKitchen = (
       markUntrusted: Effect.sync(() => {
         marked = true
       }),
-      attachPhoto: (recipeId, _revisionId, photo) =>
-        Effect.sync(() => {
-          executed.push("attachPhoto")
-          return Option.some(recipeCard(recipeId, 2, "Omelette", Option.some(photo)))
-        }),
       recorded: Effect.sync(() =>
         Option.filter(Option.fromUndefinedOr(id), (open) => (checkpoints.get(open)?.entries.length ?? 0) > 0)
       )

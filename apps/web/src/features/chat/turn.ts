@@ -1,15 +1,15 @@
-import type {
-  AgentCheckpointId,
-  AgentEvent,
-  AgentFailure,
-  ChatCard,
+import {
+  type AgentCheckpointId,
+  type AgentEvent,
+  type AgentFailure,
+  type ChatCard,
   ChatCardId,
-  ChatMessage,
-  ImportJobId,
-  ProposedAction,
-  RecipeId
+  type ChatMessage,
+  type ImportJobId,
+  type ProposedAction,
+  type RecipeId
 } from "@refood/domain"
-import { Option } from "effect"
+import { Option, Schema } from "effect"
 import { readyToUndo, type UndoState } from "../undo/undo.ts"
 import type { Description } from "./proposal.ts"
 
@@ -70,6 +70,8 @@ export interface AgentTurn {
   /** The suggestions saved from this reply's cards, each with its own Undo. */
   readonly saves: readonly { readonly cardId: ChatCardId; readonly recorded: Recorded }[]
   readonly proposals: readonly Proposal[]
+  /** The suggestions the chef saved in this reply's own checkpoint, from this reply or an earlier one. */
+  readonly chefSaved: readonly ChatCardId[]
   readonly recorded: Option.Option<Recorded>
   /** Whether the reply can carry imported content, as the thread's history says. */
   readonly imported: boolean
@@ -92,6 +94,7 @@ const emptyReply: Omit<AgentTurn, "status"> = {
   shownBy: {},
   saves: [],
   proposals: [],
+  chefSaved: [],
   recorded: Option.none(),
   imported: false
 }
@@ -212,6 +215,8 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
         shownBy: attributed(turn, event.id),
         cards: shown(turn.cards, { id: event.id, card: event.card })
       }
+    case "SuggestionSaved":
+      return { ...turn, chefSaved: [...turn.chefSaved, event.cardId] }
     case "Proposal":
       return {
         ...turn,
@@ -240,6 +245,7 @@ const visible: Readonly<Record<AgentEvent["_tag"], boolean>> = {
   TextDelta: true,
   Writing: true,
   Card: true,
+  SuggestionSaved: true,
   Proposal: true,
   Checkpoint: true,
   ToolStarted: false,
@@ -271,6 +277,7 @@ const onProposal = (proposal: Proposal, event: ProposalSignal): Proposal => {
     case "ToolFinished":
     case "Writing":
     case "Proposal":
+    case "SuggestionSaved":
       return proposal
   }
 }
@@ -302,7 +309,45 @@ const photographed = (state: Conversation, messages: readonly ChatMessage[]): Co
   )
 }
 
+/** Marks a suggestion's card saved, or not, in whichever reply shows it. */
+const markedEverywhere = (state: Conversation, cardId: ChatCardId, recipeId: Option.Option<RecipeId>): Conversation =>
+  state.map((entry) =>
+    entry._tag === "Agent"
+      ? { ...entry, turn: { ...entry.turn, cards: savedAs(entry.turn.cards, cardId, recipeId) } }
+      : entry
+  )
+
+const decodeSaveInput = Schema.decodeUnknownOption(Schema.Struct({ cardId: ChatCardId }))
+
+/** The cards whose save by the chef this checkpoint of the reply's holds. */
+const savedUnder = (turn: AgentTurn, checkpointId: AgentCheckpointId): readonly ChatCardId[] => [
+  ...(Option.exists(turn.recorded, (recorded) => recorded.checkpointId === checkpointId) ? turn.chefSaved : []),
+  ...turn.proposals.flatMap((proposal) =>
+    proposal.action.tool === "save_suggestion" &&
+    Option.exists(proposal.recorded, (recorded) => recorded.checkpointId === checkpointId)
+      ? Option.toArray(Option.map(decodeSaveInput(proposal.action.input), ({ cardId }) => cardId))
+      : []
+  )
+]
+
+/** An Undo of a turn's or a tapped change's checkpoint takes back the saves the chef made in it. */
+const unsaved = (state: Conversation, key: number, checkpointId: AgentCheckpointId): Conversation =>
+  state
+    .flatMap((entry) => (entry._tag === "Agent" && entry.key === key ? savedUnder(entry.turn, checkpointId) : []))
+    .reduce((next, cardId) => markedEverywhere(next, cardId, Option.none()), state)
+
 export const conversationReducer = (state: Conversation, action: ConversationAction): Conversation => {
+  const next = reduced(state, action)
+  if (action._tag === "UndoChanged") {
+    return action.undo._tag === "Undone" ? unsaved(next, action.key, action.checkpointId) : next
+  }
+  if (action._tag !== "Event" && action._tag !== "ProposalEvent") return next
+  return action.event !== "cut" && action.event._tag === "SuggestionSaved"
+    ? markedEverywhere(next, action.event.cardId, Option.some(action.event.recipeId))
+    : next
+}
+
+const reduced = (state: Conversation, action: ConversationAction): Conversation => {
   switch (action._tag) {
     case "PhotosRead":
       return photographed(state, action.messages)

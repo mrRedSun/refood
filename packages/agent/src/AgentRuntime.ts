@@ -14,12 +14,17 @@ import {
   type Locale,
   PhotoTarget,
   type ProposedAction,
-  type RecipeId,
   type RecipeImage,
-  type RecipeRevisionId,
   ToolCard
 } from "@refood/domain"
-import { type McpTools as McpToolsService, McpTools, type Session, type ToolDefinition } from "@refood/mcp-server"
+import {
+  type McpTools as McpToolsService,
+  McpTools,
+  SavedCardResult,
+  saveSuggestionToolName,
+  type Session,
+  type ToolDefinition
+} from "@refood/mcp-server"
 import {
   Context,
   Data,
@@ -42,15 +47,7 @@ import { statesNote } from "./Guard.ts"
 import { askModel, type ModelTools, modelTool, type ToolRequest } from "./ModelStep.ts"
 import { makePlaceholders, writtenTitle } from "./Placeholders.ts"
 import { assemblePrompt, quoteImported, type TurnMark } from "./PromptAssembly.ts"
-import {
-  createProblems,
-  dishFrom,
-  linkedSave,
-  readSuggestion,
-  type Refusal,
-  suggestTool,
-  suggestToolName
-} from "./Suggestion.ts"
+import { dishFrom, linkedSave, readSuggestion, type Refusal, suggestTool, suggestToolName } from "./Suggestion.ts"
 
 export interface TurnLimits {
   /** The most model calls in one turn. */
@@ -132,13 +129,6 @@ type Emit = (event: AgentEvent) => Effect.Effect<void>
 /** How long a finished answer waits for photos still being looked for. */
 const photoPatience = "20 seconds"
 
-/** A Recipe the chef saved, whose photo is added once the turn's writes are done. */
-interface SavedPhoto {
-  readonly recipeId: RecipeId
-  readonly revisionId: RecipeRevisionId
-  readonly photo: Option.Option<RecipeImage>
-}
-
 const notShown = ({ problems, title }: Refusal) =>
   clip(
     [
@@ -203,6 +193,8 @@ const isNoteText = Schema.is(Schema.Struct({ change: Schema.Struct({ text: Schem
 /** The refusal `mcp-server` answers with in a marked turn. */
 const isMarkedRefusal = Schema.is(Schema.Struct({ error: Schema.Literal("TaintedTurnToolRefused") }))
 
+const decodeSavedCard = Schema.decodeUnknownOption(SavedCardResult)
+
 const isToolError = Schema.is(Schema.Struct({ error: Schema.String }))
 
 /** A tool call that did not work, by the tool and the tag of its error. */
@@ -245,8 +237,9 @@ export class AgentRuntime extends Context.Service<
         const threads = yield* ChatThreadStore
         const context = yield* HouseholdContextSource
         const photos = yield* DishPhotos
-        const byName = new Map(tools.definitions.map((tool) => [tool.name, tool]))
-        const toolkit = toolkitOf(tools.definitions)
+        const offered = tools.definitions.filter((tool) => tool.offeredTo !== "outside")
+        const byName = new Map(offered.map((tool) => [tool.name, tool]))
+        const toolkit = toolkitOf(offered)
 
         const stored = <A, E extends { readonly _tag: string }>(effect: Effect.Effect<A, E>) =>
           effect.pipe(
@@ -281,6 +274,11 @@ export class AgentRuntime extends Context.Service<
                   return { outcome: refused ? "refused" : "failed", result: output, holdsImported: false } as const
                 }
                 yield* Effect.forEach(result.cards, show, { concurrency: 1, discard: true })
+                const saved = name === saveSuggestionToolName ? decodeSavedCard(result.content) : Option.none()
+                if (Option.isSome(saved)) {
+                  const { cardId, recipeId } = saved.value
+                  yield* emit(AgentEvent.cases.SuggestionSaved.make({ cardId, recipeId }))
+                }
                 return {
                   outcome: "succeeded",
                   result: result.untrusted ? quoteImported(output) : output,
@@ -348,7 +346,6 @@ export class AgentRuntime extends Context.Service<
             const placeholders = makePlaceholders()
 
             const lookups = yield* FiberSet.make()
-            const saved: SavedPhoto[] = []
             /** Looks for a dish's photo beside the turn, which never waits for it to show a card. */
             const lookUp = (dish: Dish, target: PhotoTarget, found: (photo: RecipeImage) => Effect.Effect<void>) =>
               FiberSet.run(
@@ -388,7 +385,7 @@ export class AgentRuntime extends Context.Service<
                     )
                     return {
                       outcome: "succeeded",
-                      result: "Shown to the Member as a card, not saved. Do not repeat the Recipe in your text.",
+                      result: `Shown to the Member as a card with cardId "${id}". It is not saved: save_suggestion with that cardId saves it. Do not repeat the Recipe in your text.`,
                       refusedByChecks: false
                     } as const
                   })
@@ -431,40 +428,13 @@ export class AgentRuntime extends Context.Service<
                 if (!isInput(given)) {
                   return { outcome: "failed", result: "The arguments are not a JSON object." }
                 }
-                const input = tool.name === "create_recipe" || tool.name === "update_recipe" ? linkedSave(given) : given
+                const input = tool.name === "update_recipe" ? linkedSave(given) : given
                 // A marked turn's note goes on to `mcp-server`, which refuses it and gets it proposed.
                 if (tool.risk === "memory" && state.mark() === "unmarked" && !noteAllowed(input, message)) {
                   return { outcome: "refused", result: notStated }
                 }
-                const problems = tool.name === "create_recipe" ? createProblems(input) : []
-                if (problems.length > 0) {
-                  correcting = true
-                  yield* logRefused(tool.name, problems)
-                  return {
-                    outcome: "failed",
-                    result: clip(
-                      `Not saved. Correct these: ${problems.map((problem) => problem.message).join(" ")}`,
-                      maxToolResult
-                    )
-                  }
-                }
                 const answered = yield* callTool(session, tool.name, input, emitOnce, (card) =>
-                  Effect.tap(show(card, card._tag === "Recipe" ? placeholders.fill(call.id) : Option.none()), () =>
-                    card._tag === "Recipe" && tool.name === "create_recipe" && Option.isNone(card.photo)
-                      ? lookUp(
-                          dishFrom(card.content.title, input),
-                          PhotoTarget.cases.Recipe.make({ recipeId: card.recipeId, revisionId: card.revisionId }),
-                          (photo) =>
-                            Effect.sync(() => {
-                              saved.push({
-                                recipeId: card.recipeId,
-                                revisionId: card.revisionId,
-                                photo: Option.some(photo)
-                              })
-                            })
-                        )
-                      : Effect.void
-                  )
+                  show(card, card._tag === "Recipe" ? placeholders.fill(call.id) : Option.none())
                 )
                 if (answered.holdsImported) {
                   state.markImported()
@@ -516,15 +486,6 @@ export class AgentRuntime extends Context.Service<
               ).pipe(Effect.mapError(({ detail, reason }) => stop(reason, detail)))
               if (calls.length === 0) {
                 yield* FiberSet.awaitEmpty(lookups).pipe(Effect.timeoutOption(photoPatience))
-                // Added only now, so a new revision never gets in the way of the model's own edits.
-                for (const { photo, recipeId, revisionId } of saved) {
-                  if (Option.isSome(photo)) {
-                    const card = yield* session.attachPhoto(recipeId, revisionId, photo.value)
-                    if (Option.isSome(card)) {
-                      yield* show(card.value)
-                    }
-                  }
-                }
                 return
               }
               if (step >= limits.maxSteps || toolCalls + calls.length > limits.maxToolCalls) {
@@ -572,7 +533,7 @@ export class AgentRuntime extends Context.Service<
          * reference is sent only once it can be undone.
          */
         const events = (
-          viewer: ChatViewer,
+          member: ChatViewer & { readonly threadId?: ChatThreadId },
           about: Readonly<Record<string, string>>,
           body: (emit: Emit, session: Session) => Effect.Effect<void, TurnStopped, Scope.Scope>,
           persist: Effect.Effect<void>
@@ -587,7 +548,7 @@ export class AgentRuntime extends Context.Service<
                     AgentEvent.cases.Failed.make({ reason })
                   )
                 return tools
-                  .turn(viewer, (session) =>
+                  .turn(member, (session) =>
                     body(emit, session).pipe(
                       Effect.scoped,
                       Effect.timeoutOrElse({
@@ -662,7 +623,7 @@ export class AgentRuntime extends Context.Service<
               )
             })
             return events(
-              request.viewer,
+              { ...request.viewer, threadId: request.threadId },
               { threadId: request.threadId },
               (emit, session) => turn(request, emit, session, state),
               persist

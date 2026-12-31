@@ -26,6 +26,7 @@ const kinds: Readonly<Record<string, ToolKind>> = {
   translate_recipe: "recipeRead",
   suggest_recipe: "recipeSuggest",
   create_recipe: "recipeWrite",
+  save_suggestion: "recipeWrite",
   update_recipe: "recipeWrite",
   restore_recipe_revision: "recipeWrite",
   set_recipe_photo: "recipeWrite",

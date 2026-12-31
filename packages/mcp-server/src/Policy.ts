@@ -3,10 +3,11 @@ import { Option } from "effect"
 import { MissingScope, TaintedTurnToolRefused } from "./Errors.ts"
 
 /**
- * What a call can harm: nothing lasting, data it removes or overwrites, the Household's memory, or
- * its privacy, by sending a request to an address the caller chose.
+ * What a call can harm: nothing lasting, data it removes or overwrites, the Household's memory, its
+ * privacy, by sending a request to an address the caller chose, or its Recipes, by keeping as one
+ * what the chef wrote while reading outside text.
  */
-export type Risk = "none" | "destructive" | "memory" | "egress"
+export type Risk = "none" | "destructive" | "memory" | "egress" | "adopt"
 
 /**
  * The risks an outside client needs `refood:destructive` for. It chooses its own addresses, so
@@ -16,7 +17,8 @@ export const needsDestructiveScope: Readonly<Record<Risk, boolean>> = {
   none: false,
   destructive: true,
   memory: true,
-  egress: false
+  egress: false,
+  adopt: false
 }
 
 /**

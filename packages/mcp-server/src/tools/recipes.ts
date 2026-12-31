@@ -1,9 +1,10 @@
 import type { StoredRecipe } from "@refood/db"
-import { NotFound } from "@refood/db"
+import { ChangeContext, NotFound, SuggestionStore } from "@refood/db"
 import {
   AggregateVersion,
   applyRecipeText,
   CatalogueRecipe,
+  ChatCardId,
   dishOf,
   fittingPhotos,
   linkStepReferences,
@@ -80,6 +81,41 @@ const view = (recipe: StoredRecipe): RecipeView => ({
   revisedAt: recipe.revisedAt
 })
 
+export const saveSuggestionToolName = "save_suggestion"
+
+/** What `save_suggestion` answers. */
+export const SavedCardResult = Schema.Struct({
+  cardId: ChatCardId,
+  recipeId: RecipeId,
+  revisionId: RecipeRevisionId
+})
+
+/** The chef's way to do what the button of a suggestion's card does, in the turn's checkpoint. */
+export const saveSuggestionTool = (suggestions: Pick<SuggestionStore["Service"], "save">) =>
+  defineTool({
+    name: saveSuggestionToolName,
+    description:
+      "Saves a suggestion of this conversation as a Recipe, exactly as its card shows it, by the card's cardId. The card becomes the saved one. Answers its recipeId.",
+    input: Schema.Struct({ cardId: ChatCardId }),
+    scopes: ["recipes:write"],
+    readOnly: false,
+    offeredTo: "chef",
+    // The card may hold what a marked turn wrote, so such a turn proposes the save.
+    risk: "adopt",
+    run: ({ cardId }, { change, householdId, memberId, threadId }) =>
+      change(
+        Effect.flatMap(ChangeContext, ({ checkpoint }) =>
+          suggestions.save({ householdId, memberId }, cardId, { thread: threadId, checkpoint })
+        )
+      ).pipe(
+        Effect.flatMap(({ recipe }) =>
+          encoded(SavedCardResult, { cardId, recipeId: recipe.id, revisionId: recipe.revisionId })
+        ),
+        // Ids only, so it brings no outside text into the turn.
+        Effect.map((data) => trusted(data))
+      )
+  })
+
 /**
  * Recipe tools. A Recipe does not record whether it was imported, so every result that carries
  * stored Recipe text is marked untrusted.
@@ -88,6 +124,7 @@ export const recipeTools = Effect.gen(function* () {
   const catalogue = yield* RecipeCatalogue
   const translator = yield* RecipeTranslator
   const photos = yield* RecipePhotos
+  const suggestions = yield* SuggestionStore
 
   const list = ({ repositories }: CallContext, query: Option.Option<string>, limit = 30) =>
     repositories.recipes
@@ -139,11 +176,14 @@ export const recipeTools = Effect.gen(function* () {
       }),
       scopes: ["recipes:write"],
       readOnly: false,
+      // The chef writes a new Recipe as a suggestion, and saves that.
+      offeredTo: "outside",
       run: ({ content }, { repositories, change }) =>
         change(repositories.recipes.create(linkStepReferences(content, "equal"))).pipe(
           Effect.flatMap((recipe) => shown(recipe, trusted))
         )
     }),
+    saveSuggestionTool(suggestions),
     defineTool({
       name: "update_recipe",
       description: `Appends a revision. basedOn is the revisionId you read. ${writingReferences}`,

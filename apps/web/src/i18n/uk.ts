@@ -169,6 +169,7 @@ export const uk: Dictionary = {
     proposalTitle: "Чекає на ваше підтвердження",
     proposalHint: "Шеф читав імпортований вміст, тому лише пропонує зміну.",
     proposal: {
+      saveSuggestion: (title) => `Зберегти рецепт «${title}»`,
       deleteRecipe: (title) => `Видалити рецепт «${title}»`,
       clearSlot: (slot, recipes) => (recipes === "" ? `Очистити: ${slot}` : `Прибрати «${recipes}»: ${slot}`),
       addToSlot: (recipe, slot) => `Запланувати «${recipe}»: ${slot}`,

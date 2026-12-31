@@ -169,6 +169,7 @@ export const en: Dictionary = {
     proposalTitle: "Waiting for your tap",
     proposalHint: "This turn read imported content, so the chef only proposes the change.",
     proposal: {
+      saveSuggestion: (title) => `Save the recipe “${title}”`,
       deleteRecipe: (title) => `Delete recipe “${title}”`,
       clearSlot: (slot, recipes) => (recipes === "" ? `Clear ${slot}` : `Remove “${recipes}”: ${slot}`),
       addToSlot: (recipe, slot) => `Plan “${recipe}”: ${slot}`,
