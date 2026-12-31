@@ -15,9 +15,16 @@ export interface RemoteHandle<A, E> {
  * Runs `query` when the view mounts and on `reload`, interrupting a run the view no longer needs. Pass
  * a stable Effect (a module-level value such as `calls.me`), since a new one starts a new run.
  */
-export const useRemote = <A, E>(query: Effect.Effect<A, E, AppServices>): RemoteHandle<A, E> => {
+export const useRemote = <A, E>(
+  query: Effect.Effect<A, E, AppServices>,
+  /** A value shown before, to draw at once while the query reads it again. */
+  shown?: A
+): RemoteHandle<A, E> => {
   const run = useRun()
-  const [state, dispatch] = useReducer(remoteReducer<A, E | UnexpectedFailure>, loading)
+  const [state, dispatch] = useReducer(
+    remoteReducer<A, E | UnexpectedFailure>,
+    shown === undefined ? loading : { _tag: "Ready", value: shown }
+  )
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {

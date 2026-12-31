@@ -1,16 +1,18 @@
 import { type Locale, type RecipeId, type Servings } from "@refood/domain"
-import { ArrowLeft, Button, CloudOff, IconButton, RotateCcw, Skeleton, TopBar } from "@refood/ui"
+import { ArrowLeft, Button, CalendarDays, CloudOff, IconButton, RotateCcw, Skeleton, TopBar } from "@refood/ui"
 import { Equal, Option } from "effect"
-import { useMemo } from "react"
+import { useEffect, useMemo } from "react"
 import { outcomeOf } from "../../../api/remote.ts"
 import { useRun } from "../../../api/Run.tsx"
 import { useLookForPhotos } from "../../../api/useLookForPhotos.ts"
 import { useRemote } from "../../../api/useRemote.ts"
 import { useLayout } from "../../../app/layout.tsx"
+import { useKept, type Preview } from "../../../app/transitions/kept.tsx"
 import { EmptyState } from "../../../components/EmptyState.tsx"
 import { DesktopScreen, Toolbar } from "../../../components/Toolbar.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { recipeCalls } from "../api/RecipeApi.ts"
+import { RecipePage } from "./RecipePage.tsx"
 import { SavedRecipe } from "./SavedRecipe.tsx"
 import { failureText } from "./shared.tsx"
 import { useDetail, type DetailProps } from "./useDetail.ts"
@@ -40,7 +42,40 @@ const Loaded = (props: DetailProps) => {
       }
     })
   })
+  const kept = useKept()
+  useEffect(() => {
+    kept?.previews.set(recipe.id, { content: recipe.content, photo: recipe.photo })
+  }, [kept, recipe])
   return <SavedRecipe detail={useDetail(props)} />
+}
+
+/** The page as far as it is known before the Recipe is read; nothing on it can be changed yet. */
+const Previewed = ({
+  preview: { content, photo },
+  onBack
+}: {
+  readonly preview: Preview
+  readonly onBack: () => void
+}) => {
+  const { t } = useI18n()
+  const desktop = useLayout() === "desktop"
+  const nothing = () => undefined
+  return (
+    <div role="status" aria-label={t.loading} aria-busy="true" className="h-full">
+      <RecipePage
+        content={content}
+        writtenServings={content.servings}
+        onServings={nothing}
+        photo={photo}
+        timerKey="preview"
+        back={{ label: desktop ? t.recipes.title : t.kitchen.recipe.back, run: onBack }}
+        actions={[]}
+        plan={{ icon: CalendarDays, label: t.kitchen.cards.addToPlan, run: nothing, disabled: true }}
+        cook={content.steps.length === 0 ? Option.none() : Option.some(nothing)}
+        busy
+      />
+    </div>
+  )
 }
 
 export const DetailScreen = ({ id, onBack, onRestored, onCook }: DetailScreenProps) => {
@@ -48,8 +83,10 @@ export const DetailScreen = ({ id, onBack, onRestored, onCook }: DetailScreenPro
   const desktop = useLayout() === "desktop"
   const query = useMemo(() => recipeCalls.get(id), [id])
   const { state, reload, replace } = useRemote(query)
+  const preview = useKept()?.previews.get(id)
   switch (state._tag) {
     case "Loading":
+      if (preview !== undefined) return <Previewed preview={preview} onBack={onBack} />
       return (
         <div role="status" aria-label={t.loading} className="flex max-w-xl flex-col gap-4 p-4">
           <Skeleton className="aspect-[4/3] w-full rounded-xl" />

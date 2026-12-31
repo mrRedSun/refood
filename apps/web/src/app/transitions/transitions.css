@@ -1,0 +1,216 @@
+/*
+ * The moves between screens, by View Transition type (`moves.ts`). Names are given only while a move
+ * of their kind runs, and only to the pressed card or the Recipe's page, so they stay unique. Under
+ * reduced motion nothing is named and the screens cross-fade briefly.
+ */
+
+/* The page underneath takes the next press at once. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(*) {
+  animation-duration: var(--rf-move);
+  animation-timing-function: var(--rf-move-ease);
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--rf-fade);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Card to Recipe and back. */
+  html:active-view-transition-type(open, close) :is([data-travel], [data-recipe-page]) [data-hero="photo"] {
+    view-transition-name: hero;
+  }
+  html:active-view-transition-type(open, close) :is([data-travel], [data-recipe-page]) [data-hero="shade"] {
+    view-transition-name: shade;
+  }
+  html:active-view-transition-type(open, close) :is([data-travel], [data-recipe-page]) [data-hero="title"] {
+    view-transition-name: dish;
+  }
+  html:active-view-transition-type(open, close) [data-travel] [data-hero="row"] {
+    view-transition-name: row;
+  }
+  html:active-view-transition-type(open, close) [data-recipe-page] [data-hero="lead"] {
+    view-transition-name: lead;
+  }
+  html:active-view-transition-type(open, close) [data-recipe-page] [data-hero="tools"] {
+    view-transition-name: tools;
+  }
+  html:active-view-transition-type(open, close) :is([data-tab-dock], [data-recipe-page] [data-hero="dock"]) {
+    view-transition-name: dock;
+  }
+  html:active-view-transition-type(open, close, tab-next, tab-prev) [data-sidebar] {
+    view-transition-name: side;
+  }
+
+  ::view-transition-group(hero) {
+    z-index: 1;
+  }
+  ::view-transition-group(shade) {
+    z-index: 2;
+  }
+  ::view-transition-group(dish),
+  ::view-transition-group(row),
+  ::view-transition-group(lead) {
+    z-index: 3;
+  }
+  ::view-transition-group(tools),
+  ::view-transition-group(dock),
+  ::view-transition-group(side) {
+    z-index: 4;
+  }
+
+  /* The photo is cropped all the way, never stretched, and its corners change with it. */
+  ::view-transition-image-pair(hero) {
+    overflow: clip;
+    animation: rf-corners-open var(--rf-move) var(--rf-move-ease) both;
+  }
+  html:active-view-transition-type(close)::view-transition-image-pair(hero) {
+    animation-name: rf-corners-close;
+  }
+  ::view-transition-old(hero),
+  ::view-transition-new(hero),
+  ::view-transition-old(shade),
+  ::view-transition-new(shade),
+  ::view-transition-old(dock),
+  ::view-transition-new(dock) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    overflow: clip;
+  }
+
+  /* One title at a time: the old one is gone before the new one is solid. */
+  ::view-transition-old(dish),
+  ::view-transition-new(dish) {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: 0 100%;
+  }
+  ::view-transition-old(dish) {
+    animation: rf-out 70ms linear both;
+  }
+  ::view-transition-new(dish) {
+    animation: rf-in 100ms 60ms linear both;
+  }
+  ::view-transition-old(row),
+  ::view-transition-old(lead) {
+    animation: rf-out 90ms linear both;
+  }
+  ::view-transition-new(row),
+  ::view-transition-new(lead) {
+    animation: rf-in var(--rf-fade) 200ms linear both;
+  }
+
+  html:active-view-transition-type(open)::view-transition-old(root) {
+    animation: rf-out var(--rf-fade) ease-out both;
+  }
+  html:active-view-transition-type(open)::view-transition-new(root) {
+    animation: rf-rise var(--rf-move) var(--rf-move-ease) both;
+  }
+
+  /* Tabs: the dock and the sidebar stay put, live, so their marker glides; the screen moves a little. */
+  html:active-view-transition-type(tab-next, tab-prev) [data-tab-dock] {
+    view-transition-name: dock;
+  }
+  html:active-view-transition-type(tab-next, tab-prev)::view-transition-old(dock),
+  html:active-view-transition-type(tab-next, tab-prev)::view-transition-old(side) {
+    display: none;
+  }
+  html:active-view-transition-type(tab-next, tab-prev)::view-transition-new(dock),
+  html:active-view-transition-type(tab-next, tab-prev)::view-transition-new(side) {
+    animation: none;
+  }
+  html:active-view-transition-type(tab-next, tab-prev, forward, back)::view-transition-old(root) {
+    animation:
+      rf-out var(--rf-fade) ease-out both,
+      rf-leave var(--rf-move) var(--rf-move-ease) both;
+  }
+  html:active-view-transition-type(tab-next, tab-prev, forward, back)::view-transition-new(root) {
+    animation:
+      rf-in var(--rf-move) var(--rf-move-ease) both,
+      rf-enter var(--rf-move) var(--rf-move-ease) both;
+  }
+  html:active-view-transition-type(tab-next) {
+    --rf-shift: 1.5rem;
+  }
+  html:active-view-transition-type(tab-prev) {
+    --rf-shift: -1.5rem;
+  }
+  html:active-view-transition-type(forward) {
+    --rf-shift: 3.5rem;
+  }
+  html:active-view-transition-type(back) {
+    --rf-shift: -3.5rem;
+  }
+}
+
+/* A big window does not slide from tab to tab. */
+@media (min-width: 64rem) {
+  html:active-view-transition-type(tab-next, tab-prev) {
+    --rf-shift: 0rem !important;
+  }
+}
+
+@keyframes rf-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes rf-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rf-rise {
+  from {
+    opacity: 0;
+    translate: 0 1.75rem;
+  }
+}
+@keyframes rf-enter {
+  from {
+    translate: var(--rf-shift) 0;
+  }
+}
+@keyframes rf-leave {
+  to {
+    translate: calc(var(--rf-shift) / -2) 0;
+  }
+}
+@keyframes rf-corners-open {
+  from {
+    border-radius: var(--rf-radius-sheet);
+  }
+  to {
+    border-radius: 0;
+  }
+}
+@keyframes rf-corners-close {
+  from {
+    border-radius: 0;
+  }
+  to {
+    border-radius: var(--rf-radius-sheet);
+  }
+}
+@media (min-width: 64rem) {
+  @keyframes rf-corners-open {
+    from {
+      border-radius: var(--rf-radius-sheet);
+    }
+    to {
+      border-radius: 0 0 0 var(--rf-radius-sheet);
+    }
+  }
+  @keyframes rf-corners-close {
+    from {
+      border-radius: 0 0 0 var(--rf-radius-sheet);
+    }
+    to {
+      border-radius: var(--rf-radius-sheet);
+    }
+  }
+}

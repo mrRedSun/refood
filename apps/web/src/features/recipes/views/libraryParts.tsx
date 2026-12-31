@@ -2,6 +2,9 @@ import { BookOpen, Button, Chip, CloudOff, Plus, RecipeCard, RotateCcw, Search, 
 import { Option } from "effect"
 import { motion } from "motion/react"
 import { EmptyState } from "../../../components/EmptyState.tsx"
+import { useRouter } from "@tanstack/react-router"
+import { useKept } from "../../../app/transitions/kept.tsx"
+import { leaveFrom, travelMark } from "../../../app/transitions/travel.ts"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { formatNumber } from "../../../i18n/plural.ts"
 import type { RecipeRecord } from "../api/RecipeApi.ts"
@@ -85,6 +88,8 @@ export const LibraryBody = ({ library, className }: { readonly library: Library;
   const { t } = useI18n()
   const words = t.kitchen.library
   const details = useDetails()
+  const router = useRouter()
+  const kept = useKept()
   const { state } = library
   switch (state._tag) {
     case "Loading":
@@ -127,7 +132,14 @@ export const LibraryBody = ({ library, className }: { readonly library: Library;
       return (
         <motion.ul layout className={className}>
           {shown.map((recipe) => (
-            <li key={recipe.id}>
+            <li
+              key={recipe.id}
+              data-travel={travelMark(recipe.id)}
+              onClickCapture={(event) => {
+                leaveFrom(recipe.id, router.state.location.href, event.currentTarget)
+                kept?.previews.set(recipe.id, { content: recipe.content, photo: recipe.photo })
+              }}
+            >
               <RecipeCard
                 title={recipe.content.title}
                 details={details(recipe)}

@@ -32,7 +32,10 @@ export const TabBar = <Id extends string>({ items, active, onSelect, label, clas
       aria-label={label}
       className={cx("pointer-events-none px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))]", className)}
     >
-      <ul className="glass glass-rim pointer-events-auto mx-auto flex max-w-lg rounded-sheet p-1 shadow-floating">
+      <ul
+        data-tab-dock=""
+        className="glass glass-rim pointer-events-auto mx-auto flex max-w-lg rounded-sheet p-1 shadow-floating"
+      >
         {items.map((item) => {
           const selected = item.id === active
           return (

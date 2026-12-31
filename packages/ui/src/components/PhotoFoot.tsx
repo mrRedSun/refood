@@ -17,7 +17,9 @@ export const PhotoFoot = ({
   readonly className?: string
 }) => (
   <div className="grid *:col-start-1 *:row-start-1">
-    {shaded ? <span aria-hidden="true" className="photo-foot pointer-events-none relative isolate -z-10" /> : null}
+    {shaded ? (
+      <span aria-hidden="true" data-hero="shade" className="photo-foot pointer-events-none relative isolate -z-10" />
+    ) : null}
     <div className={cx("min-w-0 pt-16", className)}>{children}</div>
   </div>
 )

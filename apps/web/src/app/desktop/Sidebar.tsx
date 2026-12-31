@@ -1,5 +1,6 @@
-import { Avatar, Icon, IconButton, SquarePen, type IconGlyph } from "@refood/ui"
+import { Avatar, Icon, IconButton, SquarePen, useSpring, type IconGlyph } from "@refood/ui"
 import { useNavigate } from "@tanstack/react-router"
+import { motion } from "motion/react"
 import { useChatSession } from "../../features/chat/ChatSession.tsx"
 import { threadTitle, useStartChat } from "../../features/chat/threads.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
@@ -49,8 +50,9 @@ export const Sidebar = ({
   const navigate = useNavigate()
   const member = useMember()
   const { start, starting } = useStartChat()
+  const { transition } = useSpring("snappy")
   return (
-    <div className="z-10 flex w-16 shrink-0 flex-col gap-3 px-2 py-4 xl:w-58 xl:px-3.5">
+    <div data-sidebar="" className="z-10 flex w-16 shrink-0 flex-col gap-3 px-2 py-4 xl:w-58 xl:px-3.5">
       <p className="px-2.5 text-center text-title text-text xl:text-left">
         <span className="xl:hidden" aria-hidden="true">
           {t.appName.slice(0, 1)}
@@ -69,10 +71,20 @@ export const Sidebar = ({
                 onClick={() => {
                   void navigate({ to: tabPaths[tab] })
                 }}
-                className="flex h-11 w-full cursor-pointer items-center justify-center gap-3 rounded-md text-body font-medium text-text-muted transition-colors hover:text-text aria-[current=page]:bg-surface aria-[current=page]:font-semibold aria-[current=page]:text-text aria-[current=page]:shadow-floating xl:justify-start xl:px-2.5"
+                className="relative flex h-11 w-full cursor-pointer items-center justify-center gap-3 rounded-md text-body font-medium text-text-muted transition-colors hover:text-text aria-[current=page]:font-semibold aria-[current=page]:text-text xl:justify-start xl:px-2.5"
               >
-                <Icon icon={icons[tab]} size={20} />
-                <span className="hidden xl:inline">{t.tabs[tab]}</span>
+                {tab === active ? (
+                  <motion.span
+                    aria-hidden="true"
+                    layoutId="sidebar-current"
+                    transition={transition}
+                    className="absolute inset-0 rounded-md bg-surface shadow-floating"
+                  />
+                ) : null}
+                <span className="relative flex">
+                  <Icon icon={icons[tab]} size={20} />
+                </span>
+                <span className="relative hidden xl:inline">{t.tabs[tab]}</span>
               </button>
             </li>
           ))}

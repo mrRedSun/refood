@@ -14,6 +14,7 @@ import {
 } from "@refood/ui"
 import { Option } from "effect"
 import { AnimatePresence, motion, type PanInfo } from "motion/react"
+import { useState } from "react"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { IngredientList } from "../../recipes/parts/IngredientList.tsx"
 import {
@@ -101,6 +102,13 @@ export const OtherTimers = ({ cooking }: { readonly cooking: CookingControls }) 
   )
 }
 
+const slide = {
+  enter: (direction: number) => ({ opacity: 0, x: 48 * direction }),
+  here: { opacity: 1, x: 0 },
+  leave: (direction: number) => ({ opacity: 0, x: -48 * direction })
+}
+const fade = { enter: { opacity: 0 }, here: { opacity: 1 }, leave: { opacity: 0 } }
+
 /** The step on screen with its timers. It slides in on a turn, and a swipe turns it. */
 export const CurrentStep = ({
   cooking,
@@ -122,17 +130,22 @@ export const CurrentStep = ({
     else if (info.offset.x > swipeDistance) go(session.step - 1)
   }
   const durations = stepDurations(step)
+  // Which way the last turn went: the next step comes in from the right, the one before from the left.
+  const [turn, setTurn] = useState({ step: session.step, direction: 1 })
+  if (turn.step !== session.step) setTurn({ step: session.step, direction: Math.sign(session.step - turn.step) })
   return (
     // The leaving and the arriving step share one grid cell, so they cross over in place. motion's
     // "popLayout" would do it with an inline <style>, which the Content-Security-Policy blocks.
     <div className="grid grid-cols-1">
-      <AnimatePresence initial={false}>
+      <AnimatePresence initial={false} custom={turn.direction}>
         <motion.article
           key={session.step}
           aria-current="step"
-          initial={reduced ? { opacity: 0 } : { opacity: 0, x: 48 }}
-          animate={reduced ? { opacity: 1 } : { opacity: 1, x: 0 }}
-          exit={{ opacity: 0 }}
+          custom={turn.direction}
+          variants={reduced ? fade : slide}
+          initial="enter"
+          animate="here"
+          exit="leave"
           transition={transition}
           onPanEnd={swipe}
           className="col-start-1 row-start-1 flex touch-pan-y flex-col gap-4"

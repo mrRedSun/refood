@@ -1,8 +1,9 @@
 import { Option } from "effect"
-import { useDeferredValue, useMemo, useState } from "react"
+import { useDeferredValue, useEffect, useMemo, useState } from "react"
 import { useCall } from "../../../api/useCall.ts"
 import { useRemote } from "../../../api/useRemote.ts"
 import { useNotices } from "../../../app/Notices.tsx"
+import { useKept } from "../../../app/transitions/kept.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { recipeCalls, type RecipeRecord } from "../api/RecipeApi.ts"
 import { toggleFilter, type LibraryFilter } from "../model/library.ts"
@@ -15,7 +16,11 @@ export const useLibrary = ({ search, onSearch, onOpen }: LibraryScreenProps) => 
   const [query, setQuery] = useState(search.q ?? "")
   const deferred = useDeferredValue(query.trim())
   const request = useMemo(() => recipeCalls.list(deferred), [deferred])
-  const { state, reload } = useRemote(request)
+  const kept = useKept()
+  const { state, reload } = useRemote(request, kept?.libraries.get(deferred))
+  useEffect(() => {
+    if (state._tag === "Ready") kept?.libraries.set(deferred, state.value)
+  }, [kept, deferred, state])
   const filters = search.filters ?? []
   // A job in the URL, after a reload or from a shared link, opens on its progress.
   const [adding, setAdding] = useState(search.job !== undefined)

@@ -26,7 +26,10 @@ export const RecipeCard = ({ title, details, thumbnail, onOpen, className }: Rec
       className
     )}
   >
-    <span className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden bg-surface-muted text-text-muted transition-colors group-hover:bg-surface-pressed">
+    <span
+      data-hero="photo"
+      className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden bg-surface-muted text-text-muted transition-colors group-hover:bg-surface-pressed"
+    >
       {thumbnail.kind === "photo" ? (
         <img src={thumbnail.src} alt="" className="size-full object-cover" />
       ) : (
@@ -34,7 +37,9 @@ export const RecipeCard = ({ title, details, thumbnail, onOpen, className }: Rec
       )}
     </span>
     <span className="flex flex-col px-3.5 py-3">
-      <span className="line-clamp-2 text-callout font-semibold text-text">{title}</span>
+      <span data-hero="title" className="line-clamp-2 text-callout font-semibold text-text">
+        {title}
+      </span>
       <span className="text-footnote text-text-muted">
         {/* A line breaks between two facts, not inside one. */}
         {details.map((detail, index) => (
