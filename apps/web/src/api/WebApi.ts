@@ -7,18 +7,27 @@ import {
   type HouseholdView,
   type SignedInMember
 } from "@refood/domain"
-import { Context, Data, Effect, Layer, Option } from "effect"
-import { FetchHttpClient } from "effect/http"
-import { HttpApiClient } from "effect/http-api"
+import { Context, Effect, Layer, Option } from "effect"
+import { FetchHttpClient, HttpClient } from "effect/http"
+import { HttpApi, HttpApiClient } from "effect/http-api"
+import { ChatGroup } from "./agentContract.ts"
+import { chatApi, type ChatApiShape } from "./chatApi.ts"
+import { ApiUnavailable, transportFailures } from "./errors.ts"
+import { planApi, type PlanApiShape } from "./planApi.ts"
+import { CheckpointsGroup, PlansGroup, RecipesGroup, ShoppingListsGroup } from "./planContract.ts"
 
-/**
- * The api could not be reached or answered something the contract does not describe: offline, a
- * proxy error, a response that does not parse. The Member can try again.
- */
-export class ApiUnavailable extends Data.TaggedError("ApiUnavailable")<{ readonly cause: unknown }> {}
+export { ApiUnavailable } from "./errors.ts"
+
+/** The groups the web app calls that `RefoodApi` does not hold yet; see the contract files. */
+class PendingApi extends HttpApi.make("refood-pending")
+  .add(ChatGroup)
+  .add(PlansGroup)
+  .add(ShoppingListsGroup)
+  .add(CheckpointsGroup)
+  .add(RecipesGroup) {}
 
 /** Everything the web app asks of apps/api. Views reach it through hooks, never by fetching. */
-export interface WebApiShape {
+export interface WebApiShape extends ChatApiShape, PlanApiShape {
   /** The signed-in Member, or `SignInRequired` when the session cookie is missing or expired. */
   readonly me: Effect.Effect<SignedInMember, SignInRequired | ApiUnavailable>
   readonly signOut: Effect.Effect<void, ApiUnavailable>
@@ -31,9 +40,6 @@ export interface WebApiShape {
   readonly createInvite: Effect.Effect<CreatedInvite, SignInRequired | HouseholdRequired | ApiUnavailable>
 }
 
-const unavailable = (cause: unknown) => Effect.fail(new ApiUnavailable({ cause }))
-const transportFailures = { HttpClientError: unavailable, SchemaError: unavailable } as const
-
 export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/WebApi") {
   /**
    * The client derived from the `RefoodApi` contract, against the api at `baseUrl` (the page's own
@@ -44,7 +50,11 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
       WebApi,
       Effect.gen(function* () {
         const client = yield* HttpApiClient.make(RefoodApi, { baseUrl })
+        const pending = yield* HttpApiClient.make(PendingApi, { baseUrl })
+        const http = yield* HttpClient.HttpClient
         return WebApi.of({
+          ...chatApi(pending, http, baseUrl),
+          ...planApi(pending),
           me: client.auth.me().pipe(Effect.catchTags(transportFailures)),
           signOut: client.auth.signOut().pipe(Effect.asVoid, Effect.catchTags(transportFailures)),
           currentHousehold: client.households.current().pipe(
@@ -65,7 +75,7 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
   static readonly live = (baseUrl: string) => WebApi.layer(baseUrl).pipe(Layer.provide(FetchHttpClient.layer))
 }
 
-const withApi = <A, E>(f: (api: WebApiShape) => Effect.Effect<A, E>): Effect.Effect<A, E, WebApi> =>
+export const withApi = <A, E>(f: (api: WebApiShape) => Effect.Effect<A, E>): Effect.Effect<A, E, WebApi> =>
   Effect.flatMap(Effect.service(WebApi), f)
 
 /**
@@ -77,5 +87,9 @@ export const calls = {
   signOut: withApi((api) => api.signOut),
   currentHousehold: withApi((api) => api.currentHousehold),
   createHousehold: (name: string) => withApi((api) => api.createHousehold(name)),
-  createInvite: withApi((api) => api.createInvite)
+  createInvite: withApi((api) => api.createInvite),
+  threads: withApi((api) => api.threads),
+  createThread: withApi((api) => api.createThread),
+  recipes: withApi((api) => api.recipes),
+  currentList: withApi((api) => api.currentList)
 } as const
