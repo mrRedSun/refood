@@ -79,9 +79,23 @@ const packs = (amount: Amount, pack: PackSize, gramsPerPiece: number | undefined
   return Option.map(Option.fromUndefinedOr(gramsPerPiece), (grams) => base.quantity / grams / pack.quantity)
 }
 
+/** The share of the need that is enough to do without one more step. */
+const enough = 0.9
+
+/**
+ * The steps to take for `desired`: rounded up, or one fewer when that still covers nine tenths.
+ * Never none.
+ */
+const stepsFor = (desired: number, step: number): number => {
+  const up = Math.ceil((desired - 1e-9) / step)
+  const down = up - 1
+  return Math.max(1, down * step >= desired * enough - 1e-9 ? down : up)
+}
+
 /**
  * The cart quantity of one product that covers every line it was chosen for: their amounts add up
- * first and are rounded up to the product's step once, so two half bottles of oil make one bottle.
+ * first and are rounded to the product's step once, so two half bottles of oil make one bottle.
+ * A shortfall of at most a tenth does not buy another step: 515 ml is one half-litre bottle.
  * A line whose amount cannot be compared with the pack adds nothing to what the others need, and
  * when none can be compared it is one step. The shop's stock caps the answer.
  */
@@ -102,7 +116,7 @@ export const cartQuantity = (
     )
   )
   const desired = needed.length === 0 ? step : needed.reduce((sum, value) => sum + value, 0)
-  const steps = Math.min(Math.max(1, Math.ceil((desired - 1e-9) / step)), Math.floor(maxQuantity / step))
+  const steps = Math.min(stepsFor(desired, step), Math.floor(maxQuantity / step))
   const rounded = round3(steps * step)
   const stock = product.stock ?? 0
   if (stock <= 0 || rounded <= stock) return rounded
@@ -119,7 +133,7 @@ export interface ChosenLine {
 
 /**
  * The cart quantity of each chosen product, once, however many lines chose it. Lines are never
- * rounded one by one and added: 100 ml and 100 ml of oil are one bottle, 500 ml and 15 ml of a
+ * rounded one by one and added: 100 ml and 100 ml of oil are one bottle, 600 ml and 15 ml of a
  * 0.5 l one are two.
  */
 export const productQuantities = (lines: readonly ChosenLine[]): ReadonlyMap<SilpoProductId, number> =>

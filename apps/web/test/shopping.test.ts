@@ -57,7 +57,8 @@ describe("matchedItems", () => {
   })
 
   it.each([
-    { frying: 500, sauce: 15, bottles: 2 },
+    { frying: 600, sauce: 15, bottles: 2 },
+    { frying: 500, sauce: 15, bottles: 1 },
     { frying: 100, sauce: 100, bottles: 1 },
     { frying: 200, sauce: 15, bottles: 1 }
   ])("buys $bottles bottle(s) of 0,5 l for $frying ml and $sauce ml on two lines", ({ frying, sauce, bottles }) => {

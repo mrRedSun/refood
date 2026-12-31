@@ -50,6 +50,17 @@ describe("cartQuantity", () => {
     assert.strictEqual(cartQuantity([amount(400, "g")], weighed(0.55)), 0.55)
   })
 
+  it("goes one step short when that still covers nine tenths", () => {
+    assert.strictEqual(cartQuantity([amount(600, "g")], weighed(0.55)), 0.55)
+    assert.strictEqual(cartQuantity([amount(515, "ml")], pack("0,5л")), 1)
+    assert.strictEqual(cartQuantity([amount(600, "ml")], pack("0,5л")), 2)
+    // Exactly nine tenths is enough.
+    assert.strictEqual(cartQuantity([amount(1000, "g")], pack("900г")), 1)
+    assert.strictEqual(cartQuantity([amount(100, "g")], weighed(0.55)), 0.55)
+    assert.strictEqual(cartQuantity([amount(500, "ml"), amount(15, "ml")], pack("0,5л")), 1)
+    assert.strictEqual(cartQuantity([amount(300, "g"), amount(300, "g")], weighed(0.55)), 0.55)
+  })
+
   it("adds up the lines of one product before rounding", () => {
     assert.strictEqual(cartQuantity([amount(200, "ml"), amount(15, "ml")], pack("0,5л")), 1)
     assert.strictEqual(cartQuantity([amount(400, "ml"), amount(200, "ml")], pack("0,5л")), 2)
@@ -67,8 +78,9 @@ describe("cartQuantity", () => {
   const Grams = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100_000 }))
   const Size = Schema.Int.check(Schema.isBetween({ minimum: 100, maximum: 5000 }))
 
-  it.prop("covers the amount in the fewest whole packs", [Grams, Size], ([needed, size]) => {
+  it.prop("covers nine tenths of the amount, and never a whole pack too many", [Grams, Size], ([needed, size]) => {
     const packs = cartQuantity([amount(needed, "g")], { displayRatio: `${String(size)}г` })
-    return Number.isInteger(packs) && (packs * size >= needed || packs === 1000) && (packs - 1) * size < needed
+    const enough = packs * size * 10 >= needed * 9 || packs === 1000
+    return Number.isInteger(packs) && packs >= 1 && enough && (packs - 1) * size < needed
   })
 })
