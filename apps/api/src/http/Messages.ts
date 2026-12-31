@@ -1,4 +1,4 @@
-import type { Locale, TokenRefusal } from "@refood/domain"
+import type { Locale, McpScope, TokenRefusal } from "@refood/domain"
 
 /** One page's heading and text. */
 export interface PageText {
@@ -18,6 +18,18 @@ export interface Messages {
   readonly signInUnavailable: PageText
   readonly tryAgain: string
   readonly openRefood: string
+  readonly clientRefused: PageText
+  readonly consentExpired: PageText
+  readonly consent: {
+    readonly title: string
+    readonly heading: (client: string) => string
+    readonly identifiedBy: string
+    readonly registered: string
+    readonly returnsTo: string
+    readonly allow: string
+    readonly deny: string
+    readonly scopes: Readonly<Record<McpScope, string>>
+  }
 }
 
 const en: Messages = {
@@ -46,7 +58,32 @@ const en: Messages = {
     body: "The sign-in service did not answer. Please try again in a few minutes."
   },
   tryAgain: "Try again",
-  openRefood: "Open refood"
+  openRefood: "Open refood",
+  clientRefused: {
+    title: "This app cannot connect",
+    body: "Its identity or return address could not be verified. Nothing was shared with it."
+  },
+  consentExpired: { title: "This request has expired", body: "Start connecting again from the app." },
+  consent: {
+    title: "Connect an app",
+    heading: (client) => `Let ${client} use your refood?`,
+    identifiedBy: "Identified by:",
+    registered: "a registration it made itself",
+    returnsTo: "You will return to:",
+    allow: "Allow",
+    deny: "Cancel",
+    scopes: {
+      "recipes:read": "Read Recipes",
+      "recipes:write": "Add and edit Recipes",
+      "plan:read": "Read weekly plans and shopping lists",
+      "plan:write": "Change weekly plans and shopping lists",
+      "household:read": "See your Household",
+      "kitchen-notes:write": "Write kitchen notes",
+      import: "Import Recipes",
+      "silpo:cart": "Change the Silpo cart",
+      "refood:destructive": "Delete and clear things without asking in refood"
+    }
+  }
 }
 
 const uk: Messages = {
@@ -75,7 +112,32 @@ const uk: Messages = {
     body: "Сервіс входу не відповів. Спробуйте ще раз за кілька хвилин."
   },
   tryAgain: "Спробувати ще раз",
-  openRefood: "Відкрити refood"
+  openRefood: "Відкрити refood",
+  clientRefused: {
+    title: "Цей застосунок не може під’єднатися",
+    body: "Не вдалося перевірити, хто він і куди повертає. Йому нічого не передано."
+  },
+  consentExpired: { title: "Термін запиту минув", body: "Почніть під’єднання в застосунку знову." },
+  consent: {
+    title: "Під’єднати застосунок",
+    heading: (client) => `Дозволити ${client} користуватися вашим refood?`,
+    identifiedBy: "Ідентифікується як:",
+    registered: "реєстрація, яку він створив сам",
+    returnsTo: "Ви повернетеся до:",
+    allow: "Дозволити",
+    deny: "Скасувати",
+    scopes: {
+      "recipes:read": "Читати рецепти",
+      "recipes:write": "Додавати й змінювати рецепти",
+      "plan:read": "Читати тижневі плани та списки покупок",
+      "plan:write": "Змінювати тижневі плани та списки покупок",
+      "household:read": "Бачити ваше домогосподарство",
+      "kitchen-notes:write": "Писати кухонні нотатки",
+      import: "Імпортувати рецепти",
+      "silpo:cart": "Змінювати кошик Сільпо",
+      "refood:destructive": "Видаляти й очищати без запиту в refood"
+    }
+  }
 }
 
 export const messages: Readonly<Record<Locale, Messages>> = { en, uk }
