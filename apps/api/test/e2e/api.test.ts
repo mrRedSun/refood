@@ -35,7 +35,7 @@ const person = (name: string, locale: FakePerson["locale"] = "en"): FakePerson =
 }
 
 /** Signs `who` in through the whole redirect dance, ending on `returnTo`. */
-const signIn = (browser: Browser, who: FakePerson, returnTo = "/auth/me") =>
+const signIn = (browser: Browser, who: FakePerson, returnTo = "/api/auth/me") =>
   Effect.gen(function* () {
     const { issuer } = yield* E2e
     issuer.misbehave({ person: who })
@@ -56,7 +56,7 @@ const signedIn = (who: FakePerson) =>
 const inHousehold = (who: FakePerson, name: string) =>
   Effect.gen(function* () {
     const { browser } = yield* signedIn(who)
-    const created = yield* browser.request("POST", "/households", { json: { name } })
+    const created = yield* browser.request("POST", "/api/households", { json: { name } })
     assert.strictEqual(created.status, 201)
     return { browser, household: yield* json(HouseholdView, created) }
   })
@@ -77,13 +77,13 @@ const beetSalad = (title = "Beet salad") => ({
 
 const createRecipe = (browser: Browser, title?: string) =>
   Effect.gen(function* () {
-    const created = yield* browser.request("POST", "/recipes", { json: beetSalad(title) })
+    const created = yield* browser.request("POST", "/api/recipes", { json: beetSalad(title) })
     assert.strictEqual(created.status, 201)
     return yield* json(RecipeView, created)
   })
 
 const translationPath = (recipe: RecipeView, locale: string) =>
-  `/recipes/${recipe.id}/revisions/${recipe.revisionId}/translations/${locale}`
+  `/api/recipes/${recipe.id}/revisions/${recipe.revisionId}/translations/${locale}`
 
 describe.skipIf(!hasTestDatabase)(
   hasTestDatabase
@@ -105,11 +105,11 @@ describe.skipIf(!hasTestDatabase)(
         Effect.gen(function* () {
           const app = yield* E2e
           const browser = app.browser()
-          const before = yield* browser.request("GET", "/auth/me")
+          const before = yield* browser.request("GET", "/api/auth/me")
           assert.strictEqual(before.status, 401)
           assert.strictEqual((yield* json(Tagged, before))._tag, "SignInRequired")
 
-          const start = yield* browser.request("GET", "/auth/sign-in?returnTo=%2Fauth%2Fme")
+          const start = yield* browser.request("GET", "/auth/sign-in?returnTo=%2Fapi%2Fauth%2Fme")
           assert.strictEqual(start.status, 302)
           const authorize = new URL(start.headers.get("location") ?? "")
           assert.strictEqual(`${authorize.origin}${authorize.pathname}`, `${app.issuer.issuer()}/authorize`)
@@ -126,7 +126,7 @@ describe.skipIf(!hasTestDatabase)(
 
           const callback = yield* browser.request("GET", back.href)
           assert.strictEqual(callback.status, 302)
-          assert.strictEqual(callback.headers.get("location"), "/auth/me")
+          assert.strictEqual(callback.headers.get("location"), "/api/auth/me")
           const setCookies = callback.headers.getSetCookie().join("\n")
           for (const attribute of ["HttpOnly", "Secure", "SameSite=Lax", "Path=/"]) {
             assert.include(setCookies, attribute)
@@ -134,7 +134,7 @@ describe.skipIf(!hasTestDatabase)(
           assert.isTrue(Option.isSome(browser.cookie(sessionCookie)))
           assert.isTrue(Option.isNone(browser.cookie(signInCookie)))
 
-          const me = yield* browser.request("GET", "/auth/me")
+          const me = yield* browser.request("GET", "/api/auth/me")
           assert.strictEqual(me.status, 200)
           const member = yield* json(SignedInMember, me)
           assert.strictEqual(member.displayName, "Olena")
@@ -143,8 +143,8 @@ describe.skipIf(!hasTestDatabase)(
 
           // The same code cannot be used twice, and signing out ends the session.
           assert.strictEqual((yield* browser.request("GET", back.href)).status, 400)
-          assert.strictEqual((yield* browser.request("POST", "/auth/sign-out")).status, 204)
-          assert.strictEqual((yield* browser.request("GET", "/auth/me")).status, 401)
+          assert.strictEqual((yield* browser.request("POST", "/api/auth/sign-out")).status, 204)
+          assert.strictEqual((yield* browser.request("GET", "/api/auth/me")).status, 401)
         })
       )
 
@@ -154,7 +154,7 @@ describe.skipIf(!hasTestDatabase)(
           const { browser: owner, household } = yield* inHousehold(person("Olena", "uk"), "Коваль")
           assert.strictEqual(household.members.length, 1)
 
-          const createdInvite = yield* owner.request("POST", "/households/current/invites")
+          const createdInvite = yield* owner.request("POST", "/api/households/current/invites")
           assert.strictEqual(createdInvite.status, 201)
           const invite = yield* json(CreatedInvite, createdInvite)
           assert.strictEqual(new URL(invite.url).origin, appOrigin)
@@ -172,7 +172,7 @@ describe.skipIf(!hasTestDatabase)(
           assert.notInclude(confirm.text, "<script")
 
           // Nothing joined yet: the confirm page itself changes nothing.
-          const before = yield* guest.request("GET", "/households/current")
+          const before = yield* guest.request("GET", "/api/households/current")
           assert.strictEqual(before.status, 409)
 
           // Confirming posts the form back to the same address, as a browser without JS would.
@@ -181,7 +181,7 @@ describe.skipIf(!hasTestDatabase)(
           assert.strictEqual(joined.headers.get("location"), "/")
 
           for (const browser of [owner, guest]) {
-            const view = yield* json(HouseholdView, yield* browser.request("GET", "/households/current"))
+            const view = yield* json(HouseholdView, yield* browser.request("GET", "/api/households/current"))
             assert.strictEqual(view.household.id, household.household.id)
             assert.deepStrictEqual(view.members.map((member) => member.displayName).sort(), ["Olena", "Taras"])
           }
@@ -190,7 +190,7 @@ describe.skipIf(!hasTestDatabase)(
           const again = app.browser()
           app.issuer.misbehave({ person: person("Iryna") })
           assert.strictEqual((yield* again.navigate("GET", invite.url)).status, 410)
-          const invites = yield* owner.request("GET", "/households/current/invites")
+          const invites = yield* owner.request("GET", "/api/households/current/invites")
           assert.deepStrictEqual(
             (yield* json(Schema.Array(Schema.Struct({ status: Schema.String })), invites)).map((entry) => entry.status),
             ["Used"]
@@ -207,31 +207,31 @@ describe.skipIf(!hasTestDatabase)(
             assert.strictEqual(first.revisionNumber, 1)
             assert.strictEqual(first.content.locale, "en")
 
-            const listed = yield* json(Schema.Array(RecipeView), yield* browser.request("GET", "/recipes"))
+            const listed = yield* json(Schema.Array(RecipeView), yield* browser.request("GET", "/api/recipes"))
             assert.deepStrictEqual(
               listed.map((recipe) => recipe.id),
               [first.id]
             )
-            const found = yield* json(Schema.Array(RecipeView), yield* browser.request("GET", "/recipes?q=beet"))
+            const found = yield* json(Schema.Array(RecipeView), yield* browser.request("GET", "/api/recipes?q=beet"))
             assert.deepStrictEqual(
               found.map((recipe) => recipe.id),
               [first.id]
             )
-            const none = yield* json(Schema.Array(RecipeView), yield* browser.request("GET", "/recipes?q=borshch"))
+            const none = yield* json(Schema.Array(RecipeView), yield* browser.request("GET", "/api/recipes?q=borshch"))
             assert.strictEqual(none.length, 0)
 
-            const got = yield* json(RecipeView, yield* browser.request("GET", `/recipes/${first.id}`))
+            const got = yield* json(RecipeView, yield* browser.request("GET", `/api/recipes/${first.id}`))
             assert.strictEqual(got.revisionId, first.revisionId)
 
             const revised = yield* json(
               RecipeView,
-              yield* browser.request("PUT", `/recipes/${first.id}`, {
+              yield* browser.request("PUT", `/api/recipes/${first.id}`, {
                 json: { basedOn: first.revisionId, content: beetSalad("Beet salad with dill") }
               })
             )
             assert.strictEqual(revised.revisionNumber, 2)
 
-            const stale = yield* browser.request("PUT", `/recipes/${first.id}`, {
+            const stale = yield* browser.request("PUT", `/api/recipes/${first.id}`, {
               json: { basedOn: first.revisionId, content: beetSalad("Lost update") }
             })
             assert.strictEqual(stale.status, 409)
@@ -239,7 +239,7 @@ describe.skipIf(!hasTestDatabase)(
 
             const history = yield* json(
               Schema.Array(RevisionEntry),
-              yield* browser.request("GET", `/recipes/${first.id}/revisions`)
+              yield* browser.request("GET", `/api/recipes/${first.id}/revisions`)
             )
             assert.deepStrictEqual(
               history.map((entry) => entry.number),
@@ -250,7 +250,7 @@ describe.skipIf(!hasTestDatabase)(
               Schema.Array(RecipeChangeView),
               yield* browser.request(
                 "GET",
-                `/recipes/${first.id}/diff?from=${first.revisionId}&to=${revised.revisionId}`
+                `/api/recipes/${first.id}/diff?from=${first.revisionId}&to=${revised.revisionId}`
               )
             )
             assert.deepStrictEqual(
@@ -260,27 +260,30 @@ describe.skipIf(!hasTestDatabase)(
 
             const restored = yield* json(
               RecipeView,
-              yield* browser.request("POST", `/recipes/${first.id}/restore`, {
+              yield* browser.request("POST", `/api/recipes/${first.id}/restore`, {
                 json: { revisionId: first.revisionId, basedOn: revised.revisionId }
               })
             )
             assert.strictEqual(restored.revisionNumber, 3)
             assert.strictEqual(restored.content.title, "Beet salad")
 
-            const removed = yield* browser.request("DELETE", `/recipes/${first.id}?version=${String(restored.version)}`)
+            const removed = yield* browser.request(
+              "DELETE",
+              `/api/recipes/${first.id}?version=${String(restored.version)}`
+            )
             assert.strictEqual(removed.status, 204)
-            assert.strictEqual((yield* browser.request("GET", `/recipes/${first.id}`)).status, 404)
-            const afterDelete = yield* json(Schema.Array(RecipeView), yield* browser.request("GET", "/recipes"))
+            assert.strictEqual((yield* browser.request("GET", `/api/recipes/${first.id}`)).status, 404)
+            const afterDelete = yield* json(Schema.Array(RecipeView), yield* browser.request("GET", "/api/recipes"))
             assert.strictEqual(afterDelete.length, 0)
 
             const back = yield* json(
               RecipeView,
-              yield* browser.request("POST", `/recipes/${first.id}/undelete`, {
+              yield* browser.request("POST", `/api/recipes/${first.id}/undelete`, {
                 json: { version: restored.version + 1 }
               })
             )
             assert.strictEqual(back.content.title, "Beet salad")
-            assert.strictEqual((yield* browser.request("GET", `/recipes/${first.id}`)).status, 200)
+            assert.strictEqual((yield* browser.request("GET", `/api/recipes/${first.id}`)).status, 200)
           })
       )
 
@@ -357,12 +360,16 @@ describe.skipIf(!hasTestDatabase)(
 
           const { browser: stranger } = yield* inHousehold(person("Iryna"), "Shevchenky")
           const attempts: readonly (readonly [string, string, unknown])[] = [
-            ["GET", `/recipes/${recipe.id}`, undefined],
-            ["PUT", `/recipes/${recipe.id}`, { basedOn: recipe.revisionId, content: beetSalad("Taken over") }],
-            ["DELETE", `/recipes/${recipe.id}?version=${String(recipe.version)}`, undefined],
-            ["GET", `/recipes/${recipe.id}/revisions`, undefined],
-            ["GET", `/recipes/${recipe.id}/diff?from=${recipe.revisionId}&to=${recipe.revisionId}`, undefined],
-            ["POST", `/recipes/${recipe.id}/restore`, { revisionId: recipe.revisionId, basedOn: recipe.revisionId }],
+            ["GET", `/api/recipes/${recipe.id}`, undefined],
+            ["PUT", `/api/recipes/${recipe.id}`, { basedOn: recipe.revisionId, content: beetSalad("Taken over") }],
+            ["DELETE", `/api/recipes/${recipe.id}?version=${String(recipe.version)}`, undefined],
+            ["GET", `/api/recipes/${recipe.id}/revisions`, undefined],
+            ["GET", `/api/recipes/${recipe.id}/diff?from=${recipe.revisionId}&to=${recipe.revisionId}`, undefined],
+            [
+              "POST",
+              `/api/recipes/${recipe.id}/restore`,
+              { revisionId: recipe.revisionId, basedOn: recipe.revisionId }
+            ],
             ["GET", translationPath(recipe, "uk"), undefined],
             ["GET", translationPath(recipe, "en"), undefined],
             ["DELETE", translationPath(recipe, "uk"), undefined]
@@ -371,18 +378,18 @@ describe.skipIf(!hasTestDatabase)(
             const page = yield* stranger.request(method, path, body === undefined ? {} : { json: body })
             assert.strictEqual(page.status, 404, `${method} ${path}`)
           }
-          const theirs = yield* json(Schema.Array(RecipeView), yield* stranger.request("GET", "/recipes?q=beet"))
+          const theirs = yield* json(Schema.Array(RecipeView), yield* stranger.request("GET", "/api/recipes?q=beet"))
           assert.strictEqual(theirs.length, 0)
           assert.strictEqual(model.calls.length, callsBefore, "a refused read never reaches the model")
 
           // The Recipe and its cached translation are untouched.
-          const still = yield* json(RecipeView, yield* home.request("GET", `/recipes/${recipe.id}`))
+          const still = yield* json(RecipeView, yield* home.request("GET", `/api/recipes/${recipe.id}`))
           assert.strictEqual(still.revisionId, recipe.revisionId)
           assert.strictEqual((yield* home.request("GET", translationPath(recipe, "uk"))).status, 200)
           assert.strictEqual(model.calls.length, callsBefore)
 
           const { browser: newcomer } = yield* signedIn(person("Petro"))
-          assert.strictEqual((yield* newcomer.request("GET", `/recipes/${recipe.id}`)).status, 409)
+          assert.strictEqual((yield* newcomer.request("GET", `/api/recipes/${recipe.id}`)).status, 409)
         })
       )
 
@@ -391,23 +398,23 @@ describe.skipIf(!hasTestDatabase)(
           const app = yield* E2e
           const { browser } = yield* inHousehold(person("Olena"), "Kovals")
           for (const origin of [null, "https://evil.example", "http://refood.test"]) {
-            const page = yield* browser.request("POST", "/recipes", { json: beetSalad(), origin })
+            const page = yield* browser.request("POST", "/api/recipes", { json: beetSalad(), origin })
             assert.strictEqual(page.status, 403, `Origin ${String(origin)}`)
             assert.strictEqual(page.headers.get("content-security-policy")?.includes("frame-ancestors 'none'"), true)
           }
-          const listed = yield* json(Schema.Array(RecipeView), yield* browser.request("GET", "/recipes"))
+          const listed = yield* json(Schema.Array(RecipeView), yield* browser.request("GET", "/api/recipes"))
           assert.strictEqual(listed.length, 0, "no refused write took effect")
 
           // The invite confirm form is a write too.
-          const invite = yield* json(CreatedInvite, yield* browser.request("POST", "/households/current/invites"))
+          const invite = yield* json(CreatedInvite, yield* browser.request("POST", "/api/households/current/invites"))
           const guest = app.browser()
           app.issuer.misbehave({ person: person("Taras") })
           assert.strictEqual((yield* guest.navigate("GET", invite.url)).status, 200)
           const forged = yield* guest.request("POST", invite.url, { form: {}, origin: "https://evil.example" })
           assert.strictEqual(forged.status, 403)
-          assert.strictEqual((yield* guest.request("GET", "/households/current")).status, 409)
-          assert.strictEqual((yield* browser.request("POST", "/auth/sign-out", { origin: null })).status, 403)
-          assert.strictEqual((yield* browser.request("GET", "/auth/me")).status, 200)
+          assert.strictEqual((yield* guest.request("GET", "/api/households/current")).status, 409)
+          assert.strictEqual((yield* browser.request("POST", "/api/auth/sign-out", { origin: null })).status, 403)
+          assert.strictEqual((yield* browser.request("GET", "/api/auth/me")).status, 200)
         })
       )
     })

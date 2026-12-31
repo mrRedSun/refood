@@ -46,7 +46,7 @@ The test browser keeps cookies, sends `Origin` the way a browser does (on every 
 The scenarios:
 
 1. `/health` answers.
-2. Signing in: `/auth/me` is refused, then the whole redirect through the issuer sets the session cookie and `/auth/me` returns the Member. A replayed callback is refused, and signing out ends the session.
+2. Signing in: `/api/auth/me` is refused, then the whole redirect through the issuer sets the session cookie and `/api/auth/me` returns the Member. A replayed callback is refused, and signing out ends the session.
 3. A Member creates a Household and an invite. A second Member opens the link, signs in on the way, sees the confirm page (no JavaScript), joins by posting it, and both see the Household. The invite cannot be used again.
 4. A Recipe's life: create, list and search, read, revise, a stale revision answered with `409`, history, diff, restore, delete and undelete.
 5. Translation: the first read in Ukrainian calls the model once, the second comes from the cache, and after eviction the model is asked again.
