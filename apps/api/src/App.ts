@@ -1,5 +1,12 @@
 import { NodeFileSystem, NodeHttpServer, NodeServices } from "@effect/platform-node"
-import { AgentRuntime, AskChef, ModelProviderLive, ModelProviderSettings, RecipeTranslatorLive } from "@refood/agent"
+import {
+  AgentRuntime,
+  AskChef,
+  ModelProviderLive,
+  ModelProviderSettings,
+  ProductMatcherLive,
+  RecipeTranslatorLive
+} from "@refood/agent"
 import {
   AvatarRepositoryLive,
   ChatThreadRepositoryLive,
@@ -156,7 +163,8 @@ const ImportsLive = ImportJobs.layerFor("api").pipe(Layer.provide(ImporterLive),
 const ModelFeatures = Layer.mergeAll(
   ImportsLive,
   AskChef.layer,
-  RecipeTranslations.layer.pipe(Layer.provide(TranslationLimiter.layer), Layer.provideMerge(RecipeTranslatorLive))
+  ProductMatcherLive,
+  RecipeTranslations.layer.pipe(Layer.provideMerge(TranslationLimiter.layer), Layer.provideMerge(RecipeTranslatorLive))
 )
 
 /**

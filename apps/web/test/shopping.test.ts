@@ -1,8 +1,14 @@
-import { ItemMatch, SilpoProductId } from "@refood/domain"
+import { ItemMatch, PositiveQuantity, ShoppingListItemId, SilpoProductId } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { parseAmount } from "../src/features/plan/ItemSheet.tsx"
-import { cartLines, estimatedTotal, matchedItems, withPendingTicks } from "../src/features/plan/shopping.ts"
+import {
+  cartLines,
+  estimatedTotal,
+  type Matched,
+  matchedItems,
+  withPendingTicks
+} from "../src/features/plan/shopping.ts"
 import { addWeeks, parseWeek, weekOf } from "../src/features/plan/week.ts"
 import { planIds, shoppingList } from "./planFixtures.ts"
 
@@ -16,6 +22,9 @@ const matches = Schema.decodeUnknownSync(Schema.Array(ItemMatch))([
     suggestion: { productId: "plain", quantity: 2, substituted: true }
   }
 ])
+
+const quantityOf = (entry: Matched | undefined) =>
+  entry?.choice._tag === "Counted" ? entry.choice.quantity : undefined
 
 describe("matchedItems", () => {
   it("takes the suggestion as a substitute, and the Member's pick over it", () => {
@@ -39,10 +48,60 @@ describe("matchedItems", () => {
       }
     ])
     const picked = (productId: string) =>
-      matchedItems(items, offered, new Map(items.map((item) => [item.id, SilpoProductId.make(productId)])))[0]?.quantity
+      quantityOf(
+        matchedItems(items, offered, new Map(items.map((item) => [item.id, SilpoProductId.make(productId)])))[0]
+      )
     expect(picked("large")).toBe(1)
     expect(picked("small")).toBe(5)
-    expect(matchedItems(items, offered, new Map())[0]?.quantity).toBe(5)
+    expect(quantityOf(matchedItems(items, offered, new Map())[0])).toBe(5)
+  })
+
+  it.each([
+    { frying: 500, sauce: 15, bottles: 2 },
+    { frying: 100, sauce: 100, bottles: 1 },
+    { frying: 200, sauce: 15, bottles: 1 }
+  ])("buys $bottles bottle(s) of 0,5 l for $frying ml and $sauce ml on two lines", ({ frying, sauce, bottles }) => {
+    const [milk] = shoppingList().items
+    if (milk === undefined) throw new Error("no line")
+    const line = (id: string, name: string, quantity: number) => ({
+      ...milk,
+      id: ShoppingListItemId.make(id),
+      name,
+      amount: Option.some({ quantity: PositiveQuantity.make(quantity), unit: "ml" as const })
+    })
+    const items = [line(planIds.milk, "Oil, for frying", frying), line(planIds.slot, "Oil, for the sauce", sauce)]
+    const oil = Schema.decodeUnknownSync(Schema.Array(ItemMatch))(
+      items.map(({ id }) => ({
+        itemId: id,
+        candidates: [
+          { productId: "oil", title: "Олія 0,5л", price: 50, unit: "0,5л", displayRatio: "0,5л", inStock: true }
+        ],
+        // Each line's own suggestion is one bottle: the two are not added up.
+        suggestion: { productId: "oil", quantity: 1, substituted: false }
+      }))
+    )
+    const matched = matchedItems(items, oil, new Map())
+    expect(matched.map((entry) => entry.choice._tag)).toEqual(["Counted", "CountedWith"])
+    // The api adds up the lines it is sent, so one product is sent once.
+    expect(cartLines(matched)).toEqual([{ itemId: planIds.milk, productId: "oil", quantity: bottles }])
+    expect(estimatedTotal(matched)).toBe(50 * bottles)
+  })
+
+  it("chooses nothing that was not judged until the Member picks", () => {
+    const { items } = shoppingList()
+    const unjudged = Schema.decodeUnknownSync(Schema.Array(ItemMatch))([
+      {
+        itemId: planIds.milk,
+        unjudged: true,
+        candidates: [{ productId: "soap", title: "Milk soap", price: 35, unit: "pcs", inStock: true }],
+        suggestion: null
+      }
+    ])
+    const matched = matchedItems(items, unjudged, new Map())
+    expect(cartLines(matched)).toEqual([])
+    expect(estimatedTotal(matched)).toBe(0)
+    const picked = new Map(items.map((item) => [item.id, SilpoProductId.make("soap")]))
+    expect(cartLines(matchedItems(items, unjudged, picked))).toHaveLength(1)
   })
 
   it("leaves out what is ticked as already at home", () => {

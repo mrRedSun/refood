@@ -1,4 +1,4 @@
-import { CurrentMember, RefoodApi } from "@refood/domain"
+import { CurrentMember, ProductMatcher, ProductMatcherUnavailable, RefoodApi } from "@refood/domain"
 import {
   addItem,
   copyWeek,
@@ -19,6 +19,7 @@ import {
 import { SilpoClient } from "@refood/silpo"
 import { Effect, Fiber, FiberSet, Layer } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
+import { TranslationLimiter, webClient } from "../TranslationLimiter.ts"
 import { householdScope } from "./HouseholdScope.ts"
 
 /**
@@ -73,13 +74,27 @@ const PlanHandlers = HttpApiBuilder.group(
 const listOf = <A, E, R>(work: Effect.Effect<A, E, R>) =>
   Effect.map(recorded(work), ({ checkpointId, value }) => ({ checkpointId, list: value }))
 
+const spent = Effect.fail(new ProductMatcherUnavailable({ cause: "The Member's model calls are used up" }))
+
+/** What matching gets when the Member may not call the model now: it then suggests nothing. */
+const noMatcher = ProductMatcher.of({ searches: () => spent, judge: () => spent })
+
 const ShoppingListHandlers = HttpApiBuilder.group(
   RefoodApi,
   "shoppingLists",
   Effect.fn(function* (handlers) {
     const inStore = yield* storeRunner
     const silpo = yield* SilpoClient
+    const matcher = yield* ProductMatcher
+    const limiter = yield* TranslationLimiter
     const cartJobs = yield* FiberSet.make()
+    /** Matching calls the model, so it takes from the same allowance as translations. */
+    const allowedMatcher = Effect.flatMap(Effect.service(CurrentMember), (member) =>
+      limiter.take(member.id, webClient).pipe(
+        Effect.as(matcher),
+        Effect.catchTag("TranslationRateLimited", () => Effect.succeed(noMatcher))
+      )
+    )
 
     return handlers
       .handle("generate", ({ payload }) =>
@@ -89,7 +104,16 @@ const ShoppingListHandlers = HttpApiBuilder.group(
       .handle("addItem", ({ params, payload }) => inStore(listOf(addItem(params.id, payload))))
       .handle("patchItem", ({ params, payload }) => inStore(listOf(patchItem(params.id, params.itemId, payload))))
       .handle("removeItem", ({ params, query }) => inStore(listOf(removeItem(params.id, params.itemId, query.version))))
-      .handle("match", ({ params }) => inStore(Effect.provideService(matchList(params.id), SilpoClient, silpo)))
+      .handle("match", ({ params }) =>
+        Effect.flatMap(allowedMatcher, (allowed) =>
+          inStore(
+            matchList(params.id).pipe(
+              Effect.provideService(SilpoClient, silpo),
+              Effect.provideService(ProductMatcher, allowed)
+            )
+          )
+        )
+      )
       .handle("sync", ({ params, payload }) =>
         inStore(
           // A client that hangs up must not leave the cart changed with nothing recorded to undo.

@@ -2,12 +2,13 @@ import type { CartSyncResult, ItemMatch, ShoppingList, ShoppingListItemId, Silpo
 import { Button, Icon, ListGroup, ListRow, RotateCcw, Sheet, ShoppingBasket, Skeleton, type Change } from "@refood/ui"
 import { Option } from "effect"
 import { useState } from "react"
-import type { CartError } from "../../api/planApi.ts"
+import type { CartError, ProductCandidate } from "../../api/planApi.ts"
 import { outcomeOf } from "../../api/remote.ts"
 import { useRun } from "../../api/Run.tsx"
 import { useRemote } from "../../api/useRemote.ts"
 import { calls, withApi } from "../../api/WebApi.ts"
 import { useNotices } from "../../app/Notices.tsx"
+import type { Dictionary } from "../../i18n/dictionary.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { formatNumber } from "../../i18n/plural.ts"
 import { useMember } from "../../session/Session.tsx"
@@ -52,6 +53,10 @@ interface Applied {
 }
 
 const returnTo = "/plan?view=shopping"
+
+/** A weighed product's price is per kilogram, written in the Member's language. */
+const priced = (t: Dictionary, product: ProductCandidate): string =>
+  t.shopping.price(product.price, product.weighted === true ? t.shopping.units.kg : product.unit)
 
 /** Why there is no cart to fill, with the way to get one. */
 const Connect = ({ again }: { readonly again: boolean }) => {
@@ -115,7 +120,7 @@ const SwapSheet = ({
             <ListRow
               key={product.productId}
               title={product.title}
-              description={product.inStock ? t.shopping.price(product.price, product.unit) : t.shopping.outOfStock}
+              description={product.inStock ? priced(t, product) : t.shopping.outOfStock}
               {...(product.inStock
                 ? {
                     onPress: () => {
@@ -172,7 +177,7 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
     if (known === undefined) return
     const lines = cartLines(matchedItems(list.items, known, choices))
     if (lines.length === 0) {
-      notify(t.shopping.nothingToAdd)
+      notify(t.shopping.nothingChosen)
       return
     }
     const outcome = outcomeOf(await run(withApi((api) => api.syncCart(list.id, list.version, lines))))
@@ -197,18 +202,42 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
     })
   }
 
+  const unchosenTitle = (match: ItemMatch): string => {
+    if (match.notShopped === true) return t.shopping.notShopped
+    if (match.candidates.length === 0) return t.shopping.notFound
+    return match.unjudged === true ? t.shopping.choose : t.shopping.outOfStock
+  }
+
+  const description = ({ choice, item, substituted }: Matched): string => {
+    if (choice._tag === "Unchosen") return item.name
+    return [
+      item.name,
+      priced(t, choice.product),
+      ...(substituted ? [t.shopping.substituted] : []),
+      ...(choice._tag === "CountedWith" ? [t.shopping.countedWith(choice.name)] : [])
+    ].join(" · ")
+  }
+
+  /** A cart quantity: kilograms of a weighed product, else a bare count. */
+  const quantity = (count: number, weighed: boolean): string =>
+    weighed ? `${formatNumber(locale, count)}\u00a0${t.shopping.units.kg}` : formatNumber(locale, count)
+  /** How much of a product a line or an added product stands for. */
+  const taken = (count: number, weighed: boolean): string =>
+    weighed ? quantity(count, weighed) : `× ${quantity(count, weighed)}`
+
   const changes = (result: CartSyncResult): readonly Change[] =>
     diffLines(result.changed, found?.matches ?? []).map((line): Change => {
       const name = Option.match(line.product, {
         onNone: () => t.shopping.unnamedProduct,
-        onSome: (product) => `${product.title} · ${t.shopping.price(product.price, product.unit)}`
+        onSome: (product) => `${product.title} · ${priced(t, product)}`
       })
+      const weighed = Option.exists(line.product, (product) => product.weighted === true)
       return {
         kind: line.from === 0 ? "added" : line.to === 0 ? "removed" : "changed",
         text:
           line.from === 0
-            ? `${name} · × ${formatNumber(locale, line.to)}`
-            : `${name} · ${t.shopping.quantityChange(line.from, line.to)}`
+            ? `${name} · ${taken(line.to, weighed)}`
+            : `${name} · ${t.shopping.quantityChange(quantity(line.from, weighed), quantity(line.to, weighed))}`
       }
     })
 
@@ -234,19 +263,8 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
             {matched.map((entry) => (
               <ListRow
                 key={entry.item.id}
-                title={Option.match(entry.product, {
-                  onNone: () => t.shopping.notFound,
-                  onSome: (product) => product.title
-                })}
-                description={Option.match(entry.product, {
-                  onNone: () => entry.item.name,
-                  onSome: (product) =>
-                    [
-                      entry.item.name,
-                      t.shopping.price(product.price, product.unit),
-                      ...(entry.substituted ? [t.shopping.substituted] : [])
-                    ].join(" · ")
-                })}
+                title={entry.choice._tag === "Unchosen" ? unchosenTitle(entry.match) : entry.choice.product.title}
+                description={description(entry)}
                 {...(entry.match.candidates.length === 0
                   ? {}
                   : {
@@ -259,16 +277,22 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
                             setSwapping(entry.item.id)
                           }}
                         >
-                          <span aria-hidden="true">{`× ${formatNumber(locale, entry.quantity)}`}</span>
+                          {entry.choice._tag === "Counted" ? (
+                            <span aria-hidden="true">
+                              {taken(entry.choice.quantity, entry.choice.product.weighted === true)}
+                            </span>
+                          ) : null}
                         </Button>
                       )
                     })}
               />
             ))}
           </ListGroup>
-          <p className="px-1 text-callout font-semibold tabular-nums text-text">
-            {t.shopping.total(estimatedTotal(matched))}
-          </p>
+          {estimatedTotal(matched) === 0 ? null : (
+            <p className="px-1 text-callout font-semibold tabular-nums text-text">
+              {t.shopping.total(estimatedTotal(matched))}
+            </p>
+          )}
         </>
       )}
       <Button

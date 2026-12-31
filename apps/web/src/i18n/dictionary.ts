@@ -307,11 +307,17 @@ export interface Dictionary {
     readonly swapTitle: (name: string) => string
     readonly substituted: string
     readonly notFound: string
+    /** A line with products that nothing judged, so the Member picks. */
+    readonly choose: string
+    readonly nothingChosen: string
+    /** A line such as tap water, for which nothing is bought. */
+    readonly notShopped: string
+    readonly countedWith: (name: string) => string
     readonly outOfStock: string
     readonly total: (uah: number) => string
     readonly price: (uah: number, unit: string) => string
     readonly synced: (added: number) => string
-    readonly quantityChange: (from: number, to: number) => string
+    readonly quantityChange: (from: string, to: string) => string
     readonly unnamedProduct: string
     readonly nothingToAdd: string
     readonly slotPassed: string

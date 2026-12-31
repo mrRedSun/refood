@@ -2,10 +2,14 @@ import {
   type AgentCheckpointId,
   type AggregateVersion,
   type CartLine,
+  cartQuantity,
   CartUndo,
   CheckpointNotFound,
   clipText,
+  isUnaskedCured,
   type ItemMatch,
+  type LineSearch,
+  ProductMatcher,
   type ShoppingListItem,
   ShoppingItemNotFound,
   type ShoppingListId,
@@ -31,7 +35,9 @@ import { PlanningStore } from "./PlanningStore.ts"
 
 /** The most lines one match searches for, which is also the most one sync writes. */
 const maxMatched = 100
-const candidatesPerItem = 5
+const resultsPerQuery = 8
+/** The most products of one line that are judged and offered. */
+const candidatesPerItem = 12
 
 /** Turns `packages/silpo`'s failures into the ones that cross HTTP and MCP. */
 const silpoFailure = <A, R>(effect: Effect.Effect<A, SilpoAccessError | SilpoSessionError, R>) =>
@@ -47,57 +53,154 @@ const silpoFailure = <A, R>(effect: Effect.Effect<A, SilpoAccessError | SilpoSes
     })
   )
 
-const round3 = (value: number): number => Number(value.toFixed(3))
+/** What one line is searched with, and whether the model said so. */
+type Searching =
+  | { readonly _tag: "Words"; readonly queries: readonly string[]; readonly gramsPerPiece: Option.Option<number> }
+  /** Nothing is bought for the line. */
+  | { readonly _tag: "Nothing" }
+  /** The line's own name, as written: what there is without the model. */
+  | { readonly _tag: "Name"; readonly queries: readonly string[] }
+
+const clipQuery = (query: string): string => clipText(query, 200, { measure: "utf16" })
+
+const searchingFor = (item: ShoppingListItem, search: Option.Option<LineSearch>): Searching =>
+  Option.match(search, {
+    onNone: (): Searching => ({ _tag: "Name", queries: [clipQuery(item.name)] }),
+    onSome: ({ gramsPerPiece, queries }): Searching =>
+      queries.length === 0 ? { _tag: "Nothing" } : { _tag: "Words", queries: queries.map(clipQuery), gramsPerPiece }
+  })
+
+const queriesOf = (searching: Searching): readonly string[] => (searching._tag === "Nothing" ? [] : searching.queries)
 
 /**
- * Suggested cart quantity for one ShoppingList line and one Silpo product.
- *
- * For `weighted: true` products, Silpo expresses both `step` and cart quantities in **kilograms**,
- * regardless of what `displayRatio` shows (e.g. `displayRatio: "100г"`). Requested grams are
- * converted to kilograms and rounded up to a multiple of `step`, capped at available stock.
+ * Each query's answers in turn, one product from each, so no query crowds out the others, without
+ * those `dropped`.
  */
-const suggestedQuantity = (item: ShoppingListItem, product: SilpoProduct): number => {
-  const step = product.step > 0 ? product.step : 1
-  const amount = Option.getOrUndefined(item.amount)
-  let desired = step
-  if (product.weighted) {
-    if (amount?.unit === "g") desired = amount.quantity / 1000
-    else if (amount?.unit === "kg") desired = amount.quantity
-  } else if (amount?.unit === "piece") {
-    desired = amount.quantity
+const merged = (
+  answers: readonly (readonly SilpoProduct[])[],
+  dropped: (product: SilpoProduct) => boolean
+): readonly SilpoProduct[] => {
+  const products = new Map<SilpoProductId, SilpoProduct>()
+  const longest = Math.max(0, ...answers.map((answer) => answer.length))
+  for (let rank = 0; rank < longest; rank += 1) {
+    for (const answer of answers) {
+      const product = answer[rank]
+      if (product !== undefined && !dropped(product)) products.set(product.id, product)
+    }
   }
-  const steps = Math.max(1, Math.ceil((desired - 1e-9) / step))
-  const rounded = round3(steps * step)
-  if (product.stock > 0 && rounded > product.stock) {
-    const maxSteps = Math.floor((product.stock + 1e-9) / step)
-    return maxSteps >= 1 ? round3(maxSteps * step) : round3(product.stock)
-  }
-  return rounded
+  return [...products.values()].slice(0, candidatesPerItem)
 }
 
-const matchOf = (item: ShoppingListItem, products: readonly SilpoProduct[], slotPassed: boolean): ItemMatch => ({
-  itemId: item.id,
-  ...(slotPassed && products.length > 0 ? { slotPassed } : {}),
-  candidates: products.map((product) => ({
-    productId: product.id,
-    title: product.title,
-    price: product.price,
-    unit: product.unit,
-    inStock: product.inStock,
-    slug: product.slug,
-    displayPrice: product.displayPrice,
-    displayRatio: product.displayRatio,
-    weighted: product.weighted,
-    step: product.step,
-    stock: product.stock,
-    companyId: product.companyId,
-    branchId: product.branchId
-  })),
-  suggestion: Option.map(Option.fromNullishOr(products.find((product) => product.inStock)), (product) => ({
-    productId: product.id,
-    quantity: suggestedQuantity(item, product),
-    substituted: product.id !== products[0]?.id
+const offered = (product: SilpoProduct) => ({
+  title: product.title,
+  size: product.weighted ? "by weight" : (product.displayRatio ?? product.unit)
+})
+
+interface Line {
+  readonly item: ShoppingListItem
+  readonly searching: Searching
+  readonly products: readonly SilpoProduct[]
+}
+
+/**
+ * One line's answer. `fitting` holds the products judged to be what the line asks for, best first,
+ * or none when nothing judged them; then nothing is suggested.
+ */
+const matchOf = (
+  { item, products, searching }: Line,
+  fitting: Option.Option<readonly number[]>,
+  slotPassed: boolean
+): ItemMatch => {
+  const judged = Option.map(fitting, (positions) =>
+    positions.flatMap((position) => Option.toArray(Option.fromUndefinedOr(products[position])))
+  )
+  const shown = Option.getOrElse(judged, () => products)
+  const gramsPerPiece = searching._tag === "Words" ? searching.gramsPerPiece : Option.none<number>()
+  const best = Option.flatMap(judged, (chosen) => Option.fromUndefinedOr(chosen.find((product) => product.inStock)))
+  return {
+    itemId: item.id,
+    ...(slotPassed && shown.length > 0 ? { slotPassed } : {}),
+    ...(Option.isNone(judged) && products.length > 0 ? { unjudged: true } : {}),
+    ...(searching._tag === "Nothing" ? { notShopped: true } : {}),
+    ...Option.match(gramsPerPiece, { onNone: () => ({}), onSome: (grams) => ({ gramsPerPiece: grams }) }),
+    candidates: shown.map((product) => ({
+      productId: product.id,
+      title: product.title,
+      price: product.price,
+      unit: product.unit,
+      inStock: product.inStock,
+      slug: product.slug,
+      displayPrice: product.displayPrice,
+      displayRatio: product.displayRatio,
+      weighted: product.weighted,
+      step: product.step,
+      stock: product.stock,
+      companyId: product.companyId,
+      branchId: product.branchId
+    })),
+    suggestion: Option.map(best, (product) => ({
+      productId: product.id,
+      quantity: cartQuantity([item.amount], product, Option.getOrUndefined(gramsPerPiece)),
+      substituted: product.id !== shown[0]?.id
+    }))
+  }
+}
+
+/** Which of each line's products are what it asks for; none for every line the model cannot judge. */
+const judgements = Effect.fnUntraced(function* (lines: readonly Line[]) {
+  const matcher = yield* ProductMatcher
+  // Only answers to the model's own words are judged: without the words the model is not there.
+  const asked = lines.filter((line) => line.searching._tag === "Words" && line.products.length > 0)
+  const answers = yield* matcher
+    .judge(
+      asked.map(({ item, products }) => ({
+        line: { name: item.name, amount: item.amount },
+        products: products.map(offered)
+      }))
+    )
+    .pipe(Effect.catchTag("ProductMatcherUnavailable", () => Effect.succeed([])))
+  const byItem = new Map(asked.map(({ item }, index) => [item.id, answers[index] ?? Option.none()]))
+  return lines.map((line) =>
+    line.products.length === 0 ? Option.some<readonly number[]>([]) : (byItem.get(line.item.id) ?? Option.none())
+  )
+})
+
+/**
+ * What the shop offers for each line. The model names what to search for and judges what came back
+ * (`ProductMatcher`). Without it each line is searched by its name and nothing is suggested.
+ */
+export const matchItems = Effect.fn("SilpoCart.matchItems")(function* (
+  items: readonly ShoppingListItem[],
+  search: (
+    queries: readonly string[],
+    limit: number
+  ) => Effect.Effect<
+    { readonly found: readonly (readonly SilpoProduct[])[]; readonly slotPassed: boolean },
+    SilpoSessionError
+  >
+): Effect.fn.Return<readonly ItemMatch[], SilpoSessionError, ProductMatcher> {
+  const matcher = yield* ProductMatcher
+  const searches = yield* matcher
+    .searches(items.map(({ amount, name }) => ({ name, amount })))
+    .pipe(Effect.catchTag("ProductMatcherUnavailable", () => Effect.succeed([])))
+  const wanted = items.map((item, index) => ({
+    item,
+    searching: searchingFor(item, searches[index] ?? Option.none())
   }))
+  const queries = [...new Set(wanted.flatMap(({ searching }) => queriesOf(searching)))]
+  const { found, slotPassed } =
+    queries.length === 0 ? { found: [], slotPassed: false } : yield* search(queries, resultsPerQuery)
+  const answers = new Map(queries.map((query, index) => [query, found[index] ?? []]))
+  const lines = wanted.map((line) => ({
+    ...line,
+    // Without the model the Member chooses, so then everything found is offered.
+    products: merged(
+      queriesOf(line.searching).map((query) => answers.get(query) ?? []),
+      (product) => line.searching._tag === "Words" && isUnaskedCured(line.item.name, product.title)
+    )
+  }))
+  const fitting = yield* judgements(lines)
+  return lines.map((line, index) => matchOf(line, fitting[index] ?? Option.none(), slotPassed))
 })
 
 /** Current Silpo products and prices for every line still to buy. Changes nothing. */
@@ -107,13 +210,9 @@ export const matchList = Effect.fn("SilpoCart.matchList")(function* (id: Shoppin
   const list = yield* readList(id)
   const pending = list.items.filter((item) => !item.checked).slice(0, maxMatched)
   if (pending.length === 0) return []
-  const queries = pending.map((item) => clipText(item.name, 200, { measure: "utf16" }))
+  // Asked inside the session, so a Member without a cart costs no model call.
   return yield* silpoFailure(
-    silpo.withSession(store.actor, (session) =>
-      Effect.map(session.searchProductsBatch(queries, candidatesPerItem), ({ found, slotPassed }) =>
-        pending.map((item, index) => matchOf(item, found[index] ?? [], slotPassed))
-      )
-    )
+    silpo.withSession(store.actor, (session) => matchItems(pending, session.searchProductsBatch))
   )
 })
 

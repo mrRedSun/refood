@@ -1,6 +1,7 @@
 export * from "./AgentRuntime.ts"
 export * from "./AskChef.ts"
 export * from "./ModelProvider.ts"
+export * from "./ProductMatching.ts"
 export * from "./Quoting.ts"
 export * from "./RecipeTranslation.ts"
 export { cardSubject, makeTurnCards, suggestionDigest } from "./Cards.ts"

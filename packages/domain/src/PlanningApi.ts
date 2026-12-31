@@ -205,7 +205,10 @@ export type ProductCandidate = typeof ProductCandidate.Type
 export const ItemMatch = Schema.Struct({
   itemId: ShoppingListItemId,
   candidates: Schema.Array(ProductCandidate),
-  /** The product to add: the first in stock. `substituted` when that is not Silpo's first result. */
+  /**
+   * The product to add: the best in stock of those judged to be what the line asks for. None when
+   * nothing was judged. `substituted` when that is not the first candidate.
+   */
   suggestion: Schema.OptionFromNullOr(
     Schema.Struct({
       productId: SilpoProductId,
@@ -217,7 +220,16 @@ export const ItemMatch = Schema.Struct({
    * Present when the cart's delivery slot has passed, so these prices and stock are for the next
    * possible delivery.
    */
-  slotPassed: Schema.optionalKey(Schema.Boolean)
+  slotPassed: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Present when nothing judged the candidates, so they are whatever Silpo's search answered and
+   * the Member chooses. Absent, every candidate is the food the line asks for.
+   */
+  unjudged: Schema.optionalKey(Schema.Boolean),
+  /** Present when nothing is bought for the line, such as tap water, so it was not searched for. */
+  notShopped: Schema.optionalKey(Schema.Boolean),
+  /** What one of the thing weighs, for a line that counts it and a product sold by weight. */
+  gramsPerPiece: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThan(0)))
 })
 export type ItemMatch = typeof ItemMatch.Type
 

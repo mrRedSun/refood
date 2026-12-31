@@ -1,3 +1,4 @@
+import { ProductMatcher } from "@refood/domain"
 import { GuardedFetch, PhotoSearch } from "@refood/importer"
 import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
 import type { SilpoClient } from "@refood/silpo"
@@ -9,6 +10,7 @@ import { RecipeAccess } from "../../src/http/RecipeHandlers.ts"
 import { MediaAccess } from "../../src/media/MediaAccess.ts"
 import { MediaStore } from "@refood/mcp-server"
 import { RecipeTranslations } from "../../src/RecipeTranslations.ts"
+import { TranslationLimiter } from "../../src/TranslationLimiter.ts"
 import { OidcClient } from "../../src/oidc/OidcClient.ts"
 import { ApiSettings, type ApiSettingsShape, type LegalSettings } from "../../src/Settings.ts"
 import { SilpoDisabled } from "../../src/Silpo.ts"
@@ -106,13 +108,17 @@ export const UnusedMedia = Layer.mergeAll(
   Layer.succeed(PhotoSearch, { find: unused, resolve: unused, preview: unused, download: unused })
 )
 
+const noMatching = () => Effect.die(new Error("Matching is not part of this test"))
+
 /** Planning that is never reached; `planning.test.ts` runs it against Postgres. */
 export const UnusedPlanning = Layer.mergeAll(
   Layer.succeed(
     PlanningAccess,
     PlanningAccess.of({ forScope: () => Effect.die(new Error("Planning is not part of this test")) })
   ),
-  SilpoDisabled
+  SilpoDisabled,
+  Layer.succeed(ProductMatcher, { searches: noMatching, judge: noMatching }),
+  TranslationLimiter.layer
 )
 
 const testServices = (
@@ -121,7 +127,7 @@ const testServices = (
   issuer: string,
   recipes: Layer.Layer<RecipeAccess>,
   translations: Layer.Layer<RecipeTranslations>,
-  planning: Layer.Layer<PlanningAccess | SilpoClient | SilpoAccounts>,
+  planning: Layer.Layer<PlanningAccess | SilpoClient | SilpoAccounts | ProductMatcher | TranslationLimiter>,
   media: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>,
   fetcher: Layer.Layer<GuardedFetch, Config.ConfigError>,
   legal?: LegalSettings
@@ -160,7 +166,7 @@ export const makeTestApp = (
   options: {
     readonly recipes?: Layer.Layer<RecipeAccess>
     readonly translations?: Layer.Layer<RecipeTranslations>
-    readonly planning?: Layer.Layer<PlanningAccess | SilpoClient | SilpoAccounts>
+    readonly planning?: Layer.Layer<PlanningAccess | SilpoClient | SilpoAccounts | ProductMatcher | TranslationLimiter>
     readonly media?: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>
     /** Given, the request logger runs and every log line is pushed here as text. */
     readonly logLines?: string[]
