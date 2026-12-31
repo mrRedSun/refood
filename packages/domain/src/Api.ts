@@ -9,9 +9,10 @@ import {
 } from "effect/http-api"
 import { RevisionConflict } from "./Errors.ts"
 import { Household, MemberProfile } from "./Household.ts"
-import { HouseholdId, InviteId, MemberId, RecipeId, RecipeRevisionId } from "./Ids.ts"
+import { HouseholdId, InviteId, McpGrantId, MemberId, PersonalTokenId, RecipeId, RecipeRevisionId } from "./Ids.ts"
 import { CreatedInvite, HouseholdInvite, TokenRefusal } from "./Invite.ts"
 import { Locale } from "./Locale.ts"
+import { ConnectedClient, CreatedPersonalToken, McpAccessNotFound, NewPersonalToken, PersonalToken } from "./Mcp.ts"
 import { Ingredient, RecipeContent, RecipeStep } from "./Recipe.ts"
 import { TextOrigin, TranslatableField } from "./Translation.ts"
 import { AggregateVersion } from "./Version.ts"
@@ -300,6 +301,28 @@ export class RecipesGroup extends HttpApiGroup.make("recipes")
   )
   .middleware(SessionAuth)
   .prefix("/recipes") {}
+/** The Member's MCP access, for Profile: connected clients and personal tokens. */
+export class McpAccessGroup extends HttpApiGroup.make("mcpAccess")
+  .add(
+    HttpApiEndpoint.get("listClients", "/clients", { success: Schema.Array(ConnectedClient) }),
+    HttpApiEndpoint.delete("revokeClient", "/clients/:id", {
+      params: { id: McpGrantId },
+      success: HttpApiSchema.NoContent,
+      error: McpAccessNotFound
+    }),
+    HttpApiEndpoint.get("listTokens", "/tokens", { success: Schema.Array(PersonalToken) }),
+    HttpApiEndpoint.post("createToken", "/tokens", {
+      payload: NewPersonalToken,
+      success: CreatedPersonalToken.pipe(HttpApiSchema.status(201))
+    }),
+    HttpApiEndpoint.delete("revokeToken", "/tokens/:id", {
+      params: { id: PersonalTokenId },
+      success: HttpApiSchema.NoContent,
+      error: McpAccessNotFound
+    })
+  )
+  .middleware(SessionAuth)
+  .prefix("/mcp-access") {}
 
 /**
  * The `HttpApi` contract shared by `apps/api`, which serves it, and `apps/web`, which derives its
@@ -310,4 +333,5 @@ export class RefoodApi extends HttpApi.make("refood")
   .add(SystemGroup)
   .add(AuthGroup)
   .add(HouseholdsGroup)
-  .add(RecipesGroup) {}
+  .add(RecipesGroup)
+  .add(McpAccessGroup) {}

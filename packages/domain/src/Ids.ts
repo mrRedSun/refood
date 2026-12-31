@@ -47,3 +47,9 @@ export type CookingSessionId = typeof CookingSessionId.Type
 
 export const InviteId = Uuid.pipe(Schema.brand("InviteId"))
 export type InviteId = typeof InviteId.Type
+
+export const McpGrantId = Uuid.pipe(Schema.brand("McpGrantId"))
+export type McpGrantId = typeof McpGrantId.Type
+
+export const PersonalTokenId = Uuid.pipe(Schema.brand("PersonalTokenId"))
+export type PersonalTokenId = typeof PersonalTokenId.Type

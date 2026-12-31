@@ -6,6 +6,7 @@ import { RecipeAccess } from "../../src/http/RecipeHandlers.ts"
 import { RecipeTranslations } from "../../src/RecipeTranslations.ts"
 import { OidcClient } from "../../src/oidc/OidcClient.ts"
 import { ApiSettings, type ApiSettingsShape } from "../../src/Settings.ts"
+import { fakeFetcher, fakeMcpRepository, type TestDocument } from "./FakeMcp.ts"
 import { type FakeState, fakeRepositories } from "./Fakes.ts"
 
 export const appOrigin = "https://refood.test"
@@ -21,7 +22,8 @@ export const testSettings = (issuer: string): ApiSettingsShape => ({
     redirectUrl: `${appOrigin}/auth/callback`
   },
   sessionLifetime: Duration.days(14),
-  inviteLifetime: Duration.hours(72)
+  inviteLifetime: Duration.hours(72),
+  trustProxy: false
 })
 
 /** An OIDC client that is never reached: endpoint tests start with a session. */
@@ -40,6 +42,7 @@ export interface RequestOptions {
   readonly json?: unknown
   readonly form?: Readonly<Record<string, string>>
   readonly acceptLanguage?: string
+  readonly headers?: Readonly<Record<string, string>>
 }
 
 /**
@@ -66,11 +69,14 @@ export const makeTestApp = (
   oidc: Layer.Layer<OidcClient> = UnusedOidc,
   issuer = "https://auth.test",
   recipes: Layer.Layer<RecipeAccess> = UnusedRecipes,
-  translations: Layer.Layer<RecipeTranslations> = UnusedTranslations
+  translations: Layer.Layer<RecipeTranslations> = UnusedTranslations,
+  documents: ReadonlyMap<string, TestDocument> = new Map()
 ) =>
   Effect.gen(function* () {
     const services = Layer.mergeAll(
       fakeRepositories(state),
+      fakeMcpRepository(),
+      fakeFetcher(documents),
       oidc,
       recipes,
       translations,
@@ -85,7 +91,7 @@ export const makeTestApp = (
 
     const request = (method: string, path: string, options: RequestOptions = {}) =>
       Effect.promise(() => {
-        const headers = new Headers()
+        const headers = new Headers({ ...options.headers })
         const cookies = {
           ...options.cookies,
           ...(options.session === undefined ? {} : { "__Host-refood_session": options.session })

@@ -42,7 +42,7 @@ describe("ports", () => {
 })
 
 describe("RefoodApi", () => {
-  it("has a health endpoint, the session, Household and Recipe endpoints", () => {
+  it("has a health endpoint, the session, Household, Recipe and MCP access endpoints", () => {
     const endpoints: string[] = []
     HttpApi.reflect(RefoodApi, {
       onGroup: () => undefined,
@@ -69,7 +69,12 @@ describe("RefoodApi", () => {
       "GET /recipes/:id/diff",
       "GET /recipes/:id/revisions/:revisionId/translations/:locale",
       "DELETE /recipes/:id/revisions/:revisionId/translations/:locale",
-      "POST /recipes/:id/restore"
+      "POST /recipes/:id/restore",
+      "GET /mcp-access/clients",
+      "DELETE /mcp-access/clients/:id",
+      "GET /mcp-access/tokens",
+      "POST /mcp-access/tokens",
+      "DELETE /mcp-access/tokens/:id"
     ])
   })
 })
