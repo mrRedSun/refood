@@ -2,6 +2,7 @@ import { Duration, Effect, Layer, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpRouter, HttpServer } from "effect/http"
 import { AppRoutes } from "../../src/App.ts"
+import { RecipeAccess } from "../../src/http/RecipeHandlers.ts"
 import { OidcClient } from "../../src/oidc/OidcClient.ts"
 import { ApiSettings, type ApiSettingsShape } from "../../src/Settings.ts"
 import { fakeFetcher, fakeMcpRepository, type TestDocument } from "./FakeMcp.ts"
@@ -47,11 +48,18 @@ export interface RequestOptions {
  * The whole app, routes and middleware, over the fake repositories, called in process through a
  * web handler. `origin` defaults to the app's own; pass `null` to send none.
  */
+/** Recipes that are never reached: most endpoint tests are about other groups. */
+export const UnusedRecipes = Layer.succeed(
+  RecipeAccess,
+  RecipeAccess.of({ forScope: () => Effect.die(new Error("Recipes are not part of this test")) })
+)
+
 export const makeTestApp = (
   state: FakeState,
   oidc: Layer.Layer<OidcClient> = UnusedOidc,
   issuer = "https://auth.test",
-  documents: ReadonlyMap<string, TestDocument> = new Map()
+  documents: ReadonlyMap<string, TestDocument> = new Map(),
+  recipes: Layer.Layer<RecipeAccess> = UnusedRecipes
 ) =>
   Effect.gen(function* () {
     const services = Layer.mergeAll(
@@ -59,6 +67,7 @@ export const makeTestApp = (
       fakeMcpRepository(),
       fakeFetcher(documents),
       oidc,
+      recipes,
       SecureRandom.layerWebCrypto,
       Layer.succeed(ApiSettings, testSettings(issuer)),
       HttpServer.layerServices

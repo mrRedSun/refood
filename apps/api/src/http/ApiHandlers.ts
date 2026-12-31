@@ -1,7 +1,6 @@
 import { HouseholdRepository, HouseholdScope, InviteRepository, McpAuthRepository } from "@refood/db"
 import {
   CurrentMember,
-  HouseholdRequired,
   McpAccessNotFound,
   RefoodApi,
   SessionAuth,
@@ -16,6 +15,8 @@ import { personalTokenPrefix } from "../mcp/Rules.ts"
 import { ApiSettings } from "../Settings.ts"
 import { hashToken, newToken } from "../Tokens.ts"
 import { WebSessions } from "../WebSessions.ts"
+import { householdScope } from "./HouseholdScope.ts"
+import { RecipeHandlers } from "./RecipeHandlers.ts"
 import { clearCookie, readCookie, sessionCookieName } from "./Cookies.ts"
 
 /** Resolves the session cookie to the signed-in Member. */
@@ -36,12 +37,7 @@ export const SessionAuthLive = Layer.effect(
   })
 )
 
-/** The Household scope of a signed-in Member, or `HouseholdRequired` when they have none yet. */
-export const householdScope = (member: SignedInMember) =>
-  Option.match(member.householdId, {
-    onNone: () => Effect.fail(new HouseholdRequired()),
-    onSome: (householdId) => Effect.succeed({ memberId: member.id, householdId })
-  })
+export { householdScope } from "./HouseholdScope.ts"
 
 const inHousehold = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
@@ -140,6 +136,6 @@ export const McpAccessHandlers = HttpApiBuilder.group(
 
 /** The `HttpApi` routes, with their handlers and the session middleware. */
 export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
-  Layer.provide([SystemHandlers, AuthHandlers, HouseholdHandlers, McpAccessHandlers]),
+  Layer.provide([SystemHandlers, AuthHandlers, HouseholdHandlers, McpAccessHandlers, RecipeHandlers]),
   Layer.provide(SessionAuthLive)
 )

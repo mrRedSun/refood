@@ -12,6 +12,7 @@ import { Layer } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { ApiRoutes } from "./http/ApiHandlers.ts"
+import { RecipeAccess } from "./http/RecipeHandlers.ts"
 import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
 import { McpClients } from "./mcp/Clients.ts"
@@ -36,7 +37,8 @@ export const RepositoriesLive = Layer.mergeAll(
   SignInAttemptRepositoryLive,
   HouseholdRepositoryLive,
   InviteRepositoryLive,
-  McpAuthRepositoryLive
+  McpAuthRepositoryLive,
+  RecipeAccess.layer
 ).pipe(Layer.provide(DatabaseLive))
 
 /** The live services behind `AppRoutes`, read from the environment. */
