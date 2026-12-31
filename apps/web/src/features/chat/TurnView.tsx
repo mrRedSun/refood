@@ -118,9 +118,17 @@ export const TurnView = ({ turnKey, turn }: { readonly turnKey: number; readonly
               )
             case "ImportJob":
               return (
-                <p key={card.jobId} className="text-callout text-text-muted">
-                  {t.chat.importStarted}
-                </p>
+                <div key={card.jobId} className="flex flex-col items-start gap-1">
+                  <p className="text-callout text-text-muted">{t.chat.importStarted}</p>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      void navigate({ to: "/recipes", search: { job: card.jobId } })
+                    }}
+                  >
+                    {t.kitchen.library.resumeImport}
+                  </Button>
+                </div>
               )
             case "KitchenNote":
             case "CartChange":

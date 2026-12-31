@@ -117,7 +117,7 @@ export const uk: Dictionary = {
     importMessage: (url) => `Імпортуй цей рецепт: ${url}`,
     linkInvalid: "Введіть посилання, що починається з https://",
     photoTitle: "Імпорт із фото",
-    photoSoon: "Поки недоступно в розмові"
+    photoSending: "Надсилаємо фото"
   },
   undo: {
     action: "Скасувати",

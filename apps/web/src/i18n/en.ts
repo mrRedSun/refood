@@ -117,7 +117,7 @@ export const en: Dictionary = {
     importMessage: (url) => `Import this recipe: ${url}`,
     linkInvalid: "Enter a link that starts with https://",
     photoTitle: "Import from a photo",
-    photoSoon: "Not available in chat yet"
+    photoSending: "Sending the photo"
   },
   undo: {
     action: "Undo",

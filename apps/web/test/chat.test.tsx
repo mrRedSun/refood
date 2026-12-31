@@ -5,9 +5,10 @@ import { AgentEvent, UndoConflict } from "@refood/domain"
 import { Deferred, Effect, Queue, Schema, Stream } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { ApiUnavailable } from "../src/api/WebApi.ts"
+import type { RecipeApiShape } from "../src/features/recipes/api/RecipeApi.ts"
 import { marta } from "./fixtures.ts"
 import { fakeApi, renderApp } from "./harness.tsx"
-import { fakeKitchen } from "./kitchen.ts"
+import { fakeKitchen, recipeIds } from "./kitchen.ts"
 import { planIds, planKitchen, recipes } from "./planFixtures.ts"
 import { setupViewTests } from "./setup.ts"
 
@@ -31,6 +32,40 @@ describe("a thread's history", () => {
     await userEvent.click(screen.getByRole("button", { name: "Try again" }))
     await waitFor(() => {
       expect(messages).toHaveBeenCalledTimes(2)
+    })
+  })
+})
+
+describe("importing from chat", () => {
+  it("sends a photo straight to an import and follows it", async () => {
+    const startImport = vi.fn<RecipeApiShape["startImport"]>(() => Effect.succeed(recipeIds.job))
+    const { router } = renderApp("/chat", {
+      kitchen: fakeKitchen({ recipes: { startImport, followImport: () => Effect.never } })
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole("button", { name: "Import a recipe" }))
+    const photo = new File([new Uint8Array([1])], "card.jpg", { type: "image/jpeg" })
+    await user.upload(await screen.findByLabelText("Import from a photo"), photo)
+    expect(startImport).toHaveBeenCalledWith({ _tag: "Photo", file: photo })
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ job: recipeIds.job })
+    })
+  })
+
+  it("opens the progress of an import the chef started", async () => {
+    const turn = () =>
+      Stream.fromIterable([
+        event({ _tag: "Card", card: { _tag: "ImportJob", jobId: recipeIds.job } }),
+        event({ _tag: "Done" })
+      ])
+    const { router } = renderApp("/chat", {
+      api: fakeApi({ turn }),
+      kitchen: fakeKitchen({ recipes: { followImport: () => Effect.never } })
+    })
+    const user = await send("Import that")
+    await user.click(await screen.findByRole("button", { name: "See import progress" }))
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ job: recipeIds.job })
     })
   })
 })

@@ -111,7 +111,7 @@ export interface Dictionary {
     readonly importMessage: (url: string) => string
     readonly linkInvalid: string
     readonly photoTitle: string
-    readonly photoSoon: string
+    readonly photoSending: string
   }
   readonly undo: {
     readonly action: string

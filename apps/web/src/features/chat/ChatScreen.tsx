@@ -195,6 +195,10 @@ export const ChatScreen = () => {
           close()
           send(message)
         }}
+        onStarted={(job) => {
+          close()
+          void navigate({ to: "/recipes", search: { job } })
+        }}
       />
     </div>
   )
