@@ -100,10 +100,9 @@ FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d68
 ARG APP
 # ffmpeg (with ffprobe) and the Python that runs yt-dlp, at exact Debian bookworm versions. Debian
 # drops a version once its security update ships, so this step then fails until the pin moves.
-ARG FFMPEG_VERSION=7:5.1.8-0+deb12u1
+ARG FFMPEG_VERSION=7:5.1.9-0+deb12u1
 ARG PYTHON3_VERSION=3.11.2-1+b1
 RUN apt-get update \
-  && apt-cache policy ffmpeg python3 \
   && apt-get install --yes --no-install-recommends "ffmpeg=$FFMPEG_VERSION" "python3=$PYTHON3_VERSION" \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=media-tools /tools/bin/deno /usr/local/bin/deno
