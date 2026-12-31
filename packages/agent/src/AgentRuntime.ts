@@ -12,11 +12,11 @@ import {
   type DishChange,
   DishPhotos,
   HouseholdContextSource,
-  IsoDate,
   type Locale,
   PhotoTarget,
   type ProposedAction,
   type RecipeImage,
+  todayAt,
   ToolCard
 } from "@refood/domain"
 import {
@@ -354,7 +354,7 @@ export class AgentRuntime extends Context.Service<
               household,
               sharedThread: thread.sharedWithHousehold,
               imported: request.imported ?? [],
-              today: IsoDate.make(DateTime.formatIsoDateUtc(yield* DateTime.now))
+              today: todayAt(yield* DateTime.now)
             })
             if (assembled.mark === "marked") {
               state.markImported()

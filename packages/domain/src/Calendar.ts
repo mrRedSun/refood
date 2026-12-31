@@ -1,8 +1,16 @@
+import { DateTime } from "effect"
 import type { Locale } from "./Locale.ts"
 import { IsoDate } from "./Records.ts"
 
 // Calendar arithmetic over plain dates, and the words for them. The chef is handed both, so that no
 // model ever works out a date.
+
+/** The zone every Household's days are counted in; a Household has none of its own. */
+const householdTimeZone = "Europe/Kyiv"
+
+/** The date a Household is on at an instant. */
+export const todayAt = (instant: DateTime.Utc): IsoDate =>
+  IsoDate.make(DateTime.formatIsoDate(DateTime.setZoneNamedUnsafe(instant, householdTimeZone)))
 
 /** The date `days` after `date`, or before it when negative. */
 export const addDays = (date: IsoDate, days: number): IsoDate => {
