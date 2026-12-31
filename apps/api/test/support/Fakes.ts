@@ -161,7 +161,9 @@ export const fakeRepositories = (state: FakeState) => {
         member.householdId = Option.some(id)
         return view(id)
       }),
-    current: Effect.map(Effect.service(HouseholdScope), (scope) => view(scope.householdId))
+    current: Effect.map(Effect.service(HouseholdScope), (scope) => view(scope.householdId)),
+    get: Effect.map(Effect.service(HouseholdScope), (scope) => view(scope.householdId).household),
+    rename: () => Effect.die("apps/api does not rename a Household yet")
   })
 
   const toInvite = (invite: StoredInvite, now: DateTime.Utc): HouseholdInvite => ({

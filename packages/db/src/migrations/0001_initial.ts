@@ -235,6 +235,11 @@ export default Effect.gen(function* () {
       refresh_started_at timestamptz
     )
   `
+  // A Household has at most one shared cart at a time (docs/ARCHITECTURE.md, packages/silpo).
+  yield* sql`
+    CREATE UNIQUE INDEX silpo_connections_one_shared_cart ON silpo_connections (household_id)
+    WHERE shared_with_household
+  `
   yield* sql`
     CREATE TABLE chat_threads (
       id uuid PRIMARY KEY,

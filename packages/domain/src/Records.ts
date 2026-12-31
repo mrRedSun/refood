@@ -32,8 +32,16 @@ export const Recipe = Schema.Struct({
 })
 export type Recipe = typeof Recipe.Type
 
-/** Licenses a found dish photo may have. Non-commercial and no-derivatives licenses are refused. */
-export const ImageLicense = Schema.Literals(["CC0", "PD", "CC-BY", "CC-BY-SA", "uploaded"])
+/** Licenses that need no attribution. */
+const UnattributedLicense = Schema.Literals(["CC0", "PD", "uploaded"])
+/** Licenses that require the author and the source to be named. */
+const AttributedLicense = Schema.Literals(["CC-BY", "CC-BY-SA"])
+
+/**
+ * Licenses a found dish photo may have, made from the two that `RecipeImage` uses so they can't
+ * drift apart. Non-commercial and no-derivatives licenses are refused.
+ */
+export const ImageLicense = Schema.Literals([...UnattributedLicense.literals, ...AttributedLicense.literals])
 export type ImageLicense = typeof ImageLicense.Type
 
 /**
@@ -44,13 +52,13 @@ export type ImageLicense = typeof ImageLicense.Type
 export const RecipeImage = Schema.Union([
   Schema.Struct({
     path: Schema.NonEmptyString,
-    license: Schema.Literals(["CC0", "PD", "uploaded"]),
+    license: UnattributedLicense,
     sourceUrl: Schema.OptionFromNullOr(Schema.NonEmptyString),
     author: Schema.OptionFromNullOr(Schema.NonEmptyString)
   }),
   Schema.Struct({
     path: Schema.NonEmptyString,
-    license: Schema.Literals(["CC-BY", "CC-BY-SA"]),
+    license: AttributedLicense,
     sourceUrl: Schema.NonEmptyString,
     author: Schema.NonEmptyString
   })
