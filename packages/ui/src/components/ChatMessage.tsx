@@ -44,7 +44,7 @@ const Caret = () => (
   <span
     aria-hidden="true"
     data-caret=""
-    className="ml-0.5 inline-block h-[1.1em] w-0.5 translate-y-[0.2em] animate-caret bg-text"
+    className="ml-0.5 mt-[0.2em] inline-block h-[1.1em] w-0.5 animate-caret bg-text align-top"
   />
 )
 
