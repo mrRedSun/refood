@@ -1,0 +1,43 @@
+import type { Locale } from "@refood/domain"
+import { culinary } from "./culinary.ts"
+import { importer } from "./importer.ts"
+import { macros } from "./macros.ts"
+import { mealPrep } from "./mealPrep.ts"
+import { silpo } from "./silpo.ts"
+import type { Skill } from "./skill.ts"
+import { ukrainian } from "./ukrainian.ts"
+
+export type { Skill } from "./skill.ts"
+
+export const skills: readonly Skill[] = [culinary, ukrainian, macros, mealPrep, silpo, importer]
+
+/** Words, or word beginnings, in either language that call for a skill. */
+const triggers: Readonly<Record<Exclude<Skill["id"], "culinary" | "ukrainian">, RegExp>> = {
+  macros: /kcal|calor|protein|macro|carbs|\bfat\b|калор|білк|білок|жир|вуглевод|бжу|кбжу|дієт/iu,
+  mealPrep: /meal ?prep|batch|\bweek|\bplan|тиждень|тижн|план|заготов|наперед|меню/iu,
+  silpo: /silpo|сільпо|\bcart\b|shopping|\bbuy\b|grocer|кошик|купи|покуп|замов|продукт/iu,
+  importer: /import|https?:\/\/|youtu|instagram|\breel|\bvideo\b|\bphoto\b|імпорт|відео|фото|посиланн/iu
+}
+
+const cyrillic = /\p{Script=Cyrillic}/u
+
+/**
+ * The skills a turn needs, from what the Member asked in it and just before it. Only the Member's
+ * own words choose: imported content can't load a skill.
+ */
+export const selectSkills = (memberTexts: readonly string[], locale: Locale): readonly Skill[] => {
+  const text = memberTexts.join("\n")
+  return skills.filter((skill) => {
+    switch (skill.id) {
+      case "culinary":
+        return true
+      case "ukrainian":
+        return locale === "uk" || cyrillic.test(text)
+      case "macros":
+      case "mealPrep":
+      case "silpo":
+      case "importer":
+        return triggers[skill.id].test(text)
+    }
+  })
+}
