@@ -106,7 +106,7 @@ export const uk: Dictionary = {
     changesSaved: "Дані вашого домогосподарства оновлено",
     kinds: { added: "Додано", removed: "Прибрано", changed: "Змінено" },
     cartTitle: (added) => `Кошик Сільпо: +${String(added)}`,
-    cartLine: (from, to) => `Товар: було ${String(from)}, стало ${String(to)}`,
+    cartLine: (product, from, to) => `${product}: було ${String(from)}, стало ${String(to)}`,
     saveRecipe: "Зберегти рецепт",
     savedRecipe: "Збережено у ваші рецепти",
     openRecipe: "Відкрити рецепт",

@@ -106,7 +106,7 @@ export const en: Dictionary = {
     changesSaved: "Your Household's data was updated",
     kinds: { added: "Added", removed: "Removed", changed: "Changed" },
     cartTitle: (added) => `Silpo cart: +${String(added)}`,
-    cartLine: (from, to) => `A product: ${String(from)} to ${String(to)}`,
+    cartLine: (product, from, to) => `${product}: ${String(from)} to ${String(to)}`,
     saveRecipe: "Save recipe",
     savedRecipe: "Saved to your recipes",
     openRecipe: "Open recipe",

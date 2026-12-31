@@ -122,7 +122,22 @@ export const kitchenEn: KitchenStrings = {
     day: "Day",
     add: "Add",
     added: (title, day) => `Added “${title}” to ${day}`,
-    addFailed: "It wasn't added to the plan. Try again."
+    addFailed: "It wasn't added to the plan. Try again.",
+    found: (count) => `Found ${countOf("en", count, { one: "recipe", other: "recipes" })}`,
+    foundNone: "Nothing matched. Ask the chef for something new.",
+    weekTitle: (range) => `Plan for ${range}`,
+    openPlan: "Open the plan",
+    nothingThatDay: "Nothing planned",
+    shoppingTitle: "Shopping list",
+    openList: "Open the list",
+    ticked: "Ticked",
+    emptyList: "The list is empty.",
+    olderList: "This is an older list. Open the list to see the current one.",
+    productsTitle: "Silpo products",
+    inStock: "In stock",
+    cartTitle: "Silpo cart",
+    noteTitle: "Kitchen note",
+    importTitle: "Recipe import"
   },
   confidence: {
     fromText: "From the text",

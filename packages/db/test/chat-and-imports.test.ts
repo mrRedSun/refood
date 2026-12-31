@@ -425,15 +425,15 @@ describe.skipIf(!hasTestDatabase)("chat threads, ImportJobs, Household context a
         const saved = yield* suggestions.save(olia, card.id)
 
         // The Member's edit holds the Recipe's row until the card has read the first revision.
-        const edited = yield* Deferred.make<void>()
-        const commit = yield* Deferred.make<void>()
+        const edited = yield* Deferred.make<boolean>()
+        const commit = yield* Deferred.make<boolean>()
         const editing = yield* Effect.forkChild(
           sql.withTransaction(
             recipes
               .revise(saved.recipe.id, saved.recipe.revisionId, { ...soup, title: "My soup" })
               .pipe(
                 Effect.provideService(ChangeContext, { checkpoint: Option.none() }),
-                Effect.andThen(Deferred.succeed(edited, undefined)),
+                Effect.andThen(Deferred.succeed(edited, true)),
                 Effect.andThen(Deferred.await(commit))
               )
           )
@@ -448,7 +448,7 @@ describe.skipIf(!hasTestDatabase)("chat threads, ImportJobs, Household context a
           const rows = yield* sql<{ waiting: number }>`SELECT count(*)::int AS waiting FROM pg_locks WHERE NOT granted`
           waiting = rows[0]?.waiting ?? 0
         }
-        yield* Deferred.succeed(commit, undefined)
+        yield* Deferred.succeed(commit, true)
         yield* Fiber.join(editing)
         yield* Fiber.join(showing)
 

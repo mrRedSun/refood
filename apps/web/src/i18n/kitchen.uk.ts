@@ -124,7 +124,23 @@ export const kitchenUk: KitchenStrings = {
     day: "День",
     add: "Додати",
     added: (title, day) => `«${title}» додано: ${day}`,
-    addFailed: "Не вдалося додати в план. Спробуйте ще раз."
+    addFailed: "Не вдалося додати до плану. Спробуйте ще раз.",
+    found: (count) =>
+      `Знайдено ${countOf("uk", count, { one: "рецепт", few: "рецепти", many: "рецептів", other: "рецепта" })}`,
+    foundNone: "Нічого не знайшлося. Попросіть у шефа щось нове.",
+    weekTitle: (range) => `План на ${range}`,
+    openPlan: "Відкрити план",
+    nothingThatDay: "Нічого не заплановано",
+    shoppingTitle: "Список покупок",
+    openList: "Відкрити список",
+    ticked: "Позначене",
+    emptyList: "Список порожній.",
+    olderList: "Це старіший список. Відкрийте список, щоб побачити поточний.",
+    productsTitle: "Товари «Сільпо»",
+    inStock: "Є в наявності",
+    cartTitle: "Кошик «Сільпо»",
+    noteTitle: "Нотатка для кухні",
+    importTitle: "Імпорт рецепта"
   },
   confidence: {
     fromText: "З тексту",

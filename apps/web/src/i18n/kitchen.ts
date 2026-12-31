@@ -120,6 +120,21 @@ export interface KitchenStrings {
     readonly add: string
     readonly added: (title: string, day: string) => string
     readonly addFailed: string
+    readonly found: (count: number) => string
+    readonly foundNone: string
+    readonly weekTitle: (range: string) => string
+    readonly openPlan: string
+    readonly nothingThatDay: string
+    readonly shoppingTitle: string
+    readonly openList: string
+    readonly ticked: string
+    readonly emptyList: string
+    readonly olderList: string
+    readonly productsTitle: string
+    readonly inStock: string
+    readonly cartTitle: string
+    readonly noteTitle: string
+    readonly importTitle: string
   }
   readonly confidence: {
     readonly fromText: string

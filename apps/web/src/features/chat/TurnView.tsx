@@ -10,14 +10,20 @@ import {
   type Change,
   type IconGlyph
 } from "@refood/ui"
-import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { motion } from "motion/react"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { UndoableCard } from "../undo/UndoableCard.tsx"
 import { useChatSession } from "./ChatSession.tsx"
 import { ProposalRow } from "./ProposalRow.tsx"
+import { CartCard } from "./cards/CartCard.tsx"
+import { ImportCard } from "./cards/ImportCard.tsx"
+import { NoteCard } from "./cards/NoteCard.tsx"
+import { ProductsCard } from "./cards/ProductsCard.tsx"
 import { ChatRecipeCard } from "./cards/RecipeCard.tsx"
+import { RecipeListCard } from "./cards/RecipeListCard.tsx"
+import { ShoppingCard } from "./cards/ShoppingCard.tsx"
+import { WeekCard } from "./cards/WeekCard.tsx"
 import { toolKind } from "./tools.ts"
 import { changedWithoutCard, type AgentTurn, type ToolRun } from "./turn.ts"
 
@@ -65,7 +71,7 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
       case "CartChange":
         return card.diff.map((change): Change => ({
           kind: change.from === 0 ? "added" : change.to === 0 ? "removed" : "changed",
-          text: t.chat.cartLine(change.from, change.to)
+          text: t.chat.cartLine(change.title ?? t.shopping.unnamedProduct, change.from, change.to)
         }))
       case "ImportJob":
       case "Suggestion":
@@ -87,7 +93,6 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
 /** One reply of the chef: what it did, what it says, and what the Member can undo or apply. */
 export const TurnView = ({ turnKey, turn }: { readonly turnKey: number; readonly turn: AgentTurn }) => {
   const { t } = useI18n()
-  const navigate = useNavigate()
   const { undo, reload, streaming } = useChatSession()
   // Reloading replaces the conversation with what was saved, which holds no Undo and no proposals.
   const reloadable =
@@ -124,27 +129,19 @@ export const TurnView = ({ turnKey, turn }: { readonly turnKey: number; readonly
                       />
                     )
                   case "ImportJob":
-                    return (
-                      <div key={card.jobId} className="col-span-full flex flex-col items-start gap-1">
-                        <p className="text-callout text-text-muted">{t.chat.importStarted}</p>
-                        <Button
-                          variant="secondary"
-                          onClick={() => {
-                            void navigate({ to: "/recipes", search: { job: card.jobId } })
-                          }}
-                        >
-                          {t.kitchen.library.resumeImport}
-                        </Button>
-                      </div>
-                    )
-                  // Drawn in full with the chat's card designs.
+                    return <ImportCard key={id} jobId={card.jobId} />
                   case "RecipeList":
+                    return <RecipeListCard key={id} recipes={card.recipes} />
                   case "WeeklyPlan":
+                    return <WeekCard key={id} card={card} />
                   case "ShoppingList":
+                    return <ShoppingCard key={id} card={card} />
                   case "Products":
+                    return <ProductsCard key={id} products={card.products} />
                   case "KitchenNote":
+                    return <NoteCard key={id} text={card.text} />
                   case "CartChange":
-                    return null
+                    return <CartCard key={id} card={card} />
                 }
               })}
             </div>

@@ -19,6 +19,7 @@ import {
   type ImportProblem,
   type ImportState
 } from "../model/importing.ts"
+import { useImportFollow } from "../useImportFollow.ts"
 import { RecipeEditor } from "./RecipeEditor.tsx"
 import { failureText, Problem } from "./shared.tsx"
 
@@ -198,23 +199,7 @@ const AddRecipe = ({ job, onJob, onDone }: Omit<AddRecipeSheetProps, "open" | "o
     importReducer,
     Option.match(job, { onNone: () => editing, onSome: followingJob })
   )
-  const following = state._tag === "Following" ? state.jobId : undefined
-  const round = state._tag === "Following" ? state.round : undefined
-
-  useEffect(() => {
-    if (following === undefined) return
-    const controller = new AbortController()
-    const follow = recipeCalls.followImport(following, (progress) => {
-      dispatch({ _tag: "Progressed", progress })
-    })
-    void call(follow, controller).then((outcome) => {
-      if (outcome._tag === "Err") dispatch({ _tag: "Lost", failure: outcome.error })
-    })
-    // Closing the sheet stops watching; the job goes on and can be resumed.
-    return () => {
-      controller.abort()
-    }
-  }, [following, round, call])
+  useImportFollow(state, dispatch)
 
   const start = useCallback(() => {
     if (mode === "manual") return
