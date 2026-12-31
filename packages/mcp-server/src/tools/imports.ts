@@ -1,7 +1,6 @@
 import { ImportJobId, ImportSource } from "@refood/domain"
-import { ImportUpdate } from "@refood/importer"
 import { Effect, Schema } from "effect"
-import { ImportJobs } from "../ImportJobs.ts"
+import { ImportJobs, ImportStatus } from "../ImportJobs.ts"
 import { defineTool, encoded, trusted, untrusted } from "../Tool.ts"
 
 const videoHosts = /(^|\.)(youtube\.com|youtu\.be|instagram\.com)$/u
@@ -24,8 +23,10 @@ export const importTools = Effect.gen(function* () {
       readOnly: false,
       // Imported text could ask for a URL that carries Household data, which the server would fetch.
       risk: "egress",
-      run: ({ url }, { householdId }) =>
-        jobs.start(householdId, sourceOfUrl(url)).pipe(Effect.map((jobId) => trusted({ jobId })))
+      run: ({ url }, { householdId, memberId }) =>
+        jobs
+          .start({ householdId, memberId }, sourceOfUrl(url), "keepDraft")
+          .pipe(Effect.map((jobId) => trusted({ jobId })))
     }),
     defineTool({
       name: "import_recipe_from_text",
@@ -33,18 +34,21 @@ export const importTools = Effect.gen(function* () {
       input: Schema.Struct({ text: Schema.NonEmptyString.check(Schema.isMaxLength(50_000)) }),
       scopes: ["import"],
       readOnly: false,
-      run: ({ text }, { householdId }) =>
-        jobs.start(householdId, ImportSource.cases.Text.make({ text })).pipe(Effect.map((jobId) => trusted({ jobId })))
+      run: ({ text }, { householdId, memberId }) =>
+        jobs
+          .start({ householdId, memberId }, ImportSource.cases.Text.make({ text }), "keepDraft")
+          .pipe(Effect.map((jobId) => trusted({ jobId })))
     }),
     defineTool({
       name: "get_import_job",
-      description: "The latest progress of an import job. A finished one carries the draft to save.",
+      description:
+        "The latest progress of an import job. A finished one carries the draft, to save with create_recipe; one that needs servings also needs the Member's answer first.",
       input: Schema.Struct({ jobId: ImportJobId }),
       scopes: ["import"],
       readOnly: true,
       run: ({ jobId }, { householdId }) =>
         jobs.status(householdId, jobId).pipe(
-          Effect.flatMap((update) => encoded(ImportUpdate, update)),
+          Effect.flatMap((update) => encoded(ImportStatus, update)),
           Effect.map(untrusted)
         )
     })

@@ -32,7 +32,8 @@ export {
   ImportJobNotFound,
   ImportJobs,
   ImportJobsBusy,
-  type ImportJobsLimits
+  type ImportJobsLimits,
+  type ImportRecorder
 } from "./ImportJobs.ts"
 export { commonsLicense, type FoundLicense, openverseLicense } from "./License.ts"
 export {
