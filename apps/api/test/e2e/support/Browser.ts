@@ -12,6 +12,10 @@ export interface BrowserOptions {
 export interface RequestOptions {
   readonly json?: unknown
   readonly form?: Readonly<Record<string, string>>
+  /** A raw body, sent as `application/octet-stream`, as a file upload is. */
+  readonly bytes?: Uint8Array
+  /** More request headers, such as `authorization` for an MCP client. */
+  readonly headers?: Readonly<Record<string, string>>
   /**
    * The `Origin` header. A browser sends the page's origin on every request that is not a plain
    * `GET`, so that is the default; pass a string to send another, or `null` to send none.
@@ -26,6 +30,8 @@ export interface Page {
   /** The address the response came from, on the app's public origin when it is the app's. */
   readonly url: string
   readonly text: string
+  /** The body as it came, for images and other binary answers. */
+  readonly bytes: Uint8Array
 }
 
 const redirects = new Set([301, 302, 303, 307, 308])
@@ -68,7 +74,7 @@ export const makeBrowser = (options: BrowserOptions) => {
   const send = (method: string, address: string, request: RequestOptions) =>
     Effect.promise(async (): Promise<Page> => {
       const { url, isApp } = target(address)
-      const headers = new Headers()
+      const headers = new Headers(request.headers)
       if (isApp && jar.size > 0) {
         headers.set("cookie", [...jar].map(([name, value]) => `${name}=${value}`).join("; "))
       }
@@ -76,8 +82,11 @@ export const makeBrowser = (options: BrowserOptions) => {
       if (isApp && origin !== null) {
         headers.set("origin", origin)
       }
-      let body: string | null = null
-      if (request.json !== undefined) {
+      let body: string | Uint8Array<ArrayBuffer> | null = null
+      if (request.bytes !== undefined) {
+        headers.set("content-type", "application/octet-stream")
+        body = new Uint8Array(request.bytes)
+      } else if (request.json !== undefined) {
         headers.set("content-type", "application/json")
         body = JSON.stringify(request.json)
       } else if (request.form !== undefined) {
@@ -89,7 +98,9 @@ export const makeBrowser = (options: BrowserOptions) => {
         keepCookies(response)
       }
       const publicUrl = isApp ? new URL(`${url.pathname}${url.search}`, options.appOrigin).href : url.href
-      return { status: response.status, headers: response.headers, url: publicUrl, text: await response.text() }
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      const text = new TextDecoder().decode(bytes)
+      return { status: response.status, headers: response.headers, url: publicUrl, text, bytes }
     })
 
   /** One request, without following redirects. */
