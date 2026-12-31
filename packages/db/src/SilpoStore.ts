@@ -5,12 +5,16 @@ import {
   type SilpoConnection,
   type SilpoConnectionId,
   SilpoCartAlreadyShared,
+  SilpoConnectionGone,
   SilpoConnectionStore,
+  SilpoRefreshBusy,
+  SilpoRefreshInterrupted,
+  SilpoRefreshLock,
   SilpoStoreUnavailable,
   StoredSilpoConnection
 } from "@refood/domain"
 import { PgClient } from "@effect/sql-pg"
-import { Context, Effect, Layer, Option, Schema } from "effect"
+import { Effect, Layer, Option, Schema } from "effect"
 import * as Reactivity from "effect/reactivity/Reactivity"
 import { SqlClient, type SqlError } from "effect/sql"
 import { DatabaseUrl } from "./Database.ts"
@@ -119,23 +123,9 @@ export const SilpoConnectionStoreLive = Layer.effect(
   })
 )
 
-/** Another process held the refresh lock for longer than the wait allows. Try again later. */
-export class SilpoRefreshBusy extends Schema.TaggedError<SilpoRefreshBusy>()("SilpoRefreshBusy", {}) {}
-
 /**
- * An earlier refresh started and never finished, so Silpo may have rotated the refresh token and
- * the new one was never stored. `packages/silpo` reports this as `SilpoReauthorizationRequired`.
- */
-/** The connection was removed while a refresh waited for it. */
-export class SilpoConnectionGone extends Schema.TaggedError<SilpoConnectionGone>()("SilpoConnectionGone", {}) {}
-
-export class SilpoRefreshInterrupted extends Schema.TaggedError<SilpoRefreshInterrupted>()(
-  "SilpoRefreshInterrupted",
-  {}
-) {}
-
-/**
- * Single-flight Silpo token refresh across processes (docs/ARCHITECTURE.md, `packages/silpo`).
+ * `SilpoRefreshLock` over Postgres: single-flight Silpo token refresh across processes
+ * (docs/ARCHITECTURE.md, `packages/silpo`).
  *
  * `run` opens its own connection to Postgres, never one from the app's pool, so a slow Silpo or a
  * queue of waiting refreshes can't starve the repositories. On it, outside any transaction, it
@@ -146,79 +136,63 @@ export class SilpoRefreshInterrupted extends Schema.TaggedError<SilpoRefreshInte
  * is found by the next one and reported as `SilpoRefreshInterrupted`; a connection that no longer
  * exists is `SilpoConnectionGone`.
  */
-export class SilpoRefreshLock extends Context.Service<
-  SilpoRefreshLock,
-  {
-    readonly run: <E, R>(
-      id: SilpoConnectionId,
-      refresh: Effect.Effect<{ readonly keyId: string; readonly ciphertext: string }, E, R>
-    ) => Effect.Effect<
-      void,
-      E | SilpoRefreshBusy | SilpoRefreshInterrupted | SilpoConnectionGone | SilpoStoreUnavailable,
-      R
-    >
-  }
->()("@refood/db/SilpoRefreshLock") {
-  static readonly layer = (options: { readonly lockTimeout: `${number} ms` }) =>
-    Layer.effect(
-      SilpoRefreshLock,
-      Effect.gen(function* () {
-        const url = yield* DatabaseUrl
-        const unavailable = Effect.mapError((cause: unknown) => new SilpoStoreUnavailable({ cause }))
+export const SilpoRefreshLockLive = (options: { readonly lockTimeout: `${number} ms` }) =>
+  Layer.effect(
+    SilpoRefreshLock,
+    Effect.gen(function* () {
+      const url = yield* DatabaseUrl
+      const unavailable = Effect.mapError((cause: unknown) => new SilpoStoreUnavailable({ cause }))
 
-        const run = <E, R>(
-          id: SilpoConnectionId,
-          refresh: Effect.Effect<{ readonly keyId: string; readonly ciphertext: string }, E, R>
-        ): Effect.Effect<
-          void,
-          E | SilpoRefreshBusy | SilpoRefreshInterrupted | SilpoConnectionGone | SilpoStoreUnavailable,
-          R
-        > =>
-          Effect.scoped(
-            Effect.gen(function* () {
-              // One connection, closed when this scope ends.
-              const sql = yield* unavailable(
-                PgClient.makeClient({ url, applicationName: "refood-silpo-refresh", connectTimeout: "5 seconds" })
+      const run = <E, R>(
+        id: SilpoConnectionId,
+        refresh: Effect.Effect<{ readonly keyId: string; readonly ciphertext: string }, E, R>
+      ): Effect.Effect<
+        void,
+        E | SilpoRefreshBusy | SilpoRefreshInterrupted | SilpoConnectionGone | SilpoStoreUnavailable,
+        R
+      > =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            // One connection, closed when this scope ends.
+            const sql = yield* unavailable(
+              PgClient.makeClient({ url, applicationName: "refood-silpo-refresh", connectTimeout: "5 seconds" })
+            )
+            yield* unavailable(sql`SELECT set_config('lock_timeout', ${options.lockTimeout.replace(" ", "")}, false)`)
+            yield* sql`SELECT pg_advisory_lock(hashtextextended(${id}, 0))`.pipe(
+              Effect.mapError((error) =>
+                error.reason._tag === "LockTimeoutError"
+                  ? new SilpoRefreshBusy()
+                  : new SilpoStoreUnavailable({ cause: error })
               )
-              yield* unavailable(sql`SELECT set_config('lock_timeout', ${options.lockTimeout.replace(" ", "")}, false)`)
-              yield* sql`SELECT pg_advisory_lock(hashtextextended(${id}, 0))`.pipe(
-                Effect.mapError((error) =>
-                  error.reason._tag === "LockTimeoutError"
-                    ? new SilpoRefreshBusy()
-                    : new SilpoStoreUnavailable({ cause: error })
-                )
+            )
+            yield* Effect.addFinalizer(() => Effect.ignore(sql`SELECT pg_advisory_unlock(hashtextextended(${id}, 0))`))
+            const state = yield* unavailable(
+              sql<{ started: boolean }>`
+                SELECT refresh_started_at IS NOT NULL AS started FROM silpo_connections WHERE id = ${id}
+              `
+            )
+            const row = state[0]
+            if (row === undefined) {
+              yield* Effect.fail(new SilpoConnectionGone())
+            } else if (row.started) {
+              yield* Effect.fail(new SilpoRefreshInterrupted())
+            }
+            yield* unavailable(sql`UPDATE silpo_connections SET refresh_started_at = now() WHERE id = ${id}`)
+            // A typed failure from Silpo means the old refresh token was not used up, so the mark
+            // is cleared. A defect or an interruption leaves it, since nobody knows what Silpo did.
+            const tokens = yield* refresh.pipe(
+              Effect.tapError(() =>
+                Effect.ignore(sql`UPDATE silpo_connections SET refresh_started_at = NULL WHERE id = ${id}`)
               )
-              yield* Effect.addFinalizer(() =>
-                Effect.ignore(sql`SELECT pg_advisory_unlock(hashtextextended(${id}, 0))`)
-              )
-              const state = yield* unavailable(
-                sql<{ started: boolean }>`
-                  SELECT refresh_started_at IS NOT NULL AS started FROM silpo_connections WHERE id = ${id}
-                `
-              )
-              const row = state[0]
-              if (row === undefined) {
-                yield* Effect.fail(new SilpoConnectionGone())
-              } else if (row.started) {
-                yield* Effect.fail(new SilpoRefreshInterrupted())
-              }
-              yield* unavailable(sql`UPDATE silpo_connections SET refresh_started_at = now() WHERE id = ${id}`)
-              // A typed failure from Silpo means the old refresh token was not used up, so the mark
-              // is cleared. A defect or an interruption leaves it, since nobody knows what Silpo did.
-              const tokens = yield* refresh.pipe(
-                Effect.tapError(() =>
-                  Effect.ignore(sql`UPDATE silpo_connections SET refresh_started_at = NULL WHERE id = ${id}`)
-                )
-              )
-              yield* unavailable(sql`
-                UPDATE silpo_connections
-                SET key_id = ${tokens.keyId}, ciphertext = ${tokens.ciphertext}, refresh_started_at = NULL
-                WHERE id = ${id}
-              `)
-            }).pipe(Effect.provide(Reactivity.layer))
-          )
+            )
+            yield* unavailable(sql`
+              UPDATE silpo_connections
+              SET key_id = ${tokens.keyId}, ciphertext = ${tokens.ciphertext}, refresh_started_at = NULL
+              WHERE id = ${id}
+            `)
+          }).pipe(Effect.provide(Reactivity.layer))
+        )
 
-        return SilpoRefreshLock.of({ run })
-      })
-    )
-}
+      return SilpoRefreshLock.of({ run })
+    })
+  )

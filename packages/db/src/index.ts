@@ -12,3 +12,10 @@ export * from "./Scope.ts"
 export * from "./Sessions.ts"
 export * from "./PrivateData.ts"
 export * from "./SilpoStore.ts"
+export {
+  type FoodComCatalogue,
+  type FoodComCatalogueOptions,
+  FoodComCatalogueLive,
+  type FoodComRecipe,
+  makeFoodComCatalogue
+} from "./FoodComCatalogue.ts"
