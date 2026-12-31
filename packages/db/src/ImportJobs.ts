@@ -33,6 +33,9 @@ const toJob = (row: typeof JobRow.Type): StoredImportJob => ({
 const encodeSource = Schema.encodeEffect(ImportSource)
 const encodeStage = Schema.encodeEffect(ImportStage)
 
+/** The processes that run ImportJobs. */
+export type ImportRunner = "api" | "bot"
+
 /**
  * ImportJobs in Postgres, always scoped by Household. A job that has ended stays as it ended: a
  * late update, such as a cancel that lost the race, changes nothing.
@@ -46,6 +49,8 @@ export class ImportJobStore extends Context.Service<
       readonly householdId: HouseholdId
       readonly requestedBy: MemberId
       readonly source: ImportSource
+      /** The process that runs it. */
+      readonly runner: ImportRunner
     }) => Effect.Effect<void>
     /** Records the stage a running job reached, with the draft when it has one. */
     readonly record: (
@@ -68,7 +73,7 @@ export class ImportJobStore extends Context.Service<
      * Ends every job still running, whichever Household's. The api calls it as it starts, when a
      * running job can only be one an earlier process left behind. Answers how many there were.
      */
-    readonly failUnfinished: Effect.Effect<number>
+    readonly failUnfinished: (runner: ImportRunner) => Effect.Effect<number>
   }
 >()("@refood/db/ImportJobStore") {}
 
@@ -84,10 +89,10 @@ export const ImportJobStoreLive = Layer.effect(
       create: Effect.fn("ImportJobStore.create")(function* (job) {
         const source = yield* Effect.orDie(encodeSource(job.source))
         yield* sql`
-          INSERT INTO import_jobs (id, household_id, requested_by, source, stage)
+          INSERT INTO import_jobs (id, household_id, requested_by, source, stage, runner)
           VALUES (
             ${job.id}, ${job.householdId}, ${job.requestedBy}, ${JSON.stringify(source)}::jsonb,
-            ${yield* stageJson(ImportStage.cases.Validating.make({}))}
+            ${yield* stageJson(ImportStage.cases.Validating.make({}))}, ${job.runner}
           )
         `.pipe(Effect.orDie)
       }),
