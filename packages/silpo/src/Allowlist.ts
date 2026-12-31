@@ -31,6 +31,27 @@ export const EXCLUDED_KINDS = [
   "AddressPromotions"
 ] as const
 
+/** refood's typed methods, one per allowed kind. A method has no tool until the allowlist names one. */
+export const TOOL_METHODS = [
+  "searchProducts",
+  "productDetails",
+  "readCart",
+  "addCartItem",
+  "updateCartItem",
+  "removeCartItem"
+] as const
+export type ToolMethod = (typeof TOOL_METHODS)[number]
+
+/** The kind each method is, so an entry can be checked against ADR 0004. */
+export const METHOD_KINDS = {
+  searchProducts: "ProductSearch",
+  productDetails: "ProductDetails",
+  readCart: "CartRead",
+  addCartItem: "CartAddItem",
+  updateCartItem: "CartUpdateItem",
+  removeCartItem: "CartRemoveItem"
+} as const satisfies Readonly<Record<ToolMethod, AllowedKind>>
+
 export interface AllowedTool {
   readonly kind: AllowedKind
   /** The tool's exact name in Silpo's `tools/list`. */
@@ -39,62 +60,22 @@ export interface AllowedTool {
   readonly pin: string
 }
 
+/** An allowlist: the Silpo tool each method may call, if any. Keys are refood's method names. */
+export type ToolAllowlist = Readonly<Partial<Record<ToolMethod, AllowedTool>>>
+
 /**
  * ┌──────────────────────────────────────────────────────────────────────────────────────────┐
- * │ PLACEHOLDERS. Silpo's real tool names were not available when this was written, so every  │
- * │ name below is invented and every pin is the hash of an invented definition (the fixture   │
- * │ in test/fixtures/tools-list.json). Against the live server each tool reads as missing and │
- * │ is refused with SilpoToolChanged, which is the safe failure. Replace the names and pins   │
- * │ from a reviewed `tools/list` response (scripts/silpo-live-tools.ts prints both), check     │
- * │ each tool against ADR 0004, and record the names in ADR 0004.                             │
+ * │ EMPTY UNTIL REVIEWED. Silpo's real tool names were not available when this was written,   │
+ * │ so no tool is allowlisted and every method fails with SilpoToolChanged, which is the safe │
+ * │ failure: nothing can be called. Fill it from a reviewed `tools/list` response             │
+ * │ (`pnpm silpo:live-tools` prints each name and hash), check each tool against ADR 0004,    │
+ * │ and record the names in ADR 0004. Tests use their own allowlist over invented tools.      │
  * └──────────────────────────────────────────────────────────────────────────────────────────┘
  *
  * The closed, default-deny allowlist: a Silpo tool missing from it has no method and cannot be
- * called. Keys are refood's method names.
+ * called.
  */
-export const SILPO_TOOL_ALLOWLIST = {
-  searchProducts: {
-    kind: "ProductSearch",
-    name: "PLACEHOLDER_search_products",
-    pin: "e083d03a99646c001d2aea273668d570605247cefc8fa0b241ef0035ccd4eec0"
-  },
-  productDetails: {
-    kind: "ProductDetails",
-    name: "PLACEHOLDER_get_product",
-    pin: "370b773979b93c6b4e7993f962634b88bdc48ed1255dbe6dc3e88c6b1a9a5d00"
-  },
-  readCart: {
-    kind: "CartRead",
-    name: "PLACEHOLDER_get_cart",
-    pin: "e350f3ffe42b7ab9b46d7f4cb50f9158a82f4b0a4e4d9354aeea7976a7a2971c"
-  },
-  addCartItem: {
-    kind: "CartAddItem",
-    name: "PLACEHOLDER_add_cart_item",
-    pin: "25d9a04b1e18d73afecf32d08b2b704120d32c08bc5d1b5bd7c4f97e93397ea2"
-  },
-  updateCartItem: {
-    kind: "CartUpdateItem",
-    name: "PLACEHOLDER_update_cart_item",
-    pin: "ff5031bee5dc8247ce8af20c3782a083011c5d7ba13aaae2cda62521a0b5f8d4"
-  },
-  removeCartItem: {
-    kind: "CartRemoveItem",
-    name: "PLACEHOLDER_remove_cart_item",
-    pin: "30be1204842ecc2d28d9248b8424041a5bccb9975013d31d9af8ede7fe15a1bf"
-  }
-} as const satisfies Readonly<Record<string, AllowedTool>>
-
-export type ToolMethod = keyof typeof SILPO_TOOL_ALLOWLIST
-
-export const TOOL_METHODS: readonly ToolMethod[] = [
-  "searchProducts",
-  "productDetails",
-  "readCart",
-  "addCartItem",
-  "updateCartItem",
-  "removeCartItem"
-]
+export const SILPO_TOOL_ALLOWLIST: ToolAllowlist = {}
 
 /** The hash a tool is pinned by (ADR 0004). An absent description or output schema hashes as null. */
 export const toolHash = (tool: RemoteTool): string =>
@@ -107,11 +88,15 @@ export const toolHash = (tool: RemoteTool): string =>
     }) ?? ""
   )
 
-/** Which allowlisted tools a `tools/list` answer lets refood call: present once, with the pinned hash. */
-export const verifyTools = (remote: readonly RemoteTool[]): ReadonlySet<ToolMethod> => {
+/**
+ * Which allowlisted tools a `tools/list` answer lets refood call: present once, with the pinned
+ * hash, and of the kind its method is.
+ */
+export const verifyTools = (remote: readonly RemoteTool[], allowlist: ToolAllowlist): ReadonlySet<ToolMethod> => {
   const usable = new Set<ToolMethod>()
   for (const method of TOOL_METHODS) {
-    const allowed = SILPO_TOOL_ALLOWLIST[method]
+    const allowed = allowlist[method]
+    if (allowed?.kind !== METHOD_KINDS[method]) continue
     const matches = remote.filter((tool) => tool.name === allowed.name)
     const only = matches.length === 1 ? matches[0] : undefined
     if (only !== undefined && toolHash(only) === allowed.pin) {

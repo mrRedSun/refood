@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { Effect, Layer } from "effect"
 import { HttpClient, type HttpClientRequest, HttpClientResponse } from "effect/http"
-import { MCP_PROTOCOL_VERSION, SILPO_MCP_URL } from "../../src/index.ts"
+import { SILPO_MCP_URL } from "../../src/index.ts"
 
 // An invented Silpo: protected resource metadata, an authorization server and the MCP endpoint,
 // served from memory through a fake HttpClient. Nothing here is real Silpo data.
@@ -39,7 +39,16 @@ export interface FakeSilpoState {
   loseAnswerFor: Set<string>
   /** Answer `tools/call` as an SSE stream. */
   sse: boolean
+  /**
+   * The MCP revisions the fake speaks: 2026-07-28 statelessly (`modern`), 2025-11-25 with a
+   * session (`legacy`), or both on one endpoint (`dual`). Each era refuses the other's requests as
+   * its specification says.
+   */
+  era: "modern" | "legacy" | "dual"
+  /** MCP requests by method, in order. */
   mcpRequests: string[]
+  /** The headers of each MCP request, in the same order. */
+  mcpHeaders: Readonly<Record<string, string>>[]
 }
 
 export const makeState = (overrides: Partial<FakeSilpoState> = {}): FakeSilpoState => ({
@@ -56,7 +65,9 @@ export const makeState = (overrides: Partial<FakeSilpoState> = {}): FakeSilpoSta
   rejectWriteFor: new Set(),
   loseAnswerFor: new Set(),
   sse: false,
+  era: "modern",
   mcpRequests: [],
+  mcpHeaders: [],
   ...overrides
 })
 
@@ -154,34 +165,53 @@ const callTool = (state: FakeSilpoState, name: string, args: Record<string, unkn
   }
 }
 
-const mcp = (state: FakeSilpoState, request: HttpClientRequest.HttpClientRequest) => {
-  const authorization = request.headers["authorization"] ?? ""
-  if (!state.liveAccessTokens.has(authorization.replace(/^Bearer /, ""))) {
-    return json(request, 401, { error: "invalid_token" })
-  }
-  if (request.method === "DELETE") return json(request, 200, {})
-  const message = record(JSON.parse(bodyText(request)))
-  const method = typeof message["method"] === "string" ? message["method"] : ""
-  state.mcpRequests.push(method)
-  const id = message["id"]
+const MODERN = "2026-07-28"
+const LEGACY = "2025-11-25"
+const SESSION_ID = "session-1"
+
+const rpcError = (
+  request: HttpClientRequest.HttpClientRequest,
+  status: number,
+  id: unknown,
+  code: number,
+  data?: unknown
+) =>
+  json(request, status, {
+    jsonrpc: "2.0",
+    id,
+    error: { code, message: "refused", ...(data === undefined ? {} : { data }) }
+  })
+
+/** A header value as sent, Base64 sentinel decoded. */
+const headerValue = (value: string | undefined): string | undefined => {
+  const encoded = value === undefined ? undefined : /^=\?base64\?(.*)\?=$/s.exec(value)?.[1]
+  return encoded === undefined ? value : Buffer.from(encoded, "base64").toString("utf8")
+}
+
+const supported = (state: FakeSilpoState): string[] => (state.era === "dual" ? [MODERN, LEGACY] : [MODERN])
+
+/** The answer to an MCP method both eras serve. `modern` adds what 2026-07-28 results carry. */
+const serve = (
+  state: FakeSilpoState,
+  request: HttpClientRequest.HttpClientRequest,
+  method: string,
+  id: unknown,
+  params: Record<string, unknown>,
+  modern: boolean
+) => {
   switch (method) {
-    case "initialize":
+    case "tools/list":
       return json(
         request,
         200,
-        result(id, {
-          protocolVersion: MCP_PROTOCOL_VERSION,
-          capabilities: { tools: {} },
-          serverInfo: { name: "fake" }
-        }),
-        { "mcp-session-id": "session-1" }
+        result(
+          id,
+          modern
+            ? { resultType: "complete", ttlMs: 0, cacheScope: "private", tools: state.tools }
+            : { tools: state.tools }
+        )
       )
-    case "notifications/initialized":
-      return HttpClientResponse.fromWeb(request, new Response(null, { status: 202 }))
-    case "tools/list":
-      return json(request, 200, result(id, { tools: state.tools }))
     case "tools/call": {
-      const params = record(message["params"])
       const name = typeof params["name"] === "string" ? params["name"] : ""
       const args = record(params["arguments"])
       const outcome = callTool(state, name, args)
@@ -190,6 +220,7 @@ const mcp = (state: FakeSilpoState, request: HttpClientRequest.HttpClientRequest
         if (state.loseAnswerFor.has(productId)) return json(request, 502, {})
         return json(request, 200, result(id, { content: [{ type: "text", text: "ok" }] }))
       }
+      // A 2026-07-28 tools/call result here omits `resultType`, which a client reads as complete.
       const answer = outcome.answer
       if (state.sse) {
         const stream =
@@ -203,8 +234,92 @@ const mcp = (state: FakeSilpoState, request: HttpClientRequest.HttpClientRequest
       return json(request, 200, result(id, answer))
     }
     default:
-      return json(request, 200, { jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } })
+      return rpcError(request, modern ? 404 : 200, id, -32601)
   }
+}
+
+/** A 2026-07-28 request: every header checked against the body, as a 2026-07-28 server must. */
+const serveModern = (
+  state: FakeSilpoState,
+  request: HttpClientRequest.HttpClientRequest,
+  method: string,
+  id: unknown,
+  params: Record<string, unknown>,
+  version: unknown
+) => {
+  const headers = request.headers
+  if (state.era === "legacy") {
+    // What a 2025-11-25 server does with a request outside any session.
+    return rpcError(request, 400, null, -32000)
+  }
+  if (headers["mcp-protocol-version"] !== version || headers["mcp-method"] !== method) {
+    return rpcError(request, 400, id, -32020)
+  }
+  // Only 2026-07-28 is served statelessly; 2025-11-25 needs initialize.
+  if (version !== MODERN) {
+    return rpcError(request, 400, id, -32022, { supported: supported(state), requested: version })
+  }
+  const named = method === "tools/call" || method === "resources/read" || method === "prompts/get"
+  if (named && headerValue(headers["mcp-name"]) !== params["name"]) return rpcError(request, 400, id, -32020)
+  if (method === "server/discover") {
+    return json(
+      request,
+      200,
+      result(id, {
+        resultType: "complete",
+        supportedVersions: supported(state),
+        capabilities: { tools: {} },
+        _meta: { "io.modelcontextprotocol/serverInfo": { name: "fake", version: "0.0.0" } }
+      })
+    )
+  }
+  return serve(state, request, method, id, params, true)
+}
+
+/** A 2025-11-25 request: `initialize` opens the one session, which every later request names. */
+const serveLegacy = (
+  state: FakeSilpoState,
+  request: HttpClientRequest.HttpClientRequest,
+  method: string,
+  id: unknown,
+  params: Record<string, unknown>
+) => {
+  if (state.era === "modern") return rpcError(request, 400, id ?? null, -32020)
+  if (method === "initialize") {
+    return json(
+      request,
+      200,
+      result(id, { protocolVersion: LEGACY, capabilities: { tools: {} }, serverInfo: { name: "fake" } }),
+      { "mcp-session-id": SESSION_ID }
+    )
+  }
+  const headers = request.headers
+  if (headers["mcp-session-id"] !== SESSION_ID || headers["mcp-protocol-version"] !== LEGACY) {
+    return HttpClientResponse.fromWeb(request, new Response("Bad Request", { status: 400 }))
+  }
+  if (method === "notifications/initialized") {
+    return HttpClientResponse.fromWeb(request, new Response(null, { status: 202 }))
+  }
+  return serve(state, request, method, id, params, false)
+}
+
+const mcp = (state: FakeSilpoState, request: HttpClientRequest.HttpClientRequest) => {
+  const authorization = request.headers["authorization"] ?? ""
+  if (!state.liveAccessTokens.has(authorization.replace(/^Bearer /, ""))) {
+    return json(request, 401, { error: "invalid_token" })
+  }
+  if (request.method === "DELETE") {
+    return HttpClientResponse.fromWeb(request, new Response(null, { status: state.era === "modern" ? 405 : 200 }))
+  }
+  const message = record(JSON.parse(bodyText(request)))
+  const method = typeof message["method"] === "string" ? message["method"] : ""
+  state.mcpRequests.push(method)
+  state.mcpHeaders.push(request.headers)
+  const params = record(message["params"])
+  const version = record(params["_meta"])["io.modelcontextprotocol/protocolVersion"]
+  return version === undefined
+    ? serveLegacy(state, request, method, message["id"], params)
+    : serveModern(state, request, method, message["id"], params, version)
 }
 
 /** A fake HttpClient that serves the invented Silpo from `state`. */

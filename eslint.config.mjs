@@ -151,7 +151,13 @@ export default defineConfig(
   {
     name: "refood/run-at-the-edge",
     files: [...sources("packages"), ...sources("apps")],
-    ignores: ["apps/*/src/main.{ts,tsx,mts,cts}", "{packages,apps}/*/test/**", "**/*.test.{ts,tsx,mts,cts}"],
+    // packages/importer/src/probe.ts is a developer's command line entry point, not imported by any app.
+    ignores: [
+      "apps/*/src/main.{ts,tsx,mts,cts}",
+      "packages/importer/src/probe.ts",
+      "{packages,apps}/*/test/**",
+      "**/*.test.{ts,tsx,mts,cts}"
+    ],
     rules: {
       // Repeats the dynamic import bans, because this no-restricted-syntax replaces the one above for these files.
       "no-restricted-syntax": ["error", ...dynamicImportBans, ...runnerBans]

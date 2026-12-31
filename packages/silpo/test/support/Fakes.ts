@@ -1,5 +1,6 @@
 import {
   type EncryptedSilpoTokens,
+  SilpoCartAlreadyShared,
   HouseholdId,
   MemberId,
   type SilpoClientRegistration,
@@ -14,6 +15,7 @@ import { Effect, Layer, Option, Redacted, Semaphore } from "effect"
 import { SilpoSettings, type SilpoSettingsShape } from "../../src/index.ts"
 import { parseTokenKeys } from "../../src/Settings.ts"
 import { fakeSilpoHttp, type FakeSilpoState } from "./FakeSilpo.ts"
+import { TEST_ALLOWLIST } from "./TestAllowlist.ts"
 
 // In-memory ports with the semantics packages/db promises, for tests.
 
@@ -46,6 +48,7 @@ export const settingsFor = (
       clientMetadataUrl: Option.some("https://refood.example/oauth/silpo-client.json"),
       scope: Option.none(),
       ...parsed,
+      toolAllowlist: TEST_ALLOWLIST,
       ...overrides
     }))
   )
@@ -87,7 +90,10 @@ const connectionStore = (stores: FakeStores) =>
         )
       ),
     create: (stored) =>
-      Effect.sync(() => {
+      Effect.gen(function* () {
+        if (stored.connection.sharedWithHousehold && sharedByAnother(stores, stored.connection)) {
+          yield* Effect.fail(new SilpoCartAlreadyShared())
+        }
         for (const [id, existing] of stores.connections) {
           if (existing.connection.memberId === stored.connection.memberId) stores.connections.delete(id)
         }
@@ -95,10 +101,16 @@ const connectionStore = (stores: FakeStores) =>
       }),
     saveTokens: (id, tokens) => update(stores, id, (stored) => ({ ...stored, tokens })),
     setShared: (id, shared) =>
-      update(stores, id, (stored) => ({
-        ...stored,
-        connection: { ...stored.connection, sharedWithHousehold: shared }
-      })),
+      Effect.gen(function* () {
+        const current = stores.connections.get(id)
+        if (shared && current !== undefined && sharedByAnother(stores, current.connection)) {
+          yield* Effect.fail(new SilpoCartAlreadyShared())
+        }
+        yield* update(stores, id, (stored) => ({
+          ...stored,
+          connection: { ...stored.connection, sharedWithHousehold: shared }
+        }))
+      }),
     setStatus: (id, status) =>
       update(stores, id, (stored) => ({ ...stored, connection: { ...stored.connection, status } })),
     remove: (id) =>
@@ -106,6 +118,15 @@ const connectionStore = (stores: FakeStores) =>
         stores.connections.delete(id)
       })
   })
+
+/** Another Member's connection already shared with this one's Household, as the unique index refuses. */
+const sharedByAnother = (stores: FakeStores, connection: StoredSilpoConnection["connection"]): boolean =>
+  [...stores.connections.values()].some(
+    (other) =>
+      other.connection.householdId === connection.householdId &&
+      other.connection.memberId !== connection.memberId &&
+      other.connection.sharedWithHousehold
+  )
 
 const update = (
   stores: FakeStores,

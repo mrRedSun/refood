@@ -1,43 +1,8 @@
-import {
-  SilpoConnectionGone,
-  SilpoConnectionStoreLive,
-  SilpoRefreshBusy as DbRefreshBusy,
-  SilpoRefreshInterrupted as DbRefreshInterrupted,
-  SilpoRefreshLock as DbRefreshLock
-} from "@refood/db"
-import {
-  SilpoClientStore,
-  SilpoRefreshBusy,
-  SilpoRefreshInterrupted,
-  SilpoRefreshLock,
-  SilpoStoreUnavailable
-} from "@refood/domain"
+import { SilpoConnectionStoreLive, SilpoRefreshLockLive } from "@refood/db"
+import { SilpoClientStore, SilpoStoreUnavailable } from "@refood/domain"
 import { SilpoClient, SilpoNotConnected, SilpoSettings } from "@refood/silpo"
 import { Config, Effect, Layer, Option } from "effect"
 import { FetchHttpClient } from "effect/http"
-
-/** `packages/db`'s lock as the port `packages/silpo` uses. */
-const RefreshLockLive = Layer.effect(
-  SilpoRefreshLock,
-  Effect.map(Effect.service(DbRefreshLock), (lock) =>
-    SilpoRefreshLock.of({
-      run: (id, refresh) =>
-        lock.run(id, refresh).pipe(
-          Effect.mapError((error) => {
-            if (error instanceof DbRefreshBusy) {
-              return new SilpoRefreshBusy()
-            }
-            if (error instanceof DbRefreshInterrupted) {
-              return new SilpoRefreshInterrupted()
-            }
-            return error instanceof SilpoConnectionGone
-              ? new SilpoStoreUnavailable({ cause: "connection removed" })
-              : error
-          })
-        )
-    })
-  )
-).pipe(Layer.provide(DbRefreshLock.layer({ lockTimeout: "5000 ms" })))
 
 /** Only connecting an account reads this, and no endpoint does that yet; it brings the table. */
 const NoClientStore = Layer.succeed(
@@ -66,7 +31,7 @@ const SilpoEnabled = SilpoClient.layer.pipe(
   Layer.provide([
     SilpoSettings.layerConfig,
     SilpoConnectionStoreLive,
-    RefreshLockLive,
+    SilpoRefreshLockLive({ lockTimeout: "5000 ms" }),
     NoClientStore,
     FetchHttpClient.layer
   ])

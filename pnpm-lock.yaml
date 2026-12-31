@@ -329,6 +329,9 @@ importers:
 
   packages/importer:
     dependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.2.3(effect@4.2.3)(redis@6.4.0)
       '@refood/domain':
         specifier: workspace:*
         version: link:../domain

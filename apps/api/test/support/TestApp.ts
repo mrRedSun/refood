@@ -1,6 +1,6 @@
 import { PlanningAccess } from "@refood/mcp-server"
 import type { SilpoClient } from "@refood/silpo"
-import { Duration, Effect, Layer, Redacted } from "effect"
+import { Duration, Effect, Layer, Logger, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpRouter, HttpServer } from "effect/http"
 import { AppRoutes } from "../../src/App.ts"
@@ -35,6 +35,13 @@ export const UnusedOidc = Layer.succeed(
   })
 )
 
+const captureLogs = (lines: string[]) =>
+  Logger.layer([
+    Logger.make((options) => {
+      lines.push(Logger.formatJson.log(options))
+    })
+  ])
+
 export interface RequestOptions {
   readonly session?: string
   readonly cookies?: Readonly<Record<string, string>>
@@ -44,10 +51,6 @@ export interface RequestOptions {
   readonly acceptLanguage?: string
 }
 
-/**
- * The whole app, routes and middleware, over the fake repositories, called in process through a
- * web handler. `origin` defaults to the app's own; pass `null` to send none.
- */
 /** Recipes that are never reached: most endpoint tests are about other groups. */
 export const UnusedRecipes = Layer.succeed(
   RecipeAccess,
@@ -83,20 +86,39 @@ const testServices = (
 /** Everything the app's routes need, whether faked or on Postgres. */
 export type TestServices = Layer.Success<ReturnType<typeof testServices>>
 
+/**
+ * The whole app, routes and middleware, over the fake repositories, called in process through a
+ * web handler. `origin` defaults to the app's own; pass `null` to send none.
+ */
 export const makeTestApp = (
   state: FakeState,
   oidc: Layer.Layer<OidcClient> = UnusedOidc,
   issuer = "https://auth.test",
-  recipes: Layer.Layer<RecipeAccess> = UnusedRecipes,
-  planning: Layer.Layer<PlanningAccess | SilpoClient> = UnusedPlanning
-) => serve(testServices(state, oidc, issuer, recipes, planning))
+  options: {
+    readonly recipes?: Layer.Layer<RecipeAccess>
+    readonly planning?: Layer.Layer<PlanningAccess | SilpoClient>
+    /** Given, the request logger runs and every log line is pushed here as text. */
+    readonly logLines?: string[]
+  } = {}
+) =>
+  serve(
+    testServices(state, oidc, issuer, options.recipes ?? UnusedRecipes, options.planning ?? UnusedPlanning),
+    options.logLines
+  )
 
 /** The app's routes over the given services, called in process. */
-export const serve = <E>(services: Layer.Layer<TestServices, E>) =>
+export const serve = <E>(services: Layer.Layer<TestServices, E>, logLines?: string[]) =>
   Effect.gen(function* () {
-    const { handler, dispose } = HttpRouter.toWebHandler(AppRoutes.pipe(Layer.provide(services)), {
-      disableLogger: true
-    })
+    const { handler, dispose } = HttpRouter.toWebHandler(
+      AppRoutes.pipe(
+        Layer.provide(services),
+        // Merged, not only provided, so that request fibers log here too.
+        Layer.provideMerge(logLines === undefined ? Layer.empty : captureLogs(logLines))
+      ),
+      {
+        disableLogger: logLines === undefined
+      }
+    )
     yield* Effect.addFinalizer(() => Effect.promise(dispose))
 
     const request = (method: string, path: string, options: RequestOptions = {}) =>
