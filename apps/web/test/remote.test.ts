@@ -2,7 +2,7 @@ import { Cause, Data, Exit } from "effect"
 import { describe, expect, it } from "vitest"
 import { loading, outcomeOf, remoteReducer, UnexpectedFailure, type Remote } from "../src/api/remote.ts"
 
-class Boom extends Data.TaggedError("Boom")<{}> {}
+class Boom extends Data.TaggedError("Boom") {}
 
 describe("remoteReducer", () => {
   const ready: Remote<number, Boom> = { _tag: "Ready", value: 1 }

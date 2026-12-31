@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer, Option } from "effect"
-import { HttpClient, HttpClientError, HttpClientResponse, type HttpClientRequest } from "effect/http"
+import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
 import { WebApi } from "../src/api/WebApi.ts"
 import { householdJson, inviteJson, martaJson } from "./fixtures.ts"
 
@@ -12,7 +12,7 @@ interface Seen {
 /** An api that answers from a table of `METHOD path` to status and JSON body, and records what it saw. */
 const answering = (table: Readonly<Record<string, readonly [status: number, body: unknown]>>) => {
   const seen: Seen[] = []
-  const client = HttpClient.make((request: HttpClientRequest.HttpClientRequest, url: URL) => {
+  const client = HttpClient.make((request, url) => {
     seen.push({ method: request.method, url: url.toString() })
     const answer = table[`${request.method} ${url.pathname}`] ?? [404, { _tag: "NotFound" }]
     const [status, body] = answer
@@ -26,7 +26,10 @@ const answering = (table: Readonly<Record<string, readonly [status: number, body
       )
     )
   })
-  return { seen, layer: WebApi.layer("https://refood.example.org").pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client))) }
+  return {
+    seen,
+    layer: WebApi.layer("https://refood.example.org").pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client)))
+  }
 }
 
 const offline = WebApi.layer("https://refood.example.org").pipe(

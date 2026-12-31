@@ -1,4 +1,10 @@
-import { HouseholdName, type CreatedInvite, type HouseholdView, type MemberId, type MemberProfile } from "@refood/domain"
+import {
+  HouseholdName,
+  type CreatedInvite,
+  type HouseholdView,
+  type MemberId,
+  type MemberProfile
+} from "@refood/domain"
 import { Option, Schema } from "effect"
 import type { Remote } from "../api/remote.ts"
 

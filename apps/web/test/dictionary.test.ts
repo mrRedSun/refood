@@ -19,13 +19,14 @@ const leaves = (value: unknown, path = ""): readonly Leaf[] =>
     : [{ path, value }]
 
 /** Calls a dictionary function with sample arguments of the kinds its parameters take. */
-const sample = (fn: (...args: never[]) => unknown, path: string): unknown => {
+const sample = (value: unknown, path: string): unknown => {
+  if (typeof value !== "function") return value
   const args: Readonly<Record<string, readonly unknown[]>> = {
     "profile.householdLine": ["Koval kitchen", 2],
     "profile.inviteTitle": ["Koval kitchen"],
     "profile.inviteHint": ["Koval kitchen", new Date("2027-01-07T09:00:00Z")]
   }
-  return Reflect.apply(fn, undefined, args[path] ?? [])
+  return Reflect.apply(value, undefined, args[path] ?? [])
 }
 
 describe("dictionaries", () => {
@@ -36,7 +37,7 @@ describe("dictionaries", () => {
 
   it.each(["en", "uk"] as const)("gives every key in %s a non-empty string", (locale) => {
     for (const { path, value } of leaves(dictionaries[locale])) {
-      const text = typeof value === "function" ? sample(value, path) : value
+      const text = sample(value, path)
       expect(typeof text, path).toBe("string")
       expect(String(text).trim(), path).not.toBe("")
     }
@@ -54,7 +55,7 @@ describe("dictionaries", () => {
     const sameInBoth = new Set(["appName", "profile.telegram"])
     const cyrillic = /\p{Script=Cyrillic}/u
     for (const { path, value } of leaves(uk)) {
-      const text = typeof value === "function" ? sample(value, path) : value
+      const text = sample(value, path)
       if (!sameInBoth.has(path)) expect(String(text), path).toMatch(cyrillic)
     }
   })

@@ -18,4 +18,7 @@ export interface LocaleSources {
 
 /** A choice made on this device wins, then the Member's setting, then the browser's language. */
 export const resolveLocale = ({ chosen, member, browser }: LocaleSources): Locale =>
-  Option.getOrElse(Option.orElse(chosen, () => member), () => browser)
+  Option.getOrElse(
+    Option.orElse(chosen, () => member),
+    () => browser
+  )

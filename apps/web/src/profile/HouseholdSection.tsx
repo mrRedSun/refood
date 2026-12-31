@@ -166,4 +166,3 @@ export const HouseholdSection = ({ section, me, onRetry, onCreated }: HouseholdS
       return <Members view={section.view} me={me} />
   }
 }
-

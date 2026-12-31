@@ -1,7 +1,16 @@
 import type { Locale } from "@refood/domain"
 import type { ThemeName } from "@refood/ui"
 import { Option } from "effect"
-import { createContext, use, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode
+} from "react"
 import {
   parseStoredPreferences,
   resolveTheme,
