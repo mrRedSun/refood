@@ -1,0 +1,215 @@
+import {
+  type AggregateRef,
+  AggregateVersion,
+  AgentCheckpointId,
+  CheckpointCart,
+  CheckpointEntry,
+  CheckpointNotUndoable,
+  CheckpointState,
+  planUndo,
+  RecipeId,
+  type UndoConflict
+} from "@refood/domain"
+import { Context, Effect, Layer, Option, Schema } from "effect"
+import { SqlClient } from "effect/sql"
+import { appendEntry, type Change } from "./Entries.ts"
+import { NotFound } from "./Errors.ts"
+import { restoreRecipe } from "./Recipes.ts"
+import { HouseholdScope } from "./Scope.ts"
+
+/**
+ * What an undo leaves for the caller: the cart change to reverse after the database part commits,
+ * with the SilpoConnection whose cart it was.
+ */
+export interface UndoResult {
+  readonly undoCheckpointId: AgentCheckpointId
+  readonly cart: Option.Option<CheckpointCart>
+}
+
+export class CheckpointRepository extends Context.Service<
+  CheckpointRepository,
+  {
+    /** Opens a checkpoint for one agent turn, or one outside client's call. */
+    readonly open: Effect.Effect<AgentCheckpointId>
+    /** Closes a checkpoint at the end of its turn, with the cart change that took effect, if any. */
+    readonly close: (id: AgentCheckpointId, cart: Option.Option<CheckpointCart>) => Effect.Effect<void, NotFound>
+    readonly state: (id: AgentCheckpointId) => Effect.Effect<CheckpointState, NotFound>
+    /**
+     * Undoes a closed checkpoint, all or nothing, in one transaction: a compare-and-set from
+     * `Closed` to `Undone`, a version check of every entry, the restoring writes, and a checkpoint
+     * that records the undo itself. Undo runs at most once; a second one is `CheckpointNotUndoable`.
+     * When anything changed since, nothing is undone and the result is `UndoConflict`.
+     */
+    readonly undo: (id: AgentCheckpointId) => Effect.Effect<UndoResult, NotFound | CheckpointNotUndoable | UndoConflict>
+  }
+>()("@refood/db/CheckpointRepository") {}
+
+const EntryRow = Schema.Struct({
+  kind: Schema.String,
+  aggregate_id: Schema.String,
+  before: Schema.NullOr(Schema.Json),
+  after: Schema.NullOr(Schema.Json),
+  version_after: Schema.Int
+})
+
+const tableOf: Record<AggregateRef["kind"], string> = {
+  Recipe: "recipes",
+  WeeklyPlan: "weekly_plans",
+  MealSlot: "meal_slots",
+  ShoppingList: "shopping_lists",
+  KitchenNote: "kitchen_notes",
+  Household: "households"
+}
+
+export const CheckpointRepositoryLive = Layer.effect(
+  CheckpointRepository,
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    const scope = yield* HouseholdScope
+
+    const run = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      effect.pipe(
+        Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die }),
+        Effect.provideService(HouseholdScope, scope),
+        Effect.provideService(SqlClient.SqlClient, sql)
+      )
+
+    const readState = Effect.fnUntraced(function* (id: AgentCheckpointId) {
+      const rows = yield* sql<{ state: string }>`
+        SELECT state FROM agent_checkpoints WHERE id = ${id} AND household_id = ${scope.householdId}
+      `
+      const row = yield* Effect.fromOption(
+        Option.fromNullishOr(rows[0]),
+        () => new NotFound({ kind: "AgentCheckpoint" })
+      )
+      return yield* Schema.decodeUnknownEffect(CheckpointState)(row.state)
+    })
+
+    const open = run(
+      Effect.gen(function* () {
+        const rows = yield* sql<{ id: string }>`
+          INSERT INTO agent_checkpoints (id, household_id, author_id, state)
+          VALUES (gen_random_uuid(), ${scope.householdId}, ${scope.memberId}, 'Open')
+          RETURNING id
+        `
+        return AgentCheckpointId.make(rows[0]?.id ?? "")
+      })
+    ).pipe(Effect.withSpan("CheckpointRepository.open"))
+
+    const close = Effect.fn("CheckpointRepository.close")(
+      (id: AgentCheckpointId, cart: Option.Option<CheckpointCart>) =>
+        run(
+          Effect.gen(function* () {
+            const diff = Option.match(cart, { onNone: () => null, onSome: (value) => JSON.stringify(value.diff) })
+            const connection = Option.match(cart, { onNone: () => null, onSome: (value) => value.connectionId })
+            const rows = yield* sql`
+            UPDATE agent_checkpoints
+            SET state = 'Closed', closed_at = now(), cart_diff = ${diff}::jsonb, cart_connection_id = ${connection}
+            WHERE id = ${id} AND household_id = ${scope.householdId} AND state = 'Open'
+            RETURNING id
+          `
+            if (rows.length === 0) {
+              const state = yield* readState(id)
+              yield* Effect.die(new Error(`Closing a checkpoint that is ${state}`))
+            }
+          })
+        )
+    )
+
+    const state = Effect.fn("CheckpointRepository.state")((id: AgentCheckpointId) => run(readState(id)))
+
+    const currentVersion = Effect.fnUntraced(function* (ref: AggregateRef) {
+      const table = sql(tableOf[ref.kind])
+      const rows = yield* sql<{ version: number }>`SELECT version FROM ${table} WHERE id = ${ref.id} FOR UPDATE`
+      // Rows are tombstoned, never deleted, so an entry's aggregate always exists.
+      const row = yield* Effect.orDie(
+        Effect.fromOption(
+          Option.fromNullishOr(rows[0]),
+          () => new Error(`Checkpoint entry names a missing ${ref.kind}`)
+        )
+      )
+      return AggregateVersion.make(row.version)
+    })
+
+    const restore = (ref: AggregateRef, before: Option.Option<unknown>, basedOn: AggregateVersion) => {
+      switch (ref.kind) {
+        case "Recipe":
+          return restoreRecipe(RecipeId.make(ref.id), before, basedOn)
+        case "WeeklyPlan":
+        case "MealSlot":
+        case "ShoppingList":
+        case "KitchenNote":
+        case "Household":
+          // Only aggregates with a repository can appear in a checkpoint; these arrive with theirs.
+          return Effect.die(new Error(`Undo of ${ref.kind} is not implemented`))
+      }
+    }
+
+    const undo = Effect.fn("CheckpointRepository.undo")((id: AgentCheckpointId) =>
+      run(
+        sql.withTransaction(
+          Effect.gen(function* () {
+            const claimed = yield* sql<{ cart_diff: unknown; cart_connection_id: unknown }>`
+              UPDATE agent_checkpoints SET state = 'Undone', undone_at = now()
+              WHERE id = ${id} AND household_id = ${scope.householdId} AND state = 'Closed'
+              RETURNING cart_diff, cart_connection_id
+            `
+            const claim = yield* Effect.fromOption(Option.fromNullishOr(claimed[0]), () => undefined).pipe(
+              Effect.catch(() =>
+                Effect.flatMap(readState(id), (current) =>
+                  Effect.fail(new CheckpointNotUndoable({ state: current === "Open" ? "Open" : "Undone" }))
+                )
+              )
+            )
+            const rows = yield* sql`
+              SELECT kind, aggregate_id, before, after, version_after FROM checkpoint_entries
+              WHERE checkpoint_id = ${id} ORDER BY position
+            `
+            const entries = yield* Schema.decodeUnknownEffect(Schema.Array(CheckpointEntry))(
+              (yield* Schema.decodeUnknownEffect(Schema.Array(EntryRow))(rows)).map((row) => ({
+                ref: { kind: row.kind, id: row.aggregate_id },
+                before: row.before,
+                after: row.after,
+                versionAfter: row.version_after
+              }))
+            )
+            const versions = new Map<string, AggregateVersion>()
+            // Locked in one global order, not entry order, so two undos that touch the same
+            // aggregates can't deadlock.
+            const keyOf = (entry: (typeof entries)[number]) => `${entry.ref.kind}:${entry.ref.id}`
+            const lockOrder = [...entries].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0))
+            for (const entry of lockOrder) {
+              versions.set(`${entry.ref.kind}:${entry.ref.id}`, yield* currentVersion(entry.ref))
+            }
+            const plan = planUndo(entries, (ref) => versions.get(`${ref.kind}:${ref.id}`) ?? AggregateVersion.make(0))
+            const steps = yield* Effect.fromResult(plan)
+            const undoRows = yield* sql<{ id: string }>`
+              INSERT INTO agent_checkpoints (id, household_id, author_id, state, undo_of)
+              VALUES (gen_random_uuid(), ${scope.householdId}, ${scope.memberId}, 'Open', ${id})
+              RETURNING id
+            `
+            const undoId = AgentCheckpointId.make(undoRows[0]?.id ?? "")
+            for (const step of steps) {
+              const change = yield* restore(step.ref, step.restore, step.basedOn)
+              const recorded: Change = { ref: step.ref, ...change }
+              yield* appendEntry(undoId, recorded)
+            }
+            yield* sql`UPDATE agent_checkpoints SET state = 'Closed', closed_at = now() WHERE id = ${undoId}`
+            const cart =
+              claim.cart_diff === null
+                ? Option.none()
+                : Option.some(
+                    yield* Schema.decodeUnknownEffect(CheckpointCart)({
+                      connectionId: claim.cart_connection_id,
+                      diff: claim.cart_diff
+                    })
+                  )
+            return { undoCheckpointId: undoId, cart }
+          })
+        )
+      )
+    )
+
+    return CheckpointRepository.of({ open, close, state, undo })
+  })
+)

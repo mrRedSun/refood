@@ -18,6 +18,21 @@ jobs:
     name: pnpm check
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: refood
+          POSTGRES_PASSWORD: refood
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U refood"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      REFOOD_TEST_DATABASE_URL: postgres://refood:refood@localhost:5432/postgres
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
