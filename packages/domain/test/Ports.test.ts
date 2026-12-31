@@ -61,7 +61,7 @@ describe("CatalogueRecipe", () => {
 })
 
 describe("RefoodApi", () => {
-  it("has a health endpoint, the session, Household and Recipe endpoints", () => {
+  it("has a health endpoint, the session, Household, MCP access, Recipe, media, planning and undo endpoints", () => {
     const endpoints: string[] = []
     HttpApi.reflect(RefoodApi, {
       onGroup: () => undefined,
@@ -78,6 +78,11 @@ describe("RefoodApi", () => {
       "POST /api/households/current/invites",
       "GET /api/households/current/invites",
       "DELETE /api/households/current/invites/:id",
+      "GET /api/mcp-access/clients",
+      "DELETE /api/mcp-access/clients/:id",
+      "GET /api/mcp-access/tokens",
+      "POST /api/mcp-access/tokens",
+      "DELETE /api/mcp-access/tokens/:id",
       "GET /api/recipes",
       "POST /api/recipes",
       "GET /api/recipes/:id",
@@ -86,7 +91,26 @@ describe("RefoodApi", () => {
       "POST /api/recipes/:id/undelete",
       "GET /api/recipes/:id/revisions",
       "GET /api/recipes/:id/diff",
-      "POST /api/recipes/:id/restore"
+      "GET /api/recipes/:id/revisions/:revisionId/translations/:locale",
+      "DELETE /api/recipes/:id/revisions/:revisionId/translations/:locale",
+      "POST /api/recipes/:id/restore",
+      "GET /api/recipes/:id/photos",
+      "PUT /api/recipes/:id/photo",
+      "PUT /api/recipes/:id/photo/file",
+      "GET /api/plans/:weekStart",
+      "PUT /api/plans/:weekStart/slots",
+      "DELETE /api/plans/:weekStart/slots/:slotId",
+      "POST /api/plans/:weekStart/copy",
+      "POST /api/shopping-lists/generate",
+      "GET /api/shopping-lists/current",
+      "POST /api/shopping-lists/:id/items",
+      "PATCH /api/shopping-lists/:id/items/:itemId",
+      "DELETE /api/shopping-lists/:id/items/:itemId",
+      "POST /api/shopping-lists/:id/silpo/match",
+      "POST /api/shopping-lists/:id/silpo/sync",
+      "POST /api/checkpoints/:id/undo",
+      "GET /media/:id",
+      "GET /media/:id/thumbnail"
     ])
   })
 })

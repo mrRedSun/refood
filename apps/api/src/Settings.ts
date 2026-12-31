@@ -13,6 +13,13 @@ const SecureUrl = Schema.URL.check(
 
 const secureUrl = (name: string) => Config.schema(SecureUrl, name)
 
+const AbsolutePath = Schema.String.check(Schema.isPattern(/^\//u, { message: "must be an absolute path" }))
+
+const ImageBytes = Schema.NumberFromString.check(
+  Schema.isInt(),
+  Schema.isBetween({ minimum: 1024, maximum: 50 * 1024 * 1024 })
+)
+
 /** Settings for signing in with Authelia over OIDC. */
 export interface OidcSettings {
   /** The issuer exactly as the provider names itself; discovery is read from it. */
@@ -21,6 +28,23 @@ export interface OidcSettings {
   readonly clientSecret: Redacted.Redacted
   /** Where the provider sends the browser back, registered with the provider for this client. */
   readonly redirectUrl: string
+}
+
+/** Settings for stored images and the dish photo finder. */
+export interface MediaSettings {
+  /** The directory images are kept in, on a persistent volume. */
+  readonly root: string
+  /** The largest image taken in, uploaded or downloaded. */
+  readonly maxImageBytes: number
+  /** Sent to the photo sources. An operator can add a contact address, as Wikimedia's policy asks. */
+  readonly userAgent: string
+  readonly theMealDbKey: Option.Option<Redacted.Redacted>
+}
+
+/** Operator details shown on the public `/privacy` and `/terms` pages. */
+export interface LegalSettings {
+  readonly operatorName: string
+  readonly contactEmail: Option.Option<string>
 }
 
 export interface ApiSettingsShape {
@@ -33,6 +57,10 @@ export interface ApiSettingsShape {
   readonly inviteLifetime: Duration.Duration
   /** The built web app (`vite build` output) to serve beside the api; none in development and tests. */
   readonly webDir: Option.Option<string>
+  readonly media: MediaSettings
+  /** Behind a reverse proxy: take the caller's address, for rate limits, from `X-Forwarded-For`. */
+  readonly trustProxy: boolean
+  readonly legal: LegalSettings
 }
 
 /** The api's settings, read from the environment once at start. */
@@ -47,7 +75,14 @@ export class ApiSettings extends Context.Service<ApiSettings, ApiSettingsShape>(
     redirectUrl: Config.option(secureUrl("OIDC_REDIRECT_URL")),
     sessionLifetime: Config.Duration("SESSION_LIFETIME").pipe(Config.withDefault(Duration.days(14))),
     inviteLifetime: Config.Duration("INVITE_LIFETIME").pipe(Config.withDefault(defaultInviteLifetime)),
-    webDir: Config.option(Config.NonEmptyString("REFOOD_WEB_DIR"))
+    webDir: Config.option(Config.NonEmptyString("REFOOD_WEB_DIR")),
+    mediaRoot: Config.schema(AbsolutePath, "MEDIA_ROOT").pipe(Config.withDefault("/data/media")),
+    maxImageBytes: Config.schema(ImageBytes, "MEDIA_MAX_IMAGE_BYTES").pipe(Config.withDefault(10 * 1024 * 1024)),
+    userAgent: Config.NonEmptyString("PHOTO_SEARCH_USER_AGENT").pipe(Config.withDefault("refood-photo-finder/1.0")),
+    theMealDbKey: Config.option(Config.Redacted("THEMEALDB_API_KEY")),
+    trustProxy: Config.Boolean("TRUST_PROXY").pipe(Config.withDefault(false)),
+    operatorName: Config.NonEmptyString("REFOOD_OPERATOR_NAME").pipe(Config.withDefault("refood host")),
+    contactEmail: Config.option(Config.NonEmptyString("REFOOD_CONTACT_EMAIL"))
   }).pipe(
     Config.map((values) => ({
       origin: values.publicUrl.origin,
@@ -65,7 +100,18 @@ export class ApiSettings extends Context.Service<ApiSettings, ApiSettingsShape>(
       },
       sessionLifetime: values.sessionLifetime,
       inviteLifetime: values.inviteLifetime,
-      webDir: values.webDir
+      webDir: values.webDir,
+      media: {
+        root: values.mediaRoot,
+        maxImageBytes: values.maxImageBytes,
+        userAgent: values.userAgent,
+        theMealDbKey: values.theMealDbKey
+      },
+      trustProxy: values.trustProxy,
+      legal: {
+        operatorName: values.operatorName,
+        contactEmail: values.contactEmail
+      }
     }))
   )
 

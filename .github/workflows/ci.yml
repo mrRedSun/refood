@@ -78,7 +78,8 @@ jobs:
             grep -qF "$expected" tools.txt || { echo "::error::$APP image lacks: $expected"; exit 1; }
           done
       # The api migrates Postgres before it listens, so its smoke run gets a database of its own on a
-      # private network. Its other settings are placeholders: OIDC discovery happens at the first sign-in.
+      # private network. Its other settings are placeholders: OIDC discovery happens at the first sign-in,
+      # and the model is called only when a Recipe is first read in the other language.
       - name: Start Postgres for the api
         if: matrix.app == 'api'
         timeout-minutes: 2
@@ -103,7 +104,8 @@ jobs:
               -e PUBLIC_URL=https://refood.example.org \
               -e OIDC_ISSUER_URL=https://auth.example.org \
               -e OIDC_CLIENT_ID=refood-smoke \
-              -e OIDC_CLIENT_SECRET=smoke-placeholder
+              -e OIDC_CLIENT_SECRET=smoke-placeholder \
+              -e MODEL_API_KEY=smoke-placeholder
           fi
           docker run --detach --name smoke "$@" "refood-$APP:ci"
           started=false

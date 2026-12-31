@@ -24,7 +24,9 @@ export const serverPathPrefixes = [
   "/mcp",
   "/oauth",
   "/media",
-  "/.well-known"
+  "/.well-known",
+  "/privacy",
+  "/terms"
 ] as const
 
 /** Where `vite build` puts the files whose names carry a content hash. */

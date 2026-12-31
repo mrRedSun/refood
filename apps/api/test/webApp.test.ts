@@ -6,8 +6,17 @@ import { HttpRouter } from "effect/http"
 import { AppRoutes } from "../src/App.ts"
 import { cacheControlFor, isSafePath, isServerPath, webAppContentSecurityPolicy } from "../src/http/WebApp.ts"
 import { ApiSettings } from "../src/Settings.ts"
+import { fakeFetcher, fakeMcpRepository } from "./support/FakeMcp.ts"
 import { emptyState, fakeRepositories } from "./support/Fakes.ts"
-import { appOrigin, testSettings, UnusedOidc, UnusedRecipes } from "./support/TestApp.ts"
+import {
+  appOrigin,
+  testSettings,
+  UnusedMedia,
+  UnusedOidc,
+  UnusedPlanning,
+  UnusedRecipes,
+  UnusedTranslations
+} from "./support/TestApp.ts"
 
 const indexHtml =
   '<!doctype html><html><head><script type="module" src="/assets/index-a1b2c3.js"></script></head></html>'
@@ -35,8 +44,13 @@ const appServing = (webDir: string) =>
   Effect.gen(function* () {
     const services = Layer.mergeAll(
       fakeRepositories(emptyState()),
+      fakeMcpRepository(),
+      fakeFetcher(new Map()),
       UnusedOidc,
       UnusedRecipes,
+      UnusedTranslations,
+      UnusedPlanning,
+      UnusedMedia,
       SecureRandom.layerWebCrypto,
       Layer.succeed(ApiSettings, { ...testSettings("https://auth.test"), webDir: Option.some(webDir) }),
       NodeHttpServer.layerHttpServices
@@ -56,7 +70,7 @@ describe("apps/api web app", () => {
     for (const path of ["/api", "/api/auth/me", "/health", "/auth/sign-in", "/invite/x", "/mcp", "/oauth/token"]) {
       assert.isTrue(isServerPath(path), path)
     }
-    for (const path of ["/media/a.webp", "/.well-known/oauth-authorization-server", "/healthz"]) {
+    for (const path of ["/media/a.webp", "/.well-known/oauth-authorization-server", "/healthz", "/privacy", "/terms"]) {
       assert.isTrue(isServerPath(path), path)
     }
     for (const path of ["/", "/chat", "/recipes/42", "/apiary", "/healthy", "/assets/index-a1b2c3.js"]) {
@@ -140,7 +154,16 @@ describe("apps/api web app", () => {
   it.live("answers 404, never the app, under the server's paths and for a missing hashed asset", () =>
     Effect.gen(function* () {
       const get = yield* appServing(yield* writeBundle)
-      for (const path of ["/api/nothing", "/mcp", "/oauth/authorize", "/media/a.webp", "/.well-known/x", "/healthz"]) {
+      for (const path of [
+        "/api/nothing",
+        "/mcp/nothing",
+        "/oauth/nothing",
+        "/media/a/b",
+        "/.well-known/x",
+        "/healthz",
+        "/privacy/nothing",
+        "/terms/nothing"
+      ]) {
         const response = yield* get(path)
         assert.strictEqual(response.status, 404, path)
         assert.notInclude(yield* text(response), "<html", path)
@@ -159,6 +182,11 @@ describe("apps/api web app", () => {
       assert.deepStrictEqual(yield* Effect.promise((): Promise<unknown> => health.json()), { status: "ok" })
       const me = yield* get("/api/auth/me")
       assert.strictEqual(me.status, 401)
+      for (const path of ["/privacy", "/terms"]) {
+        const page = yield* get(path)
+        assert.strictEqual(page.status, 200, path)
+        assert.notStrictEqual(yield* text(page), indexHtml, path)
+      }
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
   )
 
@@ -189,8 +217,13 @@ describe("apps/api web app", () => {
             Layer.provide(
               Layer.mergeAll(
                 fakeRepositories(emptyState()),
+                fakeMcpRepository(),
+                fakeFetcher(new Map()),
                 UnusedOidc,
                 UnusedRecipes,
+                UnusedTranslations,
+                UnusedPlanning,
+                UnusedMedia,
                 SecureRandom.layerWebCrypto,
                 Layer.succeed(ApiSettings, { ...testSettings("https://auth.test"), webDir: Option.some(empty) }),
                 NodeHttpServer.layerHttpServices
