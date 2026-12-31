@@ -1,0 +1,330 @@
+import {
+  AggregateVersion,
+  MemberId,
+  nextVersion,
+  RecipeContent,
+  RecipeId,
+  RecipeRevisionId,
+  RevisionConflict
+} from "@refood/domain"
+import { Context, DateTime, Effect, Layer, Option, Schema } from "effect"
+import { SqlClient } from "effect/sql"
+import { recordChange } from "./Entries.ts"
+import { NotFound } from "./Errors.ts"
+import { ChangeContext, HouseholdScope } from "./Scope.ts"
+
+/** A Recipe as a repository returns it: the aggregate with the content of its current revision. */
+export interface StoredRecipe {
+  readonly id: RecipeId
+  readonly revisionId: RecipeRevisionId
+  readonly revisionNumber: number
+  readonly version: AggregateVersion
+  readonly content: RecipeContent
+  readonly authorId: MemberId
+  readonly revisedAt: DateTime.Utc
+}
+
+const CurrentRow = Schema.Struct({
+  id: RecipeId,
+  revision_id: RecipeRevisionId,
+  number: Schema.Int,
+  version: AggregateVersion,
+  content: RecipeContent,
+  author_id: MemberId,
+  created_at: Schema.DateTimeUtcFromDate
+})
+
+/** One entry of a Recipe's history. A purged revision keeps its place but no content. */
+export interface RevisionSummary {
+  readonly id: RecipeRevisionId
+  readonly number: number
+  readonly content: Option.Option<RecipeContent>
+  readonly createdAt: DateTime.Utc
+}
+
+const HistoryRow = Schema.Struct({
+  id: RecipeRevisionId,
+  number: Schema.Int,
+  content: Schema.NullOr(RecipeContent),
+  created_at: Schema.DateTimeUtcFromDate
+})
+
+const encodeContent = Schema.encodeEffect(RecipeContent)
+
+export class RecipeRepository extends Context.Service<
+  RecipeRepository,
+  {
+    /** Creates a Recipe with its first revision. */
+    readonly create: (content: RecipeContent) => Effect.Effect<StoredRecipe, never, ChangeContext>
+    /** The Recipe with its current content. A deleted Recipe is not found. */
+    readonly get: (id: RecipeId) => Effect.Effect<StoredRecipe, NotFound>
+    /**
+     * The only way to change a Recipe's content: appends a revision based on `expected`, the
+     * revision the writer read. When another write got there first, nothing changes and the
+     * result is a `RevisionConflict`.
+     */
+    readonly revise: (
+      id: RecipeId,
+      expected: RecipeRevisionId,
+      content: RecipeContent
+    ) => Effect.Effect<StoredRecipe, NotFound | RevisionConflict, ChangeContext>
+    /** Deletes a Recipe as a tombstone, so undo can restore it. */
+    readonly remove: (
+      id: RecipeId,
+      expected: AggregateVersion
+    ) => Effect.Effect<void, NotFound | RevisionConflict, ChangeContext>
+    /** Every revision, oldest first. */
+    readonly history: (id: RecipeId) => Effect.Effect<readonly RevisionSummary[], NotFound>
+  }
+>()("@refood/db/RecipeRepository") {}
+
+const toStored = (row: typeof CurrentRow.Type): StoredRecipe => ({
+  id: row.id,
+  revisionId: row.revision_id,
+  revisionNumber: row.number,
+  version: row.version,
+  content: row.content,
+  authorId: row.author_id,
+  revisedAt: row.created_at
+})
+
+/** Reads the current row inside a transaction, locking it, whether or not it is deleted. */
+const lockRecipe = Effect.fnUntraced(function* (id: RecipeId) {
+  const sql = yield* SqlClient.SqlClient
+  const scope = yield* HouseholdScope
+  const rows = yield* sql<{ version: number; current_revision_id: string; deleted: boolean }>`
+    SELECT version, current_revision_id, deleted_at IS NOT NULL AS deleted FROM recipes
+    WHERE id = ${id} AND household_id = ${scope.householdId}
+    FOR UPDATE
+  `
+  const row = rows[0]
+  return row === undefined
+    ? Option.none()
+    : Option.some({
+        version: AggregateVersion.make(row.version),
+        currentRevisionId: RecipeRevisionId.make(row.current_revision_id),
+        deleted: row.deleted
+      })
+})
+
+/** Locks a Recipe that is not deleted, or fails with `NotFound`. */
+const lockLiveRecipe = (id: RecipeId) =>
+  lockRecipe(id).pipe(
+    Effect.map(Option.filter((row) => !row.deleted)),
+    Effect.flatMap((row) => Effect.fromOption(row, () => new NotFound({ kind: "Recipe" })))
+  )
+
+const readCurrent = Effect.fnUntraced(function* (id: RecipeId) {
+  const sql = yield* SqlClient.SqlClient
+  const scope = yield* HouseholdScope
+  const rows = yield* sql`
+    SELECT r.id, v.id AS revision_id, v.number, r.version, v.content, v.author_id, v.created_at
+    FROM recipes r JOIN recipe_revisions v ON v.id = r.current_revision_id
+    WHERE r.id = ${id} AND r.household_id = ${scope.householdId} AND r.deleted_at IS NULL
+  `
+  const decoded = yield* Effect.transposeOption(
+    Option.map(Option.fromNullishOr(rows[0]), Schema.decodeUnknownEffect(CurrentRow))
+  )
+  return Option.map(decoded, toStored)
+})
+
+/**
+ * Appends a revision and moves the Recipe to it, returning the new version. Runs inside the
+ * caller's transaction.
+ */
+const appendRevision = Effect.fnUntraced(function* (
+  id: RecipeId,
+  content: RecipeContent,
+  version: AggregateVersion,
+  undelete: boolean
+) {
+  const sql = yield* SqlClient.SqlClient
+  const scope = yield* HouseholdScope
+  const encoded = yield* encodeContent(content)
+  const inserted = yield* sql<{ id: string }>`
+    INSERT INTO recipe_revisions (id, recipe_id, number, content, author_id)
+    VALUES (
+      gen_random_uuid(),
+      ${id},
+      (SELECT coalesce(max(number), 0) + 1 FROM recipe_revisions WHERE recipe_id = ${id}),
+      ${JSON.stringify(encoded)}::jsonb,
+      ${scope.memberId}
+    )
+    RETURNING id
+  `
+  const revisionId = inserted[0]?.id ?? ""
+  const after = nextVersion(version)
+  yield* sql`
+    UPDATE recipes SET current_revision_id = ${revisionId}, version = ${after},
+      deleted_at = CASE WHEN ${undelete} THEN NULL ELSE deleted_at END
+    WHERE id = ${id} AND household_id = ${scope.householdId}
+  `
+  return { after, encoded }
+})
+
+/**
+ * Undo's restore step for a Recipe, run inside the undo transaction. `before` is the content to put
+ * back, or none when undo removes a Recipe that the checkpoint created. Returns the change, so the
+ * undo can record it as a checkpoint of its own.
+ */
+export const restoreRecipe = Effect.fnUntraced(function* (
+  id: RecipeId,
+  before: Option.Option<unknown>,
+  basedOn: AggregateVersion
+) {
+  const sql = yield* SqlClient.SqlClient
+  const scope = yield* HouseholdScope
+  const current = yield* readCurrent(id)
+  const currentContent = Option.map(current, (recipe) => recipe.content)
+  const currentEncoded = yield* Effect.transposeOption(Option.map(currentContent, encodeContent))
+  if (Option.isNone(before)) {
+    const after = nextVersion(basedOn)
+    yield* sql`
+      UPDATE recipes SET deleted_at = now(), version = ${after}
+      WHERE id = ${id} AND household_id = ${scope.householdId}
+    `
+    return { before: currentEncoded, after: Option.none(), versionAfter: after }
+  }
+  const content = yield* Schema.decodeUnknownEffect(RecipeContent)(before.value)
+  const { after, encoded } = yield* appendRevision(id, content, basedOn, Option.isNone(current))
+  return { before: currentEncoded, after: Option.some(encoded), versionAfter: after }
+})
+
+export const RecipeRepositoryLive = Layer.effect(
+  RecipeRepository,
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    const scope = yield* HouseholdScope
+
+    // Database failures are not something a caller can act on, so they become defects here and
+    // are reported by the app's edge. Schema failures on the way out mean a row the domain could
+    // not have written, which is a defect too.
+    const run = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      effect.pipe(
+        Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die }),
+        Effect.provideService(HouseholdScope, scope),
+        Effect.provideService(SqlClient.SqlClient, sql)
+      )
+
+    const get = Effect.fn("RecipeRepository.get")((id: RecipeId) =>
+      run(
+        readCurrent(id).pipe(
+          Effect.flatMap(
+            Option.match({ onNone: () => Effect.fail(new NotFound({ kind: "Recipe" })), onSome: Effect.succeed })
+          )
+        )
+      )
+    )
+
+    const create = Effect.fn("RecipeRepository.create")((content: RecipeContent) =>
+      run(
+        sql.withTransaction(
+          Effect.gen(function* () {
+            const ids = yield* sql<{ recipe: string; revision: string }>`
+              SELECT gen_random_uuid() AS recipe, gen_random_uuid() AS revision
+            `
+            const recipeId = RecipeId.make(ids[0]?.recipe ?? "")
+            const revisionId = ids[0]?.revision ?? ""
+            const encoded = yield* encodeContent(content)
+            yield* sql`
+              INSERT INTO recipes (id, household_id, current_revision_id, version)
+              VALUES (${recipeId}, ${scope.householdId}, ${revisionId}, 0)
+            `
+            yield* sql`
+              INSERT INTO recipe_revisions (id, recipe_id, number, content, author_id)
+              VALUES (${revisionId}, ${recipeId}, 1, ${JSON.stringify(encoded)}::jsonb, ${scope.memberId})
+            `
+            yield* recordChange({
+              ref: { kind: "Recipe", id: recipeId },
+              before: Option.none(),
+              after: Option.some(encoded),
+              versionAfter: AggregateVersion.make(0)
+            })
+            const stored = yield* readCurrent(recipeId)
+            return yield* Effect.fromOption(stored).pipe(Effect.orDie)
+          })
+        )
+      )
+    )
+
+    const revise = Effect.fn("RecipeRepository.revise")(
+      (id: RecipeId, expected: RecipeRevisionId, content: RecipeContent) =>
+        run(
+          sql.withTransaction(
+            Effect.gen(function* () {
+              const locked = yield* lockLiveRecipe(id)
+              if (locked.currentRevisionId !== expected) {
+                yield* Effect.fail(new RevisionConflict({ kind: "Recipe", current: locked.version }))
+              }
+              const before = yield* readCurrent(id)
+              const beforeEncoded = yield* Effect.transposeOption(
+                Option.map(before, (recipe) => encodeContent(recipe.content))
+              )
+              const { after, encoded } = yield* appendRevision(id, content, locked.version, false)
+              yield* recordChange({
+                ref: { kind: "Recipe", id },
+                before: beforeEncoded,
+                after: Option.some(encoded),
+                versionAfter: after
+              })
+              const stored = yield* readCurrent(id)
+              return yield* Effect.fromOption(stored).pipe(Effect.orDie)
+            })
+          )
+        )
+    )
+
+    const remove = Effect.fn("RecipeRepository.remove")((id: RecipeId, expected: AggregateVersion) =>
+      run(
+        sql.withTransaction(
+          Effect.gen(function* () {
+            const locked = yield* lockLiveRecipe(id)
+            if (locked.version !== expected) {
+              yield* Effect.fail(new RevisionConflict({ kind: "Recipe", current: locked.version }))
+            }
+            const before = yield* readCurrent(id)
+            const beforeEncoded = yield* Effect.transposeOption(
+              Option.map(before, (recipe) => encodeContent(recipe.content))
+            )
+            const after = nextVersion(locked.version)
+            yield* sql`
+              UPDATE recipes SET deleted_at = now(), version = ${after}
+              WHERE id = ${id} AND household_id = ${scope.householdId}
+            `
+            yield* recordChange({
+              ref: { kind: "Recipe", id },
+              before: beforeEncoded,
+              after: Option.none(),
+              versionAfter: after
+            })
+          })
+        )
+      )
+    )
+
+    const history = Effect.fn("RecipeRepository.history")((id: RecipeId) =>
+      run(
+        Effect.gen(function* () {
+          const rows = yield* sql`
+            SELECT v.id, v.number, v.content, v.created_at
+            FROM recipe_revisions v JOIN recipes r ON r.id = v.recipe_id
+            WHERE r.id = ${id} AND r.household_id = ${scope.householdId} AND r.deleted_at IS NULL
+            ORDER BY v.number
+          `
+          if (rows.length === 0) {
+            yield* Effect.fail(new NotFound({ kind: "Recipe" }))
+          }
+          const decoded = yield* Schema.decodeUnknownEffect(Schema.Array(HistoryRow))(rows)
+          return decoded.map((row) => ({
+            id: row.id,
+            number: row.number,
+            content: Option.fromNullishOr(row.content),
+            createdAt: row.created_at
+          }))
+        })
+      )
+    )
+
+    return RecipeRepository.of({ create, get, revise, remove, history })
+  })
+)
