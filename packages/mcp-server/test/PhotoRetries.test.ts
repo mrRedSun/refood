@@ -8,6 +8,7 @@ import {
   CheckpointRepository,
   CheckpointRepositoryLive,
   HouseholdScope,
+  PhotoLookupStore,
   PhotoLookupStoreLive,
   PhotoSourcePausesLive,
   RecipeRepository,
@@ -28,7 +29,7 @@ import {
   ToolCard
 } from "@refood/domain"
 import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
-import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
+import { DateTime, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
@@ -310,6 +311,25 @@ describe.skipIf(!hasTestDatabase)("dish photos that are tried again", () => {
         yield* retry
         assert.deepStrictEqual((yield* recipes.get(saved.recipe.id)).image, Option.some(own))
         assert.deepStrictEqual(yield* cardPhoto(id), Option.none())
+        assert.strictEqual(yield* waiting, 0)
+      })
+    )
+
+    it.effect("keep no lookup for another Household's card", () =>
+      Effect.gen(function* () {
+        const { id } = yield* suggestion
+        const stranger = { memberId: olia.memberId, householdId: HouseholdId.make(randomUUID()) }
+        const now = yield* DateTime.now
+        const kept = yield* Effect.flatMap(PhotoLookupStore, (lookups) =>
+          lookups.open({
+            viewer: stranger,
+            target: PhotoTarget.cases.Card.make({ cardId: id }),
+            dish: { title: "Борщ" },
+            now,
+            due: now
+          })
+        ).pipe(Effect.provide(PhotoLookupStoreLive))
+        assert.deepStrictEqual(kept, Option.none())
         assert.strictEqual(yield* waiting, 0)
       })
     )

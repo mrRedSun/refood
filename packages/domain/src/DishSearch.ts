@@ -55,13 +55,15 @@ export interface SearchName {
 }
 
 /**
- * The names to search by: the one in the language of the title first, then the English one when the
- * title is not in English. A missing plain name in the title's language is the title.
+ * The names to search by: the one in the language of the title first, then the plain name in the
+ * other language when the chef gave one. A missing plain name in the title's language is the title.
  */
 export const searchNames = (dish: Dish): readonly [SearchName, ...SearchName[]] => {
   const language = cyrillic.test(dish.title) ? "uk" : "en"
+  const other = language === "uk" ? "en" : "uk"
   const own: SearchName = { language, text: dish[language] ?? dish.title }
-  return language === "uk" && dish.en !== undefined ? [own, { language: "en", text: dish.en }] : [own]
+  const also = dish[other]
+  return also === undefined ? [own] : [own, { language: other, text: also }]
 }
 
 const ukrainianEnding = /(?:ами|ями|ого|ому|ими|ий|ій|ою|ею|єю|ем|єм|ом|их|ах|ях|ів|ей|а|я|и|і|у|ю|о|е|є|ь|й)$/u
@@ -124,6 +126,9 @@ const generic = new Set(
   ].map(stem)
 )
 
+/** A dish named after its sauce is often titled without the shape of its pasta: "Carbonara". */
+const pastaShapes = new Set(["spaghetti", "penne", "pasta", "спагеті", "пенне", "паста"].map(stem))
+
 /** A file named after any of these most likely shows something other than food. */
 const notFood = new Set(
   [
@@ -157,8 +162,8 @@ const wantedOf = (name: string): Option.Option<Wanted> => {
 const includesAll = (whole: readonly string[], part: readonly string[]): boolean =>
   part.every((word) => whole.includes(word))
 
-/** What Wikipedia adds in brackets to tell a dish from its namesakes, as in "Холодник (страва)". */
-const foodQualifier = / \((?:dish|food|soup|salad|страва|суп|салат)\)$/iu
+/** What Wikipedia adds in brackets to tell a dish from its namesakes, as in "Цезар (салат)". */
+const foodQualifier = / \((dish|food|soup|salad|страва|суп|салат)\)$/iu
 
 /**
  * Whether an encyclopedia article with this title is about the dish. The title may say nothing the
@@ -171,21 +176,22 @@ export const fittingArticle = (name: string, title: string): boolean => {
   if (/[(),:]/u.test(bare)) {
     return false
   }
-  const found = stemsOf(wordsOf(bare))
+  const qualifier = stemsOf(wordsOf(foodQualifier.exec(title)?.[1] ?? ""))
   return Option.match(wantedOf(name), {
     onNone: () => false,
     onSome: ({ all, core, head }) => {
+      // The word in brackets counts where the name says it, as the "салат" of "салат цезар".
+      const found = [...stemsOf(wordsOf(bare)), ...qualifier.filter((word) => all.includes(word))]
       if (found.length === 0 || !includesAll(all, found)) {
         return false
       }
       if (includesAll(found, all)) {
         return true
       }
-      return (
-        found.includes(head) &&
-        new Set(found).size >= Math.min(2, core.length) &&
-        !(found.length === 1 && generic.has(head))
-      )
+      const saysEnough =
+        new Set(found).size >= Math.min(2, core.length) ||
+        core.every((word) => found.includes(word) || pastaShapes.has(word))
+      return found.includes(head) && saysEnough && !(found.length === 1 && generic.has(head))
     }
   })
 }

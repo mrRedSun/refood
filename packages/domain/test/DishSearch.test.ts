@@ -28,13 +28,14 @@ describe("the chef's plain dish names", () => {
     }
   })
 
-  it("searches in the title's language first, then in English", () => {
+  it("searches in the title's language first, then in the other", () => {
     assert.deepStrictEqual(searchNames({ title: "Мамин борщ", en: "borscht" }), [
       { language: "uk", text: "Мамин борщ" },
       { language: "en", text: "borscht" }
     ])
-    assert.deepStrictEqual(searchNames({ title: "Quick rice", en: "fried rice" }), [
-      { language: "en", text: "fried rice" }
+    assert.deepStrictEqual(searchNames({ title: "Quick rice", uk: "смажений рис" }), [
+      { language: "en", text: "Quick rice" },
+      { language: "uk", text: "смажений рис" }
     ])
   })
 })
@@ -47,7 +48,10 @@ describe("fittingArticle", () => {
     ["сирники", "Сирники"],
     ["mashed potatoes", "Mashed potato"],
     ["chicken soup with noodles", "Chicken soup"],
-    ["холодник", "Холодник (страва)"]
+    ["холодник", "Холодник (страва)"],
+    ["салат цезар", "Цезар (салат)"],
+    ["spaghetti carbonara", "Carbonara"],
+    ["салат олів'є", "Олів'є (салат)"]
   ])("takes the article about %s: %s", (name, title) => {
     assert.isTrue(fittingArticle(name, title))
   })
@@ -67,6 +71,8 @@ describe("fittingArticle", () => {
     ["борщ з яловичиною", "Борщ київський"],
     ["борщ з яловичиною", "Борщ український з пампушками"],
     ["green borscht", "Borscht"],
+    ["chicken kyiv", "Kyiv"],
+    ["spaghetti carbonara", "Spaghetti"],
     ["beef stew", "Stew"],
     ["тушкований хек з овочами", "Кальдейрада"],
     ["тушкований хек з овочами", "Грецька кухня"],

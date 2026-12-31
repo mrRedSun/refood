@@ -1,0 +1,1174 @@
+{
+  "searches": {
+    "en:borscht with beef": [
+      {
+        "title": "Borscht",
+        "index": 1,
+        "pageimage": "Borscht_served.jpg"
+      },
+      {
+        "title": "Beef Stroganoff",
+        "index": 2,
+        "pageimage": "Moscow_(8351271825).jpg"
+      },
+      {
+        "title": "List of beef dishes",
+        "index": 3,
+        "pageimage": "Cheeseburger_(1).jpg"
+      },
+      {
+        "title": "Satkara beef",
+        "index": 4
+      }
+    ],
+    "en:braised hake with vegetables": [
+      {
+        "title": "Ashkenazi Jewish cuisine",
+        "index": 1,
+        "pageimage": "Matzo_ball_soup_(cropped).jpg"
+      },
+      {
+        "title": "List of stews",
+        "index": 2
+      },
+      {
+        "title": "List of soups",
+        "index": 3
+      },
+      {
+        "title": "Escabeche",
+        "index": 4,
+        "pageimage": "Trucha_en_escabeche.jpg"
+      }
+    ],
+    "en:caesar salad": [
+      {
+        "title": "Caesar salad",
+        "index": 1,
+        "pageimage": "Caesar_salad_(2).jpg"
+      },
+      {
+        "title": "Caesar Cardini",
+        "index": 2,
+        "pageimage": "Кардини_Цезарь.png"
+      },
+      {
+        "title": "Salad",
+        "index": 3,
+        "pageimage": "Salad_platter.jpg"
+      },
+      {
+        "title": "Caesar's",
+        "index": 4,
+        "pageimage": "Caesar's_restaurant_interior_2019.jpg"
+      }
+    ],
+    "en:chicken soup": [
+      {
+        "title": "Chicken soup",
+        "index": 1,
+        "pageimage": "Chicken_Noodle_Soup.jpg"
+      },
+      {
+        "title": "Chicken Soup for the Soul",
+        "index": 2,
+        "pageimage": "Chicken_Soup_for_the_Soul.svg"
+      },
+      {
+        "title": "Ginseng chicken soup",
+        "index": 3
+      },
+      {
+        "title": "Soup",
+        "index": 4,
+        "pageimage": "Asparagus_soup_(spargelsuppe).jpg"
+      }
+    ],
+    "en:deruny": [
+      {
+        "title": "Potato pancake",
+        "index": 1,
+        "pageimage": "Latkas.jpg"
+      },
+      {
+        "title": "Fritter",
+        "index": 2,
+        "pageimage": "Carrot_&_Chickpea_Fritters.jpg"
+      },
+      {
+        "title": "Ukrainian cuisine",
+        "index": 3,
+        "pageimage": "Food_from_Puzata_Hata_restaurant_in_Lviv.jpg"
+      },
+      {
+        "title": "List of Christmas dishes",
+        "index": 4,
+        "pageimage": "Agnolotti_pavesi_(4).JPG"
+      }
+    ],
+    "en:egg fried rice": [
+      {
+        "title": "Fried rice",
+        "index": 1,
+        "pageimage": "Koh_Mak,_Thailand,_Fried_rice_with_seafood,_Thai_fried_rice.jpg"
+      },
+      {
+        "title": "Fried egg",
+        "index": 2,
+        "pageimage": "Fried_Egg_2.jpg"
+      },
+      {
+        "title": "Egg fried rice protests",
+        "index": 3,
+        "pageimage": "Homemade_fried_rice_at_home.jpg"
+      },
+      {
+        "title": "Yangzhou fried rice",
+        "index": 4,
+        "pageimage": "Chinese_fried_rice_by_stu_spivack_in_Cleveland,_OH.jpg"
+      }
+    ],
+    "en:fried rice": [
+      {
+        "title": "Fried rice",
+        "index": 1,
+        "pageimage": "Koh_Mak,_Thailand,_Fried_rice_with_seafood,_Thai_fried_rice.jpg"
+      },
+      {
+        "title": "Yangzhou fried rice",
+        "index": 2,
+        "pageimage": "Chinese_fried_rice_by_stu_spivack_in_Cleveland,_OH.jpg"
+      },
+      {
+        "title": "Nasi goreng",
+        "index": 3,
+        "pageimage": "Nasi_Goreng_Kampung_(11967588375).jpg"
+      },
+      {
+        "title": "Chinese fried rice",
+        "index": 4,
+        "pageimage": "Chinese_fried_rice.jpg"
+      }
+    ],
+    "en:greek salad": [
+      {
+        "title": "Greek salad",
+        "index": 1,
+        "pageimage": "Greece_Food_Horiatiki.JPG"
+      },
+      {
+        "title": "Salad",
+        "index": 2,
+        "pageimage": "Salad_platter.jpg"
+      },
+      {
+        "title": "Greek Salad (TV series)",
+        "index": 3
+      },
+      {
+        "title": "Ambrosia (fruit salad)",
+        "index": 4,
+        "pageimage": "Ambrosia_salad.jpg"
+      }
+    ],
+    "en:green borscht": [
+      {
+        "title": "Sorrel soup",
+        "index": 1,
+        "pageimage": "Sorrel_soup_with_egg_and_croutons_(Zupa_szczawiowa_z_jajkiem_i_grzankami).jpg"
+      },
+      {
+        "title": "Borscht",
+        "index": 2,
+        "pageimage": "Borscht_served.jpg"
+      },
+      {
+        "title": "Borscht Belt",
+        "index": 3,
+        "pageimage": "Map_of_New_York_highlighting_Borscht_Belt.png"
+      },
+      {
+        "title": "List of cold soups",
+        "index": 4,
+        "pageimage": "Окрошка_Okroshka_05.jpg"
+      }
+    ],
+    "en:holubtsi": [
+      {
+        "title": "Cabbage roll",
+        "index": 1,
+        "pageimage": "Töltött_káposzta,_2.jpg"
+      },
+      {
+        "title": "Gołąbki",
+        "index": 2,
+        "pageimage": "00101_Rindfleisch_-_Kohlroulade,_Podkarpackie.JPG"
+      },
+      {
+        "title": "Ukrainian cuisine",
+        "index": 3,
+        "pageimage": "Food_from_Puzata_Hata_restaurant_in_Lviv.jpg"
+      },
+      {
+        "title": "Ukraine",
+        "index": 4,
+        "pageimage": "Flag_of_Ukraine.svg"
+      }
+    ],
+    "en:mashed potatoes": [
+      {
+        "title": "Mashed potato",
+        "index": 1,
+        "pageimage": "Sous_vide_mashed_potatoes.jpg"
+      },
+      {
+        "title": "Duchess potatoes",
+        "index": 2,
+        "pageimage": "Herzoginkartoffel_(fcm).jpg"
+      },
+      {
+        "title": "Instant mashed potatoes",
+        "index": 3,
+        "pageimage": "Instant_mashed_potatoes.jpg"
+      },
+      {
+        "title": "Potato masher",
+        "index": 4,
+        "pageimage": "Potatisstöt.JPG"
+      }
+    ],
+    "en:olivier salad": [
+      {
+        "title": "Olivier salad",
+        "index": 1,
+        "pageimage": "Салат_Оливье_03.jpg"
+      },
+      {
+        "title": "Lucien Olivier",
+        "index": 2
+      },
+      {
+        "title": "Salad",
+        "index": 3,
+        "pageimage": "Salad_platter.jpg"
+      },
+      {
+        "title": "Ham salad",
+        "index": 4,
+        "pageimage": "Ham_Salad_Sandwich_(39117585832).jpg"
+      }
+    ],
+    "en:omelette": [
+      {
+        "title": "Omelette",
+        "index": 1,
+        "pageimage": "FoodOmelete.jpg"
+      },
+      {
+        "title": "Spanish omelette",
+        "index": 2,
+        "pageimage": "Tortilla_de_patata_-_San_Sebastián.jpg"
+      },
+      {
+        "title": "Omelette dress",
+        "index": 3
+      },
+      {
+        "title": "Oyster omelette",
+        "index": 4,
+        "pageimage": "Billyfoodoysteromelette.jpg"
+      }
+    ],
+    "en:pancakes": [
+      {
+        "title": "Pancake",
+        "index": 1,
+        "pageimage": "Foodiesfeed.com_pouring-honey-on-pancakes-with-walnuts.jpg"
+      },
+      {
+        "title": "Best Pancakes in the County",
+        "index": 2
+      },
+      {
+        "title": "Pancake (disambiguation)",
+        "index": 3
+      },
+      {
+        "title": "Potato pancake",
+        "index": 4,
+        "pageimage": "Latkas.jpg"
+      }
+    ],
+    "en:shakshuka": [
+      {
+        "title": "Shakshouka",
+        "index": 1,
+        "pageimage": "Shakshuka_by_Calliopejen1.jpg"
+      },
+      {
+        "title": "The Shakshuka System",
+        "index": 2
+      },
+      {
+        "title": "Tia Mowry",
+        "index": 3,
+        "pageimage": "Tia_Mowry_on_Sidewalks.jpg"
+      },
+      {
+        "title": "The Real Housewives of New York City season 14",
+        "index": 4
+      }
+    ],
+    "en:spaghetti carbonara": [
+      {
+        "title": "Carbonara",
+        "index": 1,
+        "pageimage": "Espaguetis_carbonara.jpg"
+      },
+      {
+        "title": "Spaghettieis",
+        "index": 2,
+        "pageimage": "Spaghettieis_(fcm).jpg"
+      },
+      {
+        "title": "Spaghetti",
+        "index": 3,
+        "pageimage": "Spaghettoni.jpg"
+      },
+      {
+        "title": "Pasta allo scarpariello",
+        "index": 4,
+        "pageimage": "Scialatielli.jpg"
+      }
+    ],
+    "en:syrniki": [
+      {
+        "title": "Syrniki",
+        "index": 1,
+        "pageimage": "Syrniki6.jpg"
+      },
+      {
+        "title": "List of desserts",
+        "index": 2,
+        "pageimage": "Desserts.jpg"
+      },
+      {
+        "title": "Hanukkah",
+        "index": 3,
+        "pageimage": "Hanukkah_חג_חנוכה.jpg"
+      },
+      {
+        "title": "Russia",
+        "index": 4,
+        "pageimage": "Flag_of_Russia.svg"
+      }
+    ],
+    "en:tuna tomato olive penne pasta": [
+      {
+        "title": "List of pasta",
+        "index": 1,
+        "pageimage": "Pasta_Venice.jpg"
+      },
+      {
+        "title": "List of Italian foods and drinks",
+        "index": 2,
+        "pageimage": "Spaghetti_vongole_2.jpg"
+      },
+      {
+        "title": "Spaghetti alla puttanesca",
+        "index": 3,
+        "pageimage": "Pasta_Puttanesca.jpg"
+      },
+      {
+        "title": "List of pasta dishes",
+        "index": 4,
+        "pageimage": "Espaguetis_carbonara.jpg"
+      }
+    ],
+    "en:varenyky with potatoes": [
+      {
+        "title": "Varenyky",
+        "index": 1,
+        "pageimage": "Varenyky_with_Potatoes_-_2026_-03.jpg"
+      },
+      {
+        "title": "Pierogi",
+        "index": 2,
+        "pageimage": "Pierogi_z_masłem_-_2023.03.31.jpg"
+      },
+      {
+        "title": "Patatas bravas",
+        "index": 3,
+        "pageimage": "Patatas_bravas_madrid.jpg"
+      },
+      {
+        "title": "Quark (dairy product)",
+        "index": 4,
+        "pageimage": "Skimmed_milk_quark_on_spoon.jpg"
+      }
+    ],
+    "uk:борщ з яловичиною": [
+      {
+        "title": "Борщ",
+        "index": 1,
+        "pageimage": "Borscht_served.jpg"
+      },
+      {
+        "title": "Борщ київський",
+        "index": 2
+      },
+      {
+        "title": "Борщ український з пампушками",
+        "index": 3,
+        "pageimage": "Borsch-ukr.jpg"
+      },
+      {
+        "title": "Холодник (страва)",
+        "index": 4,
+        "pageimage": "Holodnyk_006.jpg"
+      }
+    ],
+    "uk:тушкований хек з овочами": [
+      {
+        "title": "Кальдейрада",
+        "index": 1,
+        "pageimage": "Caldeirada_portuguesa_-_cozido.jpg"
+      },
+      {
+        "title": "Грецька кухня",
+        "index": 2,
+        "pageimage": "Pikilia.JPG"
+      },
+      {
+        "title": "Алжирська кухня",
+        "index": 3,
+        "pageimage": "Couscous_(Algérie,_lieu_exact_non_précisé).jpg"
+      },
+      {
+        "title": "Дитяче меню",
+        "index": 4,
+        "pageimage": "New_KM.jpg"
+      }
+    ],
+    "uk:салат цезар": [
+      {
+        "title": "Цезар (салат)",
+        "index": 1,
+        "pageimage": "Caesar_salad_(2).jpg"
+      },
+      {
+        "title": "Список салатів",
+        "index": 2,
+        "pageimage": "Esqueixada_01.jpg"
+      },
+      {
+        "title": "Цезар (значення)",
+        "index": 3
+      },
+      {
+        "title": "Цезар (зачіска)",
+        "index": 4,
+        "pageimage": "Tiberius,_Romisch-Germanisches_Museum,_Cologne_(8115606671).jpg"
+      }
+    ],
+    "uk:курячий суп": [
+      {
+        "title": "Курячий суп",
+        "index": 1,
+        "pageimage": "Qi_Guoji.jpg"
+      },
+      {
+        "title": "Суп із локшиною",
+        "index": 2,
+        "pageimage": "Pho_by_mahr.jpg"
+      },
+      {
+        "title": "Кукурудзяний суп",
+        "index": 3,
+        "pageimage": "Corn_soup.jpg"
+      },
+      {
+        "title": "Суп із млинцевою стружкою",
+        "index": 4,
+        "pageimage": "Frittatensuppe.jpg"
+      }
+    ],
+    "uk:деруни": [
+      {
+        "title": "Деруни",
+        "index": 1,
+        "pageimage": "Kartoffelpuffer.jpg"
+      },
+      {
+        "title": "Фестиваль дерунів",
+        "index": 2,
+        "pageimage": "Литвин_і_Москаленко_на_Фестивалі_Дерунів_2009.JPG"
+      },
+      {
+        "title": "Пам'ятник деруну",
+        "index": 3
+      },
+      {
+        "title": "Дерун Катерина Олександрівна",
+        "index": 4
+      }
+    ],
+    "uk:смажений рис з яйцем": [
+      {
+        "title": "Смажений рис",
+        "index": 1,
+        "pageimage": "Khao_phat_nam_phrik_long_ruea.jpg"
+      },
+      {
+        "title": "Кхао пад",
+        "index": 2,
+        "pageimage": "Khao_phat_kraphao_mu.jpg"
+      },
+      {
+        "title": "Смажений рис кімчі",
+        "index": 3,
+        "pageimage": "Korean_cuisine-Kimchi_bokkeumbap.jpg"
+      },
+      {
+        "title": "Рис Амбенг",
+        "index": 4,
+        "pageimage": "Nasi_ambeng.jpg"
+      }
+    ],
+    "uk:смажений рис": [
+      {
+        "title": "Смажений рис",
+        "index": 1,
+        "pageimage": "Khao_phat_nam_phrik_long_ruea.jpg"
+      },
+      {
+        "title": "Смажений рис кімчі",
+        "index": 2,
+        "pageimage": "Korean_cuisine-Kimchi_bokkeumbap.jpg"
+      },
+      {
+        "title": "Кхао пад",
+        "index": 3,
+        "pageimage": "Khao_phat_kraphao_mu.jpg"
+      },
+      {
+        "title": "Волга рис",
+        "index": 4,
+        "pageimage": "ボルガライス（大江戸）.jpg"
+      }
+    ],
+    "uk:голубці": [
+      {
+        "title": "Голубці",
+        "index": 1,
+        "pageimage": "Golubzi5.jpg"
+      },
+      {
+        "title": "Голубці (село)",
+        "index": 2
+      },
+      {
+        "title": "Ліниві голубці",
+        "index": 3
+      },
+      {
+        "title": "Пісні голубці з картоплею",
+        "index": 4,
+        "pageimage": "Пісні_голубці_з_картоплею.jpg"
+      }
+    ],
+    "uk:картопляне пюре": [
+      {
+        "title": "Картопляне пюре",
+        "index": 1,
+        "pageimage": "MashedPotatoes.jpg"
+      },
+      {
+        "title": "Пюре",
+        "index": 2,
+        "pageimage": "Aligot.jpg"
+      },
+      {
+        "title": "Картопляний хліб",
+        "index": 3,
+        "pageimage": "Homemade_potato_bread,_half.jpg"
+      },
+      {
+        "title": "Картуліпорсс",
+        "index": 4,
+        "pageimage": "Kartuliporss.JPG"
+      }
+    ],
+    "uk:салат олів'є": [
+      {
+        "title": "Олів'є (салат)",
+        "index": 1,
+        "pageimage": "Russischer_Oliviersalat.JPG"
+      },
+      {
+        "title": "Олів'є",
+        "index": 2
+      },
+      {
+        "title": "Список салатів",
+        "index": 3,
+        "pageimage": "Esqueixada_01.jpg"
+      },
+      {
+        "title": "Салат (страва)",
+        "index": 4,
+        "pageimage": "Salad_platter.jpg"
+      }
+    ],
+    "uk:омлет": [
+      {
+        "title": "Омлет",
+        "index": 1,
+        "pageimage": "FoodOmelete.jpg"
+      },
+      {
+        "title": "Омлет з устриць",
+        "index": 2,
+        "pageimage": "Billyfoodoysteromelette.jpg"
+      },
+      {
+        "title": "Словенська кухня",
+        "index": 3
+      },
+      {
+        "title": "Фритата",
+        "index": 4,
+        "pageimage": "Frittata02.jpg"
+      }
+    ],
+    "uk:млинці": [
+      {
+        "title": "Млинці",
+        "index": 1,
+        "pageimage": "Blini_Tanya.jpg"
+      },
+      {
+        "title": "Млинці (село)",
+        "index": 2,
+        "pageimage": "Статуя_Божої_Матері_с._Млинці.jpg"
+      },
+      {
+        "title": "Млинці Сюзетт",
+        "index": 3,
+        "pageimage": "Crépe_Suzette_001.jpg"
+      },
+      {
+        "title": "Кров'яні млинці",
+        "index": 4,
+        "pageimage": "Blodpudding-1.jpg"
+      }
+    ],
+    "uk:шакшука": [
+      {
+        "title": "Шакшука",
+        "index": 1,
+        "pageimage": "Шакшука_у_Борисполі.jpg"
+      },
+      {
+        "title": "Єврейська кухня",
+        "index": 2,
+        "pageimage": "Gefilte_fish.jpg"
+      },
+      {
+        "title": "Страпацада",
+        "index": 3,
+        "pageimage": "Strapatsada.jpg"
+      },
+      {
+        "title": "Ізраїльська кухня",
+        "index": 4,
+        "pageimage": "Israeli_salad.jpg"
+      }
+    ],
+    "uk:спагеті карбонара": [
+      {
+        "title": "Карбонара",
+        "index": 1,
+        "pageimage": "Espaguetis_carbonara.jpg"
+      },
+      {
+        "title": "Спагеті",
+        "index": 2,
+        "pageimage": "Pasta_(23727887804).jpg"
+      },
+      {
+        "title": "Паста алла грича",
+        "index": 3,
+        "pageimage": "Pasta_alla_Gricia.jpg"
+      },
+      {
+        "title": "Качіо е пепе",
+        "index": 4,
+        "pageimage": "Cacio_e_pepe.jpg"
+      }
+    ],
+    "uk:сирники": [
+      {
+        "title": "Сирники",
+        "index": 1,
+        "pageimage": "Syrniki6.jpg"
+      },
+      {
+        "title": "Саксонські сирники",
+        "index": 2,
+        "pageimage": "Quarkkeulchen.jpg"
+      },
+      {
+        "title": "Сирники (Луцький район)",
+        "index": 3,
+        "pageimage": "Zupunka_Syrnyky.jpg"
+      },
+      {
+        "title": "Сирник та північне світло",
+        "index": 4,
+        "pageimage": "Mater_and_the_Ghostlight.jpg"
+      }
+    ],
+    "uk:паста з тунцем": [
+      {
+        "title": "Баветте (паста)",
+        "index": 1,
+        "pageimage": "Bavette_side.png"
+      },
+      {
+        "title": "Туніська кухня",
+        "index": 2,
+        "pageimage": "Tabouna_(Piotr_Kuczynski).jpg"
+      },
+      {
+        "title": "Кімчиччиге",
+        "index": 3,
+        "pageimage": "Korean_stew-Kimchi_jjigae-01.jpg"
+      },
+      {
+        "title": "Рибна паста",
+        "index": 4,
+        "pageimage": "Making_fish_paste_Cambodia.jpg"
+      }
+    ],
+    "uk:вареники з картоплею": [
+      {
+        "title": "Вареники",
+        "index": 1,
+        "pageimage": "Wareniki.JPG"
+      },
+      {
+        "title": "Список вареників (Україна)",
+        "index": 2
+      },
+      {
+        "title": "Душенина",
+        "index": 3,
+        "pageimage": "Dushenyna.jpg"
+      },
+      {
+        "title": "Шкварки",
+        "index": 4,
+        "pageimage": "Pork_scratchings.jpg"
+      }
+    ]
+  },
+  "records": [
+    {
+      "title": "File:Kartoffelpuffer.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/9/98/Kartoffelpuffer.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://upload.wikimedia.org/wikipedia/commons/9/98/Kartoffelpuffer.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Kartoffelpuffer.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "License": {
+              "value": "cc-by-sa-2.0-at"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:MashedPotatoes.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/3/39/MashedPotatoes.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/MashedPotatoes.jpg/1920px-MashedPotatoes.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:MashedPotatoes.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "pd"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Golubzi5.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/4/48/Golubzi5.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://upload.wikimedia.org/wikipedia/commons/4/48/Golubzi5.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Golubzi5.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "cc-by-sa-2.5"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Qi Guoji.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Qi_Guoji.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Qi_Guoji.jpg/1920px-Qi_Guoji.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Qi_Guoji.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "cc-by-sa-3.0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Blini Tanya.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Blini_Tanya.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Blini_Tanya.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Blini_Tanya.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "pd"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Wareniki.JPG",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/5/5f/Wareniki.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/Wareniki.JPG/1920px-Wareniki.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Wareniki.JPG",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "pd"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:FoodOmelete.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/b/b1/FoodOmelete.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://upload.wikimedia.org/wikipedia/commons/b/b1/FoodOmelete.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:FoodOmelete.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "pd"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Borscht served.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/a/a7/Borscht_served.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a7/Borscht_served.jpg/1920px-Borscht_served.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Borscht_served.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "cc-by-2.0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Greece Food Horiatiki.JPG",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/f/f2/Greece_Food_Horiatiki.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f2/Greece_Food_Horiatiki.JPG/1920px-Greece_Food_Horiatiki.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Greece_Food_Horiatiki.JPG",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "cc-by-sa-4.0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Chicken Noodle Soup.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/b/b3/Chicken_Noodle_Soup.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b3/Chicken_Noodle_Soup.jpg/1920px-Chicken_Noodle_Soup.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Chicken_Noodle_Soup.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "cc-by-sa-3.0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Syrniki6.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/7/7e/Syrniki6.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/Syrniki6.jpg/1920px-Syrniki6.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Syrniki6.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "cc-by-sa-3.0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Khao phat nam phrik long ruea.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/8/8d/Khao_phat_nam_phrik_long_ruea.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/Khao_phat_nam_phrik_long_ruea.jpg/1920px-Khao_phat_nam_phrik_long_ruea.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Khao_phat_nam_phrik_long_ruea.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "cc-by-sa-3.0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Caesar salad (2).jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/2/23/Caesar_salad_%282%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/Caesar_salad_%282%29.jpg/1920px-Caesar_salad_%282%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Caesar_salad_(2).jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "cc-by-2.0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Russischer Oliviersalat.JPG",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/0/01/Russischer_Oliviersalat.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Russischer_Oliviersalat.JPG/1920px-Russischer_Oliviersalat.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Russischer_Oliviersalat.JPG",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "cc-by-sa-4.0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Foodiesfeed.com pouring-honey-on-pancakes-with-walnuts.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/4/40/Foodiesfeed.com_pouring-honey-on-pancakes-with-walnuts.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/40/Foodiesfeed.com_pouring-honey-on-pancakes-with-walnuts.jpg/1920px-Foodiesfeed.com_pouring-honey-on-pancakes-with-walnuts.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Foodiesfeed.com_pouring-honey-on-pancakes-with-walnuts.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "cc0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Koh Mak, Thailand, Fried rice with seafood, Thai fried rice.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/c/c3/Koh_Mak%2C_Thailand%2C_Fried_rice_with_seafood%2C_Thai_fried_rice.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Koh_Mak%2C_Thailand%2C_Fried_rice_with_seafood%2C_Thai_fried_rice.jpg/1920px-Koh_Mak%2C_Thailand%2C_Fried_rice_with_seafood%2C_Thai_fried_rice.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Koh_Mak,_Thailand,_Fried_rice_with_seafood,_Thai_fried_rice.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "cc-by-4.0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Sous vide mashed potatoes.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/5/51/Sous_vide_mashed_potatoes.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://upload.wikimedia.org/wikipedia/commons/5/51/Sous_vide_mashed_potatoes.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Sous_vide_mashed_potatoes.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "cc-by-2.0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Салат Оливье 03.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/8/89/%D0%A1%D0%B0%D0%BB%D0%B0%D1%82_%D0%9E%D0%BB%D0%B8%D0%B2%D1%8C%D0%B5_03.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/89/%D0%A1%D0%B0%D0%BB%D0%B0%D1%82_%D0%9E%D0%BB%D0%B8%D0%B2%D1%8C%D0%B5_03.jpg/1920px-%D0%A1%D0%B0%D0%BB%D0%B0%D1%82_%D0%9E%D0%BB%D0%B8%D0%B2%D1%8C%D0%B5_03.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:%D0%A1%D0%B0%D0%BB%D0%B0%D1%82_%D0%9E%D0%BB%D0%B8%D0%B2%D1%8C%D0%B5_03.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "cc-by-sa-4.0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Шакшука у Борисполі.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/2/2c/%D0%A8%D0%B0%D0%BA%D1%88%D1%83%D0%BA%D0%B0_%D1%83_%D0%91%D0%BE%D1%80%D0%B8%D1%81%D0%BF%D0%BE%D0%BB%D1%96.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/%D0%A8%D0%B0%D0%BA%D1%88%D1%83%D0%BA%D0%B0_%D1%83_%D0%91%D0%BE%D1%80%D0%B8%D1%81%D0%BF%D0%BE%D0%BB%D1%96.jpg/1920px-%D0%A8%D0%B0%D0%BA%D1%88%D1%83%D0%BA%D0%B0_%D1%83_%D0%91%D0%BE%D1%80%D0%B8%D1%81%D0%BF%D0%BE%D0%BB%D1%96.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:%D0%A8%D0%B0%D0%BA%D1%88%D1%83%D0%BA%D0%B0_%D1%83_%D0%91%D0%BE%D1%80%D0%B8%D1%81%D0%BF%D0%BE%D0%BB%D1%96.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "pd"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Varenyky with Potatoes - 2026 -03.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/a/ae/Varenyky_with_Potatoes_-_2026_-03.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Varenyky_with_Potatoes_-_2026_-03.jpg/1920px-Varenyky_with_Potatoes_-_2026_-03.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Varenyky_with_Potatoes_-_2026_-03.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "cc-by-sa-4.0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "File:Espaguetis carbonara.jpg",
+      "imageinfo": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/3/33/Espaguetis_carbonara.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Espaguetis_carbonara.jpg/1920px-Espaguetis_carbonara.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "descriptionurl": "https://commons.wikimedia.org/wiki/File:Espaguetis_carbonara.jpg",
+          "mime": "image/jpeg",
+          "extmetadata": {
+            "Artist": {
+              "value": "Invented Author"
+            },
+            "License": {
+              "value": "cc-by-sa-4.0"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
