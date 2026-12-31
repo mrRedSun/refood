@@ -1,12 +1,17 @@
 import {
   Amount,
+  linkStepReferences,
   RecipeContent,
   type RecipeDetail,
   recipeDetails,
   type RecipeStep,
+  rewrittenStep,
   Servings,
+  stepParts,
+  stepWords,
   type Ingredient,
   type Locale,
+  type StepUse,
   type Unit
 } from "@refood/domain"
 import { Option, Schema } from "effect"
@@ -79,7 +84,8 @@ export const draftOf = (content: RecipeContent): RecipeDraft => ({
   })),
   steps: content.steps.map((step, index) => ({
     key: content.ingredients.length + index,
-    text: step.text,
+    // The words alone: references are put back on them when the draft is parsed.
+    text: stepWords(step),
     minutes: Option.match(step.timerSeconds, { onNone: () => "", onSome: minutesText }),
     original: Option.some(step)
   }))
@@ -149,10 +155,11 @@ const parseIngredient = (draft: IngredientDraft): Option.Option<Ingredient> | "b
   })
 }
 
-/** Where a saved ingredient line now sits, and whether its amount is still the saved one. */
+/** Where a saved ingredient line now sits, and its amount before and after. */
 interface Moved {
   readonly to: number
-  readonly sameAmount: boolean
+  readonly before: Ingredient["amount"]
+  readonly after: Ingredient["amount"]
 }
 
 const sameAmount = (before: Ingredient["amount"], after: Ingredient["amount"]): boolean =>
@@ -162,28 +169,38 @@ const sameAmount = (before: Ingredient["amount"], after: Ingredient["amount"]): 
   })
 
 /**
- * The saved step's title, heat, doneness sign and uses. A use follows its ingredient to the line's
- * new place, goes with a removed line, and loses its amount when the line's amount was retyped.
+ * How much goes in at a use after the edit: as saved while the line's amount is. A use the sentence
+ * names, which was all of the line, takes the line's new amount, or the sentence would lose it. Any
+ * other retyped amount is no longer known.
  */
-const carried = (original: RecipeStep, moves: ReadonlyMap<number, Moved>) => {
-  const { doneWhen, heat, title, uses } = original
+const useAmount = (use: StepUse, { before, after }: Moved, named: boolean): Option.Option<Amount> => {
+  if (use.amount === undefined) return Option.none()
+  if (sameAmount(before, after)) return Option.some(use.amount)
+  return named && sameAmount(before, Option.some(use.amount)) ? after : Option.none()
+}
+
+/**
+ * The saved step's title, heat, doneness sign and uses, with its sentence as typed. A use follows its
+ * ingredient to the line's new place and goes with a removed line, and the sentence's references
+ * follow their uses.
+ */
+const carried = (original: RecipeStep, text: string, moves: ReadonlyMap<number, Moved>) => {
+  const { doneWhen, heat, title } = original
+  const places = new Map<number, number>()
+  const named = new Set(stepParts(original).flatMap((part) => (part._tag === "Use" ? [part.use] : [])))
+  const uses = original.uses?.flatMap((use, order) => {
+    const moved = moves.get(use.ingredient)
+    if (moved === undefined) return []
+    places.set(order, places.size)
+    const amount = useAmount(use, moved, named.has(order))
+    return [{ ingredient: moved.to, ...(Option.isSome(amount) ? { amount: amount.value } : {}) }]
+  })
   return {
     ...(title === undefined ? {} : { title }),
     ...(heat === undefined ? {} : { heat }),
     ...(doneWhen === undefined ? {} : { doneWhen }),
-    ...(uses === undefined
-      ? {}
-      : {
-          uses: uses.flatMap((use) => {
-            const moved = moves.get(use.ingredient)
-            if (moved === undefined) return []
-            return [
-              moved.sameAmount && use.amount !== undefined
-                ? { ingredient: moved.to, amount: use.amount }
-                : { ingredient: moved.to }
-            ]
-          })
-        })
+    ...(uses === undefined ? {} : { uses }),
+    text: rewrittenStep(original, text, (use) => Option.fromUndefinedOr(places.get(use)))
   }
 }
 
@@ -207,7 +224,8 @@ export const parseDraft = (draft: RecipeDraft): ParsedDraft => {
     if (Option.isSome(line.original)) {
       moves.set(line.key, {
         to: ingredients.length,
-        sameAmount: sameAmount(line.original.value.amount, parsed.value.amount)
+        before: line.original.value.amount,
+        after: parsed.value.amount
       })
     }
     ingredients.push(parsed.value)
@@ -229,13 +247,15 @@ export const parseDraft = (draft: RecipeDraft): ParsedDraft => {
       timerSeconds = Option.some(value * 60)
     }
     steps.push({
-      ...Option.match(step.original, { onNone: () => ({}), onSome: (original) => carried(original, moves) }),
-      text,
+      ...Option.match(step.original, {
+        onNone: () => ({ text }),
+        onSome: (original) => carried(original, text, moves)
+      }),
       timerSeconds
     })
   }
 
-  const content = {
+  const typed = {
     ...draft.details,
     title,
     locale: draft.locale,
@@ -243,7 +263,11 @@ export const parseDraft = (draft: RecipeDraft): ParsedDraft => {
     ingredients,
     steps
   }
-  return Option.match(decodeContent(content), {
+  // An amount typed right before an ingredient's words is not repeated by its reference.
+  const changed = draft.steps.some((step) =>
+    Option.exists(step.original, (original) => step.text.trim() !== stepWords(original).trim())
+  )
+  return Option.match(decodeContent(changed ? linkStepReferences(typed, "equal") : typed), {
     // The only limits not checked above are the lengths of a name and a step's text.
     onNone: () => invalid({ _tag: "Title" }),
     onSome: (content): ParsedDraft => ({ _tag: "Valid", content })

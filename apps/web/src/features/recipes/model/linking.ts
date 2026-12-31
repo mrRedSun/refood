@@ -1,4 +1,4 @@
-import type { RecipeContent } from "@refood/domain"
+import { type RecipeContent, stepWords } from "@refood/domain"
 import { Option } from "effect"
 
 // Which ingredient and which steps belong together. An ingredient or a step is chosen by pointing at
@@ -98,4 +98,4 @@ export const ingredientGroups = (content: RecipeContent) => {
 const writtenAmount = /\d\s*(?:g|kg|ml|l|pcs|г|кг|мл|л|шт)(?![\p{L}])/iu
 
 export const stepsStateAmounts = (content: RecipeContent): boolean =>
-  content.steps.some((step) => writtenAmount.test(step.text))
+  content.steps.some((step) => writtenAmount.test(stepWords(step)))

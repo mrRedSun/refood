@@ -1,4 +1,4 @@
-import type { RecipeStep } from "@refood/domain"
+import { type RecipeStep, stepSentence } from "@refood/domain"
 import {
   CookingStep,
   cx,
@@ -30,16 +30,17 @@ const swipeDistance = 60
 
 /** The step's text with each written duration as a button that starts its timer. */
 const StepText = ({ step, onStart }: { readonly step: RecipeStep; readonly onStart: (index: number) => void }) => {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const words = t.kitchen.cooking
-  const matches = findDurations(step.text)
+  const sentence = stepSentence(step, locale)
+  const matches = findDurations(sentence)
   return (
     <>
       {matches.map((match, index) => {
         const { hours, minutes, seconds } = splitDuration(match.seconds)
         return (
           <span key={match.start}>
-            {step.text.slice(matches[index - 1]?.end ?? 0, match.start)}
+            {sentence.slice(matches[index - 1]?.end ?? 0, match.start)}
             <button
               type="button"
               aria-label={words.startTimer(words.duration(hours, minutes, seconds))}
@@ -48,12 +49,12 @@ const StepText = ({ step, onStart }: { readonly step: RecipeStep; readonly onSta
                 onStart(index)
               }}
             >
-              {step.text.slice(match.start, match.end)}
+              {sentence.slice(match.start, match.end)}
             </button>
           </span>
         )
       })}
-      {step.text.slice(matches.at(-1)?.end ?? 0)}
+      {sentence.slice(matches.at(-1)?.end ?? 0)}
     </>
   )
 }

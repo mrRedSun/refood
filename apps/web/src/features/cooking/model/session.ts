@@ -1,11 +1,11 @@
-import type { RecipeStep, Servings } from "@refood/domain"
+import { type RecipeStep, type Servings, stepWords } from "@refood/domain"
 import { idle, isDone, type TimerState } from "@refood/ui"
 import { Option } from "effect"
 import { findDurations } from "./duration.ts"
 
 /** The durations a step offers as timers, in seconds: those in its text, then its stored timer. */
 export const stepDurations = (step: RecipeStep): readonly number[] => {
-  const written = findDurations(step.text).map((match) => match.seconds)
+  const written = findDurations(stepWords(step)).map((match) => match.seconds)
   return Option.match(step.timerSeconds, {
     onNone: () => written,
     onSome: (stored) => (written.includes(stored) ? written : [...written, stored])

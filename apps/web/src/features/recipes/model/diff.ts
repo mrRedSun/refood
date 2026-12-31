@@ -1,11 +1,4 @@
-import {
-  diffRecipe,
-  type Heat,
-  type Ingredient,
-  type Locale,
-  type RecipeContent,
-  type RecipeStep
-} from "@refood/domain"
+import { diffRecipe, type Heat, type Ingredient, type Locale, type RecipeContent, stepSentence } from "@refood/domain"
 import { formatClock } from "@refood/ui"
 import { Option } from "effect"
 import type { Dictionary } from "../../../i18n/dictionary.ts"
@@ -36,15 +29,12 @@ const ingredientLine = (t: Dictionary, locale: Locale, ingredient: Ingredient): 
 const heatText = (t: Dictionary, heat: Heat): string =>
   heat._tag === "Hob" ? t.kitchen.history.hob[heat.level] : t.kitchen.history.oven(heat.celsius)
 
-const stepLines = (
-  t: Dictionary,
-  locale: Locale,
-  steps: readonly RecipeStep[],
-  ingredients: readonly Ingredient[]
-): readonly string[] => {
+const stepLines = (t: Dictionary, locale: Locale, content: RecipeContent): readonly string[] => {
   const words = t.kitchen.history
-  return steps.map((step, index) => {
-    const line = words.stepLine(index + 1, step.title === undefined ? step.text : `${step.title}. ${step.text}`)
+  const { ingredients } = content
+  return content.steps.map((step, index) => {
+    const sentence = stepSentence(step, content.locale)
+    const line = words.stepLine(index + 1, step.title === undefined ? sentence : `${step.title}. ${sentence}`)
     const uses = (step.uses ?? []).map((use) => {
       const name = ingredients[use.ingredient]?.name ?? ""
       return use.amount === undefined ? name : `${name} ${formatAmount(t, locale, use.amount)}`
@@ -126,9 +116,6 @@ export const revisionLines = (
         ]
       }
       case "StepsChanged":
-        return lineDiff(
-          stepLines(t, locale, change.before, before.ingredients),
-          stepLines(t, locale, change.after, after.ingredients)
-        )
+        return lineDiff(stepLines(t, locale, before), stepLines(t, locale, after))
     }
   })
