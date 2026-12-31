@@ -12,7 +12,9 @@ import {
   ChatThreadStore,
   type ChatViewer,
   type CheckpointEntry,
+  type Dish,
   DishPhotos,
+  type PhotoTarget,
   HouseholdContextSource,
   HouseholdId,
   type HouseholdSnapshot,
@@ -404,6 +406,8 @@ export interface World {
   readonly limits?: Partial<TurnLimits>
   /** The photo every dish finds; none without it. */
   readonly photo?: RecipeImage
+  /** Every dish a photo was looked for, with what it is for. */
+  readonly looked?: { readonly dish: Dish; readonly target: PhotoTarget }[]
 }
 
 export const world = (setup: World) => {
@@ -415,7 +419,16 @@ export const world = (setup: World) => {
         setup.model.layer,
         kitchen.layer,
         threads.layer,
-        Layer.succeed(DishPhotos, DishPhotos.of({ find: () => Effect.succeed(Option.fromUndefinedOr(setup.photo)) })),
+        Layer.succeed(
+          DishPhotos,
+          DishPhotos.of({
+            find: (_viewer, dish, target) =>
+              Effect.sync(() => {
+                setup.looked?.push({ dish, target })
+                return Option.fromUndefinedOr(setup.photo)
+              })
+          })
+        ),
         Layer.succeed(
           HouseholdContextSource,
           HouseholdContextSource.of({ load: () => Effect.succeed(setup.household ?? emptyHousehold) })

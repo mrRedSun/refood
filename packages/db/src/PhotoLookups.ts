@@ -277,7 +277,7 @@ export const PhotoSourcePausesLive = Layer.effect(
     // A database that does not answer leaves each process with the pauses it saw itself.
     const unkept = (action: "read" | "keep") => Effect.logWarning("Photo source pauses are unavailable", { action })
 
-    const read = sql`SELECT source_group, until FROM photo_source_pauses WHERE until > now() - interval '1 day'`.pipe(
+    const read = sql`SELECT source_group, until FROM photo_source_pauses`.pipe(
       Effect.flatMap(decodePauses),
       Effect.map((rows) => new Map(rows.map((row) => [row.source_group, DateTime.toEpochMillis(row.until)] as const))),
       Effect.catch(() => Effect.as(unkept("read"), new Map<string, number>()))

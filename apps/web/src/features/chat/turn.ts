@@ -87,6 +87,8 @@ const emptyReply: Omit<AgentTurn, "status"> = {
 
 export type ConversationAction =
   | { readonly _tag: "Loaded"; readonly messages: readonly ChatMessage[] }
+  /** The thread as the server has it now, read for photos that were found after their cards. */
+  | { readonly _tag: "PhotosRead"; readonly messages: readonly ChatMessage[] }
   /** The Member's message takes `key`, and the reply to it `key + 1`. */
   | {
       readonly _tag: "Sent"
@@ -121,6 +123,15 @@ export type ConversationAction =
       readonly index: number
       readonly event: ProposalSignal
     }
+
+const lacksPhoto = ({ card }: ChatCard): boolean =>
+  (card._tag === "Suggestion" || card._tag === "Recipe") && Option.isNone(card.photo)
+
+/** The cards still without a photo, which may get one later. */
+export const cardsWithoutPhoto = (conversation: Conversation): readonly ChatCardId[] =>
+  conversation.flatMap((entry) =>
+    entry._tag === "Agent" ? entry.turn.cards.filter(lacksPhoto).map((card) => card.id) : []
+  )
 
 /**
  * A card shown again under its id replaces itself. A suggestion saved meanwhile stays saved: the
@@ -226,8 +237,31 @@ const withUndo = (recorded: Option.Option<Recorded>, checkpointId: AgentCheckpoi
 const updateTurn = (state: Conversation, key: number, change: (turn: AgentTurn) => AgentTurn): Conversation =>
   state.map((entry) => (entry._tag === "Agent" && entry.key === key ? { ...entry, turn: change(entry.turn) } : entry))
 
+/** The fresh cards' photos on the cards that had none; everything else stays as it is on screen. */
+const photographed = (state: Conversation, messages: readonly ChatMessage[]): Conversation => {
+  const found = new Map(
+    messages.flatMap((message) => message.cards.filter((card) => !lacksPhoto(card)).map((card) => [card.id, card]))
+  )
+  return state.map((entry) =>
+    entry._tag === "Agent"
+      ? {
+          ...entry,
+          turn: {
+            ...entry.turn,
+            cards: entry.turn.cards.map((old) => {
+              const next = lacksPhoto(old) ? found.get(old.id) : undefined
+              return next === undefined ? old : replaced(old, next)
+            })
+          }
+        }
+      : entry
+  )
+}
+
 export const conversationReducer = (state: Conversation, action: ConversationAction): Conversation => {
   switch (action._tag) {
+    case "PhotosRead":
+      return photographed(state, action.messages)
     case "Loaded":
       return action.messages.map((message, key): Entry =>
         message.author === "member"
