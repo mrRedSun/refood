@@ -1,6 +1,7 @@
 import { randomUUID, timingSafeEqual } from "node:crypto"
 import {
   type CartDiff,
+  type SilpoCartAlreadyShared,
   HouseholdId,
   MemberId,
   SilpoClientStore,
@@ -9,6 +10,7 @@ import {
   SilpoConnectionStore,
   type SilpoProductId,
   SilpoRefreshLock,
+  SilpoStoreUnavailable,
   type StoredSilpoConnection
 } from "@refood/domain"
 import { Clock, Context, Effect, Layer, Option, Redacted, Ref, Schema, type Scope } from "effect"
@@ -97,12 +99,16 @@ export interface SilpoClientShape {
     { readonly authorizationUrl: string; readonly pending: PendingSilpoAuthorization },
     SilpoUnavailable
   >
-  /** Finishes it, creating the actor's SilpoConnection, not shared with the Household. */
+  /**
+   * Finishes it, creating the actor's SilpoConnection, not shared with the Household. It replaces
+   * their earlier one, and the store refuses that with `SilpoCartAlreadyShared` when another
+   * Member's cart is shared meanwhile with a shared earlier one.
+   */
   readonly completeAuthorization: (
     actor: SilpoActor,
     pending: PendingSilpoAuthorization,
     callback: SilpoAuthorizationCallback
-  ) => Effect.Effect<SilpoConnection, SilpoAuthorizationRejected | SilpoUnavailable>
+  ) => Effect.Effect<SilpoConnection, SilpoAuthorizationRejected | SilpoCartAlreadyShared | SilpoUnavailable>
   /**
    * The SilpoConnection whose cart the actor may use: `connectionId` when given (as undo does, to
    * reach the cart a checkpoint changed), otherwise their own, otherwise the one shared with their
@@ -118,8 +124,15 @@ export interface SilpoClientShape {
     use: (session: SilpoSession) => Effect.Effect<A, E, R>,
     connectionId?: SilpoConnectionId
   ) => Effect.Effect<A, E | SilpoAccessError, Exclude<R, Scope.Scope>>
-  /** The owner grants or withdraws the Household's access to their cart. */
-  readonly setShared: (actor: SilpoActor, shared: boolean) => Effect.Effect<void, SilpoNotConnected | SilpoUnavailable>
+  /**
+   * The owner grants or withdraws the Household's access to their cart. A Household has at most
+   * one shared cart, so granting it while another Member shares theirs is `SilpoCartAlreadyShared`,
+   * for apps/api to offer to replace that one.
+   */
+  readonly setShared: (
+    actor: SilpoActor,
+    shared: boolean
+  ) => Effect.Effect<void, SilpoNotConnected | SilpoCartAlreadyShared | SilpoUnavailable>
   /** Removes the actor's own connection, revoking its tokens at Silpo where it can. */
   readonly disconnect: (actor: SilpoActor) => Effect.Effect<void, SilpoUnavailable>
   /** Re-encrypts a connection's tokens with the current key; true when it rewrote them. */
@@ -133,6 +146,9 @@ const defaultLifetimeSeconds = 3_600
 const metadataTtlMillis = 60 * 60_000
 
 const storeError = new SilpoUnavailable({ reason: "Store" })
+
+/** A store's typed refusal, as opposed to its I/O failure. */
+const isRefusal = <E>(error: E): error is Exclude<E, SilpoStoreUnavailable> => !(error instanceof SilpoStoreUnavailable)
 
 const bindingOf = (connection: SilpoConnection): TokenBinding => ({
   connectionId: connection.id,
@@ -159,8 +175,11 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
         Option.none<{ readonly metadata: AuthorizationServerMetadata; readonly at: number }>()
       )
 
-      const store = <A>(effect: Effect.Effect<A, unknown>): Effect.Effect<A, SilpoUnavailable> =>
-        Effect.mapError(effect, () => storeError)
+      /** A store's I/O failure becomes `SilpoUnavailable`; its typed refusals pass through. */
+      const store = <A, E>(
+        effect: Effect.Effect<A, E>
+      ): Effect.Effect<A, Exclude<E, SilpoStoreUnavailable> | SilpoUnavailable> =>
+        Effect.mapError(effect, (error) => (isRefusal(error) ? error : storeError))
 
       const metadata = Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis
@@ -405,7 +424,7 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
           const listed = yield* session.listTools.pipe(
             Effect.catchTag("McpUnauthorized", () => markReauthorization(id))
           )
-          const tools = makeTools(session, verifyTools(listed))
+          const tools = makeTools(session, verifyTools(listed, settings.toolAllowlist), settings.toolAllowlist)
           yield* Effect.logDebug("silpo.session").pipe(Effect.annotateLogs({ usableTools: tools.usable.size }))
           return tools
         })

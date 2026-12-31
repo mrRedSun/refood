@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { type CartDiff, SilpoConnectionId, SilpoProductId } from "@refood/domain"
 import { Effect, Exit, Fiber, Layer, Option, Redacted } from "effect"
 import { TestClock } from "effect/testing"
-import { SILPO_MCP_URL, type SilpoActor, SilpoClient } from "../src/index.ts"
+import { SILPO_MCP_URL, SILPO_TOOL_ALLOWLIST, type SilpoActor, SilpoClient } from "../src/index.ts"
 import { encryptTokens } from "../src/Tokens.ts"
 import { count, type FakeSilpoState, ISSUER, makeState } from "./support/FakeSilpo.ts"
 import { KEYS, makeStores, MYKOLA, OKSANA, OLD_KEYS, settingsFor, TARAS, testLayer } from "./support/Fakes.ts"
@@ -246,6 +246,77 @@ describe("allowlisted tools", () => {
   })
 })
 
+describe("MCP protocol versions", () => {
+  it.effect("talks to a 2026-07-28 Silpo statelessly, with no session id", () => {
+    const { state, layer } = setup({ cart: new Map([["p-milk", 2]]) })
+    return Effect.gen(function* () {
+      yield* connect(OKSANA)
+      const cart = yield* readCart(OKSANA)
+      assert.deepStrictEqual(Object.fromEntries(cart), { "p-milk": 2 })
+      assert.deepStrictEqual(state.mcpRequests, ["server/discover", "tools/list", "tools/call"])
+      for (const headers of state.mcpHeaders) {
+        assert.strictEqual(headers["mcp-protocol-version"], "2026-07-28")
+        assert.isUndefined(headers["mcp-session-id"])
+      }
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("falls back to the 2025-11-25 handshake for an older Silpo", () => {
+    const { state, layer } = setup({ era: "legacy", cart: new Map([["p-milk", 2]]) })
+    return Effect.gen(function* () {
+      yield* connect(OKSANA)
+      const cart = yield* readCart(OKSANA)
+      assert.deepStrictEqual(Object.fromEntries(cart), { "p-milk": 2 })
+      assert.deepStrictEqual(state.mcpRequests, [
+        "server/discover",
+        "initialize",
+        "notifications/initialized",
+        "tools/list",
+        "tools/call"
+      ])
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("prefers 2026-07-28 from a Silpo that speaks both", () => {
+    const { state, layer } = setup({ era: "dual" })
+    return Effect.gen(function* () {
+      yield* connect(OKSANA)
+      yield* readCart(OKSANA)
+      assert.deepStrictEqual(state.mcpRequests, ["server/discover", "tools/list", "tools/call"])
+    }).pipe(Effect.provide(layer))
+  })
+})
+
+describe("the real allowlist", () => {
+  it.effect("reaches no Silpo tool while it is empty", () => {
+    const state = makeState({ cart: new Map([["p-milk", 1]]) })
+    const stores = makeStores()
+    const layer = SilpoClient.layer.pipe(
+      Layer.provide(testLayer(state, stores, settingsFor(KEYS, { toolAllowlist: SILPO_TOOL_ALLOWLIST })))
+    )
+    return Effect.gen(function* () {
+      yield* connect(OKSANA)
+      const client = yield* SilpoClient
+      const errors = yield* client.withSession(OKSANA, (session) =>
+        Effect.all([
+          Effect.flip(session.searchProducts("буряк", 5)),
+          Effect.flip(session.readCart),
+          Effect.flip(session.applyCartChanges(new Map([[product("p-dill"), 1]])))
+        ])
+      )
+      assert.deepStrictEqual(
+        errors.map((error) => error._tag),
+        ["SilpoToolChanged", "SilpoToolChanged", "SilpoToolChanged"]
+      )
+      assert.deepStrictEqual(
+        state.mcpRequests.filter((method) => method === "tools/call"),
+        []
+      )
+      assert.deepStrictEqual(state.writes, [])
+    }).pipe(Effect.provide(layer))
+  })
+})
+
 describe("cart changes", () => {
   it.effect("refuses a quantity that is not a finite number, before reading or writing", () => {
     const { state, layer } = setup({ cart: new Map([["p-milk", 1]]) })
@@ -355,6 +426,23 @@ describe("who may use a cart", () => {
       yield* client.setShared(OKSANA, false)
       assert.strictEqual((yield* Effect.flip(readCart(TARAS)))._tag, "SilpoNotConnected")
       assert.strictEqual((yield* Effect.flip(readCart(TARAS, connection.id)))._tag, "SilpoNotConnected")
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("refuses a second shared cart in a Household with SilpoCartAlreadyShared", () => {
+    const { stores, layer } = setup()
+    return Effect.gen(function* () {
+      const oksana = yield* connect(OKSANA)
+      const taras = yield* connect(TARAS)
+      const client = yield* SilpoClient
+      yield* client.setShared(OKSANA, true)
+      const refused = yield* Effect.flip(client.setShared(TARAS, true))
+      assert.strictEqual(refused._tag, "SilpoCartAlreadyShared")
+      assert.isTrue(stores.connections.get(oksana.id)?.connection.sharedWithHousehold)
+      assert.isFalse(stores.connections.get(taras.id)?.connection.sharedWithHousehold)
+      yield* client.setShared(OKSANA, false)
+      yield* client.setShared(TARAS, true)
+      assert.isTrue(stores.connections.get(taras.id)?.connection.sharedWithHousehold)
     }).pipe(Effect.provide(layer))
   })
 

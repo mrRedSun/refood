@@ -1,0 +1,44 @@
+{
+  "description": "An invented recording of a 2025-11-25 server: it turns server/discover away without a session, answers initialize with a session id, takes the notification with 202, lists tools as an SSE stream with a progress notification first, and answers tools/call as JSON. No real Silpo data or tokens.",
+  "exchanges": [
+    {
+      "method": "server/discover",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"jsonrpc\": \"2.0\", \"id\": null, \"error\": {\"code\": -32000, \"message\": \"Bad Request: No valid session ID provided\"}}"
+    },
+    {
+      "method": "initialize",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json",
+        "mcp-session-id": "session-invented-1"
+      },
+      "body": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"result\": {\"protocolVersion\": \"2025-11-25\", \"capabilities\": {\"tools\": {\"listChanged\": false}}, \"serverInfo\": {\"name\": \"silpo-mcp\", \"version\": \"0.0.0-invented\"}}}"
+    },
+    {
+      "method": "notifications/initialized",
+      "status": 202,
+      "headers": {},
+      "body": ""
+    },
+    {
+      "method": "tools/list",
+      "status": 200,
+      "headers": {
+        "content-type": "text/event-stream"
+      },
+      "body": "event: message\ndata: {\"jsonrpc\": \"2.0\", \"method\": \"notifications/progress\", \"params\": {\"progressToken\": 1, \"progress\": 0.5}}\n\n: keep-alive\n\nevent: message\nid: 7\ndata: {\"jsonrpc\": \"2.0\", \"id\": 2, \"result\": {\"tools\": [{\"name\": \"PLACEHOLDER_search_products\", \"description\": \"Search the catalogue for products matching a query.\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\", \"minLength\": 1, \"maxLength\": 200}, \"limit\": {\"type\": \"integer\", \"minimum\": 1, \"maximum\": 50}}, \"required\": [\"query\", \"limit\"]}, \"outputSchema\": {\"type\": \"object\", \"properties\": {\"products\": {\"type\": \"array\", \"items\": {\"$ref\": \"#/$defs/product\"}}}, \"required\": [\"products\"], \"$defs\": {\"product\": {\"type\": \"object\", \"properties\": {\"id\": {\"type\": \"string\"}, \"title\": {\"type\": \"string\"}, \"price\": {\"type\": \"number\"}, \"unit\": {\"type\": \"string\"}, \"inStock\": {\"type\": \"boolean\"}}, \"required\": [\"id\", \"title\", \"price\", \"unit\", \"inStock\"]}}}}]}}\n\n"
+    },
+    {
+      "method": "tools/call",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": "{\"jsonrpc\": \"2.0\", \"id\": 3, \"result\": {\"content\": [{\"type\": \"text\", \"text\": \"1 product\"}], \"structuredContent\": {\"products\": [{\"id\": \"p-sour-cream\", \"title\": \"Сметана 20%\", \"price\": 39.9, \"unit\": \"pcs\", \"inStock\": true}]}}}"
+    }
+  ]
+}

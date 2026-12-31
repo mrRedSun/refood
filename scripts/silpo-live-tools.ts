@@ -6,8 +6,9 @@
  *
  *   read -rs SILPO_LIVE_ACCESS_TOKEN && export SILPO_LIVE_ACCESS_TOKEN && pnpm silpo:live-tools
  *
- * It prints every listed tool with its hash, marks the allowlisted ones whose pin no longer
- * matches, and exits with status 1 when any allowlisted tool is missing or changed.
+ * It prints the MCP protocol version it negotiated with Silpo, then every listed tool with its
+ * hash, marks the allowlisted ones whose pin no longer matches, and exits with status 1 when any
+ * allowlisted tool is missing or changed.
  */
 import { Effect, Option, Redacted } from "effect"
 import { FetchHttpClient, HttpClient } from "effect/http"
@@ -21,7 +22,8 @@ const program = Effect.gen(function* () {
     return 1
   }
   const http = yield* HttpClient.HttpClient
-  const tools = yield* inspectLiveTools(http, SILPO_MCP_URL, Redacted.make(token))
+  const { protocolVersion, tools } = yield* inspectLiveTools(http, SILPO_MCP_URL, Redacted.make(token))
+  yield* Effect.log(`MCP protocol version negotiated: ${protocolVersion}`)
   for (const tool of tools) {
     const status = Option.match(tool.method, {
       onNone: () => "not allowlisted",
@@ -30,9 +32,14 @@ const program = Effect.gen(function* () {
     yield* Effect.log(`${tool.name}  ${tool.hash}  ${status}`)
   }
   const listed = new Set(tools.filter((tool) => tool.matchesPin).map((tool) => tool.name))
-  const failing = Object.entries(SILPO_TOOL_ALLOWLIST).filter(([, allowed]) => !listed.has(allowed.name))
+  const failing = Object.entries(SILPO_TOOL_ALLOWLIST).flatMap(([method, allowed]) =>
+    listed.has(allowed.name) ? [] : [[method, allowed] as const]
+  )
   for (const [method, allowed] of failing) {
     yield* Effect.logWarning(`${method} (${allowed.name}) is missing or changed; it will be refused.`)
+  }
+  if (Object.keys(SILPO_TOOL_ALLOWLIST).length === 0) {
+    yield* Effect.logWarning("The allowlist is empty: no tool can be called until a reviewed tools/list fills it.")
   }
   return failing.length === 0 ? 0 : 1
 }).pipe(Effect.provide(FetchHttpClient.layer))

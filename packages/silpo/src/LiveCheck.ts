@@ -1,8 +1,8 @@
 import { Effect, Option, type Redacted } from "effect"
 import type { HttpClient } from "effect/http"
-import { SILPO_TOOL_ALLOWLIST, TOOL_METHODS, type ToolMethod, toolHash } from "./Allowlist.ts"
+import { SILPO_TOOL_ALLOWLIST, TOOL_METHODS, type ToolAllowlist, type ToolMethod, toolHash } from "./Allowlist.ts"
 import type { SilpoUnavailable } from "./Errors.ts"
-import { type McpUnauthorized, openMcpSession } from "./Mcp.ts"
+import { type McpProtocolVersion, type McpUnauthorized, openMcpSession } from "./Mcp.ts"
 
 /** One tool Silpo lists, with its hash and how it stands against the allowlist. */
 export interface LiveTool {
@@ -10,6 +10,12 @@ export interface LiveTool {
   readonly hash: string
   readonly method: Option.Option<ToolMethod>
   readonly matchesPin: boolean
+}
+
+/** What the live check saw: the revision negotiated with Silpo, and its tools. */
+export interface LiveToolList {
+  readonly protocolVersion: McpProtocolVersion
+  readonly tools: readonly LiveTool[]
 }
 
 /**
@@ -20,23 +26,25 @@ export interface LiveTool {
 export const inspectLiveTools = (
   http: HttpClient.HttpClient,
   mcpUrl: string,
-  accessToken: Redacted.Redacted
-): Effect.Effect<readonly LiveTool[], SilpoUnavailable | McpUnauthorized> =>
+  accessToken: Redacted.Redacted,
+  allowlist: ToolAllowlist = SILPO_TOOL_ALLOWLIST
+): Effect.Effect<LiveToolList, SilpoUnavailable | McpUnauthorized> =>
   Effect.scoped(
     Effect.gen(function* () {
       const session = yield* openMcpSession(http, mcpUrl, accessToken)
-      const tools = yield* session.listTools
-      return tools.map((tool): LiveTool => {
+      const listed = yield* session.listTools
+      const tools = listed.map((tool): LiveTool => {
         const hash = toolHash(tool)
         const method = Option.fromUndefinedOr(
-          TOOL_METHODS.find((candidate) => SILPO_TOOL_ALLOWLIST[candidate].name === tool.name)
+          TOOL_METHODS.find((candidate) => allowlist[candidate]?.name === tool.name)
         )
         return {
           name: tool.name,
           hash,
           method,
-          matchesPin: Option.exists(method, (candidate) => SILPO_TOOL_ALLOWLIST[candidate].pin === hash)
+          matchesPin: Option.exists(method, (candidate) => allowlist[candidate]?.pin === hash)
         }
       })
+      return { protocolVersion: session.protocolVersion, tools }
     })
   )

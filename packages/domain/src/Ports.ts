@@ -50,6 +50,12 @@ export type StoredSilpoConnection = typeof StoredSilpoConnection.Type
 export class SilpoStoreUnavailable extends Data.TaggedError("SilpoStoreUnavailable")<{ readonly cause: unknown }> {}
 
 /**
+ * Another Member of the Household already shares their cart with it; a Household has at most one
+ * shared cart at a time, so that one has to stop sharing first.
+ */
+export class SilpoCartAlreadyShared extends Data.TaggedError("SilpoCartAlreadyShared") {}
+
+/**
  * SilpoConnections and their tokens. Tokens and settings are written by separate methods, so a
  * Member changing a setting at the moment a refresh stores rotated tokens cannot write the old
  * ciphertext back.
@@ -66,12 +72,17 @@ export class SilpoConnectionStore extends Context.Service<
       householdId: HouseholdId
     ) => Effect.Effect<Option.Option<StoredSilpoConnection>, SilpoStoreUnavailable>
     /** Stores a new connection for its Member, replacing any earlier one. */
-    readonly create: (stored: StoredSilpoConnection) => Effect.Effect<void, SilpoStoreUnavailable>
+    readonly create: (
+      stored: StoredSilpoConnection
+    ) => Effect.Effect<void, SilpoCartAlreadyShared | SilpoStoreUnavailable>
     readonly saveTokens: (
       id: SilpoConnectionId,
       tokens: EncryptedSilpoTokens
     ) => Effect.Effect<void, SilpoStoreUnavailable>
-    readonly setShared: (id: SilpoConnectionId, shared: boolean) => Effect.Effect<void, SilpoStoreUnavailable>
+    readonly setShared: (
+      id: SilpoConnectionId,
+      shared: boolean
+    ) => Effect.Effect<void, SilpoCartAlreadyShared | SilpoStoreUnavailable>
     readonly setStatus: (
       id: SilpoConnectionId,
       status: SilpoConnection["status"]
