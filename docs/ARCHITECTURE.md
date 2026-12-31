@@ -133,6 +133,7 @@ The model's evidence is itself model output, so it is checked before it counts.
 
 The one tool surface, over Streamable HTTP, targeting the MCP specification dated 2026-07-28, which is pinned and changed only by a pull request that reviews the new version. That version is stateless and closing the response stream cancels the request, so long work such as a video import returns an ImportJob handle at once and reports progress through it, never inside the tool call.
 
+- The planning calls that `apps/api` and the tools share: the week, its slots and copies, ShoppingList generation and edits, Silpo matching and cart sync, and undo. They take the caller's `PlanningStore` and write through the ambient `ChangeContext`. In `apps/api`, each planning write is an AgentCheckpoint of its own, so the Member can undo it.
 - Tools and resources for Recipes, RecipeRevisions, AgentCheckpoints, WeeklyPlans, ShoppingLists, the Household with its KitchenNotes, ImportJobs, and the safe part of Silpo.
 - Every handler runs with a caller: Member, Household and scopes. Outside clients get it from their access token; the built-in agent gets it from the signed-in Member.
 - Mutating tools write through the ambient `ChangeContext`, which carries the author and the open AgentCheckpoint.
