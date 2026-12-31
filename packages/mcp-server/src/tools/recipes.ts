@@ -26,7 +26,7 @@ const Limit = Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1,
 const Query = Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 
 export const stepReferences =
-  "A step's text may name an ingredient the step uses as {{n|words}}: n is the position in that step's uses, from 0, and words the ingredient as it stands in the sentence after an amount, which is shown from the data and never written in the text."
+  "A step's text may name an ingredient the step uses as {{n|words}}: n is the position in that step's uses, from 0, and words the ingredient exactly as the sentence needs it, in any case and article. Its amount is never written in the text: readers are shown it from the data, after the words."
 /** For a tool that saves content, which also takes a name in place of the position. */
 const writingReferences = `${stepReferences} {{ingredient name|words}} is accepted too.`
 

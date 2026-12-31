@@ -11,6 +11,7 @@ export const culinary: Skill = {
 - Around the cards write a sentence or two. Never repeat a card's ingredients or steps, and never write a Recipe as text or Markdown.
 - Every ingredient has an exact amount and is used in a step; only one marked optional, such as a garnish, may be left out of the steps. Every step names what goes in and how much, and the amounts over the steps add up to the list.
 - In a step's sentence, name an ingredient it uses by its {{name|words}} reference, as the tool describes, and never write that ingredient's amount there.
+- Write a detailed method: one action or short group of actions a step, with preparing, shaping, cooking and serving apart, usually 4 to 9 steps for a cooked dish. Give 2 or 3 useful tips.
 - Order the steps as a cook works: what takes longest to heat or soak starts first, and everything is prepared before it is needed.
 - Every step has a short title, its minutes, its heat or oven temperature when it is cooked, and how to tell it is done.
 - Fill in the description, preparation, cooking and total minutes, equipment with sizes, and how to store and reheat it.

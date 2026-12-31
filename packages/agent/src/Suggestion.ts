@@ -40,7 +40,7 @@ const ingredientFields = {
 
 /** How a sentence names an ingredient, so its amount comes from the Recipe's data. */
 const stepTextRule =
-  "name each ingredient from this step's uses as {{name|words}}: name as in ingredients, words as they stand in the sentence, in the form that follows an amount. Never write its amount yourself, it is shown before the words. Such as: Melt {{butter|the butter}} and whisk in {{flour|the flour}}. Українською: Розтопіть {{вершкове масло|вершкового масла}}."
+  "What to do, with sizes of cuts, heat, times and signs. Name each ingredient from this step's uses as {{name|words}}: name as in ingredients, words exactly as the sentence needs it, in any case and article. Never write its amount: it is shown after the words. Such as: Melt {{butter|the butter}}. Українською: Перетріть {{кисломолочний сир|сир}} з {{цукор|цукром}}."
 
 const stepFields = {
   title: ShortText,
@@ -52,7 +52,7 @@ const recipeFields = {
   title: Name,
   description: LongText,
   equipment: Schema.Array(ShortText).annotate({ description: "tools and pans with their sizes" }),
-  tips: Schema.optionalKey(Schema.Array(LongText)),
+  tips: Schema.optionalKey(Schema.Array(LongText).annotate({ description: "2 or 3 useful tips" })),
   storage: LongText.annotate({ description: "how to store and reheat it" })
 }
 

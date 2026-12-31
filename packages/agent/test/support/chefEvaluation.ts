@@ -34,6 +34,8 @@ export interface Measured {
   /** Answers ended here because the provider stopped sending. */
   readonly stalls: number
   readonly dishes: readonly string[]
+  /** How detailed each dish came out, in the order of `dishes`. */
+  readonly methods: readonly { readonly steps: number; readonly tips: number }[]
   /** The shown dishes' steps that use an ingredient, and how many of them name one by reference. */
   readonly steps: { readonly withUses: number; readonly referenced: number }
   readonly textLength: number
@@ -152,6 +154,7 @@ export const measure = <R>(
       end: (yield* Clock.currentTimeMillis) - started,
       outcome,
       dishes: [...dishes.values()].map((dish) => dish.title),
+      methods: [...dishes.values()].map((dish) => ({ steps: dish.steps.length, tips: dish.tips?.length ?? 0 })),
       steps: referencesIn([...dishes.values()]),
       textLength,
       ...log.read()
@@ -173,7 +176,8 @@ export const report = (measured: Measured): string =>
     `  model calls ${String(measured.modelCalls)}, asked again: ${measured.askedAgain.join("; ") || "never"}`,
     `  refused checks: ${counts(measured.refused) || "none"}; repetitions cut: ${String(measured.repetitions)}; stalled answers ended: ${String(measured.stalls)}`,
     `  steps with uses ${String(measured.steps.withUses)}: ${String(measured.steps.referenced)} carried references, ${String(measured.steps.withUses - measured.steps.referenced)} fell back to plain words`,
-    `  ${String(measured.textLength)} characters of text, ${String(measured.dishes.length)} dishes: ${measured.dishes.join(", ")}`
+    `  ${String(measured.textLength)} characters of text, ${String(measured.dishes.length)} dishes: ${measured.dishes.join(", ")}`,
+    `  steps per dish: ${measured.methods.map((method) => String(method.steps)).join(", ") || "none"}; dishes without tips: ${String(measured.methods.filter((method) => method.tips === 0).length)}`
   ].join("\n")
 
 /** Every question, several at a time, each reported as it ends. */

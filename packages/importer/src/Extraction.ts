@@ -121,7 +121,7 @@ const instructions = [
   "You have no tools. Reply with the JSON object and nothing else.",
   "Keep the title, ingredient names and steps in the material's own language. Do not translate them.",
   "Where a step puts in the whole amount of a listed ingredient, write it as {{name|words}}: name exactly as",
-  "in ingredients, words as they stand in the step, without the amount, such as Melt {{butter|the butter}}.",
+  "in ingredients, words as the step needs them, without the amount, such as Melt {{butter|the butter}}.",
   "Mark nothing else, and leave a part of an amount, such as half the milk, as plain words.",
   "For each amount, copy into quote the exact words of the text that state it. If the text states no amount,",
   "you may estimate a typical one and set quote to null, or leave quantity and unit null.",
