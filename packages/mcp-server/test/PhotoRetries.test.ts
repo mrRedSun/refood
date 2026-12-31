@@ -306,6 +306,8 @@ describe.skipIf(!hasTestDatabase)("dish photos that are tried again", () => {
         yield* recipes
           .revise(saved.recipe.id, saved.recipe.revisionId, saved.recipe.content, Option.some(own))
           .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.none() }))
+        // Setting it closes the card's lookup at once.
+        assert.strictEqual(yield* waiting, 0)
 
         sources = "answering"
         yield* retry

@@ -1,7 +1,7 @@
 import { AgentRuntime, AskChef } from "@refood/agent"
 import { ChatThreadRepository, SuggestionStore } from "@refood/db"
 import { HouseholdContextSource, RecipeTranslator, TranslationUnavailable } from "@refood/domain"
-import { CatalogueOff, ImportJobs, McpTools } from "@refood/mcp-server"
+import { CatalogueOff, ImportJobs, McpTools, RecipePhotos } from "@refood/mcp-server"
 import { Effect, Layer, Stream } from "effect"
 
 const unused = () => Effect.die(new Error("This feature is not part of this test"))
@@ -40,5 +40,10 @@ export const UnavailableTranslator = Layer.succeed(RecipeTranslator, {
   translate: () => Effect.fail(new TranslationUnavailable({ cause: "not configured" }))
 })
 
-/** The tool surface over what else the test provides, without a catalogue or a translator. */
-export const TestTools = McpTools.layer.pipe(Layer.provideMerge(Layer.merge(CatalogueOff, UnavailableTranslator)))
+/** Stand-in for the photo tools, which these tests do not call. */
+const UnusedRecipePhotos = Layer.succeed(RecipePhotos, { search: unused, keep: unused })
+
+/** The tool surface over what else the test provides, without a catalogue, a translator or photos. */
+export const TestTools = McpTools.layer.pipe(
+  Layer.provideMerge(Layer.mergeAll(CatalogueOff, UnavailableTranslator, UnusedRecipePhotos))
+)

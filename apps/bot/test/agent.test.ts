@@ -1,16 +1,21 @@
 import { assert, describe, it } from "@effect/vitest"
 import { NodeServices } from "@effect/platform-node"
 import {
+  ChangeContext,
+  HouseholdScope,
   HouseholdRepository,
   HouseholdRepositoryLive,
   MemberRepository,
   MemberRepositoryLive,
+  RecipeRepository,
+  RecipeRepositoryLive,
   TelegramLinkRepository
 } from "@refood/db"
+import { HouseholdId, type MemberId, RecipeContent } from "@refood/domain"
 import { GuardedFetch } from "@refood/importer"
-import { ConfigProvider, Duration, Effect, FileSystem, Layer, Redacted } from "effect"
+import { ConfigProvider, Duration, Effect, FileSystem, Layer, Option, Redacted, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { FetchHttpClient, HttpClient } from "effect/http"
+import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { PgClient } from "@effect/sql-pg"
 import { agentWith, BotServices } from "../src/App.ts"
@@ -22,15 +27,21 @@ import { deliver, fakeTelegram, makeWorld, type World } from "./support/world.ts
 import { inThread, message, olena, tap } from "./support/updates.ts"
 
 /** The bot with the real agent, tools and Postgres; Telegram and the model are fakes. */
-const realBot = (world: World, url: string, mediaRoot: string, model: ReturnType<typeof scriptedModel>) =>
+const realBot = (
+  world: World,
+  url: string,
+  mediaRoot: string,
+  model: ReturnType<typeof scriptedModel>,
+  { fetcher = GuardedFetch.layerLive, photoHttp = NoPhotoSources } = {}
+) =>
   BotServices.pipe(
     Layer.provideMerge(Identity.layer),
     Layer.provideMerge(
       agentWith({
         model: model.layer,
-        fetcher: GuardedFetch.layerLive,
+        fetcher,
         silpoHttp: FetchHttpClient.layer,
-        photoHttp: NoPhotoSources
+        photoHttp
       })
     ),
     Layer.provideMerge(fakeTelegram(world)),
@@ -54,6 +65,53 @@ const realBot = (world: World, url: string, mediaRoot: string, model: ReturnType
 const NoPhotoSources = Layer.succeed(
   HttpClient.HttpClient,
   HttpClient.make(() => Effect.die(new Error("Photo sources are not part of this suite")))
+)
+
+/** Recorded answers: Wikimedia Commons holds one photo, and the other sources none. */
+const OnePhotoSource = Layer.succeed(
+  HttpClient.HttpClient,
+  HttpClient.make((request, url) => {
+    const commons = {
+      query: {
+        pages: [
+          {
+            title: "File:Borshch.jpg",
+            index: 1,
+            imageinfo: [
+              {
+                url: "https://upload.wikimedia.org/wikipedia/commons/a/a7/Borshch.jpg",
+                descriptionurl: "https://commons.wikimedia.org/wiki/File:Borshch.jpg",
+                mime: "image/jpeg",
+                extmetadata: { License: { value: "cc-by-4.0" }, Artist: { value: "Test Author" } }
+              }
+            ]
+          }
+        ]
+      }
+    }
+    const answer =
+      url.hostname === "commons.wikimedia.org" ? commons : url.hostname === "api.openverse.org" ? { results: [] } : {}
+    return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(JSON.stringify(answer))))
+  })
+)
+
+/** Downloads a one-pixel image from anywhere. */
+const OnePixel = Layer.succeed(
+  GuardedFetch,
+  GuardedFetch.of({
+    get: (url) =>
+      Effect.succeed({
+        url: new URL(url),
+        contentType: "image/png",
+        charset: undefined,
+        body: new Uint8Array(
+          Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
+            "base64"
+          )
+        )
+      })
+  })
 )
 
 const database = (url: string) => PgClient.layer({ url: Redacted.make(url) })
@@ -108,6 +166,17 @@ const until = (condition: () => boolean, expected: string) =>
     }
   })
 
+/** Sends /start and confirms the link, as the Member does in the web app. */
+const linked = (world: World, memberId: MemberId) =>
+  Effect.gen(function* () {
+    const links = yield* TelegramLinkRepository
+    yield* deliver(message(olena, "/start", inThread(5)))
+    yield* until(() => world.posted.length === 1, "the linking reply")
+    const first = world.posted[0]?.buttons[0]
+    const href = first !== undefined && "url" in first ? first.url : ""
+    yield* links.confirm(href.split("/").at(-1) ?? "", memberId)
+  })
+
 const answered = (world: World, text: string) =>
   until(() => world.posted.some((post) => post.text === text), `"${text}"`)
 
@@ -127,14 +196,8 @@ describe.skipIf(!hasTestDatabase)("the bot on the real agent and database", () =
       const world = makeWorld()
       const model = scriptedModel()
       yield* Effect.gen(function* () {
-        const links = yield* TelegramLinkRepository
         const sql = yield* SqlClient.SqlClient
-
-        yield* deliver(message(olena, "/start", inThread(5)))
-        yield* until(() => world.posted.length === 1, "the linking reply")
-        const first = world.posted[0]?.buttons[0]
-        const href = first !== undefined && "url" in first ? first.url : ""
-        yield* links.confirm(href.split("/").at(-1) ?? "", memberId)
+        yield* linked(world, memberId)
 
         model.scripts.push(
           callsTool("update_kitchen_notes", { change: { _tag: "Add", text: "I am allergic to peanuts" } }),
@@ -188,6 +251,67 @@ describe.skipIf(!hasTestDatabase)("the bot on the real agent and database", () =
           ["telegram:111:5"]
         )
       }).pipe(Effect.provide(Layer.merge(realBot(world, url, mediaRoot, model), database(url))))
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+  )
+
+  it.live("sets a Recipe's photo when asked, sends the Recipe with it, and undoes it", () =>
+    Effect.gen(function* () {
+      const url = yield* freshDatabase
+      const mediaRoot = yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>
+        fs.makeTempDirectoryScoped({ prefix: "refood-bot-media-" })
+      )
+      const memberId = yield* signUp(url)
+      const world = makeWorld()
+      const model = scriptedModel()
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* linked(world, memberId)
+        const [member] = yield* sql<{ householdId: string }>`SELECT household_id AS "householdId" FROM members`
+        const recipes = yield* RecipeRepository.pipe(
+          Effect.provide(RecipeRepositoryLive),
+          Effect.provideService(HouseholdScope, { memberId, householdId: HouseholdId.make(member?.householdId ?? "") })
+        )
+        const recipe = yield* recipes
+          .create(
+            Schema.decodeUnknownSync(RecipeContent)({
+              title: "Borshch",
+              locale: "en",
+              servings: 4,
+              ingredients: [],
+              steps: []
+            })
+          )
+          .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.none() }))
+
+        model.scripts.push(
+          callsTool("find_recipe_photos", { id: recipe.id }),
+          callsTool("set_recipe_photo", {
+            id: recipe.id,
+            basedOn: recipe.revisionId,
+            photo: { _tag: "Commons", file: "Borshch.jpg" }
+          }),
+          says("Here is your borshch.")
+        )
+        yield* deliver(message(olena, "Find a photo for the borshch.", inThread(5)))
+        yield* until(() => world.posted.some((post) => post.kind === "photo"), "the photo")
+        const photo = world.posted.find((post) => post.kind === "photo")
+        assert.include(photo?.text ?? "", "Test Author · CC-BY")
+        // The finder's offers reached the model, and their being outside text did not stop the write.
+        assert.include(model.prompts.at(1) ?? "", "Borshch.jpg")
+        assert.isTrue(Option.isSome((yield* recipes.get(recipe.id)).image))
+
+        yield* until(() => world.posted.some((post) => post.buttons.some((each) => each.text === "Undo")), "Undo")
+        yield* deliver(tap(olena, buttonData(world, "Undo"), undefined, inThread(5)))
+        yield* until(() => world.posted.some((post) => post.text === "Undone."), "the undo")
+        assert.deepStrictEqual((yield* recipes.get(recipe.id)).image, Option.none())
+      }).pipe(
+        Effect.provide(
+          Layer.merge(
+            realBot(world, url, mediaRoot, model, { fetcher: OnePixel, photoHttp: OnePhotoSource }),
+            database(url)
+          )
+        )
+      )
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
   )
 })

@@ -17,6 +17,7 @@ import type {
   SilpoUnavailable
 } from "@refood/silpo"
 import { Schema } from "effect"
+import type { PhotoRefusal } from "./RecipePhotos.ts"
 
 /** The caller's token lacks scopes this call needs. */
 export class MissingScope extends Schema.TaggedError<MissingScope>()("MissingScope", {
@@ -52,6 +53,7 @@ export type ToolFailure =
   | InvalidToolInput
   | TargetWeekNotEmpty
   | ImportJobsBusy
+  | PhotoRefusal
   | ToolCrashed
   | NotFound
   | AlreadyExists
@@ -83,6 +85,14 @@ export const describeFailure = (failure: ToolFailure): string => {
       return "The target week already has planned meals. Remove them first or choose another week."
     case "ImportJobsBusy":
       return "Too many imports are running or waiting. Wait for one to finish, then try again."
+    case "PhotoNotFound":
+      return "That photo is no longer at its source, or its licence is not one refood accepts. Set another offer."
+    case "PhotoSourceUnavailable":
+      return "The photo sites are busy right now, so the photo was not set."
+    case "ImageUnavailable":
+    case "ImageTooLarge":
+    case "ImageUnsupported":
+      return "That photo's file could not be used, so it was not set. Set another offer."
     case "ToolCrashed":
       return "The tool failed on the server. Try again later."
     case "NotFound":

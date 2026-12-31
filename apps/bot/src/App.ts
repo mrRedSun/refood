@@ -24,6 +24,7 @@ import {
   MediaSettings,
   MediaStore,
   PlanningAccess,
+  RecipePhotos,
   SilpoClientLive
 } from "@refood/mcp-server"
 import { type Config, Duration, Effect, Layer } from "effect"
@@ -114,7 +115,7 @@ const storesWith = (media: ReturnType<typeof mediaWith>) =>
     ImportJobStoreLive,
     SilpoClientLive,
     SuggestionStoreLive,
-    DishPhotosLive.pipe(Layer.provide([media, PhotoLookupStoreLive])),
+    Layer.merge(DishPhotosLive, RecipePhotos.layer).pipe(Layer.provide([media, PhotoLookupStoreLive])),
     PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
     HouseholdData.layer
   ).pipe(Layer.provide(Layer.merge(AttachedDatabaseLive, SecureRandom.layerWebCrypto)))
