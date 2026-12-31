@@ -12,6 +12,8 @@ export interface BrowserOptions {
 export interface RequestOptions {
   readonly json?: unknown
   readonly form?: Readonly<Record<string, string>>
+  /** Form fields as pairs, to send a name more than once, as ticked checkboxes do. */
+  readonly formPairs?: readonly (readonly [string, string])[]
   /** A raw body, sent as `application/octet-stream`, as a file upload is. */
   readonly bytes?: Uint8Array
   /** More request headers, such as `authorization` for an MCP client. */
@@ -92,6 +94,13 @@ export const makeBrowser = (options: BrowserOptions) => {
       } else if (request.form !== undefined) {
         headers.set("content-type", "application/x-www-form-urlencoded")
         body = new URLSearchParams({ ...request.form }).toString()
+      } else if (request.formPairs !== undefined) {
+        headers.set("content-type", "application/x-www-form-urlencoded")
+        const fields = new URLSearchParams()
+        for (const [name, value] of request.formPairs) {
+          fields.append(name, value)
+        }
+        body = fields.toString()
       }
       const response = await fetch(url, { method, headers, body, redirect: "manual" })
       if (isApp) {
