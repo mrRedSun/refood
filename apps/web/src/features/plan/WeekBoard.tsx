@@ -252,7 +252,7 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
                         className={cx(
                           "flex w-full cursor-pointer items-center justify-center rounded-lg border border-dashed text-text-muted transition-colors hover:border-border-strong hover:bg-surface-muted hover:text-text active:bg-surface-pressed",
                           filled.length === 0 ? "min-h-18 flex-1" : "h-11 dense:h-7",
-                          picked === undefined ? "border-border" : "border-accent bg-accent-soft/40"
+                          picked === undefined ? "border-border-strong/50" : "border-accent bg-accent-soft/40"
                         )}
                       >
                         <Icon icon={Plus} size={16} />

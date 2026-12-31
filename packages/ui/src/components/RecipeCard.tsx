@@ -1,3 +1,4 @@
+import { Fragment } from "react"
 import { cx } from "../cx.ts"
 import { Icon, type IconGlyph } from "../icons.tsx"
 
@@ -33,9 +34,17 @@ export const RecipeCard = ({ title, details, thumbnail, onOpen, className }: Rec
         <Icon icon={thumbnail.icon} size={32} />
       )}
     </span>
-    <span className="flex flex-col px-3 py-2.5">
+    <span className="flex flex-col px-2.5 py-2.5">
       <span className="line-clamp-2 text-callout font-semibold text-text">{title}</span>
-      <span className="text-footnote text-text-muted">{details.join(" · ")}</span>
+      <span className="text-footnote text-text-muted">
+        {/* A line breaks between two facts, not inside one. */}
+        {details.map((detail, index) => (
+          <Fragment key={detail}>
+            {index === 0 ? null : " · "}
+            <span className="inline-block">{detail}</span>
+          </Fragment>
+        ))}
+      </span>
     </span>
   </button>
 )

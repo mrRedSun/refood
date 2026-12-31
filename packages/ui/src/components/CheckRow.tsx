@@ -18,7 +18,7 @@ export const CheckRow = ({ title, description, checked, onChange, className }: C
     <label
       htmlFor={id}
       className={cx(
-        "flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-2 transition-colors duration-150 hover:bg-surface-muted dense:min-h-10 dense:gap-2.5 dense:py-1.5",
+        "relative flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-2 transition-colors duration-150 hover:bg-surface-muted dense:min-h-10 dense:gap-2.5 dense:py-1.5",
         className
       )}
     >

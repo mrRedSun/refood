@@ -231,7 +231,8 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
           </div>
           <div data-dock="" className="sticky bottom-0 z-10 mx-auto w-full max-w-6xl px-5 pt-1 pb-3">
             <ChatInput view={view} />
-            {view.readOnly ? null : (
+            {/* The keys are explained once, before the conversation starts to scroll behind the composer. */}
+            {view.readOnly || !view.empty ? null : (
               <p className="glass mt-1.5 w-fit rounded-full px-3 py-0.5 text-caption text-text-muted">
                 {t.desktop.sendHint}
               </p>

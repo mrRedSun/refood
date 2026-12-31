@@ -104,7 +104,7 @@ const Days = ({ week, view, recipes, reload }: Loaded) => {
                           onClick={() => {
                             editor.setTarget({ _tag: "Empty", day, meal })
                           }}
-                          className="flex min-h-14 w-full items-center gap-2 rounded-lg border border-dashed border-border px-3 text-left text-callout text-text-muted transition-colors hover:bg-surface-muted active:bg-surface-pressed"
+                          className="flex min-h-14 w-full items-center gap-2 rounded-lg border border-dashed border-border-strong/50 px-3 text-left text-callout text-text-muted transition-colors hover:bg-surface-muted active:bg-surface-pressed"
                         >
                           <Icon icon={Plus} size={16} />
                           {label}
