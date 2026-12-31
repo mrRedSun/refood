@@ -1,15 +1,18 @@
 import { isDone, pause, Button, ChefHat, ChevronLeft, ChevronRight, cx, Info, start, X } from "@refood/ui"
+import { Option } from "effect"
 import { useEffect } from "react"
 import { EmptyState } from "../../../components/EmptyState.tsx"
 import { Toolbar } from "../../../components/Toolbar.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
+import { stepTarget } from "../../recipes/model/linking.ts"
+import { useLinking } from "../../recipes/parts/useLinking.ts"
 import { cookingKey, type KeyPress } from "../model/keys.ts"
 import { stepDurations, timerId, timerState } from "../model/session.ts"
 import {
   ChefSheet,
   CurrentStep,
   HelpSheet,
-  IngredientChecks,
+  CookingIngredients,
   OtherTimers,
   ServingsControl,
   WakeLine
@@ -61,6 +64,8 @@ export const CookingDesktop = ({ cooking }: { readonly cooking: CookingControls 
   const words = t.kitchen.cooking
   const { scaled, session, current, last, go, setSheet } = cooking
   useCookingKeys(cooking)
+  // The ingredients of the step on screen are lit until another one is chosen.
+  const linking = useLinking(Option.some(stepTarget(session.step)))
   return (
     <div className="flex h-dvh flex-col bg-bg">
       <Toolbar
@@ -115,7 +120,7 @@ export const CookingDesktop = ({ cooking }: { readonly cooking: CookingControls 
                   }}
                 >
                   <span className="shrink-0 font-semibold tabular-nums">{index + 1}</span>
-                  <span className="line-clamp-3">{step.text}</span>
+                  <span className="line-clamp-3 break-words">{step.title ?? step.text}</span>
                 </button>
               </li>
             ))}
@@ -126,7 +131,12 @@ export const CookingDesktop = ({ cooking }: { readonly cooking: CookingControls 
             {current === undefined ? (
               <EmptyState icon={ChefHat} title={words.noSteps} hint="" />
             ) : (
-              <CurrentStep cooking={cooking} step={current} className="min-h-80 justify-center p-8 2xl:p-10" />
+              <CurrentStep
+                cooking={cooking}
+                linking={linking}
+                step={current}
+                className="min-h-80 justify-center p-8 2xl:p-10"
+              />
             )}
             <div className="flex items-center justify-between gap-3">
               <Button
@@ -155,15 +165,13 @@ export const CookingDesktop = ({ cooking }: { readonly cooking: CookingControls 
             <WakeLine cooking={cooking} className="text-center" />
           </div>
         </main>
-        <aside className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-l border-border p-4 xl:w-80 2xl:w-96">
+        <aside className="relative flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-l border-border p-4 xl:w-80 2xl:w-96">
           <OtherTimers cooking={cooking} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-headline text-text">{words.ingredients}</h2>
             <ServingsControl cooking={cooking} />
           </div>
-          <div>
-            <IngredientChecks cooking={cooking} />
-          </div>
+          <CookingIngredients cooking={cooking} linking={linking} />
         </aside>
       </div>
       <HelpSheet cooking={cooking} text={`${words.helpText} ${words.keyHint}`} />

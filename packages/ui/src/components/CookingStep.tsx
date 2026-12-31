@@ -140,6 +140,8 @@ export interface CookingStepProps {
   readonly stepLabel: string
   /** The step in the infinitive, as a Ukrainian cook writes it. */
   readonly text: ReactNode
+  /** What the step is called, when the Recipe says. */
+  readonly title?: string
   /** Controls under the text, such as the step's timers. */
   readonly children?: ReactNode
   /** Larger type, for the step being cooked on a full screen. */
@@ -155,6 +157,7 @@ export interface CookingStepProps {
 /** One step of a CookingSession, large enough to read from across the counter. */
 export const CookingStep = ({
   stepLabel,
+  title,
   text,
   timer,
   current = false,
@@ -176,6 +179,7 @@ export const CookingStep = ({
       )}
     >
       <p className={cx("text-footnote font-medium", tone.label)}>{stepLabel}</p>
+      {title === undefined ? null : <h2 className={cx("text-title", tone.text)}>{title}</h2>}
       <p className={cx(large ? "text-display font-normal" : "text-title font-normal", tone.text)}>{text}</p>
       {timer === undefined ? null : (
         <StepTimer durationMs={timer.durationMs} labels={timer.labels} {...(now === undefined ? {} : { now })} />

@@ -3,6 +3,7 @@ import { DesktopScreen, Toolbar } from "../../../components/Toolbar.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { DetailPanels, Heading, Ingredients, Macros, Method, Photo, TranslationBar } from "./detailParts.tsx"
 import type { Detail } from "./useDetail.ts"
+import { useLinking } from "../parts/useLinking.ts"
 
 /**
  * A Recipe in columns that scroll by themselves: its photo, facts and ingredients stay in view while
@@ -11,6 +12,7 @@ import type { Detail } from "./useDetail.ts"
 export const DetailDesktop = ({ detail }: { readonly detail: Detail }) => {
   const { t } = useI18n()
   const words = t.kitchen.recipe
+  const linking = useLinking()
   const { recipe, shown } = detail
   return (
     <DesktopScreen
@@ -69,7 +71,7 @@ export const DetailDesktop = ({ detail }: { readonly detail: Detail }) => {
       }
     >
       <article className="flex min-h-0 flex-1">
-        <div className="flex w-80 shrink-0 flex-col gap-6 overflow-y-auto border-r border-border p-5 xl:w-96 2xl:grid 2xl:w-auto 2xl:grid-cols-[22rem_20rem] 2xl:content-start 2xl:items-start 2xl:gap-x-8">
+        <div className="relative flex w-80 shrink-0 flex-col gap-6 overflow-y-auto border-r border-border p-5 xl:w-96 2xl:grid 2xl:w-auto 2xl:grid-cols-[22rem_20rem] 2xl:content-start 2xl:items-start 2xl:gap-x-8">
           <div className="flex flex-col gap-5">
             <Photo detail={detail} />
             <TranslationBar
@@ -80,11 +82,11 @@ export const DetailDesktop = ({ detail }: { readonly detail: Detail }) => {
             />
             <Macros content={shown} />
           </div>
-          <Ingredients detail={detail} />
+          <Ingredients detail={detail} linking={linking} />
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-8 py-6">
+        <div className="relative flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-8 py-6">
           <Heading detail={detail} className="max-w-[30ch] text-display" />
-          <Method detail={detail} />
+          <Method detail={detail} linking={linking} />
         </div>
       </article>
       <DetailPanels detail={detail} />

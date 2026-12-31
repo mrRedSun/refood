@@ -16,6 +16,7 @@ import {
 } from "@refood/domain"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+import { attachSavedPhoto } from "./Suggestions.ts"
 
 const ThreadRow = Schema.Struct({
   id: ChatThreadId,
@@ -135,6 +136,10 @@ const makeChatStore = Effect.gen(function* () {
       SET card = EXCLUDED.card, position = coalesce(EXCLUDED.position, chat_cards.position), ordinal = EXCLUDED.ordinal
       WHERE chat_cards.thread_id = EXCLUDED.thread_id
     `
+    // A suggestion saved before its photo arrived still gets it.
+    if (card._tag === "Suggestion" && Option.isSome(card.photo)) {
+      yield* attachSavedPhoto(id, card.photo.value).pipe(Effect.provideService(SqlClient.SqlClient, sql))
+    }
   })
 
   const showCard = Effect.fn("ChatThreadStore.showCard")(function* (

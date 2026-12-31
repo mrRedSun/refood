@@ -1,6 +1,5 @@
 import type { RecipeStep } from "@refood/domain"
 import {
-  CheckRow,
   CookingStep,
   cx,
   formatClock,
@@ -17,7 +16,10 @@ import {
 import { Option } from "effect"
 import { AnimatePresence, motion, type PanInfo } from "motion/react"
 import { useI18n } from "../../../i18n/I18n.tsx"
-import { amountText, confidenceText } from "../../recipes/model/amounts.ts"
+import { Extras } from "../../recipes/parts/Extras.tsx"
+import { IngredientList } from "../../recipes/parts/IngredientList.tsx"
+import { DoneWhen, HeatText, StepUses } from "../../recipes/parts/Method.tsx"
+import type { LinkingControls } from "../../recipes/parts/useLinking.ts"
 import { findDurations, splitDuration } from "../model/duration.ts"
 import { stepDurations, timerId, timerState } from "../model/session.ts"
 import { AskChefSheet } from "./AskChefSheet.tsx"
@@ -127,10 +129,12 @@ export const OtherTimers = ({ cooking }: { readonly cooking: CookingControls }) 
 /** The step on screen with its timers. It slides in on a turn, and a swipe turns it. */
 export const CurrentStep = ({
   cooking,
+  linking,
   step,
   className
 }: {
   readonly cooking: CookingControls
+  readonly linking: LinkingControls
   readonly step: RecipeStep
   readonly className?: string
 }) => {
@@ -168,8 +172,16 @@ export const CurrentStep = ({
             current
             {...(className === undefined ? {} : { className })}
             stepLabel={words.stepOf(session.step + 1, scaled.steps.length)}
+            {...(step.title === undefined ? {} : { title: step.title })}
             text={<StepText step={step} onStart={cooking.startTimer} />}
           >
+            {step.heat === undefined ? null : (
+              <div>
+                <HeatText heat={step.heat} />
+              </div>
+            )}
+            <StepUses content={scaled} position={session.step} linking={linking} />
+            {step.doneWhen === undefined ? null : <DoneWhen sign={step.doneWhen} />}
             {stepDurations(step).map((seconds, index) => {
               const id = timerId(session.step, index)
               return (
@@ -192,27 +204,23 @@ export const CurrentStep = ({
   )
 }
 
-export const IngredientChecks = ({ cooking }: { readonly cooking: CookingControls }) => {
-  const { t } = useI18n()
-  const { scaled, session, locale, check } = cooking
-  return scaled.ingredients.map((ingredient, index) => (
-    <CheckRow
-      key={`${ingredient.name}-${String(index)}`}
-      title={ingredient.name}
-      description={[
-        amountText(t, locale, ingredient),
-        ...Option.match(ingredient.confidence, {
-          onNone: () => [],
-          onSome: (confidence) => [confidenceText(t, confidence).label]
-        })
-      ].join(" · ")}
-      checked={session.checked.has(index)}
-      onChange={(on) => {
-        check(index, on)
-      }}
+/** The ingredients with their ticks, lit where the step on screen uses them. */
+export const CookingIngredients = ({
+  cooking,
+  linking
+}: {
+  readonly cooking: CookingControls
+  readonly linking: LinkingControls
+}) => (
+  <div className="@container flex flex-col gap-4">
+    <IngredientList
+      content={cooking.scaled}
+      linking={linking}
+      ticking={{ checked: cooking.session.checked, onCheck: cooking.check }}
     />
-  ))
-}
+    <Extras content={cooking.scaled} />
+  </div>
+)
 
 export const ChefSheet = ({ cooking }: { readonly cooking: CookingControls }) => {
   const { recipe, session, locale, sheet, setSheet } = cooking

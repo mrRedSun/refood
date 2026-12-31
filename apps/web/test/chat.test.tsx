@@ -4,7 +4,7 @@ import { userEvent } from "@testing-library/user-event"
 import { AgentCheckpointId, AgentEvent, ChatCardId, ChatMessage, SavedSuggestion, UndoConflict } from "@refood/domain"
 import { Deferred, Effect, Option, Queue, Schema, Stream } from "effect"
 import { describe, expect, it, vi } from "vitest"
-import { ApiUnavailable } from "../src/api/WebApi.ts"
+import { ApiUnavailable, type WebApiShape } from "../src/api/WebApi.ts"
 import type { RecipeApiShape } from "../src/features/recipes/api/RecipeApi.ts"
 import { marta } from "./fixtures.ts"
 import { fakeApi, renderApp } from "./harness.tsx"
@@ -149,13 +149,65 @@ describe("a suggested recipe", () => {
     const user = userEvent.setup()
 
     expect(await screen.findByRole("heading", { name: "Buttered beets" })).toBeDefined()
-    expect(screen.getByText("Beetroot: 400 g")).toBeDefined()
+    expect(screen.getByText("Beetroot")).toBeDefined()
+    await user.click(screen.getByRole("button", { name: "Show recipe" }))
+    expect(screen.getByRole("button", { name: "Beetroot 400 g" })).toBeDefined()
+    await user.click(screen.getByRole("button", { name: "More servings" }))
+    expect(screen.getByRole("button", { name: "Beetroot 600 g" })).toBeDefined()
     await user.click(screen.getByRole("button", { name: "Save recipe" }))
     expect(saveSuggestion).toHaveBeenCalledWith(cardId)
     expect(await screen.findByRole("button", { name: "Open recipe" })).toBeDefined()
 
     await user.click(screen.getByRole("button", { name: "Undo" }))
     expect(await screen.findByRole("button", { name: "Save recipe" })).toBeDefined()
+  })
+})
+
+describe("a saved recipe's card", () => {
+  const card = {
+    _tag: "Recipe",
+    recipeId: recipeIds.syrnyky,
+    revisionId: "7a1c2b3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+    content: {
+      title: "Buttered beets",
+      locale: "en",
+      servings: 2,
+      ingredients: [
+        { name: "Beetroot", amount: { quantity: 400, unit: "g" }, confidence: null, grams: null, nutrition: null }
+      ],
+      steps: [{ text: "Cook the beetroot until tender.", timerSeconds: null }]
+    },
+    photo: null
+  }
+
+  it("puts the recipe on the week from the card", async () => {
+    const messages = () =>
+      Effect.succeed([
+        Schema.decodeUnknownSync(Schema.toCodecJson(ChatMessage))({
+          author: "agent",
+          text: "Here it is.",
+          at: "2026-12-30T10:00:00.000Z",
+          holdsImported: false,
+          cards: [{ id: cardId, card }]
+        })
+      ])
+    const putSlots = vi.fn<WebApiShape["putSlots"]>(() =>
+      Effect.succeed({ checkpointId: AgentCheckpointId.make(planIds.checkpoint) })
+    )
+    renderApp(`/chat?thread=${planIds.thread}`, { api: fakeApi({ messages, putSlots }) })
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole("button", { name: "Add to plan" }))
+    await user.selectOptions(screen.getByRole("combobox", { name: "Meal" }), "lunch")
+    await user.click(screen.getByRole("button", { name: "Add" }))
+
+    expect(putSlots.mock.calls[0]?.[1]).toMatchObject({
+      _tag: "Add",
+      meal: "lunch",
+      recipeId: Option.some(recipeIds.syrnyky),
+      servings: 2
+    })
+    expect(await screen.findByRole("button", { name: "Undo" })).toBeDefined()
   })
 })
 

@@ -5,9 +5,10 @@ import type {
   ChatThread,
   ChatThreadId,
   Locale,
-  ProposedAction
+  ProposedAction,
+  RecipeId
 } from "@refood/domain"
-import { Effect, Stream } from "effect"
+import { Effect, Option, Stream } from "effect"
 import {
   createContext,
   use,
@@ -55,8 +56,8 @@ export interface ChatSession {
   readonly stop: () => void
   readonly apply: (key: number, index: number, action: ProposedAction, description: Description) => void
   readonly undo: (key: number, checkpointId: AgentCheckpointId) => void
-  /** Saves a suggested Recipe from its card. False when it could not be saved. */
-  readonly saveSuggestion: (key: number, cardId: ChatCardId) => Promise<boolean>
+  /** Saves a suggested Recipe from its card, answering with the Recipe. None when it could not be saved. */
+  readonly saveSuggestion: (key: number, cardId: ChatCardId) => Promise<Option.Option<RecipeId>>
   /** The entry to bring into view once, after the Member sends. Replies never move the scroll. */
   readonly takeScrollTarget: () => number | undefined
 }
@@ -245,15 +246,15 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
   )
 
   const saveSuggestion = useCallback(
-    async (key: number, cardId: ChatCardId): Promise<boolean> => {
+    async (key: number, cardId: ChatCardId): Promise<Option.Option<RecipeId>> => {
       const thread = current.current
       const outcome = outcomeOf(await run(withApi((api) => api.saveSuggestion(cardId))))
-      if (outcome._tag !== "Ok") return false
+      if (outcome._tag !== "Ok") return Option.none()
       if (current.current === thread) {
         const { checkpointId, recipe } = outcome.value
         dispatch({ _tag: "CardSaved", key, cardId, recipeId: recipe.id, checkpointId })
       }
-      return true
+      return Option.some(outcome.value.recipe.id)
     },
     [run]
   )

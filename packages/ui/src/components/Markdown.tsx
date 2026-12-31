@@ -5,7 +5,8 @@ import {
   type MarkdownBlock,
   type MarkdownInline,
   type MarkdownListBlock,
-  type MarkdownListItem
+  type MarkdownListItem,
+  type MarkdownTable
 } from "./markdown.ts"
 
 const renderInlines = (nodes: readonly MarkdownInline[]): ReactNode =>
@@ -122,8 +123,56 @@ const renderHeading = (
   }
 }
 
+const alignmentClass = { start: "text-left", center: "text-center", end: "text-right" } as const
+
+/** A table scrolls sideways inside its own frame when it is wider than the message. */
+const renderTable = (table: MarkdownTable, key: number, trailing: ReactNode): ReactNode => (
+  <div key={key} className="max-w-full overflow-x-auto rounded-lg border border-border">
+    <table className="w-full border-collapse text-callout text-text">
+      <thead className="bg-surface-muted">
+        <tr>
+          {table.header.map((cell, column) => (
+            <th
+              key={column}
+              scope="col"
+              className={cx("px-3 py-2 font-semibold", alignmentClass[table.alignments[column] ?? "start"])}
+            >
+              {renderInlines(cell)}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {table.rows.map((row, r) => (
+          <tr key={r} className="border-t border-border align-top">
+            {row.map((cell, column) => (
+              <td
+                key={column}
+                className={cx("px-3 py-2 tabular-nums", alignmentClass[table.alignments[column] ?? "start"])}
+              >
+                {renderInlines(cell)}
+                {r === table.rows.length - 1 && column === row.length - 1 ? trailing : null}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+    {table.rows.length === 0 ? trailing : null}
+  </div>
+)
+
 const renderBlock = (block: MarkdownBlock, index: number, trailing: ReactNode): ReactNode => {
   switch (block._tag) {
+    case "Table":
+      return renderTable(block, index, trailing)
+    case "Divider":
+      return (
+        <Fragment key={index}>
+          <hr className="border-border" />
+          {trailing}
+        </Fragment>
+      )
     case "Paragraph":
       return (
         <p key={index} className="text-body text-text">

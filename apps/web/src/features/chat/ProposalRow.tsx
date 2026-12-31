@@ -20,7 +20,7 @@ interface RowProps {
 const Frame = ({ children }: { readonly children: ReactNode }) => {
   const { t } = useI18n()
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4">
+    <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-card">
       <p className="text-callout font-semibold text-text">{t.chat.proposalTitle}</p>
       <p className="text-footnote text-text-muted">{t.chat.proposalHint}</p>
       {children}

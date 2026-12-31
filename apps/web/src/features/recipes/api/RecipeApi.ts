@@ -171,7 +171,7 @@ const reconnects = 4
 export const isFinalStage = (stage: ImportStage): boolean =>
   stage._tag === "Completed" || stage._tag === "NeedsInput" || stage._tag === "Failed"
 
-const toPhoto = (image: RecipeImage): RecipePhoto => ({
+export const toPhoto = (image: RecipeImage): RecipePhoto => ({
   url: `/media/${encodeURIComponent(image.mediaId)}`,
   thumbnailUrl: `/media/${encodeURIComponent(image.mediaId)}/thumbnail`,
   license: image.license,

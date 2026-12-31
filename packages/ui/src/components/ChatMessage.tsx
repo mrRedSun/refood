@@ -51,7 +51,7 @@ const Caret = () => (
 /** The agent's reply: formatted text on the page, no bubble, announced as it streams. */
 export const AssistantMessage = ({ text, streaming = false, children }: AssistantMessageProps) => (
   <Enter className="flex flex-col gap-3">
-    <div aria-live="polite" aria-busy={streaming} className="text-body text-text">
+    <div aria-live="polite" aria-busy={streaming} className="max-w-[72ch] text-body text-text">
       <Markdown text={text} streaming={streaming} trailing={streaming ? <Caret /> : undefined} />
     </div>
     {children}
@@ -71,7 +71,7 @@ export const RecipeMessageCard = ({ title, details, icon, onOpen }: RecipeMessag
   <button
     type="button"
     onClick={onOpen}
-    className="flex min-h-16 w-full items-center gap-3 rounded-lg border border-border bg-surface p-3 text-left transition-colors duration-150 hover:bg-surface-muted active:bg-surface-pressed"
+    className="flex min-h-16 w-full items-center gap-3 rounded-lg border border-border bg-surface p-3 text-left shadow-card transition-colors duration-150 hover:bg-surface-muted active:bg-surface-pressed"
   >
     <span className="flex size-12 shrink-0 items-center justify-center rounded-md bg-surface-muted text-text">
       <Icon icon={icon} size={22} />
@@ -137,7 +137,7 @@ export const ChangesAppliedCard = ({
   }, [pending])
 
   return (
-    <section className="rounded-lg border border-border bg-surface">
+    <section className="rounded-lg border border-border bg-surface shadow-card">
       <header className="flex items-center gap-2 border-b border-border py-1 pl-4 pr-1">
         <h3 className={cx("flex-1 text-callout font-semibold text-text", undone && "text-text-muted line-through")}>
           {title}
