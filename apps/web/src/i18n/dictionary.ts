@@ -57,6 +57,8 @@ export interface Dictionary {
     readonly openPlan: string
     readonly openRecipe: string
     readonly sendHint: string
+    /** Beside the switch that shares the open chat with the Household. */
+    readonly shared: string
     readonly planPanel: string
     readonly dragHint: string
     readonly placing: (title: string) => string

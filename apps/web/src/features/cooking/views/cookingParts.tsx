@@ -2,6 +2,7 @@ import type { RecipeStep } from "@refood/domain"
 import {
   CheckRow,
   CookingStep,
+  cx,
   formatClock,
   Icon,
   IconButton,
@@ -40,7 +41,7 @@ const StepText = ({ step, onStart }: { readonly step: RecipeStep; readonly onSta
             <button
               type="button"
               aria-label={words.startTimer(words.duration(hours, minutes, seconds))}
-              className="-my-1 inline min-h-11 cursor-pointer rounded-sm px-1 py-1 text-accent underline decoration-2 underline-offset-4"
+              className="-mx-1 -my-1 inline min-h-11 cursor-pointer rounded-sm px-1 py-1 text-accent underline decoration-2 underline-offset-4"
               onClick={() => {
                 onStart(index)
               }}
@@ -55,12 +56,12 @@ const StepText = ({ step, onStart }: { readonly step: RecipeStep; readonly onSta
   )
 }
 
-export const WakeLine = ({ cooking }: { readonly cooking: CookingControls }) => {
+export const WakeLine = ({ cooking, className }: { readonly cooking: CookingControls; readonly className: string }) => {
   const { t } = useI18n()
   const words = t.kitchen.cooking
   const { wake } = cooking
   return (
-    <p role="status" className="px-4 pb-2 text-center text-footnote text-text-muted">
+    <p role="status" className={cx("text-footnote text-text-muted", className)}>
       {wake === "held"
         ? words.wakeOn
         : wake === "unsupported"

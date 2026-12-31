@@ -28,7 +28,6 @@ const ThreadColumn = ({ view }: { readonly view: ChatView }) => {
   const { t, locale } = useI18n()
   const { threads, threadId } = view.session
   const { start, starting } = useStartChat()
-  const share = useShareThread()
   const [query, setQuery] = useState("")
   const needle = query.trim().toLocaleLowerCase(locale)
 
@@ -84,19 +83,6 @@ const ThreadColumn = ({ view }: { readonly view: ChatView }) => {
                       <span className="block text-caption text-text-muted">{t.chat.sharedWith}</span>
                     ) : null}
                   </button>
-                  {thread.memberId === view.member?.id ? (
-                    <Toggle
-                      className={cx(
-                        "scale-75 focus-visible:opacity-100",
-                        !thread.sharedWithHousehold && !current && "opacity-0 group-hover:opacity-100"
-                      )}
-                      checked={thread.sharedWithHousehold}
-                      label={t.chat.share(title)}
-                      onChange={(shared) => {
-                        share(thread.id, shared)
-                      }}
-                    />
-                  ) : null}
                 </li>
               )
             })}
@@ -108,8 +94,8 @@ const ThreadColumn = ({ view }: { readonly view: ChatView }) => {
 
   return (
     <aside aria-label={t.chat.threads} className="flex w-60 shrink-0 flex-col gap-2 border-r border-border 2xl:w-72">
-      <div className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
-        <h2 className="text-headline text-text">{t.chat.threads}</h2>
+      <div className="flex min-h-14 shrink-0 items-center border-b border-border px-3">
+        <h2 className="sr-only">{t.chat.threads}</h2>
         <Button variant="secondary" icon={SquarePen} disabled={starting} onClick={start}>
           {t.chat.newChat}
         </Button>
@@ -184,7 +170,9 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
   // Open by default only where there is room for it beside the conversation.
   const [chosen, setChosen] = useState<boolean | undefined>(undefined)
   const panel = chosen ?? roomy
-  const { session, active } = view
+  const { session, active, member } = view
+  const share = useShareThread()
+  const title = active === undefined ? t.chat.title : threadTitle(t, active)
 
   return (
     <div className="relative flex h-full min-h-0">
@@ -192,8 +180,21 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
       <div className="min-w-0 flex-1">
         <DesktopScreen
           toolbar={
-            <Toolbar title={active === undefined ? t.chat.title : threadTitle(t, active)}>
+            <Toolbar title={title} longTitle>
               <div className="ml-auto flex items-center gap-2">
+                {active === undefined || active.memberId !== member?.id ? null : (
+                  <div className="flex items-center gap-1 text-footnote text-text-muted">
+                    <span aria-hidden="true">{t.desktop.shared}</span>
+                    <Toggle
+                      className="scale-75"
+                      checked={active.sharedWithHousehold}
+                      label={t.chat.share(title)}
+                      onChange={(shared) => {
+                        share(active.id, shared)
+                      }}
+                    />
+                  </div>
+                )}
                 <Button
                   variant="ghost"
                   icon={Plus}

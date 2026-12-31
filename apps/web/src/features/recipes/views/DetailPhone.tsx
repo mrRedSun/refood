@@ -40,7 +40,7 @@ export const DetailPhone = ({ detail }: { readonly detail: Detail }) => {
         }
       />
       <div className="flex flex-col gap-6 px-4">
-        <Photo detail={detail} />
+        <Photo detail={detail} change />
         <Heading detail={detail} className="text-display" />
         <TranslationBar
           view={detail.translation}

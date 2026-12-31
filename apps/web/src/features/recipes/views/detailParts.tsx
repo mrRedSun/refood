@@ -99,7 +99,7 @@ export const TranslationBar = ({
   )
 }
 
-export const Photo = ({ detail }: { readonly detail: Detail }) => {
+export const Photo = ({ detail, change }: { readonly detail: Detail; readonly change?: boolean }) => {
   const { t } = useI18n()
   const { recipe } = detail
   return (
@@ -111,15 +111,17 @@ export const Photo = ({ detail }: { readonly detail: Detail }) => {
         })}
       </div>
       {Option.match(recipe.photo, { onNone: () => null, onSome: (photo) => <PhotoCreditLine photo={photo} /> })}
-      <Button
-        variant="ghost"
-        icon={Image}
-        onClick={() => {
-          detail.setPanel("photo")
-        }}
-      >
-        {t.kitchen.recipe.photo}
-      </Button>
+      {change === true ? (
+        <Button
+          variant="ghost"
+          icon={Image}
+          onClick={() => {
+            detail.setPanel("photo")
+          }}
+        >
+          {t.kitchen.recipe.photo}
+        </Button>
+      ) : null}
     </div>
   )
 }

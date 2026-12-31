@@ -29,7 +29,7 @@ export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls })
           }}
         />
       </header>
-      <WakeLine cooking={cooking} />
+      <WakeLine cooking={cooking} className="px-4 pb-2 text-center" />
       <p className="sr-only" role="status" aria-live="assertive">
         {cooking.announcement}
       </p>

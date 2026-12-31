@@ -63,6 +63,7 @@ export const CookingDesktop = ({ cooking }: { readonly cooking: CookingControls 
     <div className="flex h-dvh flex-col bg-bg">
       <Toolbar
         title={scaled.title}
+        longTitle
         leading={
           <Button variant="secondary" icon={X} onClick={cooking.onExit}>
             {words.exit}
@@ -70,7 +71,6 @@ export const CookingDesktop = ({ cooking }: { readonly cooking: CookingControls 
         }
       >
         <div className="ml-auto flex items-center gap-2">
-          <WakeLine cooking={cooking} />
           <Button
             variant="ghost"
             icon={Info}
@@ -138,7 +138,6 @@ export const CookingDesktop = ({ cooking }: { readonly cooking: CookingControls 
               >
                 {words.previous}
               </Button>
-              <p className="text-center text-footnote text-text-muted">{words.keyHint}</p>
               <Button
                 size="lg"
                 icon={ChevronRight}
@@ -150,6 +149,8 @@ export const CookingDesktop = ({ cooking }: { readonly cooking: CookingControls 
                 {last ? words.finish : words.next}
               </Button>
             </div>
+            <p className="text-center text-footnote text-text-muted">{words.keyHint}</p>
+            <WakeLine cooking={cooking} className="text-center" />
           </div>
         </main>
         <aside className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-l border-border p-4 xl:w-80 2xl:w-96">

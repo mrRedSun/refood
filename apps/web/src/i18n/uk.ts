@@ -38,6 +38,7 @@ export const uk: Dictionary = {
     openPlan: "Відкрити план",
     openRecipe: "Відкрити рецепт",
     sendHint: "Enter надсилає. Shift+Enter починає новий рядок.",
+    shared: "Спільна",
     planPanel: "Покупки та рецепти",
     dragHint: "Перетягніть рецепт на прийом їжі або виберіть його, а потім прийом.",
     placing: (title) => `Виберіть прийом їжі для «${title}».`,

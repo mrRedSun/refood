@@ -38,6 +38,7 @@ export const en: Dictionary = {
     openPlan: "Open the plan",
     openRecipe: "Open the recipe",
     sendHint: "Enter sends. Shift+Enter starts a new line.",
+    shared: "Shared",
     planPanel: "Shopping and recipes",
     dragHint: "Drag a recipe onto a meal, or pick it and then choose the meal.",
     placing: (title) => `Choose a meal for “${title}”.`,

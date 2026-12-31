@@ -1,9 +1,10 @@
 import { Meal, type MealSlot, type WeekView } from "@refood/domain"
-import { cx, Icon, Plus } from "@refood/ui"
+import { ChefHat, cx, Icon, Plus } from "@refood/ui"
 import { Option } from "effect"
-import { useState } from "react"
-import type { MacroTotalView, RecipeSummary, Week } from "../../api/planApi.ts"
+import { useMemo, useState } from "react"
+import type { MacroTotalView, Week } from "../../api/planApi.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
+import type { RecipeRecord } from "../recipes/api/RecipeApi.ts"
 import { dayName, days, shortDayName } from "./format.ts"
 import { Totals, useRecipeTitle, useTargetLines } from "./parts.tsx"
 import { writeFor, type Carried } from "./placing.ts"
@@ -19,10 +20,32 @@ const DayTotals = ({ total }: { readonly total: MacroTotalView }) => {
         {total._tag === "Partial" ? "≥ " : ""}
         {t.plan.energy(Math.round(kcal))}
       </span>
-      {t.plan.macros(Math.round(proteinG), Math.round(fatG), Math.round(carbsG))}
+      {/* A narrow column breaks between two macros, never inside one. */}
+      <span className="flex flex-wrap gap-x-2">
+        {t.plan
+          .macros(Math.round(proteinG), Math.round(fatG), Math.round(carbsG))
+          .split(" · ")
+          .map((macro) => (
+            <span key={macro} className="whitespace-nowrap">
+              {macro}
+            </span>
+          ))}
+      </span>
     </span>
   )
 }
+
+/** A tall window has room to show each meal, not only name it. */
+const MealPicture = ({ photo }: { readonly photo: RecipeRecord["photo"] }) => (
+  <span className="hidden aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-md bg-surface text-text-muted [@media(min-height:75rem)]:flex">
+    {Option.match(photo, {
+      onNone: () => <Icon icon={ChefHat} size={32} />,
+      onSome: ({ thumbnailUrl }) => (
+        <img src={thumbnailUrl} alt="" draggable={false} className="size-full object-cover" />
+      )
+    })}
+  </span>
+)
 
 /** The week's total, the targets to compare it with and what is worth cooking once, side by side. */
 const Summary = ({
@@ -35,7 +58,7 @@ const Summary = ({
   const { t } = useI18n()
   const lines = useTargetLines(view.targets)
   return (
-    <div className="grid shrink-0 grid-cols-3 gap-4 border-b border-border px-4 py-3">
+    <div className="grid shrink-0 grid-cols-[minmax(0,4fr)_minmax(0,2fr)_minmax(0,6fr)] gap-4 border-b border-border px-4 py-3">
       <section aria-label={t.plan.weekTotal}>
         <h2 className="text-caption text-text-muted">{t.plan.weekTotal}</h2>
         {view.slots.length === 0 ? (
@@ -56,16 +79,24 @@ const Summary = ({
       <section aria-label={t.plan.batchTitle}>
         <h2 className="text-caption text-text-muted">{t.plan.batchTitle}</h2>
         {view.batches.length === 0 ? <p className="text-footnote text-text">{t.plan.batchEmpty}</p> : null}
-        <ul>
-          {view.batches.map((batch) => (
-            <li key={batch.recipeId} className="truncate text-footnote text-text">
-              {titleOf(Option.some(batch.recipeId))}
-              <span className="text-text-muted">
-                {" · "}
-                {t.plan.batchSummary(batch.slotIds.length, batch.servings)}
-              </span>
-            </li>
-          ))}
+        <ul className="flex flex-wrap gap-1 pt-0.5">
+          {view.batches.map((batch) => {
+            const title = titleOf(Option.some(batch.recipeId))
+            const summary = t.plan.batchSummary(batch.slotIds.length, batch.servings)
+            return (
+              <li
+                key={batch.recipeId}
+                title={`${title} · ${summary}`}
+                className="flex max-w-52 items-center gap-1 rounded-md bg-surface-muted px-2 py-0.5 text-footnote text-text"
+              >
+                <span className="truncate">{title}</span>
+                <span aria-hidden="true" className="shrink-0 text-text-muted tabular-nums">
+                  ×{batch.slotIds.length}
+                </span>
+                <span className="sr-only">{summary}</span>
+              </li>
+            )
+          })}
         </ul>
       </section>
     </div>
@@ -75,7 +106,7 @@ const Summary = ({
 export interface WeekBoardProps {
   readonly week: Week
   readonly view: WeekView
-  readonly recipes: readonly RecipeSummary[]
+  readonly recipes: readonly RecipeRecord[]
   readonly editor: WeekEditor
   /** A Recipe chosen in the picker and waiting for a meal. */
   readonly picked: Carried | undefined
@@ -92,6 +123,7 @@ export interface WeekBoardProps {
 export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag, onPlaced }: WeekBoardProps) => {
   const { t, locale } = useI18n()
   const titleOf = useRecipeTitle(recipes)
+  const photos = useMemo(() => new Map(recipes.map((recipe) => [recipe.id, recipe.photo])), [recipes])
   const [over, setOver] = useState<string | undefined>(undefined)
   const today = new Date()
 
@@ -189,9 +221,10 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
                           onClick={() => {
                             editor.setTarget({ _tag: "Filled", slot })
                           }}
-                          className="flex w-full min-w-0 cursor-grab flex-col justify-between gap-1 rounded-lg bg-surface-muted p-2 text-left transition-colors hover:bg-surface-pressed active:cursor-grabbing"
+                          className="flex w-full min-w-0 cursor-grab flex-col justify-between gap-1 rounded-lg bg-surface-muted px-1.5 py-2 text-left transition-colors hover:bg-surface-pressed active:cursor-grabbing"
                         >
-                          <span className="line-clamp-3 text-footnote font-semibold break-words hyphens-auto text-text">
+                          <MealPicture photo={Option.flatMap(slot.recipeId, (id) => photos.get(id) ?? Option.none())} />
+                          <span className="line-clamp-4 text-footnote font-semibold break-words hyphens-auto text-text">
                             {titleOf(slot.recipeId)}
                           </span>
                           <span id={`slot-${slot.id}`} className="block text-caption tabular-nums text-text-muted">
