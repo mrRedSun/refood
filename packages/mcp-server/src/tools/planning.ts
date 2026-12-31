@@ -106,16 +106,16 @@ const datedSlots = (context: CallContext, weekStart: typeof MondayDate.Type, slo
     Effect.map(encoded(MealSlot, slot), (stored) => Object.assign({}, stored, dayOf(context, weekStart, slot.day)))
   )
 
-/** The dish a week card shows at a place, as one change to tell the Member. */
+/** The dishes a week card shows, each as one change to tell the Member; of one place only, when named. */
 const dishAt = (
   card: ToolCard,
   kind: DishChange["kind"],
-  place: Pick<MealSlot, "day" | "meal">
+  place?: Pick<MealSlot, "day" | "meal">
 ): readonly DishChange[] =>
   card._tag !== "WeeklyPlan"
     ? []
     : card.slots.flatMap((slot) =>
-        slot.day === place.day && slot.meal === place.meal && Option.isSome(slot.recipe)
+        (place === undefined || (slot.day === place.day && slot.meal === place.meal)) && Option.isSome(slot.recipe)
           ? [{ kind, dish: slot.recipe.value.title, date: Option.some(addDays(card.weekStart, slot.day)) }]
           : []
       )
@@ -191,9 +191,11 @@ export const planningTools = [
         )
         const card = yield* currentWeekCard(context, weekStart)
         const [dated] = yield* datedSlots(context, weekStart, [slot])
+        // What stood there before: nothing makes the new dish an addition.
+        const replaced = dishAt(before, "removed", slot)
         return {
           ...trusted(dated ?? null, card),
-          changes: recipeId === null ? dishAt(before, "removed", slot) : dishAt(card, "changed", slot)
+          changes: recipeId === null ? replaced : dishAt(card, replaced.length === 0 ? "added" : "changed", slot)
         }
       })
   }),
@@ -252,7 +254,8 @@ export const planningTools = [
             })
           )
         )
-        return trusted(yield* datedSlots(context, to, copied), yield* currentWeekCard(context, to))
+        const card = yield* currentWeekCard(context, to)
+        return { ...trusted(yield* datedSlots(context, to, copied), card), changes: dishAt(card, "added") }
       })
   }),
   defineTool({

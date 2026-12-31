@@ -523,11 +523,21 @@ describe("the plan's tools", () => {
             const set = yield* session.call("set_meal_slot", dinner(idOf(world)))
             assert.include(JSON.stringify(set.content), "понеділок, 4 січня")
             assert.deepStrictEqual(set.changes, [
-              { kind: "changed", dish: content.title, date: Option.some(IsoDate.make(weekStart)) }
+              { kind: "added", dish: content.title, date: Option.some(IsoDate.make(weekStart)) }
             ])
             const shown = yield* session.call("get_weekly_plan", { weekStart })
             assert.include(JSON.stringify(shown.content), "неділя, 10 січня")
             assert.include(JSON.stringify(shown.content), "has no shopping list")
+
+            const again = yield* session.call("set_meal_slot", dinner(idOf(world)))
+            assert.deepStrictEqual(
+              again.changes?.map((change) => change.kind),
+              ["changed"]
+            )
+            const copied = yield* session.call("copy_weekly_plan", { from: weekStart, to: "2027-01-11" })
+            assert.deepStrictEqual(copied.changes, [
+              { kind: "added", dish: content.title, date: Option.some(IsoDate.make("2027-01-11")) }
+            ])
           })
         )
       })
