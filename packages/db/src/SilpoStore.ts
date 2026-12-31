@@ -1,5 +1,8 @@
 import {
+  type EncryptedSilpoTokens,
+  type HouseholdId,
   type MemberId,
+  type SilpoConnection,
   type SilpoConnectionId,
   SilpoConnectionStore,
   SilpoStoreUnavailable,
@@ -32,7 +35,8 @@ const toStored = (row: typeof Row.Type) =>
 
 /**
  * `SilpoConnectionStore` over Postgres. It stores ciphertext and its key id only; only
- * `packages/silpo` decrypts. Saving a connection for a Member replaces their earlier one.
+ * `packages/silpo` decrypts. Creating a connection for a Member replaces their earlier one, and
+ * tokens and settings are written by separate statements, so neither overwrites the other.
  */
 export const SilpoConnectionStoreLive = Layer.effect(
   SilpoConnectionStore,
@@ -47,6 +51,8 @@ export const SilpoConnectionStoreLive = Layer.effect(
         )
       )
 
+    const run = (statement: Effect.Effect<unknown, unknown>) => statement.pipe(Effect.asVoid, unavailable)
+
     return SilpoConnectionStore.of({
       get: Effect.fn("SilpoConnectionStore.get")((id: SilpoConnectionId) =>
         sql`SELECT * FROM silpo_connections WHERE id = ${id}`.pipe(Effect.flatMap(one), unavailable)
@@ -54,8 +60,15 @@ export const SilpoConnectionStoreLive = Layer.effect(
       forMember: Effect.fn("SilpoConnectionStore.forMember")((memberId: MemberId) =>
         sql`SELECT * FROM silpo_connections WHERE member_id = ${memberId}`.pipe(Effect.flatMap(one), unavailable)
       ),
-      save: Effect.fn("SilpoConnectionStore.save")((stored: StoredSilpoConnection) =>
+      sharedFor: Effect.fn("SilpoConnectionStore.sharedFor")((householdId: HouseholdId) =>
         sql`
+          SELECT c.* FROM silpo_connections c JOIN members m ON m.id = c.member_id
+          WHERE c.household_id = ${householdId} AND c.shared_with_household AND m.left_at IS NULL
+          ORDER BY c.id LIMIT 1
+        `.pipe(Effect.flatMap(one), unavailable)
+      ),
+      create: Effect.fn("SilpoConnectionStore.create")((stored: StoredSilpoConnection) =>
+        run(sql`
           INSERT INTO silpo_connections (id, member_id, household_id, shared_with_household, status, key_id, ciphertext)
           VALUES (
             ${stored.connection.id}, ${stored.connection.memberId}, ${stored.connection.householdId},
@@ -70,10 +83,22 @@ export const SilpoConnectionStoreLive = Layer.effect(
             key_id = excluded.key_id,
             ciphertext = excluded.ciphertext,
             refresh_started_at = NULL
-        `.pipe(Effect.asVoid, unavailable)
+        `)
+      ),
+      saveTokens: Effect.fn("SilpoConnectionStore.saveTokens")((id: SilpoConnectionId, tokens: EncryptedSilpoTokens) =>
+        run(
+          sql`UPDATE silpo_connections SET key_id = ${tokens.keyId}, ciphertext = ${tokens.ciphertext} WHERE id = ${id}`
+        )
+      ),
+      setShared: Effect.fn("SilpoConnectionStore.setShared")((id: SilpoConnectionId, shared: boolean) =>
+        run(sql`UPDATE silpo_connections SET shared_with_household = ${shared} WHERE id = ${id}`)
+      ),
+      setStatus: Effect.fn("SilpoConnectionStore.setStatus")(
+        (id: SilpoConnectionId, status: SilpoConnection["status"]) =>
+          run(sql`UPDATE silpo_connections SET status = ${status} WHERE id = ${id}`)
       ),
       remove: Effect.fn("SilpoConnectionStore.remove")((id: SilpoConnectionId) =>
-        sql`DELETE FROM silpo_connections WHERE id = ${id}`.pipe(Effect.asVoid, unavailable)
+        run(sql`DELETE FROM silpo_connections WHERE id = ${id}`)
       )
     })
   })

@@ -73,7 +73,8 @@ describe.skipIf(!hasTestDatabase)("SilpoConnectionStore, SilpoRefreshLock and Pr
     it.effect("store only ciphertext and its key id, and find it by Member", () =>
       Effect.gen(function* () {
         const store = yield* SilpoConnectionStore
-        yield* store.save(stored)
+        yield* store.create(stored)
+        assert.deepStrictEqual(yield* store.sharedFor(household), Option.some(stored))
         assert.deepStrictEqual(yield* store.forMember(olia), Option.some(stored))
         assert.isTrue(Option.isNone(yield* store.forMember(roman)))
         const sql = yield* SqlClient.SqlClient
@@ -81,6 +82,20 @@ describe.skipIf(!hasTestDatabase)("SilpoConnectionStore, SilpoRefreshLock and Pr
           SELECT column_name FROM information_schema.columns WHERE table_name = 'silpo_connections'
         `
         assert.isFalse(columns.some((column) => /token|secret/u.test(column.column_name)))
+      })
+    )
+
+    it.effect("change the sharing setting without touching the tokens", () =>
+      Effect.gen(function* () {
+        const store = yield* SilpoConnectionStore
+        yield* store.setShared(connectionId, false)
+        assert.isTrue(Option.isNone(yield* store.sharedFor(household)))
+        const after = yield* store.get(connectionId)
+        assert.deepStrictEqual(
+          Option.map(after, (value) => value.tokens),
+          Option.some(stored.tokens)
+        )
+        yield* store.setShared(connectionId, true)
       })
     )
 
