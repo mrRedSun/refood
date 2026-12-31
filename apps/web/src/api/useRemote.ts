@@ -1,8 +1,7 @@
 import type { Effect } from "effect"
 import { useCallback, useEffect, useReducer, useState } from "react"
 import { loading, outcomeOf, remoteReducer, type Remote, type UnexpectedFailure } from "./remote.ts"
-import { useRun } from "./Run.tsx"
-import type { WebApi } from "./WebApi.ts"
+import { useRun, type AppServices } from "./Run.tsx"
 
 export interface RemoteHandle<A, E> {
   readonly state: Remote<A, E | UnexpectedFailure>
@@ -16,7 +15,7 @@ export interface RemoteHandle<A, E> {
  * Runs `query` when the view mounts and on `reload`, interrupting a run the view no longer needs. Pass
  * a stable Effect (a module-level value such as `calls.me`), since a new one starts a new run.
  */
-export const useRemote = <A, E>(query: Effect.Effect<A, E, WebApi>): RemoteHandle<A, E> => {
+export const useRemote = <A, E>(query: Effect.Effect<A, E, AppServices>): RemoteHandle<A, E> => {
   const run = useRun()
   const [state, dispatch] = useReducer(remoteReducer<A, E | UnexpectedFailure>, loading)
   const [attempt, setAttempt] = useState(0)

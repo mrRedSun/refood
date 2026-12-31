@@ -1,5 +1,5 @@
 import { motion } from "motion/react"
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { cx } from "../cx.ts"
 import { useLatest } from "../hooks/useLatest.ts"
 import { Icon, Pause, Play, RotateCcw, Timer } from "../icons.tsx"
@@ -23,15 +23,23 @@ export interface StepTimerProps {
   readonly now?: () => number
   /** Called once each time the timer reaches zero, whatever the identity of the function. */
   readonly onDone?: () => void
+  /** The timer's state, when the caller keeps it so that it outlives this view. */
+  readonly value?: TimerState
+  readonly onValueChange?: (state: TimerState) => void
 }
 
 const tickMs = 250
 const systemNow = (): number => Date.now()
 
 /** An inline step timer. It keeps its end time and computes what is left on each tick. */
-export const StepTimer = ({ durationMs, labels, now = systemNow, onDone }: StepTimerProps) => {
-  const [state, setState] = useState<TimerState>(() => idle(durationMs))
+export const StepTimer = ({ durationMs, labels, now = systemNow, onDone, value, onValueChange }: StepTimerProps) => {
+  const [own, setOwn] = useState<TimerState>(() => idle(durationMs))
+  const state = value ?? own
   const [at, setAt] = useState(() => now())
+  const change = (next: TimerState) => {
+    setOwn(next)
+    onValueChange?.(next)
+  }
   const { reduced, transition } = useSpring("snappy")
 
   const latestOnDone = useLatest(onDone)
@@ -42,10 +50,14 @@ export const StepTimer = ({ durationMs, labels, now = systemNow, onDone }: StepT
   // The clock ticks only while time is left; at zero the interval stops and the view stays still.
   useEffect(() => {
     if (!running || done) return
-    const interval = window.setInterval(() => {
+    const tick = () => {
       setAt(now())
-    }, tickMs)
+    }
+    // A hidden page slows or stops its timers, so look again the moment it is shown.
+    document.addEventListener("visibilitychange", tick)
+    const interval = window.setInterval(tick, tickMs)
     return () => {
+      document.removeEventListener("visibilitychange", tick)
       window.clearInterval(interval)
     }
   }, [running, done, now])
@@ -54,13 +66,14 @@ export const StepTimer = ({ durationMs, labels, now = systemNow, onDone }: StepT
     if (done) latestOnDone.current?.()
   }, [done, latestOnDone])
 
-  const left = remainingMs(state, at)
+  // A state set from outside can be newer than the last tick, so never show more than the whole.
+  const left = Math.min(durationMs, remainingMs(state, at))
   const progress = durationMs > 0 ? 1 - left / durationMs : 1
 
   const toggle = () => {
     const t = now()
     setAt(t)
-    setState((current) => (current._tag === "Running" ? pause(current, t) : start(current, t)))
+    change(state._tag === "Running" ? pause(state, t) : start(state, t))
   }
 
   return (
@@ -104,7 +117,7 @@ export const StepTimer = ({ durationMs, labels, now = systemNow, onDone }: StepT
           label={labels.reset}
           onClick={() => {
             setAt(now())
-            setState(reset)
+            change(reset(state))
           }}
         />
       )}
@@ -126,7 +139,11 @@ export interface CookingStepProps {
   /** e.g. "Крок 2 з 6", formatted by the caller. */
   readonly stepLabel: string
   /** The step in the infinitive, as a Ukrainian cook writes it. */
-  readonly text: string
+  readonly text: ReactNode
+  /** Controls under the text, such as the step's timers. */
+  readonly children?: ReactNode
+  /** Larger type, for the step being cooked on a full screen. */
+  readonly large?: boolean
   readonly timer?: { readonly durationMs: number; readonly labels: TimerLabels }
   readonly current?: boolean
   /** Steps around the current one recede, with colours that still read at 4.5:1. */
@@ -143,7 +160,9 @@ export const CookingStep = ({
   current = false,
   dimmed = false,
   now,
-  className
+  className,
+  children,
+  large = false
 }: CookingStepProps) => {
   const tone = cookingStepTone[dimmed ? "dimmed" : "regular"]
   return (
@@ -157,10 +176,11 @@ export const CookingStep = ({
       )}
     >
       <p className={cx("text-footnote font-medium", tone.label)}>{stepLabel}</p>
-      <p className={cx("text-title font-normal", tone.text)}>{text}</p>
+      <p className={cx(large ? "text-display font-normal" : "text-title font-normal", tone.text)}>{text}</p>
       {timer === undefined ? null : (
         <StepTimer durationMs={timer.durationMs} labels={timer.labels} {...(now === undefined ? {} : { now })} />
       )}
+      {children}
     </article>
   )
 }
