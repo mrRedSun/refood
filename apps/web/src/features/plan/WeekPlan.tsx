@@ -19,12 +19,12 @@ import { SlotSheet, type Target } from "./SlotSheet.tsx"
 const Totals = ({ total }: { readonly total: MacroTotalView }) => {
   const { t } = useI18n()
   return (
-    <p className="text-footnote tabular-nums text-text-muted">
+    <span className="block text-footnote tabular-nums text-text-muted">
       <span className="font-semibold text-text">{t.plan.energy(Math.round(total.totals.kcal))}</span>
       {" · "}
       {t.plan.macros(Math.round(total.totals.proteinG), Math.round(total.totals.fatG), Math.round(total.totals.carbsG))}
       {total._tag === "Partial" ? <span className="block">{t.plan.partial}</span> : null}
-    </p>
+    </span>
   )
 }
 
@@ -181,6 +181,8 @@ const Days = ({ week, view, recipes, reload }: Loaded) => {
                         key={slot.id}
                         type="button"
                         aria-label={t.plan.editSlot(label, name, titleOf(slot.recipeId))}
+                        // The label names the slot; servings and macros follow as its description.
+                        aria-describedby={`slot-${slot.id}`}
                         onClick={() => {
                           setTarget({ _tag: "Filled", slot })
                         }}
@@ -188,11 +190,13 @@ const Days = ({ week, view, recipes, reload }: Loaded) => {
                       >
                         <span className="text-caption text-text-muted">{label}</span>
                         <span className="text-callout font-semibold text-text">{titleOf(slot.recipeId)}</span>
-                        <span className="text-footnote tabular-nums text-text-muted">
-                          {t.plan.servingsCount(slot.servings)}
+                        <span id={`slot-${slot.id}`} className="block">
+                          <span className="text-footnote tabular-nums text-text-muted">
+                            {t.plan.servingsCount(slot.servings)}
+                          </span>
                           {Option.match(macros, {
-                            onNone: () => "",
-                            onSome: (total) => ` · ${t.plan.energy(Math.round(total.totals.kcal))}`
+                            onNone: () => null,
+                            onSome: (total) => <Totals total={total} />
                           })}
                         </span>
                       </button>
