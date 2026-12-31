@@ -173,6 +173,9 @@ settings:
 
 catalogs:
   default:
+    '@effect/ai-openai-compat':
+      specifier: 4.2.3
+      version: 4.2.3
     '@effect/platform-node':
       specifier: 4.2.3
       version: 4.2.3
@@ -345,6 +348,9 @@ importers:
 
   packages/agent:
     dependencies:
+      '@effect/ai-openai-compat':
+        specifier: 'catalog:'
+        version: 4.2.3(effect@4.2.3)
       '@refood/domain':
         specifier: workspace:*
         version: link:../domain
@@ -539,6 +545,11 @@ packages:
 
   '@cacheable/utils@2.5.2':
     resolution: {integrity: sha512-tg+/fHidqcD3cDa1n3CzrGjCVL9UzxP4UORvMgNtR1qSa3k95v8qkD3JfigHJwkoyec3ewI4pDlSIvWbs709pQ==}
+
+  '@effect/ai-openai-compat@4.2.3':
+    resolution: {integrity: sha512-a16mFoc6ynKr7vPsJtt0S2ZnZTA24Bj9QXtLkpBhDVde0YiC5p7awyCZQ5xRTxeElL1nCFbLWgrpPcTDkflrOA==}
+    peerDependencies:
+      effect: ^4.2.3
 
   '@effect/platform-node-shared@4.2.3':
     resolution: {integrity: sha512-fjg+9pUEB6X5c7LkWFNfah+g538nZa7t5dYcVCI4e/DGUn+MhARSEjx49lTtRDKzYn1RtvPZg0PG0vHxF86c+g==}
@@ -2140,6 +2151,10 @@ snapshots:
     dependencies:
       hashery: 3.0.6
       keyv: 5.6.0
+
+  '@effect/ai-openai-compat@4.2.3(effect@4.2.3)':
+    dependencies:
+      effect: 4.2.3
 
   '@effect/platform-node-shared@4.2.3(effect@4.2.3)':
     dependencies:

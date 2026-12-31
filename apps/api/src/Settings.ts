@@ -41,6 +41,12 @@ export interface MediaSettings {
   readonly theMealDbKey: Option.Option<Redacted.Redacted>
 }
 
+/** Operator details shown on the public `/privacy` and `/terms` pages. */
+export interface LegalSettings {
+  readonly operatorName: string
+  readonly contactEmail: Option.Option<string>
+}
+
 export interface ApiSettingsShape {
   /** The app's own origin, such as `https://refood.example`, used for the `Origin` check and for links. */
   readonly origin: string
@@ -52,6 +58,7 @@ export interface ApiSettingsShape {
   readonly media: MediaSettings
   /** Behind a reverse proxy: take the caller's address, for rate limits, from `X-Forwarded-For`. */
   readonly trustProxy: boolean
+  readonly legal: LegalSettings
 }
 
 /** The api's settings, read from the environment once at start. */
@@ -70,7 +77,9 @@ export class ApiSettings extends Context.Service<ApiSettings, ApiSettingsShape>(
     maxImageBytes: Config.schema(ImageBytes, "MEDIA_MAX_IMAGE_BYTES").pipe(Config.withDefault(10 * 1024 * 1024)),
     userAgent: Config.NonEmptyString("PHOTO_SEARCH_USER_AGENT").pipe(Config.withDefault("refood-photo-finder/1.0")),
     theMealDbKey: Config.option(Config.Redacted("THEMEALDB_API_KEY")),
-    trustProxy: Config.Boolean("TRUST_PROXY").pipe(Config.withDefault(false))
+    trustProxy: Config.Boolean("TRUST_PROXY").pipe(Config.withDefault(false)),
+    operatorName: Config.NonEmptyString("REFOOD_OPERATOR_NAME").pipe(Config.withDefault("refood host")),
+    contactEmail: Config.option(Config.NonEmptyString("REFOOD_CONTACT_EMAIL"))
   }).pipe(
     Config.map((values) => ({
       origin: values.publicUrl.origin,
@@ -94,7 +103,11 @@ export class ApiSettings extends Context.Service<ApiSettings, ApiSettingsShape>(
         userAgent: values.userAgent,
         theMealDbKey: values.theMealDbKey
       },
-      trustProxy: values.trustProxy
+      trustProxy: values.trustProxy,
+      legal: {
+        operatorName: values.operatorName,
+        contactEmail: values.contactEmail
+      }
     }))
   )
 
