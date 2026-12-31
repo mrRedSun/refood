@@ -124,7 +124,10 @@ describe("a video ImportJob", () => {
         "Completed"
       ])
       const [eggs, bananas, sugar, butter, salt] = confidences(updates)
-      assert.deepStrictEqual(eggs?._tag === "FromSource" ? [eggs.source, String(eggs.quote)] : eggs, ["caption", "2 eggs"])
+      assert.deepStrictEqual(eggs?._tag === "FromSource" ? [eggs.source, String(eggs.quote)] : eggs, [
+        "caption",
+        "2 eggs"
+      ])
       assert.strictEqual(bananas?._tag === "FromSource" ? bananas.source : undefined, "transcript")
       // A fabricated quote stays an estimate, even with a frame claimed for it.
       assert.strictEqual(sugar?._tag, "Estimated")
