@@ -1,10 +1,13 @@
 /*
  * refood's Tailwind entry point. Utilities name roles (bg-surface, text-text-muted) and read the
- * --rf-* variables that ThemeStyles emits for the active theme. The default palette is removed, so
+ * --rf-* variables of the active theme, which the plugin below generates from theme/tokens.ts at build
+ * time. The page's Content-Security-Policy blocks inline styles, so they have to be in this file's
+ * output. The default palette is removed, so
  * a raw colour class such as bg-red-500 does not exist. Arbitrary values read the --rf-* variables
  * directly, so a data-theme set below the root still applies to them.
  */
 @import "tailwindcss";
+@plugin "./theme/tailwindPlugin.ts";
 
 @source ".";
 

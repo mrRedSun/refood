@@ -1,6 +1,6 @@
 import { cleanup } from "@testing-library/react"
 import { MotionGlobalConfig } from "motion/react"
-import { afterEach, beforeEach, vi } from "vitest"
+import { afterEach, beforeEach, expect, vi } from "vitest"
 
 // As in packages/ui: happy-dom's Web Animations reject when cancelled, so motion uses its frame loop.
 Reflect.deleteProperty(Element.prototype, "animate")
@@ -28,9 +28,12 @@ export const setupViewTests = () => {
     mediaQueries()
   })
   afterEach(() => {
+    // The api's Content-Security-Policy blocks inline styles, so no view may add a <style>.
+    const inlineStyles = document.querySelectorAll("style").length
     cleanup()
     vi.restoreAllMocks()
     MotionGlobalConfig.skipAnimations = false
     delete document.documentElement.dataset["theme"]
+    expect(inlineStyles, "inline <style> elements").toBe(0)
   })
 }
