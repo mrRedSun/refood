@@ -219,7 +219,7 @@ export class RecipesGroup extends HttpApiGroup.make("recipes")
       params: recipeParams,
       payload: Schema.Struct({ version: AggregateVersion }),
       success: RecipeView,
-      error: [...recipeErrors, RevisionConflict]
+      error: [...recipeErrors, RevisionConflict, RevisionPurged]
     }),
     HttpApiEndpoint.get("history", "/:id/revisions", {
       params: recipeParams,
