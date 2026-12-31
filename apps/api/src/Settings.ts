@@ -55,6 +55,8 @@ export interface ApiSettingsShape {
   readonly oidc: OidcSettings
   readonly sessionLifetime: Duration.Duration
   readonly inviteLifetime: Duration.Duration
+  /** The built web app (`vite build` output) to serve beside the api; none in development and tests. */
+  readonly webDir: Option.Option<string>
   readonly media: MediaSettings
   /** Behind a reverse proxy: take the caller's address, for rate limits, from `X-Forwarded-For`. */
   readonly trustProxy: boolean
@@ -73,6 +75,7 @@ export class ApiSettings extends Context.Service<ApiSettings, ApiSettingsShape>(
     redirectUrl: Config.option(secureUrl("OIDC_REDIRECT_URL")),
     sessionLifetime: Config.Duration("SESSION_LIFETIME").pipe(Config.withDefault(Duration.days(14))),
     inviteLifetime: Config.Duration("INVITE_LIFETIME").pipe(Config.withDefault(defaultInviteLifetime)),
+    webDir: Config.option(Config.NonEmptyString("REFOOD_WEB_DIR")),
     mediaRoot: Config.schema(AbsolutePath, "MEDIA_ROOT").pipe(Config.withDefault("/data/media")),
     maxImageBytes: Config.schema(ImageBytes, "MEDIA_MAX_IMAGE_BYTES").pipe(Config.withDefault(10 * 1024 * 1024)),
     userAgent: Config.NonEmptyString("PHOTO_SEARCH_USER_AGENT").pipe(Config.withDefault("refood-photo-finder/1.0")),
@@ -97,6 +100,7 @@ export class ApiSettings extends Context.Service<ApiSettings, ApiSettingsShape>(
       },
       sessionLifetime: values.sessionLifetime,
       inviteLifetime: values.inviteLifetime,
+      webDir: values.webDir,
       media: {
         root: values.mediaRoot,
         maxImageBytes: values.maxImageBytes,
