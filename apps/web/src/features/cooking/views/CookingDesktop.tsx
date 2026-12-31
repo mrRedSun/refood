@@ -1,4 +1,4 @@
-import { pause, Button, ChefHat, ChevronLeft, ChevronRight, cx, Info, start, X } from "@refood/ui"
+import { isDone, pause, Button, ChefHat, ChevronLeft, ChevronRight, cx, Info, start, X } from "@refood/ui"
 import { useEffect } from "react"
 import { EmptyState } from "../../../components/EmptyState.tsx"
 import { Toolbar } from "../../../components/Toolbar.tsx"
@@ -42,7 +42,9 @@ const useCookingKeys = ({ session, current, go, change, now }: CookingControls) 
         else {
           const id = timerId(session.step, 0)
           const state = timerState(session, id, seconds)
-          change(session.step, id, state._tag === "Running" ? pause(state, now()) : start(state, now()))
+          const time = now()
+          if (isDone(state, time)) return
+          change(session.step, id, state._tag === "Running" ? pause(state, time) : start(state, time))
         }
       }
     }

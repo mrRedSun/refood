@@ -79,9 +79,9 @@ export const useCooking = ({ recipe, content, initialServings, onExit, now, chim
     [bell, now]
   )
 
-  const go = (step: number) => {
+  const go = useCallback((step: number) => {
     dispatch({ _tag: "WentTo", step })
-  }
+  }, [])
 
   const current = scaled.steps[session.step]
   const last = session.step >= scaled.steps.length - 1
