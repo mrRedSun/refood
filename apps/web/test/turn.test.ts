@@ -1,7 +1,13 @@
 import { AgentCheckpointId, AgentEvent, ChatCardId, CheckpointNotUndoable, UndoConflict } from "@refood/domain"
-import { Option, Schema } from "effect"
+import { DateTime, Option, Schema } from "effect"
 import { describe, expect, it } from "vitest"
-import { changedWithoutCard, conversationReducer, isStreaming, type Conversation } from "../src/features/chat/turn.ts"
+import {
+  cardsWithoutPhoto,
+  changedWithoutCard,
+  conversationReducer,
+  isStreaming,
+  type Conversation
+} from "../src/features/chat/turn.ts"
 import { undoStateOf } from "../src/features/undo/undo.ts"
 import { recipeIds } from "./kitchen.ts"
 import { planIds } from "./planFixtures.ts"
@@ -98,5 +104,33 @@ describe("a suggestion saved before its photo arrived", () => {
     if (shownCard?._tag !== "Suggestion") throw new Error("no suggestion")
     expect(shownCard.savedAs).toEqual(Option.some(recipeIds.syrnyky))
     expect(Option.isSome(shownCard.photo)).toBe(true)
+  })
+})
+
+describe("a photo found after the reply", () => {
+  const cardId = ChatCardId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3c02")
+  const suggestion = (photo: unknown) => ({
+    _tag: "Card",
+    id: cardId,
+    card: {
+      _tag: "Suggestion",
+      content: { title: "Soup", locale: "en", servings: 2, ingredients: [], steps: [] },
+      photo,
+      savedAs: null
+    }
+  })
+  const found = { mediaId: planIds.checkpoint, source: "openverse", license: "CC0", sourceUrl: null, author: null }
+
+  it("reaches the open card, and nothing else on screen changes", () => {
+    const shown = after(sent, suggestion(null), { _tag: "TextDelta", text: "Here." }, { _tag: "Done" })
+    expect(cardsWithoutPhoto(shown)).toEqual([cardId])
+    const late = event(suggestion(found))
+    if (late._tag !== "Card") throw new Error("no card")
+    const read = conversationReducer(shown, {
+      _tag: "PhotosRead",
+      messages: [{ author: "agent", text: "", at: DateTime.makeUnsafe(0), holdsImported: false, cards: [late] }]
+    })
+    expect(cardsWithoutPhoto(read)).toEqual([])
+    expect(turnOf(read).text).toBe("Here.")
   })
 })

@@ -1,7 +1,7 @@
 import { NodeFileSystem } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
 import type { MediaRepository } from "@refood/db"
-import { HouseholdId, type MediaId, MemberId } from "@refood/domain"
+import { HouseholdId, type MediaId, MemberId, PhotoSourcePauses } from "@refood/domain"
 import {
   BodyTooLarge,
   DnsResolver,
@@ -120,7 +120,7 @@ const fakeSources = (asked: URL[]) =>
       const commons = Object.hasOwn(commonsFiles, file) ? { query: { pages: [page] } } : {}
       const body = url.hostname === "commons.wikimedia.org" ? commons : { results: [] }
       const openversePhoto = url.hostname === "api.openverse.org" && url.pathname !== "/v1/images/"
-      const status = openversePhoto || url.hostname.endsWith("wikipedia.org") ? 404 : 200
+      const status = openversePhoto ? 404 : 200
       return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(JSON.stringify(body), { status })))
     })
   )
@@ -199,6 +199,10 @@ const setup = (served?: Uint8Array) =>
         Layer.provide([
           fakeSources(asked),
           fetcher,
+          Layer.succeed(PhotoSourcePauses, {
+            read: Effect.sync(() => new Map<string, number>()),
+            keep: () => Effect.void
+          }),
           Layer.succeed(PhotoSearchSettings, {
             userAgent: "refood-test",
             theMealDbKey: Option.none(),
@@ -504,7 +508,10 @@ describe("Found photo previews", () => {
     run(
       Effect.gen(function* () {
         const { search, asked } = yield* setup()
-        const searched = () => asked.flatMap((url) => url.searchParams.get("gsrsearch") ?? [])
+        const searched = () =>
+          asked.flatMap((url) =>
+            url.hostname === "commons.wikimedia.org" ? (url.searchParams.get("gsrsearch") ?? []) : []
+          )
         yield* search()
         yield* search(`?${new URLSearchParams({ q: "вареники" }).toString()}`)
         assert.deepStrictEqual(searched(), ["filetype:bitmap Борщ", "filetype:bitmap вареники"])

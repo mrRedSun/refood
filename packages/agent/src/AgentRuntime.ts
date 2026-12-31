@@ -7,9 +7,11 @@ import {
   ChatThreadStore,
   type ChatViewer,
   clipText,
+  type Dish,
   DishPhotos,
   HouseholdContextSource,
   type Locale,
+  PhotoTarget,
   type ProposedAction,
   type RecipeId,
   type RecipeImage,
@@ -38,7 +40,7 @@ import { diagnose } from "./Diagnosis.ts"
 import { statesNote } from "./Guard.ts"
 import { askModel, type ModelTools, modelTool, type ToolRequest } from "./ModelStep.ts"
 import { assemblePrompt, quoteImported, type TurnMark } from "./PromptAssembly.ts"
-import { createProblems, readSuggestion, type Refusal, suggestTool, suggestToolName } from "./Suggestion.ts"
+import { createProblems, dishFrom, readSuggestion, type Refusal, suggestTool, suggestToolName } from "./Suggestion.ts"
 
 export interface TurnLimits {
   /** The most model calls in one turn. */
@@ -336,10 +338,13 @@ export class AgentRuntime extends Context.Service<
             const lookups = yield* FiberSet.make()
             const saved: SavedPhoto[] = []
             /** Looks for a dish's photo beside the turn, which never waits for it to show a card. */
-            const lookUp = (dish: string, found: (photo: RecipeImage) => Effect.Effect<void>) =>
+            const lookUp = (dish: Dish, target: PhotoTarget, found: (photo: RecipeImage) => Effect.Effect<void>) =>
               FiberSet.run(
                 lookups,
-                Effect.flatMap(photos.find(viewer, dish), Option.match({ onNone: () => Effect.void, onSome: found }))
+                Effect.flatMap(
+                  photos.find(viewer, dish, target),
+                  Option.match({ onNone: () => Effect.void, onSome: found })
+                )
               )
 
             /** Checks a suggestion and shows its card. */
@@ -357,13 +362,16 @@ export class AgentRuntime extends Context.Service<
                     const { id } = yield* show(
                       ToolCard.cases.Suggestion.make({ content, photo: Option.none(), savedAs: Option.none() })
                     )
-                    yield* lookUp(content.title, (photo) =>
-                      Effect.suspend(() =>
-                        Option.match(state.cards.photograph(id, photo), {
-                          onNone: () => Effect.void,
-                          onSome: (placed) => Effect.asVoid(keep(placed))
-                        })
-                      )
+                    yield* lookUp(
+                      dishFrom(content.title, input),
+                      PhotoTarget.cases.Card.make({ cardId: id }),
+                      (photo) =>
+                        Effect.suspend(() =>
+                          Option.match(state.cards.photograph(id, photo), {
+                            onNone: () => Effect.void,
+                            onSome: (placed) => Effect.asVoid(keep(placed))
+                          })
+                        )
                     )
                     return {
                       outcome: "succeeded",
@@ -429,14 +437,17 @@ export class AgentRuntime extends Context.Service<
                 const answered = yield* callTool(session, tool.name, input, emitOnce, (card) =>
                   Effect.tap(show(card), () =>
                     card._tag === "Recipe" && tool.name === "create_recipe" && Option.isNone(card.photo)
-                      ? lookUp(card.content.title, (photo) =>
-                          Effect.sync(() => {
-                            saved.push({
-                              recipeId: card.recipeId,
-                              revisionId: card.revisionId,
-                              photo: Option.some(photo)
+                      ? lookUp(
+                          dishFrom(card.content.title, input),
+                          PhotoTarget.cases.Recipe.make({ recipeId: card.recipeId, revisionId: card.revisionId }),
+                          (photo) =>
+                            Effect.sync(() => {
+                              saved.push({
+                                recipeId: card.recipeId,
+                                revisionId: card.revisionId,
+                                photo: Option.some(photo)
+                              })
                             })
-                          })
                         )
                       : Effect.void
                   )

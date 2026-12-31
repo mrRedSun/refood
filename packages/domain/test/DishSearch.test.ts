@@ -1,0 +1,139 @@
+import { assert, describe, it } from "@effect/vitest"
+import { DateTime, Duration, Option } from "effect"
+import { dishOf, fittingArticle, fittingPhotos, nextTry, searchNames, triesUsedUp } from "../src/index.ts"
+import { CommonsFile, type PhotoCandidate } from "../src/Photo.ts"
+
+describe("the chef's plain dish names", () => {
+  it("keeps the names that can be used", () => {
+    assert.deepStrictEqual(dishOf("Рис з яйцем", { en: " fried rice ", uk: "смажений рис" }), {
+      title: "Рис з яйцем",
+      en: "fried rice",
+      uk: "смажений рис"
+    })
+  })
+
+  it("leaves out a missing or odd name instead of refusing", () => {
+    for (const names of [
+      undefined,
+      null,
+      "fried rice",
+      {},
+      { en: 3, uk: null },
+      { en: "", uk: "   " },
+      { en: "смажений рис", uk: "fried rice" },
+      { en: "a\nb", uk: "р".repeat(61) },
+      { en: "12" }
+    ]) {
+      assert.deepStrictEqual(dishOf("Рис", names), { title: "Рис" }, JSON.stringify(names))
+    }
+  })
+
+  it("searches in the title's language first, then in the other", () => {
+    assert.deepStrictEqual(searchNames({ title: "Мамин борщ", en: "borscht" }), [
+      { language: "uk", text: "Мамин борщ" },
+      { language: "en", text: "borscht" }
+    ])
+    assert.deepStrictEqual(searchNames({ title: "Quick rice", uk: "смажений рис" }), [
+      { language: "en", text: "Quick rice" },
+      { language: "uk", text: "смажений рис" }
+    ])
+  })
+})
+
+describe("fittingArticle", () => {
+  it.each([
+    ["egg fried rice", "Fried rice"],
+    ["syrniki with raisins", "Syrniki"],
+    ["борщ з яловичиною", "Борщ"],
+    ["сирники", "Сирники"],
+    ["mashed potatoes", "Mashed potato"],
+    ["chicken soup with noodles", "Chicken soup"],
+    ["холодник", "Холодник (страва)"],
+    ["салат цезар", "Цезар (салат)"],
+    ["spaghetti carbonara", "Carbonara"],
+    ["салат олів'є", "Олів'є (салат)"]
+  ])("takes the article about %s: %s", (name, title) => {
+    assert.isTrue(fittingArticle(name, title))
+  })
+
+  it.each([
+    ["egg fried rice", "Fried egg"],
+    ["egg fried rice", "Egg fried rice protests"],
+    ["egg fried rice", "Yangzhou fried rice"],
+    ["egg fried rice", "Rice"],
+    ["tuna tomato olive penne pasta", "Spaghetti alla puttanesca"],
+    ["tuna tomato olive penne pasta", "List of pasta"],
+    ["tuna tomato olive penne pasta", "List of Italian foods and drinks"],
+    ["tuna tomato olive penne pasta", "Pasta"],
+    ["сирники", "Саксонські сирники"],
+    ["сирники", "Сирники (Луцький район)"],
+    ["сирники", "Сирник та північне світло"],
+    ["борщ з яловичиною", "Борщ київський"],
+    ["борщ з яловичиною", "Борщ український з пампушками"],
+    ["green borscht", "Borscht"],
+    ["chicken kyiv", "Kyiv"],
+    ["spaghetti carbonara", "Spaghetti"],
+    ["beef stew", "Stew"],
+    ["тушкований хек з овочами", "Кальдейрада"],
+    ["тушкований хек з овочами", "Грецька кухня"],
+    ["тушкований хек з овочами", "Алжирська кухня"],
+    ["тушкований хек з овочами", "Дитяче меню"],
+    ["", "Borscht"]
+  ])("refuses for %s the article %s", (name, title) => {
+    assert.isFalse(fittingArticle(name, title))
+  })
+})
+
+const candidate = (title: string, articleLead = false): PhotoCandidate => ({
+  ref: { _tag: "Commons", file: CommonsFile.make(title) },
+  title,
+  thumbnailUrl: "https://upload.wikimedia.org/x.jpg",
+  imageUrl: "https://upload.wikimedia.org/x.jpg",
+  credit: { license: "CC0", sourceUrl: "https://commons.wikimedia.org/wiki/x", author: Option.none() },
+  ...(articleLead ? { articleLead } : {})
+})
+
+describe("fittingPhotos", () => {
+  it("takes an article's lead image first, whatever its file is called", () => {
+    const fitting = fittingPhotos({ title: "Деруни" }, [
+      candidate("Деруни зі сметаною.jpg"),
+      candidate("Kartoffelpuffer.jpg", true)
+    ])
+    assert.deepStrictEqual(
+      fitting.map(({ title }) => title),
+      ["Kartoffelpuffer.jpg", "Деруни зі сметаною.jpg"]
+    )
+  })
+
+  it("takes a file only when its name says it shows the dish", () => {
+    const dish = { title: "Паста з тунцем", en: "tuna pasta" }
+    const titles = ["Pasta.jpg", "Tuna.jpg", "Church of the tuna pasta village.jpg", "Penne with tuna - pasta.jpg"]
+    assert.deepStrictEqual(
+      fittingPhotos(
+        dish,
+        titles.map((title) => candidate(title))
+      ).map(({ title }) => title),
+      ["Penne with tuna - pasta.jpg"]
+    )
+  })
+})
+
+describe("nextTry", () => {
+  const createdAt = DateTime.makeUnsafe("2027-01-01T00:00:00Z")
+  const after = (attempts: number, wait: Duration.Duration, now = createdAt) =>
+    Option.map(nextTry({ attempts, createdAt, now, wait }), (due) => DateTime.distance(now, due))
+
+  it("waits longer each time, and at least as long as the sources ask", () => {
+    assert.deepStrictEqual(after(0, Duration.zero), Option.some(Duration.minutes(2)))
+    assert.deepStrictEqual(after(2, Duration.zero), Option.some(Duration.minutes(20)))
+    assert.deepStrictEqual(after(0, Duration.hours(8)), Option.some(Duration.hours(8)))
+  })
+
+  it("gives up after its tries or a day", () => {
+    assert.deepStrictEqual(after(6, Duration.zero), Option.none())
+    assert.deepStrictEqual(after(0, Duration.hours(25)), Option.none())
+    assert.deepStrictEqual(after(5, Duration.zero, DateTime.add(createdAt, { hours: 13 })), Option.none())
+    assert.isFalse(triesUsedUp(6))
+    assert.isTrue(triesUsedUp(7))
+  })
+})

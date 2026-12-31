@@ -415,6 +415,10 @@ importers:
       sharp:
         specifier: 0.35.6
         version: 0.35.6(@types/node@24.19.5)
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.2.3(effect@4.2.3)(redis@6.4.0)
 
   packages/silpo:
     dependencies:

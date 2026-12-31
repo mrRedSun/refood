@@ -4,7 +4,18 @@ import { Effect, Option, Stream, Struct } from "effect"
 import type { Response } from "effect/ai"
 import { readSuggestion } from "../src/index.ts"
 import { inKitchenUnit, positionOf, settled } from "../src/SuggestionRepair.ts"
-import { callsTools, checkpointIds, fakeKitchen, finish, outcomes, says, scriptedModel, tags, world } from "./fakes.ts"
+import {
+  callsTools,
+  checkpointIds,
+  fakeKitchen,
+  finish,
+  outcomes,
+  says,
+  scriptedModel,
+  tags,
+  type World,
+  world
+} from "./fakes.ts"
 import { frittata } from "./support/frittata.ts"
 import { omelette, suggest } from "./support/recipes.ts"
 
@@ -326,6 +337,33 @@ describe("suggesting in a turn", () => {
       assert.deepStrictEqual(last?._tag === "Suggestion" ? last.photo : null, Option.some(photo))
     })
   )
+
+  for (const [name, dishName, expected] of [
+    [
+      "passes the chef's plain names to the photo search",
+      { en: "omelette", uk: "омлет" },
+      { en: "omelette", uk: "омлет" }
+    ],
+    ["searches by the title when the plain names are missing", undefined, {}],
+    ["never refuses a Recipe for an odd plain name", { en: 7, uk: "" }, {}]
+  ] as const) {
+    it.effect(name, () =>
+      Effect.gen(function* () {
+        const looked: NonNullable<World["looked"]> = []
+        const given = { ...omelette(), ...(dishName === undefined ? {} : { dishName }) }
+        const model = scriptedModel(callsTools(suggest(given)), says("Here."))
+        const { run } = world({ model, looked })
+
+        const events = yield* run("Supper?")
+
+        assert.deepStrictEqual(outcomes(events), ["suggest_recipe:succeeded"])
+        assert.deepStrictEqual(
+          looked.map(({ dish, target }) => [dish, target._tag === "Card" ? target.cardId : undefined]),
+          [[{ title: omelette().title, ...expected }, cardsIn(events)[0]?.id]]
+        )
+      })
+    )
+  }
 
   it.effect("refuses to save an incomplete Recipe, and runs nothing", () =>
     Effect.gen(function* () {

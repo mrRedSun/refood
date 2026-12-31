@@ -2,8 +2,10 @@ import { Context, Data, type Effect, type Option, Schema } from "effect"
 import { ChatCard } from "./AgentEvent.ts"
 import type { HouseholdTarget, KitchenNote, MemberPrivateData, MemberProfile } from "./Household.ts"
 import type { ChatThreadId, HouseholdId, MemberId, RecipeRevisionId, SilpoConnectionId } from "./Ids.ts"
+import type { Dish } from "./DishSearch.ts"
 import type { Locale } from "./Locale.ts"
 import type { RecipeImage } from "./Photo.ts"
+import type { PhotoTarget } from "./PhotoRetry.ts"
 import { type ChatThread, SilpoConnection } from "./Records.ts"
 import type { RecipeText } from "./Translation.ts"
 
@@ -283,11 +285,25 @@ export class DishPhotos extends Context.Service<
   {
     /**
      * A fitting photo of `dish` from the openly licensed photo sources, or none. It never fails:
-     * a source that does not answer, or nothing that fits, is none.
+     * a source that does not answer, or nothing that fits, is none. When a source was busy, the
+     * lookup is kept and tried again later for `target`, which then gets the photo.
      */
-    readonly find: (viewer: ChatViewer, dish: string) => Effect.Effect<Option.Option<RecipeImage>>
+    readonly find: (viewer: ChatViewer, dish: Dish, target: PhotoTarget) => Effect.Effect<Option.Option<RecipeImage>>
   }
 >()("@refood/domain/DishPhotos") {}
+
+/**
+ * The photo sources that asked to be left alone, and until when, in epoch milliseconds. Kept where
+ * every process sees it and a restart does not lose it. Neither call fails: the process still
+ * remembers its own pauses.
+ */
+export class PhotoSourcePauses extends Context.Service<
+  PhotoSourcePauses,
+  {
+    readonly read: Effect.Effect<ReadonlyMap<string, number>>
+    readonly keep: (group: string, until: number) => Effect.Effect<void>
+  }
+>()("@refood/domain/PhotoSourcePauses") {}
 
 /**
  * What shapes a turn: the Household's KitchenNotes, targets and Members, and the viewer's own

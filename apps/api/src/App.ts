@@ -10,6 +10,8 @@ import {
   InviteRepositoryLive,
   McpAuthRepositoryLive,
   MemberRepositoryLive,
+  PhotoLookupStoreLive,
+  PhotoSourcePausesLive,
   SessionRepositoryLive,
   SignInAttemptRepositoryLive,
   SuggestionStoreLive,
@@ -23,6 +25,7 @@ import {
   ImporterLive,
   ImportJobs,
   McpTools,
+  PhotoRetries,
   MediaSettings,
   MediaStore,
   PlanningAccess
@@ -76,11 +79,13 @@ const MediaSettingsLive = Layer.effect(
   Effect.map(Effect.service(ApiSettings), (settings) => settings.media)
 )
 
-/** Stored images and the dish photo finder. Needs the fetcher every supplied link goes through. */
+/** Stored images and the dish photo finder. Needs the database and the fetcher every supplied link goes through. */
 const mediaWith = (photoHttp: Layer.Layer<HttpClient.HttpClient>) =>
   Layer.mergeAll(
     MediaStore.layer.pipe(Layer.provide([NodeFileSystem.layer, Path.layer, MediaSettingsLive])),
-    PhotoSearch.layer.pipe(Layer.provide([photoHttp, PhotoSettingsLive]))
+    PhotoSearch.layer.pipe(
+      Layer.provide([photoHttp, PhotoSettingsLive, PhotoSourcePausesLive.pipe(Layer.provide(DatabaseLive))])
+    )
   )
 
 /** The repositories on Postgres, migrated before the first request, and what else needs the database. */
@@ -101,7 +106,7 @@ const repositoriesWith = (media: ReturnType<typeof mediaWith>) =>
     TranslationCacheAccess.layer,
     SilpoLive,
     SuggestionStoreLive,
-    DishPhotosLive.pipe(Layer.provide([media, MediaSettingsLive])),
+    Layer.merge(DishPhotosLive, PhotoRetries).pipe(Layer.provide([media, MediaSettingsLive, PhotoLookupStoreLive])),
     PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
     HouseholdData.layer,
     MediaAccess.layer,

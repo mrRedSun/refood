@@ -1,8 +1,10 @@
 /**
- * What keeps the photo finder within its sources' limits, for the whole process: a source that
- * refused with 429 is left alone until its time, and Wikimedia gets a few requests at once only.
+ * What keeps the photo finder within its sources' limits: a source that refused with 429 is left
+ * alone until its time, by every process and across restarts (`PhotoSourcePauses`), and Wikimedia
+ * gets a few requests of this process at once only.
  */
 
+import { PhotoSourcePauses } from "@refood/domain"
 import { Clock, Data, Duration, Effect, Ref, Semaphore } from "effect"
 
 /** Wikimedia's policy allows this many requests at once. */
@@ -29,14 +31,28 @@ export const retryAfterOf = (header: string | undefined, now: number): Duration.
 export class SourcePaused extends Data.TaggedError("SourcePaused") {}
 
 export const makeSourceLimits = Effect.gen(function* () {
+  const kept = yield* PhotoSourcePauses
   const wikimedia = yield* Semaphore.make(wikimediaAtOnce)
   /** When each group may be asked again, in epoch milliseconds. */
   const until = yield* Ref.make<ReadonlyMap<string, number>>(new Map())
 
-  const pausedGroups = Effect.gen(function* () {
+  /** When each paused group may be asked again. */
+  const pausedUntil = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis
-    const pauses = yield* Ref.get(until)
-    return new Set([...pauses].flatMap(([group, end]) => (end > now ? [group] : [])))
+    const pauses = new Map(yield* kept.read)
+    for (const [group, end] of yield* Ref.get(until)) {
+      pauses.set(group, Math.max(end, pauses.get(group) ?? 0))
+    }
+    return new Map([...pauses].filter(([, end]) => end > now))
+  })
+  const pausedGroups = Effect.map(pausedUntil, (pauses) => new Set(pauses.keys()))
+
+  /** How long until one of `hosts` may be asked; zero when one may be now. */
+  const waitFor = Effect.fnUntraced(function* (hosts: readonly string[]) {
+    const now = yield* Clock.currentTimeMillis
+    const pauses = yield* pausedUntil
+    const waits = hosts.map((host) => Math.max(0, (pauses.get(limitGroupOf(host)) ?? 0) - now))
+    return waits.length === 0 ? Duration.zero : Duration.millis(Math.min(...waits))
   })
 
   /** The hosts of `hosts` that may be asked now. */
@@ -59,11 +75,12 @@ export const makeSourceLimits = Effect.gen(function* () {
     const group = limitGroupOf(host)
     const end = now + Duration.toMillis(wait)
     yield* Ref.update(until, (pauses) => new Map(pauses).set(group, Math.max(end, pauses.get(group) ?? 0)))
+    yield* kept.keep(group, end)
     yield* Effect.logWarning("A photo source asked to be left alone", {
       group,
       seconds: Math.ceil(Duration.toSeconds(wait))
     })
   })
 
-  return { open, send, pause }
+  return { open, send, pause, waitFor }
 })

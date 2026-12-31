@@ -1,12 +1,16 @@
 import {
   clipText,
   CommonsFile,
+  type Dish,
+  fittingArticle,
   OpenverseImageId,
   type PhotoCandidate,
   type PhotoCredit,
   type PhotoRef,
   type PhotoSearchResult,
-  PhotoSourceName
+  PhotoSourceName,
+  type SearchName,
+  searchNames
 } from "@refood/domain"
 import {
   Cache,
@@ -87,6 +91,9 @@ const maxAnswerBytes = 2 * 1024 * 1024
 
 /** Candidates taken from one source. */
 const perSource = 8
+
+/** Articles one Wikipedia search looks at. A fitting one is near the top or not there. */
+const articlesPerSearch = 4
 
 /**
  * One request to a source brought no usable answer. `reason` is a code that is safe to log; the
@@ -175,7 +182,7 @@ const CommonsPage = Schema.Struct({
   ])
 })
 // An answer with no `query` found nothing. MediaWiki reports failures as `error` with status 200.
-const CommonsAnswer = Schema.Struct({
+const WikiAnswer = Schema.Struct({
   error: Schema.optional(Schema.Struct({ code: Schema.String.check(Schema.isPattern(/^[\w-]{1,64}$/u)) })),
   query: Schema.optional(Schema.Struct({ pages: Items }))
 })
@@ -196,10 +203,7 @@ const OpenverseToken = Schema.Struct({
   expires_in: Schema.Number
 })
 
-const SummaryAnswer = Schema.Struct({
-  type: Schema.String,
-  originalimage: Schema.optional(Schema.Struct({ source: Schema.String }))
-})
+const Article = Schema.Struct({ title: Schema.String, index: Schema.Number, pageimage: CommonsFile })
 
 const MealAnswer = Schema.Struct({ meals: Schema.NullOr(Items) })
 const Meal = Schema.Struct({ strImageSource: Schema.String })
@@ -264,6 +268,12 @@ const refKey = (ref: PhotoRef): string =>
     Openverse: ({ imageId }) => `openverse:${imageId}`
   })
 
+/** What the finder found: its candidates, and how long until a source that refused may be asked. */
+export interface Found extends PhotoSearchResult {
+  /** Zero unless every source that did not answer asked to be left alone for a while. */
+  readonly retryAfter: Duration.Duration
+}
+
 /**
  * A search as its source is asked, equal to another that differs only in case or the space around
  * it, so that both are answered from one request.
@@ -304,7 +314,7 @@ const unique = (candidates: readonly PhotoCandidate[]): readonly PhotoCandidate[
 export class PhotoSearch extends Context.Service<
   PhotoSearch,
   {
-    readonly find: (dish: string) => Effect.Effect<PhotoSearchResult>
+    readonly find: (dish: Dish) => Effect.Effect<Found>
     /** Reads one photo from its source again; none when it is gone or its license is refused. */
     readonly resolve: (ref: PhotoRef) => Effect.Effect<Option.Option<PhotoCandidate>, SourceUnavailable>
     /**
@@ -387,22 +397,13 @@ export class PhotoSearch extends Context.Service<
       const get = (url: string, urlParams: Readonly<Record<string, string>> = {}) =>
         HttpClientRequest.get(url, { urlParams })
 
-      const commons = (params: Readonly<Record<string, string>>) =>
+      /** One read of a MediaWiki API, asked again a few times while it is busy. */
+      const wiki = (url: string, params: Readonly<Record<string, string>>) =>
         askingAgain(
           Effect.gen(function* () {
-            const url = "https://commons.wikimedia.org/w/api.php"
             const answer = yield* read(
-              CommonsAnswer,
-              get(url, {
-                action: "query",
-                format: "json",
-                formatversion: "2",
-                prop: "imageinfo",
-                iiprop: "url|mime|extmetadata",
-                iiurlwidth: "1920",
-                iiextmetadatafilter: "License|Artist|NonFree",
-                ...params
-              })
+              WikiAnswer,
+              get(url, { action: "query", format: "json", formatversion: "2", ...params })
             )
             const found = yield* Effect.fromOption(answer, () => unusable("status-404"))
             if (found.error !== undefined) {
@@ -416,33 +417,46 @@ export class PhotoSearch extends Context.Service<
                 })
               )
             }
-            const pages = readItems(CommonsPage, found.query?.pages ?? [])
-            return pages
-              .toSorted((left, right) => (left.index ?? 0) - (right.index ?? 0))
-              .flatMap((page) => commonsCandidate(page) ?? [])
+            return found.query?.pages ?? []
           })
         )
 
-      /**
-       * The lead image of the dish's article on the Wikipedia of the text's script. The other one
-       * hardly ever has an article under the same words, and each request counts against the limit.
-       */
-      const wikipediaFiles = (dish: string) => {
-        const language = /\p{Script=Cyrillic}/u.test(dish) ? "uk" : "en"
-        const title = encodeURIComponent(dish.replaceAll(" ", "_"))
-        return read(SummaryAnswer, get(`https://${language}.wikipedia.org/api/rest_v1/page/summary/${title}`)).pipe(
-          Effect.map((answer) =>
-            Option.match(answer, {
-              onNone: () => [],
-              onSome: (page) => {
-                const source = page.originalimage?.source
-                const file = page.type === "standard" && source !== undefined ? commonsFileName(source) : undefined
-                return file === undefined ? [] : [file]
-              }
-            })
+      const commons = (params: Readonly<Record<string, string>>) =>
+        wiki("https://commons.wikimedia.org/w/api.php", {
+          prop: "imageinfo",
+          iiprop: "url|mime|extmetadata",
+          iiurlwidth: "1920",
+          iiextmetadatafilter: "License|Artist|NonFree",
+          ...params
+        }).pipe(
+          Effect.map((pages) =>
+            readItems(CommonsPage, pages)
+              .toSorted((left, right) => (left.index ?? 0) - (right.index ?? 0))
+              .flatMap((page) => commonsCandidate(page) ?? [])
           )
         )
-      }
+
+      /**
+       * The lead images of the articles about the dish that its Wikipedia's search finds. The file
+       * may be one that Wikipedia hosts itself; Commons then has no record of it.
+       */
+      const wikipediaFiles = ({ language, text }: SearchName) =>
+        wiki(`https://${language}.wikipedia.org/w/api.php`, {
+          generator: "search",
+          gsrsearch: text,
+          gsrnamespace: "0",
+          gsrlimit: articlesPerSearch.toString(),
+          prop: "pageimages",
+          piprop: "name",
+          pilicense: "free"
+        }).pipe(
+          Effect.map((pages) =>
+            readItems(Article, pages)
+              .filter((article) => fittingArticle(text, article.title))
+              .toSorted((left, right) => left.index - right.index)
+              .map((article) => article.pageimage.replaceAll("_", " "))
+          )
+        )
 
       // TheMealDB states no license for its images, so only those it took from Commons count.
       const theMealDbFiles = (dish: string) =>
@@ -538,7 +552,24 @@ export class PhotoSearch extends Context.Service<
           )
         )
       )
-      const wikipediaLeads = yield* kept((search: SearchText) => wikipediaFiles(search.text))
+      const wikipediaEnglish = yield* kept((search: SearchText) =>
+        wikipediaFiles({ language: "en", text: search.text })
+      )
+      const wikipediaUkrainian = yield* kept((search: SearchText) =>
+        wikipediaFiles({ language: "uk", text: search.text })
+      )
+
+      /** The files the first of the dish's names leads to, each name asked on its own Wikipedia. */
+      const wikipediaLeads = (names: readonly SearchName[]): Effect.Effect<readonly string[], AnswerFailed> => {
+        const [name, ...later] = names
+        if (name === undefined) {
+          return Effect.succeed([])
+        }
+        const leads = name.language === "uk" ? wikipediaUkrainian : wikipediaEnglish
+        return Cache.get(leads, new SearchText(name.text)).pipe(
+          Effect.flatMap((files) => (files.length > 0 ? Effect.succeed(files) : wikipediaLeads(later)))
+        )
+      }
       const theMealDbLeads = yield* kept((search: SearchText) => theMealDbFiles(search.text))
       /** The Commons records of the files other sources pointed at, by the titles asked for. */
       const commonsRecords = yield* kept((titles: string) => commons({ titles }))
@@ -592,12 +623,9 @@ export class PhotoSearch extends Context.Service<
        * The photos Wikipedia and TheMealDB lead to. Both name Commons files, so one request reads the
        * records of them all.
        */
-      const linked = Effect.fnUntraced(function* (search: SearchText) {
+      const linked = Effect.fnUntraced(function* (names: readonly SearchName[], search: SearchText) {
         const [wikipedia, theMealDb] = yield* Effect.all(
-          [
-            answered("wikipedia", Cache.get(wikipediaLeads, search)),
-            answered("theMealDb", Cache.get(theMealDbLeads, search))
-          ],
+          [answered("wikipedia", wikipediaLeads(names)), answered("theMealDb", Cache.get(theMealDbLeads, search))],
           { concurrency: 2 }
         )
         const unavailable = [...wikipedia.unavailable, ...theMealDb.unavailable]
@@ -620,7 +648,7 @@ export class PhotoSearch extends Context.Service<
             const fromWikipedia = new Set(wikipedia.found)
             const isLead = ({ ref }: PhotoCandidate) => ref._tag === "Commons" && fromWikipedia.has(ref.file)
             return {
-              first: records.filter(isLead),
+              first: records.filter(isLead).map((record) => ({ ...record, articleLead: true })),
               rest: records.filter((record) => !isLead(record)),
               unavailable
             }
@@ -633,11 +661,21 @@ export class PhotoSearch extends Context.Service<
         )
       })
 
-      const find = Effect.fn("PhotoSearch.find")(function* (dish: string) {
-        const search = new SearchText(dish)
+      /** The host each source is asked at, for how long its pause still lasts. */
+      const hostOf: Readonly<Record<PhotoSourceName, string>> = {
+        wikipedia: "uk.wikipedia.org",
+        wikimediaCommons: "commons.wikimedia.org",
+        theMealDb: "www.themealdb.com",
+        openverse: "api.openverse.org"
+      }
+
+      const find = Effect.fn("PhotoSearch.find")(function* (dish: Dish) {
+        const names = searchNames(dish)
+        // Most files and recipe collections are named in English.
+        const search = new SearchText(dish.en ?? names[0].text)
         const [links, wikimediaCommons, openverse] = yield* Effect.all(
           [
-            linked(search),
+            linked(names, search),
             answered("wikimediaCommons", Cache.get(commonsSearch, search)),
             answered("openverse", Cache.get(openverseSearch, search))
           ],
@@ -648,7 +686,9 @@ export class PhotoSearch extends Context.Service<
           discard: true
         })
         const unanswered = new Set([...links.unavailable, ...wikimediaCommons.unavailable, ...openverse.unavailable])
-        return { candidates, unavailable: PhotoSourceName.literals.filter((source) => unanswered.has(source)) }
+        const unavailable = PhotoSourceName.literals.filter((source) => unanswered.has(source))
+        const retryAfter = yield* limits.waitFor(unavailable.map((source) => hostOf[source]))
+        return { candidates, unavailable, retryAfter }
       })
 
       /**
