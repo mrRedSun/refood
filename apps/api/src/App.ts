@@ -11,7 +11,7 @@ import {
   TelegramLinkRepositoryLive
 } from "@refood/db"
 import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
-import { PlanningAccess } from "@refood/mcp-server"
+import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
 import { Effect, Layer, Path } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
@@ -25,8 +25,10 @@ import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
 import { WebAppRoutes } from "./http/WebApp.ts"
 import { McpClients } from "./mcp/Clients.ts"
+import { McpEndpoint } from "./mcp/Endpoint.ts"
 import { McpTokens } from "./mcp/McpTokens.ts"
 import { McpRoutes } from "./mcp/Routes.ts"
+import { UnavailableFeatures } from "./mcp/Unavailable.ts"
 import { MediaAccess } from "./media/MediaAccess.ts"
 import { MediaStore } from "./media/MediaStore.ts"
 import { OidcClient } from "./oidc/OidcClient.ts"
@@ -39,9 +41,14 @@ import { WebSessions } from "./WebSessions.ts"
  * app's files when `REFOOD_WEB_DIR` is set. It needs the repositories, the media store, the photo
  * finder and fetcher, the OIDC client and the settings, so tests can give it fakes.
  */
-export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, McpRoutes, WebAppRoutes, SecurityMiddleware).pipe(
-  Layer.provide([WebSessions.layer, McpClients.layer, McpTokens.layer])
-)
+export const AppRoutes = Layer.mergeAll(
+  ApiRoutes,
+  PageRoutes,
+  McpRoutes,
+  McpEndpoint,
+  WebAppRoutes,
+  SecurityMiddleware
+).pipe(Layer.provide([WebSessions.layer, McpClients.layer, McpTokens.layer]))
 
 /** The repositories on Postgres, migrated before the first request. */
 export const RepositoriesLive = Layer.mergeAll(
@@ -56,6 +63,7 @@ export const RepositoriesLive = Layer.mergeAll(
   TranslationCacheAccess.layer,
   SilpoLive,
   PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
+  HouseholdData.layer,
   MediaAccess.layer
 ).pipe(Layer.provide(Layer.merge(DatabaseLive, SecureRandom.layerWebCrypto)))
 
@@ -72,7 +80,8 @@ export type ModelLayer = Layer.Layer<
  */
 export const translationsWith = (model: ModelLayer) =>
   RecipeTranslations.layer.pipe(
-    Layer.provide(Layer.mergeAll(RecipeTranslatorLive, TranslationLimiter.layer)),
+    Layer.provide(TranslationLimiter.layer),
+    Layer.provideMerge(RecipeTranslatorLive),
     Layer.provide(model),
     Layer.provide(ModelProviderSettings.layer)
   )
@@ -117,6 +126,7 @@ export const servicesWith = <E>(parts: ServiceParts<E>) =>
         OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
         RepositoriesLive,
         MediaLive,
+        UnavailableFeatures,
         SecureRandom.layerWebCrypto
       )
     ),

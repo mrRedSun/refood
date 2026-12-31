@@ -46,6 +46,8 @@ pnpm --filter @refood/web dev   # the web app on Vite, proxying api routes to lo
 pnpm --filter @refood/web build # static files in apps/web/dist
 ```
 
+The api serves the MCP tools at `/mcp` (see `docs/ARCHITECTURE.md`, `packages/mcp-server`). Import and the Food.com reference answer "not available" there until their providers are wired in; Silpo and recipe translation use the same clients as the app.
+
 For the web app in development, start the api with `PUBLIC_URL=http://localhost:5173` (Vite's address), so its `Origin` check accepts the app's writes and Authelia's redirect comes back through the proxy. `REFOOD_API_URL` points the proxy at an api elsewhere.
 
 Packages export their TypeScript sources directly, and Node runs the apps without a build step. `pnpm typecheck` is `tsc --build` over every package (declarations go to gitignored `.tsbuild/` folders).

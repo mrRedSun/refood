@@ -18,7 +18,7 @@ import {
   SilpoConnectionId,
   SilpoProductId
 } from "@refood/domain"
-import { PlanningAccess } from "@refood/mcp-server"
+import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
 import { SilpoClient, SilpoNotConnected, type SilpoSession, SilpoToolChanged } from "@refood/silpo"
 import { DateTime, Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -26,6 +26,7 @@ import { HttpServer } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { randomBytes, randomUUID } from "node:crypto"
 import { RecipeAccess } from "../src/http/RecipeHandlers.ts"
+import { UnavailableFeatures, UnavailableTranslator } from "../src/mcp/Unavailable.ts"
 import { ApiSettings } from "../src/Settings.ts"
 import { SilpoDisabled } from "../src/Silpo.ts"
 import { hashToken } from "../src/Tokens.ts"
@@ -107,6 +108,9 @@ const services = (silpoLayer: Layer.Layer<SilpoClient>) =>
     RecipeAccess.layer,
     PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
     silpoLayer,
+    HouseholdData.layer,
+    UnavailableFeatures,
+    UnavailableTranslator,
     UnusedMedia,
     UnusedOidc,
     UnusedTranslations,

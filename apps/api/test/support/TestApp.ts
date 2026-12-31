@@ -1,11 +1,12 @@
 import { GuardedFetch, PhotoSearch } from "@refood/importer"
-import { PlanningAccess } from "@refood/mcp-server"
+import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
 import type { SilpoClient } from "@refood/silpo"
 import { type Config, Duration, Effect, Layer, Logger, Option, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpRouter, HttpServer } from "effect/http"
 import { AppRoutes } from "../../src/App.ts"
 import { RecipeAccess } from "../../src/http/RecipeHandlers.ts"
+import { UnavailableFeatures, UnavailableTranslator } from "../../src/mcp/Unavailable.ts"
 import { MediaAccess } from "../../src/media/MediaAccess.ts"
 import { MediaStore } from "../../src/media/MediaStore.ts"
 import { RecipeTranslations } from "../../src/RecipeTranslations.ts"
@@ -123,6 +124,10 @@ const testServices = (
     recipes,
     translations,
     planning,
+    // The api's tests reach /mcp's authorization and tool list, never a Household's data.
+    Layer.succeed(HouseholdData, { forScope: () => Effect.die("no Household data in api tests") }),
+    UnavailableFeatures,
+    UnavailableTranslator,
     media,
     SecureRandom.layerWebCrypto,
     Layer.succeed(ApiSettings, { ...testSettings(issuer), ...(legal === undefined ? {} : { legal }) }),

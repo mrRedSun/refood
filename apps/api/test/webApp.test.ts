@@ -1,10 +1,12 @@
 import { NodeHttpServer, NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
+import { HouseholdData } from "@refood/mcp-server"
 import { Effect, Exit, FileSystem, Layer, Option, Path } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpRouter } from "effect/http"
 import { AppRoutes } from "../src/App.ts"
 import { cacheControlFor, isSafePath, isServerPath, webAppContentSecurityPolicy } from "../src/http/WebApp.ts"
+import { UnavailableFeatures, UnavailableTranslator } from "../src/mcp/Unavailable.ts"
 import { ApiSettings } from "../src/Settings.ts"
 import { fakeFetcher, fakeMcpRepository } from "./support/FakeMcp.ts"
 import { emptyState, fakeRepositories } from "./support/Fakes.ts"
@@ -50,6 +52,9 @@ const appServing = (webDir: string) =>
       UnusedRecipes,
       UnusedTranslations,
       UnusedPlanning,
+      Layer.succeed(HouseholdData, { forScope: () => Effect.die("no Household data in api tests") }),
+      UnavailableFeatures,
+      UnavailableTranslator,
       UnusedMedia,
       SecureRandom.layerWebCrypto,
       Layer.succeed(ApiSettings, { ...testSettings("https://auth.test"), webDir: Option.some(webDir) }),
@@ -234,6 +239,9 @@ describe("apps/api web app", () => {
                 UnusedRecipes,
                 UnusedTranslations,
                 UnusedPlanning,
+                Layer.succeed(HouseholdData, { forScope: () => Effect.die("no Household data in api tests") }),
+                UnavailableFeatures,
+                UnavailableTranslator,
                 UnusedMedia,
                 SecureRandom.layerWebCrypto,
                 Layer.succeed(ApiSettings, { ...testSettings("https://auth.test"), webDir: Option.some(empty) }),
