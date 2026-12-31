@@ -1,4 +1,8 @@
-import type { ThemeName } from "@refood/ui"
+import type { Meal, Unit } from "@refood/domain"
+import type { ChangeKind, ThemeName } from "@refood/ui"
+import type { AgentFailure, ToolOutcome } from "../api/agentContract.ts"
+import type { ToolKind } from "../features/chat/tools.ts"
+import type { CartOutcome, UndoFailure } from "../features/undo/undo.ts"
 import type { KitchenStrings } from "./kitchen.ts"
 
 /**
@@ -36,6 +40,75 @@ export interface Dictionary {
     readonly title: string
     readonly emptyTitle: string
     readonly emptyHint: string
+    readonly starters: readonly string[]
+    readonly composerLabel: string
+    readonly composerPlaceholder: string
+    readonly send: string
+    readonly stop: string
+    readonly attach: string
+    readonly threads: string
+    readonly newChat: string
+    readonly untitled: (date: Date) => string
+    readonly share: (title: string) => string
+    readonly sharedWith: string
+    readonly readOnly: string
+    readonly threadsEmpty: string
+    readonly threadsFailed: string
+    readonly historyFailed: string
+    readonly actionFailed: string
+    readonly conversation: string
+    readonly tools: Readonly<Record<ToolKind, string>>
+    readonly toolStates: Readonly<Record<"running" | ToolOutcome, string>>
+    readonly failures: Readonly<Record<AgentFailure | "connectionLost", string>>
+    readonly stopped: string
+    readonly changesTitle: string
+    readonly changesSaved: string
+    readonly kinds: Readonly<Record<ChangeKind, string>>
+    readonly cartTitle: (added: number) => string
+    readonly cartLine: (from: number, to: number) => string
+    readonly recipeCard: string
+    readonly importStarted: string
+    readonly imported: string
+    readonly proposalTitle: string
+    readonly proposalHint: string
+    readonly proposal: {
+      readonly deleteRecipe: (title: string) => string
+      readonly clearSlot: (slot: string, recipes: string) => string
+      readonly addToSlot: (recipe: string, slot: string) => string
+      readonly replaceInSlot: (old: string, recipe: string, slot: string) => string
+      readonly rebuildList: (week: string) => string
+      readonly rebuildHint: string
+      readonly listRemove: (names: string) => string
+      readonly listChange: (names: string) => string
+      readonly removed: (name: string) => string
+      readonly added: (name: string) => string
+      readonly cart: (changes: string) => string
+      readonly cartRemove: (product: string) => string
+      readonly cartSet: (product: string, quantity: string) => string
+      readonly addNote: (text: string) => string
+      readonly editNote: (text: string) => string
+      readonly newNote: (text: string) => string
+      readonly removeNote: (text: string) => string
+      readonly importUrl: (url: string) => string
+      readonly unknown: string
+      readonly checkFailed: string
+    }
+    readonly applied: string
+    readonly applyFailed: string
+    readonly importTitle: string
+    readonly importLink: string
+    readonly importLinkHint: string
+    readonly importSubmit: string
+    readonly importMessage: (url: string) => string
+    readonly linkInvalid: string
+    readonly photoTitle: string
+    readonly photoSoon: string
+  }
+  readonly undo: {
+    readonly action: string
+    readonly done: string
+    readonly failed: Readonly<Record<UndoFailure, string>>
+    readonly cart: Readonly<Record<CartOutcome, string>>
   }
   readonly recipes: {
     readonly title: string
@@ -45,8 +118,110 @@ export interface Dictionary {
   readonly kitchen: KitchenStrings
   readonly plan: {
     readonly title: string
+    readonly otherWeek: string
     readonly emptyTitle: string
     readonly emptyHint: string
+    readonly householdNeeded: string
+    readonly loadFailed: string
+    readonly previousWeek: string
+    readonly nextWeek: string
+    readonly today: string
+    readonly views: string
+    readonly planView: string
+    readonly shoppingView: string
+    readonly meals: Readonly<Record<Meal, string>>
+    readonly energy: (kcal: number) => string
+    readonly macros: (protein: number, fat: number, carbs: number) => string
+    readonly partial: string
+    readonly weekTotal: string
+    readonly targets: string
+    readonly noTargets: string
+    readonly dailyEnergy: (kcal: number) => string
+    readonly dailyProtein: (grams: number) => string
+    readonly weeklyBudget: (uah: number) => string
+    readonly memberEnergy: (name: string, kcal: number) => string
+    readonly addSlot: (meal: string, day: string) => string
+    readonly editSlot: (meal: string, day: string, recipe: string) => string
+    readonly slotTitle: (meal: string, day: string) => string
+    readonly recipe: string
+    readonly searchRecipes: string
+    readonly noRecipes: string
+    readonly unknownRecipe: string
+    readonly noRecipe: string
+    readonly servings: string
+    readonly fewer: string
+    readonly more: string
+    readonly servingsCount: (count: number) => string
+    readonly day: string
+    readonly meal: string
+    readonly save: string
+    readonly clear: string
+    readonly saved: string
+    readonly cleared: string
+    readonly conflict: string
+    readonly saveFailed: string
+    readonly copyWeek: string
+    readonly copyHint: string
+    readonly copied: string
+    readonly copiedSkipping: (count: number) => string
+    readonly weekNotEmpty: string
+    readonly nothingToCopy: string
+    readonly batchTitle: string
+    readonly batchEmpty: string
+    readonly batchAdd: string
+    readonly batchDays: string
+    readonly batchSummary: (meals: number, servings: number) => string
+  }
+  readonly shopping: {
+    readonly emptyTitle: string
+    readonly emptyHint: string
+    readonly generate: string
+    readonly regenerate: string
+    readonly generated: string
+    readonly missingRecipes: (count: number) => string
+    readonly nothingPlanned: string
+    readonly list: string
+    readonly listHint: string
+    readonly itemName: string
+    readonly quantity: string
+    readonly unit: string
+    readonly units: Readonly<Record<Unit, string>>
+    readonly noUnit: string
+    readonly add: string
+    readonly edit: (name: string) => string
+    readonly editTitle: string
+    readonly save: string
+    readonly remove: string
+    readonly removed: string
+    readonly added: string
+    readonly saved: string
+    readonly saveFailed: string
+    readonly listFull: string
+    readonly silpo: string
+    readonly find: string
+    readonly sync: string
+    readonly working: string
+    readonly swap: (name: string) => string
+    readonly swapTitle: (name: string) => string
+    readonly substituted: string
+    readonly notFound: string
+    readonly outOfStock: string
+    readonly total: (uah: number) => string
+    readonly price: (uah: number, unit: string) => string
+    readonly synced: (added: number) => string
+    readonly quantityChange: (from: number, to: number) => string
+    readonly unnamedProduct: string
+    readonly nothingToAdd: string
+    readonly notApplied: (count: number) => string
+    readonly unverified: string
+    readonly connectTitle: string
+    readonly connectHint: string
+    readonly reconnectHint: string
+    readonly goToProfile: string
+    readonly toolChanged: string
+    readonly unreachable: string
+    readonly openSilpo: string
+    readonly orderHint: string
   }
   readonly profile: {
     readonly title: string

@@ -25,15 +25,23 @@ const sample = (value: unknown, path: string): unknown => {
     "profile.householdLine": ["Koval kitchen", 2],
     "profile.inviteTitle": ["Koval kitchen"],
     "profile.inviteHint": ["Koval kitchen", new Date("2027-01-07T09:00:00Z")],
+    "chat.untitled": [new Date("2027-01-07T09:00:00Z")],
+    "plan.slotTitle": ["Вечеря", "понеділок"],
+    "shopping.price": [2, "л"],
     "kitchen.history.date": [new Date("2027-01-07T09:00:00Z")],
     "kitchen.cooking.finished": [1, new Date("2027-01-07T09:00:00Z")],
     "kitchen.cooking.duration": [1, 2, 3]
   }
-  // Every other function takes counts, positions or names; 2 reads as any of them.
-  return Reflect.apply(value, undefined, args[path] ?? Array.from({ length: value.length }, () => 2))
+  // Every other function takes counts, positions or names, and a number or word reads as any of them.
+  return Reflect.apply(value, undefined, args[path] ?? [2, 3, "Борщ"].slice(0, value.length))
 }
 
 describe("dictionaries", () => {
+  it("calls a Household домогосподарство, never родина", () => {
+    const texts = leaves(uk).map((leaf) => String(sample(leaf.value, leaf.path)))
+    expect(texts.filter((text) => /родин(?!к)/iu.test(text))).toEqual([])
+  })
+
   it("has the same keys in English and Ukrainian", () => {
     expect(leaves(uk).map((leaf) => leaf.path)).toEqual(leaves(en).map((leaf) => leaf.path))
     expect(Object.keys(dictionaries).sort()).toEqual(["en", "uk"])
@@ -56,7 +64,8 @@ describe("dictionaries", () => {
   })
 
   it("writes Ukrainian in Ukrainian, except names that stay as they are", () => {
-    const sameInBoth = new Set(["appName", "profile.telegram", "kitchen.confidence.quoted"])
+    // A product and its quantity, or a quoted string, have no words of their own.
+    const sameInBoth = new Set(["appName", "profile.telegram", "chat.proposal.cartSet", "kitchen.confidence.quoted"])
     const cyrillic = /\p{Script=Cyrillic}/u
     for (const { path, value } of leaves(uk)) {
       const text = sample(value, path)

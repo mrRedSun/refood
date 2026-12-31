@@ -1,0 +1,44 @@
+/** What a tool call does, as the chat names it. New tools fall into `other`. */
+export type ToolKind =
+  | "recipeRead"
+  | "recipeWrite"
+  | "recipeDelete"
+  | "importRecipe"
+  | "planRead"
+  | "planWrite"
+  | "listWrite"
+  | "cartRead"
+  | "cartWrite"
+  | "notes"
+  | "other"
+
+const kinds: Readonly<Record<string, ToolKind>> = {
+  get_recipe: "recipeRead",
+  list_recipes: "recipeRead",
+  search_recipes: "recipeRead",
+  list_recipe_revisions: "recipeRead",
+  search_foodcom_reference: "recipeRead",
+  translate_recipe: "recipeRead",
+  create_recipe: "recipeWrite",
+  update_recipe: "recipeWrite",
+  restore_recipe_revision: "recipeWrite",
+  delete_recipe: "recipeDelete",
+  import_recipe: "importRecipe",
+  import_recipe_from_url: "importRecipe",
+  import_recipe_from_text: "importRecipe",
+  get_import_job: "importRecipe",
+  get_weekly_plan: "planRead",
+  get_household_context: "planRead",
+  plan_week: "planWrite",
+  set_meal_slot: "planWrite",
+  remove_meal_slot: "planWrite",
+  copy_weekly_plan: "planWrite",
+  generate_shopping_list: "listWrite",
+  update_shopping_list_items: "listWrite",
+  silpo_get_cart: "cartRead",
+  silpo_search_products: "cartRead",
+  silpo_sync_cart: "cartWrite",
+  update_kitchen_notes: "notes"
+}
+
+export const toolKind = (tool: string): ToolKind => kinds[tool] ?? "other"

@@ -81,6 +81,24 @@ describe("the agent's turn", () => {
     )
   })
 
+  it.effect("names the checkpoint to undo only once something in it changed", () => {
+    const world = makeWorld()
+    return inTools(
+      world,
+      Effect.gen(function* () {
+        const tools = yield* McpTools
+        yield* tools.turn(home, (session) =>
+          Effect.gen(function* () {
+            yield* session.call("list_recipes", {})
+            assert.ok(Option.isNone(yield* session.recorded))
+            yield* session.call("create_recipe", { content })
+            assert.deepStrictEqual(Option.getOrNull(yield* session.recorded), [...world.checkpoints.keys()][0])
+          })
+        )
+      })
+    )
+  })
+
   it.effect("refuses delete_recipe and KitchenNote writes after reading a Recipe", () => {
     const world = makeWorld()
     return inTools(

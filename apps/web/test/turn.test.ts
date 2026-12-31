@@ -1,0 +1,60 @@
+import { AgentCheckpointId, CheckpointNotUndoable, UndoConflict } from "@refood/domain"
+import { Option, Schema } from "effect"
+import { describe, expect, it } from "vitest"
+import { AgentEvent } from "../src/api/agentContract.ts"
+import { changedWithoutCard, conversationReducer, isStreaming, type Conversation } from "../src/features/chat/turn.ts"
+import { undoStateOf } from "../src/features/undo/undo.ts"
+import { planIds } from "./planFixtures.ts"
+
+const event = Schema.decodeUnknownSync(AgentEvent)
+const sent = conversationReducer([], { _tag: "Sent", key: 0, text: "Plan dinner" })
+const after = (state: Conversation, ...events: readonly unknown[]) =>
+  events.reduce<Conversation>(
+    (current, next) => conversationReducer(current, { _tag: "Event", key: 1, event: event(next) }),
+    state
+  )
+const turnOf = (state: Conversation) => {
+  const entry = state[1]
+  if (entry?._tag !== "Agent") throw new Error("no reply")
+  return entry.turn
+}
+
+describe("conversationReducer", () => {
+  it("joins deltas, follows tools and keeps the checkpoint for Undo", () => {
+    const state = after(
+      sent,
+      { _tag: "TextDelta", text: "Done, " },
+      { _tag: "ToolStarted", callId: "a", tool: "set_meal_slot" },
+      { _tag: "ToolFinished", callId: "a", tool: "set_meal_slot", outcome: "succeeded" },
+      { _tag: "TextDelta", text: "Borshch on Monday." },
+      { _tag: "Checkpoint", checkpointId: planIds.checkpoint },
+      { _tag: "Done" }
+    )
+    const turn = turnOf(state)
+    expect(turn.text).toBe("Done, Borshch on Monday.")
+    expect(turn.status._tag).toBe("Done")
+    expect(Option.isSome(turn.recorded)).toBe(true)
+    expect(changedWithoutCard(turn)).toEqual(["set_meal_slot"])
+    expect(isStreaming(state)).toBe(false)
+  })
+
+  it("marks a cut stream as lost, and leaves a finished one alone", () => {
+    const cut = conversationReducer(sent, { _tag: "Cut", key: 1, how: "connectionLost" })
+    expect(turnOf(cut).status).toEqual({ _tag: "Failed", reason: "connectionLost" })
+    const done = conversationReducer(after(sent, { _tag: "Done" }), { _tag: "Cut", key: 1, how: "stopped" })
+    expect(turnOf(done).status._tag).toBe("Done")
+  })
+})
+
+describe("undoStateOf", () => {
+  const id = Schema.decodeUnknownSync(AgentCheckpointId)(planIds.checkpoint)
+
+  it("reads a conflict, an earlier undo and a success", () => {
+    expect(undoStateOf({ _tag: "Err", error: new UndoConflict({ changedSince: [] }) })).toEqual({
+      _tag: "Failed",
+      reason: "conflict"
+    })
+    expect(undoStateOf({ _tag: "Err", error: new CheckpointNotUndoable({ state: "Undone" }) })._tag).toBe("Undone")
+    expect(undoStateOf({ _tag: "Ok", value: { undoCheckpointId: id, cart: Option.none() } })._tag).toBe("Undone")
+  })
+})

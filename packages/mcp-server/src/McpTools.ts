@@ -31,6 +31,11 @@ export interface Session {
   readonly call: (name: string, input: unknown) => Effect.Effect<ToolResult>
   /** Marks the turn, as prompt assembly does when the prompt already holds imported content. */
   readonly markUntrusted: Effect.Effect<void>
+  /**
+   * The session's AgentCheckpoint when it holds a change to undo. It is none after only reading, or
+   * after writes that all failed.
+   */
+  readonly recorded: Effect.Effect<Option.Option<AgentCheckpointId>>
 }
 
 type Kind = { readonly _tag: "External"; readonly scopes: readonly McpScope[] } | { readonly _tag: "Agent" }
@@ -180,7 +185,17 @@ export class McpTools extends Context.Service<
           }
         })
 
-        const session: Session = { call, markUntrusted: Ref.set(marked, true) }
+        const recorded = Effect.gen(function* () {
+          const id = yield* Ref.get(checkpoint)
+          // The cart change is written when the checkpoint closes, so it is asked for here.
+          if (Option.isNone(id) || Option.isSome(yield* Ref.get(cart))) {
+            return id
+          }
+          const summary = yield* repositories.checkpoints.summary(id.value).pipe(Effect.orDie)
+          return summary.changes.length > 0 ? id : Option.none()
+        })
+
+        const session: Session = { call, markUntrusted: Ref.set(marked, true), recorded }
         return { session, close }
       })
 

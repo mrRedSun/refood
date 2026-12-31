@@ -1,0 +1,18 @@
+import type { Locale } from "@refood/domain"
+import type { Week } from "../../api/planApi.ts"
+import { dayOfWeek } from "./week.ts"
+
+export const days = [0, 1, 2, 3, 4, 5, 6] as const
+
+/** "Monday, 28 December" in the reader's language. */
+export const dayName = (locale: Locale, week: Week, day: number): string =>
+  new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(
+    dayOfWeek(week, day)
+  )
+
+/** "28 Dec – 3 Jan". */
+export const weekRange = (locale: Locale, week: Week): string =>
+  new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).formatRange(
+    dayOfWeek(week, 0),
+    dayOfWeek(week, 6)
+  )

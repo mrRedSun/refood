@@ -1,0 +1,111 @@
+// @vitest-environment happy-dom
+import { AgentCheckpointId, CartDiff, ItemMatch, SilpoCartRefused } from "@refood/domain"
+import { screen, within } from "@testing-library/react"
+import { userEvent } from "@testing-library/user-event"
+import { Effect, Option, Schema } from "effect"
+import { describe, expect, it, vi } from "vitest"
+import type { WebApiShape } from "../src/api/WebApi.ts"
+import { fakeApi, renderApp } from "./harness.tsx"
+import { planIds, planKitchen, shoppingList, weekView } from "./planFixtures.ts"
+import { setupViewTests } from "./setup.ts"
+
+setupViewTests()
+
+const checkpointId = Schema.decodeUnknownSync(AgentCheckpointId)(planIds.checkpoint)
+const undone = vi.fn(() => Effect.succeed({ undoCheckpointId: checkpointId, cart: Option.none() }))
+const path = "/plan?week=2027-01-04"
+
+describe("the weekly plan", () => {
+  it("adds a Recipe to a meal and undoes it from the notice", async () => {
+    const user = userEvent.setup()
+    const putSlots = vi.fn<WebApiShape["putSlots"]>(() => Effect.succeed({ checkpointId }))
+    renderApp(path, { api: fakeApi({ putSlots, undo: undone }), kitchen: planKitchen() })
+    await user.click(await screen.findByRole("button", { name: "Add Dinner on Monday, January 4" }))
+    const sheet = await screen.findByRole("dialog")
+    await user.click(within(sheet).getByRole("button", { name: "Borshch" }))
+    await user.click(within(sheet).getByRole("button", { name: "Save" }))
+    expect(putSlots.mock.calls[0]?.[1]).toMatchObject({ _tag: "Add", day: 0, meal: "dinner", servings: 4 })
+    await user.click(await screen.findByRole("button", { name: "Undo" }))
+    expect(undone).toHaveBeenCalledWith(checkpointId)
+    expect(await screen.findByText("Undone")).toBeDefined()
+  })
+
+  it("shows totals against the target, and clears a meal at the version read", async () => {
+    const user = userEvent.setup()
+    const removeSlot = vi.fn<WebApiShape["removeSlot"]>(() => Effect.succeed({ checkpointId }))
+    const week: WebApiShape["week"] = (weekStart) => Effect.succeed(weekView(weekStart, { planned: true }))
+    renderApp(path, { api: fakeApi({ week, removeSlot }), kitchen: planKitchen() })
+    expect(await screen.findByText("About 2,100 kcal a day")).toBeDefined()
+    expect(screen.getAllByText("640 kcal").length).toBeGreaterThan(0)
+    await user.click(screen.getByRole("button", { name: "Dinner on Monday, January 4: Borshch" }))
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Clear" }))
+    expect(removeSlot).toHaveBeenCalledWith("2027-01-04", planIds.slot, 1)
+  })
+
+  it("copies the week into a later one", async () => {
+    const user = userEvent.setup()
+    const copyWeek = vi.fn<WebApiShape["copyWeek"]>(() => Effect.succeed({ checkpointId, skipped: [] }))
+    const { router } = renderApp(path, { api: fakeApi({ copyWeek }), kitchen: planKitchen() })
+    await user.click(await screen.findByRole("button", { name: "Copy week" }))
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Jan 11/u }))
+    expect(copyWeek).toHaveBeenCalledWith("2027-01-04", "2027-01-11")
+    expect(await screen.findByText("Week copied")).toBeDefined()
+    expect(router.state.location.search).toEqual({ week: "2027-01-11" })
+  })
+})
+
+describe("shopping", () => {
+  const view = `${path}&view=shopping`
+
+  it("generates a list, ticks a line at once, and fills the cart with an Undo", async () => {
+    const user = userEvent.setup()
+    const generateList = vi.fn(() => Effect.succeed({ checkpointId, list: shoppingList(), missingRecipes: [] }))
+    const patchItem = vi.fn<WebApiShape["patchItem"]>((_id, _item, patch) =>
+      Effect.succeed({ checkpointId, list: shoppingList(patch.checked, patch.version + 1) })
+    )
+    const matches = Schema.decodeUnknownSync(Schema.Array(ItemMatch))([
+      {
+        itemId: planIds.milk,
+        candidates: [{ productId: "plain", title: "Plain milk", price: 42, unit: "l", inStock: true }],
+        suggestion: { productId: "plain", quantity: 1, substituted: false }
+      }
+    ])
+    const changed = Schema.decodeUnknownSync(CartDiff)([{ productId: "plain", from: 0, to: 1 }])
+    const syncCart = vi.fn<WebApiShape["syncCart"]>(() =>
+      Effect.succeed({ checkpointId: Option.some(checkpointId), changed, notApplied: [], verified: true })
+    )
+    renderApp(view, {
+      api: fakeApi({ generateList, patchItem, matchList: () => Effect.succeed(matches), syncCart, undo: undone })
+    })
+
+    await user.click(await screen.findByRole("button", { name: "Generate from week" }))
+    const milk = await screen.findByRole("checkbox", { name: /Milk/ })
+    await user.click(milk)
+    await user.click(milk)
+    expect(patchItem.mock.calls.map((call) => call[2])).toEqual([
+      { version: 1, checked: true },
+      { version: 2, checked: false }
+    ])
+
+    await user.click(screen.getByRole("button", { name: "Sync to Silpo cart" }))
+    expect(syncCart).toHaveBeenCalledWith(planIds.list, 3, [{ itemId: planIds.milk, productId: "plain", quantity: 1 }])
+    expect(await screen.findByRole("heading", { name: "Silpo cart: +1" })).toBeDefined()
+    expect(screen.getByText(/Plain milk · UAH.42\.00 \/ l · × 1/)).toBeDefined()
+    const card = screen.getByRole("heading", { name: "Silpo cart: +1" }).closest("section")
+    if (card === null) throw new Error("no card")
+    await user.click(within(card).getByRole("button", { name: "Undo" }))
+    expect(await within(card).findByText("Undone")).toBeDefined()
+    expect(screen.getByRole("link", { name: "Open Silpo" }).getAttribute("href")).toBe("https://silpo.ua/")
+  })
+
+  it("asks the Member to connect Silpo", async () => {
+    const user = userEvent.setup()
+    const api = fakeApi({
+      currentList: Effect.succeed(Option.some(shoppingList())),
+      matchList: () => Effect.fail(new SilpoCartRefused({ reason: "NotConnected" }))
+    })
+    renderApp(view, { api })
+    await user.click(await screen.findByRole("button", { name: "Find products" }))
+    expect(await screen.findByText("Connect Silpo")).toBeDefined()
+  })
+})
