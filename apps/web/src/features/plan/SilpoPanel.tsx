@@ -366,7 +366,7 @@ export const SilpoPanel = (props: { readonly list: ShoppingList; readonly busy: 
 
   return (
     <section aria-label={t.shopping.silpo} className="flex flex-col gap-3 px-4">
-      <h2 className="text-footnote font-medium text-text-muted">{t.shopping.silpo}</h2>
+      <h2 className="px-4 text-footnote font-medium text-text-muted">{t.shopping.silpo}</h2>
       {body()}
     </section>
   )

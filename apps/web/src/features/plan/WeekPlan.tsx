@@ -52,7 +52,7 @@ const Targets = ({ targets }: { readonly targets: WeekView["targets"] }) => {
     ...targets.members.map((member) => t.plan.memberEnergy(member.displayName, member.dailyKcal))
   ]
   return (
-    <ListGroup heading={t.plan.targets}>
+    <ListGroup heading={t.plan.targets} className="mx-4">
       <ListRow
         icon={Users}
         title={lines.length === 0 ? t.plan.noTargets : lines.join(" · ")}
@@ -130,7 +130,7 @@ const Days = ({ week, view, recipes, reload }: Loaded) => {
 
       <Targets targets={view.targets} />
 
-      <ListGroup heading={t.plan.batchTitle}>
+      <ListGroup heading={t.plan.batchTitle} className="mx-4">
         {view.batches.length === 0 ? (
           <p className="px-4 py-3 text-callout text-text-muted">{t.plan.batchEmpty}</p>
         ) : (

@@ -120,9 +120,11 @@ export const ProfileTab = () => {
           <ListRow icon={Plug} title={t.profile.mcpClients} trailing={<Status text={t.profile.mcpClientsNone} />} />
         </ListGroup>
 
-        <Button variant="danger" icon={LogOut} fullWidth disabled={signingOut} onClick={onSignOut}>
-          {t.profile.signOut}
-        </Button>
+        <div className="lg:col-span-2 lg:w-80 lg:justify-self-center">
+          <Button variant="danger" icon={LogOut} fullWidth disabled={signingOut} onClick={onSignOut}>
+            {t.profile.signOut}
+          </Button>
+        </div>
         <LegalLinks className="lg:col-span-2" />
       </div>
     </div>
