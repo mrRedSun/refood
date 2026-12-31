@@ -86,7 +86,15 @@ export const recipeTools = Effect.gen(function* () {
     defineTool({
       name: "create_recipe",
       description: "Saves a new Recipe.",
-      input: Schema.Struct({ content: RecipeContent }),
+      input: Schema.Struct({
+        content: RecipeContent,
+        // Anything passes: the name only helps to find a photo, so it must never refuse a Recipe.
+        dishName: Schema.optionalKey(
+          Schema.Unknown.annotate({
+            description: '{"en": "fried rice", "uk": "смажений рис"}: the short common name, to find a photo'
+          })
+        )
+      }),
       scopes: ["recipes:write"],
       readOnly: false,
       run: ({ content }, { repositories, change }) =>

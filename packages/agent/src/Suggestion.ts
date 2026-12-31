@@ -2,6 +2,8 @@ import {
   Amount,
   type ChefProblem,
   chefStandardProblems,
+  type Dish,
+  dishOf,
   Heat,
   ingredientKey,
   kitchenUnits,
@@ -48,9 +50,15 @@ const recipeFields = {
   storage: LongText.annotate({ description: "how to store and reheat it" })
 }
 
+/** What a photo is searched by. It is no part of the Recipe. */
+const dishName = Schema.Struct({ en: ShortText, uk: ShortText }).annotate({
+  description: "the dish's short common name, such as fried rice and смажений рис, used to find its photo"
+})
+
 /** What the model is asked for. */
 export const SuggestedRecipe = Schema.Struct({
   ...recipeFields,
+  dishName,
   locale: Locale,
   servings: Schema.Int,
   prepMinutes: Minutes,
@@ -296,6 +304,16 @@ export const readSuggestion = (input: unknown): Result.Result<RecipeContent, Ref
   const read = Result.isFailure(decoded) ? Result.fail(schemaProblems(decoded.failure)) : assembled(decoded.success)
   return Result.mapError(read, (problems) => ({ title, problems }))
 }
+
+const Named = Schema.Struct({ dishName: Schema.optional(Schema.Unknown) })
+const decodeNamed = Schema.decodeUnknownOption(Named)
+
+/**
+ * What to search a photo of this Recipe by, from the arguments that made it. A missing or odd name
+ * refuses nothing.
+ */
+export const dishFrom = (title: string, input: unknown): Dish =>
+  dishOf(title, Option.getOrUndefined(decodeNamed(input))?.dishName)
 
 const SavedContent = Schema.Struct({ content: RecipeContent })
 const decodeSaved = Schema.decodeUnknownOption(SavedContent)
