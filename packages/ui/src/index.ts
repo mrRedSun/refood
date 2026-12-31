@@ -33,3 +33,4 @@ export * from "./components/timer.ts"
 
 /** The workspace name, kept for the smoke tests of packages that depend on this one. */
 export const packageName = "@refood/ui"
+export { useLatest } from "./hooks/useLatest.ts"

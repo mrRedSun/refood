@@ -59,9 +59,6 @@ export const kitchenUk: KitchenStrings = {
     protein: "Білки",
     fat: "Жири",
     carbs: "Вуглеводи",
-    proteinShort: "Б",
-    fatShort: "Ж",
-    carbsShort: "В",
     grams: (value) => `${formatNumber("uk", value)} г`,
     timed: (minutes) => `${formatNumber("uk", minutes)} хв за таймерами`,
     counted: (counted, total) =>

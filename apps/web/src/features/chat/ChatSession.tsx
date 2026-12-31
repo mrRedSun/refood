@@ -8,7 +8,7 @@ import type {
   ProposedAction,
   RecipeId
 } from "@refood/domain"
-import { Duration, Effect, Option, Stream } from "effect"
+import { Effect, Option, Stream } from "effect"
 import {
   createContext,
   use,
@@ -23,6 +23,7 @@ import {
 import type { TurnStream } from "../../api/chatApi.ts"
 import { outcomeOf } from "../../api/remote.ts"
 import { useRemote, type RemoteHandle } from "../../api/useRemote.ts"
+import { useLookForPhotos } from "../../api/useLookForPhotos.ts"
 import { useRun } from "../../api/Run.tsx"
 import { calls, withApi, type WebApiShape } from "../../api/WebApi.ts"
 import { useUndo } from "../undo/useUndo.ts"
@@ -30,12 +31,6 @@ import type { Description } from "./proposal.ts"
 import { cardsWithoutPhoto, conversationReducer, isStreaming, type Conversation, type ProposalSignal } from "./turn.ts"
 
 export type History = "ready" | "loading" | "failed"
-
-/**
- * When an open chat with a card still without a photo is read again: just after the server's first,
- * second and third later try. A photo found later still shows the next time the chat is opened.
- */
-const lookForPhotosAfter = ["150 seconds", "8 minutes", "30 minutes"] as const
 
 /** The Member's chats, loaded once for the sidebar, the list beside a chat and the phone's sheet. */
 export type Threads = RemoteHandle<readonly ChatThread[], Effect.Error<typeof calls.threads>>
@@ -102,23 +97,16 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
 
   const unpictured = cardsWithoutPhoto(conversation).join(" ")
   const streaming = isStreaming(conversation)
-  useEffect(() => {
-    if (threadId === undefined || streaming || unpictured === "") return undefined
-    const read = () => {
-      void run(withApi((api) => api.messages(threadId))).then((exit) => {
-        const outcome = outcomeOf(exit)
-        if (current.current === threadId && outcome._tag === "Ok") {
-          dispatch({ _tag: "PhotosRead", messages: outcome.value })
-        }
-      })
-    }
-    const timers = lookForPhotosAfter.map((delay) =>
-      window.setTimeout(read, Duration.toMillis(Duration.fromInputUnsafe(delay)))
-    )
-    return () => {
-      for (const timer of timers) window.clearTimeout(timer)
-    }
-  }, [run, threadId, streaming, unpictured])
+  const waiting = threadId === undefined || streaming || unpictured === "" ? "" : `${threadId} ${unpictured}`
+  useLookForPhotos(waiting, () => {
+    if (threadId === undefined) return
+    void run(withApi((api) => api.messages(threadId))).then((exit) => {
+      const outcome = outcomeOf(exit)
+      if (current.current === threadId && outcome._tag === "Ok") {
+        dispatch({ _tag: "PhotosRead", messages: outcome.value })
+      }
+    })
+  })
 
   const load = useCallback(
     (id: ChatThreadId) => {

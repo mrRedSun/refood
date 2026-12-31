@@ -31,18 +31,26 @@ export const countedIngredients = (content: RecipeContent, total: MacroTotal): n
 export const mostlyUncounted = (content: RecipeContent, total: MacroTotal): boolean =>
   countedIngredients(content, total) * 2 < content.ingredients.length
 
+/** Nutrition of one serving, when enough of the Recipe is counted for the figures to mean anything. */
+export const knownServing = (content: RecipeContent): Option.Option<MacroTotal> =>
+  Option.filter(perServing(content), (total) => !mostlyUncounted(content, total))
+
+/** How long a Recipe takes: its total time, or what its step timers add up to when it states none. */
+export const takesMinutes = (content: RecipeContent): Option.Option<number> =>
+  Option.orElse(Option.fromUndefinedOr(content.totalMinutes), () => timedMinutes(content))
+
 const passes = (recipe: RecipeRecord, filter: LibraryFilter): boolean => {
   switch (filter) {
     case "protein":
-      return Option.exists(perServing(recipe.content), (total) => total.totals.proteinG >= highProteinG)
+      return Option.exists(knownServing(recipe.content), (total) => total.totals.proteinG >= highProteinG)
     case "light":
       // A partial total is only a floor, so it cannot show that a serving is light.
       return Option.exists(
-        perServing(recipe.content),
+        knownServing(recipe.content),
         (total) => total._tag === "Complete" && total.totals.kcal < lightKcal
       )
     case "quick":
-      return Option.exists(timedMinutes(recipe.content), (minutes) => minutes <= quickMinutes)
+      return Option.exists(takesMinutes(recipe.content), (minutes) => minutes <= quickMinutes)
     case "photo":
       return Option.isSome(recipe.photo)
   }

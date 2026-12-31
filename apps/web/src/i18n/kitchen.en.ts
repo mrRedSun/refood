@@ -57,9 +57,6 @@ export const kitchenEn: KitchenStrings = {
     protein: "Protein",
     fat: "Fat",
     carbs: "Carbs",
-    proteinShort: "P",
-    fatShort: "F",
-    carbsShort: "C",
     grams: (value) => `${formatNumber("en", value)} g`,
     timed: (minutes) => `${formatNumber("en", minutes)} min on timers`,
     counted: (counted, total) =>

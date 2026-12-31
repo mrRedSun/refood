@@ -237,7 +237,7 @@ export const StepHeading = ({
   readonly clock?: ReactNode
   readonly className: string
 }) => {
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const words = t.kitchen.cards
   return (
     <div className="flex items-baseline gap-3">

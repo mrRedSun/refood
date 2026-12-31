@@ -185,8 +185,10 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
         ))}
       </div>
       <header className="relative isolate flex min-h-[max(20rem,min(28.25rem,62dvh))] flex-col justify-end overflow-hidden text-on-photo">
+        {/* The colour stays underneath, so a photo that arrives late never leaves a blank. */}
+        <DishArt name={content.title} className="absolute inset-0 -z-20" />
         {Option.match(photo, {
-          onNone: () => <DishArt name={content.title} className="absolute inset-0 -z-20" />,
+          onNone: () => null,
           onSome: (found) => (
             <img data-hero="photo" src={found.url} alt="" className="absolute inset-0 -z-20 size-full object-cover" />
           )
@@ -303,8 +305,9 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
             {page.status}
           </div>
           <div className="relative overflow-hidden rounded-bl-sheet [clip-path:inset(0_round_0_0_0_var(--rf-radius-sheet))]">
+            <DishArt name={content.title} className="absolute inset-0" />
             {Option.match(photo, {
-              onNone: () => <DishArt name={content.title} className="absolute inset-0" />,
+              onNone: () => null,
               onSome: (found) => (
                 <img data-hero="photo" src={found.url} alt="" className="absolute inset-0 size-full object-cover" />
               )

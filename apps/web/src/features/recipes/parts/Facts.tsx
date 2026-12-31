@@ -3,7 +3,7 @@ import { Option } from "effect"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { formatNumber } from "../../../i18n/plural.ts"
 import { splitDuration } from "../../cooking/model/duration.ts"
-import { mostlyUncounted, perServing, timedMinutes } from "../model/library.ts"
+import { knownServing, timedMinutes } from "../model/library.ts"
 
 export const useMinutesText = () => {
   const { t } = useI18n()
@@ -22,12 +22,9 @@ export const Facts = ({ content }: { readonly content: RecipeContent }) => {
   const facts: (readonly [value: string, label: string])[] = []
   if (total !== undefined) facts.push([minutes(total), ""])
   if (content.prepMinutes !== undefined) facts.push([minutes(content.prepMinutes), words.handsOnLabel])
-  Option.match(perServing(content), {
+  Option.match(knownServing(content), {
     onNone: () => undefined,
-    onSome: (serving) => {
-      if (mostlyUncounted(content, serving)) return
-      facts.push([formatNumber(locale, Math.round(serving.totals.kcal)), t.kitchen.facts.kcal])
-    }
+    onSome: (serving) => facts.push([formatNumber(locale, Math.round(serving.totals.kcal)), t.kitchen.facts.kcal])
   })
   if (total === undefined && content.prepMinutes === undefined) {
     Option.match(timedMinutes(content), {

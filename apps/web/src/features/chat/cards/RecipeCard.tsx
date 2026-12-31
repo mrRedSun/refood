@@ -69,8 +69,10 @@ export const ChatRecipeCard = ({
     <article aria-labelledby={titleId} className="flex min-w-0 flex-col gap-2 self-start">
       <div className="rounded-sheet shadow-floating transition-transform duration-200 has-[h3_button:active]:scale-[0.98] motion-reduce:has-[h3_button:active]:scale-100">
         <div className="@container relative isolate flex h-80 flex-col justify-end overflow-hidden rounded-sheet text-on-photo [clip-path:inset(0_round_var(--rf-radius-sheet))] lg:h-93">
+          {/* The colour stays underneath, so a photo that arrives late never leaves a blank. */}
+          <DishArt name={content.title} className="absolute inset-0 -z-20" />
           {Option.match(photo, {
-            onNone: () => <DishArt name={content.title} className="absolute inset-0 -z-20" />,
+            onNone: () => null,
             onSome: (found) => (
               <img data-hero="photo" src={found.url} alt="" className="absolute inset-0 -z-20 size-full object-cover" />
             )
