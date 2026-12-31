@@ -1,7 +1,7 @@
 import { PgClient } from "@effect/sql-pg"
 import { Effect, Layer, Random, Redacted } from "effect"
 import { SqlClient } from "effect/sql"
-import { migrate } from "../../src/index.ts"
+import { DatabaseUrl, migrate } from "../../src/index.ts"
 
 /**
  * Integration tests run against a real Postgres. `REFOOD_TEST_DATABASE_URL` points at a server
@@ -35,8 +35,10 @@ export const TestDatabase = Layer.unwrap(
     yield* Effect.acquireRelease(admin(`CREATE DATABASE ${name}`), () =>
       admin(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
     )
+    const url = Redacted.make(withDatabase(testDatabaseUrl, name))
     return Layer.effectDiscard(Effect.orDie(migrate)).pipe(
-      Layer.provideMerge(PgClient.layer({ url: Redacted.make(withDatabase(testDatabaseUrl, name)), maxConnections: 4 }))
+      Layer.provideMerge(PgClient.layer({ url, maxConnections: 4 })),
+      Layer.merge(Layer.succeed(DatabaseUrl, url))
     )
   })
 )

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Effect TypeScript"
+  short_description: "Effect 4 services, errors, scopes, and tests"
