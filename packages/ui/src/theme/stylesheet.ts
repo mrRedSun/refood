@@ -48,18 +48,24 @@ export const sharedVariables = (): ReadonlyMap<string, string> =>
     })
   ])
 
-const block = (selector: string, declarations: ReadonlyMap<string, string>, extra = ""): string =>
-  `${selector}{${extra}${[...declarations].map(([name, value]) => `${name}:${value};`).join("")}}`
+/** One CSS rule, as `styles.css` receives it at build time. */
+export interface ThemeRule {
+  readonly selector: string
+  readonly declarations: ReadonlyMap<string, string>
+}
+
+const themeRule = (selector: string, theme: Theme): ThemeRule => ({
+  selector,
+  declarations: new Map([["color-scheme", theme.colorScheme], ...themeVariables(theme)])
+})
 
 /**
- * The stylesheet behind every theme. Light is the default on `:root`; `data-theme` on any ancestor
+ * The rules behind every theme. Light is the default on `:root`; `data-theme` on any ancestor
  * switches the subtree, so a theme change is one attribute and needs no re-render of components.
+ * `tailwindPlugin.ts` writes them into the built stylesheet.
  */
-export const themeStylesheet = (): string =>
-  [
-    block(":root", sharedVariables()),
-    block(":root", themeVariables(themes.light), "color-scheme:light;"),
-    ...themeNames.map((name) =>
-      block(`[data-theme="${name}"]`, themeVariables(themes[name]), `color-scheme:${themes[name].colorScheme};`)
-    )
-  ].join("\n")
+export const themeRules = (): readonly ThemeRule[] => [
+  { selector: ":root", declarations: sharedVariables() },
+  themeRule(":root", themes.light),
+  ...themeNames.map((name) => themeRule(`[data-theme="${name}"]`, themes[name]))
+]
