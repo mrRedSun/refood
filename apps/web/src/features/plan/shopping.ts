@@ -1,8 +1,8 @@
 import {
   type CartDiff,
   type CartLine,
-  cartQuantity,
   type ItemMatch,
+  productQuantities,
   type ShoppingListItem,
   type ShoppingListItemId,
   type SilpoProductId
@@ -56,6 +56,15 @@ export const matchedItems = (
     const match = matches.find((candidate) => candidate.itemId === item.id)
     return item.checked || match === undefined ? [] : [{ item, match, product: chosenProduct(match, choices) }]
   })
+  const quantities = productQuantities(
+    lines.flatMap(({ item, match, product }) =>
+      Option.toArray(product).map((chosen) => ({
+        product: chosen,
+        amount: item.amount,
+        gramsPerPiece: match.gramsPerPiece
+      }))
+    )
+  )
   return lines.map(({ item, match, product }): Matched => {
     if (Option.isNone(product)) return { item, match, choice: { _tag: "Unchosen" }, substituted: false }
     const chosen = product.value
@@ -67,14 +76,10 @@ export const matchedItems = (
     }
     const suggestion = Option.getOrUndefined(match.suggestion)
     const quantity =
-      // The api's own count for one line, which knows what a piece weighs.
+      // The api's own count for one line. Lines that share a product are counted together.
       sharing.length === 1 && suggestion?.productId === chosen.productId
         ? suggestion.quantity
-        : cartQuantity(
-            sharing.map((line) => line.item.amount),
-            chosen,
-            sharing.map((line) => line.match.gramsPerPiece).find((grams) => grams !== undefined)
-          )
+        : (quantities.get(chosen.productId) ?? 1)
     return { item, match, choice: { _tag: "Counted", product: chosen, quantity }, substituted }
   })
 }

@@ -4,6 +4,7 @@ import {
   type LineSearch,
   PositiveQuantity,
   ProductMatcher,
+  productQuantities,
   ShoppingListItem,
   ShoppingListItemId,
   SilpoProductId,
@@ -95,8 +96,9 @@ export interface EvaluatedList {
 }
 
 const rice = /^Рис /u
+const otherRice = /червон|бурий|басмат|довгозерн|парбоілд|жасмин|асорті/iu
 const chicken = /(філе|філейна).*куряч|куряч.*(філе|філейна)/iu
-const processed = /гриль|по-французьки|в\/к|копчен|в.ялен|салат|ковбас|сирокопчен/iu
+const processed = /гриль|по-французьки|в\/к|копчен|в.ялен|салат|ковбас|суш|фарширован|маринад/iu
 const oil = /^Олія соняшникова/u
 const onion = /^Цибуля( жовта| біла| мікс)?( ріпчаста| жовта| фасована)/u
 const carrot = /^Морква/u
@@ -109,7 +111,7 @@ export const lists: readonly EvaluatedList[] = [
   {
     name: "en",
     lines: [
-      { name: "Short-grain or Japanese rice", amount: [300, "g"], right: rice },
+      { name: "Short-grain or Japanese rice", amount: [300, "g"], right: rice, wrong: otherRice },
       { name: "Chicken breast fillets", amount: [2, "piece"], right: chicken, wrong: processed },
       {
         name: "Plain flour, for dredging",
@@ -154,7 +156,11 @@ export const lists: readonly EvaluatedList[] = [
       { name: "Лавровий лист", amount: [2, "piece"], right: /^Лист лавровий/u },
       { name: "Сіль", amount: null, right: /^Сіль/u },
       { name: "Лимон", amount: [1, "piece"], right: /^Лимон/u },
-      { name: "Гарбуз", amount: [600, "g"] }
+      { name: "Гарбуз", amount: [600, "g"] },
+      // Silpo answers these with traps: drumsticks first, oil blends and canned fish, bottled water.
+      { name: "Грудка куряча", amount: [500, "g"], right: chicken, wrong: processed },
+      { name: "Олія рослинна", amount: [30, "ml"], right: oil, wrong: /нерафінована/u },
+      { name: "Вода", amount: [1, "l"] }
     ]
   }
 ]
@@ -193,6 +199,8 @@ export interface Row {
 
 export interface Evaluation {
   readonly rows: readonly Row[]
+  /** What the app would put in the cart: each product once, for all of its lines together. */
+  readonly cart: readonly string[]
   /** Queries answered by another recorded query, or by nothing. */
   readonly substitutes: readonly string[]
   readonly searchesMillis: number
@@ -260,8 +268,22 @@ export const evaluate = Effect.fnUntraced(function* (recorded: readonly Recorded
       verdict: verdictOf(line, match, title)
     }
   })
+  const chosenLines = matches.flatMap((match, index) => {
+    const suggested = Option.getOrUndefined(match.suggestion)?.productId
+    const chosen = match.candidates.find((candidate) => candidate.productId === suggested)
+    const item = items[index]
+    return chosen === undefined || item === undefined
+      ? []
+      : [{ product: chosen, amount: item.amount, gramsPerPiece: match.gramsPerPiece, name: item.name }]
+  })
+  const cart = [...productQuantities(chosenLines)].map(([productId, quantity]) => {
+    const sharing = chosenLines.filter((line) => line.product.productId === productId)
+    const title = sharing[0]?.product.title ?? productId
+    return `${String(quantity)} of ${title} for ${sharing.map((line) => line.name).join(" + ")}`
+  })
   return {
     rows,
+    cart,
     substitutes: [...new Set(substitutes)],
     searchesMillis: yield* Ref.get(searchesMillis),
     judgeMillis: yield* Ref.get(judgeMillis),
@@ -290,5 +312,6 @@ export const report = (name: string, evaluation: Evaluation): string =>
       (row) =>
         `  ${row.verdict.padEnd(15)} ${row.line} | ${row.queries.join("; ") || "(not searched)"} | ${Option.getOrElse(row.title, () => "(nothing)")} | ${row.quantity} | ₴${row.price.toFixed(0)}`
     ),
+    ...evaluation.cart.map((line) => `  cart: ${line}`),
     ...evaluation.substitutes.map((note) => `  note: ${note}`)
   ].join("\n")

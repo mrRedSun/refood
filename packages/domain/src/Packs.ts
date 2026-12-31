@@ -1,4 +1,5 @@
 import { Option } from "effect"
+import type { SilpoProductId } from "./Cart.ts"
 import { type Amount, dimensionOf, toBase } from "./Quantity.ts"
 
 // How much of a shop product covers what a ShoppingList asks for. A shop writes a pack's size as
@@ -108,3 +109,30 @@ export const cartQuantity = (
   const available = Math.floor((stock + 1e-9) / step)
   return available >= 1 ? round3(available * step) : round3(stock)
 }
+
+/** One ShoppingList line that a product was chosen for. */
+export interface ChosenLine {
+  readonly product: SoldAs & { readonly productId: SilpoProductId }
+  readonly amount: Option.Option<Amount>
+  readonly gramsPerPiece?: number | undefined
+}
+
+/**
+ * The cart quantity of each chosen product, once, however many lines chose it. Lines are never
+ * rounded one by one and added: 100 ml and 100 ml of oil are one bottle, 500 ml and 15 ml of a
+ * 0.5 l one are two.
+ */
+export const productQuantities = (lines: readonly ChosenLine[]): ReadonlyMap<SilpoProductId, number> =>
+  new Map(
+    lines.map(({ product }) => {
+      const sharing = lines.filter((line) => line.product.productId === product.productId)
+      return [
+        product.productId,
+        cartQuantity(
+          sharing.map((line) => line.amount),
+          product,
+          sharing.map((line) => line.gramsPerPiece).find((grams) => grams !== undefined)
+        )
+      ]
+    })
+  )

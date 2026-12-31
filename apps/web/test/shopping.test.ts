@@ -56,7 +56,11 @@ describe("matchedItems", () => {
     expect(quantityOf(matchedItems(items, offered, new Map())[0])).toBe(5)
   })
 
-  it("counts two lines for one product once, with their amounts added up", () => {
+  it.each([
+    { frying: 500, sauce: 15, bottles: 2 },
+    { frying: 100, sauce: 100, bottles: 1 },
+    { frying: 200, sauce: 15, bottles: 1 }
+  ])("buys $bottles bottle(s) of 0,5 l for $frying ml and $sauce ml on two lines", ({ frying, sauce, bottles }) => {
     const [milk] = shoppingList().items
     if (milk === undefined) throw new Error("no line")
     const line = (id: string, name: string, quantity: number) => ({
@@ -65,20 +69,22 @@ describe("matchedItems", () => {
       name,
       amount: Option.some({ quantity: PositiveQuantity.make(quantity), unit: "ml" as const })
     })
-    const items = [line(planIds.milk, "Oil, for frying", 400), line(planIds.slot, "Oil, for the sauce", 200)]
+    const items = [line(planIds.milk, "Oil, for frying", frying), line(planIds.slot, "Oil, for the sauce", sauce)]
     const oil = Schema.decodeUnknownSync(Schema.Array(ItemMatch))(
       items.map(({ id }) => ({
         itemId: id,
         candidates: [
           { productId: "oil", title: "Олія 0,5л", price: 50, unit: "0,5л", displayRatio: "0,5л", inStock: true }
         ],
+        // Each line's own suggestion is one bottle: the two are not added up.
         suggestion: { productId: "oil", quantity: 1, substituted: false }
       }))
     )
     const matched = matchedItems(items, oil, new Map())
     expect(matched.map((entry) => entry.choice._tag)).toEqual(["Counted", "CountedWith"])
-    expect(cartLines(matched)).toEqual([{ itemId: planIds.milk, productId: "oil", quantity: 2 }])
-    expect(estimatedTotal(matched)).toBe(100)
+    // The api adds up the lines it is sent, so one product is sent once.
+    expect(cartLines(matched)).toEqual([{ itemId: planIds.milk, productId: "oil", quantity: bottles }])
+    expect(estimatedTotal(matched)).toBe(50 * bottles)
   })
 
   it("chooses nothing that was not judged until the Member picks", () => {

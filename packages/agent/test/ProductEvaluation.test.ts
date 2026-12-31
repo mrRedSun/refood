@@ -1,10 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
+import { ShoppingListItemId } from "@refood/domain"
 import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
 import { readFile } from "node:fs/promises"
 import { ProductMatcherLive, quoteClose, quoteOpen } from "../src/index.ts"
-import { closest, evaluate, lists, readRecorded, report, summary } from "./support/productEvaluation.ts"
+import { closest, evaluate, lists, readRecorded, report, summary, verdictOf } from "./support/productEvaluation.ts"
 
 const textOf = (content: unknown): string =>
   Array.isArray(content)
@@ -52,6 +53,8 @@ const scripted = Layer.effect(
   })
 )
 
+const uuid = "00000000-0000-4000-8000-000000000000"
+
 describe("the product matching evaluation", () => {
   it.effect("runs the matching over the recorded answers and counts each line", () =>
     Effect.gen(function* () {
@@ -61,6 +64,24 @@ describe("the product matching evaluation", () => {
       const recorded = yield* readRecorded(text)
       assert.strictEqual(Option.getOrUndefined(closest(recorded, "морква мита свіжа"))?.query, "морква мита")
       assert.isTrue(Option.isNone(closest(recorded, "кокосове молоко")))
+      // The traps in Silpo's real answers count as wrong choices if one is ever made.
+      const [, ukrainian] = lists
+      const trap = (query: string, line: string, taken: (title: string) => boolean) => {
+        const expected = ukrainian?.lines.find((entry) => entry.name === line)
+        const titles = closest(recorded, query).pipe(
+          Option.map((entry) => entry.products.map((offered) => offered.title).filter(taken)),
+          Option.getOrElse(() => [])
+        )
+        assert.isDefined(expected)
+        assert.isAbove(titles.length, 0, query)
+        for (const title of titles) {
+          const match = { itemId: ShoppingListItemId.make(uuid), candidates: [], suggestion: Option.none() }
+          assert.strictEqual(verdictOf(expected, match, Option.some(title)), "WRONG", title)
+        }
+      }
+      trap("грудка куряча", "Грудка куряча", (title) => /гомілк|стегенц|гриль|крил/iu.test(title))
+      trap("олія рослинна", "Олія рослинна", (title) => /^Суміш|Сардини|Тунець|кокосова/u.test(title))
+      trap("вода питна", "Вода", () => true)
       const [english] = lists
       assert.isDefined(english)
       const evaluation = yield* evaluate(recorded, english)
