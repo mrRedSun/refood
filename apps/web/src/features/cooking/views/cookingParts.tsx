@@ -105,7 +105,8 @@ export const OtherTimers = ({ cooking }: { readonly cooking: CookingControls }) 
 const slide = {
   enter: (direction: number) => ({ opacity: 0, x: 48 * direction }),
   here: { opacity: 1, x: 0 },
-  leave: (direction: number) => ({ opacity: 0, x: -48 * direction })
+  // Gone before the next one is solid, so the two never read as one.
+  leave: (direction: number) => ({ opacity: 0, x: -48 * direction, transition: { duration: 0.08 } })
 }
 const fade = { enter: { opacity: 0 }, here: { opacity: 1 }, leave: { opacity: 0 } }
 
@@ -146,7 +147,7 @@ export const CurrentStep = ({
           initial="enter"
           animate="here"
           exit="leave"
-          transition={transition}
+          transition={reduced ? transition : { ...transition, opacity: { delay: 0.06, duration: 0.16 } }}
           onPanEnd={swipe}
           className="col-start-1 row-start-1 flex touch-pan-y flex-col gap-4"
         >

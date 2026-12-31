@@ -76,6 +76,8 @@ const Previewed = ({
         timerKey="preview"
         back={{ label: desktop ? t.recipes.title : t.kitchen.recipe.back, run: onBack }}
         actions={[]}
+        // The place the saved page keeps for its translation status, so nothing moves when it takes over.
+        status={<div />}
         plan={{ icon: CalendarDays, label: t.kitchen.cards.addToPlan, run: nothing }}
         cook={
           content.steps.length === 0

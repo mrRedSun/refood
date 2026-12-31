@@ -73,6 +73,10 @@
   html:active-view-transition-type(close)::view-transition-image-pair(hero) {
     animation-name: rf-corners-close;
   }
+  /* The page's own shade stays out of the pictures, or it would stand there while the photo travels. */
+  html:active-view-transition-type(open, close) :is([data-travel], [data-recipe-page]) .photo-foot {
+    visibility: hidden;
+  }
   ::view-transition-old(hero),
   ::view-transition-new(hero),
   ::view-transition-old(dock),
@@ -127,12 +131,13 @@
   }
   html:active-view-transition-type(tab-next, tab-prev, forward, back)::view-transition-old(root) {
     animation:
-      rf-out var(--rf-fade) ease-out both,
+      rf-out 100ms ease-out both,
       rf-leave var(--rf-move) var(--rf-move-ease) both;
   }
   html:active-view-transition-type(tab-next, tab-prev, forward, back)::view-transition-new(root) {
+    /* The new words start once the old ones are all but gone. */
     animation:
-      rf-in var(--rf-move) var(--rf-move-ease) both,
+      rf-in var(--rf-fade) 70ms linear both,
       rf-enter var(--rf-move) var(--rf-move-ease) both;
   }
   html:active-view-transition-type(tab-next) {
