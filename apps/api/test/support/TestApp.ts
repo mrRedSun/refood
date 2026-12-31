@@ -29,6 +29,7 @@ export const testSettings = (issuer: string): ApiSettingsShape => ({
   },
   sessionLifetime: Duration.days(14),
   inviteLifetime: Duration.hours(72),
+  webDir: Option.none(),
   media: {
     root: "/nonexistent",
     maxImageBytes: 64 * 1024,
