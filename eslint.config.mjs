@@ -12,13 +12,16 @@ const sources = (/** @type {string} */ dir) => [`${dir}/**/*.{ts,tsx,mts,cts}`]
 const pureDomain =
   "packages/domain stays pure: no Node, platform or I/O modules. Put I/O behind a service in an outer package."
 
-/** Extra import bans for packages/domain. */
+/**
+ * Extra import bans for packages/domain. `effect/http-api` stays allowed: it only declares
+ * endpoints, and the `HttpApi` contract shared by apps/api and apps/web lives in domain.
+ */
 const domainBans = {
   paths: builtinModules.map((name) => ({ name, message: pureDomain })),
   patterns: [
     {
       regex:
-        "^node:|^@effect/platform|^effect/(ai|chat|cli|cluster|devtools|http|http-api|net|observability|persistence|process|rpc|socket|sql|ui|workers)(/|$)",
+        "^node:|^@effect/platform|^effect/(ai|chat|cli|cluster|devtools|http|net|observability|persistence|process|rpc|socket|sql|ui|workers)(/|$)",
       message: pureDomain
     }
   ]
