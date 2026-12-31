@@ -30,7 +30,7 @@ import { ApiSettings } from "../src/Settings.ts"
 import { SilpoDisabled } from "../src/Silpo.ts"
 import { hashToken } from "../src/Tokens.ts"
 import { fakeFetcher } from "./support/FakeMcp.ts"
-import { serve, testSettings, UnusedOidc } from "./support/TestApp.ts"
+import { serve, testSettings, UnusedMedia, UnusedOidc } from "./support/TestApp.ts"
 import { hasTestDatabase, TestDatabase } from "./support/TestDatabase.ts"
 
 const connectionId = SilpoConnectionId.make(randomUUID())
@@ -108,6 +108,7 @@ const services = (silpoLayer: Layer.Layer<SilpoClient>) =>
     silpoLayer,
     HouseholdData.layer,
     UnavailableFeatures,
+    UnusedMedia,
     UnusedOidc,
     SecureRandom.layerWebCrypto,
     Layer.succeed(ApiSettings, testSettings("https://auth.test")),

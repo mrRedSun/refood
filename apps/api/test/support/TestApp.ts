@@ -1,11 +1,14 @@
+import { GuardedFetch, PhotoSearch } from "@refood/importer"
 import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
 import type { SilpoClient } from "@refood/silpo"
-import { Duration, Effect, Layer, Logger, Redacted } from "effect"
+import { type Config, Duration, Effect, Layer, Logger, Option, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpRouter, HttpServer } from "effect/http"
 import { AppRoutes } from "../../src/App.ts"
 import { RecipeAccess } from "../../src/http/RecipeHandlers.ts"
 import { UnavailableFeatures } from "../../src/mcp/Unavailable.ts"
+import { MediaAccess } from "../../src/media/MediaAccess.ts"
+import { MediaStore } from "../../src/media/MediaStore.ts"
 import { OidcClient } from "../../src/oidc/OidcClient.ts"
 import { ApiSettings, type ApiSettingsShape } from "../../src/Settings.ts"
 import { SilpoDisabled } from "../../src/Silpo.ts"
@@ -26,6 +29,12 @@ export const testSettings = (issuer: string): ApiSettingsShape => ({
   },
   sessionLifetime: Duration.days(14),
   inviteLifetime: Duration.hours(72),
+  media: {
+    root: "/nonexistent",
+    maxImageBytes: 64 * 1024,
+    userAgent: "refood-test",
+    theMealDbKey: Option.none()
+  },
   trustProxy: false
 })
 
@@ -50,6 +59,8 @@ export interface RequestOptions {
   readonly cookies?: Readonly<Record<string, string>>
   readonly origin?: string | null
   readonly json?: unknown
+  /** A raw body, sent as `application/octet-stream`. */
+  readonly bytes?: Uint8Array
   readonly form?: Readonly<Record<string, string>>
   readonly acceptLanguage?: string
   readonly headers?: Readonly<Record<string, string>>
@@ -59,6 +70,15 @@ export interface RequestOptions {
 export const UnusedRecipes = Layer.succeed(
   RecipeAccess,
   RecipeAccess.of({ forScope: () => Effect.die(new Error("Recipes are not part of this test")) })
+)
+
+const unused = () => Effect.die(new Error("Media is not part of this test"))
+
+/** Images that are never reached. */
+export const UnusedMedia = Layer.mergeAll(
+  Layer.succeed(MediaAccess, { forScope: unused }),
+  Layer.succeed(MediaStore, { save: unused, read: unused, remove: unused }),
+  Layer.succeed(PhotoSearch, { find: unused, resolve: unused, download: unused })
 )
 
 /** Planning that is never reached; `planning.test.ts` runs it against Postgres. */
@@ -76,18 +96,20 @@ const testServices = (
   issuer: string,
   recipes: Layer.Layer<RecipeAccess>,
   planning: Layer.Layer<PlanningAccess | SilpoClient>,
-  documents: ReadonlyMap<string, TestDocument>
+  media: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>,
+  fetcher: Layer.Layer<GuardedFetch, Config.ConfigError>
 ) =>
   Layer.mergeAll(
     fakeRepositories(state),
     fakeMcpRepository(),
-    fakeFetcher(documents),
+    fetcher,
     oidc,
     recipes,
     planning,
     // The api's tests reach /mcp's authorization and tool list, never a Household's data.
     Layer.succeed(HouseholdData, { forScope: () => Effect.die("no Household data in api tests") }),
     UnavailableFeatures,
+    media,
     SecureRandom.layerWebCrypto,
     Layer.succeed(ApiSettings, testSettings(issuer)),
     HttpServer.layerServices
@@ -107,10 +129,13 @@ export const makeTestApp = (
   options: {
     readonly recipes?: Layer.Layer<RecipeAccess>
     readonly planning?: Layer.Layer<PlanningAccess | SilpoClient>
+    readonly media?: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>
     /** Given, the request logger runs and every log line is pushed here as text. */
     readonly logLines?: string[]
     /** Client metadata documents the guarded fetcher serves, keyed by URL. */
     readonly documents?: ReadonlyMap<string, TestDocument>
+    /** The guarded fetcher; by default one that serves `documents`. */
+    readonly fetcher?: Layer.Layer<GuardedFetch, Config.ConfigError>
   } = {}
 ) =>
   serve(
@@ -120,7 +145,8 @@ export const makeTestApp = (
       issuer,
       options.recipes ?? UnusedRecipes,
       options.planning ?? UnusedPlanning,
-      options.documents ?? new Map()
+      options.media ?? UnusedMedia,
+      options.fetcher ?? fakeFetcher(options.documents ?? new Map())
     ),
     options.logLines
   )
@@ -160,7 +186,11 @@ export const serve = <E>(services: Layer.Layer<TestServices, E>, logLines?: stri
         if (options.acceptLanguage !== undefined) {
           headers.set("accept-language", options.acceptLanguage)
         }
-        let body: string | null = null
+        let body: string | Uint8Array<ArrayBuffer> | null = null
+        if (options.bytes !== undefined) {
+          headers.set("content-type", "application/octet-stream")
+          body = new Uint8Array(options.bytes)
+        }
         if (options.json !== undefined) {
           headers.set("content-type", "application/json")
           body = JSON.stringify(options.json)

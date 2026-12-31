@@ -91,6 +91,7 @@ const repositories = (world: World, scope: typeof home): Repositories => {
             revisionNumber: 1,
             version: AggregateVersion.make(0),
             content,
+            image: Option.none(),
             authorId: scope.memberId,
             revisedAt
           }
