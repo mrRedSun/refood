@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Duration, Effect, Fiber, Logger, Option, Stream } from "effect"
+import { Duration, Effect, Fiber, Logger, Option, References, Stream } from "effect"
 import { AiError } from "effect/ai"
 import { TestClock } from "effect/testing"
 import { AgentRuntime } from "../src/index.ts"
@@ -330,12 +330,17 @@ describe("limits and failures", () => {
   it.effect("logs why a turn stopped, never what was said or read", () =>
     Effect.gen(function* () {
       const lines: string[] = []
-      const capture = Logger.make(({ message }) => {
-        lines.push(JSON.stringify(message))
+      const capture = Logger.make(({ fiber, message }) => {
+        lines.push(JSON.stringify([message, fiber.getRef(References.CurrentLogAnnotations)]))
       })
       const model = scriptedModel(
         callsTools(readImported),
-        providerError(new AiError.InternalProviderError({ description: "x" }))
+        providerError(
+          new AiError.InvalidRequestError({
+            description: "walnuts are not allowed",
+            http: { response: { status: 400, headers: {} }, body: "walnuts" }
+          })
+        )
       )
       const { run } = world({ model })
 
@@ -343,6 +348,8 @@ describe("limits and failures", () => {
 
       const logged = lines.join("\n")
       assert.include(logged, "modelUnavailable")
+      assert.include(logged, "InvalidRequestError status=400")
+      assert.include(logged, "threadId")
       assert.notInclude(logged, "walnuts")
       assert.notInclude(logged, "cilantro")
     })

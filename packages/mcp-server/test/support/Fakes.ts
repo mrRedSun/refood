@@ -1,4 +1,11 @@
-import { ChangeContext, type CheckpointSummary, NotFound, type StoredRecipe } from "@refood/db"
+import {
+  ChangeContext,
+  type CheckpointSummary,
+  ImportJobStore,
+  NotFound,
+  type StoredImportJob,
+  type StoredRecipe
+} from "@refood/db"
 import {
   AgentCheckpointId,
   type AggregateRef,
@@ -6,7 +13,9 @@ import {
   CatalogueUnavailable,
   type CheckpointCart,
   HouseholdId,
+  type ImportJobId,
   type ImportSource,
+  ImportStage,
   KitchenNoteId,
   type MealSlot,
   MealSlotId,
@@ -24,7 +33,7 @@ import {
 } from "@refood/domain"
 import { ImportJob } from "@refood/importer"
 import { type CartChangeResult, SilpoClient, type SilpoSession } from "@refood/silpo"
-import { DateTime, Effect, Layer, Option, Stream } from "effect"
+import { DateTime, Effect, FileSystem, Layer, Option, Stream } from "effect"
 import { randomUUID } from "node:crypto"
 import { HouseholdData, ImportJobs, McpTools, type Repositories } from "../../src/index.ts"
 
@@ -121,6 +130,7 @@ const repositories = (world: World, scope: typeof home): Repositories => {
         Effect.sync(() =>
           [...world.recipes.values()].filter((row) => row.householdId === scope.householdId).map((row) => row.recipe)
         ),
+      listDeleted: unused,
       undelete: unused
     },
     checkpoints: {
@@ -246,6 +256,54 @@ const session = (world: World): SilpoSession => ({
     })
 })
 
+/** ImportJobs kept in memory, with the rules `ImportJobStoreLive` has. */
+export const fakeImportStore = (rows: Map<ImportJobId, StoredImportJob> = new Map()) => {
+  const running = ({ stage }: StoredImportJob) =>
+    stage._tag !== "Completed" && stage._tag !== "NeedsInput" && stage._tag !== "Failed"
+  const owned = (householdId: HouseholdId, id: ImportJobId) =>
+    Option.filter(Option.fromNullishOr(rows.get(id)), (row) => row.householdId === householdId)
+  return Layer.succeed(ImportJobStore, {
+    create: (job) =>
+      Effect.map(DateTime.now, (createdAt) => {
+        rows.set(job.id, {
+          ...job,
+          stage: ImportStage.cases.Validating.make({}),
+          recipeId: Option.none(),
+          draft: Option.none(),
+          createdAt
+        })
+      }),
+    record: (householdId, id, stage, draft) =>
+      Effect.sync(() => {
+        const row = Option.getOrUndefined(owned(householdId, id))
+        if (row !== undefined && running(row)) {
+          rows.set(id, { ...row, stage, draft })
+        }
+      }),
+    complete: (householdId, id, create) =>
+      Effect.gen(function* () {
+        const row = Option.getOrUndefined(owned(householdId, id))
+        if (row === undefined || row.stage._tag === "Completed" || row.stage._tag === "Failed") {
+          return false
+        }
+        const recipeId = Option.some(yield* create)
+        rows.set(id, { ...row, stage: ImportStage.cases.Completed.make({}), recipeId, draft: Option.none() })
+        return true
+      }),
+    get: (householdId, id) => Effect.sync(() => owned(householdId, id)),
+    failUnfinished: Effect.sync(() => {
+      const left = [...rows.values()].filter(running)
+      for (const row of left) {
+        rows.set(row.id, { ...row, stage: ImportStage.cases.Failed.make({ reason: "cancelled" }) })
+      }
+      return left.length
+    })
+  })
+}
+
+export const fakeHouseholdData = (world: World) =>
+  Layer.succeed(HouseholdData, { forScope: (scope) => Effect.sync(() => repositories(world, scope)) })
+
 /** An import that records what it was asked for and never finishes, as a long video would. */
 const endlessImport = (world: World) =>
   Layer.succeed(ImportJob, {
@@ -257,8 +315,10 @@ const endlessImport = (world: World) =>
 
 export const fakeServices = (world: World, cartSession: Partial<SilpoSession> = {}) =>
   Layer.mergeAll(
-    Layer.succeed(HouseholdData, { forScope: (scope) => Effect.sync(() => repositories(world, scope)) }),
-    ImportJobs.layerInMemory(10).pipe(Layer.provide(endlessImport(world))),
+    fakeHouseholdData(world),
+    ImportJobs.layer.pipe(
+      Layer.provide([endlessImport(world), fakeImportStore(), fakeHouseholdData(world), FileSystem.layerNoop({})])
+    ),
     Layer.succeed(RecipeCatalogue, {
       search: () => Effect.fail(new CatalogueUnavailable({ cause: "test" }))
     }),

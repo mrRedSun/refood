@@ -313,6 +313,15 @@ export class RecipesGroup extends HttpApiGroup.make("recipes")
       success: Schema.Array(RecipeView),
       error: HouseholdRequired
     }),
+    HttpApiEndpoint.get("listDeleted", "/deleted", {
+      query: {
+        limit: Schema.optional(
+          Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 100 }))
+        )
+      },
+      success: Schema.Array(RecipeView),
+      error: HouseholdRequired
+    }),
     HttpApiEndpoint.post("create", "/", {
       payload: RecipeContent,
       success: RecipeView.pipe(HttpApiSchema.status(201)),

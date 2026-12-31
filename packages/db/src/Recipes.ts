@@ -102,6 +102,11 @@ export class RecipeRepository extends Context.Service<
       readonly limit: number
     }) => Effect.Effect<readonly StoredRecipe[]>
     /**
+     * The Household's soft-deleted Recipes still within the 7-day undo window whose content has
+     * not been purged yet, most recently deleted first.
+     */
+    readonly listDeleted: (options?: { readonly limit?: number }) => Effect.Effect<readonly StoredRecipe[]>
+    /**
      * Brings back a deleted Recipe, with the content it had, as a new revision based on `expected`,
      * the version it was deleted at.
      */
@@ -401,6 +406,26 @@ export const makeRecipeRepository = Effect.gen(function* () {
       )
   )
 
+  const listDeleted = Effect.fn("RecipeRepository.listDeleted")((options?: { readonly limit?: number }) =>
+    run(
+      Effect.gen(function* () {
+        const limit = Math.min(100, Math.max(0, Math.trunc(options?.limit ?? 50)))
+        const rows = yield* sql`
+            SELECT r.id, v.id AS revision_id, v.number, r.version, v.content, v.image, v.author_id, v.created_at
+            FROM recipes r JOIN recipe_revisions v ON v.id = r.current_revision_id
+            WHERE r.household_id = ${scope.householdId}
+              AND r.deleted_at IS NOT NULL
+              AND r.deleted_at >= now() - interval '7 days'
+              AND v.content IS NOT NULL
+            ORDER BY r.deleted_at DESC, r.id
+            LIMIT ${limit}
+          `
+        const decoded = yield* Schema.decodeUnknownEffect(Schema.Array(CurrentRow))(rows)
+        return decoded.map(toStored)
+      })
+    )
+  )
+
   const undelete = Effect.fn("RecipeRepository.undelete")((id: RecipeId, expected: AggregateVersion) =>
     run(
       sql.withTransaction(
@@ -433,7 +458,7 @@ export const makeRecipeRepository = Effect.gen(function* () {
     )
   )
 
-  return RecipeRepository.of({ create, get, revise, remove, history, list, undelete })
+  return RecipeRepository.of({ create, get, revise, remove, history, list, listDeleted, undelete })
 })
 
 export const RecipeRepositoryLive = Layer.effect(RecipeRepository, makeRecipeRepository)

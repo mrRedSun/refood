@@ -1,5 +1,5 @@
 import { MemberRepository } from "@refood/db"
-import { type ExternalCaller, McpAuthenticator, McpHttpRoutes, McpTools } from "@refood/mcp-server"
+import { type ExternalCaller, McpAuthenticator, McpHttpRoutes } from "@refood/mcp-server"
 import { ByteSize, Effect, Layer, Option } from "effect"
 import { HttpIncomingMessage, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { ApiSettings } from "../Settings.ts"
@@ -86,9 +86,5 @@ const Gate = HttpRouter.middleware(
   })
 )
 
-/** `/mcp` with the tools of `packages/mcp-server`, behind refood's own tokens. */
-export const McpEndpoint = McpHttpRoutes.pipe(
-  Layer.provide(Gate.layer),
-  Layer.provide(McpTools.layer),
-  Layer.provide(Authenticator)
-)
+/** `/mcp` with the tools the built-in agent uses (`McpTools`), behind refood's own tokens. */
+export const McpEndpoint = McpHttpRoutes.pipe(Layer.provide(Gate.layer), Layer.provide(Authenticator))

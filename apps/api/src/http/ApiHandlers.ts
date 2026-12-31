@@ -21,10 +21,13 @@ import { personalTokenPrefix } from "../mcp/Rules.ts"
 import { ApiSettings } from "../Settings.ts"
 import { hashToken, newToken } from "../Tokens.ts"
 import { WebSessions } from "../WebSessions.ts"
+import { ChatHandlers } from "./ChatHandlers.ts"
 import { householdScope } from "./HouseholdScope.ts"
+import { ImportHandlers } from "./ImportHandlers.ts"
 import { MediaHandlers } from "./MediaHandlers.ts"
 import { PlanningHandlers } from "./PlanningHandlers.ts"
 import { RecipeHandlers } from "./RecipeHandlers.ts"
+import { SilpoHandlers } from "./SilpoHandlers.ts"
 import { clearCookie, readCookie, sessionCookieName } from "./Cookies.ts"
 
 /** Resolves the session cookie to the signed-in Member. */
@@ -165,7 +168,10 @@ export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
     RecipeHandlers,
     PlanningHandlers,
     MediaHandlers,
-    TelegramHandlers
+    TelegramHandlers,
+    ChatHandlers,
+    ImportHandlers,
+    SilpoHandlers
   ]),
   Layer.provide(SessionAuthLive)
 )

@@ -12,6 +12,10 @@ export interface BrowserOptions {
 export interface RequestOptions {
   readonly json?: unknown
   readonly form?: Readonly<Record<string, string>>
+  /** A raw body, sent as `application/octet-stream`. */
+  readonly bytes?: Uint8Array
+  /** Further headers, such as a bearer token. */
+  readonly headers?: Readonly<Record<string, string>>
   /**
    * The `Origin` header. A browser sends the page's origin on every request that is not a plain
    * `GET`, so that is the default; pass a string to send another, or `null` to send none.
@@ -65,26 +69,35 @@ export const makeBrowser = (options: BrowserOptions) => {
     }
   }
 
+  /** Sends a request, and answers once the headers are in. Interrupting it closes the connection. */
+  const exchange = (method: string, address: string, request: RequestOptions, signal: AbortSignal) => {
+    const { url, isApp } = target(address)
+    const headers = new Headers(request.headers)
+    if (isApp && jar.size > 0) {
+      headers.set("cookie", [...jar].map(([name, value]) => `${name}=${value}`).join("; "))
+    }
+    const origin = request.origin === undefined ? (method === "GET" ? null : options.appOrigin) : request.origin
+    if (isApp && origin !== null) {
+      headers.set("origin", origin)
+    }
+    let body: string | Uint8Array<ArrayBuffer> | null = null
+    if (request.json !== undefined) {
+      headers.set("content-type", "application/json")
+      body = JSON.stringify(request.json)
+    } else if (request.form !== undefined) {
+      headers.set("content-type", "application/x-www-form-urlencoded")
+      body = new URLSearchParams({ ...request.form }).toString()
+    } else if (request.bytes !== undefined) {
+      headers.set("content-type", "application/octet-stream")
+      body = new Uint8Array(request.bytes)
+    }
+    return { url, isApp, response: fetch(url, { method, headers, body, redirect: "manual", signal }) }
+  }
+
   const send = (method: string, address: string, request: RequestOptions) =>
-    Effect.promise(async (): Promise<Page> => {
-      const { url, isApp } = target(address)
-      const headers = new Headers()
-      if (isApp && jar.size > 0) {
-        headers.set("cookie", [...jar].map(([name, value]) => `${name}=${value}`).join("; "))
-      }
-      const origin = request.origin === undefined ? (method === "GET" ? null : options.appOrigin) : request.origin
-      if (isApp && origin !== null) {
-        headers.set("origin", origin)
-      }
-      let body: string | null = null
-      if (request.json !== undefined) {
-        headers.set("content-type", "application/json")
-        body = JSON.stringify(request.json)
-      } else if (request.form !== undefined) {
-        headers.set("content-type", "application/x-www-form-urlencoded")
-        body = new URLSearchParams({ ...request.form }).toString()
-      }
-      const response = await fetch(url, { method, headers, body, redirect: "manual" })
+    Effect.promise(async (signal): Promise<Page> => {
+      const { isApp, response: answered, url } = exchange(method, address, request, signal)
+      const response = await answered
       if (isApp) {
         keepCookies(response)
       }

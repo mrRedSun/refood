@@ -1,0 +1,321 @@
+import {
+  ChatMessage,
+  ChatStoreUnavailable,
+  ChatThread,
+  ChatThreadId,
+  ChatThreadNotFound,
+  ChatThreadStore,
+  type ChatViewer,
+  clipText,
+  HouseholdId,
+  MemberId
+} from "@refood/domain"
+import { Context, Effect, Layer, Option, Schema } from "effect"
+import { SqlClient } from "effect/sql"
+
+const ThreadRow = Schema.Struct({
+  id: ChatThreadId,
+  member_id: MemberId,
+  household_id: HouseholdId,
+  title: Schema.NullOr(Schema.String),
+  shared_with_household: Schema.Boolean,
+  created_at: Schema.DateTimeUtcFromDate
+})
+
+const MessageRow = Schema.Struct({
+  author: Schema.Literals(["member", "agent"]),
+  text: Schema.String,
+  at: Schema.DateTimeUtcFromDate,
+  holds_imported: Schema.Boolean
+})
+
+const toThread = (row: typeof ThreadRow.Type): ChatThread => ({
+  id: row.id,
+  memberId: row.member_id,
+  householdId: row.household_id,
+  title: Option.filter(Option.fromNullOr(row.title), (text) => text.length > 0),
+  sharedWithHousehold: row.shared_with_household,
+  createdAt: row.created_at
+})
+
+const toMessage = (row: typeof MessageRow.Type): ChatMessage => ({
+  author: row.author,
+  text: row.text,
+  at: row.at,
+  holdsImported: row.holds_imported
+})
+
+const unavailable = (cause: unknown) => new ChatStoreUnavailable({ cause })
+
+/** The first row, or `ChatThreadNotFound` when the viewer may not see or change the thread. */
+const firstRow = <A>(rows: readonly A[]) =>
+  Effect.fromOption(Option.fromNullishOr(rows[0]), () => new ChatThreadNotFound())
+
+const makeChatStore = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient
+
+  const readVisible = Effect.fnUntraced(function* (viewer: ChatViewer, id: ChatThreadId) {
+    const rows = yield* sql`
+      SELECT id, member_id, household_id, title, shared_with_household, created_at
+      FROM chat_threads
+      WHERE id = ${id}
+        AND household_id = ${viewer.householdId}
+        AND deleted_at IS NULL
+        AND (member_id = ${viewer.memberId} OR shared_with_household)
+    `.pipe(Effect.mapError(unavailable))
+    const decoded = yield* Schema.decodeUnknownEffect(ThreadRow)(yield* firstRow(rows)).pipe(Effect.orDie)
+    return toThread(decoded)
+  })
+
+  const get = Effect.fn("ChatThreadStore.get")((viewer: ChatViewer, id: ChatThreadId) => readVisible(viewer, id))
+
+  const create = Effect.fn("ChatThreadStore.create")(function* (viewer: ChatViewer, thread: ChatThread) {
+    if (thread.memberId !== viewer.memberId || thread.householdId !== viewer.householdId) {
+      yield* Effect.fail(unavailable("thread owner must match viewer"))
+    }
+    const title = Option.getOrNull(thread.title)
+    yield* sql`
+      INSERT INTO chat_threads (id, member_id, household_id, title, shared_with_household, provider_session_id, created_at)
+      VALUES (
+        ${thread.id},
+        ${viewer.memberId},
+        ${viewer.householdId},
+        ${title},
+        ${thread.sharedWithHousehold},
+        ${thread.id},
+        ${thread.createdAt.epochMilliseconds}::bigint * interval '1 millisecond' + timestamptz 'epoch'
+      )
+    `.pipe(Effect.mapError(unavailable))
+  })
+
+  const append = Effect.fn("ChatThreadStore.append")(function* (
+    viewer: ChatViewer,
+    id: ChatThreadId,
+    message: ChatMessage
+  ) {
+    yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          const locked = yield* sql<{ title: string | null }>`
+            SELECT title FROM chat_threads
+            WHERE id = ${id}
+              AND member_id = ${viewer.memberId}
+              AND household_id = ${viewer.householdId}
+              AND deleted_at IS NULL
+            FOR UPDATE
+          `
+          const row = yield* firstRow(locked)
+          yield* sql`
+            INSERT INTO chat_messages (thread_id, position, author, text, at, holds_imported)
+            VALUES (
+              ${id},
+              (SELECT coalesce(max(position), -1) + 1 FROM chat_messages WHERE thread_id = ${id}),
+              ${message.author},
+              ${message.text},
+              ${message.at.epochMilliseconds}::bigint * interval '1 millisecond' + timestamptz 'epoch',
+              ${message.holdsImported}
+            )
+          `
+          if (row.title === null && message.author === "member") {
+            const firstLine = message.text.trim().replace(/\s+/gu, " ")
+            if (firstLine !== "") {
+              const title = clipText(firstLine, 80, { measure: "utf16", ellipsis: "…" })
+              yield* sql`UPDATE chat_threads SET title = ${title} WHERE id = ${id}`
+            }
+          }
+        })
+      )
+      .pipe(Effect.mapError((error) => (error._tag === "ChatThreadNotFound" ? error : unavailable(error))))
+  })
+
+  const setShared = Effect.fn("ChatThreadStore.setShared")(function* (
+    viewer: ChatViewer,
+    id: ChatThreadId,
+    shared: boolean
+  ) {
+    const rows = yield* sql`
+      UPDATE chat_threads
+      SET shared_with_household = ${shared}
+      WHERE id = ${id}
+        AND member_id = ${viewer.memberId}
+        AND household_id = ${viewer.householdId}
+        AND deleted_at IS NULL
+      RETURNING id, member_id, household_id, title, shared_with_household, created_at
+    `.pipe(Effect.mapError(unavailable))
+    const decoded = yield* Schema.decodeUnknownEffect(ThreadRow)(yield* firstRow(rows)).pipe(Effect.orDie)
+    return toThread(decoded)
+  })
+
+  const recent = Effect.fn("ChatThreadStore.recent")(function* (viewer: ChatViewer, id: ChatThreadId, limit: number) {
+    yield* readVisible(viewer, id)
+    const bounded = Math.min(200, Math.max(0, Math.trunc(limit)))
+    const rows = yield* sql`
+      SELECT author, text, at, holds_imported
+      FROM (
+        SELECT position, author, text, at, holds_imported
+        FROM chat_messages
+        WHERE thread_id = ${id}
+        ORDER BY position DESC
+        LIMIT ${bounded}
+      ) recent_messages
+      ORDER BY position ASC
+    `.pipe(Effect.mapError(unavailable))
+    const decoded = yield* Schema.decodeUnknownEffect(Schema.Array(MessageRow))(rows).pipe(Effect.orDie)
+    return decoded.map(toMessage)
+  })
+
+  const list = Effect.fn("ChatThreadRepository.list")(function* (viewer: ChatViewer) {
+    const rows = yield* sql`
+      SELECT id, member_id, household_id, title, shared_with_household, created_at
+      FROM chat_threads
+      WHERE household_id = ${viewer.householdId}
+        AND deleted_at IS NULL
+        AND (member_id = ${viewer.memberId} OR shared_with_household)
+      ORDER BY created_at DESC, id
+      LIMIT 100
+    `.pipe(Effect.mapError(unavailable))
+    const decoded = yield* Schema.decodeUnknownEffect(Schema.Array(ThreadRow))(rows).pipe(Effect.orDie)
+    return decoded.map(toThread)
+  })
+
+  const createNew = Effect.fn("ChatThreadRepository.createNew")(function* (viewer: ChatViewer) {
+    const rows = yield* sql`
+      WITH next_id AS (SELECT gen_random_uuid() AS id)
+      INSERT INTO chat_threads (id, member_id, household_id, title, shared_with_household, provider_session_id)
+      SELECT id, ${viewer.memberId}, ${viewer.householdId}, NULL, false, id::text FROM next_id
+      RETURNING id, member_id, household_id, title, shared_with_household, created_at
+    `.pipe(Effect.mapError(unavailable))
+    const decoded = yield* Schema.decodeUnknownEffect(ThreadRow)(rows[0]).pipe(Effect.orDie)
+    return toThread(decoded)
+  })
+
+  const forConversation = Effect.fn("ChatThreadRepository.forConversation")(function* (
+    viewer: ChatViewer,
+    conversationKey: string
+  ) {
+    const rows = yield* sql`
+      WITH existing AS (
+        SELECT id, member_id, household_id, title, shared_with_household, created_at
+        FROM chat_threads
+        WHERE member_id = ${viewer.memberId}
+          AND household_id = ${viewer.householdId}
+          AND conversation_key = ${conversationKey}
+          AND deleted_at IS NULL
+        LIMIT 1
+      ),
+      next_id AS (SELECT gen_random_uuid() AS id),
+      inserted AS (
+        INSERT INTO chat_threads (id, member_id, household_id, title, shared_with_household, provider_session_id, conversation_key)
+        SELECT id, ${viewer.memberId}, ${viewer.householdId}, NULL, false, id::text, ${conversationKey}
+        FROM next_id
+        WHERE NOT EXISTS (SELECT 1 FROM existing)
+        ON CONFLICT (member_id, conversation_key) WHERE conversation_key IS NOT NULL AND deleted_at IS NULL DO NOTHING
+        RETURNING id, member_id, household_id, title, shared_with_household, created_at
+      )
+      SELECT * FROM existing
+      UNION ALL
+      SELECT * FROM inserted
+      UNION ALL
+      SELECT id, member_id, household_id, title, shared_with_household, created_at
+      FROM chat_threads
+      WHERE member_id = ${viewer.memberId}
+        AND household_id = ${viewer.householdId}
+        AND conversation_key = ${conversationKey}
+        AND deleted_at IS NULL
+      LIMIT 1
+    `.pipe(Effect.mapError(unavailable))
+    const decoded = yield* Schema.decodeUnknownEffect(ThreadRow)(rows[0]).pipe(Effect.orDie)
+    return toThread(decoded)
+  })
+
+  const resetConversation = Effect.fn("ChatThreadRepository.resetConversation")(function* (
+    viewer: ChatViewer,
+    conversationKey: string
+  ) {
+    yield* sql`
+      UPDATE chat_threads
+      SET deleted_at = now()
+      WHERE member_id = ${viewer.memberId}
+        AND household_id = ${viewer.householdId}
+        AND conversation_key = ${conversationKey}
+        AND deleted_at IS NULL
+    `.pipe(Effect.mapError(unavailable))
+  })
+
+  return {
+    get,
+    create,
+    append,
+    setShared,
+    recent,
+    list,
+    createNew,
+    forConversation,
+    resetConversation
+  }
+})
+
+/**
+ * Extended chat thread repository for `apps/api` and `apps/bot`: listing threads, creating new
+ * server-side threads, toggling sharing with the updated thread returned, and mapping Telegram
+ * chats to persistent threads.
+ */
+export class ChatThreadRepository extends Context.Service<
+  ChatThreadRepository,
+  {
+    readonly list: (viewer: ChatViewer) => Effect.Effect<readonly ChatThread[], ChatStoreUnavailable>
+    readonly createNew: (viewer: ChatViewer) => Effect.Effect<ChatThread, ChatStoreUnavailable>
+    readonly get: (
+      viewer: ChatViewer,
+      id: ChatThreadId
+    ) => Effect.Effect<ChatThread, ChatThreadNotFound | ChatStoreUnavailable>
+    readonly messages: (
+      viewer: ChatViewer,
+      id: ChatThreadId,
+      limit: number
+    ) => Effect.Effect<readonly ChatMessage[], ChatThreadNotFound | ChatStoreUnavailable>
+    readonly setShared: (
+      viewer: ChatViewer,
+      id: ChatThreadId,
+      shared: boolean
+    ) => Effect.Effect<ChatThread, ChatThreadNotFound | ChatStoreUnavailable>
+    readonly forConversation: (
+      viewer: ChatViewer,
+      conversationKey: string
+    ) => Effect.Effect<ChatThread, ChatStoreUnavailable>
+    readonly resetConversation: (
+      viewer: ChatViewer,
+      conversationKey: string
+    ) => Effect.Effect<void, ChatStoreUnavailable>
+  }
+>()("@refood/db/ChatThreadRepository") {}
+
+/** `ChatThreadStore` port over Postgres (`chat_threads` and `chat_messages`). */
+export const ChatThreadStoreLive = Layer.effect(
+  ChatThreadStore,
+  Effect.map(makeChatStore, (store) =>
+    ChatThreadStore.of({
+      get: store.get,
+      create: store.create,
+      append: store.append,
+      setShared: (viewer, id, shared) => Effect.asVoid(store.setShared(viewer, id, shared)),
+      recent: store.recent
+    })
+  )
+)
+
+/** `ChatThreadRepository` over Postgres. */
+export const ChatThreadRepositoryLive = Layer.effect(
+  ChatThreadRepository,
+  Effect.map(makeChatStore, (store) =>
+    ChatThreadRepository.of({
+      list: store.list,
+      createNew: store.createNew,
+      get: store.get,
+      messages: store.recent,
+      setShared: store.setShared,
+      forConversation: store.forConversation,
+      resetConversation: store.resetConversation
+    })
+  )
+)

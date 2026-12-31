@@ -26,13 +26,14 @@ export {
   type ResolvedAddress,
   type TransportResponse
 } from "./GuardedFetch.ts"
-export { defaultImportLimits, ImportJob, type ImportLimits } from "./ImportJob.ts"
+export { defaultImportLimits, ImportJob, type ImportLimits, photoMediaType } from "./ImportJob.ts"
 export {
   defaultImportJobsLimits,
   ImportJobNotFound,
   ImportJobs,
   ImportJobsBusy,
-  type ImportJobsLimits
+  type ImportJobsLimits,
+  type ImportRecorder
 } from "./ImportJobs.ts"
 export { commonsLicense, type FoundLicense, openverseLicense } from "./License.ts"
 export {

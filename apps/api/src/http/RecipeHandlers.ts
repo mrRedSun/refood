@@ -29,7 +29,7 @@ import {
   translatableFields
 } from "@refood/domain"
 import { type FetchError, GuardedFetch, imageFetchLimits, PhotoSearch } from "@refood/importer"
-import { Context, Effect, Layer, Match, Option, Stream } from "effect"
+import { Context, Effect, Layer, Match, Option } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { SqlClient } from "effect/sql"
@@ -40,6 +40,8 @@ import { RecipeTranslations } from "../RecipeTranslations.ts"
 import { ApiSettings } from "../Settings.ts"
 import { webClient } from "../TranslationLimiter.ts"
 import { householdScope } from "./HouseholdScope.ts"
+import { revisionState } from "./Revisions.ts"
+import { readUpload } from "./Upload.ts"
 
 /**
  * Hands out a `RecipeRepository` for one request's Household. The repository captures its
@@ -103,26 +105,6 @@ const foundAttribution = (ref: PhotoRef, credit: PhotoCredit): Attribution => {
   }
 }
 
-/** Reads an uploaded body, stopping as soon as it passes the limit. */
-const readUpload = <E>(body: Stream.Stream<Uint8Array, E>, maxBytes: number) =>
-  body.pipe(
-    Stream.mapError((cause) => ({ _tag: "UploadInterrupted" as const, cause })),
-    Stream.runFoldEffect(
-      () => ({ size: 0, chunks: new Array<Uint8Array>() }),
-      (read, chunk) => {
-        const size = read.size + chunk.length
-        if (size > maxBytes) {
-          return Effect.fail(new ImageTooLarge())
-        }
-        read.chunks.push(chunk)
-        return Effect.succeed({ size, chunks: read.chunks })
-      }
-    ),
-    // A body that breaks off mid-way leaves nobody to answer.
-    Effect.catchTag("UploadInterrupted", Effect.die),
-    Effect.map((read) => new Uint8Array(Buffer.concat(read.chunks)))
-  )
-
 export const RecipeHandlers = HttpApiBuilder.group(
   RefoodApi,
   "recipes",
@@ -140,18 +122,6 @@ export const RecipeHandlers = HttpApiBuilder.group(
 
     /** The signed-in Member's repository. */
     const repository = Effect.flatMap(scope, access.forScope)
-
-    /** One revision of a Recipe with its content and photo, or why it cannot be read. */
-    const revisionState = (recipes: RecipeRepository["Service"], id: RecipeId, revisionId: string) =>
-      Effect.gen(function* () {
-        const history = yield* recipes.history(id)
-        const entry = yield* Effect.fromOption(
-          Option.fromNullishOr(history.find((revision) => revision.id === revisionId)),
-          () => new RevisionNotFound()
-        )
-        const content = yield* Effect.fromOption(entry.content, () => new RevisionPurged())
-        return { content, image: entry.image }
-      })
 
     /**
      * Gets an image and makes it the Recipe's photo, as a new RecipeRevision. A stale `basedOn` is
@@ -224,6 +194,13 @@ export const RecipeHandlers = HttpApiBuilder.group(
             query: Option.filter(Option.fromNullishOr(query.q), (text) => text.length > 0),
             limit: query.limit ?? 50
           })
+          return found.map(view)
+        })
+      )
+      .handle("listDeleted", ({ query }) =>
+        Effect.gen(function* () {
+          const recipes = yield* repository
+          const found = yield* recipes.listDeleted({ limit: query.limit ?? 50 })
           return found.map(view)
         })
       )

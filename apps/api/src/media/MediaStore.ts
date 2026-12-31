@@ -9,7 +9,7 @@ export type MediaVariant = "full" | "thumbnail"
 const fileName = (id: MediaId, variant: MediaVariant) => (variant === "full" ? `${id}.webp` : `${id}.thumb.webp`)
 
 /**
- * The image files, one directory per Household under `MEDIA_ROOT`. Paths are built only from a
+ * The image files, one directory per Household under `REFOOD_MEDIA_DIR`. Paths are built only from a
  * HouseholdId and a MediaId, both UUIDs, so no caller-supplied text reaches the file system. A file
  * appears whole or not at all: it is written beside its place and renamed into it. Disk failures
  * are defects.

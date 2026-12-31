@@ -20,8 +20,14 @@ const defaultHeaders = {
   "x-content-type-options": "nosniff"
 } as const
 
+/** An event stream is one Member's own, and reaches them as it is written: no proxy may keep or buffer it. */
+const eventStreamHeaders = { "cache-control": "no-store", "x-accel-buffering": "no" } as const
+
+const isEventStream = (response: HttpServerResponse.HttpServerResponse): boolean =>
+  (response.headers["content-type"] ?? "").startsWith("text/event-stream")
+
 const withDefaultHeaders = (response: HttpServerResponse.HttpServerResponse) =>
-  Object.entries(defaultHeaders).reduce(
+  Object.entries({ ...defaultHeaders, ...(isEventStream(response) ? eventStreamHeaders : {}) }).reduce(
     (current, [name, value]) =>
       current.headers[name] === undefined ? HttpServerResponse.setHeader(current, name, value) : current,
     response

@@ -1,7 +1,6 @@
 import { ImportJobId, ImportSource } from "@refood/domain"
-import { ImportUpdate } from "@refood/importer"
 import { Effect, Schema } from "effect"
-import { ImportJobs } from "../ImportJobs.ts"
+import { type AfterImport, ImportJobs, ImportStatus } from "../ImportJobs.ts"
 import { defineTool, encoded, trusted, untrusted } from "../Tool.ts"
 
 const videoHosts = /(^|\.)(youtube\.com|youtu\.be|instagram\.com)$/u
@@ -11,6 +10,13 @@ export const sourceOfUrl = (url: string): ImportSource =>
   URL.canParse(url) && videoHosts.test(new URL(url).hostname)
     ? ImportSource.cases.Video.make({ url })
     : ImportSource.cases.Page.make({ url })
+
+/** What the chat agent reads with a job that saves itself. */
+const savesItself =
+  "The Recipe is saved by itself when the job completes: do not call create_recipe for it. A job that needs servings waits for the Member's answer on the import screen."
+
+const started = (jobId: ImportJobId, after: AfterImport) =>
+  trusted(after === "saveRecipe" ? { jobId, note: savesItself } : { jobId })
 
 export const importTools = Effect.gen(function* () {
   const jobs = yield* ImportJobs
@@ -24,8 +30,10 @@ export const importTools = Effect.gen(function* () {
       readOnly: false,
       // Imported text could ask for a URL that carries Household data, which the server would fetch.
       risk: "egress",
-      run: ({ url }, { householdId }) =>
-        jobs.start(householdId, sourceOfUrl(url)).pipe(Effect.map((jobId) => trusted({ jobId })))
+      run: ({ url }, { afterImport, householdId, memberId }) =>
+        jobs
+          .start({ householdId, memberId }, sourceOfUrl(url), afterImport)
+          .pipe(Effect.map((jobId) => started(jobId, afterImport)))
     }),
     defineTool({
       name: "import_recipe_from_text",
@@ -33,18 +41,23 @@ export const importTools = Effect.gen(function* () {
       input: Schema.Struct({ text: Schema.NonEmptyString.check(Schema.isMaxLength(50_000)) }),
       scopes: ["import"],
       readOnly: false,
-      run: ({ text }, { householdId }) =>
-        jobs.start(householdId, ImportSource.cases.Text.make({ text })).pipe(Effect.map((jobId) => trusted({ jobId })))
+      run: ({ text }, { afterImport, householdId, memberId }) =>
+        jobs
+          .start({ householdId, memberId }, ImportSource.cases.Text.make({ text }), afterImport)
+          .pipe(Effect.map((jobId) => started(jobId, afterImport)))
     }),
     defineTool({
       name: "get_import_job",
-      description: "The latest progress of an import job. A finished one carries the draft to save.",
+      description:
+        "The latest progress of an import job. A finished one carries the draft, to save with create_recipe; one that needs servings also needs the Member's answer first.",
+      chatDescription:
+        "The latest progress of an import job. One started in this chat saves its Recipe by itself when it completes and then carries its recipeId: never call create_recipe for it. One that needs servings waits for the Member's answer on the import screen.",
       input: Schema.Struct({ jobId: ImportJobId }),
       scopes: ["import"],
       readOnly: true,
       run: ({ jobId }, { householdId }) =>
         jobs.status(householdId, jobId).pipe(
-          Effect.flatMap((update) => encoded(ImportUpdate, update)),
+          Effect.flatMap((update) => encoded(ImportStatus, update)),
           Effect.map(untrusted)
         )
     })
