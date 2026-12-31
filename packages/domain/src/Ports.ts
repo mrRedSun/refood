@@ -106,6 +106,9 @@ export class SilpoRefreshInterrupted extends Schema.TaggedError<SilpoRefreshInte
   {}
 ) {}
 
+/** The connection was removed while a refresh waited for its lock; there is nothing to refresh. */
+export class SilpoConnectionGone extends Schema.TaggedError<SilpoConnectionGone>()("SilpoConnectionGone", {}) {}
+
 /**
  * Single-flight Silpo token refresh across processes, since Silpo may accept a refresh token only
  * once (docs/ARCHITECTURE.md, `packages/silpo`).
@@ -115,7 +118,8 @@ export class SilpoRefreshInterrupted extends Schema.TaggedError<SilpoRefreshInte
  * (the call to Silpo, which returns the new ciphertext), stores the result and clears the mark in
  * one write, and only then releases the lock. A typed failure of `refresh` clears the mark, since
  * no new token was issued; a defect or an interruption leaves it. A mark found when the lock is
- * taken is reported as `SilpoRefreshInterrupted`.
+ * taken is reported as `SilpoRefreshInterrupted`, and a connection removed meanwhile as
+ * `SilpoConnectionGone`. `packages/db` provides it as `SilpoRefreshLockLive`.
  */
 export class SilpoRefreshLock extends Context.Service<
   SilpoRefreshLock,
@@ -123,7 +127,11 @@ export class SilpoRefreshLock extends Context.Service<
     readonly run: <E, R>(
       id: SilpoConnectionId,
       refresh: Effect.Effect<EncryptedSilpoTokens, E, R>
-    ) => Effect.Effect<void, E | SilpoRefreshBusy | SilpoRefreshInterrupted | SilpoStoreUnavailable, R>
+    ) => Effect.Effect<
+      void,
+      E | SilpoRefreshBusy | SilpoRefreshInterrupted | SilpoConnectionGone | SilpoStoreUnavailable,
+      R
+    >
   }
 >()("@refood/domain/SilpoRefreshLock") {}
 

@@ -413,6 +413,7 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
           Effect.catchTags({
             SilpoRefreshBusy: () => Effect.fail(new SilpoUnavailable({ reason: "RefreshBusy" })),
             SilpoRefreshInterrupted: () => markReauthorization(id),
+            SilpoConnectionGone: () => Effect.fail(new SilpoNotConnected()),
             SilpoStoreUnavailable: () => Effect.fail(storeError),
             TokenRequestFailed: (error) => {
               switch (error.kind) {
@@ -524,6 +525,7 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
           Effect.catchTags({
             SilpoRefreshBusy: () => Effect.fail(new SilpoUnavailable({ reason: "RefreshBusy" })),
             SilpoRefreshInterrupted: () => Effect.succeed(false),
+            SilpoConnectionGone: () => Effect.succeed(false),
             SilpoStoreUnavailable: () => Effect.fail(storeError)
           })
         )

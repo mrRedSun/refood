@@ -5,9 +5,10 @@ import {
   MemberId,
   SilpoConnectionId,
   SilpoConnectionStore,
+  SilpoRefreshLock,
   StoredSilpoConnection
 } from "@refood/domain"
-import { Effect, Fiber, Layer, Option, Schema } from "effect"
+import { Effect, Fiber, Layer, Option, Schedule, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { SqlClient } from "effect/sql"
 import {
@@ -15,7 +16,7 @@ import {
   PrivateDataRepository,
   PrivateDataRepositoryLive,
   SilpoConnectionStoreLive,
-  SilpoRefreshLock
+  SilpoRefreshLockLive
 } from "../src/index.ts"
 import { hasTestDatabase, TestDatabase } from "./support/TestDatabase.ts"
 
@@ -64,7 +65,7 @@ const seed = Effect.gen(function* () {
 
 describe.skipIf(!hasTestDatabase)("SilpoConnectionStore, SilpoRefreshLock and PrivateDataRepository", () => {
   layer(
-    Layer.mergeAll(SilpoConnectionStoreLive, SilpoRefreshLock.layer({ lockTimeout: "300 ms" })).pipe(
+    Layer.mergeAll(SilpoConnectionStoreLive, SilpoRefreshLockLive({ lockTimeout: "300 ms" })).pipe(
       Layer.provideMerge(TestDatabase)
     )
   )((it) => {
@@ -159,10 +160,14 @@ describe.skipIf(!hasTestDatabase)("SilpoConnectionStore, SilpoRefreshLock and Pr
             return { keyId: "key-6", ciphertext: "b3du" }
           }).pipe(Effect.orDie)
         )
-        const after = yield* sql<{ open: number }>`
+        // Closing the connection starts its shutdown without waiting for it, so look for up to a second.
+        const open = sql<{ open: number }>`
           SELECT count(*)::int AS open FROM pg_stat_activity WHERE application_name = 'refood-silpo-refresh'
-        `
-        assert.strictEqual(after[0]?.open, 0)
+        `.pipe(Effect.map((rows) => rows[0]?.open ?? 0))
+        const left = yield* open.pipe(
+          Effect.repeat({ until: (count) => count === 0, schedule: Schedule.spaced("50 millis"), times: 20 })
+        )
+        assert.strictEqual(left, 0)
       })
     )
 
