@@ -1,17 +1,23 @@
 // @vitest-environment happy-dom
-import { AgentCheckpointId, AgentEvent, RecipeId, Servings } from "@refood/domain"
-import { fireEvent, screen, within } from "@testing-library/react"
+import { AgentCheckpointId, AgentEvent, MemberId, RecipeId, Servings } from "@refood/domain"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import type { WebApiShape } from "../src/api/WebApi.ts"
+import { RunProvider } from "../src/api/Run.tsx"
+import { ApiUnavailable, type WebApiShape } from "../src/api/WebApi.ts"
+import { LayoutProvider } from "../src/app/layout.tsx"
 import { recipeInTalk } from "../src/features/chat/context.ts"
 import { conversationReducer } from "../src/features/chat/turn.ts"
 import { cookingKey } from "../src/features/cooking/model/keys.ts"
+import { CookingScreen } from "../src/features/cooking/views/CookingScreen.tsx"
 import { writeFor } from "../src/features/plan/placing.ts"
 import { dropped } from "../src/features/recipes/model/dropped.ts"
-import { fakeApi, renderApp } from "./harness.tsx"
-import { planIds, planKitchen } from "./planFixtures.ts"
+import { I18nProvider } from "../src/i18n/I18n.tsx"
+import { ids } from "./fixtures.ts"
+import { fakeApi, renderApp, runOver } from "./harness.tsx"
+import { fakeKitchen, recipeIds } from "./kitchen.ts"
+import { planIds, planKitchen, thread, weekView } from "./planFixtures.ts"
 import { mediaQueries, setupViewTests } from "./setup.ts"
 
 setupViewTests()
@@ -117,5 +123,139 @@ describe("on a desktop", () => {
       clipboardData: { files: [], getData: () => "https://youtu.be/abc" }
     })
     expect(await within(dialog).findByDisplayValue("https://youtu.be/abc")).toBeDefined()
+  })
+
+  it("closes the batch-add dialog after saving", async () => {
+    const user = userEvent.setup()
+    const checkpointId = Schema.decodeUnknownSync(AgentCheckpointId)(planIds.checkpoint)
+    const putSlots = vi.fn<WebApiShape["putSlots"]>(() => Effect.succeed({ checkpointId }))
+    renderApp(plan, { api: fakeApi({ putSlots }), kitchen: planKitchen() })
+    await user.click(await screen.findByRole("button", { name: "Plan a batch" }))
+    const dialog = await screen.findByRole("dialog", { name: "Plan a batch" })
+    await user.click(within(dialog).getByRole("button", { name: "Borshch" }))
+    const [monday, tuesday] = within(within(dialog).getByRole("group", { name: "Days" })).getAllByRole("button")
+    if (monday === undefined || tuesday === undefined) throw new Error("expected day buttons")
+    await user.click(monday)
+    await user.click(tuesday)
+    await user.click(within(dialog).getByRole("button", { name: "Save" }))
+    expect(putSlots).toHaveBeenCalledTimes(1)
+    expect(putSlots.mock.calls[0]?.[1]).toMatchObject({ _tag: "Batch", recipeId })
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Plan a batch" })).toBeNull()
+    })
+  })
+
+  it("keeps a finished timer Done when Space is pressed in Cooking Mode", async () => {
+    const user = userEvent.setup()
+    const start = new Date("2027-01-04T12:00:00Z").getTime()
+    const clock = { now: start }
+    const chime = { prime: vi.fn(), ring: vi.fn(), close: vi.fn() }
+    render(
+      <RunProvider run={runOver(fakeApi(), fakeKitchen())}>
+        <I18nProvider locale="en">
+          <LayoutProvider>
+            <CookingScreen
+              id={recipeIds.syrnyky}
+              servings={Option.none()}
+              language="en"
+              onExit={vi.fn()}
+              now={() => clock.now}
+              chime={() => chime}
+            />
+          </LayoutProvider>
+        </I18nProvider>
+      </RunProvider>
+    )
+    expect(await screen.findByText("Step 1 of 3")).toBeDefined()
+    await user.keyboard("{ArrowRight}")
+    expect(await screen.findByText("Step 2 of 3")).toBeDefined()
+    await user.keyboard(" ")
+    expect(await screen.findByRole("button", { name: "Pause timer" })).toBeDefined()
+    clock.now = start + 600_000
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    expect(screen.getAllByText("Time is up").length).toBeGreaterThan(0)
+    expect(chime.ring).toHaveBeenCalledTimes(1)
+
+    await user.keyboard(" ")
+    expect(screen.getAllByText("Time is up").length).toBeGreaterThan(0)
+    expect(screen.queryByRole("button", { name: "Resume timer" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Start timer" })).toBeNull()
+
+    await user.keyboard(" ")
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    expect(chime.ring).toHaveBeenCalledTimes(1)
+  })
+
+  it("hides the toolbar Attach button on a read-only shared thread", async () => {
+    const shared = {
+      ...thread,
+      memberId: MemberId.make(ids.taras),
+      sharedWithHousehold: true
+    }
+    renderApp(`/chat?thread=${shared.id}`, {
+      api: fakeApi({ threads: Effect.succeed([shared]) }),
+      kitchen: planKitchen()
+    })
+    expect(await screen.findByText("Another Member shared this chat. You can read it.")).toBeDefined()
+    expect(screen.queryByRole("button", { name: "Import a recipe" })).toBeNull()
+  })
+
+  it("loads the chat context panel once on mount and refreshes plan and recipes after a turn", async () => {
+    const user = userEvent.setup()
+    const week = vi.fn<WebApiShape["week"]>((weekStart) => Effect.succeed(weekView(weekStart)))
+    const list = vi.fn(() => Effect.succeed([]))
+    const doneEvent = Schema.decodeUnknownSync(AgentEvent)({ _tag: "Done" })
+    const turn = () => Stream.fromIterable([doneEvent])
+    renderApp("/chat", {
+      api: fakeApi({ week, turn }),
+      kitchen: fakeKitchen({ recipes: { list } })
+    })
+    expect(await screen.findByRole("button", { name: "Open the plan" })).toBeDefined()
+    expect(week).toHaveBeenCalledTimes(1)
+    expect(list).toHaveBeenCalledTimes(1)
+
+    await user.type(screen.getByRole("textbox", { name: "Message to the chef" }), "Plan dinner")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() => {
+      expect(week).toHaveBeenCalledTimes(2)
+      expect(list).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  it("renders the desktop toolbar when a recipe fails to load", async () => {
+    renderApp(`/recipes/${recipeIds.syrnyky}`, {
+      kitchen: fakeKitchen({
+        recipes: {
+          get: () => Effect.fail(new ApiUnavailable({ cause: "offline" }))
+        }
+      })
+    })
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeDefined()
+    const header = screen.getByRole("banner")
+    expect(within(header).getByRole("button", { name: "Recipes" })).toBeDefined()
+  })
+
+  it("keeps the drop highlight when dragging across a cell's child element", async () => {
+    renderApp(plan, {
+      api: fakeApi({ week: (weekStart) => Effect.succeed(weekView(weekStart, { planned: true })) }),
+      kitchen: planKitchen()
+    })
+    const cell = await screen.findByTestId("cell-0-dinner")
+    const slotButton = within(cell).getByRole("button", { name: /Dinner on Monday/u })
+    const draggable = slotButton.parentElement
+    if (draggable === null) throw new Error("expected draggable slot wrapper")
+    fireEvent.dragStart(draggable, {
+      dataTransfer: { setData: vi.fn() }
+    })
+    fireEvent.dragOver(cell)
+    expect(cell.className).toContain("ring-2")
+    fireEvent(cell, new MouseEvent("dragleave", { bubbles: true, relatedTarget: slotButton }))
+    expect(cell.className).toContain("ring-2")
+    fireEvent(cell, new MouseEvent("dragleave", { bubbles: true, relatedTarget: document.body }))
+    expect(cell.className).not.toContain("ring-2")
   })
 })
