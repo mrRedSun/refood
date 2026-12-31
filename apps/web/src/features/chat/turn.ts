@@ -1,15 +1,9 @@
-import type { AgentCheckpointId } from "@refood/domain"
+import type { AgentCheckpointId, AgentEvent, AgentFailure, ChatMessage, ProposedAction, ToolCard } from "@refood/domain"
 import { Option } from "effect"
-import type {
-  AgentEvent,
-  AgentFailure,
-  ChatMessage,
-  ProposedAction,
-  ToolCard,
-  ToolOutcome
-} from "../../api/agentContract.ts"
 import { readyToUndo, type UndoState } from "../undo/undo.ts"
 import type { Description } from "./proposal.ts"
+
+export type ToolOutcome = Extract<AgentEvent, { readonly _tag: "ToolFinished" }>["outcome"]
 
 export interface ToolRun {
   readonly callId: string

@@ -8,6 +8,7 @@ export const en: Dictionary = {
   tabBarLabel: "Main sections",
   close: "Close",
   tryAgain: "Try again",
+  offline: "You're offline. Saving changes and asking the chef need a connection.",
   legal: { label: "Legal", privacy: "Privacy policy", terms: "Terms of use" },
   loading: "Loading",
   routeError: {
@@ -70,8 +71,10 @@ export const en: Dictionary = {
       tokenLimit: "That was too much for one reply. Try asking for less at once.",
       timedOut: "The reply took too long. Try again.",
       actionFailed: "The change couldn't be applied.",
-      connectionLost: "The connection dropped. Reopen the chat to see what arrived."
+      replyIncomplete: "The reply was cut short. Ask again.",
+      connectionLost: "The connection dropped before the reply finished."
     },
+    reload: "Reload the chat",
     stopped: "Stopped. Anything already changed stays changed.",
     changesTitle: "Changes applied",
     changesSaved: "Your Household's data was updated",

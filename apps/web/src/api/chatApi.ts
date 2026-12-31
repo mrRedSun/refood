@@ -1,15 +1,18 @@
-import { SignInRequired, type ChatThread, type ChatThreadId, type HouseholdRequired, type Locale } from "@refood/domain"
+import {
+  AgentEvent,
+  SignInRequired,
+  type ChatMessage,
+  type ChatThread,
+  type ChatThreadId,
+  type HouseholdRequired,
+  type Locale,
+  type ProposedAction
+} from "@refood/domain"
 import { Effect, Stream } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import type { HttpApiClient } from "effect/http-api"
-import {
-  AgentEvent,
-  type ChatGroup,
-  type ChatMessage,
-  type ChatThreadNotFound,
-  type ProposedAction
-} from "./agentContract.ts"
+import type { ChatGroup, ChatThreadNotFound } from "./agentContract.ts"
 import { ApiUnavailable, callTimeout, transportFailures } from "./errors.ts"
 
 type Common = SignInRequired | HouseholdRequired | ApiUnavailable

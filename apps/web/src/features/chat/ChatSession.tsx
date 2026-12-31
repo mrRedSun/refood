@@ -1,4 +1,4 @@
-import type { AgentCheckpointId, ChatThreadId, Locale } from "@refood/domain"
+import type { AgentCheckpointId, AgentEvent, ChatThreadId, Locale, ProposedAction } from "@refood/domain"
 import { Effect, Stream } from "effect"
 import {
   createContext,
@@ -11,7 +11,6 @@ import {
   useState,
   type ReactNode
 } from "react"
-import type { AgentEvent, ProposedAction } from "../../api/agentContract.ts"
 import type { TurnStream } from "../../api/chatApi.ts"
 import { outcomeOf } from "../../api/remote.ts"
 import { useRun } from "../../api/Run.tsx"
@@ -29,6 +28,8 @@ export interface ChatSession {
   readonly streaming: boolean
   /** Shows a thread, loading what was said in it. Stops a turn still streaming in another. */
   readonly open: (id: ChatThreadId) => void
+  /** Loads the open thread again, as after a dropped connection. */
+  readonly reload: () => void
   /** Sends a message, starting a thread first when none is open. False when it could not be sent. */
   readonly send: (text: string, locale: Locale) => Promise<boolean>
   readonly stop: () => void
@@ -65,10 +66,8 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
     []
   )
 
-  const open = useCallback(
+  const load = useCallback(
     (id: ChatThreadId) => {
-      // The same thread is loaded again only after a failure.
-      if (current.current === id && !loadFailed.current) return
       loadFailed.current = false
       turnAbort.current?.abort()
       current.current = id
@@ -90,6 +89,18 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
     },
     [run]
   )
+
+  const open = useCallback(
+    (id: ChatThreadId) => {
+      // The same thread is loaded again only after a failure, or when asked to reload.
+      if (current.current !== id || loadFailed.current) load(id)
+    },
+    [load]
+  )
+
+  const reload = useCallback(() => {
+    if (current.current !== undefined) load(current.current)
+  }, [load])
 
   /** Runs one streamed call, handing over each event. Resolves with how the stream ended. */
   const consume = useCallback(
@@ -190,13 +201,14 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
       conversation,
       streaming: isStreaming(conversation),
       open,
+      reload,
       send,
       stop,
       apply,
       undo,
       takeScrollTarget
     }),
-    [threadId, history, conversation, open, send, stop, apply, undo, takeScrollTarget]
+    [threadId, history, conversation, open, reload, send, stop, apply, undo, takeScrollTarget]
   )
 
   return <ChatContext value={session}>{children}</ChatContext>

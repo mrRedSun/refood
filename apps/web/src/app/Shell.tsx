@@ -4,6 +4,7 @@ import { motion } from "motion/react"
 import { ChatSessionProvider } from "../features/chat/ChatSession.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { NoticesProvider } from "./Notices.tsx"
+import { OfflineNotice } from "./OfflineNotice.tsx"
 import { isImmersive, tabFromPath, tabPaths, tabs, type Tab } from "./tabs.ts"
 
 const tabIcons: Readonly<Record<Tab, IconGlyph>> = {
@@ -29,6 +30,7 @@ export const Shell = () => {
     return (
       <NoticesProvider>
         <ChatSessionProvider>
+          <OfflineNotice />
           <Outlet />
         </ChatSessionProvider>
       </NoticesProvider>
@@ -45,6 +47,7 @@ export const Shell = () => {
             animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
             transition={reduced ? transition : { ...transition, opacity: { duration: 0.12 } }}
           >
+            <OfflineNotice />
             <Outlet />
           </motion.main>
         </div>

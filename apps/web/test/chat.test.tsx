@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 import { screen, waitFor } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
-import { UndoConflict } from "@refood/domain"
+import { AgentEvent, UndoConflict } from "@refood/domain"
 import { Deferred, Effect, Queue, Schema, Stream } from "effect"
 import { describe, expect, it, vi } from "vitest"
-import { AgentEvent } from "../src/api/agentContract.ts"
 import { ApiUnavailable } from "../src/api/WebApi.ts"
 import { marta } from "./fixtures.ts"
 import { fakeApi, renderApp } from "./harness.tsx"
@@ -37,6 +36,31 @@ describe("a thread's history", () => {
 })
 
 describe("a chat turn", () => {
+  it("says when the connection dropped, and loads the chat again on request", async () => {
+    const messages = vi.fn(() => Effect.succeed([]))
+    const turn = () =>
+      Stream.concat(
+        Stream.fromIterable([event({ _tag: "TextDelta", text: "Borshch" })]),
+        Stream.fail(new ApiUnavailable({ cause: "stream" }))
+      )
+    renderApp("/chat", { api: fakeApi({ turn, messages }) })
+    const user = await send("Plan dinner")
+    expect(await screen.findByText("The connection dropped before the reply finished.")).toBeDefined()
+    const asked = messages.mock.calls.length
+    await user.click(screen.getByRole("button", { name: "Reload the chat" }))
+    await waitFor(() => {
+      expect(messages).toHaveBeenCalledTimes(asked + 1)
+    })
+    expect(screen.queryByText("The connection dropped before the reply finished.")).toBeNull()
+  })
+
+  it("names a reply that was cut short", async () => {
+    const turn = () => Stream.fromIterable([event({ _tag: "Failed", reason: "replyIncomplete" })])
+    renderApp("/chat", { api: fakeApi({ turn }) })
+    await send("Plan dinner")
+    expect(await screen.findByText("The reply was cut short. Ask again.")).toBeDefined()
+  })
+
   it("shows text as it streams without moving the reader, then offers Undo", async () => {
     const scroll = vi.spyOn(Element.prototype, "scrollIntoView")
     const queue = Effect.runSync(Queue.unbounded<AgentEvent>())

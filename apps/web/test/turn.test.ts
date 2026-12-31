@@ -1,7 +1,6 @@
-import { AgentCheckpointId, CheckpointNotUndoable, UndoConflict } from "@refood/domain"
+import { AgentCheckpointId, AgentEvent, CheckpointNotUndoable, UndoConflict } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { describe, expect, it } from "vitest"
-import { AgentEvent } from "../src/api/agentContract.ts"
 import { changedWithoutCard, conversationReducer, isStreaming, type Conversation } from "../src/features/chat/turn.ts"
 import { undoStateOf } from "../src/features/undo/undo.ts"
 import { planIds } from "./planFixtures.ts"

@@ -1,7 +1,7 @@
-import type { Meal, Unit } from "@refood/domain"
+import type { AgentFailure, Meal, Unit } from "@refood/domain"
 import type { ChangeKind, ThemeName } from "@refood/ui"
-import type { AgentFailure, ToolOutcome } from "../api/agentContract.ts"
 import type { ToolKind } from "../features/chat/tools.ts"
+import type { ToolOutcome } from "../features/chat/turn.ts"
 import type { CartOutcome, UndoFailure } from "../features/undo/undo.ts"
 import type { KitchenStrings } from "./kitchen.ts"
 
@@ -22,6 +22,7 @@ export interface Dictionary {
   readonly tabBarLabel: string
   readonly close: string
   readonly tryAgain: string
+  readonly offline: string
   /** The pages apps/api renders: the privacy policy and the terms of use. */
   readonly legal: {
     readonly label: string
@@ -66,6 +67,8 @@ export interface Dictionary {
     readonly tools: Readonly<Record<ToolKind, string>>
     readonly toolStates: Readonly<Record<"running" | ToolOutcome, string>>
     readonly failures: Readonly<Record<AgentFailure | "connectionLost", string>>
+    /** Loads the open chat again after a dropped connection. */
+    readonly reload: string
     readonly stopped: string
     readonly changesTitle: string
     readonly changesSaved: string
