@@ -8,6 +8,7 @@ import {
   AssistantMessage,
   ChangesAppliedCard,
   CookingStep,
+  OverlayLayout,
   RecipeMessageCard,
   Sheet,
   Soup,
@@ -70,6 +71,22 @@ describe("Sheet", () => {
       expect(screen.queryByRole("dialog")).toBeNull()
     })
     expect(document.activeElement).toBe(opener)
+  })
+
+  it.each([
+    [false, "max-w-lg", "max-w-2xl"],
+    [true, "max-w-2xl", "max-w-lg"]
+  ])("gives a desktop dialog one width, the wider one when wide is %s", (wide, has, lacks) => {
+    render(
+      <OverlayLayout value="desktop">
+        <Sheet open onClose={vi.fn()} title="Photos" closeLabel="Close" wide={wide}>
+          photos
+        </Sheet>
+      </OverlayLayout>
+    )
+    // Both at once would leave the narrower one in charge, by the stylesheet's order.
+    const classes = screen.getByRole("dialog").classList
+    expect([classes.contains(has), classes.contains(lacks)]).toEqual([true, false])
   })
 
   it("closes from the scrim", async () => {

@@ -81,35 +81,43 @@ export const IngredientAmount = ({ ingredient }: { readonly ingredient: Ingredie
   )
 }
 
-/** The credit of a photo, which CC BY and CC BY-SA require beside it. */
+/**
+ * The credit of a photo, which CC BY and CC BY-SA require beside it: the author on one line, then the
+ * license and the source. The link's touch target reaches down from its text, so the lines stay close.
+ */
 export const PhotoCreditLine = ({ photo }: { readonly photo: RecipePhoto }) => {
   const { t } = useI18n()
   const words = t.kitchen.recipe
   if (photo.license === "uploaded") return null
   return (
-    <p className="text-caption text-text-muted">
-      <span>
-        {Option.match(photo.author, {
-          onNone: () => words.photoLicense(photo.license),
-          onSome: (author) => words.photoCredit(author, photo.license)
-        })}
-      </span>
-      {Option.match(photo.sourceUrl, {
+    <div className="min-w-0 text-caption text-text-muted">
+      {Option.match(photo.author, {
         onNone: () => null,
-        onSome: (url) => (
-          <>
-            {" · "}
-            <a
-              className="inline-flex min-h-11 min-w-11 items-center justify-center text-accent underline"
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {words.photoSource}
-            </a>
-          </>
+        onSome: (author) => (
+          <p className="truncate" title={author}>
+            {words.photoBy(author)}
+          </p>
         )
       })}
-    </p>
+      <p className="flex items-start gap-1">
+        <span className="shrink-0">{photo.license}</span>
+        {Option.match(photo.sourceUrl, {
+          onNone: () => null,
+          onSome: (url) => (
+            <>
+              <span aria-hidden="true">·</span>
+              <a
+                className="inline-flex min-h-11 min-w-11 items-start text-accent underline"
+                href={url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {words.photoSource}
+              </a>
+            </>
+          )
+        })}
+      </p>
+    </div>
   )
 }

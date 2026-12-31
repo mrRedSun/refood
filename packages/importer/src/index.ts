@@ -37,7 +37,6 @@ export {
 } from "./ImportJobs.ts"
 export { commonsLicense, type FoundLicense, openverseLicense } from "./License.ts"
 export {
-  ForeignMediaHost,
   imageContentTypes,
   imageFetchLimits,
   photoMediaHosts,

@@ -132,7 +132,8 @@ export interface RecipeApiShape {
     revisionId: RecipeRevisionId,
     locale: Locale
   ) => Effect.Effect<RecipeContent, RecipeFailure | TranslationLimited>
-  readonly findPhotos: (id: RecipeId) => Effect.Effect<PhotoSearch, RecipeFailure>
+  /** Photos for the text the Member typed, or for the Recipe's title when there is none. */
+  readonly findPhotos: (id: RecipeId, search: Option.Option<string>) => Effect.Effect<PhotoSearch, RecipeFailure>
   readonly choosePhoto: (
     id: RecipeId,
     basedOn: RecipeRevisionId,
@@ -354,9 +355,12 @@ export class RecipeApi extends Context.Service<RecipeApi, RecipeApiShape>()("@re
                   Effect.fail(new TranslationLimited({ retryAfterSeconds: error.retryAfterSeconds }))
               })
             ),
-          findPhotos: (id) =>
+          findPhotos: (id, search) =>
             client.recipes
-              .findPhotos({ params: { id } })
+              .findPhotos({
+                params: { id },
+                query: Option.match(search, { onNone: () => ({}), onSome: (q) => ({ q }) })
+              })
               .pipe(
                 Effect.map(toPhotoSearch),
                 Effect.timeout(photoTimeout),
@@ -463,7 +467,7 @@ export const recipeCalls = {
     withRecipes((api) => api.restore(id, revisionId, basedOn)),
   translate: (id: RecipeId, revisionId: RecipeRevisionId, locale: Locale) =>
     withRecipes((api) => api.translate(id, revisionId, locale)),
-  findPhotos: (id: RecipeId) => withRecipes((api) => api.findPhotos(id)),
+  findPhotos: (id: RecipeId, search: Option.Option<string>) => withRecipes((api) => api.findPhotos(id, search)),
   choosePhoto: (id: RecipeId, basedOn: RecipeRevisionId, pick: PhotoPick) =>
     withRecipes((api) => api.choosePhoto(id, basedOn, pick)),
   startImport: (request: ImportRequest) => withRecipes((api) => api.startImport(request)),

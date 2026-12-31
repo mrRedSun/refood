@@ -76,7 +76,7 @@ const overlayClass: Readonly<Record<Presentation, string>> = {
 
 const panelClass: Readonly<Record<Presentation, string>> = {
   sheet: "max-h-[92dvh] w-full max-w-lg rounded-t-sheet",
-  dialog: "max-h-[85dvh] w-full max-w-lg rounded-xl border border-border",
+  dialog: "max-h-[85dvh] w-full rounded-xl border border-border",
   panel: "h-full w-full max-w-md border-l border-border"
 }
 
@@ -161,7 +161,8 @@ const SheetPanel = ({ onClose, title, closeLabel, children, footer, desktop = "d
         className={cx(
           "relative flex flex-col bg-surface text-text shadow-sheet outline-none",
           panelClass[presentation],
-          presentation === "dialog" && wide && "max-w-2xl"
+          // One width only: of two, the stylesheet's order would pick the narrower.
+          presentation === "dialog" && (wide ? "max-w-2xl" : "max-w-lg")
         )}
         data-presentation={presentation}
         initial={hidden}

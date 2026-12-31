@@ -94,7 +94,7 @@ const unused = () => Effect.die(new Error("Media is not part of this test"))
 export const UnusedMedia = Layer.mergeAll(
   Layer.succeed(MediaAccess, { forScope: unused }),
   Layer.succeed(MediaStore, { save: unused, read: unused, remove: unused }),
-  Layer.succeed(PhotoSearch, { find: unused, resolve: unused, download: unused })
+  Layer.succeed(PhotoSearch, { find: unused, resolve: unused, preview: unused, download: unused })
 )
 
 /** Planning that is never reached; `planning.test.ts` runs it against Postgres. */

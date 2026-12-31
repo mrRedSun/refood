@@ -8,7 +8,22 @@ import {
   type PhotoSearchResult,
   type PhotoSourceName
 } from "@refood/domain"
-import { Context, Data, Duration, Effect, Layer, Match, Option, Redacted, Schema, Stream } from "effect"
+import {
+  Cache,
+  Clock,
+  Context,
+  Data,
+  Duration,
+  Effect,
+  Exit,
+  Layer,
+  Match,
+  Option,
+  Redacted,
+  Schema,
+  Semaphore,
+  Stream
+} from "effect"
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
 import { commonsFileName, smallThumbnail } from "./CommonsFile.ts"
 import { type FetchError, type FetchLimits, GuardedFetch } from "./GuardedFetch.ts"
@@ -32,6 +47,18 @@ export const photoMediaHosts: ReadonlySet<string> = new Set([
   "live.staticflickr.com"
 ])
 
+/** The only hosts a preview is fetched from: the media hosts, and Openverse's thumbnail service. */
+const photoPreviewHosts: ReadonlySet<string> = new Set([...photoMediaHosts, "api.openverse.org"])
+
+/** How long a found photo is remembered, so that showing its preview does not ask its source again. */
+const rememberedFor = Duration.minutes(10)
+
+/** The most photos remembered, about fifteen searches. */
+const rememberedPhotos = 500
+
+/** Previews fetched at the same time, so that one sheet of them does not arrive as a burst. */
+const previewsAtOnce = 6
+
 const isMediaUrl = (address: string): boolean => {
   const url = URL.parse(address)
   return url?.protocol === "https:" && photoMediaHosts.has(url.hostname)
@@ -46,14 +73,58 @@ const maxAnswerBytes = 2 * 1024 * 1024
 /** Candidates taken from one source. */
 const perSource = 8
 
-/** The image redirected away from the sources' media hosts. */
-export class ForeignMediaHost extends Data.TaggedError("ForeignMediaHost") {}
+/**
+ * One request to a source brought no usable answer. `reason` is a code that is safe to log; the
+ * cause holds request URLs, so it is never logged.
+ */
+class AnswerFailed extends Data.TaggedError("AnswerFailed")<{
+  readonly reason: string
+  /** Set for a temporary refusal: the least the source asks to wait, zero when it names no time. */
+  readonly retryAfter: Option.Option<Duration.Duration>
+  readonly cause?: unknown
+}> {}
 
-/** A source did not answer usefully. The cause holds request URLs, so it is never logged. */
+const unusable = (reason: string, cause?: unknown) => new AnswerFailed({ reason, retryAfter: Option.none(), cause })
+
+/** A source did not answer usefully. */
 export class SourceUnavailable extends Data.TaggedError("SourceUnavailable")<{
   readonly source: PhotoSourceName
+  /** A code that is safe to log, such as `status-503` or `timeout`. */
+  readonly reason: string
   readonly cause: unknown
 }> {}
+
+/** MediaWiki's error codes for a refusal that passes by itself. */
+const temporaryErrors: ReadonlySet<string> = new Set(["cirrussearch-too-busy-error", "maxlag", "ratelimited"])
+
+/** The pauses before asking a busy source again, short enough to fit in `photoSourceTimeout`. */
+const retryPauses: readonly Duration.Duration[] = [300, 900, 2500].map((millis) => Duration.millis(millis))
+
+/** A source that asks for a longer wait than this is not asked again. */
+const longestWait = Duration.seconds(5)
+
+/** The wait a `Retry-After` header asks for, given in seconds or as a date; zero without one. */
+const retryAfterOf = (header: string | undefined, now: number): Duration.Duration => {
+  const text = header?.trim() ?? ""
+  const millis = /^\d+$/u.test(text) ? Number(text) * 1000 : Date.parse(text) - now
+  return Number.isFinite(millis) ? Duration.millis(Math.max(0, millis)) : Duration.zero
+}
+
+/** Repeats a read that was refused for the moment, after a growing pause, and fails at once otherwise. */
+const askingAgain = <A, R>(
+  request: Effect.Effect<A, AnswerFailed, R>,
+  pauses: readonly Duration.Duration[] = retryPauses
+): Effect.Effect<A, AnswerFailed, R> =>
+  request.pipe(
+    Effect.catch((failure) => {
+      const [pause, ...later] = pauses
+      return pause === undefined ||
+        Option.isNone(failure.retryAfter) ||
+        Duration.isGreaterThan(failure.retryAfter.value, longestWait)
+        ? Effect.fail(failure)
+        : Effect.sleep(Duration.max(pause, failure.retryAfter.value)).pipe(Effect.andThen(askingAgain(request, later)))
+    })
+  )
 
 export interface PhotoSearchSettingsShape {
   /** Sent to every source, as Wikimedia's policy asks. */
@@ -89,7 +160,7 @@ const CommonsPage = Schema.Struct({
 })
 // An answer with no `query` found nothing. MediaWiki reports failures as `error` with status 200.
 const CommonsAnswer = Schema.Struct({
-  error: Schema.optional(Schema.Unknown),
+  error: Schema.optional(Schema.Struct({ code: Schema.String.check(Schema.isPattern(/^[\w-]{1,64}$/u)) })),
   query: Schema.optional(Schema.Struct({ pages: Items }))
 })
 
@@ -187,10 +258,16 @@ export class PhotoSearch extends Context.Service<
     readonly find: (dish: string) => Effect.Effect<PhotoSearchResult>
     /** Reads one photo from its source again; none when it is gone or its license is refused. */
     readonly resolve: (ref: PhotoRef) => Effect.Effect<Option.Option<PhotoCandidate>, SourceUnavailable>
-    readonly download: (
-      candidate: PhotoCandidate,
+    /**
+     * The bytes of a found photo's small rendition, as the source sends them; none when the photo is
+     * gone or refused. A photo `find` returned a moment ago is not looked up again.
+     */
+    readonly preview: (
+      ref: PhotoRef,
       maxBytes: number
-    ) => Effect.Effect<Uint8Array, FetchError | ForeignMediaHost>
+    ) => Effect.Effect<Option.Option<Uint8Array>, SourceUnavailable | FetchError>
+    /** The bytes of the photo itself, from the media hosts only. */
+    readonly download: (candidate: PhotoCandidate, maxBytes: number) => Effect.Effect<Uint8Array, FetchError>
   }
 >()("@refood/importer/PhotoSearch") {
   static readonly layer = Layer.effect(
@@ -209,20 +286,33 @@ export class PhotoSearch extends Context.Service<
         urlParams: Readonly<Record<string, string>> = {}
       ) =>
         Effect.gen(function* () {
-          const response: HttpClientResponse.HttpClientResponse = yield* client.get(url, { urlParams })
-          if (response.status === 404) {
+          const response: HttpClientResponse.HttpClientResponse = yield* client
+            .get(url, { urlParams })
+            .pipe(Effect.mapError((cause) => unusable("network", cause)))
+          const { status } = response
+          if (status === 404) {
             return Option.none<S["Type"]>()
           }
-          if (response.status < 200 || response.status > 299) {
-            yield* Effect.fail(new Error(`status ${response.status.toString()}`))
+          if (status < 200 || status > 299) {
+            const now = yield* Clock.currentTimeMillis
+            yield* Effect.fail(
+              new AnswerFailed({
+                reason: `status-${status.toString()}`,
+                retryAfter:
+                  status === 429 || status >= 500
+                    ? Option.some(retryAfterOf(response.headers["retry-after"], now))
+                    : Option.none()
+              })
+            )
           }
           const body = yield* response.stream.pipe(
+            Stream.mapError((cause) => unusable("network", cause)),
             Stream.runFoldEffect(
               () => ({ size: 0, chunks: new Array<Uint8Array>() }),
               (read, chunk) => {
                 const size = read.size + chunk.length
                 if (size > maxAnswerBytes) {
-                  return Effect.fail(new Error("answer too large"))
+                  return Effect.fail(unusable("too-large"))
                 }
                 read.chunks.push(chunk)
                 return Effect.succeed({ size, chunks: read.chunks })
@@ -230,30 +320,41 @@ export class PhotoSearch extends Context.Service<
             )
           )
           const text = new TextDecoder().decode(Buffer.concat(body.chunks))
-          return Option.some(yield* Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(text))
+          return Option.some(
+            yield* Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(text).pipe(
+              Effect.mapError((cause) => unusable("unreadable", cause))
+            )
+          )
         }).pipe(Effect.provideService(HttpClient.TracerDisabledWhen, () => true))
 
       const commons = (params: Readonly<Record<string, string>>) =>
-        Effect.gen(function* () {
-          const answer = yield* getJson(CommonsAnswer, "https://commons.wikimedia.org/w/api.php", {
-            action: "query",
-            format: "json",
-            formatversion: "2",
-            prop: "imageinfo",
-            iiprop: "url|mime|extmetadata",
-            iiurlwidth: "1920",
-            iiextmetadatafilter: "License|Artist|NonFree",
-            ...params
+        askingAgain(
+          Effect.gen(function* () {
+            const answer = yield* getJson(CommonsAnswer, "https://commons.wikimedia.org/w/api.php", {
+              action: "query",
+              format: "json",
+              formatversion: "2",
+              prop: "imageinfo",
+              iiprop: "url|mime|extmetadata",
+              iiurlwidth: "1920",
+              iiextmetadatafilter: "License|Artist|NonFree",
+              ...params
+            })
+            const found = yield* Effect.fromOption(answer, () => unusable("status-404"))
+            if (found.error !== undefined) {
+              yield* Effect.fail(
+                new AnswerFailed({
+                  reason: found.error.code,
+                  retryAfter: temporaryErrors.has(found.error.code) ? Option.some(Duration.zero) : Option.none()
+                })
+              )
+            }
+            const pages = readItems(CommonsPage, found.query?.pages ?? [])
+            return pages
+              .toSorted((left, right) => (left.index ?? 0) - (right.index ?? 0))
+              .flatMap((page) => commonsCandidate(page) ?? [])
           })
-          const accepted = yield* Effect.fromOption(
-            Option.filter(answer, (found) => found.error === undefined),
-            () => new Error("Commons refused the query")
-          )
-          const pages = readItems(CommonsPage, accepted.query?.pages ?? [])
-          return pages
-            .toSorted((left, right) => (left.index ?? 0) - (right.index ?? 0))
-            .flatMap((page) => commonsCandidate(page) ?? [])
-        })
+        )
 
       /** The Commons records of files another source pointed at. */
       const commonsFiles = (names: readonly string[]) => {
@@ -283,7 +384,7 @@ export class PhotoSearch extends Context.Service<
       const openverseImages = "https://api.openverse.org/v1/images/"
 
       const searches: Readonly<
-        Record<PhotoSourceName, (dish: string) => Effect.Effect<readonly PhotoCandidate[], unknown>>
+        Record<PhotoSourceName, (dish: string) => Effect.Effect<readonly PhotoCandidate[], AnswerFailed>>
       > = {
         wikipedia: (dish) =>
           Effect.all([wikipediaFiles("uk", dish), wikipediaFiles("en", dish)], { concurrency: 2 }).pipe(
@@ -308,7 +409,7 @@ export class PhotoSearch extends Context.Service<
               ).pipe(
                 Effect.flatMap((answer) =>
                   Option.match(answer, {
-                    onNone: () => Effect.fail(new Error("TheMealDB search is missing")),
+                    onNone: () => Effect.fail(unusable("status-404")),
                     onSome: ({ meals }) =>
                       commonsFiles(
                         readItems(Meal, meals ?? []).flatMap((meal) => commonsFileName(meal.strImageSource) ?? [])
@@ -324,7 +425,7 @@ export class PhotoSearch extends Context.Service<
             mature: "false",
             page_size: (perSource * 2).toString()
           }).pipe(
-            Effect.flatMap((answer) => Effect.fromOption(answer)),
+            Effect.flatMap((answer) => Effect.fromOption(answer, () => unusable("status-404"))),
             Effect.map(({ results }) =>
               readItems(OpenverseImage, results)
                 .flatMap((image) => openverseCandidate(image) ?? [])
@@ -333,31 +434,18 @@ export class PhotoSearch extends Context.Service<
           )
       }
 
-      const bounded = <A, E>(source: PhotoSourceName, effect: Effect.Effect<A, E>) =>
+      const bounded = <A>(source: PhotoSourceName, effect: Effect.Effect<A, AnswerFailed>) =>
         effect.pipe(
           Effect.timeout(photoSourceTimeout),
-          Effect.mapError((cause) => new SourceUnavailable({ source, cause }))
+          Effect.mapError(
+            (cause) =>
+              new SourceUnavailable({
+                source,
+                reason: cause._tag === "AnswerFailed" ? cause.reason : "timeout",
+                cause
+              })
+          )
         )
-
-      const find = Effect.fn("PhotoSearch.find")(function* (dish: string) {
-        const outcomes = yield* Effect.forEach(
-          ["wikipedia", "wikimediaCommons", "theMealDb", "openverse"] as const,
-          (source) =>
-            bounded(source, searches[source](dish)).pipe(
-              Effect.map((candidates) => ({ candidates, unavailable: new Array<PhotoSourceName>() })),
-              Effect.catch(() =>
-                Effect.logWarning("A photo source did not answer", { source }).pipe(
-                  Effect.as({ candidates: new Array<PhotoCandidate>(), unavailable: [source] })
-                )
-              )
-            ),
-          { concurrency: 4 }
-        )
-        return {
-          candidates: unique(outcomes.flatMap((outcome) => outcome.candidates)),
-          unavailable: outcomes.flatMap((outcome) => outcome.unavailable)
-        }
-      })
 
       const resolve = Effect.fn("PhotoSearch.resolve")((ref: PhotoRef) =>
         Match.valueTags(ref, {
@@ -376,18 +464,64 @@ export class PhotoSearch extends Context.Service<
         })
       )
 
-      const download = Effect.fn("PhotoSearch.download")(function* (candidate: PhotoCandidate, maxBytes: number) {
-        if (!isMediaUrl(candidate.imageUrl)) {
-          yield* Effect.fail(new ForeignMediaHost())
-        }
-        const fetched = yield* fetcher.get(candidate.imageUrl, imageFetchLimits(maxBytes))
-        if (!isMediaUrl(fetched.url.href)) {
-          yield* Effect.fail(new ForeignMediaHost())
-        }
-        return fetched.body
+      /** The photos recently found or looked up. A failed lookup is not kept. */
+      const remembered = yield* Cache.makeWith(resolve, {
+        capacity: rememberedPhotos,
+        timeToLive: (exit) => (Exit.isSuccess(exit) ? rememberedFor : Duration.zero)
+      })
+      const previews = yield* Semaphore.make(previewsAtOnce)
+
+      const find = Effect.fn("PhotoSearch.find")(function* (dish: string) {
+        const outcomes = yield* Effect.forEach(
+          ["wikipedia", "wikimediaCommons", "theMealDb", "openverse"] as const,
+          (source) =>
+            bounded(source, searches[source](dish)).pipe(
+              Effect.map((candidates) => ({ candidates, unavailable: new Array<PhotoSourceName>() })),
+              Effect.catch(({ reason }) =>
+                Effect.logWarning("A photo source did not answer", { source, reason }).pipe(
+                  Effect.as({ candidates: new Array<PhotoCandidate>(), unavailable: [source] })
+                )
+              )
+            ),
+          { concurrency: 4 }
+        )
+        const candidates = unique(outcomes.flatMap((outcome) => outcome.candidates))
+        yield* Effect.forEach(candidates, (candidate) => Cache.set(remembered, candidate.ref, Option.some(candidate)), {
+          discard: true
+        })
+        return { candidates, unavailable: outcomes.flatMap((outcome) => outcome.unavailable) }
       })
 
-      return PhotoSearch.of({ find, resolve, download })
+      /** One image from `hosts` only, redirects included. */
+      const fetchImage = (url: string, hosts: ReadonlySet<string>, maxBytes: number) =>
+        fetcher
+          .get(url, { ...imageFetchLimits(maxBytes), hosts, userAgent: settings.userAgent })
+          .pipe(Effect.map((fetched) => fetched.body))
+
+      const preview = Effect.fn("PhotoSearch.preview")(
+        function* (ref: PhotoRef, maxBytes: number) {
+          const found = yield* Cache.get(remembered, ref)
+          if (Option.isNone(found)) {
+            return Option.none<Uint8Array>()
+          }
+          const fetched = fetchImage(found.value.thumbnailUrl, photoPreviewHosts, maxBytes)
+          return Option.some(yield* previews.withPermit(fetched))
+        },
+        // The error's tag and codes only: its cause holds URLs.
+        Effect.tapError((error) =>
+          Effect.logWarning("A photo preview failed", {
+            error: error._tag,
+            reason: "reason" in error ? error.reason : undefined,
+            status: "status" in error ? error.status : undefined
+          })
+        )
+      )
+
+      const download = Effect.fn("PhotoSearch.download")((candidate: PhotoCandidate, maxBytes: number) =>
+        fetchImage(candidate.imageUrl, photoMediaHosts, maxBytes)
+      )
+
+      return PhotoSearch.of({ find, resolve, preview, download })
     })
   )
 }

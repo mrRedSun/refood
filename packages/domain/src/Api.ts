@@ -292,6 +292,11 @@ export const PhotoChoice = Schema.TaggedUnion({
 })
 export type PhotoChoice = typeof PhotoChoice.Type
 
+/** What a Member types to search for other photos than the Recipe's title finds. */
+const PhotoSearchTerm = Schema.String.check(Schema.isMaxLength(200), Schema.isPattern(/\S/u))
+
+const WebpBytes = Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "image/webp" }))
+
 const recipeParams = { id: RecipeId }
 const recipeErrors = [HouseholdRequired, RecipeNotFound] as const
 
@@ -374,10 +379,24 @@ export class RecipesGroup extends HttpApiGroup.make("recipes")
       success: RecipeView,
       error: [...recipeErrors, RevisionNotFound, RevisionPurged, RevisionConflict]
     }),
+    // Each `thumbnailUrl` of the answer is a `previewPhoto` path: the web app's CSP allows no other host.
     HttpApiEndpoint.get("findPhotos", "/:id/photos", {
       params: recipeParams,
+      query: { q: Schema.optional(PhotoSearchTerm) },
       success: PhotoSearchResult,
       error: recipeErrors
+    }),
+    HttpApiEndpoint.get("previewPhoto", "/photos/preview", {
+      query: { ref: Schema.fromJsonString(PhotoRef) },
+      success: WebpBytes,
+      error: [
+        HouseholdRequired,
+        PhotoNotFound,
+        PhotoSourceUnavailable,
+        ImageUnavailable,
+        ImageTooLarge,
+        ImageUnsupported
+      ]
     }),
     HttpApiEndpoint.put("choosePhoto", "/:id/photo", {
       params: recipeParams,
@@ -403,8 +422,6 @@ export class RecipesGroup extends HttpApiGroup.make("recipes")
   )
   .middleware(SessionAuth)
   .prefix("/api/recipes") {}
-
-const WebpBytes = Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "image/webp" }))
 
 const mediaEndpoint = {
   params: { id: MediaId },

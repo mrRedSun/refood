@@ -21,7 +21,7 @@ import { type CheckedUrl, checkUrl, type UrlRefusal } from "./Url.ts"
 
 /** The URL, an address it resolved to, a redirect or the response broke a rule; fetching again will not help. */
 export class FetchRefused extends Data.TaggedError("FetchRefused")<{
-  readonly reason: UrlRefusal | "tooManyRedirects" | "contentType"
+  readonly reason: UrlRefusal | "host" | "tooManyRedirects" | "contentType"
   readonly address?: AddressRefusal | undefined
 }> {}
 
@@ -236,6 +236,10 @@ export interface FetchLimits {
   readonly maxBytes: number
   /** Media types accepted, in lower case, such as `text/html`. */
   readonly contentTypes: readonly string[]
+  /** The hosts the fetch may reach, checked on every hop before it connects; any public one when absent. */
+  readonly hosts?: ReadonlySet<string>
+  /** Sent as the User-Agent in place of `refood-importer`. */
+  readonly userAgent?: string
 }
 
 export interface Fetched {
@@ -377,9 +381,10 @@ export class GuardedFetch extends Context.Service<
                 host: checked.host,
                 address,
                 headers: {
-                  accept: limits.contentTypes.join(", "),
+                  // Some servers answer 406 to a list with no fallback; the type is checked on the answer.
+                  accept: `${limits.contentTypes.join(", ")}, */*;q=0.1`,
                   "accept-encoding": "gzip, deflate, br",
-                  "user-agent": "refood-importer"
+                  "user-agent": limits.userAgent ?? "refood-importer"
                 }
               })
             ),
@@ -392,6 +397,9 @@ export class GuardedFetch extends Context.Service<
           const check = checkUrl(target, base)
           if (check._tag === "Refused") {
             return Effect.fail(new FetchRefused({ reason: check.reason, address: check.address }))
+          }
+          if (limits.hosts !== undefined && !limits.hosts.has(check.checked.host)) {
+            return Effect.fail(new FetchRefused({ reason: "host" }))
           }
           return hop(check.checked, limits).pipe(
             Effect.flatMap((result) => {
