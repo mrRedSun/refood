@@ -58,7 +58,8 @@ const Gate = HttpRouter.middleware(
   Effect.gen(function* () {
     const settings = yield* ApiSettings
     const identify = yield* identifier
-    const limit = makeRateLimit(300)
+    // Per Member and hour: a busy client polling an import stays well inside it.
+    const limit = makeRateLimit(1200)
     const metadataUrl = `${settings.origin}/.well-known/oauth-protected-resource/mcp`
 
     return (handler) =>
