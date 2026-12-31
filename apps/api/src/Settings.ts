@@ -76,7 +76,7 @@ export class ApiSettings extends Context.Service<ApiSettings, ApiSettingsShape>(
     sessionLifetime: Config.Duration("SESSION_LIFETIME").pipe(Config.withDefault(Duration.days(14))),
     inviteLifetime: Config.Duration("INVITE_LIFETIME").pipe(Config.withDefault(defaultInviteLifetime)),
     webDir: Config.option(Config.NonEmptyString("REFOOD_WEB_DIR")),
-    mediaRoot: Config.schema(AbsolutePath, "MEDIA_ROOT").pipe(Config.withDefault("/data/media")),
+    mediaRoot: Config.schema(AbsolutePath, "REFOOD_MEDIA_DIR").pipe(Config.withDefault("/data/media")),
     maxImageBytes: Config.schema(ImageBytes, "MEDIA_MAX_IMAGE_BYTES").pipe(Config.withDefault(10 * 1024 * 1024)),
     userAgent: Config.NonEmptyString("PHOTO_SEARCH_USER_AGENT").pipe(Config.withDefault("refood-photo-finder/1.0")),
     theMealDbKey: Config.option(Config.Redacted("THEMEALDB_API_KEY")),

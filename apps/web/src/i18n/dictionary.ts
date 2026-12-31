@@ -1,4 +1,4 @@
-import type { AgentFailure, Meal, SilpoReturn, Unit } from "@refood/domain"
+import type { AgentFailure, Meal, SilpoReturn, Unit, McpScope } from "@refood/domain"
 import type { ChangeKind, ThemeName } from "@refood/ui"
 import type { ToolKind } from "../features/chat/tools.ts"
 import type { ToolOutcome } from "../features/chat/turn.ts"
@@ -84,6 +84,8 @@ export interface Dictionary {
     readonly historyFailed: string
     readonly actionFailed: string
     readonly tooLong: string
+    readonly notSent: string
+    readonly retry: string
     readonly conversation: string
     readonly tools: Readonly<Record<ToolKind, string>>
     readonly toolStates: Readonly<Record<"running" | ToolOutcome, string>>
@@ -98,6 +100,7 @@ export interface Dictionary {
     readonly cartLine: (from: number, to: number) => string
     readonly recipeCard: string
     readonly importStarted: string
+    readonly importArrives: string
     readonly imported: string
     readonly proposalTitle: string
     readonly proposalHint: string
@@ -311,5 +314,43 @@ export interface Dictionary {
     readonly telegramNotLinked: string
     readonly signOut: string
     readonly signOutFailed: string
+  }
+  readonly connections: {
+    readonly loadFailed: string
+    readonly actionFailed: string
+    readonly copy: string
+    readonly copied: string
+    readonly copyFailed: string
+    readonly done: string
+    readonly cancel: string
+    readonly connected: (count: number) => string
+    readonly linked: (name: string) => string
+    readonly linkHint: string
+    readonly linkTelegram: string
+    readonly accounts: string
+    readonly accountsEmpty: string
+    readonly unlink: string
+    readonly unlinkNamed: (name: string) => string
+    readonly connectHint: string
+    readonly address: string
+    readonly apps: string
+    readonly appsEmpty: string
+    readonly appDetail: (host: string, connected: Date) => string
+    readonly disconnect: string
+    readonly disconnectNamed: (name: string) => string
+    readonly tokens: string
+    readonly tokensHint: string
+    readonly tokensEmpty: string
+    readonly newToken: string
+    readonly tokenName: string
+    readonly access: string
+    readonly scopes: Readonly<Record<McpScope, string>>
+    readonly lifetime: string
+    readonly days: (count: number) => string
+    readonly create: string
+    readonly secretHint: string
+    readonly expires: (date: Date) => string
+    readonly revoke: string
+    readonly revokeNamed: (name: string) => string
   }
 }

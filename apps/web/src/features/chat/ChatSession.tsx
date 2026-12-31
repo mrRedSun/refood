@@ -37,8 +37,13 @@ export interface ChatSession {
   readonly open: (id: ChatThreadId) => void
   /** Loads the open thread again, as after a dropped connection. */
   readonly reload: () => void
-  /** Sends a message, starting a thread first when none is open. False when it could not be sent. */
+  /**
+   * Sends a message, starting a thread first when none is open. False when a turn is already running;
+   * a message that could not be sent stays in the conversation, marked so.
+   */
   readonly send: (text: string, locale: Locale) => Promise<boolean>
+  /** Sends a message that could not be sent once more. */
+  readonly retry: (key: number, text: string, locale: Locale) => void
   readonly stop: () => void
   readonly apply: (key: number, index: number, action: ProposedAction, description: Description) => void
   readonly undo: (key: number, checkpointId: AgentCheckpointId) => void
@@ -144,12 +149,24 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
     async (text: string, locale: Locale): Promise<boolean> => {
       if (running.current) return false
       running.current = true
+      const key = nextKey.current
+      nextKey.current += 2
+      scrollTarget.current = key
+      dispatch({ _tag: "Sent", key, text })
+      const controller = new AbortController()
+      turnAbort.current = controller
       let id = current.current
       if (id === undefined) {
         const created = outcomeOf(await run(withApi((api) => api.createThread)))
+        // Another thread was opened while this one was being made, so there is nothing here to update.
+        if (current.current !== undefined) {
+          running.current = false
+          return true
+        }
         if (created._tag !== "Ok") {
           running.current = false
-          return false
+          dispatch({ _tag: "NotSent", key })
+          return true
         }
         id = created.value.id
         current.current = id
@@ -158,27 +175,34 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
         reloadThreads()
       }
       const thread = id
-      const key = nextKey.current
-      nextKey.current += 2
-      scrollTarget.current = key
-      dispatch({ _tag: "Sent", key, text })
-      const controller = new AbortController()
-      turnAbort.current = controller
+      let answered = false
       void consume(
         (api) => api.turn(thread, text, locale),
         (event) => {
+          answered = true
           if (current.current === thread) dispatch({ _tag: "Event", key: key + 1, event })
         },
         controller.signal
       ).then((how) => {
         running.current = false
-        if (current.current === thread) dispatch({ _tag: "Cut", key: key + 1, how })
+        if (current.current !== thread) return
+        if (how === "connectionLost" && !answered) dispatch({ _tag: "NotSent", key })
+        else dispatch({ _tag: "Cut", key: key + 1, how })
         // The server names a chat from what was said in it.
         reloadThreads()
       })
       return true
     },
     [run, consume, reloadThreads]
+  )
+
+  const retry = useCallback(
+    (key: number, text: string, locale: Locale) => {
+      if (running.current) return
+      dispatch({ _tag: "Dropped", key })
+      void send(text, locale)
+    },
+    [send]
   )
 
   const stop = useCallback(() => {
@@ -227,12 +251,27 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
       open,
       reload,
       send,
+      retry,
       stop,
       apply,
       undo,
       takeScrollTarget
     }),
-    [threads, startThread, threadId, history, conversation, open, reload, send, stop, apply, undo, takeScrollTarget]
+    [
+      threads,
+      startThread,
+      threadId,
+      history,
+      conversation,
+      open,
+      reload,
+      send,
+      retry,
+      stop,
+      apply,
+      undo,
+      takeScrollTarget
+    ]
   )
 
   return <ChatContext value={session}>{children}</ChatContext>

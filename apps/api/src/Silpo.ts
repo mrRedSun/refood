@@ -1,20 +1,15 @@
-import { SilpoConnectionStoreLive, SilpoRefreshLockLive } from "@refood/db"
-import { SilpoClientStore, SilpoStoreUnavailable } from "@refood/domain"
+import {
+  SilpoAuthAttemptRepositoryLive,
+  SilpoClientStoreLive,
+  SilpoConnectionStoreLive,
+  SilpoRefreshLockLive
+} from "@refood/db"
 import { SilpoClient, SilpoNotConnected, SilpoSettings } from "@refood/silpo"
-import { Config, Effect, Layer, Option } from "effect"
-import { FetchHttpClient } from "effect/http"
-
-/** Only connecting an account reads this, and no endpoint does that yet; it brings the table. */
-const NoClientStore = Layer.succeed(
-  SilpoClientStore,
-  SilpoClientStore.of({
-    get: () => Effect.fail(new SilpoStoreUnavailable({ cause: "no client store" })),
-    saveIfAbsent: () => Effect.fail(new SilpoStoreUnavailable({ cause: "no client store" }))
-  })
-)
+import { Config, Effect, Layer, Redacted } from "effect"
+import { SilpoAccounts } from "./SilpoAccounts.ts"
 
 /** Without Silpo settings nobody can have connected, so every cart call says so. */
-export const SilpoDisabled = Layer.succeed(
+const NoSilpoClient = Layer.succeed(
   SilpoClient,
   SilpoClient.of({
     startAuthorization: () => Effect.die(new Error("Silpo is not configured")),
@@ -27,22 +22,29 @@ export const SilpoDisabled = Layer.succeed(
   })
 )
 
-const SilpoEnabled = SilpoClient.layer.pipe(
+/** Silpo switched off: the cart and the account both answer that there is none. */
+export const SilpoDisabled = Layer.merge(NoSilpoClient, SilpoAccounts.disabled)
+
+const SilpoEnabled = SilpoAccounts.layer.pipe(
+  Layer.provideMerge(SilpoClient.layer),
   Layer.provide([
     SilpoSettings.layerConfig,
     SilpoConnectionStoreLive,
     SilpoRefreshLockLive({ lockTimeout: "5000 ms" }),
-    NoClientStore,
-    FetchHttpClient.layer
+    SilpoClientStoreLive,
+    SilpoAuthAttemptRepositoryLive
   ])
 )
 
 /**
- * The live Silpo client when `SILPO_TOKEN_KEYS` is set, and then every Silpo setting must be valid;
- * otherwise the disabled one. Needs the database.
+ * The live Silpo client and accounts when `SILPO_TOKEN_KEYS` is set, and then every Silpo setting
+ * must be valid; otherwise the disabled ones. Needs the database, the api's settings and an
+ * `HttpClient`.
  */
 export const SilpoLive = Layer.unwrap(
-  Effect.map(Config.option(Config.Redacted("SILPO_TOKEN_KEYS")), (keys) =>
-    Option.isSome(keys) ? SilpoEnabled : SilpoDisabled
+  Effect.map(
+    Config.Redacted("SILPO_TOKEN_KEYS").pipe(Config.withDefault(Redacted.make(""))),
+    // Compose passes an unset variable on as an empty one.
+    (keys) => (Redacted.value(keys) === "" ? SilpoDisabled : SilpoEnabled)
   )
 )

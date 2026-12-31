@@ -116,6 +116,34 @@ describe("a chat turn", () => {
     expect(screen.queryByText("The connection dropped before the reply finished.")).toBeNull()
   })
 
+  it("keeps a message that got no answer, and sends it again on Retry", async () => {
+    let attempts = 0
+    const turn = vi.fn(() => {
+      attempts += 1
+      return attempts === 1
+        ? Stream.fail(new ApiUnavailable({ cause: "offline" }))
+        : Stream.fromIterable([event({ _tag: "TextDelta", text: "Borshch." }), event({ _tag: "Done" })])
+    })
+    renderApp("/chat", { api: fakeApi({ turn }) })
+    const user = await send("Plan dinner")
+    expect(await screen.findByText("Couldn't send the message.")).toBeDefined()
+    expect(screen.getByText("Plan dinner")).toBeDefined()
+    await user.click(screen.getByRole("button", { name: "Retry" }))
+    expect(await screen.findByText("Borshch.")).toBeDefined()
+    expect(screen.queryByText("Couldn't send the message.")).toBeNull()
+    expect(screen.getAllByText("Plan dinner")).toHaveLength(1)
+  })
+
+  it("says at the message that it was not sent when no chat could be started", async () => {
+    const turn = vi.fn(() => Stream.fromIterable([event({ _tag: "Done" })]))
+    const createThread = Effect.fail(new ApiUnavailable({ cause: "offline" }))
+    renderApp("/chat", { api: fakeApi({ createThread, turn }) })
+    await send("Plan dinner")
+    expect(await screen.findByText("Couldn't send the message.")).toBeDefined()
+    expect(screen.getByRole("button", { name: "Retry" })).toBeDefined()
+    expect(turn).not.toHaveBeenCalled()
+  })
+
   it("names a reply that was cut short", async () => {
     const turn = () => Stream.fromIterable([event({ _tag: "Failed", reason: "replyIncomplete" })])
     renderApp("/chat", { api: fakeApi({ turn }) })
@@ -159,6 +187,33 @@ describe("a chat turn", () => {
     await user.click(button)
     expect(apply).toHaveBeenCalledWith(action)
     expect(await screen.findByText("Applied")).toBeDefined()
+  })
+
+  it("says a tapped import has started and links to its progress", async () => {
+    const job = "7d8e9f0a-1b2c-4d3e-8f40-516273849506"
+    const action = { tool: "import_recipe_from_url", input: { url: "https://example.org/borshch" } }
+    const turn = () => Stream.fromIterable([event({ _tag: "Proposal", action }), event({ _tag: "Done" })])
+    const apply = () =>
+      Stream.fromIterable([event({ _tag: "Card", card: { _tag: "ImportJob", jobId: job } }), event({ _tag: "Done" })])
+    const { router } = renderApp("/chat", { api: fakeApi({ turn, apply }) })
+    const user = await send("Import this")
+    await user.click(await screen.findByRole("button", { name: /example\.org/u }))
+    expect(await screen.findByText("Recipe import started")).toBeDefined()
+    expect(screen.queryByText("Applied")).toBeNull()
+    await user.click(screen.getByRole("button", { name: "See import progress" }))
+    await waitFor(() => {
+      expect(router.state.location.href).toContain(job)
+    })
+  })
+
+  it("says where the Recipe will appear when a tapped import names no job", async () => {
+    const action = { tool: "import_recipe_from_url", input: { url: "https://example.org/borshch" } }
+    const turn = () => Stream.fromIterable([event({ _tag: "Proposal", action }), event({ _tag: "Done" })])
+    const apply = () => Stream.fromIterable([event({ _tag: "Done" })])
+    renderApp("/chat", { api: fakeApi({ turn, apply }) })
+    const user = await send("Import this")
+    await user.click(await screen.findByRole("button", { name: /example\.org/u }))
+    expect(await screen.findByText("The Recipe will appear in Recipes when it's ready.")).toBeDefined()
   })
 
   it("names the recipe to delete in Ukrainian", async () => {

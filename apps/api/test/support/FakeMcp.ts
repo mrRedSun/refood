@@ -4,11 +4,8 @@ import { DnsResolver, GuardedFetch, HttpsTransport } from "@refood/importer"
 import { DateTime, Effect, Layer, Option } from "effect"
 import { randomUUID } from "node:crypto"
 
-/** A client metadata document served on a host, which resolves to `address`. */
-export interface TestDocument {
-  readonly address: string
-  readonly body: unknown
-}
+/** A document served on a host, which resolves to `address`: HTML when `html` is set, else JSON. */
+export type TestDocument = { readonly address: string } & ({ readonly body: unknown } | { readonly html: string })
 
 /** The real guarded fetcher over scripted DNS and HTTPS, keyed by document URL. */
 export const fakeFetcher = (documents: ReadonlyMap<string, TestDocument>) =>
@@ -23,12 +20,17 @@ export const fakeFetcher = (documents: ReadonlyMap<string, TestDocument>) =>
           )
       }),
       Layer.succeed(HttpsTransport, {
-        send: ({ url }) =>
-          Effect.succeed({
-            status: documents.has(url.href) ? 200 : 404,
-            header: (name: string) => (name === "content-type" ? "application/json" : undefined),
-            readBody: () => Effect.succeed(new TextEncoder().encode(JSON.stringify(documents.get(url.href)?.body)))
+        send: ({ url }) => {
+          const document = documents.get(url.href)
+          const isPage = document !== undefined && "html" in document
+          const text = isPage ? document.html : JSON.stringify(document?.body)
+          return Effect.succeed({
+            status: document === undefined ? 404 : 200,
+            header: (name: string) =>
+              name === "content-type" ? (isPage ? "text/html; charset=utf-8" : "application/json") : undefined,
+            readBody: () => Effect.succeed(new TextEncoder().encode(text))
           })
+        }
       })
     ])
   )

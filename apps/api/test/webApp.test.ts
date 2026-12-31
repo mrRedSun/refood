@@ -6,7 +6,6 @@ import { SecureRandom } from "effect/crypto"
 import { HttpRouter } from "effect/http"
 import { AppRoutes } from "../src/App.ts"
 import { cacheControlFor, isSafePath, isServerPath, webAppContentSecurityPolicy } from "../src/http/WebApp.ts"
-import { UnavailableFeatures, UnavailableTranslator } from "../src/mcp/Unavailable.ts"
 import { ApiSettings } from "../src/Settings.ts"
 import { fakeFetcher, fakeMcpRepository } from "./support/FakeMcp.ts"
 import { emptyState, fakeRepositories } from "./support/Fakes.ts"
@@ -19,6 +18,7 @@ import {
   UnusedRecipes,
   UnusedTranslations
 } from "./support/TestApp.ts"
+import { TestTools, UnusedChat, UnusedImports } from "./support/Unused.ts"
 
 const indexHtml =
   '<!doctype html><html><head><script type="module" src="/assets/index-a1b2c3.js"></script></head></html>'
@@ -53,14 +53,15 @@ const appServing = (webDir: string) =>
       UnusedTranslations,
       UnusedPlanning,
       Layer.succeed(HouseholdData, { forScope: () => Effect.die("no Household data in api tests") }),
-      UnavailableFeatures,
-      UnavailableTranslator,
+      UnusedChat,
+      UnusedImports,
       UnusedMedia,
       SecureRandom.layerWebCrypto,
       Layer.succeed(ApiSettings, { ...testSettings("https://auth.test"), webDir: Option.some(webDir) }),
       NodeHttpServer.layerHttpServices
     )
-    const { handler, dispose } = HttpRouter.toWebHandler(AppRoutes.pipe(Layer.provide(services)), {
+    const tooled = Layer.provideMerge(TestTools, services)
+    const { handler, dispose } = HttpRouter.toWebHandler(AppRoutes.pipe(Layer.provide(tooled)), {
       disableLogger: true
     })
     yield* Effect.addFinalizer(() => Effect.promise(dispose))
@@ -231,21 +232,24 @@ describe("apps/api web app", () => {
           AppRoutes.pipe(
             Layer.provide(HttpRouter.layer),
             Layer.provide(
-              Layer.mergeAll(
-                fakeRepositories(emptyState()),
-                fakeMcpRepository(),
-                fakeFetcher(new Map()),
-                UnusedOidc,
-                UnusedRecipes,
-                UnusedTranslations,
-                UnusedPlanning,
-                Layer.succeed(HouseholdData, { forScope: () => Effect.die("no Household data in api tests") }),
-                UnavailableFeatures,
-                UnavailableTranslator,
-                UnusedMedia,
-                SecureRandom.layerWebCrypto,
-                Layer.succeed(ApiSettings, { ...testSettings("https://auth.test"), webDir: Option.some(empty) }),
-                NodeHttpServer.layerHttpServices
+              Layer.provideMerge(
+                TestTools,
+                Layer.mergeAll(
+                  fakeRepositories(emptyState()),
+                  fakeMcpRepository(),
+                  fakeFetcher(new Map()),
+                  UnusedOidc,
+                  UnusedRecipes,
+                  UnusedTranslations,
+                  UnusedPlanning,
+                  Layer.succeed(HouseholdData, { forScope: () => Effect.die("no Household data in api tests") }),
+                  UnusedChat,
+                  UnusedImports,
+                  UnusedMedia,
+                  SecureRandom.layerWebCrypto,
+                  Layer.succeed(ApiSettings, { ...testSettings("https://auth.test"), webDir: Option.some(empty) }),
+                  NodeHttpServer.layerHttpServices
+                )
               )
             )
           )

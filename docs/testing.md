@@ -9,6 +9,8 @@ Two suites run against a real Postgres, read from `REFOOD_TEST_DATABASE_URL`: a 
 - `packages/db/test/`: the repositories and migrations. Each file creates its own database and drops it afterwards.
 - `apps/api/test/e2e/`: the assembled api over real HTTP, described below.
 
+The server must be UTF-8 with a locale that knows Cyrillic letters, as in production, because one test searches Ukrainian titles in another case. The `postgres` image's default does.
+
 ### With Docker
 
 ```sh
@@ -24,7 +26,7 @@ With Postgres 16 installed (`/usr/lib/postgresql/16/bin` on Debian and Ubuntu), 
 
 ```sh
 PGBIN=/usr/lib/postgresql/16/bin
-"$PGBIN/initdb" -D /tmp/refood-pg -U refood --auth=trust
+"$PGBIN/initdb" -D /tmp/refood-pg -U refood --auth=trust --encoding=UTF8 --locale=C.UTF-8
 "$PGBIN/pg_ctl" -D /tmp/refood-pg -o "-p 54329 -k /tmp -c listen_addresses=127.0.0.1" -l /tmp/refood-pg.log start
 REFOOD_TEST_DATABASE_URL=postgres://refood@127.0.0.1:54329/postgres pnpm check
 "$PGBIN/pg_ctl" -D /tmp/refood-pg stop && rm -rf /tmp/refood-pg
@@ -34,16 +36,17 @@ To run only the end-to-end suite, use `pnpm vitest run apps/api/test/e2e` with t
 
 ## The api end to end
 
-`apps/api/test/e2e/` starts the api the way `main.ts` does, through `makeServer` in `apps/api/src/App.ts`, and talks to it over HTTP on a port the OS picks. Only two parts differ from production:
+`apps/api/test/e2e/` starts the api the way `main.ts` does, through `makeServer` in `apps/api/src/App.ts`, and talks to it over HTTP on a port the OS picks. Only these parts differ from production:
 
 - **Settings** are given directly: the public origin is `https://refood.test`, as if behind the TLS proxy the app runs behind, and the test browser sends that origin's addresses to the real socket.
-- **The model** is a scripted `LanguageModel` that translates from a small dictionary and records each call. A line it has no translation for fails the test.
+- **The model** is a scripted `LanguageModel` that translates from a small dictionary and records each call. A line it has no translation for fails the test. Chat answers, tool calls and extracted recipes are queued by each scenario.
+- **The ways out to the internet** are fakes: the guarded fetcher finds only the pages a scenario names, and Silpo is an authorization server in the test process (`apps/api/test/support/FakeSilpoServer.ts`) that checks PKCE, the client and the redirect, and accepts each code once.
 
-Everything else is the live code: the migrations run on a new, empty database, sign-in goes through OIDC discovery, keys and token exchange against an issuer running in the test process (`apps/api/test/support/FakeIssuer.ts`), and sessions, Households, invites, Recipes and the translation cache are stored in Postgres. The rest of the configuration (`DATABASE_URL`, `MODEL_API_KEY`) comes from a `ConfigProvider` holding only those values, so nothing from your environment leaks in.
+Everything else is the live code: the migrations run on a new, empty database, sign-in goes through OIDC discovery, keys and token exchange against an issuer running in the test process (`apps/api/test/support/FakeIssuer.ts`), and sessions, Households, invites, Recipes and the translation cache are stored in Postgres. The rest of the configuration (`DATABASE_URL`, `MODEL_API_KEY`, and `SILPO_*` where a scenario needs it) comes from a `ConfigProvider` holding only those values, so nothing from your environment leaks in.
 
 The test browser keeps cookies, sends `Origin` the way a browser does (on every request that is not a plain `GET`), and follows redirects by hand, refusing any host but the app and the test issuer, so the suite never leaves localhost.
 
-The scenarios:
+The scenarios in `api.test.ts`:
 
 1. `/health` answers.
 2. Signing in: `/api/auth/me` is refused, then the whole redirect through the issuer sets the session cookie and `/api/auth/me` returns the Member. A replayed callback is refused, and signing out ends the session.
@@ -53,3 +56,11 @@ The scenarios:
 6. Isolation: a Member of another Household gets `404` for that Household's Recipe and its translations, and nothing reaches the model.
 7. CSRF: a write without the app's `Origin`, or with another one, is refused and changes nothing, the invite form included.
 8. Graceful shutdown: with a translation held inside the model, closing the server stops new connections, lets that request finish, and then closes the database pool.
+
+The files beside it cover one feature each:
+
+- `chat.test.ts`: a turn that saves a Recipe and its Undo; a deletion that waits for a tap once a Recipe's text was read, in later turns too; sharing a thread; a browser that goes away mid-answer; Ask Chef about the step on screen.
+- `imports.test.ts`: a page, pasted text and a photo, each ending in a Recipe; the servings a page leaves out; links that cannot be read.
+- `silpo.test.ts`: connecting, sharing and disconnecting; a callback that is replayed, forged, or opened in another session; the client metadata document; Silpo switched off.
+
+Each of them also checks that a Member of another Household is refused.

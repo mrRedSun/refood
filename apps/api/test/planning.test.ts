@@ -26,13 +26,14 @@ import { HttpServer } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { randomBytes, randomUUID } from "node:crypto"
 import { RecipeAccess } from "../src/http/RecipeHandlers.ts"
-import { UnavailableFeatures, UnavailableTranslator } from "../src/mcp/Unavailable.ts"
 import { ApiSettings } from "../src/Settings.ts"
 import { SilpoDisabled } from "../src/Silpo.ts"
+import { SilpoAccounts } from "../src/SilpoAccounts.ts"
 import { hashToken } from "../src/Tokens.ts"
 import { fakeFetcher } from "./support/FakeMcp.ts"
 import { serve, testSettings, UnusedMedia, UnusedOidc, UnusedTranslations } from "./support/TestApp.ts"
 import { hasTestDatabase, TestDatabase } from "./support/TestDatabase.ts"
+import { TestTools, UnusedChat, UnusedImports } from "./support/Unused.ts"
 
 const connectionId = SilpoConnectionId.make(randomUUID())
 const beet = SilpoProductId.make("beet-1kg")
@@ -95,7 +96,7 @@ const FakeSilpo = Layer.succeed(
   })
 )
 
-const services = (silpoLayer: Layer.Layer<SilpoClient>) =>
+const untooled = (silpoLayer: Layer.Layer<SilpoClient>) =>
   Layer.mergeAll(
     MemberRepositoryLive,
     SessionRepositoryLive,
@@ -109,8 +110,9 @@ const services = (silpoLayer: Layer.Layer<SilpoClient>) =>
     PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
     silpoLayer,
     HouseholdData.layer,
-    UnavailableFeatures,
-    UnavailableTranslator,
+    SilpoAccounts.disabled,
+    UnusedChat,
+    UnusedImports,
     UnusedMedia,
     UnusedOidc,
     UnusedTranslations,
@@ -118,6 +120,8 @@ const services = (silpoLayer: Layer.Layer<SilpoClient>) =>
     Layer.succeed(ApiSettings, testSettings("https://auth.test")),
     HttpServer.layerServices
   )
+
+const services = (silpoLayer: Layer.Layer<SilpoClient>) => Layer.provideMerge(TestTools, untooled(silpoLayer))
 
 /** A signed-in Member of a new Household. */
 const member = Effect.gen(function* () {

@@ -6,8 +6,8 @@ import type { ChatView } from "./useChatView.ts"
 
 /** What was said in the open thread, with its loading and failed states. */
 export const Transcript = ({ view }: { readonly view: ChatView }) => {
-  const { t } = useI18n()
-  const { history, conversation, threadId, open } = view.session
+  const { t, locale } = useI18n()
+  const { history, conversation, threadId, open, retry, streaming } = view.session
   return (
     <>
       {history === "loading" ? (
@@ -34,7 +34,26 @@ export const Transcript = ({ view }: { readonly view: ChatView }) => {
       {conversation.map((entry) => (
         <div key={entry.key} id={`chat-entry-${String(entry.key)}`} className="scroll-mt-20 dense:scroll-mt-4">
           {entry._tag === "Member" ? (
-            <UserMessage text={entry.text} />
+            <div className="flex flex-col gap-2">
+              <UserMessage text={entry.text} />
+              {entry.delivery === "failed" ? (
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <p role="alert" className="text-footnote text-danger">
+                    {t.chat.notSent}
+                  </p>
+                  <Button
+                    variant="secondary"
+                    icon={RotateCcw}
+                    disabled={streaming}
+                    onClick={() => {
+                      retry(entry.key, entry.text, locale)
+                    }}
+                  >
+                    {t.chat.retry}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           ) : (
             <TurnView turnKey={entry.key} turn={entry.turn} />
           )}

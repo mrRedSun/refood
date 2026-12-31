@@ -26,7 +26,7 @@ describe("media settings", () => {
   it.effect("refuse a relative root and a limit out of range", () =>
     Effect.gen(function* () {
       for (const env of [
-        { MEDIA_ROOT: "media" },
+        { REFOOD_MEDIA_DIR: "media" },
         { MEDIA_MAX_IMAGE_BYTES: "0" },
         { MEDIA_MAX_IMAGE_BYTES: "1000000000" }
       ]) {

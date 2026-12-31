@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from "react"
+import { useLayoutEffect, useRef, type KeyboardEvent } from "react"
 import { cx } from "../cx.ts"
 import { ArrowUp, Plus, Square } from "../icons.tsx"
 import { IconButton } from "./IconButton.tsx"
@@ -42,18 +42,16 @@ export const Composer = ({
   const text = value.trim()
   const canSend = text.length > 0 && !streaming
 
-  const fit = () => {
+  // Fitted to whatever the parent holds: a sent message empties it, and a refused one keeps its text.
+  useLayoutEffect(() => {
     const element = field.current
     if (element === null) return
     element.style.height = "auto"
-    element.style.height = `${String(Math.min(element.scrollHeight, maxHeight))}px`
-  }
+    if (value !== "") element.style.height = `${String(Math.min(element.scrollHeight, maxHeight))}px`
+  }, [value])
 
   const send = () => {
-    if (!canSend) return
-    onSend(text)
-    const element = field.current
-    if (element !== null) element.style.height = "auto"
+    if (canSend) onSend(text)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -82,7 +80,6 @@ export const Composer = ({
         placeholder={placeholder}
         onChange={(event) => {
           onValueChange(event.target.value)
-          fit()
         }}
         onKeyDown={onKeyDown}
         className={cx(

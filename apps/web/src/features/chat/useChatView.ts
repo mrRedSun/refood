@@ -1,5 +1,4 @@
-import type { ImportJobId } from "@refood/domain"
-import type { ChatThreadId } from "@refood/domain"
+import type { ChatThreadId, ImportJobId } from "@refood/domain"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useCallback, useEffect, useState } from "react"
 import { useNotices } from "../../app/Notices.tsx"
@@ -47,9 +46,7 @@ export const useChatView = () => {
     }
     setDraft("")
     void session.send(text, locale).then((sent) => {
-      if (sent) return
-      setDraft(text)
-      notify(t.chat.actionFailed)
+      if (!sent) setDraft(text)
     })
   }
 
