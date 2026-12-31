@@ -130,7 +130,9 @@ const merge = (
     ingredients,
     steps,
     sourceUrl,
-    grounding: []
+    grounding: [],
+    ...read?.details,
+    ...stated?.details
   }
   const search = Option.orElse(read?.englishSearch ?? Option.none(), () =>
     locale === "en" ? titleText : Option.none<string>()

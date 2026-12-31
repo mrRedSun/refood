@@ -66,6 +66,38 @@ describe("extractionPrompt", () => {
 })
 
 describe("fromExtraction", () => {
+  it("converts a spoon the text states, keeping its words and marking the estimate", () => {
+    const [flour] = fromExtraction(
+      extraction([{ name: "борошно", quantity: 2, unit: "tbsp", quote: "2 ст. л. борошна" }]),
+      pasted("2 ст. л. борошна")
+    ).ingredients
+    assert.deepStrictEqual(Option.getOrUndefined(flour?.amount ?? Option.none())?.unit, "g")
+    assert.strictEqual(flour?.asWritten, "2 ст. л. борошна")
+    assert.strictEqual(Option.getOrUndefined(flour?.confidence ?? Option.none())?._tag, "Estimated")
+  })
+
+  it("keeps the details the material states, and leaves out what it does not", () => {
+    const draft = fromExtraction(
+      extraction([{ name: "буряк", quantity: 2, unit: "piece", quote: null, note: "натерти", group: null }], {
+        description: "Густий борщ.",
+        prepMinutes: 20,
+        cookMinutes: null,
+        totalMinutes: -5,
+        equipment: ["каструля, 4 л", "  "],
+        tips: [],
+        storage: null
+      }),
+      pasted("борщ")
+    )
+    assert.deepStrictEqual(draft.details, {
+      description: "Густий борщ.",
+      prepMinutes: 20,
+      equipment: ["каструля, 4 л"]
+    })
+    assert.strictEqual(draft.ingredients[0]?.note, "натерти")
+    assert.notProperty(draft.ingredients[0] ?? {}, "group")
+  })
+
   const source = "Борщ на 6 порцій: 2 буряки, 300 г капусти і 1,5 л води."
 
   it("trusts an amount only when the domain's evidence check finds its quote in the text", () => {

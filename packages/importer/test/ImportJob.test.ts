@@ -251,8 +251,10 @@ describe("ImportJob", () => {
       const draft = draftOf(yield* runJob(page("https://blog.example/beets")))
       assert.deepStrictEqual(
         draft.ingredients.map((ingredient) => Option.getOrUndefined(ingredient.confidence)?._tag),
-        ["FromSource", "FromSource", "Estimated"]
+        ["FromSource", "Estimated", "Estimated"]
       )
+      // A spoon is converted, so the figure is an estimate and the checked words stay beside it.
+      assert.strictEqual(draft.ingredients[1]?.asWritten, "2 tablespoons of sunflower oil")
     }).pipe(Effect.provide(setup.layer))
   })
 

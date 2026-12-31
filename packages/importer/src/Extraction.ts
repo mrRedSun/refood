@@ -3,6 +3,8 @@ import {
   clipText,
   Confidence,
   Ingredient,
+  inKitchenUnits,
+  isKitchenUnit,
   Locale,
   PositiveQuantity,
   RecipeStep,
@@ -11,6 +13,7 @@ import {
 } from "@refood/domain"
 import { Option, Schema } from "effect"
 import type { Prompt } from "effect/ai"
+import { detailsOf, type RecipeDetails, statedText } from "./Draft.ts"
 
 /** What the model returns for one extraction. It is model output, so nothing in it is trusted yet. */
 export const ExtractedIngredient = Schema.Struct({
@@ -19,7 +22,16 @@ export const ExtractedIngredient = Schema.Struct({
   unit: Schema.NullOr(Unit).annotate({ description: "The unit of the quantity; piece for a count." }),
   quote: Schema.NullOr(Schema.String).annotate({
     description: "The exact words of the material that state this amount, copied character for character, or null."
-  })
+  }),
+  note: Schema.optionalKey(
+    Schema.NullOr(Schema.String).annotate({ description: "How the material says to prepare it, or null." })
+  ),
+  group: Schema.optionalKey(
+    Schema.NullOr(Schema.String).annotate({ description: "The part of the dish the material lists it under, or null." })
+  ),
+  optional: Schema.optionalKey(
+    Schema.NullOr(Schema.Boolean).annotate({ description: "true when the material says it can be left out." })
+  )
 })
 export type ExtractedIngredient = typeof ExtractedIngredient.Type
 
@@ -32,7 +44,30 @@ export const Extraction = Schema.Struct({
   steps: Schema.Array(Schema.String),
   englishSearch: Schema.String.annotate({
     description: "A few English words naming the dish and its main ingredients, to search an English recipe index."
-  })
+  }),
+  description: Schema.optionalKey(
+    Schema.NullOr(Schema.String).annotate({ description: "The material's own short description of the dish, or null." })
+  ),
+  prepMinutes: Schema.optionalKey(
+    Schema.NullOr(Schema.Finite).annotate({ description: "Preparation time the material states, or null." })
+  ),
+  cookMinutes: Schema.optionalKey(
+    Schema.NullOr(Schema.Finite).annotate({ description: "Cooking time the material states, or null." })
+  ),
+  totalMinutes: Schema.optionalKey(
+    Schema.NullOr(Schema.Finite).annotate({ description: "Total time the material states, or null." })
+  ),
+  equipment: Schema.optionalKey(
+    Schema.NullOr(Schema.Array(Schema.String)).annotate({
+      description: "Tools and pans the material names, with their sizes."
+    })
+  ),
+  tips: Schema.optionalKey(
+    Schema.NullOr(Schema.Array(Schema.String)).annotate({ description: "Advice the material gives." })
+  ),
+  storage: Schema.optionalKey(
+    Schema.NullOr(Schema.String).annotate({ description: "How the material says to store or reheat it, or null." })
+  )
 })
 export type Extraction = typeof Extraction.Type
 
@@ -88,6 +123,9 @@ const instructions = [
   "For each amount, copy into quote the exact words of the text that state it. If the text states no amount,",
   "you may estimate a typical one and set quote to null, or leave quantity and unit null.",
   "Amounts read from a photo always have quote null.",
+  "Give each amount in the material's own unit; do not convert it.",
+  "Fill the description, times, equipment, tips, storage and ingredient notes only with what the material",
+  "states. Leave them null otherwise, and never make them up.",
   "If the material holds no recipe, set found to false and leave the lists empty."
 ].join("\n")
 
@@ -281,6 +319,29 @@ const videoConfidenceOf = (
   })
 }
 
+/** The note, group and optional flag the material gives an ingredient. */
+const asideOf = (extracted: ExtractedIngredient) => {
+  const note = statedText(extracted.note, 200)
+  const group = statedText(extracted.group, 200)
+  return {
+    ...(note === undefined ? {} : { note }),
+    ...(group === undefined ? {} : { group }),
+    ...(extracted.optional === true ? { optional: true } : {})
+  }
+}
+
+/** The amount in pieces, grams or millilitres, keeping the words that were checked beside a converted one. */
+const inKitchenWords = (ingredient: Ingredient): Ingredient => {
+  const quoted = Option.filter(ingredient.confidence, Confidence.guards.FromSource)
+  const unmeasured = Option.exists(ingredient.amount, (amount) => !isKitchenUnit(amount.unit))
+  const converted = inKitchenUnits(
+    unmeasured && Option.isSome(quoted)
+      ? { ...ingredient, asWritten: clipText(quoted.value.quote.trim(), 200).trim() }
+      : ingredient
+  )
+  return Option.exists(converted.amount, (amount) => isKitchenUnit(amount.unit)) ? converted : ingredient
+}
+
 const ingredientOf = <I extends ExtractedIngredient>(
   extracted: I,
   confidence: (extracted: I, name: string, amount: ReadAmount) => Confidence
@@ -290,7 +351,9 @@ const ingredientOf = <I extends ExtractedIngredient>(
     Option.flatMap((quantity) => asQuantity(Math.round(quantity * 1000) / 1000)),
     Option.map((quantity) => ({ quantity, unit: extracted.unit ?? "piece" }))
   )
+  const aside = asideOf(extracted)
   return asIngredient({
+    ...aside,
     name,
     amount: Option.getOrNull(amount),
     confidence: Option.getOrNull(Option.map(amount, (value) => confidence(extracted, name, value))),
@@ -298,7 +361,10 @@ const ingredientOf = <I extends ExtractedIngredient>(
     nutrition: null
   }).pipe(
     // An amount outside the domain's bounds is dropped, and the ingredient kept without it.
-    Option.orElse(() => asIngredient({ name, amount: null, confidence: null, grams: null, nutrition: null }))
+    Option.orElse(() =>
+      asIngredient({ ...aside, name, amount: null, confidence: null, grams: null, nutrition: null })
+    ),
+    Option.map(inKitchenWords)
   )
 }
 
@@ -310,6 +376,7 @@ export interface ExtractedDraft {
   readonly ingredients: readonly Ingredient[]
   readonly steps: readonly RecipeStep[]
   readonly englishSearch: Option.Option<string>
+  readonly details: RecipeDetails
 }
 
 const draftOf = <I extends ExtractedIngredient>(
@@ -328,7 +395,8 @@ const draftOf = <I extends ExtractedIngredient>(
     steps: extraction.steps
       .slice(0, maxLines)
       .flatMap((text) => Option.toArray(asStep({ text: clipText(text.trim(), 4000), timerSeconds: null }))),
-    englishSearch: search === "" ? Option.none() : Option.some(search)
+    englishSearch: search === "" ? Option.none() : Option.some(search),
+    details: detailsOf(extraction)
   }
 }
 
