@@ -211,6 +211,8 @@ export interface Fetched {
   /** Where the body came from, after redirects. */
   readonly url: URL
   readonly contentType: string
+  /** The `charset` parameter of the Content-Type header, in lower case, if it had one. */
+  readonly charset: string | undefined
   readonly body: Uint8Array
 }
 
@@ -263,8 +265,17 @@ const interpret = (response: TransportResponse, url: URL, limits: FetchLimits): 
   }
   return response.readBody(limits.maxBytes).pipe(
     Effect.catchTag("BodyTooLarge", () => Effect.fail(new FetchTooLarge())),
-    Effect.map((body): Hop => ({ _tag: "Body", fetched: { url, contentType, body } }))
+    Effect.map((body): Hop => ({
+      _tag: "Body",
+      fetched: { url, contentType, charset: charsetOf(response.header("content-type")), body }
+    }))
   )
+}
+
+/** The `charset` parameter of a Content-Type header, in lower case. */
+export const charsetOf = (header: string | undefined): string | undefined => {
+  const match = /;\s*charset\s*=\s*"?([\w.:-]+)"?/iu.exec(header ?? "")
+  return match?.[1]?.toLowerCase()
 }
 
 /**
