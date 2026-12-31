@@ -7,6 +7,7 @@ export {
   parseDenyList
 } from "./Address.ts"
 export * from "./Draft.ts"
+export { commonsFileName } from "./CommonsFile.ts"
 export {
   BodyTooLarge,
   DnsResolver,
@@ -26,6 +27,18 @@ export {
   type TransportResponse
 } from "./GuardedFetch.ts"
 export { defaultImportLimits, ImportJob, type ImportLimits } from "./ImportJob.ts"
+export { commonsLicense, type FoundLicense, openverseLicense } from "./License.ts"
+export {
+  ForeignMediaHost,
+  imageContentTypes,
+  imageFetchLimits,
+  photoMediaHosts,
+  PhotoSearch,
+  PhotoSearchSettings,
+  type PhotoSearchSettingsShape,
+  photoSourceTimeout,
+  SourceUnavailable
+} from "./PhotoSearch.ts"
 export { checkUrl, type CheckedUrl, type UrlCheck, type UrlRefusal } from "./Url.ts"
 
 /** The package name, which the apps check they can reach through the workspace. */
