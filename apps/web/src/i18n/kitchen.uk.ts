@@ -204,6 +204,7 @@ export const kitchenUk: KitchenStrings = {
       timedOut: "Імпорт тривав надто довго.",
       cancelled: "Ви скасували імпорт."
     },
+    videoLimit: (length) => `Можна щонайбільше ${length}.`,
     asks: {
       pickRecipe: "Рецептів кілька. Виберіть, який залишити.",
       confirmEstimates: "Деякі кількості приблизні. Перевірте їх.",

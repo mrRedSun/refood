@@ -409,7 +409,7 @@ stateDiagram-v2
   NeedsInput --> [*]
 ```
 
-Every state can also end in `Failed`, with a typed reason. The web app receives the stages over SSE and the bot turns them into message edits. The latest stage is saved with the ImportJob, so a client that reconnects starts from it. Cancelling interrupts the fiber, which ends its subprocesses and removes its directory.
+Every state can also end in `Failed`, with a typed reason; a video that is `tooLong` also carries the longest the server accepts (`maxVideoSeconds`), which the web app and the bot name. The web app receives the stages over SSE and the bot turns them into message edits. The latest stage is saved with the ImportJob, so a client that reconnects starts from it. Cancelling interrupts the fiber, which ends its subprocesses and removes its directory.
 
 ### Two languages
 

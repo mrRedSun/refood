@@ -31,6 +31,8 @@ export interface Messages {
   readonly stage: Readonly<Record<StageName, string>>
   readonly step: (number: number, total: number, label: string) => string
   readonly importFailed: Readonly<Record<ImportFailure, string>>
+  /** Follows `importFailed.tooLong`: how long a video may be. */
+  readonly videoLimit: (minutes: number, seconds: number) => string
   readonly deliveryFailed: string
   readonly saved: string
   readonly notSavedServings: string
@@ -157,6 +159,8 @@ const en: Messages = {
     timedOut: "The import took too long. Please try again.",
     cancelled: "Cancelled."
   },
+  videoLimit: (minutes, seconds) =>
+    `It can be up to ${[minutes > 0 ? `${minutes.toString()} min` : "", seconds > 0 ? `${seconds.toString()} s` : ""].filter(Boolean).join(" ")}.`,
   deliveryFailed: "The recipe was read, but I could not send it here.",
   saved: "Saved to your recipes.",
   notSavedServings: "Not saved: the number of servings is unknown.",
@@ -281,6 +285,8 @@ const uk: Messages = {
     timedOut: "Імпорт тривав надто довго. Спробуйте ще раз.",
     cancelled: "Скасовано."
   },
+  videoLimit: (minutes, seconds) =>
+    `Можна щонайбільше ${[minutes > 0 ? `${minutes.toString()} хв` : "", seconds > 0 ? `${seconds.toString()} с` : ""].filter(Boolean).join(" ")}.`,
   deliveryFailed: "Рецепт прочитано, але надіслати його сюди не вдалося.",
   saved: "Збережено у ваші рецепти.",
   notSavedServings: "Не збережено: кількість порцій невідома.",

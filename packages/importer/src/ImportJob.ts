@@ -52,7 +52,10 @@ export const defaultImportLimits: ImportLimits = {
 export const pageContentTypes = ["text/html", "application/xhtml+xml"]
 
 /** An import stopped for a reason the Member is shown. Stays in memory. */
-class ImportStopped extends Data.TaggedError("ImportStopped")<{ readonly reason: ImportFailure }> {}
+class ImportStopped extends Data.TaggedError("ImportStopped")<{
+  readonly reason: ImportFailure
+  readonly maxVideoSeconds?: number
+}> {}
 
 const stop = (reason: ImportFailure) => new ImportStopped({ reason })
 
@@ -331,7 +334,12 @@ export class ImportJob extends Context.Service<
           yield* emit(progress(ImportStage.cases.ReadingSource.make({})))
           const evidence = yield* videos
             .collect(source, (step) => emit(progress(ImportStage.cases[step].make({}))))
-            .pipe(Effect.mapError((rejected) => stop(rejected.reason)))
+            .pipe(
+              Effect.mapError(
+                ({ reason, maxVideoSeconds }) =>
+                  new ImportStopped({ reason, ...(maxVideoSeconds === undefined ? {} : { maxVideoSeconds }) })
+              )
+            )
           yield* emit(progress(ImportStage.cases.Extracting.make({})))
           const extracted = yield* extractVideo(evidence)
           return merge(Option.none(), Option.some(extracted), Option.some(canonicalUrl(source)))
@@ -389,7 +397,12 @@ export class ImportJob extends Context.Service<
               const emit = (update: ImportUpdate) => Effect.asVoid(Queue.offer(queue, update))
               const last: Terminal = yield* pipeline(source, emit).pipe(
                 Effect.catchTag("ImportStopped", (stopped) =>
-                  Effect.succeed(ImportUpdate.cases.Failed.make({ reason: stopped.reason }))
+                  Effect.succeed(
+                    ImportUpdate.cases.Failed.make({
+                      reason: stopped.reason,
+                      ...(stopped.maxVideoSeconds === undefined ? {} : { maxVideoSeconds: stopped.maxVideoSeconds })
+                    })
+                  )
                 )
               )
               yield* emit(last)

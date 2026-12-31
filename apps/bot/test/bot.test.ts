@@ -154,6 +154,18 @@ describe("an import", () => {
     )
   })
 
+  it.effect("says how long a video may be", () => {
+    const world = linked()
+    world.importRun = () => Stream.make({ _tag: "Failed", reason: "tooLong", maxVideoSeconds: 240 } as const)
+    return inWorld(
+      world,
+      Effect.gen(function* () {
+        yield* deliver(message(olena, reel))
+        assert.strictEqual(world.posted.at(-1)?.text, "The video is too long to import. It can be up to 4 min.")
+      })
+    )
+  })
+
   it.effect("is interrupted by /reset, ends its status line, and the chat goes on", () => {
     const world = linked()
     world.importRun = () => Stream.never

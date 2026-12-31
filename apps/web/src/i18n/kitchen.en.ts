@@ -202,6 +202,7 @@ export const kitchenEn: KitchenStrings = {
       timedOut: "The import took too long.",
       cancelled: "You cancelled the import."
     },
+    videoLimit: (length) => `It can be up to ${length}.`,
     asks: {
       pickRecipe: "There is more than one recipe. Pick the one to keep.",
       confirmEstimates: "Some amounts are estimates. Please check them.",

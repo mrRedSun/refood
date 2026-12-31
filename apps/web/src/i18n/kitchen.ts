@@ -182,6 +182,8 @@ export interface KitchenStrings {
     readonly progress: string
     readonly stages: Readonly<Record<ImportStage["_tag"], string>>
     readonly failures: Readonly<Record<ImportFailure, string>>
+    /** Follows the `tooLong` failure: how long a video may be. */
+    readonly videoLimit: (length: string) => string
     readonly asks: Readonly<Record<ImportAsk, string>>
     readonly cancel: string
     readonly connectionLost: string

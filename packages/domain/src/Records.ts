@@ -110,7 +110,11 @@ export const ImportStage = Schema.TaggedUnion({
   Grounding: {},
   Completed: {},
   NeedsInput: { ask: ImportAsk },
-  Failed: { reason: ImportFailure }
+  Failed: {
+    reason: ImportFailure,
+    /** How long a video may be, on a `tooLong` failure: the server's setting when it refused. */
+    maxVideoSeconds: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0)))
+  }
 })
 export type ImportStage = typeof ImportStage.Type
 

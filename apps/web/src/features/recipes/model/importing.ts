@@ -1,5 +1,7 @@
-import type { ImportJobId } from "@refood/domain"
+import type { ImportJobId, ImportStage } from "@refood/domain"
 import { Option } from "effect"
+import type { Dictionary } from "../../../i18n/dictionary.ts"
+import { splitDuration } from "../../cooking/model/duration.ts"
 import {
   isFinalStage,
   type ImportError,
@@ -86,6 +88,14 @@ export const importStages = [
 ] as const
 
 export const isTerminal = (progress: ImportProgress): boolean => isFinalStage(progress.stage)
+
+/** Why an import stopped, with the video limit where the server named it. */
+export const failureLine = (t: Dictionary, failed: Extract<ImportStage, { readonly _tag: "Failed" }>): string => {
+  const line = t.kitchen.importing.failures[failed.reason]
+  if (failed.maxVideoSeconds === undefined) return line
+  const { hours, minutes, seconds } = splitDuration(failed.maxVideoSeconds)
+  return `${line} ${t.kitchen.importing.videoLimit(t.kitchen.cooking.duration(hours, minutes, seconds))}`
+}
 
 export type ImportProblem = "invalidLink" | "invalidVideo" | "emptyText" | "noPhoto"
 
