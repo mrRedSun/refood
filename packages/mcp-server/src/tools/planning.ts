@@ -1,5 +1,8 @@
 import { NotFound, type PlanWithSlots } from "@refood/db"
 import {
+  addDays,
+  dateInWords,
+  type DishChange,
   ingredientKey,
   Meal,
   MealSlot,
@@ -88,12 +91,41 @@ const weekCard = (context: CallContext, weekStart: typeof MondayDate.Type, slots
 const currentWeekCard = (context: CallContext, weekStart: typeof MondayDate.Type) =>
   Effect.flatMap(planFor(context, weekStart), ({ slots }) => weekCard(context, weekStart, slots))
 
+/** A day of a week as a tool answers it, so that no reader has to work out its date. */
+const dayOf = (context: CallContext, weekStart: typeof MondayDate.Type, day: number) => {
+  const date = addDays(weekStart, day)
+  return { date, when: dateInWords(context.locale, date) }
+}
+
+const weekDays = (context: CallContext, weekStart: typeof MondayDate.Type) =>
+  [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, ...dayOf(context, weekStart, day) }))
+
+/** The stored slots, each with its date. */
+const datedSlots = (context: CallContext, weekStart: typeof MondayDate.Type, slots: readonly MealSlot[]) =>
+  Effect.forEach(slots, (slot) =>
+    Effect.map(encoded(MealSlot, slot), (stored) => Object.assign({}, stored, dayOf(context, weekStart, slot.day)))
+  )
+
+/** The dish a week card shows at a place, as one change to tell the Member. */
+const dishAt = (
+  card: ToolCard,
+  kind: DishChange["kind"],
+  place: Pick<MealSlot, "day" | "meal">
+): readonly DishChange[] =>
+  card._tag !== "WeeklyPlan"
+    ? []
+    : card.slots.flatMap((slot) =>
+        slot.day === place.day && slot.meal === place.meal && Option.isSome(slot.recipe)
+          ? [{ kind, dish: slot.recipe.value.title, date: Option.some(addDays(card.weekStart, slot.day)) }]
+          : []
+      )
+
 const listCard = (list: ShoppingList) => ToolCard.cases.ShoppingList.make({ listId: list.id, items: list.items })
 
 export const planningTools = [
   defineTool({
     name: "get_weekly_plan",
-    description: "The WeeklyPlan starting on a Monday, its MealSlots and ShoppingList.",
+    description: "The WeeklyPlan starting on a Monday, its days with their dates, its MealSlots and ShoppingList.",
     input: Schema.Struct({ weekStart: MondayDate }),
     scopes: ["plan:read"],
     readOnly: true,
@@ -101,13 +133,25 @@ export const planningTools = [
       Effect.gen(function* () {
         const found = yield* context.repositories.plans.forWeek(weekStart)
         if (Option.isNone(found)) {
-          return trusted({ plan: null, slots: [], shoppingList: null })
+          return trusted({
+            plan: null,
+            days: weekDays(context, weekStart),
+            slots: [],
+            shoppingList: null,
+            note: "Nothing is planned this week. If the Member only asked to see it, say so and offer to plan it."
+          })
         }
         const list = yield* context.repositories.lists.forPlan(found.value.plan.id)
         const data = {
           plan: yield* encoded(WeeklyPlan, found.value.plan),
-          slots: yield* encoded(Schema.Array(MealSlot), found.value.slots),
-          shoppingList: yield* encoded(Schema.OptionFromNullOr(ShoppingList), list)
+          days: weekDays(context, weekStart),
+          slots: yield* datedSlots(context, weekStart, found.value.slots),
+          shoppingList: yield* encoded(Schema.OptionFromNullOr(ShoppingList), list),
+          ...(Option.isSome(list)
+            ? {}
+            : {
+                note: "This week has no shopping list. Do not make one unless the Member asks for it: say there is none and offer."
+              })
         }
         const cards = [
           yield* weekCard(context, weekStart, found.value.slots),
@@ -134,6 +178,7 @@ export const planningTools = [
       Effect.gen(function* () {
         const { plan, slots } = yield* ensurePlan(context, weekStart)
         const input = { day, meal, recipeId: Option.fromNullOr(recipeId), servings }
+        const before = yield* weekCard(context, weekStart, slots)
         const existing = slots.find((slot) => slot.day === day && slot.meal === meal)
         // Emptying a slot, or putting another Recipe in it, drops a planned meal.
         if (existing !== undefined && Option.isSome(existing.recipeId) && existing.recipeId.value !== recipeId) {
@@ -144,7 +189,12 @@ export const planningTools = [
             ? context.repositories.plans.addSlot(plan.id, input)
             : context.repositories.plans.updateSlot(existing.id, existing.version, input)
         )
-        return trusted(yield* encoded(MealSlot, slot), yield* currentWeekCard(context, weekStart))
+        const card = yield* currentWeekCard(context, weekStart)
+        const [dated] = yield* datedSlots(context, weekStart, [slot])
+        return {
+          ...trusted(dated ?? null, card),
+          changes: recipeId === null ? dishAt(before, "removed", slot) : dishAt(card, "changed", slot)
+        }
       })
   }),
   defineTool({
@@ -161,10 +211,17 @@ export const planningTools = [
         if (found.length === 0) {
           yield* Effect.fail(new NotFound({ kind: "MealSlot" }))
         }
+        const before = yield* weekCard(context, weekStart, slots)
         yield* Effect.forEach(found, (slot) =>
           context.change(context.repositories.plans.removeSlot(slot.id, slot.version))
         )
-        return trusted({ removed: found.map((slot) => slot.id) }, yield* currentWeekCard(context, weekStart))
+        return {
+          ...trusted(
+            { removed: found.map((slot) => slot.id), ...dayOf(context, weekStart, day) },
+            yield* currentWeekCard(context, weekStart)
+          ),
+          changes: dishAt(before, "removed", { day, meal })
+        }
       })
   }),
   defineTool({
@@ -195,12 +252,13 @@ export const planningTools = [
             })
           )
         )
-        return trusted(yield* encoded(Schema.Array(MealSlot), copied), yield* currentWeekCard(context, to))
+        return trusted(yield* datedSlots(context, to, copied), yield* currentWeekCard(context, to))
       })
   }),
   defineTool({
     name: "generate_shopping_list",
-    description: "Builds the week's ShoppingList from its meals, replacing the earlier one.",
+    description:
+      "Builds the week's ShoppingList from its meals, replacing the earlier one. Only when the Member asks to make or update the list, never to show it.",
     input: Schema.Struct({ weekStart: MondayDate }),
     scopes: ["plan:write"],
     readOnly: false,

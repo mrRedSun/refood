@@ -21,8 +21,5 @@ const summary = ({ content, id, image }: StoredRecipe): RecipeSummary => ({
   photo: image
 })
 
-/** The most Recipes one list card shows. */
-const listed = 20
-
 export const recipeListCards = (recipes: readonly StoredRecipe[]): readonly ToolCard[] =>
-  recipes.length === 0 ? [] : [ToolCard.cases.RecipeList.make({ recipes: recipes.slice(0, listed).map(summary) })]
+  recipes.length === 0 ? [] : [ToolCard.cases.RecipeList.make({ recipes: recipes.map(summary) })]

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { type McpScope, SilpoProductId, PositiveQuantity, RecipeContent } from "@refood/domain"
+import { IsoDate, type McpScope, SilpoProductId, PositiveQuantity, RecipeContent } from "@refood/domain"
 import { SilpoNoActiveCart, type SilpoSession, SilpoUnavailable } from "@refood/silpo"
 import { Deferred, Fiber, Option, Schema, Effect } from "effect"
 import { TestClock } from "effect/testing"
@@ -502,6 +502,34 @@ describe("a step that names its ingredients", () => {
         for (const name of ["create_recipe", "update_recipe", "get_recipe", "get_import_job"]) {
           assert.include(tools.definitions.find((tool) => tool.name === name)?.description, "{{n|words}}")
         }
+      })
+    )
+  })
+})
+
+describe("the plan's tools", () => {
+  it.effect("answer every day with its date in words, and name what they changed", () => {
+    const world = makeWorld()
+    return inTools(
+      world,
+      Effect.gen(function* () {
+        const tools = yield* McpTools
+        yield* tools.call(home, everyScope, "create_recipe", { content })
+        const member = { ...home, locale: "uk" as const }
+        yield* tools.turn(member, (session) =>
+          Effect.gen(function* () {
+            const empty = yield* session.call("get_weekly_plan", { weekStart })
+            assert.include(JSON.stringify(empty.content), "offer to plan it")
+            const set = yield* session.call("set_meal_slot", dinner(idOf(world)))
+            assert.include(JSON.stringify(set.content), "понеділок, 4 січня")
+            assert.deepStrictEqual(set.changes, [
+              { kind: "changed", dish: content.title, date: Option.some(IsoDate.make(weekStart)) }
+            ])
+            const shown = yield* session.call("get_weekly_plan", { weekStart })
+            assert.include(JSON.stringify(shown.content), "неділя, 10 січня")
+            assert.include(JSON.stringify(shown.content), "has no shopping list")
+          })
+        )
       })
     )
   })

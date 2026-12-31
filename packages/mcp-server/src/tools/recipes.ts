@@ -109,12 +109,48 @@ export const saveSuggestionTool = (suggestions: Pick<SuggestionStore["Service"],
         )
       ).pipe(
         Effect.flatMap(({ recipe }) =>
-          encoded(SavedCardResult, { cardId, recipeId: recipe.id, revisionId: recipe.revisionId })
-        ),
-        // Ids only, so it brings no outside text into the turn.
-        Effect.map((data) => trusted(data))
+          Effect.map(
+            encoded(SavedCardResult, { cardId, recipeId: recipe.id, revisionId: recipe.revisionId }),
+            // Ids only for the model, so it brings no outside text into the turn.
+            (data) => ({
+              ...trusted(data),
+              changes: [{ kind: "added" as const, dish: recipe.content.title, date: Option.none() }]
+            })
+          )
+        )
       )
   })
+
+const list = ({ repositories }: CallContext, query: Option.Option<string>, limit = 30) =>
+  repositories.recipes
+    .list({ query, limit })
+    .pipe(
+      Effect.flatMap((found) =>
+        Effect.map(encoded(Schema.Array(RecipeView), found.map(view)), (data) =>
+          untrusted(data, ...recipeListCards(found))
+        )
+      )
+    )
+
+/** The tools that list the Household's Recipes. They need no service, so the evaluation runs them too. */
+export const recipeListTools = [
+  defineTool({
+    name: "list_recipes",
+    description: `The Household's Recipes, most recently revised first. ${stepReferences}`,
+    input: Schema.Struct({ limit: Limit }),
+    scopes: ["recipes:read"],
+    readOnly: true,
+    run: ({ limit }, context) => list(context, Option.none(), limit)
+  }),
+  defineTool({
+    name: "search_recipes",
+    description: `Recipes whose title contains the query. ${stepReferences}`,
+    input: Schema.Struct({ query: Query, limit: Limit }),
+    scopes: ["recipes:read"],
+    readOnly: true,
+    run: ({ query, limit }, context) => list(context, Option.some(query), limit)
+  })
+]
 
 /**
  * Recipe tools. A Recipe does not record whether it was imported, so every result that carries
@@ -126,38 +162,12 @@ export const recipeTools = Effect.gen(function* () {
   const photos = yield* RecipePhotos
   const suggestions = yield* SuggestionStore
 
-  const list = ({ repositories }: CallContext, query: Option.Option<string>, limit = 30) =>
-    repositories.recipes
-      .list({ query, limit })
-      .pipe(
-        Effect.flatMap((found) =>
-          Effect.map(encoded(Schema.Array(RecipeView), found.map(view)), (data) =>
-            untrusted(data, ...recipeListCards(found))
-          )
-        )
-      )
-
   /** The Recipe as the result's data, with its card. */
   const shown = (recipe: StoredRecipe, result: typeof trusted) =>
     Effect.map(encoded(RecipeView, view(recipe)), (data) => result(data, recipeCard(recipe)))
 
   return [
-    defineTool({
-      name: "list_recipes",
-      description: `The Household's Recipes, most recently revised first. ${stepReferences}`,
-      input: Schema.Struct({ limit: Limit }),
-      scopes: ["recipes:read"],
-      readOnly: true,
-      run: ({ limit }, context) => list(context, Option.none(), limit)
-    }),
-    defineTool({
-      name: "search_recipes",
-      description: `Recipes whose title contains the query. ${stepReferences}`,
-      input: Schema.Struct({ query: Query, limit: Limit }),
-      scopes: ["recipes:read"],
-      readOnly: true,
-      run: ({ query, limit }, context) => list(context, Option.some(query), limit)
-    }),
+    ...recipeListTools,
     defineTool({
       name: "get_recipe",
       description: `One Recipe with its current content, revision id and version. ${stepReferences}`,
