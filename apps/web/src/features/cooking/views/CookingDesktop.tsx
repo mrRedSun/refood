@@ -67,7 +67,7 @@ export const CookingDesktop = ({ cooking }: { readonly cooking: CookingControls 
   useCookingKeys(cooking)
   const chosen = useChosen()
   return (
-    <div className="flex h-dvh flex-col bg-surface">
+    <div className="flex h-[calc(100dvh-var(--notice-room,0px))] flex-col bg-surface">
       <Toolbar
         title={scaled.title}
         longTitle

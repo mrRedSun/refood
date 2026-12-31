@@ -58,7 +58,7 @@ export const Shell = () => {
         <div className="flex h-dvh overflow-hidden bg-bg">
           <Sidebar active={active} icons={tabIcons} />
           {/* The screen is a sheet of its own beside the navigation, which stays on the canvas. */}
-          <div className="my-3 mr-3 flex min-w-0 flex-1 flex-col overflow-clip rounded-sheet bg-surface shadow-floating">
+          <div className="mt-3 mr-3 mb-[calc(0.75rem+var(--notice-room,0px))] flex min-w-0 flex-1 flex-col overflow-clip rounded-sheet bg-surface shadow-floating">
             <OfflineNotice />
             <SilpoReturnNotice />
             <main key={active} data-screen="" className="min-h-0 flex-1">
@@ -74,7 +74,7 @@ export const Shell = () => {
   return (
     <Signed>
       <div
-        className="mx-auto min-h-dvh max-w-lg bg-bg pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] data-[tabs]:pb-(--nav-bottom)"
+        className="mx-auto min-h-dvh max-w-lg bg-bg pr-[env(safe-area-inset-right)] pb-[var(--notice-room,0px)] pl-[env(safe-area-inset-left)] data-[tabs]:pb-(--nav-bottom)"
         data-tabs={page ? undefined : ""}
       >
         <main key={active}>

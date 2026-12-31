@@ -217,7 +217,7 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
       <div
         data-hero="dock"
         data-dock=""
-        className="glass glass-rim fixed inset-x-3 bottom-[max(0.875rem,env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-lg items-center gap-1 rounded-full p-1.5 shadow-floating"
+        className="glass glass-rim fixed inset-x-3 bottom-[calc(max(0.875rem,env(safe-area-inset-bottom))+var(--notice-room,0px))] z-30 mx-auto flex max-w-lg items-center gap-1 rounded-full p-1.5 shadow-floating"
       >
         {running === undefined ? (
           <IconButton

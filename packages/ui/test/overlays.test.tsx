@@ -183,6 +183,53 @@ describe("Toast", () => {
     expect(onDismiss.mock.invocationCallOrder[0] ?? 0).toBeLessThan(onAction.mock.invocationCallOrder[0] ?? 0)
   })
 
+  it("reports the room it takes, and gives it back", () => {
+    const observed: { resize: () => void; target: Element | undefined; disconnected: boolean } = {
+      resize: () => undefined,
+      target: undefined,
+      disconnected: false
+    }
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          observed.resize = callback
+        }
+        observe(target: Element) {
+          observed.target = target
+        }
+        disconnect() {
+          observed.disconnected = true
+        }
+      }
+    )
+    const room = () => document.documentElement.style.getPropertyValue("--notice-room")
+    const { unmount } = render(<Toast open id={1} message="Готово" onDismiss={() => undefined} />)
+    expect(observed.target).toBe(screen.getByRole("status"))
+    const height = vi.spyOn(screen.getByRole("status"), "offsetHeight", "get")
+
+    height.mockReturnValue(52)
+    act(() => {
+      observed.resize()
+    })
+    expect(room()).toBe("60px")
+
+    height.mockReturnValue(0)
+    act(() => {
+      observed.resize()
+    })
+    expect(room()).toBe("")
+
+    height.mockReturnValue(72)
+    act(() => {
+      observed.resize()
+    })
+    unmount()
+    expect(observed.disconnected).toBe(true)
+    expect(room()).toBe("")
+    vi.unstubAllGlobals()
+  })
+
   it("dismisses itself after its duration", () => {
     vi.useFakeTimers()
     const onDismiss = vi.fn()

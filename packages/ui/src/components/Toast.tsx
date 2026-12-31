@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useIsPresent } from "motion/react"
-import { useEffect, useRef, useState, type FocusEvent } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type RefObject } from "react"
 import { cx } from "../cx.ts"
 import { useLatest } from "../hooks/useLatest.ts"
 import { Icon, type IconGlyph } from "../icons.tsx"
@@ -28,19 +28,50 @@ export interface ToastProps {
   readonly className?: string
 }
 
+/** The space between the notice and what makes room for it. */
+const noticeGap = 8
+
+/**
+ * Says on the root, as `--notice-room`, how much height the notice takes, so that a layout can leave
+ * that much free and nothing lies under it. Set through the CSSOM, which the content policy allows.
+ */
+const useNoticeRoom = (region: RefObject<HTMLDivElement | null>) => {
+  useLayoutEffect(() => {
+    const element = region.current
+    if (element === null || typeof ResizeObserver === "undefined") return
+    const { style } = document.documentElement
+    const observer = new ResizeObserver(() => {
+      const height = element.offsetHeight
+      if (height === 0) style.removeProperty("--notice-room")
+      else style.setProperty("--notice-room", `${String(height + noticeGap)}px`)
+    })
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      style.removeProperty("--notice-room")
+    }
+  }, [region])
+}
+
 /**
  * A short notice, placed by `className` and announced politely. Its timer pauses while the pointer rests on it
  * or focus is inside it, so a keyboard or screen-reader user who reaches its action keeps it.
  */
-export const Toast = ({ open, id, className, ...card }: ToastProps) => (
-  <div
-    role="status"
-    aria-live="polite"
-    className={cx("pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4", className)}
-  >
-    <AnimatePresence>{open ? <ToastCard key={id} {...card} /> : null}</AnimatePresence>
-  </div>
-)
+export const Toast = ({ open, id, className, ...card }: ToastProps) => {
+  const region = useRef<HTMLDivElement>(null)
+  useNoticeRoom(region)
+  return (
+    <div
+      ref={region}
+      role="status"
+      aria-live="polite"
+      // One cell, so that a notice and the one replacing it lie on each other and take one height.
+      className={cx("pointer-events-none fixed inset-x-0 z-50 grid items-end justify-items-center px-4", className)}
+    >
+      <AnimatePresence>{open ? <ToastCard key={id} {...card} /> : null}</AnimatePresence>
+    </div>
+  )
+}
 
 type ToastCardProps = Omit<ToastProps, "open" | "id" | "className">
 
@@ -89,7 +120,7 @@ const ToastCard = ({ message, actionLabel, onAction, actionIcon, onDismiss, dura
         setFocused(true)
       }}
       onBlur={onBlur}
-      className="glass-strong glass-rim pointer-events-auto flex min-h-12 w-full max-w-md items-center gap-3 rounded-xl py-1 pl-4 pr-1 text-text shadow-popover"
+      className="glass-strong glass-rim pointer-events-auto col-start-1 row-start-1 flex min-h-12 w-full max-w-md items-center gap-3 rounded-xl py-1 pl-4 pr-1 text-text shadow-popover"
     >
       <span className="flex-1 text-callout">{message}</span>
       {actionLabel === undefined || onAction === undefined ? null : (
