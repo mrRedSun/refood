@@ -1,4 +1,5 @@
 import { Context, Data, type Effect, type Option, Schema } from "effect"
+import type { HouseholdTarget, KitchenNote, MemberPrivateData, MemberProfile } from "./Household.ts"
 import type { ChatThreadId, HouseholdId, MemberId, RecipeRevisionId, SilpoConnectionId } from "./Ids.ts"
 import type { Locale } from "./Locale.ts"
 import type { RecipeContent } from "./Recipe.ts"
@@ -156,7 +157,12 @@ export class SilpoClientStore extends Context.Service<
 export const ChatMessage = Schema.Struct({
   author: Schema.Literals(["member", "agent"]),
   text: Schema.String.check(Schema.isMaxLength(20_000)),
-  at: Schema.DateTimeUtcFromString
+  at: Schema.DateTimeUtcFromString,
+  /**
+   * Whether the message can carry imported content, as an agent reply from a marked turn does.
+   * A later turn that reads it is marked too (docs/ARCHITECTURE.md, "Untrusted content in turns").
+   */
+  holdsImported: Schema.Boolean
 })
 export type ChatMessage = typeof ChatMessage.Type
 
@@ -189,6 +195,13 @@ export class ChatThreadStore extends Context.Service<
       id: ChatThreadId,
       message: ChatMessage
     ) => Effect.Effect<void, ChatThreadNotFound | ChatStoreUnavailable>
+    /** Shares a thread with the Household, or stops sharing it. Only the owner can. */
+    readonly setShared: (
+      viewer: ChatViewer,
+      id: ChatThreadId,
+      shared: boolean
+    ) => Effect.Effect<void, ChatThreadNotFound | ChatStoreUnavailable>
+    /** The last `limit` messages, oldest first. */
     readonly recent: (
       viewer: ChatViewer,
       id: ChatThreadId,
@@ -215,3 +228,27 @@ export class RecipeTranslator extends Context.Service<
     ) => Effect.Effect<RecipeContent, TranslationUnavailable>
   }
 >()("@refood/domain/RecipeTranslator") {}
+
+/**
+ * What shapes a turn: the Household's KitchenNotes, targets and Members, and the viewer's own
+ * private data. It never holds another Member's private data.
+ */
+export interface HouseholdSnapshot {
+  readonly notes: readonly KitchenNote[]
+  readonly targets: readonly HouseholdTarget[]
+  readonly members: readonly MemberProfile[]
+  readonly own: Option.Option<MemberPrivateData>
+}
+
+/** An I/O failure. It stays in memory: its cause is never sent over HTTP or MCP, or logged as is. */
+export class HouseholdContextUnavailable extends Data.TaggedError("HouseholdContextUnavailable")<{
+  readonly cause: unknown
+}> {}
+
+/** The Household data the agent puts into a prompt, read for one viewer. */
+export class HouseholdContextSource extends Context.Service<
+  HouseholdContextSource,
+  {
+    readonly load: (viewer: ChatViewer) => Effect.Effect<HouseholdSnapshot, HouseholdContextUnavailable>
+  }
+>()("@refood/domain/HouseholdContextSource") {}
