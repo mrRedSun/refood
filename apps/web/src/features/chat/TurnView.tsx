@@ -1,4 +1,4 @@
-import { dateInWords } from "@refood/domain"
+import { dateInWords, drawnCards } from "@refood/domain"
 import {
   AssistantMessage,
   Button,
@@ -143,7 +143,11 @@ export const TurnView = ({
           // Recipe cards stand side by side where the column is wide enough.
           <div className="@container">
             <div className="grid grid-flow-row-dense gap-4 @lg:grid-cols-2 @4xl:grid-cols-3">
-              {turn.cards.map(({ card, id }) => {
+              {drawnCards(turn.cards).map((drawn) => {
+                if (drawn._tag === "Searches") {
+                  return <ProductsCard key={drawn.id} searches={drawn.searches} />
+                }
+                const { card, id } = drawn
                 switch (card._tag) {
                   case "Suggestion":
                   case "Recipe":
@@ -164,8 +168,6 @@ export const TurnView = ({
                     return <WeeklyPlanCard key={id} card={card} />
                   case "ShoppingList":
                     return <ShoppingListCard key={id} card={card} />
-                  case "Products":
-                    return <ProductsCard key={id} card={card} />
                   case "CartChange":
                     return <CartChangeCard key={id} card={card} />
                   case "KitchenNote":

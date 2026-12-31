@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { CartChange } from "./Cart.ts"
 import {
   AgentCheckpointId,
@@ -64,10 +64,21 @@ export const ToolCard = Schema.TaggedUnion({
     )
   },
   ShoppingList: { listId: ShoppingListId, items: Schema.Array(ShoppingListItem) },
-  Products: { products: Schema.Array(ProductCandidate) },
+  Products: {
+    products: Schema.Array(ProductCandidate),
+    /** What was searched for. */
+    query: Schema.optionalKey(Schema.String)
+  },
   CartChange: {
     /** `title` is Silpo's name of the product, when refood has seen it. */
-    diff: Schema.Array(Schema.Struct({ ...CartChange.fields, title: Schema.optionalKey(Schema.String) }))
+    diff: Schema.Array(
+      Schema.Struct({
+        ...CartChange.fields,
+        title: Schema.optionalKey(Schema.String),
+        /** What the quantities count, when refood has seen the product. */
+        unit: Schema.optionalKey(Schema.Literals(["kg", "pcs"]))
+      })
+    )
   },
   KitchenNote: { noteId: KitchenNoteId, text: Schema.String },
   ImportJob: { jobId: ImportJobId }
@@ -77,6 +88,41 @@ export type ToolCard = typeof ToolCard.Type
 /** A card in a thread, under the id it is replaced under and a suggestion is saved by. */
 export const ChatCard = Schema.Struct({ id: ChatCardId, card: ToolCard })
 export type ChatCard = typeof ChatCard.Type
+
+/** One product search of a reply: what was asked for, when the card says, and what was offered. */
+export interface ProductSearch {
+  readonly query: Option.Option<string>
+  readonly products: readonly ProductCandidate[]
+}
+
+/** A card as a client draws it: the searches of a reply stand together as one. */
+export type DrawnCard =
+  | {
+      readonly _tag: "Card"
+      readonly id: ChatCardId
+      readonly card: Exclude<ToolCard, { readonly _tag: "Products" }>
+    }
+  | { readonly _tag: "Searches"; readonly id: ChatCardId; readonly searches: readonly ProductSearch[] }
+
+/**
+ * A reply's cards as they are drawn. Beside a cart change, what was searched for is left out, which
+ * covers replies stored before the runtime did so. The other searches make one card, where the first
+ * one stood; a query asked again keeps only its latest answer.
+ */
+export const drawnCards = (cards: readonly ChatCard[]): readonly DrawnCard[] => {
+  const changedCart = cards.some(({ card }) => card._tag === "CartChange")
+  const searches = cards.reduce<readonly ProductSearch[]>((found, { card }) => {
+    if (card._tag !== "Products") return found
+    const query = Option.fromUndefinedOr(card.query)
+    const kept = Option.isNone(query) ? found : found.filter((search) => !Option.contains(search.query, query.value))
+    return [...kept, { query, products: card.products }]
+  }, [])
+  const first = cards.find(({ card }) => card._tag === "Products")?.id
+  return cards.flatMap(({ card, id }): readonly DrawnCard[] => {
+    if (card._tag !== "Products") return [{ _tag: "Card", id, card }]
+    return id === first && !changedCart ? [{ _tag: "Searches", id, searches }] : []
+  })
+}
 
 /**
  * A change the agent wanted to make in a marked turn (docs/ARCHITECTURE.md, "Untrusted content in

@@ -75,6 +75,8 @@ export interface Messages {
   readonly emptyShoppingList: string
   readonly products: string
   readonly outOfStock: string
+  /** What a Silpo cart quantity counts. */
+  readonly cartUnits: Readonly<Record<"kg" | "pcs", string>>
   readonly cartCard: (added: number, removed: number, changed: number) => string
   readonly noteCard: (text: string) => string
   readonly importCard: string
@@ -225,6 +227,7 @@ const en: Messages = {
   emptyShoppingList: "The shopping list is empty.",
   products: "Silpo products",
   outOfStock: "out of stock",
+  cartUnits: { kg: "kg", pcs: "pcs" },
   cartCard: (added, removed, changed) =>
     `Silpo cart: ${added.toString()} added, ${removed.toString()} removed, ${changed.toString()} changed`,
   noteCard: (text) => `Kitchen note saved: ${text}`,
@@ -351,6 +354,7 @@ const uk: Messages = {
   emptyShoppingList: "Список покупок порожній.",
   products: "Товари Silpo",
   outOfStock: "немає в наявності",
+  cartUnits: { kg: "кг", pcs: "шт" },
   cartCard: (added, removed, changed) =>
     `Кошик Silpo: додано ${added.toString()}, прибрано ${removed.toString()}, змінено ${changed.toString()}`,
   noteCard: (text) => `Кухонну нотатку збережено: ${text}`,

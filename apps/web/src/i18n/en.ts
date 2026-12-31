@@ -316,6 +316,7 @@ export const en: Dictionary = {
       title: "Changes in the Silpo cart",
       product: "Product",
       was: "Was",
+      units: { kg: "kg", pcs: "pcs" },
       now: "Now",
       unnamed: "A product Silpo gave no name for",
       empty: "Nothing changed in the cart.",

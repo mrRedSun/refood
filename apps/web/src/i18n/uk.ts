@@ -319,6 +319,7 @@ export const uk: Dictionary = {
       title: "Зміни в кошику Сільпо",
       product: "Товар",
       was: "Було",
+      units: { kg: "кг", pcs: "шт" },
       now: "Стало",
       unnamed: "Товар, назви якого Сільпо не дало",
       empty: "У кошику нічого не змінилося.",
