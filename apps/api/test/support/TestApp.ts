@@ -1,4 +1,4 @@
-import { Duration, Effect, Layer, Redacted } from "effect"
+import { Duration, Effect, Layer, Logger, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpRouter, HttpServer } from "effect/http"
 import { AppRoutes } from "../../src/App.ts"
@@ -32,6 +32,13 @@ export const UnusedOidc = Layer.succeed(
   })
 )
 
+const captureLogs = (lines: string[]) =>
+  Logger.layer([
+    Logger.make((options) => {
+      lines.push(Logger.formatJson.log(options))
+    })
+  ])
+
 export interface RequestOptions {
   readonly session?: string
   readonly cookies?: Readonly<Record<string, string>>
@@ -55,9 +62,15 @@ export const makeTestApp = (
   state: FakeState,
   oidc: Layer.Layer<OidcClient> = UnusedOidc,
   issuer = "https://auth.test",
-  recipes: Layer.Layer<RecipeAccess> = UnusedRecipes
+  options: {
+    readonly recipes?: Layer.Layer<RecipeAccess>
+    /** Given, the request logger runs and every log line is pushed here as text. */
+    readonly logLines?: string[]
+  } = {}
 ) =>
   Effect.gen(function* () {
+    const recipes = options.recipes ?? UnusedRecipes
+    const logLines = options.logLines
     const services = Layer.mergeAll(
       fakeRepositories(state),
       oidc,
@@ -66,9 +79,16 @@ export const makeTestApp = (
       Layer.succeed(ApiSettings, testSettings(issuer)),
       HttpServer.layerServices
     )
-    const { handler, dispose } = HttpRouter.toWebHandler(AppRoutes.pipe(Layer.provide(services)), {
-      disableLogger: true
-    })
+    const { handler, dispose } = HttpRouter.toWebHandler(
+      AppRoutes.pipe(
+        Layer.provide(services),
+        // Merged, not only provided, so that request fibers log here too.
+        Layer.provideMerge(logLines === undefined ? Layer.empty : captureLogs(logLines))
+      ),
+      {
+        disableLogger: logLines === undefined
+      }
+    )
     yield* Effect.addFinalizer(() => Effect.promise(dispose))
 
     const request = (method: string, path: string, options: RequestOptions = {}) =>
