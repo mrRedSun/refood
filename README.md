@@ -33,6 +33,8 @@ An AI-native, bilingual (English and Ukrainian) app for meal prep, recipes and g
 
 Node 24 and pnpm 12, both pinned in `package.json` (`.nvmrc` holds the Node major; `pnpm install` refuses another Node).
 
+The importer's tests also need `ffmpeg` and `ffprobe` on `PATH`. Video import limits, its sandbox and the opt-in probe are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#packagesimporter).
+
 ```sh
 pnpm install
 pnpm check       # format, workspace layout, lint, typecheck and tests: the same gate CI runs
