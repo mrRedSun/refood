@@ -31,6 +31,8 @@ export interface ApiSettingsShape {
   readonly oidc: OidcSettings
   readonly sessionLifetime: Duration.Duration
   readonly inviteLifetime: Duration.Duration
+  /** The built web app (`vite build` output) to serve beside the api; none in development and tests. */
+  readonly webDir: Option.Option<string>
 }
 
 /** The api's settings, read from the environment once at start. */
@@ -44,7 +46,8 @@ export class ApiSettings extends Context.Service<ApiSettings, ApiSettingsShape>(
     clientSecret: Config.Redacted("OIDC_CLIENT_SECRET"),
     redirectUrl: Config.option(secureUrl("OIDC_REDIRECT_URL")),
     sessionLifetime: Config.Duration("SESSION_LIFETIME").pipe(Config.withDefault(Duration.days(14))),
-    inviteLifetime: Config.Duration("INVITE_LIFETIME").pipe(Config.withDefault(defaultInviteLifetime))
+    inviteLifetime: Config.Duration("INVITE_LIFETIME").pipe(Config.withDefault(defaultInviteLifetime)),
+    webDir: Config.option(Config.NonEmptyString("REFOOD_WEB_DIR"))
   }).pipe(
     Config.map((values) => ({
       origin: values.publicUrl.origin,
@@ -61,7 +64,8 @@ export class ApiSettings extends Context.Service<ApiSettings, ApiSettingsShape>(
         })
       },
       sessionLifetime: values.sessionLifetime,
-      inviteLifetime: values.inviteLifetime
+      inviteLifetime: values.inviteLifetime,
+      webDir: values.webDir
     }))
   )
 

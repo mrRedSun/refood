@@ -1,4 +1,4 @@
-import { Duration, Effect, Layer, Logger, Redacted } from "effect"
+import { Duration, Effect, Layer, Logger, Option, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpRouter, HttpServer } from "effect/http"
 import { AppRoutes } from "../../src/App.ts"
@@ -19,7 +19,8 @@ export const testSettings = (issuer: string): ApiSettingsShape => ({
     redirectUrl: `${appOrigin}/auth/callback`
   },
   sessionLifetime: Duration.days(14),
-  inviteLifetime: Duration.hours(72)
+  inviteLifetime: Duration.hours(72),
+  webDir: Option.none()
 })
 
 /** An OIDC client that is never reached: endpoint tests start with a session. */
