@@ -188,7 +188,7 @@ The built-in agent: an Effect loop that calls `packages/mcp-server` in process: 
 - Culinary, Ukrainian cooking, macro, meal-prep, Silpo and import skills are structured prompt modules, loaded when a turn needs them.
 - Chat threads belong to one Member, who can share a thread with the Household and stop sharing it.
 - KitchenNotes shape every turn, and Members can read, edit and delete them. Because they reach every later turn for the whole Household, the agent creates or changes a KitchenNote only when the Member's own message in that turn asks for it, never on the strength of a tool result or imported content, and never in a marked turn (below). Code checks the first part: the note's text must be whole sentences of the Member's message, none of them a question, leaving out only a greeting or "remember that", so it cannot drop a negation, a condition or an exception. Each new or changed note is shown in the chat with Undo.
-- Each mutating turn records one AgentCheckpoint. Steps, tokens and time per turn are limited. An answer that is cut off, blocked or empty ends the turn as `replyIncomplete`, and none of its tool calls run.
+- Each mutating turn records one AgentCheckpoint. Steps, tokens and time per turn are limited. An answer that is cut off, blocked or empty ends the turn as `replyIncomplete`, and none of its tool calls run. A turn that fails logs its reason and thread id with the tags, codes and HTTP status along the chain of causes (`diagnose`), and leaves out every message and body, since a provider may repeat the prompt in them.
 
 #### Untrusted content in turns
 

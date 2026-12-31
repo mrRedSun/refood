@@ -15,6 +15,7 @@ import { type McpTools as McpToolsService, McpTools, type Session, type ToolDefi
 import { Context, Data, DateTime, Duration, Effect, Layer, Option, Queue, Schema, Stream } from "effect"
 import { AiError, LanguageModel, Prompt, type Response, Tool, Toolkit } from "effect/ai"
 import { cardsOf } from "./Cards.ts"
+import { diagnose } from "./Diagnosis.ts"
 import { statesNote } from "./Guard.ts"
 import { withModelSession } from "./ModelProvider.ts"
 import { assemblePrompt, quoteImported, type TurnMark } from "./PromptAssembly.ts"
@@ -59,9 +60,13 @@ export interface TurnRequest {
 }
 
 /** Ends a turn early. It stays inside the runtime, which turns it into the `Failed` element. */
-class TurnStopped extends Data.TaggedError("TurnStopped")<{ readonly reason: AgentFailure }> {}
+class TurnStopped extends Data.TaggedError("TurnStopped")<{
+  readonly reason: AgentFailure
+  /** For the log only: codes and counts, never what was said or read. */
+  readonly detail: string
+}> {}
 
-const stop = (reason: AgentFailure) => new TurnStopped({ reason })
+const stop = (reason: AgentFailure, detail: string) => new TurnStopped({ reason, detail })
 
 type Outcome = "succeeded" | "failed" | "refused"
 
@@ -111,12 +116,20 @@ const isNoteText = Schema.is(Schema.Struct({ change: Schema.Struct({ text: Schem
 /** The refusal `mcp-server` answers with in a marked turn. */
 const isMarkedRefusal = Schema.is(Schema.Struct({ error: Schema.Literal("TaintedTurnToolRefused") }))
 
+const isToolError = Schema.is(Schema.Struct({ error: Schema.String }))
+
+/** A tool call that did not work, by the tool and the tag of its error. */
+const logToolFailure = (tool: string, error: string) => Effect.logInfo("A tool call failed", { tool, error })
+
 /** Whether a KitchenNote change is one the Member's own message asked for, in their words. */
 const noteAllowed = (input: Schema.Json, message: string): boolean =>
   isNoteRemoval(input) || (isNoteText(input) && statesNote(message, input.change.text))
 
 const modelFailure = (error: AiError.AiError | Schema.SchemaError): TurnStopped =>
-  stop(AiError.isAiError(error) && error.reason._tag === "QuotaExhaustedError" ? "quotaExhausted" : "modelUnavailable")
+  stop(
+    AiError.isAiError(error) && error.reason._tag === "QuotaExhaustedError" ? "quotaExhausted" : "modelUnavailable",
+    diagnose(error)
+  )
 
 const modelTool = (tool: ToolDefinition) =>
   Tool.dynamic(tool.name, { description: tool.description, parameters: tool.inputSchema })
@@ -164,11 +177,11 @@ export class AgentRuntime extends Context.Service<
         const stored = <A, E extends { readonly _tag: string }>(effect: Effect.Effect<A, E>) =>
           effect.pipe(
             Effect.mapError((error) =>
-              stop(error._tag === "ChatThreadNotFound" ? "threadNotFound" : "storageUnavailable")
+              stop(error._tag === "ChatThreadNotFound" ? "threadNotFound" : "storageUnavailable", diagnose(error))
             ),
             Effect.timeoutOrElse({
               duration: limits.toolTimeout,
-              orElse: () => Effect.fail(stop("storageUnavailable"))
+              orElse: () => Effect.fail(stop("storageUnavailable", "a storage call timed out"))
             })
           )
 
@@ -187,6 +200,8 @@ export class AgentRuntime extends Context.Service<
                   const refused = isMarkedRefusal(result.content)
                   if (refused) {
                     yield* emit(AgentEvent.cases.Proposal.make({ action: { tool: name, input } }))
+                  } else {
+                    yield* logToolFailure(name, isToolError(result.content) ? result.content.error : "unknown")
                   }
                   return { outcome: refused ? "refused" : "failed", result: output, holdsImported: false } as const
                 }
@@ -204,7 +219,7 @@ export class AgentRuntime extends Context.Service<
             Effect.timeoutOrElse({
               duration: limits.toolTimeout,
               orElse: () =>
-                Effect.succeed({
+                Effect.as(logToolFailure(name, "timed out"), {
                   outcome: "failed",
                   result:
                     "The call timed out and may or may not have happened. Read the current state before trying again.",
@@ -311,33 +326,35 @@ export class AgentRuntime extends Context.Service<
                       const output = part.usage.outputTokens.total
                       used = input === undefined || output === undefined ? undefined : input + output
                     }
-                    return part.type === "error" ? Effect.fail(stop("modelUnavailable")) : Effect.void
+                    return part.type === "error"
+                      ? Effect.fail(stop("modelUnavailable", `error in the stream: ${diagnose(part.error)}`))
+                      : Effect.void
                   }),
                   withModelSession(threadId),
                   OpenAiLanguageModel.withConfigOverride({ max_output_tokens: limits.maxOutputTokens }),
                   Effect.timeoutOrElse({
                     duration: limits.stepTimeout,
-                    orElse: () => Effect.fail(stop("modelUnavailable"))
+                    orElse: () => Effect.fail(stop("modelUnavailable", `step ${step.toString()} timed out`))
                   })
                 )
               // A provider that reports no usage is counted by length, so the limit still holds.
               tokens += used ?? Math.ceil((JSON.stringify(prompt.content).length + text.length) / 4)
               // A cut off or blocked answer is not finished, and its tool calls may be incomplete.
               if (finish === undefined || finish === "length" || finish === "content-filter") {
-                yield* stop("replyIncomplete")
+                yield* stop("replyIncomplete", `step ${step.toString()} finished with ${finish ?? "nothing"}`)
               }
               if (calls.length === 0) {
                 // Ending on silence would leave the Member with nothing and no reason why.
                 if (text.trim() === "") {
-                  yield* stop("replyIncomplete")
+                  yield* stop("replyIncomplete", `step ${step.toString()} said nothing`)
                 }
                 return
               }
               if (step >= limits.maxSteps || toolCalls + calls.length > limits.maxToolCalls) {
-                yield* stop("stepLimit")
+                yield* stop("stepLimit", `step ${step.toString()}, ${(toolCalls + calls.length).toString()} tool calls`)
               }
               if (tokens >= limits.maxTokens) {
-                yield* stop("tokenLimit")
+                yield* stop("tokenLimit", `${tokens.toString()} tokens after step ${step.toString()}`)
               }
               toolCalls += calls.length
 
@@ -379,6 +396,7 @@ export class AgentRuntime extends Context.Service<
          */
         const events = (
           viewer: ChatViewer,
+          about: Readonly<Record<string, string>>,
           body: (emit: Emit, session: Session) => Effect.Effect<void, TurnStopped>,
           persist: Effect.Effect<void>
         ): Stream.Stream<AgentEvent> =>
@@ -386,9 +404,9 @@ export class AgentRuntime extends Context.Service<
             (queue) =>
               Effect.suspend(() => {
                 const emit: Emit = (event) => Effect.asVoid(Queue.offer(queue, event))
-                const failed = (reason: AgentFailure) =>
+                const failed = (reason: AgentFailure, detail: string) =>
                   Effect.as(
-                    Effect.logWarning("An agent turn stopped", { reason }),
+                    Effect.logWarning("An agent turn stopped", { reason, detail }),
                     AgentEvent.cases.Failed.make({ reason })
                   )
                 return tools
@@ -396,11 +414,11 @@ export class AgentRuntime extends Context.Service<
                     body(emit, session).pipe(
                       Effect.timeoutOrElse({
                         duration: limits.turnTimeout,
-                        orElse: () => Effect.fail(stop("timedOut"))
+                        orElse: () => Effect.fail(stop("timedOut", "the turn reached its time limit"))
                       }),
                       Effect.matchEffect({
                         onSuccess: () => Effect.succeed(AgentEvent.cases.Done.make({})),
-                        onFailure: ({ reason }) => failed(reason)
+                        onFailure: ({ detail, reason }) => failed(reason, detail)
                       }),
                       Effect.flatMap((terminal) =>
                         Effect.map(session.recorded, (checkpoint) => ({ terminal, checkpoint }))
@@ -409,8 +427,8 @@ export class AgentRuntime extends Context.Service<
                   )
                   .pipe(
                     // `McpTools` answers a failing tool itself; what still dies here is its storage.
-                    Effect.catchDefect(() =>
-                      Effect.map(failed("storageUnavailable"), (terminal) => ({
+                    Effect.catchDefect((defect) =>
+                      Effect.map(failed("storageUnavailable", `crashed: ${diagnose(defect)}`), (terminal) => ({
                         terminal,
                         checkpoint: Option.none()
                       }))
@@ -426,7 +444,8 @@ export class AgentRuntime extends Context.Service<
                     ),
                     // An interrupted turn skips the above: still keep what was said.
                     Effect.ensuring(persist),
-                    Effect.andThen(Queue.end(queue))
+                    Effect.andThen(Queue.end(queue)),
+                    Effect.annotateLogs(about)
                   )
               }),
             { bufferSize: 64 }
@@ -455,27 +474,33 @@ export class AgentRuntime extends Context.Service<
                 )
               }).pipe(
                 Effect.catch((error) =>
-                  Effect.logError("A reply was not saved", { threadId: request.threadId, reason: error.reason })
+                  Effect.logError("A reply was not saved", { reason: error.reason, detail: error.detail })
                 )
               )
             })
-            return events(request.viewer, (emit, session) => turn(request, emit, session, state), persist)
+            return events(
+              request.viewer,
+              { threadId: request.threadId },
+              (emit, session) => turn(request, emit, session, state),
+              persist
+            )
           })
 
         const apply = (viewer: ChatViewer, action: ProposedAction): Stream.Stream<AgentEvent> =>
           events(
             viewer,
+            {},
             (emit, session) =>
               Effect.gen(function* () {
                 const tool = byName.get(action.tool)
                 const input = action.input
                 if (tool === undefined || tool.readOnly || !isInput(input)) {
-                  yield* stop("actionFailed")
+                  yield* stop("actionFailed", "not an action a Member can apply")
                 } else {
                   // A session of its own, so it is unmarked: the Member's tap is the authority.
                   const { outcome } = yield* callTool(session, tool.name, input, emit)
                   if (outcome !== "succeeded") {
-                    yield* stop("actionFailed")
+                    yield* stop("actionFailed", `${tool.name} ${outcome}`)
                   }
                 }
               }),

@@ -10,6 +10,7 @@ import {
 import { Context, Data, Duration, Effect, Layer, Option, Queue, Stream } from "effect"
 import { LanguageModel, type Response } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
+import { diagnose } from "./Diagnosis.ts"
 import { withModelSession } from "./ModelProvider.ts"
 import { quote, quotingRule } from "./Quoting.ts"
 import { culinary } from "./skills/culinary.ts"
@@ -109,7 +110,7 @@ export class AskChef extends Context.Service<
                 ]
               })
               .pipe(
-                Stream.mapError((error) => stop(error.reason._tag)),
+                Stream.mapError((error) => stop(diagnose(error))),
                 Stream.runForEach((part) => {
                   if (part.type === "text-delta") {
                     heard.said ||= part.delta.trim() !== ""
@@ -118,7 +119,9 @@ export class AskChef extends Context.Service<
                   if (part.type === "finish") {
                     heard.finish = part.reason
                   }
-                  return part.type === "error" ? Effect.fail(stop("StreamError")) : Effect.void
+                  return part.type === "error"
+                    ? Effect.fail(stop(`error in the stream: ${diagnose(part.error)}`))
+                    : Effect.void
                 }),
                 withModelSession(yield* random.uuidV4()),
                 OpenAiLanguageModel.withConfigOverride({ max_output_tokens: limits.maxOutputTokens })
