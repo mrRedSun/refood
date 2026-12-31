@@ -2,6 +2,8 @@ import type { ChangeContext } from "@refood/db"
 import type {
   CartDiff,
   ChatThreadId,
+  DishChange,
+  Locale,
   HouseholdId,
   McpScope,
   MemberId,
@@ -20,12 +22,16 @@ export interface ToolOutput {
   readonly untrusted: boolean
   /** What the chat lays out for the Member. The model never reads it. */
   readonly cards: readonly ToolCard[]
+  /** The dishes the call changed, for the Member's list beside Undo. */
+  readonly changes?: readonly DishChange[]
 }
 
 /** What a running tool can reach, all of it bound to the caller. */
 export interface CallContext {
   readonly memberId: MemberId
   readonly householdId: HouseholdId
+  /** The language dates are put into words in. */
+  readonly locale: Locale
   /** The chat thread whose turn is calling; none for an outside client and for a Member's tap. */
   readonly threadId: Option.Option<ChatThreadId>
   /** What an import started by this call does with its draft, set where the session is made. */

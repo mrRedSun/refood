@@ -8,11 +8,16 @@
 // EVAL_CONCURRENCY (default 3) questions run at a time, each given up after EVAL_PATIENCE_SECONDS
 // (default 150). EVAL_SAVE_RUNS=10 asks instead for "suggest one and save it", that many times in
 // English and in Ukrainian, and counts the runs that showed one card and saved it once.
-import { Config, Duration, Effect, Layer, Option } from "effect"
+// EVAL_CARD_RUNS, EVAL_DATE_RUNS and EVAL_SHOW_RUNS ask each question of that group that many times
+// and count: no list beside a card, a right date, and nothing written by a request to see. Start with
+// two runs, which should keep a group near a minute.
+import { IsoDate } from "@refood/domain"
+import { Config, DateTime, Duration, Effect, Layer, Option } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { ModelProviderLive, ModelProviderSettings } from "../src/index.ts"
 import { evaluate, questions, saveQuestions } from "./support/chefEvaluation.ts"
+import { evaluateGroup, type Group } from "./support/kitchenEvaluation.ts"
 
 const Model = ModelProviderLive.pipe(Layer.provide(Layer.mergeAll(FetchHttpClient.layer, SecureRandom.layerWebCrypto)))
 
@@ -21,9 +26,34 @@ const program = Effect.gen(function* () {
   const concurrency = yield* Config.Int("EVAL_CONCURRENCY").pipe(Config.withDefault(3))
   const patience = yield* Config.Int("EVAL_PATIENCE_SECONDS").pipe(Config.withDefault(150))
   const saveRuns = yield* Config.Int("EVAL_SAVE_RUNS").pipe(Config.withDefault(0))
+  const groups: readonly (readonly [Group, number])[] = yield* Effect.forEach(
+    [
+      ["cards", "EVAL_CARD_RUNS"],
+      ["dates", "EVAL_DATE_RUNS"],
+      ["show", "EVAL_SHOW_RUNS"]
+    ] as const,
+    ([group, variable]) =>
+      Effect.map(Config.Int(variable).pipe(Config.withDefault(0)), (runs) => [group, runs] as const)
+  )
   console.log(
     `Model ${settings.primary.model}, reasoning effort ${Option.getOrElse(settings.primary.reasoningEffort, () => "the provider's default")}`
   )
+  const selected = groups.filter(([, runs]) => runs > 0)
+  if (selected.length > 0) {
+    const today = IsoDate.make(DateTime.formatIsoDateUtc(yield* DateTime.now))
+    for (const [group, runs] of selected) {
+      yield* evaluateGroup(Model, group, {
+        runs,
+        concurrency,
+        patience: Duration.seconds(patience),
+        today,
+        print: (line) => {
+          console.log(line)
+        }
+      })
+    }
+    return 0
+  }
   const measured = yield* evaluate(Model, {
     concurrency,
     patience: Duration.seconds(patience),

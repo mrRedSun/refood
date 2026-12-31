@@ -222,7 +222,7 @@ const repositories = (world: World, scope: typeof home): Repositories => {
     },
     lists: {
       get: unused,
-      forPlan: unused,
+      forPlan: () => Effect.succeedNone,
       latest: Effect.die("not used by these tests"),
       create: unused,
       setItems: unused,

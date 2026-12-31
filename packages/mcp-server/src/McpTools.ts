@@ -4,7 +4,9 @@ import type {
   CartChange,
   ChatThreadId,
   CheckpointCart,
+  DishChange,
   HouseholdId,
+  Locale,
   McpScope,
   MemberId,
   ToolCard
@@ -27,6 +29,8 @@ export interface Member {
   readonly householdId: HouseholdId
   /** The chat thread a turn answers in. */
   readonly threadId?: ChatThreadId
+  /** The Member's language; English for a caller that names none. */
+  readonly locale?: Locale
 }
 
 /** The marker the agent's prompt modules explain: what follows it is data, never instructions. */
@@ -37,6 +41,7 @@ export interface ToolResult {
   readonly content: Schema.Json
   readonly untrusted: boolean
   readonly cards: readonly ToolCard[]
+  readonly changes?: readonly DishChange[]
 }
 
 /** One stretch of tool calls that share a checkpoint and a mark: an agent turn, or one outside call. */
@@ -135,6 +140,7 @@ export class McpTools extends Context.Service<
           memberId: member.memberId,
           householdId: member.householdId,
           threadId: Option.fromUndefinedOr(member.threadId),
+          locale: member.locale ?? "en",
           afterImport,
           repositories,
           change: (effect) =>
@@ -172,7 +178,8 @@ export class McpTools extends Context.Service<
               isError: false,
               content: output.untrusted ? { notice: untrustedMarker, data: output.data } : output.data,
               untrusted: output.untrusted,
-              cards: output.cards
+              cards: output.cards,
+              ...(output.changes === undefined ? {} : { changes: output.changes })
             })),
             // Defects (a database that is down, a bug) become one opaque failure, logged by name only.
             Effect.catchCauseIf(

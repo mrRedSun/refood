@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { type HouseholdSnapshot, KitchenNote, MemberPrivateData, MemberProfile } from "@refood/domain"
+import { type HouseholdSnapshot, KitchenNote, MemberPrivateData, MemberProfile, IsoDate } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { assemblePrompt, type PromptInput, quoteImported, selectSkills, statesNote } from "../src/index.ts"
 import { hostileText, householdId, other, owner } from "./fakes.ts"
@@ -44,7 +44,7 @@ const input: PromptInput = {
   household,
   sharedThread: false,
   imported: [],
-  today: "2026-12-31"
+  today: IsoDate.make("2026-12-31")
 }
 
 const text = (prompt: PromptInput) => JSON.stringify(assemblePrompt(prompt).messages)
@@ -161,4 +161,20 @@ describe("what a Member's message states", () => {
       assert.isFalse(statesNote(message, note))
     })
   }
+})
+
+describe("the dates the chef is told", () => {
+  it("names every day of this week and the next in the Member's language", () => {
+    for (const [locale, today, saturday, next] of [
+      ["en", "Thursday, December 31", "Saturday, January 2", "Monday, January 4"],
+      ["uk", "четвер, 31 грудня", "субота, 2 січня", "понеділок, 4 січня"]
+    ] as const) {
+      const prompt = text({ ...input, locale })
+      for (const words of [today, saturday, next]) {
+        assert.include(prompt, words)
+      }
+      assert.include(prompt, "weekStart 2026-12-28")
+      assert.include(prompt, "weekStart 2027-01-04")
+    }
+  })
 })

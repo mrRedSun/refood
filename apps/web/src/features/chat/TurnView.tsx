@@ -1,3 +1,4 @@
+import { dateInWords } from "@refood/domain"
 import {
   AssistantMessage,
   Button,
@@ -59,7 +60,7 @@ const ToolPill = ({ run }: { readonly run: ToolRun }) => {
 }
 
 const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly changes: readonly Change[] } => {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   // Products the turn put into the Silpo cart, for the card's title.
   const added = turn.cards
     .flatMap(({ card }) => (card._tag === "CartChange" ? card.diff : []))
@@ -86,7 +87,13 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
     }
   })
   const rest = changedWithoutCard(turn).map((tool): Change => ({ kind: "changed", text: t.chat.tools[toolKind(tool)] }))
-  const all = [...changes, ...rest]
+  const dishes = turn.tools
+    .flatMap((run) => run.changes)
+    .map(({ date, dish, kind }): Change => ({
+      kind,
+      text: Option.match(date, { onNone: () => dish, onSome: (day) => `${dish} — ${dateInWords(locale, day)}` })
+    }))
+  const all = [...dishes, ...changes, ...rest]
   return {
     title: added > 0 ? t.chat.cartTitle(added) : t.chat.changesTitle,
     changes: all.length > 0 ? all : [{ kind: "changed", text: t.chat.changesSaved }]

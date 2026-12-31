@@ -27,7 +27,7 @@ export const RecipeListCard = ({ card }: { readonly card: Card }) => {
             >
               <DishThumb
                 title={recipe.title}
-                photo={Option.map(recipe.photo, (photo) => toPhoto(photo).url)}
+                photo={Option.map(recipe.photo, (photo) => toPhoto(photo).thumbnailUrl)}
                 className="size-15 transition-opacity group-hover:opacity-90 @lg:aspect-[4/3] @lg:size-auto"
               />
               <span className="flex min-w-0 flex-col">

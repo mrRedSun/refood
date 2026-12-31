@@ -1,5 +1,6 @@
 export * from "./AgentEvent.ts"
 export * from "./Api.ts"
+export * from "./Calendar.ts"
 export * from "./Cart.ts"
 export * from "./ChatApi.ts"
 export * from "./Checkpoint.ts"

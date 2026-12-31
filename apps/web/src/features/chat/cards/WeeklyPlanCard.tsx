@@ -1,11 +1,12 @@
 import type { ToolCard } from "@refood/domain"
 import { cx, dishTone } from "@refood/ui"
 import { Link } from "@tanstack/react-router"
+import { Option } from "effect"
 import { useI18n } from "../../../i18n/I18n.tsx"
-import { dayName, days, shortDayName, weekRange } from "../../plan/format.ts"
+import { dayName, days, shortDayName, weekdayRange, weekRange } from "../../plan/format.ts"
 import { isToday } from "../../plan/week.ts"
 import { CardLink, CardSection, Nothing } from "./Section.tsx"
-import { weekTable, type Dish } from "./weekCard.ts"
+import { weekRows, weekTable, type Dish } from "./weekCard.ts"
 
 type Card = Extract<ToolCard, { readonly _tag: "WeeklyPlan" }>
 
@@ -40,6 +41,13 @@ export const WeeklyPlanCard = ({ card }: { readonly card: Card }) => {
   const table = weekTable(card.slots)
   const week = card.weekStart
   const now = new Date()
+  const rows =
+    table.dishes === 0 ? [] : weekRows(table.days, Option.fromUndefinedOr(days.find((day) => isToday(week, day, now))))
+  /** The days stacked rows leave out, which a board of columns still shows. */
+  const folded = new Set(
+    rows.flatMap((row) => (row._tag === "Quiet" ? days.filter((day) => day >= row.from && day <= row.to) : []))
+  )
+  const quiet = new Map(rows.flatMap((row) => (row._tag === "Quiet" ? [[row.from, row.to] as const] : [])))
   return (
     <CardSection
       title={words.title}
@@ -48,13 +56,15 @@ export const WeeklyPlanCard = ({ card }: { readonly card: Card }) => {
     >
       {table.dishes === 0 ? <Nothing text={words.empty} /> : null}
       <ol className="flex flex-col @2xl:grid @2xl:grid-cols-7 @2xl:gap-x-1.5 @2xl:gap-y-1.5">
-        {(table.dishes === 0 ? [] : days).map((day) => {
+        {(table.dishes === 0 ? [] : days).flatMap((day) => {
           const places = table.days[day] ?? []
           const today = isToday(week, day, now)
-          return (
+          const last = quiet.get(day)
+          const row = (
             <li
               key={day}
               className={cx(
+                folded.has(day) && "@max-2xl:hidden",
                 "flex min-w-0 items-start gap-3 border-t border-border py-1.5 @2xl:grid @2xl:grid-rows-subgrid @2xl:items-stretch @2xl:gap-y-1.5 @2xl:border-0 @2xl:py-0",
                 spans[places.length] ?? spans[4]
               )}
@@ -102,6 +112,20 @@ export const WeeklyPlanCard = ({ card }: { readonly card: Card }) => {
               </div>
             </li>
           )
+          if (last === undefined) return [row]
+          return [
+            <li key={`quiet-${String(day)}`} className="min-w-0 border-t border-border @2xl:hidden">
+              <Link
+                to="/plan"
+                search={{ week }}
+                className="flex min-h-11 items-center gap-3 text-footnote text-text-muted"
+              >
+                <span className="font-semibold first-letter:uppercase">{weekdayRange(locale, week, day, last)}</span>
+                <span>{words.noDish}</span>
+              </Link>
+            </li>,
+            row
+          ]
         })}
       </ol>
     </CardSection>
