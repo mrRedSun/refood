@@ -35,3 +35,13 @@ export const countOf = (locale: Locale, count: number, forms: PluralForms): stri
 /** A calendar date as the locale writes it, such as "3 Jan 2027" or "3 січ. 2027 р.". */
 export const formatDate = (locale: Locale, date: Date): string =>
   new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(date)
+
+/** A number as the locale writes it, with at most two decimals: 1.5 or "1,5". */
+export const formatNumber = (locale: Locale, value: number): string =>
+  new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)
+
+export const formatTime = (locale: Locale, date: Date): string =>
+  new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(date)
+
+export const formatDateTime = (locale: Locale, date: Date): string =>
+  new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date)
