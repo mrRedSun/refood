@@ -31,6 +31,9 @@
   html:active-view-transition-type(open, close) [data-recipe-page] [data-hero="lead"] {
     view-transition-name: lead;
   }
+  html:active-view-transition-type(open, close) [data-recipe-page] [data-hero="facts"] {
+    view-transition-name: facts;
+  }
   html:active-view-transition-type(open, close) [data-recipe-page] [data-hero="tools"] {
     view-transition-name: tools;
   }
@@ -56,7 +59,8 @@
   }
   ::view-transition-group(dish),
   ::view-transition-group(row),
-  ::view-transition-group(lead) {
+  ::view-transition-group(lead),
+  ::view-transition-group(facts) {
     z-index: 3;
   }
   ::view-transition-group(tools),
@@ -65,7 +69,10 @@
     z-index: 4;
   }
 
-  /* The photo is cropped all the way, never stretched, and its corners change with it. */
+  /*
+   * The photo is cropped all the way, never stretched. Its corners change with it, and so does the
+   * shadow it had on its card, which nothing casts on a page.
+   */
   ::view-transition-image-pair(hero) {
     overflow: clip;
     animation: rf-corners-open var(--rf-move) var(--rf-move-ease) both;
@@ -78,13 +85,21 @@
     visibility: hidden;
   }
   ::view-transition-old(hero),
-  ::view-transition-new(hero),
-  ::view-transition-old(dock),
-  ::view-transition-new(dock) {
+  ::view-transition-new(hero) {
     width: 100%;
     height: 100%;
     object-fit: cover;
     overflow: clip;
+  }
+
+  /*
+   * A bar is pictured with its shadow, which lies outside its box, so its pictures are not cut to
+   * the box. A picture has nothing behind it to blur; the group does the glass's blurring.
+   */
+  ::view-transition-group(dock) {
+    border-radius: var(--rf-radius-sheet);
+    -webkit-backdrop-filter: blur(var(--rf-blur-md)) saturate(var(--rf-glass-saturation));
+    backdrop-filter: blur(var(--rf-blur-md)) saturate(var(--rf-glass-saturation));
   }
 
   /* One title at a time: the old one is gone before the new one is solid. */
@@ -101,20 +116,51 @@
   ::view-transition-new(dish) {
     animation: rf-in 100ms 60ms linear both;
   }
+  /*
+   * The title crosses the place of the words under it, and of the list on the way back. Those leave
+   * before it gets there and come once it has passed, so nothing is ever read through it.
+   */
   ::view-transition-old(row),
-  ::view-transition-old(lead) {
-    animation: rf-out 90ms linear both;
+  ::view-transition-old(lead),
+  ::view-transition-old(facts) {
+    animation: rf-out 50ms linear both;
   }
   ::view-transition-new(row),
-  ::view-transition-new(lead) {
-    animation: rf-in var(--rf-fade) 200ms linear both;
+  ::view-transition-new(lead),
+  ::view-transition-new(facts) {
+    animation: rf-in 140ms 260ms linear both;
   }
 
-  html:active-view-transition-type(open)::view-transition-old(root) {
-    animation: rf-out var(--rf-fade) ease-out both;
+  /* What leaves and comes around the card: the whole page on a phone, the screen's own content on a desktop. */
+  html:active-view-transition-type(open, close) [data-screen] {
+    view-transition-name: screen;
   }
-  html:active-view-transition-type(open)::view-transition-new(root) {
-    animation: rf-rise var(--rf-move) var(--rf-move-ease) both;
+  ::view-transition-group(screen) {
+    overflow: clip;
+    border-radius: var(--rf-radius-sheet);
+  }
+  html:active-view-transition-type(open, close)::view-transition-old(root),
+  html:active-view-transition-type(open, close)::view-transition-old(screen) {
+    animation: rf-out 80ms linear both;
+  }
+  html:active-view-transition-type(open)::view-transition-new(root),
+  html:active-view-transition-type(open)::view-transition-new(screen) {
+    animation:
+      rf-in var(--rf-fade) 140ms linear both,
+      rf-rise var(--rf-move) var(--rf-move-ease) both;
+  }
+  html:active-view-transition-type(close)::view-transition-new(root),
+  html:active-view-transition-type(close)::view-transition-new(screen) {
+    animation: rf-in var(--rf-fade) 120ms linear both;
+  }
+  /* The sheet the screen lies on is the same before and after, so it holds still. */
+  @media (min-width: 64rem) {
+    html:active-view-transition-type(open, close)::view-transition-old(root) {
+      display: none;
+    }
+    html:active-view-transition-type(open, close)::view-transition-new(root) {
+      animation: none;
+    }
   }
 
   /* Tabs: the dock and the sidebar stay put, live, so their marker glides; the screen moves a little. */
@@ -173,7 +219,6 @@
 }
 @keyframes rf-rise {
   from {
-    opacity: 0;
     translate: 0 1.75rem;
   }
 }
@@ -190,34 +235,42 @@
 @keyframes rf-corners-open {
   from {
     border-radius: var(--rf-radius-sheet);
+    box-shadow: var(--rf-shadow-floating);
   }
   to {
     border-radius: 0;
+    box-shadow: 0 0 #0000;
   }
 }
 @keyframes rf-corners-close {
   from {
     border-radius: 0;
+    box-shadow: 0 0 #0000;
   }
   to {
     border-radius: var(--rf-radius-sheet);
+    box-shadow: var(--rf-shadow-floating);
   }
 }
 @media (min-width: 64rem) {
   @keyframes rf-corners-open {
     from {
       border-radius: var(--rf-radius-sheet);
+      box-shadow: var(--rf-shadow-floating);
     }
     to {
       border-radius: 0 0 0 var(--rf-radius-sheet);
+      box-shadow: 0 0 #0000;
     }
   }
   @keyframes rf-corners-close {
     from {
       border-radius: 0 0 0 var(--rf-radius-sheet);
+      box-shadow: 0 0 #0000;
     }
     to {
       border-radius: var(--rf-radius-sheet);
+      box-shadow: var(--rf-shadow-floating);
     }
   }
 }

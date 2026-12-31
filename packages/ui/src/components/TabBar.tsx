@@ -60,13 +60,13 @@ export const TabBar = <Id extends string>({ items, active, onSelect, label, clas
                   />
                 ) : null}
                 <motion.span
-                  className="relative flex"
+                  className="relative z-10 flex"
                   animate={{ scale: selected ? 1 : 0.92, y: selected ? -1 : 0 }}
                   transition={transition}
                 >
                   <Icon icon={item.icon} size={24} />
                 </motion.span>
-                <span className={cx("relative text-caption", selected ? "font-semibold" : "font-medium")}>
+                <span className={cx("relative z-10 text-caption", selected ? "font-semibold" : "font-medium")}>
                   {item.label}
                 </span>
               </button>
