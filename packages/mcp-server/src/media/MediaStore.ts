@@ -171,8 +171,12 @@ export class MediaStore extends Context.Service<
               return Effect.succeed(Option.none<StoredAvatar>())
             }
             const [memberId, avatarId] = ids.value
-            return Effect.map(fs.stat(path.join(directory, name)), (info) =>
-              Option.map(info.mtime, (mtime) => ({ memberId, avatarId, modifiedAt: mtime.getTime() }))
+            return fs.stat(path.join(directory, name)).pipe(
+              Effect.map((info) =>
+                Option.map(info.mtime, (mtime) => ({ memberId, avatarId, modifiedAt: mtime.getTime() }))
+              ),
+              // Replaced or removed since the directory was listed.
+              Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(Option.none<StoredAvatar>()))
             )
           },
           { concurrency: 8 }

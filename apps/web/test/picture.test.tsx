@@ -230,12 +230,12 @@ describe("changing the picture on Profile", () => {
 })
 
 describe("uploading", () => {
+  const bytes = (text: string) => new TextEncoder().encode(text)
+
   it.each([
-    [
-      "a streamed body whole, which plain HTTP can carry",
-      HttpBody.stream(Stream.make(new TextEncoder().encode("jpeg")))
-    ],
-    ["a body already whole as it is", HttpBody.uint8Array(new TextEncoder().encode("jpeg"))]
+    ["a streamed body whole, which plain HTTP can carry", HttpBody.stream(Stream.make(bytes("jpeg")))],
+    ["several chunks joined in order", HttpBody.stream(Stream.make(bytes("j"), bytes(""), bytes("pe"), bytes("g")))],
+    ["a body already whole as it is", HttpBody.uint8Array(bytes("jpeg"))]
   ])("sends %s", async (_name, body) => {
     const sent: HttpClientRequest.HttpClientRequest[] = []
     const client = wholeBodies(

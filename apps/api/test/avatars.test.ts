@@ -218,6 +218,23 @@ describe("profile pictures", () => {
     )
   )
 
+  it.live("passes over a picture that is gone by the time it is looked at", () =>
+    run(
+      Effect.gen(function* () {
+        const { olena, root, store, uploaded } = yield* setup
+        const fs = yield* FileSystem.FileSystem
+        const kept = yield* uploaded(yield* small, olena.session)
+        // A name the listing holds and `stat` no longer finds.
+        yield* fs.symlink(`${root}/nothing`, `${root}/members/${olena.id}/${randomUUID()}.webp`)
+        const found = yield* Effect.flatMap(MediaStore, (media) => media.avatars).pipe(Effect.provide(store))
+        assert.deepStrictEqual(
+          found.map((file) => String(file.avatarId)),
+          [kept.avatarId]
+        )
+      })
+    )
+  )
+
   it.live("sweeps away the picture of a deleted account, once it is old enough to be nobody's upload", () =>
     run(
       Effect.gen(function* () {
