@@ -66,7 +66,7 @@ export const IngredientDetails = ({
       aria-label={ingredient.name}
       className={cx(
         "flex flex-col gap-2 rounded-lg border border-border bg-surface p-3 text-footnote text-text",
-        floating ? "pointer-events-none absolute inset-x-0 top-full z-20 shadow-sheet" : "my-1"
+        floating ? "pointer-events-none absolute inset-x-0 top-full z-20 shadow-popover" : "my-1"
       )}
     >
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">

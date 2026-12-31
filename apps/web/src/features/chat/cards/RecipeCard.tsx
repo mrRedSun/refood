@@ -138,7 +138,7 @@ export const ChatRecipeCard = ({
       lang={content.locale}
       className={cx("@container relative min-w-0 self-start", open && "@4xl:col-span-full")}
     >
-      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-raised">
+      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
         <div className="flex flex-col @xl:flex-row">
           <CardPhoto photo={photo} />
           <div className="flex min-w-0 flex-1 flex-col gap-2 p-4">

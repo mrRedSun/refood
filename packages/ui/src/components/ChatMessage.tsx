@@ -71,7 +71,7 @@ export const RecipeMessageCard = ({ title, details, icon, onOpen }: RecipeMessag
   <button
     type="button"
     onClick={onOpen}
-    className="flex min-h-16 w-full items-center gap-3 rounded-lg border border-border bg-surface p-3 text-left transition-colors duration-150 hover:bg-surface-muted active:bg-surface-pressed"
+    className="flex min-h-16 w-full items-center gap-3 rounded-lg border border-border bg-surface p-3 text-left shadow-card transition-colors duration-150 hover:bg-surface-muted active:bg-surface-pressed"
   >
     <span className="flex size-12 shrink-0 items-center justify-center rounded-md bg-surface-muted text-text">
       <Icon icon={icon} size={22} />
@@ -137,7 +137,7 @@ export const ChangesAppliedCard = ({
   }, [pending])
 
   return (
-    <section className="rounded-lg border border-border bg-surface">
+    <section className="rounded-lg border border-border bg-surface shadow-card">
       <header className="flex items-center gap-2 border-b border-border py-1 pl-4 pr-1">
         <h3 className={cx("flex-1 text-callout font-semibold text-text", undone && "text-text-muted line-through")}>
           {title}
