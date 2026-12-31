@@ -13,7 +13,8 @@
     "format:check": "prettier --check .",
     "lint": "eslint --config eslint.config.mjs . --max-warnings 0 --report-unused-disable-directives",
     "typecheck": "tsc --build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "silpo:live-tools": "node scripts/silpo-live-tools.ts"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

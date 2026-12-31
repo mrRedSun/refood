@@ -1,5 +1,5 @@
 import { Effect, Layer } from "effect"
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { ApiSettings } from "../Settings.ts"
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"])
@@ -15,7 +15,7 @@ export const isAllowedOrigin = (method: string, origin: string | undefined, appO
 /** Headers on every response. Pages set their own, stricter-for-them policy, which is kept. */
 const defaultHeaders = {
   "content-security-policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
-  "referrer-policy": "no-referrer",
+  "referrer-policy": "same-origin",
   "x-content-type-options": "nosniff"
 } as const
 
@@ -34,8 +34,17 @@ export const SecurityMiddleware: Layer.Layer<never, never, HttpRouter.HttpRouter
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest
         if (!isAllowedOrigin(request.method, request.headers["origin"], origin)) {
-          return withDefaultHeaders(
-            HttpServerResponse.text("This request must come from refood itself.", { status: 403 })
+          // No route has matched yet, so the request logger would record the raw path, invite token
+          // and all. Log the refusal without it instead.
+          return yield* HttpMiddleware.withLoggerDisabled(
+            Effect.logWarning("Refused a request from another origin").pipe(
+              Effect.annotateLogs({ method: request.method }),
+              Effect.as(
+                withDefaultHeaders(
+                  HttpServerResponse.text("This request must come from refood itself.", { status: 403 })
+                )
+              )
+            )
           )
         }
         return withDefaultHeaders(yield* httpEffect)
