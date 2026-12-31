@@ -24,6 +24,16 @@ export const ingredientPosition = (names: readonly string[], used: string): Opti
 
 const wordsOf = (text: string): readonly string[] => ingredientKey(text).match(/[\p{L}'’ʼ-]+/gu) ?? []
 
+/** The endings of a Ukrainian noun's or adjective's cases and of an English plural. */
+const endings = new Set(
+  [
+    ["", "а", "у", "ю", "я", "и", "і", "ї", "о", "е", "є", "ь"],
+    ["ом", "ем", "єм", "ам", "ям", "ами", "ями", "ах", "ях", "ів", "їв", "ей", "ой"],
+    ["ою", "ею", "єю", "ий", "ій", "ого", "ому", "им", "их", "іх", "ими", "іми", "ої"],
+    ["s", "es"]
+  ].flat()
+)
+
 /** Whether two words differ in their ending alone, as the cases and plurals of one word do. */
 const sameWord = (left: string, right: string): boolean => {
   let shared = 0
@@ -31,6 +41,11 @@ const sameWord = (left: string, right: string): boolean => {
     shared += 1
   }
   const longest = Math.max(left.length, right.length)
+  // A short word shares most of its letters with other words ("сир" and "сироп", "corn" and
+  // "cord"), so what follows the shared part has to be an ending.
+  if (Math.min(left.length, right.length) <= 4 && ![left, right].every((word) => endings.has(word.slice(shared)))) {
+    return false
+  }
   // A long Ukrainian adjective changes three letters between cases ("вершкове", "вершкового").
   const ending = longest >= 8 ? 3 : 2
   return shared >= longest - ending && shared >= Math.min(3, left.length, right.length)
@@ -140,9 +155,18 @@ const unit = Object.keys(spelled)
   .toSorted((left, right) => right.length - left.length)
   .join("|")
 // Not the end of a range or a fraction ("2-3", "1/2"), nor a part of a longer number or word.
-const amount = String.raw`(?<![\p{L}\d.,/–—-])(\d+(?:[.,]\d+)?)(?:\s?(${unit})(?![\p{L}])\.?)?`
+const number = String.raw`(?<![\p{L}\d.,/–—-])(\d+(?:[.,]\d+)?)`
+const unitWord = String.raw`(${unit})(?![\p{L}])`
+const amount = String.raw`${number}(?:\s?${unitWord}\.?)?`
 const amountAtEnd = new RegExp(String.raw`${amount}\s+((?:of\s+)?(?:the\s+)?)$`, "iu")
-const amountInText = new RegExp(String.raw`${amount}\s+`, "giu")
+const amountInText = new RegExp(String.raw`${amount}\s+(?:of\s+)?`, "giu")
+// After the words an amount needs its unit, since a bare number there may count anything. In
+// brackets it may stand anywhere; after a comma or a dash only where the phrase ends with it, so
+// "30 g at a time" and "30 g of flour" are not the amount of the word before.
+const bracketed = String.raw`\s*\(\s*${number}\s?${unitWord}\.?\s*\)`
+const setOff = String.raw`(?:\s*,|\s+[–—-])\s*${number}\s?${unitWord}(?=\.?\s*(?:$|[,;:!?)]|\.|(?:і|та|й|and|then)(?![\p{L}])))`
+const amountAfter = new RegExp(String.raw`^(?:${bracketed}|${setOff})`, "iu")
+const amountsAfter = new RegExp(String.raw`${bracketed}|${setOff}`, "giu")
 const phrase = /^[\p{L}'’ʼ-]+(?:\s+[\p{L}'’ʼ-]+){0,4}/u
 /** Words that make the amount after them a portion or a part of what goes in, not the whole. */
 const portion = /(?<![\p{L}])(?:по|ще|кожн\p{L}*|another|each|per|extra|about|близько|приблизно)\s*$/iu
@@ -152,10 +176,24 @@ interface Stated {
   readonly unit: Unit
 }
 
-const statedOf = (match: RegExpExecArray): Stated => ({
-  quantity: Number((match[1] ?? "").replace(",", ".")),
-  unit: spelled[(match[2] ?? "pcs").toLowerCase()] ?? "piece"
+const stated = (quantity: string, unit: string | undefined): Stated => ({
+  quantity: Number(quantity.replace(",", ".")),
+  unit: spelled[(unit ?? "pcs").toLowerCase()] ?? "piece"
 })
+
+/** The amount an `amountAfter` match states, in whichever of its two shapes. */
+const statedAfter = (match: RegExpExecArray): Stated => stated(match[1] ?? match[3] ?? "", match[2] ?? match[4])
+
+/** A plain mention of a used ingredient with its amount beside it: the span it replaces. */
+interface Found {
+  readonly from: number
+  readonly to: number
+  readonly words: string
+  readonly use: number
+  readonly stated: Stated
+  /** What stands before the amount and its words, where a portion would be told. */
+  readonly preceding: string
+}
 
 /**
  * How far amounts written in a sentence are replaced by the Recipe's own:
@@ -192,36 +230,80 @@ const linkStep = (content: Method, step: RecipeStep, amounts: WrittenAmounts): s
   const usedOnce = (ingredient: number): boolean =>
     content.steps.flatMap((other) => other.uses ?? []).filter((use) => use.ingredient === ingredient).length === 1
 
-  /** The amounts written in plain words right before the name of an ingredient this step uses. */
-  const plain = texts.map((text) =>
+  const useOf = (position: number): number => uses.findIndex((candidate) => candidate.ingredient === position)
+
+  /** Amounts written in plain words right before the name of an ingredient this step uses. */
+  const ahead = (text: string): readonly Found[] =>
     Array.from(text.matchAll(amountInText)).flatMap((match) => {
       const start = match.index + match[0].length
-      const following = phrase.exec(text.slice(start))?.[0] ?? ""
-      const tokens = following.split(/\s+/u)
+      const tokens = (phrase.exec(text.slice(start))?.[0] ?? "").split(/\s+/u)
       return Option.match(startsWithName(tokens.map(ingredientKey), listed), {
         onNone: () => [],
         onSome: ({ position, length }) => {
-          const use = uses.findIndex((candidate) => candidate.ingredient === position)
+          const use = useOf(position)
           const words = tokens.slice(0, length).join(" ")
           // The words are taken as they stand, so their spacing has to be single.
           return use === -1 || !text.startsWith(words, start)
             ? []
-            : [{ from: match.index, to: start + words.length, words, use, stated: statedOf(match) }]
+            : [
+                {
+                  from: match.index,
+                  to: start + words.length,
+                  words,
+                  use,
+                  stated: stated(match[1] ?? "", match[2]),
+                  preceding: text.slice(0, match.index)
+                }
+              ]
         }
       })
     })
-  )
-  const before = texts.map((text) => amountAtEnd.exec(text))
+
+  /** The same, written after the name. */
+  const behind = (text: string): readonly Found[] =>
+    Array.from(text.matchAll(amountsAfter)).flatMap((match) => {
+      const before = text.slice(0, match.index)
+      const tokens = Array.from(before.matchAll(/[\p{L}'’ʼ-]+/gu)).slice(-5)
+      // The longest run of words ending here that is a name, so "sour cream" wins over "cream".
+      for (const [index, token] of tokens.entries()) {
+        const words = before.slice(token.index)
+        const run = tokens.slice(index).map((word) => ingredientKey(word[0]))
+        const named = Option.filter(startsWithName(run, listed), ({ length }) => length === run.length)
+        if (Option.isSome(named) && /^[\p{L}'’ʼ -]+$/u.test(words) && !articles.has(run[0] ?? "")) {
+          const use = useOf(named.value.position)
+          return use === -1
+            ? []
+            : [
+                {
+                  from: token.index,
+                  to: match.index + match[0].length,
+                  words,
+                  use,
+                  stated: statedAfter(match),
+                  preceding: text.slice(0, token.index)
+                }
+              ]
+        }
+      }
+      return []
+    })
+
+  // A mention's own amount is its mention's to settle, so it is not looked for again here.
+  const plain = texts.map((text, index) => {
+    const own = index === 0 ? 0 : (amountAfter.exec(text)?.[0].length ?? 0)
+    const found = [...ahead(text), ...behind(text)].filter((one) => one.from >= own)
+    return found.toSorted((left, right) => left.from - right.from)
+  })
   const times = (use: number): number =>
     mentions.filter((mention) => Option.contains(mention.use, use)).length +
     plain.flat().filter((found) => found.use === use).length
 
-  const fits = (use: number, stated: Stated, preceding: string): boolean => {
+  const fits = (use: number, said: Stated, preceding: string): boolean => {
     const given = uses[use]
     return (
       given?.amount !== undefined &&
       replaceable(
-        stated,
+        said,
         given.amount,
         preceding,
         amounts === "settled" && usedOnce(given.ingredient) && times(use) === 1
@@ -229,36 +311,47 @@ const linkStep = (content: Method, step: RecipeStep, amounts: WrittenAmounts): s
     )
   }
 
-  return texts
-    .map((text, index) => {
-      let shown = ""
-      let end = 0
-      for (const found of plain[index] ?? []) {
-        if (found.from >= end && fits(found.use, found.stated, text.slice(0, found.from))) {
-          shown += text.slice(end, found.from) + stepReference(found.use, found.words)
-          end = found.to
-        }
+  let linked = ""
+  /** How much of the next text is already taken by the mention before it. */
+  let taken = 0
+  for (const [index, text] of texts.entries()) {
+    let shown = ""
+    let end = taken
+    for (const found of plain[index] ?? []) {
+      if (found.from >= end && fits(found.use, found.stated, found.preceding)) {
+        shown += text.slice(end, found.from) + stepReference(found.use, found.words)
+        end = found.to
       }
-      shown += text.slice(end)
-      const mention = mentions[index]
-      if (mention === undefined) {
-        return shown
+    }
+    shown += text.slice(end)
+    taken = 0
+    const mention = mentions[index]
+    if (mention === undefined) {
+      linked += shown
+    } else if (Option.isNone(mention.use)) {
+      linked += shown + mention.words
+    } else {
+      const use = mention.use.value
+      const reference = stepReference(use, mention.words)
+      const before = amountAtEnd.exec(shown)
+      const after = amountAfter.exec(texts[index + 1] ?? "")
+      // An amount written beside a reference would be read twice.
+      if (uses[use]?.amount === undefined || (before === null && after === null)) {
+        linked += shown + reference
+      } else if (before !== null) {
+        const [whole, quantity = "", unit, article = ""] = before
+        linked += fits(use, stated(quantity, unit), shown.slice(0, before.index))
+          ? shown.slice(0, shown.length - whole.length) + article.replace(/^of\s+/iu, "") + reference
+          : shown + mention.words
+      } else if (after !== null && fits(use, statedAfter(after), shown)) {
+        linked += shown + reference
+        taken = after[0].length
+      } else {
+        linked += shown + mention.words
       }
-      return Option.match(mention.use, {
-        onNone: () => shown + mention.words,
-        onSome: (use) => {
-          const match = before[index]
-          if (match === null || match === undefined || uses[use]?.amount === undefined) {
-            return shown + stepReference(use, mention.words)
-          }
-          // "30 g {{butter}}" would read the amount twice.
-          return fits(use, statedOf(match), text.slice(0, match.index))
-            ? shown.slice(0, shown.length - match[0].length) + stepReference(use, mention.words)
-            : shown + mention.words
-        }
-      })
-    })
-    .join("")
+    }
+  }
+  return linked
 }
 
 const maxText = 4000

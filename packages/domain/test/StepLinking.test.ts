@@ -80,7 +80,7 @@ describe("linkStepReferences", () => {
     assert.strictEqual(linked("Розтопіть 20 г вершкового масла.", butter), "Розтопіть {{0|вершкового масла}}.")
     assert.strictEqual(linked("Whisk 2 eggs.", [[2, 2, "piece"]]), "Whisk 2 eggs.")
     assert.strictEqual(linked("Збийте 2 яйця.", [[2, 2, "piece"]]), "Збийте {{0|яйця}}.")
-    assert.strictEqual(linked("Add 50 g of butter.", [[3, 50]]), "Add {{0|of butter}}.")
+    assert.strictEqual(linked("Add 50 g of butter.", [[3, 50]]), "Add {{0|butter}}.")
   })
 
   it("removes an amount written before a reference", () => {
@@ -131,32 +131,113 @@ describe("linkStepReferences", () => {
   })
 })
 
+describe("an amount written after the words", () => {
+  const butter: readonly Use[] = [
+    [0, 20],
+    [1, 30]
+  ]
+
+  it("gives way to the Recipe's, after a reference or a plain name", () => {
+    assert.strictEqual(linked("Розтопіть {{0|масло}} (30 г) і все.", butter), "Розтопіть {{0|масло}} і все.")
+    assert.strictEqual(linked("Розтопіть {{0|масло}}, 20 г.", butter), "Розтопіть {{0|масло}}.")
+    assert.strictEqual(linked("Розтопіть масло (20 г).", butter), "Розтопіть {{0|масло}}.")
+    assert.strictEqual(linked("Всипте борошно, 30 г, і мішайте.", butter), "Всипте {{1|борошно}}, і мішайте.")
+    assert.strictEqual(linked("Melt the butter (30 g).", [[3, 50]]), "Melt the {{0|butter}}.")
+    assert.strictEqual(linked("Додайте вершкове масло — 20 г.", butter), "Додайте {{0|вершкове масло}}.")
+  })
+
+  it("stays when it is not unambiguous, and a reference beside it lets go", () => {
+    for (const text of [
+      // A portion, another thing's amount, a bare number, another unit.
+      "Всипте борошно, 10 г за раз.",
+      "Додайте ще масла (5 г).",
+      "Мішайте борошно, 2 хвилини.",
+      "Влийте масло (20 мл).",
+      // Two mentions.
+      "Додайте масло (5 г), а потім масло (15 г)."
+    ]) {
+      assert.strictEqual(linked(text, butter), text)
+    }
+    // The amount stands between two names, and is the second one's.
+    assert.strictEqual(
+      linked("Розтопіть масло, 30 г борошна всипте.", butter),
+      "Розтопіть масло, {{1|борошна}} всипте."
+    )
+    assert.strictEqual(linked("Додайте ще {{0|масла}} (5 г).", butter), "Додайте ще масла (5 г).")
+    assert.strictEqual(linked("Розтопіть {{0|масло}} (30 г).", butter, "equal"), "Розтопіть масло (30 г).")
+  })
+})
+
+describe("words that only look alike", () => {
+  it("are not taken for one another", () => {
+    for (const [listed, written] of [
+      ["сир", "сироп"],
+      ["сироп", "сир"],
+      ["сіль", "сік"],
+      ["рис", "риба"],
+      ["oil", "oat"],
+      ["corn", "cord"],
+      ["pea", "pear"]
+    ] as const) {
+      const content = recipe([`Add 20 g ${written}.`, [0, 20]])
+      const named = {
+        ...content,
+        ingredients: content.ingredients.slice(0, 1).map((one) => ({ ...one, name: listed }))
+      }
+      assert.strictEqual(linkStepReferences(named, "settled").steps[0]?.text, `Add 20 g ${written}.`, listed)
+    }
+  })
+
+  it("while the cases and plurals of one word are", () => {
+    for (const [listed, written] of [
+      ["сир", "сиру"],
+      ["сир", "сиром"],
+      ["мед", "меду"],
+      ["egg", "eggs"],
+      ["цибуля", "цибулю"]
+    ] as const) {
+      const content = recipe([`Add 20 g ${written}.`, [0, 20]])
+      const named = {
+        ...content,
+        ingredients: content.ingredients.map((one, at) => (at === 0 ? { ...one, name: listed } : one))
+      }
+      assert.strictEqual(linkStepReferences(named, "settled").steps[0]?.text, `Add {{0|${written}}}.`, listed)
+    }
+  })
+})
+
 describe("stepSentence", () => {
   const content = recipe([
-    "Розтопіть {{0|масла}}, вбийте {{1|яйця}} і додайте {{2|борошно}}.",
+    "Перетріть {{0|творог}} з {{1|яйцями}} та {{2|цукром}}, потім ще раз {{0|творог}}.",
     [0, 20],
     [2, 2, "piece"],
     [1]
   ])
 
-  it("shows each amount before its words, and none where the use has none", () => {
+  it("shows each amount in brackets after its words, the first time only", () => {
     const [step] = content.steps
     assert.isDefined(step)
-    assert.strictEqual(stepSentence(step, "uk"), "Розтопіть 20 г масла, вбийте 2 яйця і додайте борошно.")
-    assert.strictEqual(stepWords(step), "Розтопіть масла, вбийте яйця і додайте борошно.")
+    assert.strictEqual(
+      stepSentence(step, "uk"),
+      "Перетріть творог (20 г) з яйцями (2 шт.) та цукром, потім ще раз творог."
+    )
+    assert.strictEqual(stepWords(step), "Перетріть творог з яйцями та цукром, потім ще раз творог.")
   })
 
   it("follows the servings", () => {
     const [step] = scaleRecipe(content, Servings.make(3)).steps
     assert.isDefined(step)
-    assert.strictEqual(stepSentence(step, "uk"), "Розтопіть 30 г масла, вбийте 3 яйця і додайте борошно.")
+    assert.include(stepSentence(step, "uk"), "творог (30 г) з яйцями (3 шт.)")
   })
 
-  it("names units in the sentence's language", () => {
-    const [step] = recipe(["{{0|milk}}", [0, 1.5, "glass"]]).steps
+  it("writes units as the ingredient list does", () => {
+    const [step] = recipe(["Add {{0|the milk}}.", [0, 1.5, "glass"]]).steps
     assert.isDefined(step)
-    assert.strictEqual(stepSentence(step, "en"), "1.5 glasses milk")
-    assert.strictEqual(stepSentence(step, "uk"), "1,5 склянки milk")
+    assert.strictEqual(stepSentence(step, "en"), "Add the milk (1.5 glasses).")
+    assert.strictEqual(stepSentence(step, "uk"), "Add the milk (1,5 склянки).")
+    const [eggs] = recipe(["Beat {{0|the egg}}.", [2, 1, "piece"]]).steps
+    assert.isDefined(eggs)
+    assert.strictEqual(stepSentence(eggs, "en"), "Beat the egg (1 pc).")
   })
 })
 

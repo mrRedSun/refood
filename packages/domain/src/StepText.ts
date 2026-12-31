@@ -3,9 +3,9 @@ import type { Amount, Unit } from "./Quantity.ts"
 import type { RecipeStep } from "./Recipe.ts"
 
 // A step's sentence names an ingredient as `{{n|words}}`: `n` is the position in the step's own
-// `uses` and `words` is the ingredient as it stands in the sentence, in the form that reads well
-// after an amount. The amount itself is never in the sentence, so it cannot contradict the Recipe's
-// ingredient list, and it follows the servings.
+// `uses` and `words` is the ingredient exactly as the sentence needs it, in any case and with any
+// article. The amount is never in the sentence: a reader is shown it after the words, from the
+// Recipe's data, so it cannot contradict the ingredient list and it follows the servings.
 
 /** A piece of a step's sentence: plain text, or the place where one of its uses is named. */
 export type StepPart =
@@ -79,8 +79,8 @@ type Forms = Partial<Record<Intl.LDMLPluralRule, string>> & { readonly other: st
 
 const only = (other: string): Forms => ({ other })
 
-// A piece is counted by the number alone ("2 eggs"), so it has no word here.
-const unitWords: Record<Locale, Record<Exclude<Unit, "piece">, Forms>> = {
+// Written as the ingredient list writes them.
+const unitWords: Record<Locale, Record<Unit, Forms>> = {
   en: {
     g: only("g"),
     kg: only("kg"),
@@ -89,7 +89,8 @@ const unitWords: Record<Locale, Record<Exclude<Unit, "piece">, Forms>> = {
     tsp: only("tsp"),
     tbsp: only("tbsp"),
     cup: { one: "cup", other: "cups" },
-    glass: { one: "glass", other: "glasses" }
+    glass: { one: "glass", other: "glasses" },
+    piece: { one: "pc", other: "pcs" }
   },
   uk: {
     g: only("г"),
@@ -99,34 +100,39 @@ const unitWords: Record<Locale, Record<Exclude<Unit, "piece">, Forms>> = {
     tsp: only("ч. л."),
     tbsp: only("ст. л."),
     cup: { one: "чашка", few: "чашки", many: "чашок", other: "чашки" },
-    glass: { one: "склянка", few: "склянки", many: "склянок", other: "склянки" }
+    glass: { one: "склянка", few: "склянки", many: "склянок", other: "склянки" },
+    piece: only("шт.")
   }
 }
 
-const amountBefore = (amount: Amount, locale: Locale): string => {
+const amountText = (amount: Amount, locale: Locale): string => {
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(amount.quantity)
-  if (amount.unit === "piece") {
-    return number
-  }
   const forms = unitWords[locale][amount.unit]
   return `${number} ${forms[new Intl.PluralRules(locale).select(amount.quantity)] ?? forms.other}`
 }
 
 /**
- * The step's sentence as plain text, with each used ingredient's amount before its words: what every
- * reader other than a web screen is shown. `locale` is the language the sentence is written in. For
- * another number of servings, scale the Recipe first (`scaleRecipe`).
+ * The step's sentence as plain text, with each used ingredient's amount in brackets after its words,
+ * the first time the sentence names it: what every reader other than a web screen is shown. `locale`
+ * is the language the sentence is written in. For another number of servings, scale the Recipe first
+ * (`scaleRecipe`).
  */
-export const stepSentence = (step: RecipeStep, locale: Locale): string =>
-  stepParts(step)
+export const stepSentence = (step: RecipeStep, locale: Locale): string => {
+  const shown = new Set<number>()
+  return stepParts(step)
     .map((part) => {
       if (part._tag === "Text") {
         return part.text
       }
       const amount = step.uses?.[part.use]?.amount
-      return amount === undefined ? part.words : `${amountBefore(amount, locale)} ${part.words}`
+      if (amount === undefined || shown.has(part.use)) {
+        return part.words
+      }
+      shown.add(part.use)
+      return `${part.words} (${amountText(amount, locale)})`
     })
     .join("")
+}
 
 /**
  * A translated sentence with only the references its source has: a translator may drop one, which
