@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { CommonsFile, OpenverseImageId, type PhotoRef } from "@refood/domain"
+import { CommonsFile, OpenverseImageId, type PhotoRef, PhotoSourcePauses } from "@refood/domain"
 import { Duration, Effect, Fiber, Layer, Logger, Option, Redacted } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
@@ -44,6 +44,9 @@ const openverseImage = {
 type Answer =
   { readonly body: string; readonly status?: number; readonly headers?: Readonly<Record<string, string>> } | "hang"
 
+const isCommonsSearch = ({ url }: { readonly url: URL }) =>
+  url.hostname === "commons.wikimedia.org" && url.searchParams.has("generator")
+
 const json = (value: unknown): Answer => ({ body: JSON.stringify(value) })
 
 /** MediaWiki reports a refusal as `error` with status 200, as Commons does when its search is busy. */
@@ -63,13 +66,15 @@ interface Answers {
 
 const goodSearch = json({ query: { pages: [commonsPage("Search.jpg", "cc-by-sa-4.0")] } })
 
+/** A Wikipedia search answer: each article with the file that leads it, in search order. */
+const articles = (...found: readonly (readonly [title: string, file: string])[]): Answer =>
+  json({ query: { pages: found.map(([title, pageimage], at) => ({ title, index: at + 1, pageimage })) } })
+
 const defaults: Required<Answers> = {
   commonsSearch: goodSearch,
   commonsTitles: json({ query: { pages: [commonsPage("Linked.jpg", "cc0", "")] } }),
-  wikipedia: json({
-    type: "standard",
-    originalimage: { source: "https://upload.wikimedia.org/wikipedia/commons/a/a7/Linked.jpg?utm=1" }
-  }),
+  // Unless a test gives its own, the article is titled after whatever was searched for.
+  wikipedia: articles(["Борщ", "Linked.jpg"]),
   openverse: json({ results: [openverseImage] }),
   openverseToken: json({ access_token: "invented-token", expires_in: 3600, token_type: "Bearer" }),
   theMealDb: json({
@@ -108,6 +113,12 @@ const client = {
   clientSecret: Redacted.make("invented-client-secret")
 }
 
+/** No pauses are kept for other processes, so each test starts with every source open. */
+const noKeptPauses = Layer.succeed(PhotoSourcePauses, {
+  read: Effect.sync(() => new Map<string, number>()),
+  keep: () => Effect.void
+})
+
 const setup = (
   answers: Answers = {},
   theMealDbKey = Option.some(Redacted.make("test-key")),
@@ -134,7 +145,9 @@ const setup = (
       const source = sourceOf(url)
       const turn = asked.get(source) ?? 0
       asked.set(source, turn + 1)
-      const given = answers[source] ?? defaults[source]
+      const given =
+        answers[source] ??
+        (source === "wikipedia" ? articles([url.searchParams.get("gsrsearch") ?? "", "Linked.jpg"]) : defaults[source])
       const answer = isList(given) ? (given[Math.min(turn, given.length - 1)] ?? "hang") : given
       return answer === "hang"
         ? Effect.never
@@ -175,6 +188,7 @@ const setup = (
   )
   const layer = PhotoSearch.layer.pipe(
     Layer.provide([
+      noKeptPauses,
       http,
       fetcher,
       Layer.succeed(PhotoSearchSettings, { userAgent: "test-agent", theMealDbKey, openverse })
@@ -183,7 +197,7 @@ const setup = (
   return { layer, requests, fetched }
 }
 
-const find = (dish = "Борщ") => Effect.flatMap(Effect.service(PhotoSearch), (photos) => photos.find(dish))
+const find = (title = "Борщ") => Effect.flatMap(Effect.service(PhotoSearch), (photos) => photos.find({ title }))
 
 const names = (candidates: readonly { readonly title: string }[]) => candidates.map((candidate) => candidate.title)
 
@@ -281,7 +295,7 @@ describe("PhotoSearch", () => {
       Option.none()
     )
     return Effect.gen(function* () {
-      assert.deepStrictEqual(yield* find(), { candidates: [], unavailable: [] })
+      assert.deepStrictEqual(yield* find(), { candidates: [], unavailable: [], retryAfter: Duration.zero })
     }).pipe(Effect.provide(layer))
   })
 
@@ -321,8 +335,7 @@ describe("PhotoSearch", () => {
     return yield* Fiber.join(fiber)
   })
 
-  const commonsSearches = (requests: readonly { readonly url: URL }[]) =>
-    requests.filter(({ url }) => url.searchParams.has("generator")).length
+  const commonsSearches = (requests: readonly { readonly url: URL }[]) => requests.filter(isCommonsSearch).length
 
   const temporary: readonly (readonly [string, Answer])[] = [
     ["a busy search", refusal("cirrussearch-too-busy-error")],
@@ -405,8 +418,8 @@ describe("PhotoSearch", () => {
     }).pipe(Effect.provide(Layer.merge(layer, logger)))
   })
 
-  it.effect("finds nothing, rather than failing, when Wikipedia has no such page", () => {
-    const { layer } = setup({ wikipedia: { body: "{}", status: 404 } })
+  it.effect("finds nothing, rather than failing, when Wikipedia's search finds no article", () => {
+    const { layer } = setup({ wikipedia: json({ batchcomplete: true }) })
     return Effect.gen(function* () {
       assert.deepStrictEqual((yield* find()).unavailable, [])
     }).pipe(Effect.provide(layer))
@@ -432,7 +445,7 @@ describe("PhotoSearch", () => {
     })
     return Effect.gen(function* () {
       const photos = yield* PhotoSearch
-      const [candidate] = (yield* photos.find("Борщ")).candidates
+      const [candidate] = (yield* photos.find({ title: "Борщ" })).candidates
       assert.isDefined(candidate)
       assert.deepStrictEqual(yield* photos.download(candidate, 10), jpeg)
       for (const imageUrl of [
@@ -653,7 +666,7 @@ describe("PhotoSearch stored answers", () => {
       yield* Fiber.interrupt(leaving)
       yield* TestClock.adjust("1 minute")
       assert.deepStrictEqual((yield* Fiber.join(staying)).unavailable, [])
-      assert.strictEqual(requests.filter(({ url }) => url.searchParams.has("generator")).length, 2)
+      assert.strictEqual(requests.filter(isCommonsSearch).length, 2)
     }).pipe(Effect.provide(layer))
   })
 
@@ -699,12 +712,12 @@ describe("PhotoSearch after a 429", () => {
     it.effect(`leaves the source alone when Retry-After names ${name}, and still names it`, () => {
       const { layer, requests } = setup({ openverse: [refused(header), json({ results: [] })] }, Option.none())
       return Effect.gen(function* () {
-        assert.deepStrictEqual((yield* find("a")).unavailable, ["openverse"])
+        assert.deepStrictEqual((yield* find("apple")).unavailable, ["openverse"])
         yield* TestClock.adjust((seconds - 1) * 1000)
-        assert.deepStrictEqual((yield* find("b")).unavailable, ["openverse"])
+        assert.deepStrictEqual((yield* find("banana")).unavailable, ["openverse"])
         assert.strictEqual(requests.filter(toOpenverse).length, 1)
         yield* TestClock.adjust(1000)
-        assert.deepStrictEqual((yield* find("b")).unavailable, [])
+        assert.deepStrictEqual((yield* find("banana")).unavailable, [])
         assert.strictEqual(requests.filter(toOpenverse).length, 2)
       }).pipe(Effect.provide(layer))
     })
@@ -720,12 +733,12 @@ describe("PhotoSearch after a 429", () => {
     it.effect(`asks no Wikimedia host after ${name} was refused, and does not retry`, () => {
       const { layer, requests } = setup(answers, Option.none())
       return Effect.gen(function* () {
-        const fiber = yield* Effect.forkChild(find("a"))
+        const fiber = yield* Effect.forkChild(find("apple"))
         yield* TestClock.adjust("4 seconds")
         yield* Fiber.join(fiber)
         const count = requests.filter(isWikimedia).length
-        assert.isAtMost(requests.filter(({ url }) => url.searchParams.has("generator")).length, 1)
-        const later = yield* find("b")
+        assert.isAtMost(requests.filter(isCommonsSearch).length, 1)
+        const later = yield* find("banana")
         assert.includeMembers([...later.unavailable], ["wikipedia", "wikimediaCommons"])
         assert.strictEqual(requests.filter(isWikimedia).length, count)
       }).pipe(Effect.provide(layer))
@@ -741,17 +754,17 @@ describe("PhotoSearch after a 429", () => {
     })
     return Effect.gen(function* () {
       const photos = yield* PhotoSearch
-      yield* photos.find("a")
+      yield* photos.find({ title: "apple" })
       const count = requests.filter(isWikimedia).length
       for (const attempt of [1, 2]) {
         const error = yield* Effect.flip(photos.preview(searchPhoto, 100))
         assert.strictEqual(error._tag, "FetchFailed", attempt.toString())
       }
       assert.strictEqual(fetched.length, 1)
-      assert.deepStrictEqual((yield* photos.find("b")).unavailable, ["wikipedia", "wikimediaCommons"])
+      assert.deepStrictEqual((yield* photos.find({ title: "banana" })).unavailable, ["wikipedia", "wikimediaCommons"])
       assert.strictEqual(requests.filter(isWikimedia).length, count)
       yield* TestClock.adjust("1 minute")
-      assert.deepStrictEqual((yield* photos.find("b")).unavailable, [])
+      assert.deepStrictEqual((yield* photos.find({ title: "banana" })).unavailable, [])
     }).pipe(Effect.provide(layer))
   })
 
@@ -764,7 +777,7 @@ describe("PhotoSearch after a 429", () => {
     const ref: PhotoRef = { _tag: "Openverse", imageId: OpenverseImageId.make(openverseImage.id) }
     return Effect.gen(function* () {
       const photos = yield* PhotoSearch
-      yield* photos.find("a")
+      yield* photos.find({ title: "apple" })
       yield* Effect.flip(photos.preview(ref, 100))
       const again = yield* Effect.flip(photos.preview(ref, 100))
       assert.strictEqual(again._tag, "FetchRefused")
@@ -772,7 +785,7 @@ describe("PhotoSearch after a 429", () => {
         fetched.map(({ url }) => url),
         [openverseImage.thumbnail, flickr, openverseImage.thumbnail]
       )
-      assert.deepStrictEqual((yield* photos.find("b")).unavailable, [])
+      assert.deepStrictEqual((yield* photos.find({ title: "banana" })).unavailable, [])
     }).pipe(Effect.provide(layer))
   })
 })
@@ -787,8 +800,8 @@ describe("PhotoSearch with a registered Openverse client", () => {
   it.effect("asks for one token, sends it with each search and renews it before it ends", () => {
     const { layer, requests } = registered()
     return Effect.gen(function* () {
-      yield* find("a")
-      yield* find("b")
+      yield* find("apple")
+      yield* find("banana")
       assert.strictEqual(tokens(requests), 1)
       assert.deepStrictEqual(authorizations(requests), ["Bearer invented-token", "Bearer invented-token"])
       const body = new URLSearchParams(requests.find(({ url }) => sourceOf(url) === "openverseToken")?.body)
@@ -812,8 +825,8 @@ describe("PhotoSearch with a registered Openverse client", () => {
   it.effect("asks for a new token after Openverse refuses the old one", () => {
     const { layer, requests } = registered({ openverse: [{ body: "", status: 401 }, json({ results: [] })] })
     return Effect.gen(function* () {
-      assert.deepStrictEqual((yield* find("a")).unavailable, ["openverse"])
-      assert.deepStrictEqual((yield* find("a")).unavailable, [])
+      assert.deepStrictEqual((yield* find("apple")).unavailable, ["openverse"])
+      assert.deepStrictEqual((yield* find("apple")).unavailable, [])
       assert.strictEqual(tokens(requests), 2)
     }).pipe(Effect.provide(layer))
   })

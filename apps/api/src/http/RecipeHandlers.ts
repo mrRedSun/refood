@@ -281,7 +281,7 @@ export const RecipeHandlers = HttpApiBuilder.group(
         Effect.gen(function* () {
           const recipes = yield* repository
           const recipe = yield* recipes.get(params.id)
-          const { candidates, unavailable } = yield* photos.find(query.q ?? recipe.content.title)
+          const { candidates, unavailable } = yield* photos.find({ title: query.q ?? recipe.content.title })
           return {
             unavailable,
             candidates: candidates.map((candidate) => ({
