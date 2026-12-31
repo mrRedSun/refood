@@ -1,17 +1,4 @@
-import {
-  Avatar,
-  Button,
-  Flame,
-  ListGroup,
-  ListRow,
-  LogOut,
-  NotebookPen,
-  Plug,
-  Send,
-  ShoppingBasket,
-  Skeleton,
-  TopBar
-} from "@refood/ui"
+import { Avatar, Button, Flame, ListGroup, ListRow, LogOut, NotebookPen, Skeleton, TopBar } from "@refood/ui"
 import { Option } from "effect"
 import { useState } from "react"
 import { outcomeOf } from "../api/remote.ts"
@@ -19,15 +6,14 @@ import { useRun } from "../api/Run.tsx"
 import { useRemote } from "../api/useRemote.ts"
 import { calls } from "../api/WebApi.ts"
 import { useNotices } from "../app/Notices.tsx"
+import { LegalLinks } from "../components/LegalLinks.tsx"
+import { ConnectionsSection } from "../features/connections/ConnectionsSection.tsx"
+import { SilpoSection } from "../features/silpo/SilpoSection.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { Appearance } from "../profile/Appearance.tsx"
 import { householdSection, type HouseholdSection as Section } from "../profile/household.ts"
 import { HouseholdSection } from "../profile/HouseholdSection.tsx"
 import { useMember, useSession } from "../session/Session.tsx"
-
-const Status = ({ text }: { readonly text: string }) => (
-  <span className="text-right text-callout text-text-muted">{text}</span>
-)
 
 const HouseholdLine = ({ section }: { readonly section: Section }) => {
   const { t } = useI18n()
@@ -84,8 +70,8 @@ export const ProfileTab = () => {
   return (
     <div>
       <TopBar large title={t.profile.title} />
-      <div className="flex flex-col gap-7 px-4 pb-10">
-        <div className="flex items-center gap-4 px-1">
+      <div className="flex flex-col gap-7 px-4 pb-10 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
+        <div className="flex items-center gap-4 px-1 lg:col-span-2">
           <Avatar name={member.displayName} size="lg" />
           <div className="flex min-w-0 flex-col">
             <p className="truncate text-headline text-text">{member.displayName}</p>
@@ -112,19 +98,16 @@ export const ProfileTab = () => {
           <ListRow icon={NotebookPen} title={t.profile.kitchenNotesEmpty} description={t.profile.kitchenNotesHint} />
         </ListGroup>
 
-        <ListGroup heading={t.profile.connections}>
-          <ListRow
-            icon={ShoppingBasket}
-            title={t.profile.silpo}
-            trailing={<Status text={t.profile.silpoNotConnected} />}
-          />
-          <ListRow icon={Send} title={t.profile.telegram} trailing={<Status text={t.profile.telegramNotLinked} />} />
-          <ListRow icon={Plug} title={t.profile.mcpClients} trailing={<Status text={t.profile.mcpClientsNone} />} />
-        </ListGroup>
+        <SilpoSection me={member.id} />
 
-        <Button variant="danger" icon={LogOut} fullWidth disabled={signingOut} onClick={onSignOut}>
-          {t.profile.signOut}
-        </Button>
+        <ConnectionsSection />
+
+        <div className="lg:col-span-2 lg:w-80 lg:justify-self-center">
+          <Button variant="danger" icon={LogOut} fullWidth disabled={signingOut} onClick={onSignOut}>
+            {t.profile.signOut}
+          </Button>
+        </div>
+        <LegalLinks className="lg:col-span-2" />
       </div>
     </div>
   )

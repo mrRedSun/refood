@@ -1,7 +1,7 @@
-import type { Meal, Unit } from "@refood/domain"
+import type { AgentFailure, Meal, SilpoReturn, Unit, McpScope } from "@refood/domain"
 import type { ChangeKind, ThemeName } from "@refood/ui"
-import type { AgentFailure, ToolOutcome } from "../api/agentContract.ts"
 import type { ToolKind } from "../features/chat/tools.ts"
+import type { ToolOutcome } from "../features/chat/turn.ts"
 import type { CartOutcome, UndoFailure } from "../features/undo/undo.ts"
 import type { KitchenStrings } from "./kitchen.ts"
 
@@ -22,6 +22,13 @@ export interface Dictionary {
   readonly tabBarLabel: string
   readonly close: string
   readonly tryAgain: string
+  readonly offline: string
+  /** The pages apps/api renders: the privacy policy and the terms of use. */
+  readonly legal: {
+    readonly label: string
+    readonly privacy: string
+    readonly terms: string
+  }
   readonly loading: string
   /** A tab that failed to load or to render. */
   readonly routeError: {
@@ -56,10 +63,15 @@ export interface Dictionary {
     readonly threadsFailed: string
     readonly historyFailed: string
     readonly actionFailed: string
+    readonly tooLong: string
+    readonly notSent: string
+    readonly retry: string
     readonly conversation: string
     readonly tools: Readonly<Record<ToolKind, string>>
     readonly toolStates: Readonly<Record<"running" | ToolOutcome, string>>
     readonly failures: Readonly<Record<AgentFailure | "connectionLost", string>>
+    /** Loads the open chat again after a dropped connection. */
+    readonly reload: string
     readonly stopped: string
     readonly changesTitle: string
     readonly changesSaved: string
@@ -68,6 +80,7 @@ export interface Dictionary {
     readonly cartLine: (from: number, to: number) => string
     readonly recipeCard: string
     readonly importStarted: string
+    readonly importArrives: string
     readonly imported: string
     readonly proposalTitle: string
     readonly proposalHint: string
@@ -102,7 +115,7 @@ export interface Dictionary {
     readonly importMessage: (url: string) => string
     readonly linkInvalid: string
     readonly photoTitle: string
-    readonly photoSoon: string
+    readonly photoSending: string
   }
   readonly undo: {
     readonly action: string
@@ -217,11 +230,30 @@ export interface Dictionary {
     readonly connectTitle: string
     readonly connectHint: string
     readonly reconnectHint: string
-    readonly goToProfile: string
     readonly toolChanged: string
     readonly unreachable: string
     readonly openSilpo: string
     readonly orderHint: string
+  }
+  readonly silpo: {
+    readonly heading: string
+    readonly notConfigured: string
+    readonly notConnected: string
+    readonly householdCart: string
+    readonly connected: string
+    readonly reauthorize: string
+    readonly connect: string
+    readonly reconnect: string
+    readonly disconnect: string
+    readonly disconnected: string
+    readonly share: string
+    readonly shareHint: string
+    readonly sharedConflict: string
+    readonly householdNeeded: string
+    readonly statusFailed: string
+    readonly unreachable: string
+    /** How connecting ended, once the browser is back from Silpo. */
+    readonly returned: Readonly<Record<SilpoReturn, string>>
   }
   readonly profile: {
     readonly title: string
@@ -256,12 +288,49 @@ export interface Dictionary {
     readonly kitchenNotesHint: string
     readonly connections: string
     readonly silpo: string
-    readonly silpoNotConnected: string
     readonly mcpClients: string
     readonly mcpClientsNone: string
     readonly telegram: string
     readonly telegramNotLinked: string
     readonly signOut: string
     readonly signOutFailed: string
+  }
+  readonly connections: {
+    readonly loadFailed: string
+    readonly actionFailed: string
+    readonly copy: string
+    readonly copied: string
+    readonly copyFailed: string
+    readonly done: string
+    readonly cancel: string
+    readonly connected: (count: number) => string
+    readonly linked: (name: string) => string
+    readonly linkHint: string
+    readonly linkTelegram: string
+    readonly accounts: string
+    readonly accountsEmpty: string
+    readonly unlink: string
+    readonly unlinkNamed: (name: string) => string
+    readonly connectHint: string
+    readonly address: string
+    readonly apps: string
+    readonly appsEmpty: string
+    readonly appDetail: (host: string, connected: Date) => string
+    readonly disconnect: string
+    readonly disconnectNamed: (name: string) => string
+    readonly tokens: string
+    readonly tokensHint: string
+    readonly tokensEmpty: string
+    readonly newToken: string
+    readonly tokenName: string
+    readonly access: string
+    readonly scopes: Readonly<Record<McpScope, string>>
+    readonly lifetime: string
+    readonly days: (count: number) => string
+    readonly create: string
+    readonly secretHint: string
+    readonly expires: (date: Date) => string
+    readonly revoke: string
+    readonly revokeNamed: (name: string) => string
   }
 }

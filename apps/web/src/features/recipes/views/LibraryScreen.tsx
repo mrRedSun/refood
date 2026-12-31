@@ -55,7 +55,11 @@ export interface LibraryScreenProps {
 const Loading = () => {
   const { t } = useI18n()
   return (
-    <div role="status" aria-label={t.loading} className="grid grid-cols-2 gap-4 px-4">
+    <div
+      role="status"
+      aria-label={t.loading}
+      className="grid grid-cols-2 gap-4 px-4 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6"
+    >
       {[0, 1, 2, 3].map((key) => (
         <Skeleton key={key} className="aspect-[4/3] w-full rounded-lg" />
       ))}
@@ -237,7 +241,10 @@ const Library = ({ search, onSearch, onOpen }: LibraryScreenProps) => {
           )
         }
         return (
-          <motion.ul layout className="grid grid-cols-2 gap-x-3 gap-y-5 px-4 pb-8">
+          <motion.ul
+            layout
+            className="grid grid-cols-2 gap-x-3 gap-y-5 px-4 pb-8 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6"
+          >
             {shown.map((recipe) => (
               <li key={recipe.id}>
                 <RecipeCard

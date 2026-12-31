@@ -2,9 +2,11 @@ import { AssistantMessage, Composer, Sheet, UserMessage } from "@refood/ui"
 import { useRef, useState } from "react"
 import { useCall } from "../../../api/useCall.ts"
 import { useI18n } from "../../../i18n/I18n.tsx"
-import { askChef, type ChefQuestion } from "../api/ChefApi.ts"
-import { failureText, Problem } from "../../recipes/views/shared.tsx"
-import { NotServedYet } from "../../recipes/api/RecipeApi.ts"
+import { askChef, type ChefQuestion, type ChefUnavailable } from "../api/ChefApi.ts"
+import { Problem } from "../../recipes/views/shared.tsx"
+
+/** The longest question the server takes. */
+const questionLimit = 2000
 
 export interface AskChefSheetProps {
   readonly open: boolean
@@ -17,7 +19,7 @@ interface Turn {
   readonly id: number
   readonly question: string
   readonly answer: string
-  readonly state: "streaming" | "done" | "failed" | "notServed"
+  readonly state: "streaming" | "done" | ChefUnavailable["reason"] | "tooLong"
 }
 
 /** The turns stay while cooking goes on; only the sheet around them opens and closes. */
@@ -38,6 +40,10 @@ export const AskChefSheet = ({ open, onClose, context }: AskChefSheetProps) => {
   const send = (question: string) => {
     count.current += 1
     const id = count.current
+    if (question.length > questionLimit) {
+      setTurns((current) => [...current, { id, question, answer: "", state: "tooLong" }])
+      return
+    }
     const abort = new AbortController()
     controller.current = abort
     setDraft("")
@@ -47,11 +53,7 @@ export const AskChefSheet = ({ open, onClose, context }: AskChefSheetProps) => {
     })
     void call(effect, abort).then((outcome) => {
       const state =
-        outcome._tag !== "Err"
-          ? "done"
-          : outcome.error._tag === "ChefUnavailable" && outcome.error.reason === "notServed"
-            ? "notServed"
-            : "failed"
+        outcome._tag !== "Err" ? "done" : outcome.error._tag === "ChefUnavailable" ? outcome.error.reason : "lost"
       update(id, (turn) => ({ ...turn, state }))
     })
   }
@@ -84,8 +86,7 @@ export const AskChefSheet = ({ open, onClose, context }: AskChefSheetProps) => {
           <div key={turn.id} className="flex flex-col gap-3">
             <UserMessage text={turn.question} />
             <AssistantMessage text={turn.answer} streaming={turn.state === "streaming"} />
-            {turn.state === "failed" ? <Problem text={words.failed} /> : null}
-            {turn.state === "notServed" ? <Problem text={failureText(t, new NotServedYet())} /> : null}
+            {turn.state === "streaming" || turn.state === "done" ? null : <Problem text={words.failures[turn.state]} />}
           </div>
         ))}
       </div>

@@ -12,11 +12,11 @@ import {
   SilpoProductId,
   type ItemMatch,
   type Locale,
+  type ProposedAction,
   type ShoppingList,
   type WeekView
 } from "@refood/domain"
 import { Effect, Option, Schema } from "effect"
-import type { ProposedAction } from "../../api/agentContract.ts"
 import type { CartError, RecipeSummary, Week } from "../../api/planApi.ts"
 import { withApi, type WebApi } from "../../api/WebApi.ts"
 import type { Dictionary } from "../../i18n/dictionary.ts"

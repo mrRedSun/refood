@@ -15,7 +15,9 @@ export interface KitchenStrings {
   }
   readonly failures: {
     readonly unreachable: string
-    readonly notServed: string
+    readonly importGone: string
+    readonly importsBusy: string
+    readonly importMovedOn: string
     readonly gone: string
     readonly signedOut: string
     readonly householdRequired: string
@@ -79,6 +81,8 @@ export interface KitchenStrings {
     readonly translated: string
     readonly translating: string
     readonly translationFailed: string
+    /** `minutes` is how long to wait, at least one. */
+    readonly translationLimited: (minutes: number) => string
     readonly showOriginal: string
     readonly language: string
     readonly photoCredit: (author: string, license: string) => string
@@ -143,6 +147,11 @@ export interface KitchenStrings {
     readonly cancel: string
     readonly connectionLost: string
     readonly reconnect: string
+    readonly saveServings: string
+    /** A finished job whose Recipe the chef saved itself, so there is none to open from here. */
+    /** The headline of a finished import that saved no Recipe. */
+    readonly finished: string
+    readonly notSaved: string
     readonly open: string
     readonly another: string
   }
@@ -213,6 +222,6 @@ export interface KitchenStrings {
     readonly send: string
     readonly stop: string
     readonly intro: (step: number) => string
-    readonly failed: string
+    readonly failures: Readonly<Record<"unavailable" | "notFound" | "lost" | "tooLong", string>>
   }
 }

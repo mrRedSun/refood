@@ -1,19 +1,22 @@
-import { SignInRequired, type ChatThread, type ChatThreadId, type HouseholdRequired, type Locale } from "@refood/domain"
-import { Effect, Stream } from "effect"
-import { Sse } from "effect/encoding"
-import { HttpClient, HttpClientRequest } from "effect/http"
-import type { HttpApiClient } from "effect/http-api"
-import {
+import type {
   AgentEvent,
-  type ChatGroup,
-  type ChatMessage,
-  type ChatThreadNotFound,
-  type ProposedAction
-} from "./agentContract.ts"
-import { ApiUnavailable, callTimeout, transportFailures } from "./errors.ts"
+  ChatGroup,
+  ChatMessage,
+  ChatThread,
+  ChatThreadId,
+  ChatThreadNotFound,
+  HouseholdRequired,
+  Locale,
+  ProposedAction,
+  SignInRequired
+} from "@refood/domain"
+import { Effect, type Stream } from "effect"
+import type { HttpApiClient } from "effect/http-api"
+import { callTimeout, requestFailures, transportFailures, type ApiUnavailable } from "./errors.ts"
+import { streamed } from "./streamed.ts"
 
 type Common = SignInRequired | HouseholdRequired | ApiUnavailable
-export type TurnStream = Stream.Stream<AgentEvent, SignInRequired | ApiUnavailable>
+export type TurnStream = Stream.Stream<AgentEvent, Common>
 
 /** Chat threads and the agent's turns. */
 export interface ChatApiShape {
@@ -27,46 +30,8 @@ export interface ChatApiShape {
   readonly apply: (action: ProposedAction) => TurnStream
 }
 
-/** The longest a turn's stream may stay silent before it counts as lost. */
-const silenceLimit = "3 minutes"
-
-/** A POST that answers with server-sent events, each one a JSON `AgentEvent`. */
-const events = (http: HttpClient.HttpClient, url: string, body: unknown): TurnStream => {
-  const lost = () => Stream.fail(new ApiUnavailable({ cause: "stream" }))
-  return Stream.unwrap(
-    http
-      .execute(
-        HttpClientRequest.post(url).pipe(
-          HttpClientRequest.accept("text/event-stream"),
-          HttpClientRequest.bodyJsonUnsafe(body)
-        )
-      )
-      .pipe(
-        Effect.timeout("30 seconds"),
-        Effect.catch((cause) => Effect.fail(new ApiUnavailable({ cause }))),
-        Effect.flatMap((response): Effect.Effect<TurnStream, SignInRequired | ApiUnavailable> => {
-          if (response.status === 401) return Effect.fail(new SignInRequired())
-          if (response.status !== 200) return Effect.fail(new ApiUnavailable({ cause: response.status }))
-          return Effect.succeed(
-            response.stream.pipe(
-              Stream.decodeText(),
-              Stream.pipeThroughChannel(Sse.decodeDataSchema(AgentEvent)),
-              Stream.map((event) => event.data),
-              Stream.timeoutOrElse({ duration: silenceLimit, orElse: lost }),
-              Stream.catch(lost)
-            )
-          )
-        })
-      )
-  )
-}
-
-/** `ChatApiShape` over the derived client, and the same HTTP client for the streamed calls. */
-export const chatApi = (
-  client: HttpApiClient.Client<typeof ChatGroup>,
-  http: HttpClient.HttpClient,
-  baseUrl: string
-): ChatApiShape => ({
+/** `ChatApiShape` over the derived `RefoodApi` client. */
+export const chatApi = (client: HttpApiClient.Client<typeof ChatGroup>): ChatApiShape => ({
   threads: client.chat.threads().pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   createThread: client.chat.createThread().pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   messages: (id) =>
@@ -76,6 +41,8 @@ export const chatApi = (
       .share({ params: { id }, payload: { shared } })
       .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   turn: (id, message, locale) =>
-    events(http, new URL(`/api/chat/threads/${id}/turns`, baseUrl).href, { message, locale }),
-  apply: (action) => events(http, new URL("/api/chat/actions", baseUrl).href, action)
+    streamed(
+      client.chat.turn({ params: { id }, payload: { message, locale } }).pipe(Effect.catchTags(requestFailures))
+    ),
+  apply: (action) => streamed(client.chat.apply({ payload: action }).pipe(Effect.catchTags(requestFailures)))
 })

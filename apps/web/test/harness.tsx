@@ -6,7 +6,7 @@ import type { AppServices, Run } from "../src/api/Run.tsx"
 import { App } from "../src/app/App.tsx"
 import { createAppRouter, type AppRouter } from "../src/app/router.tsx"
 import type { PreferenceStore } from "../src/preferences/Preferences.tsx"
-import { household, marta } from "./fixtures.ts"
+import { connectedStatus, household, marta } from "./fixtures.ts"
 import { fakeKitchen } from "./kitchen.ts"
 import { thread, weekView } from "./planFixtures.ts"
 
@@ -40,6 +40,17 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       matchList: notFaked,
       syncCart: notFaked,
       undo: notFaked,
+      mcpClients: Effect.succeed([]),
+      revokeMcpClient: notFaked,
+      personalTokens: Effect.succeed([]),
+      createPersonalToken: notFaked,
+      revokePersonalToken: notFaked,
+      telegramAccounts: Effect.succeed([]),
+      unlinkTelegram: notFaked,
+      silpoStatus: Effect.succeed(connectedStatus),
+      silpoConnect: notFaked,
+      silpoShare: notFaked,
+      silpoDisconnect: Effect.fail(new ApiUnavailable({ cause: "not faked" })),
       ...overrides
     })
   )

@@ -17,7 +17,9 @@ export const kitchenEn: KitchenStrings = {
   },
   failures: {
     unreachable: "Couldn't reach refood. Check your connection and try again.",
-    notServed: "This part of refood isn't connected on this server yet.",
+    importGone: "This import is no longer available.",
+    importsBusy: "Several imports are already running. Try again in a few minutes.",
+    importMovedOn: "This import has already moved on.",
     gone: "This recipe is no longer in your Household's library.",
     signedOut: "Your session has ended. Reload the page to sign in.",
     householdRequired: "Create or join a Household in Profile to keep recipes.",
@@ -81,6 +83,8 @@ export const kitchenEn: KitchenStrings = {
     translated: "Translated",
     translating: "Translating",
     translationFailed: "Couldn't translate. Showing the original.",
+    translationLimited: (minutes) =>
+      `Too many translations for now. Try again in ${countOf("en", minutes, { one: "minute", other: "minutes" })}.`,
     showOriginal: "Show the original",
     language: "Recipe language",
     photoCredit: (author, license) => `Photo by ${author}, ${license}`,
@@ -168,6 +172,9 @@ export const kitchenEn: KitchenStrings = {
     cancel: "Cancel import",
     connectionLost: "Lost the connection. The import keeps running.",
     reconnect: "Reconnect",
+    saveServings: "Save the recipe",
+    finished: "Import finished",
+    notSaved: "No Recipe was saved from it. If it isn't in Recipes, import it again.",
     open: "Open recipe",
     another: "Import something else"
   },
@@ -246,6 +253,11 @@ export const kitchenEn: KitchenStrings = {
     send: "Send",
     stop: "Stop",
     intro: (step) => `The chef knows this recipe and that you're on step ${String(step)}.`,
-    failed: "The chef didn't answer. Send your question again."
+    failures: {
+      unavailable: "The chef can't answer right now. Send your question again shortly.",
+      notFound: "This recipe has changed or is gone. Leave cooking and open it again.",
+      lost: "The connection dropped. Send your question again.",
+      tooLong: "That question is too long. Ask it in fewer words."
+    }
   }
 }

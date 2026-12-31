@@ -106,6 +106,6 @@ describe("shopping", () => {
     })
     renderApp(view, { api })
     await user.click(await screen.findByRole("button", { name: "Find products" }))
-    expect(await screen.findByText("Connect Silpo")).toBeDefined()
+    expect(await screen.findByRole("button", { name: "Connect Silpo" })).toBeDefined()
   })
 })

@@ -10,7 +10,7 @@ import { lineDiff, revisionLines } from "../src/features/recipes/model/diff.ts"
 import { draftOf, parseDraft } from "../src/features/recipes/model/draft.ts"
 import { editing, importReducer, importRequest } from "../src/features/recipes/model/importing.ts"
 import { filterRecipes } from "../src/features/recipes/model/library.ts"
-import { NotServedYet } from "../src/features/recipes/api/RecipeApi.ts"
+import { ApiUnavailable } from "../src/api/WebApi.ts"
 import { isImmersive } from "../src/app/tabs.ts"
 import { en } from "../src/i18n/en.ts"
 import { uk } from "../src/i18n/uk.ts"
@@ -190,8 +190,9 @@ describe("imports", () => {
       _tag: "Progressed",
       progress
     })
-    const lost = importReducer(following, { _tag: "Lost", failure: new NotServedYet() })
+    const lost = importReducer(following, { _tag: "Lost", failure: new ApiUnavailable({ cause: "offline" }) })
     expect(lost._tag).toBe("Disconnected")
-    expect(importReducer(lost, { _tag: "Reconnected" })).toEqual(following)
+    // A new round, so the job is listened to again.
+    expect(importReducer(lost, { _tag: "Reconnected" })).toEqual({ ...following, round: 1 })
   })
 })

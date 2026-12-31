@@ -95,7 +95,7 @@ const Board = ({ week, list, replace, reload }: BoardProps) => {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start">
       <div className="flex flex-col gap-2">
         <ListGroup heading={t.shopping.list} className="px-4">
           {items.map((item) => {

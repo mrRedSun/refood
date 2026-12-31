@@ -1,7 +1,6 @@
-import { AgentCheckpointId, CheckpointNotUndoable, UndoConflict } from "@refood/domain"
+import { AgentCheckpointId, AgentEvent, CheckpointNotUndoable, UndoConflict } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { describe, expect, it } from "vitest"
-import { AgentEvent } from "../src/api/agentContract.ts"
 import { changedWithoutCard, conversationReducer, isStreaming, type Conversation } from "../src/features/chat/turn.ts"
 import { undoStateOf } from "../src/features/undo/undo.ts"
 import { planIds } from "./planFixtures.ts"
@@ -43,6 +42,15 @@ describe("conversationReducer", () => {
     expect(turnOf(cut).status).toEqual({ _tag: "Failed", reason: "connectionLost" })
     const done = conversationReducer(after(sent, { _tag: "Done" }), { _tag: "Cut", key: 1, how: "stopped" })
     expect(turnOf(done).status._tag).toBe("Done")
+  })
+})
+
+describe("a message that got no answer", () => {
+  it("is marked unsent without its empty reply, and can be taken out", () => {
+    const failed = conversationReducer(sent, { _tag: "NotSent", key: 0 })
+    expect(failed).toEqual([{ _tag: "Member", key: 0, text: "Plan dinner", delivery: "failed" }])
+    expect(isStreaming(failed)).toBe(false)
+    expect(conversationReducer(failed, { _tag: "Dropped", key: 0 })).toEqual([])
   })
 })
 

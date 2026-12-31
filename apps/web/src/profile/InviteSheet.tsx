@@ -1,6 +1,6 @@
 import { Button, Check, Copy, RotateCcw, Sheet, Skeleton } from "@refood/ui"
 import { DateTime } from "effect"
-import { useState } from "react"
+import { useCopy } from "../components/useCopy.ts"
 import { useI18n } from "../i18n/I18n.tsx"
 import type { InviteSheet } from "./household.ts"
 
@@ -16,21 +16,8 @@ export const InviteSheetView = ({ sheet, householdName, onRetry, onClose }: Invi
   const { t } = useI18n()
   const { status } = sheet
   // Feedback stays inside the sheet: the page behind it, toast included, is inert while it is open.
-  const [copied, setCopied] = useState<{ readonly url: string; readonly ok: boolean } | undefined>(undefined)
-
-  const copy = (url: string) => {
-    // Inside `then`, so a page without a clipboard (an insecure origin) fails like a refused write.
-    void Promise.resolve()
-      .then(() => navigator.clipboard.writeText(url))
-      .then(
-        () => {
-          setCopied({ url, ok: true })
-        },
-        () => {
-          setCopied({ url, ok: false })
-        }
-      )
-  }
+  const { copy, stateOf } = useCopy()
+  const copied = status._tag === "Ready" ? stateOf(status.created.url) : "idle"
 
   return (
     <Sheet
@@ -44,12 +31,12 @@ export const InviteSheetView = ({ sheet, householdName, onRetry, onClose }: Invi
               <Button
                 size="lg"
                 fullWidth
-                icon={copied?.url === status.created.url && copied.ok ? Check : Copy}
+                icon={copied === "copied" ? Check : Copy}
                 onClick={() => {
                   copy(status.created.url)
                 }}
               >
-                {copied?.url === status.created.url && copied.ok ? t.profile.linkCopied : t.profile.copyLink}
+                {copied === "copied" ? t.profile.linkCopied : t.profile.copyLink}
               </Button>
             )
           }
@@ -82,9 +69,9 @@ export const InviteSheetView = ({ sheet, householdName, onRetry, onClose }: Invi
           </div>
           <p
             role="status"
-            className={copied?.ok === false ? "text-footnote text-danger" : "text-footnote text-text-muted"}
+            className={copied === "failed" ? "text-footnote text-danger" : "text-footnote text-text-muted"}
           >
-            {copied?.url !== status.created.url ? "" : copied.ok ? t.profile.linkCopied : t.profile.copyFailed}
+            {copied === "idle" ? "" : copied === "copied" ? t.profile.linkCopied : t.profile.copyFailed}
           </p>
         </div>
       )}

@@ -1,15 +1,18 @@
 import type { CartSyncResult, ItemMatch, ShoppingList, ShoppingListItemId, SilpoProductId } from "@refood/domain"
-import { Button, Icon, ListGroup, ListRow, RotateCcw, Sheet, ShoppingBasket, type Change } from "@refood/ui"
-import { useNavigate } from "@tanstack/react-router"
+import { Button, Icon, ListGroup, ListRow, RotateCcw, Sheet, ShoppingBasket, Skeleton, type Change } from "@refood/ui"
 import { Option } from "effect"
 import { useState } from "react"
 import type { CartError } from "../../api/planApi.ts"
 import { outcomeOf } from "../../api/remote.ts"
 import { useRun } from "../../api/Run.tsx"
-import { withApi } from "../../api/WebApi.ts"
+import { useRemote } from "../../api/useRemote.ts"
+import { calls, withApi } from "../../api/WebApi.ts"
 import { useNotices } from "../../app/Notices.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { formatNumber } from "../../i18n/plural.ts"
+import { useMember } from "../../session/Session.tsx"
+import { ConnectButton } from "../silpo/ConnectButton.tsx"
+import { hasCart, silpoLink } from "../silpo/model.ts"
 import { readyToUndo, type UndoState } from "../undo/undo.ts"
 import { UndoableCard } from "../undo/UndoableCard.tsx"
 import { useUndo } from "../undo/useUndo.ts"
@@ -44,26 +47,26 @@ interface Applied {
   readonly undo: UndoState
 }
 
+const returnTo = "/plan?view=shopping"
+
+/** Why there is no cart to fill, with the way to get one. */
+const Connect = ({ again }: { readonly again: boolean }) => {
+  const { t } = useI18n()
+  return (
+    <div role="status" className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4">
+      <p className="text-headline text-text">{t.shopping.connectTitle}</p>
+      <p className="text-callout text-text-muted">{again ? t.shopping.reconnectHint : t.shopping.connectHint}</p>
+      <ConnectButton returnTo={returnTo} label={again ? t.silpo.reconnect : t.silpo.connect} />
+    </div>
+  )
+}
+
 const Problem = ({ problem }: { readonly problem: SilpoProblem }) => {
   const { t } = useI18n()
-  const navigate = useNavigate()
-  const toProfile = () => {
-    void navigate({ to: "/profile" })
-  }
   switch (problem) {
     case "notConnected":
     case "reauthorize":
-      return (
-        <div role="status" className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4">
-          <p className="text-headline text-text">{t.shopping.connectTitle}</p>
-          <p className="text-callout text-text-muted">
-            {problem === "notConnected" ? t.shopping.connectHint : t.shopping.reconnectHint}
-          </p>
-          <Button variant="secondary" onClick={toProfile}>
-            {t.shopping.goToProfile}
-          </Button>
-        </div>
-      )
+      return <Connect again={problem === "reauthorize"} />
     case "toolChanged":
     case "unreachable":
     case "failed":
@@ -119,7 +122,7 @@ const SwapSheet = ({
 }
 
 /** Live Silpo products for what is still to buy, and one tap to put them in the cart. */
-export const SilpoPanel = ({ list, busy }: { readonly list: ShoppingList; readonly busy: boolean }) => {
+const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: boolean }) => {
   const { t, locale } = useI18n()
   const run = useRun()
   const undoCheckpoint = useUndo()
@@ -208,8 +211,7 @@ export const SilpoPanel = ({ list, busy }: { readonly list: ShoppingList; readon
   }
 
   return (
-    <section aria-label={t.shopping.silpo} className="flex flex-col gap-3 px-4">
-      <h2 className="text-footnote font-medium text-text-muted">{t.shopping.silpo}</h2>
+    <>
       {problem === undefined ? null : <Problem problem={problem} />}
       {matched.length === 0 ? null : (
         <>
@@ -323,6 +325,49 @@ export const SilpoPanel = ({ list, busy }: { readonly list: ShoppingList; readon
           setSwapping(undefined)
         }}
       />
+    </>
+  )
+}
+
+/** The Silpo part of the shopping list: the cart when there is one to fill, else what it takes. */
+export const SilpoPanel = (props: { readonly list: ShoppingList; readonly busy: boolean }) => {
+  const { t } = useI18n()
+  const member = useMember()
+  const { state, reload } = useRemote(calls.silpoStatus)
+
+  const body = () => {
+    switch (state._tag) {
+      case "Loading":
+        return (
+          <div role="status" aria-label={t.loading}>
+            <Skeleton className="h-14 w-full rounded-lg" />
+          </div>
+        )
+      case "Failed":
+        return (
+          <div role="alert" className="flex flex-col items-center gap-2">
+            <p className="text-callout text-danger">{t.silpo.statusFailed}</p>
+            <Button variant="secondary" icon={RotateCcw} onClick={reload}>
+              {t.tryAgain}
+            </Button>
+          </div>
+        )
+      case "Ready": {
+        // The signed-in gate is above this screen.
+        if (member === undefined) return null
+        const link = silpoLink(state.value, member.id)
+        if (link._tag === "NotConfigured") {
+          return <p className="text-callout text-text-muted">{t.silpo.notConfigured}</p>
+        }
+        return hasCart(link) ? <Cart {...props} /> : <Connect again={link._tag === "Reauthorize"} />
+      }
+    }
+  }
+
+  return (
+    <section aria-label={t.shopping.silpo} className="flex flex-col gap-3 px-4">
+      <h2 className="px-4 text-footnote font-medium text-text-muted">{t.shopping.silpo}</h2>
+      {body()}
     </section>
   )
 }

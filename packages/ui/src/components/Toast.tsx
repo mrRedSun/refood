@@ -29,7 +29,7 @@ export interface ToastProps {
 }
 
 /**
- * A short notice above the tab bar, announced politely. Its timer pauses while the pointer rests on it
+ * A short notice, placed by `className` and announced politely. Its timer pauses while the pointer rests on it
  * or focus is inside it, so a keyboard or screen-reader user who reaches its action keeps it.
  */
 export const Toast = ({ open, id, className, ...card }: ToastProps) => (

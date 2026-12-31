@@ -6,13 +6,16 @@ import { Data, Effect } from "effect"
  */
 export class ApiUnavailable extends Data.TaggedError("ApiUnavailable")<{ readonly cause: unknown }> {}
 
-const unavailable = (cause: unknown) => Effect.fail(new ApiUnavailable({ cause }))
+export const unavailable = (cause: unknown) => Effect.fail(new ApiUnavailable({ cause }))
 
-export const transportFailures = {
+/** What a request itself can fail with, apart from the contract's refusals. */
+export const requestFailures = {
   HttpClientError: unavailable,
-  SchemaError: unavailable,
-  TimeoutError: unavailable
+  SchemaError: unavailable
 } as const
+
+/** `requestFailures`, and the call's time limit running out. */
+export const transportFailures = { ...requestFailures, TimeoutError: unavailable } as const
 
 /** No call waits longer than this. On expiry the request is aborted and reads as `ApiUnavailable`. */
 export const callTimeout = "10 seconds"
