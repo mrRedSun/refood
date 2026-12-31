@@ -1,6 +1,7 @@
 import { motion } from "motion/react"
 import { useEffect, useState } from "react"
 import { cx } from "../cx.ts"
+import { useLatest } from "../hooks/useLatest.ts"
 import { Icon, Pause, Play, RotateCcw, Timer } from "../icons.tsx"
 import { useSpring } from "../motion/reducedMotion.ts"
 import { IconButton } from "./IconButton.tsx"
@@ -20,6 +21,7 @@ export interface StepTimerProps {
   readonly labels: TimerLabels
   /** The clock; tests pass a fake one. */
   readonly now?: () => number
+  /** Called once each time the timer reaches zero, whatever the identity of the function. */
   readonly onDone?: () => void
 }
 
@@ -32,22 +34,25 @@ export const StepTimer = ({ durationMs, labels, now = systemNow, onDone }: StepT
   const [at, setAt] = useState(() => now())
   const { reduced, transition } = useSpring("snappy")
 
+  const latestOnDone = useLatest(onDone)
+
   const running = state._tag === "Running"
   const done = isDone(state, at)
 
+  // The clock ticks only while time is left; at zero the interval stops and the view stays still.
   useEffect(() => {
-    if (!running) return
+    if (!running || done) return
     const interval = window.setInterval(() => {
       setAt(now())
     }, tickMs)
     return () => {
       window.clearInterval(interval)
     }
-  }, [running, now])
+  }, [running, done, now])
 
   useEffect(() => {
-    if (done) onDone?.()
-  }, [done, onDone])
+    if (done) latestOnDone.current?.()
+  }, [done, latestOnDone])
 
   const left = remainingMs(state, at)
   const progress = durationMs > 0 ? 1 - left / durationMs : 1
@@ -107,6 +112,16 @@ export const StepTimer = ({ durationMs, labels, now = systemNow, onDone }: StepT
   )
 }
 
+/**
+ * The token classes of a step that is followed now and of one that is dimmed around it. Dimming uses
+ * token colours rather than opacity, so every text keeps its tested contrast; the theme test reads
+ * these pairs.
+ */
+export const cookingStepTone = {
+  regular: { surface: "bg-surface", label: "text-text-muted", text: "text-text" },
+  dimmed: { surface: "bg-bg", label: "text-text-muted", text: "text-text-muted" }
+} as const
+
 export interface CookingStepProps {
   /** e.g. "Крок 2 з 6", formatted by the caller. */
   readonly stepLabel: string
@@ -114,24 +129,38 @@ export interface CookingStepProps {
   readonly text: string
   readonly timer?: { readonly durationMs: number; readonly labels: TimerLabels }
   readonly current?: boolean
+  /** Steps around the current one recede, with colours that still read at 4.5:1. */
+  readonly dimmed?: boolean
   readonly now?: () => number
   readonly className?: string
 }
 
 /** One step of a CookingSession, large enough to read from across the counter. */
-export const CookingStep = ({ stepLabel, text, timer, current = false, now, className }: CookingStepProps) => (
-  <article
-    aria-current={current ? "step" : undefined}
-    className={cx(
-      "flex flex-col gap-3 rounded-xl border bg-surface p-5 transition-colors duration-200",
-      current ? "border-border-strong" : "border-border",
-      className
-    )}
-  >
-    <p className="text-footnote font-medium text-text-muted">{stepLabel}</p>
-    <p className="text-title font-normal text-text">{text}</p>
-    {timer === undefined ? null : (
-      <StepTimer durationMs={timer.durationMs} labels={timer.labels} {...(now === undefined ? {} : { now })} />
-    )}
-  </article>
-)
+export const CookingStep = ({
+  stepLabel,
+  text,
+  timer,
+  current = false,
+  dimmed = false,
+  now,
+  className
+}: CookingStepProps) => {
+  const tone = cookingStepTone[dimmed ? "dimmed" : "regular"]
+  return (
+    <article
+      aria-current={current ? "step" : undefined}
+      className={cx(
+        "flex flex-col gap-3 rounded-xl border p-5 transition-colors duration-200",
+        tone.surface,
+        current ? "border-border-strong" : "border-border",
+        className
+      )}
+    >
+      <p className={cx("text-footnote font-medium", tone.label)}>{stepLabel}</p>
+      <p className={cx("text-title font-normal", tone.text)}>{text}</p>
+      {timer === undefined ? null : (
+        <StepTimer durationMs={timer.durationMs} labels={timer.labels} {...(now === undefined ? {} : { now })} />
+      )}
+    </article>
+  )
+}

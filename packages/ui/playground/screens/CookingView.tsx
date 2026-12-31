@@ -85,7 +85,7 @@ const Session = ({
               current={index === current}
               stepLabel={t.cooking.step(index + 1, recipe.steps.length)}
               text={step.text[locale]}
-              className={index === current ? "" : "opacity-70"}
+              dimmed={index !== current}
               {...(step.timerMinutes === undefined
                 ? {}
                 : { timer: { durationMs: step.timerMinutes * 60_000, labels: t.cooking.timer } })}

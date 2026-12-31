@@ -3,6 +3,7 @@ import styles from "../src/styles.css?raw"
 import {
   colorTokens,
   contrastRatio,
+  cookingStepTone,
   nonTextPairs,
   shadowTokens,
   sharedVariables,
@@ -31,6 +32,25 @@ describe("theme tokens", () => {
     })
     it.each(nonTextPairs.map(([fg, bg]) => [fg, bg] as const))("%s on %s reaches 3:1", (fg, bg) => {
       expect(contrastRatio(colors[fg], colors[bg]) ?? 0).toBeGreaterThanOrEqual(3)
+    })
+  })
+
+  /** The token a Tailwind colour utility such as `text-text-muted` or `bg-bg` reads. */
+  const tokenOf = (utility: string) => {
+    const token = colorTokens.find((name) => utility === `text-${name}` || utility === `bg-${name}`)
+    if (token === undefined) throw new Error(`${utility} is not a colour token utility`)
+    return token
+  }
+
+  describe.each(themeNames)("%s cooking steps", (name) => {
+    const colors = themes[name].colors
+    const parts = Object.entries(cookingStepTone).flatMap(([tone, { surface, label, text }]) => [
+      [tone, label, surface] as const,
+      [tone, text, surface] as const
+    ])
+    it.each(parts)("%s step: %s on %s reaches 4.5:1", (_tone, fg, bg) => {
+      const ratio = contrastRatio(colors[tokenOf(fg)], colors[tokenOf(bg)])
+      expect(ratio ?? 0).toBeGreaterThanOrEqual(4.5)
     })
   })
 
