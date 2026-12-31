@@ -6,7 +6,9 @@ import {
   dishOf,
   Heat,
   ingredientKey,
+  ingredientPosition,
   kitchenUnits,
+  linkStepReferences,
   Locale,
   LongText,
   Minutes,
@@ -17,7 +19,7 @@ import {
 import { jsonSchemaOf } from "@refood/mcp-server"
 import { Option, Predicate, Result, Schema, SchemaIssue, Struct } from "effect"
 import { Tool } from "effect/ai"
-import { inKitchenUnit, isWater, positionOf, settled, tidied } from "./SuggestionRepair.ts"
+import { inKitchenUnit, isWater, settled, tidied } from "./SuggestionRepair.ts"
 
 // The chat-only tool that suggests a Recipe and saves nothing. The model names a step's ingredients
 // rather than counting them, which it gets right far more often.
@@ -35,6 +37,10 @@ const ingredientFields = {
   optional: Schema.optionalKey(Schema.Boolean),
   substitutes: Schema.optionalKey(Schema.Array(ShortText))
 }
+
+/** How a sentence names an ingredient, so its amount comes from the Recipe's data. */
+const stepTextRule =
+  "name each ingredient from this step's uses as {{name|words}}: name as in ingredients, words as they stand in the sentence, in the form that follows an amount. Never write its amount yourself, it is shown before the words. Such as: Melt {{butter|the butter}} and whisk in {{flour|the flour}}. Українською: Розтопіть {{вершкове масло|вершкового масла}}."
 
 const stepFields = {
   title: ShortText,
@@ -74,6 +80,7 @@ export const SuggestedRecipe = Schema.Struct({
   steps: Schema.Array(
     Schema.Struct({
       ...stepFields,
+      text: stepFields.text.annotate({ description: stepTextRule }),
       minutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })),
       heat: Schema.optionalKey(Heat),
       uses: Schema.Array(Schema.Struct({ ingredient: Name, quantity: Quantity })).annotate({
@@ -208,7 +215,7 @@ const assembled = (draft: Draft): Result.Result<RecipeContent, readonly Problem[
   const uses = draft.steps.map((step, stepIndex) =>
     (step.uses ?? []).flatMap((use) => {
       const names = ingredients.map((ingredient) => ingredient.name)
-      let position = Option.getOrUndefined(positionOf(names, use.ingredient))
+      let position = Option.getOrUndefined(ingredientPosition(names, use.ingredient))
       if (position === undefined && isWater(use.ingredient)) {
         position = ingredients.push({ name: use.ingredient, unit: "ml", written: "ml" }) - 1
       }
@@ -266,7 +273,14 @@ const assembled = (draft: Draft): Result.Result<RecipeContent, readonly Problem[
       return { ...ingredient, amount, confidence: Option.none(), grams: Option.none(), nutrition: Option.none() }
     }),
     steps: steps.map((written, stepIndex) => {
-      const step = Struct.omit(written, ["minutes", "heat", "uses"])
+      const step = {
+        ...Struct.omit(written, ["minutes", "heat", "uses"]),
+        // A reference by position counts the uses as written, which may not all be kept.
+        text: written.text.replace(
+          /\{\{\s*(\d+)\s*(?=(?:\|[^{}]*)?\}\})/gu,
+          (_, position) => `{{${written.uses?.[Number(position)]?.ingredient ?? String(position)}`
+        )
+      }
       const cooked = readHeat(written.heat)
       return {
         ...step,
@@ -289,8 +303,9 @@ const assembled = (draft: Draft): Result.Result<RecipeContent, readonly Problem[
   if (Result.isFailure(content)) {
     return Result.fail([...problems, ...schemaProblems(content.failure)])
   }
-  const all = [...problems, ...chefStandardProblems(content.success)]
-  return all.length > 0 ? Result.fail(all) : Result.succeed(content.success)
+  const linked = linkStepReferences(content.success, "settled")
+  const all = [...problems, ...chefStandardProblems(linked)]
+  return all.length > 0 ? Result.fail(all) : Result.succeed(linked)
 }
 
 /**
@@ -317,6 +332,27 @@ export const dishFrom = (title: string, input: unknown): Dish =>
 
 const SavedContent = Schema.Struct({ content: RecipeContent })
 const decodeSaved = Schema.decodeUnknownOption(SavedContent)
+const encodeContent = Schema.encodeSync(RecipeContent)
+const asJson = Schema.decodeUnknownOption(Schema.Json)
+
+/**
+ * The chef's own save with its steps' references and written amounts settled, as a suggestion's are.
+ * Arguments that do not parse are left for the tool to refuse.
+ */
+export const linkedSave = (input: Readonly<Record<string, Schema.Json>>): Readonly<Record<string, Schema.Json>> =>
+  Option.match(decodeSaved(input), {
+    onNone: () => input,
+    onSome: ({ content }) => {
+      const linked = linkStepReferences(content, "settled")
+      if (linked === content) {
+        return input
+      }
+      return Option.match(asJson(encodeContent(linked)), {
+        onNone: () => input,
+        onSome: (encoded) => ({ ...input, content: encoded })
+      })
+    }
+  })
 
 /** What the chef's own `create_recipe` call must correct. Arguments that do not parse are the tool's to refuse. */
 export const createProblems = (input: unknown): readonly ChefProblem[] =>

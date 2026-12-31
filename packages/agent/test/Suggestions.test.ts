@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
-import { type AgentEvent, MediaId, type RecipeContent, type RecipeImage } from "@refood/domain"
-import { Effect, Option, Stream, Struct } from "effect"
+import { type AgentEvent, MediaId, type RecipeImage, ingredientPosition, RecipeContent } from "@refood/domain"
+import { Effect, Option, Stream, Struct, Schema } from "effect"
 import type { Response } from "effect/ai"
 import { readSuggestion } from "../src/index.ts"
-import { inKitchenUnit, positionOf, settled } from "../src/SuggestionRepair.ts"
+import { inKitchenUnit, settled } from "../src/SuggestionRepair.ts"
 import {
   callsTools,
   checkpointIds,
@@ -222,9 +222,9 @@ describe("a suggestion our own rules can settle", () => {
   })
 
   it("matches a name only when one ingredient can be meant", () => {
-    assert.deepStrictEqual(positionOf(["eggs, large", "salt"], "Eggs"), Option.some(0))
-    assert.deepStrictEqual(positionOf(["onion (red)", "onion (white)"], "onion"), Option.none())
-    assert.deepStrictEqual(positionOf(["peanut butter"], "butter"), Option.none())
+    assert.deepStrictEqual(ingredientPosition(["eggs, large", "salt"], "Eggs"), Option.some(0))
+    assert.deepStrictEqual(ingredientPosition(["onion (red)", "onion (white)"], "onion"), Option.none())
+    assert.deepStrictEqual(ingredientPosition(["peanut butter"], "butter"), Option.none())
   })
 
   it("leaves a unit it cannot settle as it was written", () => {
@@ -377,6 +377,68 @@ describe("suggesting in a turn", () => {
       assert.deepStrictEqual(outcomes(events), ["create_recipe:failed"])
       assert.deepStrictEqual(kitchen.executed, [])
       assert.include(model.asked[1]?.prompt, "Not saved")
+    })
+  )
+})
+
+describe("the ingredients a suggestion's sentences name", () => {
+  const withStep = (text: string) =>
+    read((recipe) => ({ ...recipe, steps: recipe.steps.map((given) => ({ ...given, text })) })).steps[0]?.text
+
+  it("puts references by name or position in the stored form", () => {
+    assert.strictEqual(
+      withStep("Beat {{Eggs|the eggs}} with {{1|the salt}}."),
+      "Beat {{0|the eggs}} with {{1|the salt}}."
+    )
+  })
+
+  it("turns an amount written before a used ingredient into a reference, even a wrong one", () => {
+    assert.strictEqual(withStep("Salt the pan with 3 g salt."), "Salt the pan with {{1|salt}}.")
+  })
+
+  it("never refuses a Recipe over a reference: what cannot be settled reads as plain words", () => {
+    assert.strictEqual(
+      withStep("Fry in {{butter|the butter}}, {{7|quickly}}, with {{salt}} and {{0|eggs}."),
+      "Fry in the butter, quickly, with {{1|salt}} and eggs."
+    )
+  })
+
+  it("counts a position as the model wrote its uses, when a repeated one is dropped", () => {
+    const content = read((recipe) => ({
+      ...recipe,
+      ingredients: [...recipe.ingredients, { name: "butter", quantity: 5, unit: "g" }],
+      steps: [
+        recipe.steps[0],
+        {
+          ...step,
+          text: "Pour {{0|the eggs}} over {{1|the butter}}.",
+          uses: [
+            { ingredient: "eggs", quantity: 2 },
+            { ingredient: "butter", quantity: 5 }
+          ]
+        }
+      ]
+    }))
+    assert.strictEqual(content.steps[1]?.text, "Pour the eggs over {{0|the butter}}.")
+  })
+
+  it.effect("settles the chef's own save before running it", () =>
+    Effect.gen(function* () {
+      const content = read((recipe) => recipe)
+      const named = {
+        ...Schema.encodeSync(RecipeContent)(content),
+        steps: Schema.encodeSync(RecipeContent)(content).steps.map((given) => ({
+          ...given,
+          text: "Beat {{eggs|the eggs}} and fry."
+        }))
+      }
+      const model = scriptedModel(callsTools(["create_recipe", { content: named }]), says("Saved."))
+      const kitchen = fakeKitchen()
+      const { run } = world({ model, kitchen })
+
+      yield* run("Save an omelette")
+
+      assert.include(JSON.stringify(kitchen.calls), "Beat {{0|the eggs}} and fry.")
     })
   )
 })

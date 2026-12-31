@@ -84,19 +84,6 @@ export const inKitchenUnit = (name: string, { quantity, unit }: Measured): Measu
   })
 }
 
-/** A name without what is said about it: "eggs (large)" and "onion, diced". */
-const bare = (name: string): string => ingredientKey(name.replace(/\([^)]*\)/gu, "").split(",")[0] ?? name)
-
-/** The position of the ingredient a step means, when only one can be meant. */
-export const positionOf = (names: readonly string[], used: string): Option.Option<number> => {
-  const exact = names.findIndex((name) => ingredientKey(name) === ingredientKey(used))
-  if (exact !== -1) {
-    return Option.some(exact)
-  }
-  const [first, ...more] = names.flatMap((name, index) => (bare(name) === bare(used) ? [index] : []))
-  return first !== undefined && more.length === 0 ? Option.some(first) : Option.none()
-}
-
 const water = /^(?:(?:cold|hot|boiling) )?water$|^(?:(?:холодна|гаряча|кип'ячена) )?вода$|^окріп$/u
 
 /** Water a step pours in without listing it. */

@@ -40,7 +40,15 @@ import { diagnose } from "./Diagnosis.ts"
 import { statesNote } from "./Guard.ts"
 import { askModel, type ModelTools, modelTool, type ToolRequest } from "./ModelStep.ts"
 import { assemblePrompt, quoteImported, type TurnMark } from "./PromptAssembly.ts"
-import { createProblems, dishFrom, readSuggestion, type Refusal, suggestTool, suggestToolName } from "./Suggestion.ts"
+import {
+  createProblems,
+  dishFrom,
+  linkedSave,
+  readSuggestion,
+  type Refusal,
+  suggestTool,
+  suggestToolName
+} from "./Suggestion.ts"
 
 export interface TurnLimits {
   /** The most model calls in one turn. */
@@ -414,10 +422,11 @@ export class AgentRuntime extends Context.Service<
                 if (tool === undefined) {
                   return { outcome: "failed", result: "There is no such tool." }
                 }
-                const input = call.params
-                if (!isInput(input)) {
+                const given = call.params
+                if (!isInput(given)) {
                   return { outcome: "failed", result: "The arguments are not a JSON object." }
                 }
+                const input = tool.name === "create_recipe" || tool.name === "update_recipe" ? linkedSave(given) : given
                 // A marked turn's note goes on to `mcp-server`, which refuses it and gets it proposed.
                 if (tool.risk === "memory" && state.mark() === "unmarked" && !noteAllowed(input, message)) {
                   return { outcome: "refused", result: notStated }

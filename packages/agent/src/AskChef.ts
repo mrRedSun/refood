@@ -5,7 +5,8 @@ import {
   type Locale,
   type RecipeContent,
   scaleRecipe,
-  type Servings
+  type Servings,
+  stepSentence
 } from "@refood/domain"
 import { Context, Data, Duration, Effect, Layer, Option, Queue, Stream } from "effect"
 import { LanguageModel, type Response } from "effect/ai"
@@ -61,7 +62,7 @@ export const chefInstructions = (locale: Locale): string =>
 
 /** The Recipe on screen as data: scaled, with the current step named by its number. */
 const onScreen = (question: ChefQuestion) => {
-  const { ingredients, servings, steps, title } = scaleRecipe(question.content, question.servings)
+  const { ingredients, locale, servings, steps, title } = scaleRecipe(question.content, question.servings)
   return {
     title,
     servings,
@@ -70,7 +71,7 @@ const onScreen = (question: ChefQuestion) => {
       amount: Option.getOrNull(ingredient.amount),
       estimated: Option.isSome(ingredient.confidence) && ingredient.confidence.value._tag === "Estimated"
     })),
-    steps: steps.map((step, index) => ({ number: index + 1, text: step.text })),
+    steps: steps.map((step, index) => ({ number: index + 1, text: stepSentence(step, locale) })),
     currentStep: question.step + 1,
     allergies: [...new Set(question.food.flatMap((food) => food.allergies))],
     dislikes: [...new Set(question.food.flatMap((food) => food.dislikes))]

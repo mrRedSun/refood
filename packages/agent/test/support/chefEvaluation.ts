@@ -1,4 +1,4 @@
-import { ChatThreadId, type Locale } from "@refood/domain"
+import { ChatThreadId, type Locale, type RecipeContent, stepParts } from "@refood/domain"
 import { Clock, Duration, Effect, Layer, Logger, Option, References, Schema, Stream } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { randomUUID } from "node:crypto"
@@ -34,6 +34,8 @@ export interface Measured {
   /** Answers ended here because the provider stopped sending. */
   readonly stalls: number
   readonly dishes: readonly string[]
+  /** The shown dishes' steps that use an ingredient, and how many of them name one by reference. */
+  readonly steps: { readonly withUses: number; readonly referenced: number }
   readonly textLength: number
   readonly modelCalls: number
   /** Why calls were asked again. */
@@ -92,6 +94,14 @@ const turnLog = () => {
   return { logger, read: () => ({ askedAgain, detail, modelCalls, refused, repetitions, stalls }) }
 }
 
+const referencesIn = (dishes: readonly RecipeContent[]): Measured["steps"] => {
+  const used = dishes.flatMap((dish) => dish.steps).filter((step) => (step.uses ?? []).length > 0)
+  return {
+    withUses: used.length,
+    referenced: used.filter((step) => stepParts(step).some((part) => part._tag === "Use")).length
+  }
+}
+
 /** One question through the chef, given up after `patience`. */
 export const measure = <R>(
   model: Layer.Layer<LanguageModel.LanguageModel, never, R>,
@@ -109,7 +119,7 @@ export const measure = <R>(
     let firstCard = Option.none<number>()
     let outcome = `gave up after ${String(Duration.toSeconds(patience))} s`
     let textLength = 0
-    const dishes = new Map<string, string>()
+    const dishes = new Map<string, RecipeContent>()
     yield* Effect.flatMap(AgentRuntime, (runtime) =>
       Stream.runForEach(
         runtime.run({ viewer: owner, threadId: ChatThreadId.make(randomUUID()), ...question }),
@@ -121,7 +131,7 @@ export const measure = <R>(
               textLength += event.text.length
             } else if (event._tag === "Card" && event.card._tag === "Suggestion") {
               firstCard = Option.orElse(firstCard, () => Option.some(after))
-              dishes.set(event.id, event.card.content.title)
+              dishes.set(event.id, event.card.content)
             } else if (event._tag === "Done") {
               outcome = "done"
             } else if (event._tag === "Failed") {
@@ -141,7 +151,8 @@ export const measure = <R>(
       firstCard,
       end: (yield* Clock.currentTimeMillis) - started,
       outcome,
-      dishes: [...dishes.values()],
+      dishes: [...dishes.values()].map((dish) => dish.title),
+      steps: referencesIn([...dishes.values()]),
       textLength,
       ...log.read()
     } satisfies Measured
@@ -161,6 +172,7 @@ export const report = (measured: Measured): string =>
     `  ${measured.outcome}${Option.match(measured.detail, { onNone: () => "", onSome: (why) => ` (${why})` })}; first text ${seconds(measured.firstText)}, first card ${seconds(measured.firstCard)}, end ${seconds(Option.some(measured.end))}`,
     `  model calls ${String(measured.modelCalls)}, asked again: ${measured.askedAgain.join("; ") || "never"}`,
     `  refused checks: ${counts(measured.refused) || "none"}; repetitions cut: ${String(measured.repetitions)}; stalled answers ended: ${String(measured.stalls)}`,
+    `  steps with uses ${String(measured.steps.withUses)}: ${String(measured.steps.referenced)} carried references, ${String(measured.steps.withUses - measured.steps.referenced)} fell back to plain words`,
     `  ${String(measured.textLength)} characters of text, ${String(measured.dishes.length)} dishes: ${measured.dishes.join(", ")}`
   ].join("\n")
 

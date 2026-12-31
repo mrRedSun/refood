@@ -4,6 +4,7 @@ import {
   AggregateVersion,
   applyRecipeText,
   CatalogueRecipe,
+  linkStepReferences,
   Locale,
   RecipeCatalogue,
   RecipeContent,
@@ -13,6 +14,7 @@ import {
   RecipeTranslator,
   RecipeView,
   RevisionEntry,
+  stepSentence,
   translatableFields,
   TranslationUnavailable
 } from "@refood/domain"
@@ -22,6 +24,11 @@ import { type CallContext, defineTool, encoded, trusted, untrusted } from "../To
 
 const Limit = Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })))
 const Query = Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(200))
+
+export const stepReferences =
+  "A step's text may name an ingredient the step uses as {{n|words}}: n is the position in that step's uses, from 0, and words the ingredient as it stands in the sentence after an amount, which is shown from the data and never written in the text."
+/** For a tool that saves content, which also takes a name in place of the position. */
+const writingReferences = `${stepReferences} {{ingredient name|words}} is accepted too.`
 
 const view = (recipe: StoredRecipe): RecipeView => ({
   id: recipe.id,
@@ -60,7 +67,7 @@ export const recipeTools = Effect.gen(function* () {
   return [
     defineTool({
       name: "list_recipes",
-      description: "The Household's Recipes, most recently revised first.",
+      description: `The Household's Recipes, most recently revised first. ${stepReferences}`,
       input: Schema.Struct({ limit: Limit }),
       scopes: ["recipes:read"],
       readOnly: true,
@@ -68,7 +75,7 @@ export const recipeTools = Effect.gen(function* () {
     }),
     defineTool({
       name: "search_recipes",
-      description: "Recipes whose title contains the query.",
+      description: `Recipes whose title contains the query. ${stepReferences}`,
       input: Schema.Struct({ query: Query, limit: Limit }),
       scopes: ["recipes:read"],
       readOnly: true,
@@ -76,7 +83,7 @@ export const recipeTools = Effect.gen(function* () {
     }),
     defineTool({
       name: "get_recipe",
-      description: "One Recipe with its current content, revision id and version.",
+      description: `One Recipe with its current content, revision id and version. ${stepReferences}`,
       input: Schema.Struct({ id: RecipeId }),
       scopes: ["recipes:read"],
       readOnly: true,
@@ -85,7 +92,7 @@ export const recipeTools = Effect.gen(function* () {
     }),
     defineTool({
       name: "create_recipe",
-      description: "Saves a new Recipe.",
+      description: `Saves a new Recipe. ${writingReferences}`,
       input: Schema.Struct({
         content: RecipeContent,
         // Anything passes: the name only helps to find a photo, so it must never refuse a Recipe.
@@ -98,16 +105,18 @@ export const recipeTools = Effect.gen(function* () {
       scopes: ["recipes:write"],
       readOnly: false,
       run: ({ content }, { repositories, change }) =>
-        change(repositories.recipes.create(content)).pipe(Effect.flatMap((recipe) => shown(recipe, trusted)))
+        change(repositories.recipes.create(linkStepReferences(content, "equal"))).pipe(
+          Effect.flatMap((recipe) => shown(recipe, trusted))
+        )
     }),
     defineTool({
       name: "update_recipe",
-      description: "Appends a revision. basedOn is the revisionId you read.",
+      description: `Appends a revision. basedOn is the revisionId you read. ${writingReferences}`,
       input: Schema.Struct({ id: RecipeId, basedOn: RecipeRevisionId, content: RecipeContent }),
       scopes: ["recipes:write"],
       readOnly: false,
       run: ({ id, basedOn, content }, { repositories, change }) =>
-        change(repositories.recipes.revise(id, basedOn, content)).pipe(
+        change(repositories.recipes.revise(id, basedOn, linkStepReferences(content, "equal"))).pipe(
           Effect.flatMap((recipe) => shown(recipe, trusted))
         )
     }),
@@ -123,7 +132,7 @@ export const recipeTools = Effect.gen(function* () {
     }),
     defineTool({
       name: "list_recipe_revisions",
-      description: "Every revision of a Recipe, oldest first.",
+      description: `Every revision of a Recipe, oldest first. ${stepReferences}`,
       input: Schema.Struct({ id: RecipeId }),
       scopes: ["recipes:read"],
       readOnly: true,
@@ -135,7 +144,7 @@ export const recipeTools = Effect.gen(function* () {
     }),
     defineTool({
       name: "restore_recipe_revision",
-      description: "Brings an earlier revision's content back as a new revision. basedOn is the current revisionId.",
+      description: `Brings an earlier revision's content back as a new revision. basedOn is the current revisionId. ${stepReferences}`,
       input: Schema.Struct({ id: RecipeId, revisionId: RecipeRevisionId, basedOn: RecipeRevisionId }),
       scopes: ["recipes:write"],
       readOnly: false,
@@ -154,7 +163,7 @@ export const recipeTools = Effect.gen(function* () {
     }),
     defineTool({
       name: "translate_recipe",
-      description: "The Recipe's text in the other language. Amounts and units stay as they are.",
+      description: "The Recipe's text in the other language, to read. Amounts and units stay as they are.",
       input: Schema.Struct({ id: RecipeId, locale: Locale }),
       scopes: ["recipes:read"],
       readOnly: true,
@@ -179,7 +188,8 @@ export const recipeTools = Effect.gen(function* () {
                       )
                     )
                   )
-          return untrusted(yield* encoded(RecipeContent, content))
+          const steps = content.steps.map((step) => ({ ...step, text: stepSentence(step, locale) }))
+          return untrusted(yield* encoded(RecipeContent, { ...content, steps }))
         })
     }),
     defineTool({
