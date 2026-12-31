@@ -32,6 +32,15 @@ export interface Outgoing {
   readonly buttons?: readonly Button[]
 }
 
+export interface Picture {
+  readonly chatId: number
+  readonly threadId: Option.Option<number>
+  /** A stored image, which is WebP. */
+  readonly bytes: Uint8Array
+  /** Telegram HTML, at most 1024 units. */
+  readonly caption: string
+}
+
 export interface MessageRef {
   readonly chatId: number
   readonly messageId: number
@@ -48,6 +57,8 @@ export class TelegramApi extends Context.Service<
      * the chat without one.
      */
     readonly send: (message: Outgoing) => Effect.Effect<MessageRef, TelegramError>
+    /** As `send`, for a picture with its caption. */
+    readonly sendPhoto: (picture: Picture) => Effect.Effect<void, TelegramError>
     /** Waits out rate limits, a few times. Editing to the same text is a success. */
     readonly edit: (ref: MessageRef, html: string, buttons?: readonly Button[]) => Effect.Effect<void, TelegramError>
     /** One attempt: a progress line that is late is worth nothing. */
@@ -136,14 +147,14 @@ export const TelegramApiLive = (settings: TelegramApiSettings) =>
       const untraced = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         Effect.provideService(effect, HttpClient.TracerDisabledWhen, () => true)
 
-      const attempt = <S extends Schema.Top & { readonly DecodingServices: never }>(
+      /** One call of `method`, whose request body the caller has put on `request`. */
+      const call = <S extends Schema.Top & { readonly DecodingServices: never }>(
         method: string,
-        body: Readonly<Record<string, unknown>>,
+        body: (request: HttpClientRequest.HttpClientRequest) => HttpClientRequest.HttpClientRequest,
         result: S,
-        timeout: Duration.Input = "15 seconds"
+        timeout: Duration.Input
       ): Effect.Effect<S["Type"], TelegramError> =>
-        HttpClientRequest.post(`${base}/bot${token()}/${method}`).pipe(
-          HttpClientRequest.bodyJsonUnsafe(body),
+        body(HttpClientRequest.post(`${base}/bot${token()}/${method}`)).pipe(
           client.execute,
           Effect.flatMap(HttpClientResponse.schemaBodyJson(Reply)),
           Effect.timeout(timeout),
@@ -155,6 +166,14 @@ export const TelegramApiLive = (settings: TelegramApiSettings) =>
               : Effect.fail(failureOf(reply))
           )
         )
+
+      const attempt = <S extends Schema.Top & { readonly DecodingServices: never }>(
+        method: string,
+        body: Readonly<Record<string, unknown>>,
+        result: S,
+        timeout: Duration.Input = "15 seconds"
+      ): Effect.Effect<S["Type"], TelegramError> =>
+        call(method, HttpClientRequest.bodyJsonUnsafe(body), result, timeout)
 
       const getMe = attempt("getMe", {}, Me)
 
@@ -182,14 +201,35 @@ export const TelegramApiLive = (settings: TelegramApiSettings) =>
           )
         )
 
-      const send = (message: Outgoing) =>
-        sendTo(message, message.threadId).pipe(
+      /** A message for a thread that was deleted meanwhile goes to the chat without one. */
+      const inThread = <A>(
+        threadId: Option.Option<number>,
+        sendTo: (threadId: Option.Option<number>) => Effect.Effect<A, TelegramError>
+      ) =>
+        sendTo(threadId).pipe(
           Effect.catchIf(
             (error) => error._tag === "TelegramRejected" && error.reason === "threadGone",
-            () => sendTo(message, Option.none())
-          ),
+            () => sendTo(Option.none())
+          )
+        )
+
+      const send = (message: Outgoing) =>
+        inThread(message.threadId, (threadId) => sendTo(message, threadId)).pipe(
           Effect.map((sent) => ({ chatId: message.chatId, messageId: sent.message_id }))
         )
+
+      const sendPhoto = (picture: Picture) =>
+        inThread(picture.threadId, (threadId) => {
+          const form = new FormData()
+          form.set("chat_id", picture.chatId.toString())
+          if (Option.isSome(threadId)) {
+            form.set("message_thread_id", threadId.value.toString())
+          }
+          form.set("caption", picture.caption)
+          form.set("parse_mode", "HTML")
+          form.set("photo", new Blob([new Uint8Array(picture.bytes)], { type: "image/webp" }), "photo.webp")
+          return waitingOutLimits(call("sendPhoto", HttpClientRequest.bodyFormData(form), Sent, "30 seconds"))
+        }).pipe(Effect.asVoid)
 
       const typing = (chatId: number, threadId: Option.Option<number>) =>
         attempt(
@@ -243,6 +283,6 @@ export const TelegramApiLive = (settings: TelegramApiSettings) =>
         return new Uint8Array(bytes)
       })
 
-      return TelegramApi.of({ getMe, getUpdates, send, edit, editOnce, answerCallback, typing, download })
+      return TelegramApi.of({ getMe, getUpdates, send, sendPhoto, edit, editOnce, answerCallback, typing, download })
     })
   )

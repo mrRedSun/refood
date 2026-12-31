@@ -1,3 +1,5 @@
+import { Schema } from "effect"
+import { RecipeContent } from "@refood/domain"
 import { PositiveQuantity, Servings, scaleRecipe } from "@refood/domain"
 import { idle, remainingMs, start } from "@refood/ui"
 import { Option } from "effect"
@@ -120,6 +122,57 @@ describe("the manual editor", () => {
 
   it("keeps an untouched recipe as it was", () => {
     expect(parseDraft(draft)).toEqual({ _tag: "Valid", content: syrnykyContent })
+  })
+
+  const detailed = Schema.decodeUnknownSync(Schema.toType(RecipeContent))({
+    title: "Beets",
+    locale: "en",
+    servings: 2,
+    description: "Sweet and simple.",
+    totalMinutes: 25,
+    equipment: ["saucepan, 2 l"],
+    storage: "Two days in the fridge.",
+    ingredients: ["dill", "beetroot"].map((name) => ({
+      name,
+      amount: Option.some({ quantity: 100, unit: "g" }),
+      confidence: Option.none(),
+      grams: Option.none(),
+      nutrition: Option.none(),
+      note: `chopped ${name}`,
+      asWritten: "1 cup"
+    })),
+    steps: [
+      {
+        title: "Cook",
+        text: "Cook it all.",
+        timerSeconds: Option.some(1200),
+        doneWhen: "Tender.",
+        heat: { _tag: "Hob", level: "low" },
+        uses: [
+          { ingredient: 0, amount: { quantity: 100, unit: "g" } },
+          { ingredient: 1, amount: { quantity: 100, unit: "g" } }
+        ]
+      }
+    ]
+  })
+
+  it("keeps everything it has no field for", () => {
+    expect(parseDraft(draftOf(detailed))).toEqual({ _tag: "Valid", content: detailed })
+  })
+
+  it("moves a step's uses with their ingredient lines, and drops what a retyped amount made stale", () => {
+    const edited = draftOf(detailed)
+    const [, beetroot] = edited.ingredients
+    const parsed = parseDraft({
+      ...edited,
+      ingredients: beetroot === undefined ? [] : [{ ...beetroot, quantity: "300" }]
+    })
+    expect(parsed._tag).toBe("Valid")
+    if (parsed._tag === "Valid") {
+      expect(parsed.content.steps[0]?.uses).toEqual([{ ingredient: 0 }])
+      expect(parsed.content.ingredients[0]?.note).toBe("chopped beetroot")
+      expect(parsed.content.ingredients[0]?.asWritten).toBeUndefined()
+    }
   })
 
   it("settles an estimate the Member retypes", () => {

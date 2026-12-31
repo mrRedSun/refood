@@ -1,11 +1,11 @@
 import { AgentRuntime } from "@refood/agent"
-import { ChangeContext, ChatThreadRepository } from "@refood/db"
+import { ChangeContext, ChatThreadRepository, SuggestionStore } from "@refood/db"
 import { AgentEvent, type CartUndo } from "@refood/domain"
-import { HouseholdData, PlanningAccess, PlanningStore, undo } from "@refood/mcp-server"
+import { HouseholdData, MediaStore, PlanningAccess, PlanningStore, undo } from "@refood/mcp-server"
 import { SilpoClient } from "@refood/silpo"
 import { Effect, Layer, Option, Stream } from "effect"
 import { LanguageModel } from "effect/ai"
-import { AssistantUnavailable, ChatAgent, CulinaryAssistant, HouseholdWrites } from "./Ports.ts"
+import { AssistantUnavailable, CardPhotos, ChatAgent, CulinaryAssistant, HouseholdWrites } from "./Ports.ts"
 
 /** The agent the web app talks to, on a thread of the Member's per Telegram conversation. */
 export const ChatAgentLive = Layer.effect(
@@ -38,6 +38,14 @@ export const ChatAgentLive = Layer.effect(
 const cartWasRestored = (cart: CartUndo): boolean =>
   cart._tag === "Reversed" && cart.notRestored.length === 0 && cart.verified
 
+/** The pictures the api and the bot keep on one volume. */
+export const CardPhotosLive = Layer.effect(
+  CardPhotos,
+  Effect.map(Effect.service(MediaStore), (store) =>
+    CardPhotos.of({ read: (actor, id) => store.read(actor.householdId, id, "full") })
+  )
+)
+
 /** Saving and undoing as the web app does, each call scoped to the acting Member's Household. */
 export const HouseholdWritesLive = Layer.effect(
   HouseholdWrites,
@@ -45,6 +53,7 @@ export const HouseholdWritesLive = Layer.effect(
     const data = yield* HouseholdData
     const planning = yield* PlanningAccess
     const silpo = yield* SilpoClient
+    const suggestions = yield* SuggestionStore
 
     return HouseholdWrites.of({
       saveRecipe: (actor, content) =>
@@ -58,6 +67,11 @@ export const HouseholdWritesLive = Layer.effect(
           )
           return id
         }),
+      saveSuggestion: (actor, cardId) =>
+        suggestions.save(actor, cardId).pipe(
+          Effect.map(({ checkpointId }) => ({ _tag: "Saved" as const, checkpointId })),
+          Effect.catchTag("SuggestionNotFound", () => Effect.succeed({ _tag: "Gone" as const }))
+        ),
       revert: (actor, checkpointId) =>
         Effect.gen(function* () {
           const store = yield* planning.forScope(actor)

@@ -18,7 +18,14 @@ import { Chats } from "../../src/Chat.ts"
 import { Imports } from "../../src/Import.ts"
 import { Lanes } from "../../src/Lanes.ts"
 import { Linking } from "../../src/Linking.ts"
-import { ChatAgent, CulinaryAssistant, HouseholdWrites, type UndoOutcome } from "../../src/Ports.ts"
+import {
+  CardPhotos,
+  ChatAgent,
+  CulinaryAssistant,
+  HouseholdWrites,
+  type SaveOutcome,
+  type UndoOutcome
+} from "../../src/Ports.ts"
 import { route } from "../../src/Router.ts"
 import { type Button, type MessageRef, TelegramApi, TelegramRejected } from "../../src/telegram/TelegramApi.ts"
 import { Update } from "../../src/telegram/Update.ts"
@@ -34,7 +41,7 @@ export const memberOf = (name: string, household = true): SignedInMember => ({
 })
 
 export interface Posted {
-  readonly kind: "send" | "edit" | "callback"
+  readonly kind: "send" | "edit" | "callback" | "photo"
   readonly chatId: number
   /** The thread the message is in: for an edit, the one of the message it changes. */
   readonly threadId: number | undefined
@@ -81,6 +88,8 @@ export const makeWorld = () => ({
   turns: new Array<string>(),
   questions: new Array<string>(),
   saved: new Array<string>(),
+  /** Each suggestion card saved, as member:card. */
+  savedCards: new Array<string>(),
   reverted: new Array<string>(),
   /** Which edits Telegram refuses. */
   failEdit: refusesNoEdit,
@@ -121,6 +130,14 @@ export const fakeTelegram = (world: World) => {
           buttons: out.buttons ?? []
         }
         return Effect.as(post(entry), { chatId: out.chatId, messageId })
+      }),
+    sendPhoto: (picture) =>
+      post({
+        kind: "photo",
+        chatId: picture.chatId,
+        threadId: Option.getOrUndefined(picture.threadId),
+        text: picture.caption,
+        buttons: []
       }),
     edit,
     editOnce: (ref, html) => edit(ref, html),
@@ -174,12 +191,18 @@ const fakes = (world: World) =>
           world.saved.push(`${actor.memberId}:${content.title}`)
           return checkpoint
         }),
+      saveSuggestion: (actor, cardId) =>
+        Effect.sync((): SaveOutcome => {
+          world.savedCards.push(`${actor.memberId}:${cardId}`)
+          return { _tag: "Saved", checkpointId: Option.some(checkpoint) }
+        }),
       revert: (actor, id) =>
         Effect.sync((): UndoOutcome => {
           world.reverted.push(`${actor.memberId}:${id}`)
           return "undone"
         })
     }),
+    Layer.succeed(CardPhotos, { read: () => Effect.succeed(Option.some(new Uint8Array([1, 2, 3]))) }),
     FileSystem.layerNoop({})
   )
 

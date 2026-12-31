@@ -1,4 +1,4 @@
-import { type Cart, type CartDiff, diffCart, SilpoProductId } from "@refood/domain"
+import { type Cart, type CartDiff, diffCart, SilpoProductId, ToolCard } from "@refood/domain"
 import { type CartProductMeta, SilpoClient, SilpoProduct, SilpoProductDetails, type SilpoSession } from "@refood/silpo"
 import { Effect, Schema } from "effect"
 import { type CallContext, defineTool, encoded, untrusted } from "../Tool.ts"
@@ -29,6 +29,34 @@ const landedChanges = (
     )
   )
 
+/** How many product names are remembered for cart cards. */
+const remembered = 1000
+
+/**
+ * The names of products Silpo has answered with, so a cart card can say what changed without asking
+ * again. Catalogue names are public, and the oldest is forgotten first.
+ */
+const makeProductNames = () => {
+  const names = new Map<SilpoProductId, string>()
+  return {
+    see: (products: readonly { readonly id: SilpoProductId; readonly title: string }[]) =>
+      Effect.sync(() => {
+        for (const { id, title } of products) {
+          names.delete(id)
+          names.set(id, title)
+        }
+        for (const id of [...names.keys()].slice(0, Math.max(0, names.size - remembered))) {
+          names.delete(id)
+        }
+      }),
+    named: (changed: CartDiff) =>
+      changed.map((change) => {
+        const title = names.get(change.productId)
+        return title === undefined ? change : { ...change, title }
+      })
+  }
+}
+
 /**
  * The safe part of Silpo. Everything goes through `packages/silpo`'s default-deny allowlist, which
  * has no checkout, order, payment, bonus, address, slot, profile or family method (ADR 0004).
@@ -36,6 +64,7 @@ const landedChanges = (
 export const silpoTools = Effect.gen(function* () {
   const silpo = yield* SilpoClient
   const actor = ({ memberId, householdId }: CallContext) => ({ memberId, householdId })
+  const names = makeProductNames()
 
   return [
     defineTool({
@@ -52,8 +81,21 @@ export const silpoTools = Effect.gen(function* () {
         silpo
           .withSession(actor(context), (session) => session.searchProducts(query, limit ?? 10))
           .pipe(
-            Effect.flatMap((products) => encoded(Schema.Array(SilpoProduct), products)),
-            Effect.map(untrusted)
+            Effect.tap(names.see),
+            Effect.flatMap((products) =>
+              Effect.map(encoded(Schema.Array(SilpoProduct), products), (data) =>
+                untrusted(
+                  data,
+                  ...(products.length === 0
+                    ? []
+                    : [
+                        ToolCard.cases.Products.make({
+                          products: products.map(({ id, ...product }) => ({ productId: id, ...product }))
+                        })
+                      ])
+                )
+              )
+            )
           )
     }),
     defineTool({
@@ -69,6 +111,7 @@ export const silpoTools = Effect.gen(function* () {
         silpo
           .withSession(actor(context), (session) => session.productDetails(slug))
           .pipe(
+            Effect.tap((details) => names.see([details])),
             Effect.flatMap((details) => encoded(SilpoProductDetails, details)),
             Effect.map(untrusted)
           )
@@ -129,11 +172,15 @@ export const silpoTools = Effect.gen(function* () {
                 )
               )
             )
-            return untrusted({
-              changed: result.changed.map((change) => ({ ...change })),
-              notApplied: [...result.notApplied],
-              verified: result.verified
-            })
+            const diff = names.named(result.changed)
+            return untrusted(
+              {
+                changed: result.changed.map((change) => ({ ...change })),
+                notApplied: [...result.notApplied],
+                verified: result.verified
+              },
+              ...(diff.length === 0 ? [] : [ToolCard.cases.CartChange.make({ diff })])
+            )
           })
         )
     })

@@ -77,8 +77,8 @@ const recipeWithKey = (translatorVersion = "1/glm-5.3-flash") =>
 
 const english = {
   title: "Potato varenyky",
-  ingredients: ["Flour", "Potatoes"],
-  steps: ["Knead the dough.", "Boil for 5 minutes."]
+  ingredients: [{ name: "Flour" }, { name: "Potatoes" }],
+  steps: [{ text: "Knead the dough." }, { text: "Boil for 5 minutes." }]
 }
 
 describe.skipIf(!hasTestDatabase)("TranslationCache", () => {

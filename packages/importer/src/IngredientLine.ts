@@ -1,10 +1,17 @@
-import { Amount, clipText, type Unit } from "@refood/domain"
+import { Amount, clipText, Confidence, isKitchenUnit, type Unit } from "@refood/domain"
 import { Option, Schema } from "effect"
 
-/** An ingredient line split into its name and the amount it states, if any. */
+/**
+ * An ingredient line split into its name and the amount it states, if any.
+ *
+ * `asWritten` is the line's own words for the amount, when the amount is in another unit or could
+ * be converted into one. `confidence` is set when this parser converted the amount itself.
+ */
 export interface ParsedLine {
   readonly name: string
   readonly amount: Option.Option<Amount>
+  readonly asWritten: Option.Option<string>
+  readonly confidence: Option.Option<Confidence>
 }
 
 const vulgarFractions: Readonly<Record<string, string>> = {
@@ -35,6 +42,7 @@ const unitWords: readonly (readonly [RegExp, Unit, number])[] = [
   [/^(грам(и|ів|а)?|гр\.?|г\.?|grams?|grammes?|gr\.?|g)/iu, "g", 1],
   [/^(мілілітр(и|ів|а)?|мл|milliliters?|millilitres?|ml)/iu, "ml", 1],
   [/^(літр(и|ів|а)?|л\.?|liters?|litres?|l)/iu, "l", 1],
+  [/^(fl\.?\s?oz\.?|fluid\s+ounces?)/iu, "ml", 29.5735295625],
   [/^(ounces?|oz\.?)/iu, "g", 28.349523125],
   [/^(pounds?|lbs?\.?)/iu, "g", 453.59237],
   [/^(штук(а|и)?|шт\.?|pieces?|pcs?\.?)/iu, "piece", 1]
@@ -98,8 +106,12 @@ const readUnit = (
   return undefined
 }
 
-const toAmount = (quantity: number, unit: Unit, factor: number): Option.Option<Amount> =>
-  Schema.decodeUnknownOption(Amount)({ quantity: Math.round(quantity * factor * 1000) / 1000, unit })
+const toAmount = (quantity: number, unit: Unit, factor: number): Option.Option<Amount> => {
+  const value = quantity * factor
+  // A converted amount is a kitchen figure: whole above ten, one decimal below it.
+  const places = factor === 1 ? 1000 : value >= 10 ? 1 : 10
+  return Schema.decodeUnknownOption(Amount)({ quantity: Math.round(value * places) / places, unit })
+}
 
 const cleanName = (name: string): string =>
   clipText(
@@ -112,15 +124,53 @@ const cleanName = (name: string): string =>
     200
   ).trim()
 
+/** A weight or volume the line gives in brackets after a spoon or cup: "1 cup (240 ml) milk". */
+const bracketedMetric = new RegExp(String.raw`^\s*\(\s*(${numberPattern})\s*(g|ml|г|мл)\.?\s*\)`, "iu")
+const spoonsAndCups: readonly Unit[] = ["tsp", "tbsp", "cup", "glass"]
+
+interface Measure {
+  readonly amount: Option.Option<Amount>
+  readonly asWritten: Option.Option<string>
+  readonly confidence: Option.Option<Confidence>
+}
+
+const measureOf = (
+  quantity: number,
+  written: string,
+  unit: { readonly unit: Unit; readonly factor: number; readonly rest: string }
+): Measure => {
+  const asWritten = Option.some(clipText(written, 200).trim())
+  const stated = spoonsAndCups.includes(unit.unit) ? bracketedMetric.exec(unit.rest) : null
+  if (stated !== null) {
+    const millilitres = /^(ml|мл)$/iu.test(stated[2] ?? "")
+    const amount = toAmount(readQuantity(stated[1] ?? "") ?? 0, millilitres ? "ml" : "g", 1)
+    if (Option.isSome(amount)) {
+      return { amount, asWritten, confidence: Option.none() }
+    }
+  }
+  const amount = toAmount(quantity, unit.unit, unit.factor)
+  const restated = unit.factor !== 1 || !isKitchenUnit(unit.unit)
+  return {
+    amount,
+    asWritten: restated && Option.isSome(amount) ? asWritten : Option.none(),
+    confidence:
+      unit.factor === 1
+        ? Option.none()
+        : Option.map(amount, () => Confidence.cases.Estimated.make({ basis: `converted from ${written}` }))
+  }
+}
+
 const withAmount = (name: string, quantityText: string, unitText: string): ParsedLine | undefined => {
   const quantity = readQuantity(quantityText)
   if (quantity === undefined || quantity <= 0) {
     return undefined
   }
   const unit = readUnit(unitText)
-  return unit === undefined
-    ? { name, amount: toAmount(quantity, "piece", 1) }
-    : { name: name === "" ? cleanName(unit.rest) : name, amount: toAmount(quantity, unit.unit, unit.factor) }
+  if (unit === undefined) {
+    return { name, amount: toAmount(quantity, "piece", 1), asWritten: Option.none(), confidence: Option.none() }
+  }
+  const written = `${quantityText} ${unitText.slice(0, unitText.length - unit.rest.length)}`.trim()
+  return { name: name === "" ? cleanName(unit.rest) : name, ...measureOf(quantity, written, unit) }
 }
 
 /**
@@ -153,5 +203,5 @@ export const parseIngredientLine = (raw: string): ParsedLine | undefined => {
     }
   }
   const name = cleanName(line)
-  return name === "" ? undefined : { name, amount: Option.none() }
+  return name === "" ? undefined : { name, amount: Option.none(), asWritten: Option.none(), confidence: Option.none() }
 }

@@ -27,8 +27,8 @@ describe("translation text", () => {
   it("takes only the text of the fields asked for", () => {
     assert.deepStrictEqual(recipeText(syrnyky, ["title"]), { title: "Сирники" })
     assert.deepStrictEqual(recipeText(syrnyky, ["ingredients", "steps"]), {
-      ingredients: ["Кисломолочний сир", "Борошно"],
-      steps: ["Змішати сир з борошном.", "Обсмажити на малому вогні."]
+      ingredients: [{ name: "Кисломолочний сир" }, { name: "Борошно" }],
+      steps: [{ text: "Змішати сир з борошном." }, { text: "Обсмажити на малому вогні." }]
     })
     assert.deepStrictEqual(textFields(recipeText(syrnyky, ["steps", "title"])), ["title", "steps"])
   })
@@ -36,8 +36,8 @@ describe("translation text", () => {
   it("puts translated text in place and keeps amounts, timers and the canonical locale", () => {
     const translated = applyRecipeText(syrnyky, {
       title: "Syrnyky",
-      ingredients: ["Curd cheese", "Flour"],
-      steps: ["Mix the curd cheese with the flour.", "Fry over low heat."]
+      ingredients: [{ name: "Curd cheese" }, { name: "Flour" }],
+      steps: [{ text: "Mix the curd cheese with the flour." }, { text: "Fry over low heat." }]
     })
     assert.isTrue(Option.isSome(translated))
     const content = Option.getOrThrow(translated)
@@ -64,12 +64,41 @@ describe("translation text", () => {
   })
 
   it("refuses text that does not line up with the content", () => {
-    assert.isTrue(Option.isNone(applyRecipeText(syrnyky, { steps: ["Mix everything and fry."] })))
+    assert.isTrue(Option.isNone(applyRecipeText(syrnyky, { steps: [{ text: "Mix everything and fry." }] })))
     const source = recipeText(syrnyky, ["title", "steps"])
-    assert.isTrue(matchesShape(source, { title: "Syrnyky", steps: ["Mix.", "Fry."] }))
-    assert.isFalse(matchesShape(source, { title: "Syrnyky", steps: ["Mix and fry."] }))
-    assert.isFalse(matchesShape(source, { steps: ["Mix.", "Fry."] }))
-    assert.isFalse(matchesShape(source, { title: "Syrnyky", steps: ["Mix.", "Fry."], ingredients: [] }))
+    assert.isTrue(matchesShape(source, { title: "Syrnyky", steps: [{ text: "Mix." }, { text: "Fry." }] }))
+    assert.isFalse(matchesShape(source, { title: "Syrnyky", steps: [{ text: "Mix and fry." }] }))
+    assert.isFalse(matchesShape(source, { steps: [{ text: "Mix." }, { text: "Fry." }] }))
+    assert.isFalse(
+      matchesShape(source, { title: "Syrnyky", steps: [{ text: "Mix." }, { text: "Fry." }], ingredients: [] })
+    )
+  })
+
+  it("translates the description, notes and doneness signs, and nothing structured", () => {
+    const detailed = Schema.decodeUnknownSync(RecipeContent)({
+      ...Schema.encodeSync(RecipeContent)(syrnyky),
+      description: "Ніжні сирники.",
+      storage: "У холодильнику 2 дні.",
+      ingredients: [{ name: "Сир", amount: null, confidence: null, grams: null, nutrition: null, note: "розім'яти" }],
+      steps: [{ text: "Обсмажити.", timerSeconds: null, doneWhen: "Скоринка золотиста." }]
+    })
+    const text = recipeText(detailed, ["details", "ingredients", "steps"])
+    assert.deepStrictEqual(text, {
+      details: { description: "Ніжні сирники.", storage: "У холодильнику 2 дні." },
+      ingredients: [{ name: "Сир", note: "розім'яти" }],
+      steps: [{ text: "Обсмажити.", doneWhen: "Скоринка золотиста." }]
+    })
+    const translated = {
+      details: { description: "Tender syrnyky.", storage: "2 days in the fridge." },
+      ingredients: [{ name: "Curd cheese", note: "mashed" }],
+      steps: [{ text: "Fry.", doneWhen: "The crust is golden." }]
+    }
+    assert.isTrue(matchesShape(text, translated))
+    assert.isFalse(matchesShape(text, { ...translated, ingredients: [{ name: "Curd cheese" }] }))
+    const content = Option.getOrThrow(applyRecipeText(detailed, translated))
+    assert.strictEqual(content.description, "Tender syrnyky.")
+    assert.strictEqual(content.ingredients[0]?.note, "mashed")
+    assert.strictEqual(content.steps[0]?.doneWhen, "The crust is golden.")
   })
 
   it("reads a field list from a query string", () => {

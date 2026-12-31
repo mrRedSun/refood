@@ -101,6 +101,11 @@ export interface Dictionary {
     readonly cartTitle: (added: number) => string
     readonly cartLine: (from: number, to: number) => string
     readonly recipeCard: string
+    readonly showRecipe: string
+    readonly saveRecipe: string
+    readonly savedRecipe: string
+    readonly openRecipe: string
+    readonly saveFailed: string
     readonly importStarted: string
     readonly importArrives: string
     readonly imported: string

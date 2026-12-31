@@ -256,13 +256,13 @@ importers:
       jose:
         specifier: 6.3.1
         version: 6.3.1
-      sharp:
-        specifier: 0.35.6
-        version: 0.35.6(@types/node@24.19.5)
     devDependencies:
       '@effect/sql-pg':
         specifier: 'catalog:'
         version: 4.2.3(effect@4.2.3)
+      sharp:
+        specifier: 0.35.6
+        version: 0.35.6(@types/node@24.19.5)
 
   apps/bot:
     dependencies:
@@ -412,6 +412,9 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.2.3
+      sharp:
+        specifier: 0.35.6
+        version: 0.35.6(@types/node@24.19.5)
 
   packages/silpo:
     dependencies:

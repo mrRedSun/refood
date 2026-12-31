@@ -1,4 +1,12 @@
-import type { AgentCheckpointId, AgentEvent, ChatThread, ChatThreadId, Locale, ProposedAction } from "@refood/domain"
+import type {
+  AgentCheckpointId,
+  AgentEvent,
+  ChatCardId,
+  ChatThread,
+  ChatThreadId,
+  Locale,
+  ProposedAction
+} from "@refood/domain"
 import { Effect, Stream } from "effect"
 import {
   createContext,
@@ -47,6 +55,8 @@ export interface ChatSession {
   readonly stop: () => void
   readonly apply: (key: number, index: number, action: ProposedAction, description: Description) => void
   readonly undo: (key: number, checkpointId: AgentCheckpointId) => void
+  /** Saves a suggested Recipe from its card. False when it could not be saved. */
+  readonly saveSuggestion: (key: number, cardId: ChatCardId) => Promise<boolean>
   /** The entry to bring into view once, after the Member sends. Replies never move the scroll. */
   readonly takeScrollTarget: () => number | undefined
 }
@@ -234,6 +244,20 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
     [undoCheckpoint]
   )
 
+  const saveSuggestion = useCallback(
+    async (key: number, cardId: ChatCardId): Promise<boolean> => {
+      const thread = current.current
+      const outcome = outcomeOf(await run(withApi((api) => api.saveSuggestion(cardId))))
+      if (outcome._tag !== "Ok") return false
+      if (current.current === thread) {
+        const { checkpointId, recipe } = outcome.value
+        dispatch({ _tag: "CardSaved", key, cardId, recipeId: recipe.id, checkpointId })
+      }
+      return true
+    },
+    [run]
+  )
+
   const takeScrollTarget = useCallback(() => {
     const target = scrollTarget.current
     scrollTarget.current = undefined
@@ -255,6 +279,7 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
       stop,
       apply,
       undo,
+      saveSuggestion,
       takeScrollTarget
     }),
     [
@@ -270,6 +295,7 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
       stop,
       apply,
       undo,
+      saveSuggestion,
       takeScrollTarget
     ]
   )

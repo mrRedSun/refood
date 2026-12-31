@@ -19,6 +19,7 @@ import { useI18n } from "../../i18n/I18n.tsx"
 import { UndoableCard } from "../undo/UndoableCard.tsx"
 import { useChatSession } from "./ChatSession.tsx"
 import { ProposalRow } from "./ProposalRow.tsx"
+import { SuggestionCard } from "./SuggestionCard.tsx"
 import { toolKind } from "./tools.ts"
 import { changedWithoutCard, type AgentTurn, type ToolRun } from "./turn.ts"
 
@@ -55,12 +56,12 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
   const { t } = useI18n()
   // Products the turn put into the Silpo cart, for the card's title.
   const added = turn.cards
-    .flatMap((card) => (card._tag === "CartChange" ? card.diff : []))
+    .flatMap(({ card }) => (card._tag === "CartChange" ? card.diff : []))
     .filter((change) => change.to > change.from).length
-  const changes = turn.cards.flatMap((card): readonly Change[] => {
+  const changes = turn.cards.flatMap(({ card }): readonly Change[] => {
     switch (card._tag) {
       case "Recipe":
-        return [{ kind: "changed", text: card.title }]
+        return [{ kind: "changed", text: card.content.title }]
       case "KitchenNote":
         return [{ kind: "added", text: card.text }]
       case "CartChange":
@@ -69,6 +70,11 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
           text: t.chat.cartLine(change.from, change.to)
         }))
       case "ImportJob":
+      case "Suggestion":
+      case "RecipeList":
+      case "WeeklyPlan":
+      case "ShoppingList":
+      case "Products":
         return []
     }
   })
@@ -102,13 +108,23 @@ export const TurnView = ({ turnKey, turn }: { readonly turnKey: number; readonly
         </ul>
       )}
       <AssistantMessage text={turn.text} streaming={turn.status._tag === "Streaming"}>
-        {turn.cards.map((card, index) => {
+        {turn.cards.map(({ card, id }) => {
           switch (card._tag) {
+            case "Suggestion":
+              return (
+                <SuggestionCard
+                  key={id}
+                  turnKey={turnKey}
+                  cardId={id}
+                  card={card}
+                  saved={Option.fromUndefinedOr(turn.saves.find((save) => save.cardId === id)?.recorded)}
+                />
+              )
             case "Recipe":
               return (
                 <RecipeMessageCard
-                  key={`${card.recipeId}-${String(index)}`}
-                  title={card.title}
+                  key={id}
+                  title={card.content.title}
                   details={[t.chat.recipeCard]}
                   icon={CookingPot}
                   onOpen={() => {
@@ -130,6 +146,11 @@ export const TurnView = ({ turnKey, turn }: { readonly turnKey: number; readonly
                   </Button>
                 </div>
               )
+            // Drawn in full with the chat's card designs.
+            case "RecipeList":
+            case "WeeklyPlan":
+            case "ShoppingList":
+            case "Products":
             case "KitchenNote":
             case "CartChange":
               return null

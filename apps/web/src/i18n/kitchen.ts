@@ -1,4 +1,4 @@
-import type { ImportAsk, ImportFailure, ImportStage, PositiveQuantity } from "@refood/domain"
+import type { ImportAsk, ImportFailure, ImportStage, PositiveQuantity, Heat, RecipeDetail } from "@refood/domain"
 
 /** Strings of the Recipes tab and Guided Cooking Mode. `Dictionary` holds them under `kitchen`. */
 export interface KitchenStrings {
@@ -188,6 +188,14 @@ export interface KitchenStrings {
     readonly servingsLine: (servings: number) => string
     readonly stepLine: (position: number, text: string) => string
     readonly timerLine: (clock: string) => string
+    readonly optional: string
+    readonly substitutes: (list: string) => string
+    readonly asWritten: (words: string) => string
+    readonly uses: (list: string) => string
+    readonly doneWhen: (sign: string) => string
+    readonly hob: Readonly<Record<Extract<Heat, { readonly _tag: "Hob" }>["level"], string>>
+    readonly oven: (celsius: number) => string
+    readonly details: Readonly<Record<RecipeDetail, string>>
     readonly undo: string
     readonly undone: string
     readonly changed: string

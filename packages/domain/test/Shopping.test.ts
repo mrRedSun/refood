@@ -6,6 +6,7 @@ import {
   dimensionOf,
   Ingredient,
   ingredientKey,
+  inKitchenUnits,
   type ShoppingListItem,
   toBase
 } from "../src/index.ts"
@@ -33,15 +34,26 @@ describe("aggregateShoppingList", () => {
     )
   })
 
-  it("keeps a mass and a volume of one ingredient apart, since adding them needs a density", () => {
+  it("adds a spoon of a solid to its grams, by its density", () => {
     const items = aggregateShoppingList([
       line("Butter", { quantity: 200, unit: "g" }),
       line("Butter", { quantity: 2, unit: "tbsp" })
     ])
     assert.deepStrictEqual(
       items.map((item) => plain(item.amount)),
+      [{ quantity: 229, unit: "g" }]
+    )
+  })
+
+  it("keeps a count and a volume of one ingredient apart", () => {
+    const items = aggregateShoppingList([
+      line("Lemon", { quantity: 2, unit: "piece" }),
+      line("Lemon", { quantity: 30, unit: "ml" })
+    ])
+    assert.deepStrictEqual(
+      items.map((item) => plain(item.amount)),
       [
-        { quantity: 200, unit: "g" },
+        { quantity: 2, unit: "piece" },
         { quantity: 30, unit: "ml" }
       ]
     )
@@ -84,7 +96,7 @@ describe("aggregateShoppingList properties", () => {
       })
     )
     const expected = new Map<string, number>()
-    for (const ingredient of ingredients) {
+    for (const ingredient of ingredients.map(inKitchenUnits)) {
       const dimension = Option.match(ingredient.amount, { onNone: () => "none", onSome: (a) => dimensionOf(a.unit) })
       const key = `${ingredientKey(ingredient.name)}|${dimension}`
       const quantity = Option.match(ingredient.amount, { onNone: () => 0, onSome: (a) => toBase(a).quantity })

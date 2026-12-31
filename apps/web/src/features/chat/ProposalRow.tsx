@@ -109,7 +109,9 @@ const shownNotes = (conversation: Conversation): ReadonlyMap<KitchenNoteId, stri
   new Map(
     conversation.flatMap((entry) =>
       entry._tag === "Agent"
-        ? entry.turn.cards.flatMap((card) => (card._tag === "KitchenNote" ? [[card.noteId, card.text] as const] : []))
+        ? entry.turn.cards.flatMap(({ card }) =>
+            card._tag === "KitchenNote" ? [[card.noteId, card.text] as const] : []
+          )
         : []
     )
   )

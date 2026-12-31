@@ -98,10 +98,13 @@ services:
       # Fixed by this file; the bot's token and the rest come from .env.
       DATABASE_URL: postgres://refood:${POSTGRES_PASSWORD}@postgres:5432/refood
       HEALTH_PORT: "8081"
+      # Dish photos of chat cards, on the volume the api serves them from.
+      REFOOD_MEDIA_DIR: /data/media
       # Empty without a file, which switches the catalogue off.
       REFOOD_CATALOGUE_PATH: ${REFOOD_CATALOGUE_FILE:+/data/catalogue/foodcom.sqlite}
       REFOOD_IMPORT_TMP_DIR: /tmp
     volumes:
+      - media:/data/media
       - type: bind
         source: ${REFOOD_CATALOGUE_FILE:-/dev/null}
         target: /data/catalogue/foodcom.sqlite

@@ -62,11 +62,17 @@ const NoSilpo = Layer.succeed(
   HttpClient.make(() => Effect.die(new Error("Silpo is not part of this suite")))
 )
 
+/** Every photo source is out of reach, so a suggestion's card has no photo. */
+const NoPhotoSources = Layer.succeed(
+  HttpClient.HttpClient,
+  HttpClient.make(() => Effect.die(new Error("Photo sources are not part of this suite")))
+)
+
 /**
  * The api as `makeServer` composes it for main.ts, on an ephemeral port: Postgres in a new
  * database that the app migrates as it starts, OIDC against the in-process test issuer, and the
- * scripted model in place of the provider. Only the settings, the model and the two ways out to the
- * internet (the fetcher and Silpo's HTTP client) differ from production; the rest of the configuration comes from a provider that holds just what it needs,
+ * scripted model in place of the provider. Only the settings, the model and the ways out to the
+ * internet (the fetcher, Silpo's HTTP client and the photo sources) differ from production; the rest of the configuration comes from a provider that holds just what it needs,
  * so nothing from the developer's environment leaks in. The server stops, gracefully, when the
  * scope closes, and the database is dropped after it.
  */
@@ -81,7 +87,8 @@ export const startApp = Effect.fnUntraced(function* (options: AppOptions = {}) {
     settings: Layer.succeed(ApiSettings, settingsFor(issuer.issuer(), mediaRoot)),
     model: model.layer,
     fetcher: fakeFetcher(options.documents ?? new Map()),
-    silpoHttp: options.silpoHttp ?? NoSilpo
+    silpoHttp: options.silpoHttp ?? NoSilpo,
+    photoHttp: NoPhotoSources
   }).pipe(
     Layer.provide(
       ConfigProvider.layer(

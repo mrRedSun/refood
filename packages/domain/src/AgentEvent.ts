@@ -1,18 +1,82 @@
 import { Schema } from "effect"
-import { CartDiff } from "./Cart.ts"
-import { AgentCheckpointId, ImportJobId, KitchenNoteId, RecipeId } from "./Ids.ts"
+import { CartChange } from "./Cart.ts"
+import {
+  AgentCheckpointId,
+  ChatCardId,
+  ImportJobId,
+  KitchenNoteId,
+  RecipeId,
+  RecipeRevisionId,
+  ShoppingListId
+} from "./Ids.ts"
+import { RecipeImage } from "./Photo.ts"
+import { ProductCandidate } from "./PlanningApi.ts"
+import { RecipeContent, Servings } from "./Recipe.ts"
+import { Meal, MealSlot, MondayDate } from "./Records.ts"
+import { ShoppingListItem } from "./Shopping.ts"
 
 // What one agent turn tells the client, shared by the agent, apps/api (over SSE), apps/bot and
 // apps/web.
 
-/** Something a tool did that the chat shows as a card. */
+/** A saved Recipe as a list shows it. */
+export const RecipeSummary = Schema.Struct({
+  recipeId: RecipeId,
+  title: Schema.String,
+  description: Schema.optionalKey(Schema.String),
+  totalMinutes: Schema.optionalKey(Schema.Int),
+  servings: Servings,
+  photo: Schema.OptionFromNullOr(RecipeImage)
+})
+export type RecipeSummary = typeof RecipeSummary.Type
+
+/**
+ * Something a tool did or found that the chat lays out as a card. Each carries what it shows, so a
+ * client needs no other call to draw it.
+ *
+ * - `Suggestion` is a Recipe the chef proposes, saved nowhere until a Member saves it by its card's
+ *   id. `savedAs` is set by refood when it reads the thread, never by the model, and is none again
+ *   once that save is undone.
+ * - `Recipe` is a saved one.
+ */
 export const ToolCard = Schema.TaggedUnion({
-  Recipe: { recipeId: RecipeId, title: Schema.String },
-  CartChange: { diff: CartDiff },
+  Suggestion: {
+    content: RecipeContent,
+    photo: Schema.OptionFromNullOr(RecipeImage),
+    savedAs: Schema.OptionFromNullOr(RecipeId)
+  },
+  Recipe: {
+    recipeId: RecipeId,
+    revisionId: RecipeRevisionId,
+    content: RecipeContent,
+    photo: Schema.OptionFromNullOr(RecipeImage)
+  },
+  RecipeList: { recipes: Schema.Array(RecipeSummary) },
+  WeeklyPlan: {
+    weekStart: MondayDate,
+    slots: Schema.Array(
+      Schema.Struct({
+        day: MealSlot.fields.day,
+        meal: Meal,
+        servings: Servings,
+        /** None for an empty slot, or one whose Recipe was deleted. */
+        recipe: Schema.OptionFromNullOr(Schema.Struct({ recipeId: RecipeId, title: Schema.String }))
+      })
+    )
+  },
+  ShoppingList: { listId: ShoppingListId, items: Schema.Array(ShoppingListItem) },
+  Products: { products: Schema.Array(ProductCandidate) },
+  CartChange: {
+    /** `title` is Silpo's name of the product, when refood has seen it. */
+    diff: Schema.Array(Schema.Struct({ ...CartChange.fields, title: Schema.optionalKey(Schema.String) }))
+  },
   KitchenNote: { noteId: KitchenNoteId, text: Schema.String },
   ImportJob: { jobId: ImportJobId }
 })
 export type ToolCard = typeof ToolCard.Type
+
+/** A card in a thread, under the id it is replaced under and a suggestion is saved by. */
+export const ChatCard = Schema.Struct({ id: ChatCardId, card: ToolCard })
+export type ChatCard = typeof ChatCard.Type
 
 /**
  * A change the agent wanted to make in a marked turn (docs/ARCHITECTURE.md, "Untrusted content in
@@ -53,7 +117,8 @@ export const AgentEvent = Schema.TaggedUnion({
     tool: Schema.String,
     outcome: Schema.Literals(["succeeded", "failed", "refused"])
   },
-  Card: { card: ToolCard },
+  // A card under an id already shown replaces it, as when its photo arrives after it.
+  Card: { ...ChatCard.fields },
   Proposal: { action: ProposedAction },
   Checkpoint: { checkpointId: AgentCheckpointId },
   Done: {},

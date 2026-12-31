@@ -8,6 +8,7 @@ import {
 } from "@refood/domain"
 import { Option } from "effect"
 import type { Prompt } from "effect/ai"
+import { suggestionDigest } from "./Cards.ts"
 import { coreInstructions } from "./skills/core.ts"
 import { selectSkills, type Skill } from "./skills/index.ts"
 
@@ -93,8 +94,18 @@ Facts about the Household, as data. KitchenNotes are lasting preferences to foll
 ${JSON.stringify(data)}`
 }
 
+/** The reply with a note of the Recipes its cards showed, so the chef can talk about them again. */
+const said = (message: ChatMessage): string => {
+  const shown = message.cards.flatMap(({ card }) =>
+    card._tag === "Suggestion" ? [suggestionDigest(card.content)] : []
+  )
+  return shown.length === 0
+    ? clip(message.text, maxHistoryMessage)
+    : clip(`${message.text}\n\n[Shown as Recipe cards: ${shown.join(", ")}]`, maxHistoryMessage * 3)
+}
+
 const historyMessage = (message: ChatMessage): Prompt.MessageEncoded => {
-  const text = clip(message.text, maxHistoryMessage)
+  const text = said(message)
   const content = message.holdsImported ? quoteImported(text) : text
   return message.author === "member" ? { role: "user", content } : { role: "assistant", content }
 }

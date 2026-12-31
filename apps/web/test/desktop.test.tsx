@@ -75,7 +75,14 @@ describe("what a chat is about", () => {
     expect(recipeInTalk(sent)).toEqual(Option.none())
     const card = Schema.decodeUnknownSync(AgentEvent)({
       _tag: "Card",
-      card: { _tag: "Recipe", recipeId, title: "Borshch" }
+      id: "5b0e2c9a-4f1d-4f7a-8b2e-6c9d1a3e5f70",
+      card: {
+        _tag: "Recipe",
+        recipeId,
+        revisionId: "7a1c2b3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        content: { title: "Borshch", locale: "en", servings: 4, ingredients: [], steps: [] },
+        photo: null
+      }
     })
     const shown = conversationReducer(sent, { _tag: "Event", key: 1, event: card })
     expect(recipeInTalk(shown)).toEqual(Option.some(recipeId))

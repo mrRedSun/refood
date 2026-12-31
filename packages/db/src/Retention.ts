@@ -93,6 +93,11 @@ export const purgeExpired = Effect.gen(function* () {
     DELETE FROM chat_messages WHERE thread_id IN (SELECT id FROM expired)
     RETURNING thread_id
   `)
+  // A card holds what was said, so it goes with its thread's messages.
+  yield* step(sql`
+    DELETE FROM chat_cards WHERE thread_id IN (SELECT id FROM chat_threads WHERE deleted_at < ${window})
+    RETURNING id
+  `)
   const left = yield* step(
     Effect.gen(function* () {
       const leftMembers = sql`SELECT id FROM members WHERE left_at IS NOT NULL`

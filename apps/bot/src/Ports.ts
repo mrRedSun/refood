@@ -1,5 +1,14 @@
-import type { AgentCheckpointId, AgentEvent, ChatViewer, Locale, ProposedAction, RecipeContent } from "@refood/domain"
-import { Context, Data, type Effect, type Stream } from "effect"
+import type {
+  AgentCheckpointId,
+  AgentEvent,
+  ChatCardId,
+  ChatViewer,
+  Locale,
+  MediaId,
+  ProposedAction,
+  RecipeContent
+} from "@refood/domain"
+import { Context, Data, type Effect, type Option, type Stream } from "effect"
 
 // What the bot's Telegram side needs from the rest of refood. Adapters.ts joins these to the same
 // agent, tools and stores the api uses.
@@ -36,12 +45,24 @@ export class CulinaryAssistant extends Context.Service<
 
 export type UndoOutcome = "undone" | "alreadyUndone" | "changedSince" | "windowPassed" | "notFound" | "cartNotRestored"
 
-/** The Household writes the bot makes itself: saving an import, and undoing a checkpoint. */
+/** What saving a suggested Recipe did. `gone` is a card the Member can no longer see. */
+export type SaveOutcome =
+  { readonly _tag: "Saved"; readonly checkpointId: Option.Option<AgentCheckpointId> } | { readonly _tag: "Gone" }
+
+/** The stored pictures of the Household's cards. */
+export class CardPhotos extends Context.Service<
+  CardPhotos,
+  { readonly read: (actor: Actor, id: MediaId) => Effect.Effect<Option.Option<Uint8Array>> }
+>()("@refood/bot/CardPhotos") {}
+
+/** The Household writes the bot makes itself: saving an import or a suggestion, and undoing a checkpoint. */
 export class HouseholdWrites extends Context.Service<
   HouseholdWrites,
   {
     /** Saves an imported Recipe under its own checkpoint, which the Undo button names. */
     readonly saveRecipe: (actor: Actor, content: RecipeContent) => Effect.Effect<AgentCheckpointId>
+    /** Saves the Recipe a suggestion card showed, once however often it is tapped. */
+    readonly saveSuggestion: (actor: Actor, cardId: ChatCardId) => Effect.Effect<SaveOutcome>
     readonly revert: (actor: Actor, checkpointId: AgentCheckpointId) => Effect.Effect<UndoOutcome>
   }
 >()("@refood/bot/HouseholdWrites") {}

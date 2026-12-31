@@ -2,7 +2,7 @@ import type { MediaRepository } from "@refood/db"
 import { type HouseholdId, MediaId, type RecipeImage } from "@refood/domain"
 import { Effect } from "effect"
 import { randomUUID } from "node:crypto"
-import type { MediaStore } from "./MediaStore.ts"
+import type { MediaStore } from "@refood/mcp-server"
 
 type WithoutFile<Image> = Image extends RecipeImage ? Omit<Image, "mediaId"> : never
 

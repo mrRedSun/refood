@@ -54,3 +54,31 @@ describe("scaleRecipe", () => {
     })
   })
 })
+
+describe("scaleRecipe with a detailed Recipe", () => {
+  const detailed = Schema.decodeUnknownSync(RecipeContent)({
+    title: "Pancakes",
+    locale: "en",
+    servings: 2,
+    ingredients: [
+      {
+        name: "flour",
+        amount: { quantity: 133, unit: "g" },
+        confidence: null,
+        grams: null,
+        nutrition: null,
+        asWritten: "1 cup"
+      }
+    ],
+    steps: [{ text: "Mix.", timerSeconds: null, uses: [{ ingredient: 0, amount: { quantity: 133, unit: "g" } }] }]
+  })
+
+  it("scales what goes into each step, and drops the source's words for the old amount", () => {
+    const scaled = scaleRecipe(detailed, Servings.make(4))
+    assert.deepStrictEqual(
+      scaled.steps[0]?.uses?.map((use) => Number(use.amount?.quantity)),
+      [266]
+    )
+    assert.isUndefined(scaled.ingredients[0]?.asWritten)
+  })
+})

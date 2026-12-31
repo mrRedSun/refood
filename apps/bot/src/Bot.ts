@@ -20,7 +20,9 @@ const actorOf = (member: SignedInMember): Option.Option<Actor> =>
   Option.map(member.householdId, (householdId) => ({ memberId: member.id, householdId }))
 
 const callbackIdOf = (command: Command): Option.Option<string> =>
-  command._tag === "Undo" || command._tag === "Apply" ? Option.some(command.callbackId) : Option.none()
+  command._tag === "Undo" || command._tag === "Apply" || command._tag === "Save"
+    ? Option.some(command.callbackId)
+    : Option.none()
 
 /** Takes a routed update and queues it behind the earlier messages of its chat. */
 export class Bot extends Context.Service<Bot, { readonly dispatch: (incoming: Incoming) => Effect.Effect<void> }>()(
@@ -111,6 +113,32 @@ export class Bot extends Context.Service<Bot, { readonly dispatch: (incoming: In
                 .revert(actor, command.checkpointId)
                 .pipe(Effect.flatMap((outcome) => answerCallback(command.callbackId, text.undone[outcome])))
             )
+          case "Save":
+            // Suggestions come from private chats only.
+            return to.chat.kind === "group"
+              ? answerCallback(command.callbackId, text.expiredAction)
+              : withHousehold((actor) =>
+                  writes.saveSuggestion(actor, command.cardId).pipe(
+                    Effect.flatMap((outcome) =>
+                      outcome._tag === "Gone"
+                        ? answerCallback(command.callbackId, text.expiredAction)
+                        : answerCallback(command.callbackId, text.saved).pipe(
+                            Effect.andThen(
+                              withApi(
+                                reply(
+                                  to,
+                                  escapeHtml(text.saved),
+                                  Option.match(outcome.checkpointId, {
+                                    onNone: () => [],
+                                    onSome: (id) => [{ text: text.undo, data: `u:${id}` }]
+                                  })
+                                )
+                              )
+                            )
+                          )
+                    )
+                  )
+                )
           case "Apply":
             // Proposals come from private chats only.
             return to.chat.kind === "group"

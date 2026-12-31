@@ -1,5 +1,6 @@
-import { clipText, Ingredient, type Locale, RecipeStep, Servings } from "@refood/domain"
+import { clipText, Ingredient, inKitchenUnits, isKitchenUnit, type Locale, RecipeStep, Servings } from "@refood/domain"
 import { Option, Schema } from "effect"
+import { detailsOf, type RecipeDetails } from "./Draft.ts"
 import { jsonLdBlocks, textOfHtml } from "./Html.ts"
 import { parseIngredientLine } from "./IngredientLine.ts"
 
@@ -13,6 +14,7 @@ export interface PageRecipe {
   readonly servings: Option.Option<Servings>
   readonly ingredients: readonly Ingredient[]
   readonly steps: readonly RecipeStep[]
+  readonly details: RecipeDetails
 }
 
 /** Whether the page's JSON-LD alone makes a Recipe, so the model need not read the page. */
@@ -37,7 +39,12 @@ const RecipeNode = Schema.Struct({
   recipeInstructions: Schema.optional(Schema.Unknown),
   recipeYield: Schema.optional(Schema.Unknown),
   yield: Schema.optional(Schema.Unknown),
-  inLanguage: Schema.optional(Schema.Unknown)
+  inLanguage: Schema.optional(Schema.Unknown),
+  description: Schema.optional(Schema.Unknown),
+  prepTime: Schema.optional(Schema.Unknown),
+  cookTime: Schema.optional(Schema.Unknown),
+  totalTime: Schema.optional(Schema.Unknown),
+  tool: Schema.optional(Schema.Unknown)
 })
 
 const InstructionNode = Schema.Struct({
@@ -171,17 +178,26 @@ const ingredientOf = (line: unknown): Option.Option<Ingredient> =>
   plainText(line).pipe(
     Option.flatMap((text) => Option.fromNullishOr(parseIngredientLine(text))),
     Option.flatMap((parsed) =>
-      asIngredient({
-        name: parsed.name,
-        amount: Option.getOrNull(
-          Option.map(parsed.amount, (amount) => ({ quantity: amount.quantity, unit: amount.unit }))
-        ),
-        confidence: null,
-        grams: null,
-        nutrition: null
-      })
+      Option.map(
+        asIngredient({ name: parsed.name, amount: null, confidence: null, grams: null, nutrition: null }),
+        (named) => {
+          const read = { ...named, amount: parsed.amount, confidence: parsed.confidence }
+          if (Option.isNone(parsed.asWritten)) {
+            return read
+          }
+          const converted = inKitchenUnits({ ...read, asWritten: parsed.asWritten.value })
+          // A measure with no known density stays as it was, and needs no copy beside it.
+          return Option.exists(converted.amount, (amount) => isKitchenUnit(amount.unit)) ? converted : read
+        }
+      )
     )
   )
+
+const minutesOf = (value: unknown): Option.Option<number> =>
+  typeof value === "string" ? Option.map(parseIsoDuration(value), (seconds) => Math.round(seconds / 60)) : Option.none()
+
+const toolName = (value: unknown): Option.Option<string> =>
+  Option.orElse(plainText(value), () => Option.flatMap(asNode(value), (node) => plainText(node["name"])))
 
 const fromRecipeNode = (raw: Node): PageRecipe => {
   const empty: typeof RecipeNode.Type = {}
@@ -195,7 +211,14 @@ const fromRecipeNode = (raw: Node): PageRecipe => {
     ingredients: listOf(node.recipeIngredient ?? node.ingredients).flatMap((line) =>
       Option.toArray(ingredientOf(line))
     ),
-    steps: instructionSteps(node.recipeInstructions, 0)
+    steps: instructionSteps(node.recipeInstructions, 0),
+    details: detailsOf({
+      description: Option.getOrUndefined(plainText(node.description)),
+      prepMinutes: Option.getOrUndefined(minutesOf(node.prepTime)),
+      cookMinutes: Option.getOrUndefined(minutesOf(node.cookTime)),
+      totalMinutes: Option.getOrUndefined(minutesOf(node.totalTime)),
+      equipment: listOf(node.tool).flatMap((tool) => Option.toArray(toolName(tool)))
+    })
   }
 }
 

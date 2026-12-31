@@ -9,8 +9,11 @@ const namedIn = (turn: AgentTurn): Option.Option<RecipeId> => {
     if (change?.tool === "delete_recipe") return Option.some(change.input.id)
     if (change?.tool === "set_meal_slot" && change.input.recipeId !== null) return Option.some(change.input.recipeId)
   }
-  const card = [...turn.cards].reverse().find((candidate) => candidate._tag === "Recipe")
-  return card?._tag === "Recipe" ? Option.some(card.recipeId) : Option.none()
+  for (const { card } of [...turn.cards].reverse()) {
+    if (card._tag === "Recipe") return Option.some(card.recipeId)
+    if (card._tag === "Suggestion" && Option.isSome(card.savedAs)) return card.savedAs
+  }
+  return Option.none()
 }
 
 /** The Recipe the talk is about: the latest one a reply showed or proposed to change. */

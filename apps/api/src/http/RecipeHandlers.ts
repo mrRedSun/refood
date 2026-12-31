@@ -14,9 +14,7 @@ import {
   ImageUnavailable,
   ImageUnsupported,
   type PhotoChoice,
-  type PhotoCredit,
   PhotoNotFound,
-  type PhotoRef,
   PhotoSourceUnavailable,
   type RecipeId,
   type RecipeRevisionId,
@@ -29,14 +27,13 @@ import {
   translatableFields
 } from "@refood/domain"
 import { type FetchError, GuardedFetch, imageFetchLimits, PhotoSearch } from "@refood/importer"
+import { foundAttribution, MediaStore, toPreview } from "@refood/mcp-server"
 import { Context, Effect, Layer, Match, Option } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiClient } from "effect/http-api"
 import { SqlClient } from "effect/sql"
 import { attachPhoto, type Attribution } from "../media/Attach.ts"
-import { toPreview } from "../media/Images.ts"
 import { MediaAccess } from "../media/MediaAccess.ts"
-import { MediaStore } from "../media/MediaStore.ts"
 import { RecipeTranslations } from "../RecipeTranslations.ts"
 import { ApiSettings } from "../Settings.ts"
 import { webClient } from "../TranslationLimiter.ts"
@@ -72,7 +69,7 @@ const asMember = Effect.provideService(ChangeContext, { checkpoint: Option.none(
 
 const notFound = (error: NotFound) => (error.kind === "Recipe" ? Effect.fail(new RecipeNotFound()) : Effect.die(error))
 
-const view = (recipe: StoredRecipe): RecipeView => ({
+export const view = (recipe: StoredRecipe): RecipeView => ({
   id: recipe.id,
   revisionId: recipe.revisionId,
   revisionNumber: recipe.revisionNumber,
@@ -103,19 +100,6 @@ const paths = HttpApiClient.urlBuilder(RefoodApi)
 const previewHeaders = {
   "cache-control": "private, max-age=86400",
   "cross-origin-resource-policy": "same-origin"
-}
-
-/** The stored credit of a found photo. */
-const foundAttribution = (ref: PhotoRef, credit: PhotoCredit): Attribution => {
-  const source = ref._tag === "Commons" ? "wikimediaCommons" : "openverse"
-  switch (credit.license) {
-    case "CC0":
-    case "PD":
-      return { source, license: credit.license, sourceUrl: Option.some(credit.sourceUrl), author: credit.author }
-    case "CC-BY":
-    case "CC-BY-SA":
-      return { source, license: credit.license, sourceUrl: credit.sourceUrl, author: credit.author }
-  }
 }
 
 export const RecipeHandlers = HttpApiBuilder.group(

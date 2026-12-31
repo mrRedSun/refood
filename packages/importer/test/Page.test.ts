@@ -66,12 +66,13 @@ describe("parseIngredientLine", () => {
     ["1 1/2 cups frozen peas", "frozen peas", "1.5 cup"],
     ["½ tsp chilli flakes", "chilli flakes", "0.5 tsp"],
     ["1½ tbsp. olive oil", "olive oil", "1.5 tbsp"],
-    ["1 cup (240 ml) milk", "milk", "1 cup"],
+    ["1 cup (240 ml) milk", "milk", "240 ml"],
     ["400g (14oz) chopped tomatoes", "chopped tomatoes", "400 g"],
     ["2 eggs", "eggs", "2 piece"],
     ["2-3 cloves garlic", "cloves garlic", "2 piece"],
-    ["8 oz cheddar", "cheddar", "226.796 g"],
-    ["1 lb carrots", "carrots", "453.592 g"],
+    ["8 oz cheddar", "cheddar", "227 g"],
+    ["1 lb carrots", "carrots", "454 g"],
+    ["8 fl oz milk", "milk", "237 ml"],
     ["1,5 кг борошна", "борошна", "1.5 kg"],
     ["200 мл води", "води", "200 ml"],
     ["2 ст. л. цукру", "цукру", "2 tbsp"],
@@ -143,10 +144,47 @@ describe("JSON-LD", () => {
       recipe.ingredients.map((ingredient) => [ingredient.name, Option.getOrNull(ingredient.amount)?.unit ?? null]),
       [
         ["Борошно", "g"],
-        ["Картопля", "kg"],
+        ["Картопля", "g"],
         ["Цибуля", "piece"],
         ["Сіль за смаком", null],
         ["води", "ml"]
+      ]
+    )
+  })
+
+  it("keeps the description, times and equipment the page states, and nothing it does not", () => {
+    const html = `<script type="application/ld+json">{"@type": "Recipe", "name": "Flatbread",
+      "description": "<p>Soft and quick.</p>", "prepTime": "PT10M", "cookTime": "PT1H", "totalTime": "PT1H10M",
+      "tool": [{"@type": "HowToTool", "name": "Frying pan, 28 cm"}, "Rolling pin"],
+      "recipeIngredient": ["200 g flour"], "recipeInstructions": ["Knead."]}</script>`
+    const recipe = Option.getOrThrow(findPageRecipe(html))
+    assert.deepStrictEqual(recipe.details, {
+      description: "Soft and quick.",
+      prepMinutes: 10,
+      cookMinutes: 60,
+      totalMinutes: 70,
+      equipment: ["Frying pan, 28 cm", "Rolling pin"]
+    })
+    assert.deepStrictEqual(Option.getOrThrow(findPageRecipe(ukrainianPage)).details, {})
+  })
+
+  it("converts cups and ounces, keeping the page's words and marking the estimate", () => {
+    const html = `<script type="application/ld+json">{"@type": "Recipe", "name": "Mix",
+      "recipeIngredient": ["1 cup flour", "8 oz cheddar", "1 cup (240 ml) milk", "1 cup frozen peas", "2 eggs"]}</script>`
+    const recipe = Option.getOrThrow(findPageRecipe(html))
+    assert.deepStrictEqual(
+      recipe.ingredients.map((ingredient) => [
+        ingredient.name,
+        Option.getOrNull(Option.map(ingredient.amount, (amount) => `${String(amount.quantity)} ${amount.unit}`)),
+        ingredient.asWritten ?? null,
+        Option.getOrNull(Option.map(ingredient.confidence, (confidence) => confidence._tag))
+      ]),
+      [
+        ["flour", "133 g", "1 cup", "Estimated"],
+        ["cheddar", "227 g", "8 oz", "Estimated"],
+        ["milk", "240 ml", "1 cup", null],
+        ["frozen peas", "1 cup", null, null],
+        ["eggs", "2 piece", null, null]
       ]
     )
   })

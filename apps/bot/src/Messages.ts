@@ -1,6 +1,7 @@
-import type { AgentFailure, ImportFailure, ImportStage, Locale } from "@refood/domain"
+import type { AgentFailure, Heat, ImportFailure, ImportStage, Locale, Meal, Unit } from "@refood/domain"
 import type { UndoOutcome } from "./Ports.ts"
 
+type HobLevel = Extract<Heat, { readonly _tag: "Hob" }>["level"]
 type StageName = Exclude<ImportStage["_tag"], "Completed" | "NeedsInput" | "Failed">
 
 /** Every sentence the bot says, in both languages. Texts are plain: the sender escapes them. */
@@ -47,7 +48,31 @@ export interface Messages {
   readonly apply: (tool: string) => string
   readonly expiredAction: string
   readonly undone: Readonly<Record<UndoOutcome, string>>
-  readonly recipeCard: (title: string) => string
+  readonly units: Readonly<Record<Unit, string>>
+  readonly minutes: (count: number) => string
+  readonly prepTime: (time: string) => string
+  readonly cookTime: (time: string) => string
+  readonly totalTime: (time: string) => string
+  readonly equipment: (list: string) => string
+  readonly tips: string
+  readonly storage: string
+  readonly optional: string
+  readonly substitutes: (list: string) => string
+  readonly asWritten: (words: string) => string
+  readonly inStep: (list: string) => string
+  readonly doneWhen: (sign: string) => string
+  readonly hob: Readonly<Record<HobLevel, string>>
+  readonly oven: (celsius: number) => string
+  readonly photoCredit: (credit: string) => string
+  readonly save: string
+  readonly recipeList: string
+  readonly weekPlan: (date: string) => string
+  readonly meals: Readonly<Record<Meal, string>>
+  readonly emptyPlan: string
+  readonly shoppingList: string
+  readonly emptyShoppingList: string
+  readonly products: string
+  readonly outOfStock: string
   readonly cartCard: (added: number, removed: number, changed: number) => string
   readonly noteCard: (text: string) => string
   readonly importCard: string
@@ -153,7 +178,47 @@ const en: Messages = {
     notFound: "There is nothing to undo.",
     cartNotRestored: "Undone in refood. The Silpo cart could not be restored: check it in Silpo."
   },
-  recipeCard: (title) => `Recipe: ${title}`,
+  units: {
+    g: "g",
+    kg: "kg",
+    ml: "ml",
+    l: "l",
+    tsp: "tsp",
+    tbsp: "tbsp",
+    cup: "cup",
+    glass: "glass",
+    piece: "pcs"
+  },
+  minutes: (count) => `${count.toString()} min`,
+  prepTime: (time) => `Prep ${time}`,
+  cookTime: (time) => `Cook ${time}`,
+  totalTime: (time) => `Total ${time}`,
+  equipment: (list) => `Equipment: ${list}`,
+  tips: "Tips",
+  storage: "Storage and reheating",
+  optional: "optional",
+  substitutes: (list) => `or: ${list}`,
+  asWritten: (words) => `as written: ${words}`,
+  inStep: (list) => `In this step: ${list}`,
+  doneWhen: (sign) => `Done when: ${sign}`,
+  hob: {
+    low: "low heat",
+    mediumLow: "medium-low heat",
+    medium: "medium heat",
+    mediumHigh: "medium-high heat",
+    high: "high heat"
+  },
+  oven: (celsius) => `oven ${celsius.toString()} °C`,
+  photoCredit: (credit) => `Photo: ${credit}`,
+  save: "Save recipe",
+  recipeList: "Recipes",
+  weekPlan: (date) => `Plan for the week of ${date}`,
+  meals: { breakfast: "breakfast", lunch: "lunch", dinner: "dinner", snack: "snack" },
+  emptyPlan: "Nothing is planned yet.",
+  shoppingList: "Shopping list",
+  emptyShoppingList: "The shopping list is empty.",
+  products: "Silpo products",
+  outOfStock: "out of stock",
   cartCard: (added, removed, changed) =>
     `Silpo cart: ${added.toString()} added, ${removed.toString()} removed, ${changed.toString()} changed`,
   noteCard: (text) => `Kitchen note saved: ${text}`,
@@ -237,7 +302,47 @@ const uk: Messages = {
     notFound: "Нема чого скасовувати.",
     cartNotRestored: "Скасовано в refood. Кошик Silpo відновити не вдалося: перевірте його в Silpo."
   },
-  recipeCard: (title) => `Рецепт: ${title}`,
+  units: {
+    g: "г",
+    kg: "кг",
+    ml: "мл",
+    l: "л",
+    tsp: "ч. л.",
+    tbsp: "ст. л.",
+    cup: "чашка",
+    glass: "склянка",
+    piece: "шт"
+  },
+  minutes: (count) => `${count.toString()} хв`,
+  prepTime: (time) => `Підготовка ${time}`,
+  cookTime: (time) => `Приготування ${time}`,
+  totalTime: (time) => `Разом ${time}`,
+  equipment: (list) => `Посуд і прилади: ${list}`,
+  tips: "Поради",
+  storage: "Зберігання й розігрівання",
+  optional: "за бажанням",
+  substitutes: (list) => `або: ${list}`,
+  asWritten: (words) => `у джерелі: ${words}`,
+  inStep: (list) => `Для цього кроку: ${list}`,
+  doneWhen: (sign) => `Готовність: ${sign}`,
+  hob: {
+    low: "малий вогонь",
+    mediumLow: "помірно малий вогонь",
+    medium: "середній вогонь",
+    mediumHigh: "помірно сильний вогонь",
+    high: "сильний вогонь"
+  },
+  oven: (celsius) => `духовка ${celsius.toString()} °C`,
+  photoCredit: (credit) => `Фото: ${credit}`,
+  save: "Зберегти рецепт",
+  recipeList: "Рецепти",
+  weekPlan: (date) => `План на тиждень від ${date}`,
+  meals: { breakfast: "сніданок", lunch: "обід", dinner: "вечеря", snack: "перекус" },
+  emptyPlan: "Ще нічого не заплановано.",
+  shoppingList: "Список покупок",
+  emptyShoppingList: "Список покупок порожній.",
+  products: "Товари Silpo",
+  outOfStock: "немає в наявності",
   cartCard: (added, removed, changed) =>
     `Кошик Silpo: додано ${added.toString()}, прибрано ${removed.toString()}, змінено ${changed.toString()}`,
   noteCard: (text) => `Кухонну нотатку збережено: ${text}`,

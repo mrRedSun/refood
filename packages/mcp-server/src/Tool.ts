@@ -1,5 +1,5 @@
 import type { ChangeContext } from "@refood/db"
-import type { HouseholdId, McpScope, MemberId, SilpoConnectionId, CartDiff } from "@refood/domain"
+import type { CartDiff, HouseholdId, McpScope, MemberId, SilpoConnectionId, ToolCard } from "@refood/domain"
 import { Effect, Schema } from "effect"
 import { InvalidToolInput, type MissingScope, type TaintedTurnToolRefused, type ToolFailure } from "./Errors.ts"
 import type { Repositories } from "./HouseholdData.ts"
@@ -10,6 +10,8 @@ import type { Risk } from "./Policy.ts"
 export interface ToolOutput {
   readonly data: Schema.Json
   readonly untrusted: boolean
+  /** What the chat lays out for the Member. The model never reads it. */
+  readonly cards: readonly ToolCard[]
 }
 
 /** What a running tool can reach, all of it bound to the caller. */
@@ -44,7 +46,7 @@ export interface ToolDefinition {
   readonly execute: (input: unknown, context: CallContext) => Effect.Effect<ToolOutput, ToolFailure>
 }
 
-const jsonSchemaOf = (schema: Schema.Constraint): Readonly<Record<string, unknown>> => {
+export const jsonSchemaOf = (schema: Schema.Constraint): Readonly<Record<string, unknown>> => {
   const document = Schema.toJsonSchemaDocument(schema)
   // A struct with no fields encodes without a `type`, which MCP requires at the root.
   if (document.schema["type"] !== "object") {
@@ -86,5 +88,13 @@ export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definiti
 export const encoded = <S extends Schema.ConstraintCodec<unknown, unknown>>(schema: S, value: S["Type"]) =>
   Schema.encodeEffect(schema)(value).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.Json)), Effect.orDie)
 
-export const trusted = (data: Schema.Json): ToolOutput => ({ data, untrusted: false })
-export const untrusted = (data: Schema.Json): ToolOutput => ({ data, untrusted: true })
+export const trusted = (data: Schema.Json, ...cards: readonly ToolCard[]): ToolOutput => ({
+  data,
+  untrusted: false,
+  cards
+})
+export const untrusted = (data: Schema.Json, ...cards: readonly ToolCard[]): ToolOutput => ({
+  data,
+  untrusted: true,
+  cards
+})

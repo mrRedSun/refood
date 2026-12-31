@@ -15,11 +15,9 @@ import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { randomBytes, randomUUID } from "node:crypto"
 import sharp from "sharp"
+import { MediaSettings, MediaStore, sniffImage } from "@refood/mcp-server"
 import { webAppContentSecurityPolicy } from "../src/http/WebApp.ts"
-import { sniffImage } from "../src/media/Images.ts"
 import { MediaAccess } from "../src/media/MediaAccess.ts"
-import { MediaStore } from "../src/media/MediaStore.ts"
-import { ApiSettings } from "../src/Settings.ts"
 import { hashToken } from "../src/Tokens.ts"
 import { type FakeRecipeState, fakeRecipeAccess } from "./support/FakeRecipes.ts"
 import { addSession, emptyState, type FakeState } from "./support/Fakes.ts"
@@ -186,12 +184,17 @@ const setup = (served?: Uint8Array) =>
     const recipes: FakeRecipeState = new Map()
     const records = new Map<MediaId, HouseholdId>()
     const settings = testSettings("https://auth.test")
-    const config = Layer.succeed(ApiSettings, { ...settings, media: { ...settings.media, root } })
     const fetcher = fakeFetch(image)
     const asked: URL[] = []
     const media = Layer.mergeAll(
       fakeMediaAccess(records),
-      MediaStore.layer.pipe(Layer.provide([NodeFileSystem.layer, Path.layer, config])),
+      MediaStore.layer.pipe(
+        Layer.provide([
+          NodeFileSystem.layer,
+          Path.layer,
+          Layer.succeed(MediaSettings, { root, maxImageBytes: settings.media.maxImageBytes })
+        ])
+      ),
       PhotoSearch.layer.pipe(
         Layer.provide([
           fakeSources(asked),

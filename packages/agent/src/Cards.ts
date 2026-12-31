@@ -1,47 +1,92 @@
-import { CartDiff, ImportJobId, KitchenNoteId, RecipeId, type ToolCard } from "@refood/domain"
-import type { ToolResult } from "@refood/mcp-server"
-import { Option, Schema } from "effect"
+import {
+  type AgentEvent,
+  ChatCard,
+  ChatCardId,
+  type RecipeContent,
+  type RecipeImage,
+  type ToolCard
+} from "@refood/domain"
+import { Option } from "effect"
+import { randomUUID } from "node:crypto"
 
-// The cards a successful tool call shows in the chat, read from the result `mcp-server` gives.
+// The cards of one turn. A card shown again under its id replaces the one before it.
 
-const SavedRecipe = Schema.Struct({ id: RecipeId, content: Schema.Struct({ title: Schema.String }) })
-const SavedNote = Schema.Struct({ id: KitchenNoteId, text: Schema.String })
-const SyncedCart = Schema.Struct({ changed: CartDiff })
-const StartedImport = Schema.Struct({ jobId: ImportJobId })
-const Quoted = Schema.Struct({ data: Schema.Json })
-
-const read = <S extends Schema.ConstraintDecoder<unknown>>(
-  schema: S,
-  data: unknown,
-  card: (value: S["Type"]) => readonly ToolCard[]
-): readonly ToolCard[] => Option.match(Schema.decodeUnknownOption(schema)(data), { onNone: () => [], onSome: card })
-
-/** A result that can hold outside content wraps its data in a notice. */
-const dataOf = (result: ToolResult): unknown =>
-  result.untrusted
-    ? Option.getOrUndefined(Option.map(Schema.decodeUnknownOption(Quoted)(result.content), ({ data }) => data))
-    : result.content
-
-export const cardsOf = (tool: string, result: ToolResult): readonly ToolCard[] => {
-  if (result.isError) {
-    return []
-  }
-  const data = dataOf(result)
-  switch (tool) {
-    case "create_recipe":
-    case "update_recipe":
-    case "restore_recipe_revision":
-      return read(SavedRecipe, data, ({ id, content }) => [{ _tag: "Recipe", recipeId: id, title: content.title }])
-    case "update_kitchen_notes":
-      return read(SavedNote, data, ({ id, text }) => [{ _tag: "KitchenNote", noteId: id, text }])
-    case "silpo_sync_cart":
-      return read(SyncedCart, data, ({ changed }) =>
-        changed.length === 0 ? [] : [{ _tag: "CartChange", diff: changed }]
-      )
-    case "import_recipe_from_url":
-    case "import_recipe_from_text":
-      return read(StartedImport, data, ({ jobId }) => [{ _tag: "ImportJob", jobId }])
-    default:
-      return []
+/** What a card is about, when showing it again should replace it rather than add another. */
+export const cardSubject = (card: ToolCard): Option.Option<string> => {
+  switch (card._tag) {
+    case "Recipe":
+      return Option.some(`Recipe ${card.recipeId}`)
+    case "WeeklyPlan":
+      return Option.some(`WeeklyPlan ${card.weekStart}`)
+    case "ShoppingList":
+      return Option.some(`ShoppingList ${card.listId}`)
+    case "KitchenNote":
+      return Option.some(`KitchenNote ${card.noteId}`)
+    case "ImportJob":
+      return Option.some(`ImportJob ${card.jobId}`)
+    case "Suggestion":
+    case "RecipeList":
+    case "Products":
+    case "CartChange":
+      return Option.none()
   }
 }
+
+export const makeTurnCards = () => {
+  const cards = new Map<ChatCardId, ChatCard>()
+  const subjects = new Map<string, ChatCardId>()
+  return {
+    /** The card under its id: the one of the same subject when there is one. */
+    put: (card: ToolCard): ChatCard => {
+      const subject = cardSubject(card)
+      const id = Option.getOrElse(
+        Option.flatMap(subject, (key) => Option.fromNullishOr(subjects.get(key))),
+        () => ChatCardId.make(randomUUID())
+      )
+      if (Option.isSome(subject)) {
+        subjects.set(subject.value, id)
+      }
+      const placed = ChatCard.make({ id, card })
+      cards.set(id, placed)
+      return placed
+    },
+    /** Adds the photo found for a suggestion. None when the card is no suggestion. */
+    photograph: (id: ChatCardId, photo: RecipeImage): Option.Option<ChatCard> => {
+      const card = cards.get(id)?.card
+      if (card?._tag !== "Suggestion") {
+        return Option.none()
+      }
+      const placed = ChatCard.make({ id, card: { ...card, photo: Option.some(photo) } })
+      cards.set(id, placed)
+      return Option.some(placed)
+    },
+    all: (): readonly ChatCard[] => [...cards.values()]
+  }
+}
+
+export type TurnCards = ReturnType<typeof makeTurnCards>
+
+export const cardEvent = ({ id, card }: ChatCard): Extract<AgentEvent, { readonly _tag: "Card" }> => ({
+  _tag: "Card",
+  id,
+  card
+})
+
+/**
+ * A suggestion the chef showed earlier, as short as the model needs to talk about it again. The
+ * cards themselves are never sent to the model.
+ */
+export const suggestionDigest = (content: RecipeContent): string =>
+  JSON.stringify({
+    title: content.title,
+    servings: content.servings,
+    totalMinutes: content.totalMinutes,
+    ingredients: content.ingredients.map((ingredient) => ({
+      name: ingredient.name,
+      ...Option.match(ingredient.amount, {
+        onNone: () => ({}),
+        onSome: ({ quantity, unit }) => ({ quantity, unit })
+      })
+    })),
+    steps: content.steps.map((step) => step.title ?? step.text)
+  })

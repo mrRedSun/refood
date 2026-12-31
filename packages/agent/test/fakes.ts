@@ -3,6 +3,8 @@ import {
   type AgentEvent,
   AggregateVersion,
   type AggregateRef,
+  type ChatCard,
+  type ChatCardId,
   ChatMessage,
   type ChatThread,
   ChatThreadId,
@@ -10,13 +12,18 @@ import {
   ChatThreadStore,
   type ChatViewer,
   type CheckpointEntry,
+  DishPhotos,
   HouseholdContextSource,
   HouseholdId,
   type HouseholdSnapshot,
   KitchenNoteId,
   MemberId,
   planUndo,
-  RecipeId
+  RecipeContent,
+  RecipeId,
+  type RecipeImage,
+  RecipeRevisionId,
+  ToolCard
 } from "@refood/domain"
 import {
   describeFailure,
@@ -47,6 +54,8 @@ export const emptyHousehold: HouseholdSnapshot = { notes: [], targets: [], membe
 
 export const fakeThreads = (history: readonly ChatMessage[] = []) => {
   const messages: ChatMessage[] = [...history]
+  /** Cards kept while replies were written, by id. */
+  const shown = new Map<ChatCardId, ChatCard>()
   const thread: ChatThread = {
     id: threadId,
     memberId: owner.memberId,
@@ -69,15 +78,28 @@ export const fakeThreads = (history: readonly ChatMessage[] = []) => {
             messages.push(message)
           })
         ),
+      showCard: (viewer, _id, card) =>
+        Effect.andThen(
+          owned(viewer),
+          Effect.sync(() => {
+            shown.set(card.id, card)
+          })
+        ),
       setShared: (viewer) => owned(viewer),
       recent: (viewer, _id, limit) => Effect.as(owned(viewer), messages.slice(-limit))
     })
   )
-  return { layer, messages }
+  return { layer, messages, shown }
 }
 
 export const agentMessage = (text: string, holdsImported: boolean) =>
-  ChatMessage.make({ author: "agent", text, at: DateTime.makeUnsafe("2026-12-01T00:00:00Z"), holdsImported })
+  ChatMessage.make({
+    author: "agent",
+    text,
+    at: DateTime.makeUnsafe("2026-12-01T00:00:00Z"),
+    holdsImported,
+    cards: []
+  })
 
 // ---------------------------------------------------------------------------
 // The tool surface, over an in-memory kitchen with real checkpoint, undo and marked-turn rules
@@ -111,6 +133,7 @@ const define = (name: string, risk: ToolDefinition["risk"], readOnly = false): T
 
 export const definitions: readonly ToolDefinition[] = [
   define("get_recipe", "none", true),
+  define("create_recipe", "none"),
   define("update_recipe", "none"),
   define("delete_recipe", "destructive"),
   define("silpo_sync_cart", "mayDestroy"),
@@ -123,7 +146,9 @@ const Note = Schema.Struct({
   change: Schema.Struct({ _tag: Schema.String, text: Schema.optional(Schema.String) })
 })
 
-export const fakeKitchen = (options: { readonly hang?: string } = {}) => {
+export const fakeKitchen = (
+  options: { readonly hang?: string; readonly definitions?: readonly ToolDefinition[] } = {}
+) => {
   const rows = new Map<string, Row>()
   const checkpoints = new Map<AgentCheckpointId, Checkpoint>()
   const calls: { readonly name: string; readonly input: unknown }[] = []
@@ -140,12 +165,32 @@ export const fakeKitchen = (options: { readonly hang?: string } = {}) => {
   const ok = (content: Schema.Json, untrusted = false): ToolResult => ({
     isError: false,
     content: untrusted ? { notice: untrustedMarker, data: content } : content,
-    untrusted
+    untrusted,
+    cards: []
   })
+  const noteCard = (noteId: KitchenNoteId, text: string): ToolResult => ({
+    ...ok({ id: noteId, text }),
+    cards: [ToolCard.cases.KitchenNote.make({ noteId, text })]
+  })
+  /** The Recipe card of a row, as `mcp-server` builds one from the stored Recipe. */
+  const recipeCard = (recipeId: RecipeId, revision: number, title: string, image: Option.Option<RecipeImage>) =>
+    ToolCard.cases.Recipe.make({
+      recipeId,
+      revisionId: RecipeRevisionId.make(uuid(500 + revision)),
+      content: Schema.decodeUnknownSync(RecipeContent)({
+        title,
+        locale: "en",
+        servings: 2,
+        ingredients: [],
+        steps: []
+      }),
+      photo: image
+    })
   const error = (tag: string, message: string): ToolResult => ({
     isError: true,
     content: { error: tag, message },
-    untrusted: false
+    untrusted: false,
+    cards: []
   })
   const notFound = error("NotFound", "No such thing.")
 
@@ -195,7 +240,17 @@ export const fakeKitchen = (options: { readonly hang?: string } = {}) => {
           const title = named.title ?? "Untitled"
           const deleted = name === "delete_recipe"
           write(name, { kind: "Recipe", id: named.id }, deleted ? Option.none() : Option.some({ title }))
-          return ok(deleted ? { deleted: named.id } : { id: named.id, content: { title } })
+          return deleted
+            ? ok({ deleted: named.id })
+            : {
+                ...ok({ id: named.id, content: { title } }),
+                cards: [recipeCard(RecipeId.make(named.id), 1, title, Option.none())]
+              }
+        }
+        case "create_recipe": {
+          const created = RecipeId.make(uuid(200))
+          write(name, { kind: "Recipe", id: created }, Option.some({ title: "Created" }))
+          return { ...ok({ id: created }), cards: [recipeCard(created, 1, "Omelette", Option.none())] }
         }
         case "silpo_sync_cart": {
           const items = Schema.decodeUnknownSync(Items)(input)
@@ -212,7 +267,7 @@ export const fakeKitchen = (options: { readonly hang?: string } = {}) => {
           const noteId = KitchenNoteId.make(uuid(ids))
           const text = change.text ?? "removed"
           write(name, { kind: "KitchenNote", id: noteId }, Option.some({ text }))
-          return ok({ id: noteId, text })
+          return noteCard(noteId, text)
         }
       }
     }
@@ -233,6 +288,11 @@ export const fakeKitchen = (options: { readonly hang?: string } = {}) => {
       markUntrusted: Effect.sync(() => {
         marked = true
       }),
+      attachPhoto: (recipeId, _revisionId, photo) =>
+        Effect.sync(() => {
+          executed.push("attachPhoto")
+          return Option.some(recipeCard(recipeId, 2, "Omelette", Option.some(photo)))
+        }),
       recorded: Effect.sync(() =>
         Option.filter(Option.fromUndefinedOr(id), (open) => (checkpoints.get(open)?.entries.length ?? 0) > 0)
       )
@@ -249,7 +309,7 @@ export const fakeKitchen = (options: { readonly hang?: string } = {}) => {
   const layer = Layer.succeed(
     McpTools,
     McpTools.of({
-      definitions,
+      definitions: options.definitions ?? definitions,
       turn: (_member, use) =>
         Effect.acquireUseRelease(
           Effect.sync(openSession),
@@ -342,6 +402,8 @@ export interface World {
   readonly threads?: ReturnType<typeof fakeThreads>
   readonly household?: HouseholdSnapshot
   readonly limits?: Partial<TurnLimits>
+  /** The photo every dish finds; none without it. */
+  readonly photo?: RecipeImage
 }
 
 export const world = (setup: World) => {
@@ -353,6 +415,7 @@ export const world = (setup: World) => {
         setup.model.layer,
         kitchen.layer,
         threads.layer,
+        Layer.succeed(DishPhotos, DishPhotos.of({ find: () => Effect.succeed(Option.fromUndefinedOr(setup.photo)) })),
         Layer.succeed(
           HouseholdContextSource,
           HouseholdContextSource.of({ load: () => Effect.succeed(setup.household ?? emptyHousehold) })

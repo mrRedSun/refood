@@ -1,6 +1,7 @@
 import { HouseholdScope, makeTranslationCache, type TranslationCache } from "@refood/db"
 import {
   applyRecipeText,
+  hasText,
   type Locale,
   type RecipeContent,
   type RecipeId,
@@ -54,7 +55,12 @@ export interface TranslationRead {
 
 const origins = (translated: ReadonlySet<TranslatableField>): TranslatedRecipeView["fields"] => {
   const origin = (field: TranslatableField): TextOrigin => (translated.has(field) ? "translated" : "canonical")
-  return { title: origin("title"), ingredients: origin("ingredients"), steps: origin("steps") }
+  return {
+    title: origin("title"),
+    details: origin("details"),
+    ingredients: origin("ingredients"),
+    steps: origin("steps")
+  }
 }
 
 /**
@@ -99,7 +105,7 @@ export class RecipeTranslations extends Context.Service<
         const cache = yield* access.forScope(request.scope)
         const key = { ...base, translatorVersion: translator.version }
         const cached = yield* cache.read(key, wanted)
-        const missing = wanted.filter((field) => cached[field] === undefined)
+        const missing = wanted.filter((field) => cached[field] === undefined && hasText(request.content, field))
         const fresh: RecipeText =
           missing.length === 0
             ? {}

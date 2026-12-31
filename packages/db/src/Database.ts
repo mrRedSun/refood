@@ -9,6 +9,7 @@ import recipeTranslations from "./migrations/0005_recipe_translations.ts"
 import telegramLinks from "./migrations/0006_telegram_links.ts"
 import chatAndImports from "./migrations/0007_chat_and_imports.ts"
 import importRunner from "./migrations/0008_import_runner.ts"
+import chatCards from "./migrations/0009_chat_cards.ts"
 
 /**
  * Migrations, in order. They are forward-only and must be safe to run while the previous release
@@ -22,7 +23,8 @@ const files = {
   "0005_recipe_translations": recipeTranslations,
   "0006_telegram_links": telegramLinks,
   "0007_chat_and_imports": chatAndImports,
-  "0008_import_runner": importRunner
+  "0008_import_runner": importRunner,
+  "0009_chat_cards": chatCards
 }
 
 export const migrations = Migrator.fromRecord(files)

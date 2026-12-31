@@ -12,10 +12,21 @@ import {
   MemberRepositoryLive,
   SessionRepositoryLive,
   SignInAttemptRepositoryLive,
+  SuggestionStoreLive,
   TelegramLinkRepositoryLive
 } from "@refood/db"
 import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
-import { CatalogueLive, HouseholdData, ImporterLive, ImportJobs, McpTools, PlanningAccess } from "@refood/mcp-server"
+import {
+  CatalogueLive,
+  DishPhotosLive,
+  HouseholdData,
+  ImporterLive,
+  ImportJobs,
+  McpTools,
+  MediaSettings,
+  MediaStore,
+  PlanningAccess
+} from "@refood/mcp-server"
 import { type Config, Effect, Layer, Path } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
@@ -35,7 +46,6 @@ import { McpEndpoint } from "./mcp/Endpoint.ts"
 import { McpTokens } from "./mcp/McpTokens.ts"
 import { McpRoutes } from "./mcp/Routes.ts"
 import { MediaAccess } from "./media/MediaAccess.ts"
-import { MediaStore } from "./media/MediaStore.ts"
 import { OidcClient } from "./oidc/OidcClient.ts"
 import { SilpoLive } from "./Silpo.ts"
 import { ApiSettings } from "./Settings.ts"
@@ -56,27 +66,47 @@ export const AppRoutes = Layer.mergeAll(
   SecurityMiddleware
 ).pipe(Layer.provide([WebSessions.layer, McpClients.layer, McpTokens.layer]))
 
+const PhotoSettingsLive = Layer.effect(
+  PhotoSearchSettings,
+  Effect.map(Effect.service(ApiSettings), (settings) => settings.media)
+)
+
+const MediaSettingsLive = Layer.effect(
+  MediaSettings,
+  Effect.map(Effect.service(ApiSettings), (settings) => settings.media)
+)
+
+/** Stored images and the dish photo finder. Needs the fetcher every supplied link goes through. */
+const mediaWith = (photoHttp: Layer.Layer<HttpClient.HttpClient>) =>
+  Layer.mergeAll(
+    MediaStore.layer.pipe(Layer.provide([NodeFileSystem.layer, Path.layer, MediaSettingsLive])),
+    PhotoSearch.layer.pipe(Layer.provide([photoHttp, PhotoSettingsLive]))
+  )
+
 /** The repositories on Postgres, migrated before the first request, and what else needs the database. */
-const RepositoriesLive = Layer.mergeAll(
-  MemberRepositoryLive,
-  SessionRepositoryLive,
-  SignInAttemptRepositoryLive,
-  HouseholdRepositoryLive,
-  InviteRepositoryLive,
-  McpAuthRepositoryLive,
-  TelegramLinkRepositoryLive,
-  ChatThreadStoreLive,
-  ChatThreadRepositoryLive,
-  HouseholdContextSourceLive,
-  ImportJobStoreLive,
-  RecipeAccess.layer,
-  TranslationCacheAccess.layer,
-  SilpoLive,
-  PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
-  HouseholdData.layer,
-  MediaAccess.layer,
-  PurgeSchedule
-).pipe(Layer.provide(Layer.merge(DatabaseLive, SecureRandom.layerWebCrypto)))
+const repositoriesWith = (media: ReturnType<typeof mediaWith>) =>
+  Layer.mergeAll(
+    MemberRepositoryLive,
+    SessionRepositoryLive,
+    SignInAttemptRepositoryLive,
+    HouseholdRepositoryLive,
+    InviteRepositoryLive,
+    McpAuthRepositoryLive,
+    TelegramLinkRepositoryLive,
+    ChatThreadStoreLive,
+    ChatThreadRepositoryLive,
+    HouseholdContextSourceLive,
+    ImportJobStoreLive,
+    RecipeAccess.layer,
+    TranslationCacheAccess.layer,
+    SilpoLive,
+    SuggestionStoreLive,
+    DishPhotosLive.pipe(Layer.provide([media, MediaSettingsLive])),
+    PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
+    HouseholdData.layer,
+    MediaAccess.layer,
+    PurgeSchedule
+  ).pipe(Layer.provide(Layer.merge(DatabaseLive, SecureRandom.layerWebCrypto)))
 
 /** The model, given its settings, an `HttpClient` and secure randomness. */
 export type ModelLayer = Layer.Layer<
@@ -95,6 +125,8 @@ export interface ServiceParts<E> {
   readonly fetcher: Layer.Layer<GuardedFetch, Config.ConfigError>
   /** The HTTP client toward Silpo's authorization server and MCP endpoint. */
   readonly silpoHttp: Layer.Layer<HttpClient.HttpClient>
+  /** The HTTP client toward the openly licensed photo sources. */
+  readonly photoHttp: Layer.Layer<HttpClient.HttpClient>
 }
 
 /** The parts main.ts runs with. */
@@ -102,19 +134,9 @@ export const liveParts = {
   settings: ApiSettings.layer,
   model: ModelProviderLive,
   fetcher: GuardedFetch.layerLive,
-  silpoHttp: FetchHttpClient.layer
+  silpoHttp: FetchHttpClient.layer,
+  photoHttp: FetchHttpClient.layer
 } satisfies ServiceParts<Config.ConfigError>
-
-const PhotoSettingsLive = Layer.effect(
-  PhotoSearchSettings,
-  Effect.map(Effect.service(ApiSettings), (settings) => settings.media)
-)
-
-/** Stored images and the dish photo finder. Needs the fetcher every supplied link goes through. */
-const MediaLive = Layer.mergeAll(
-  MediaStore.layer.pipe(Layer.provide([NodeFileSystem.layer, Path.layer])),
-  PhotoSearch.layer.pipe(Layer.provide([FetchHttpClient.layer, PhotoSettingsLive]))
-)
 
 /** ImportJobs over the whole importer. Needs the fetcher, the model, the catalogue and the stores. */
 const ImportsLive = ImportJobs.layerFor("api").pipe(Layer.provide(ImporterLive), Layer.provide(NodeServices.layer))
@@ -132,15 +154,16 @@ const ModelFeatures = Layer.mergeAll(
  * one tool surface that the agent and `/mcp` share. Configuration outside `parts.settings`
  * (`DATABASE_URL`, `MODEL_*`, `SILPO_*`, `REFOOD_*`) comes from the current `ConfigProvider`.
  */
-export const servicesWith = <E>(parts: ServiceParts<E>) =>
-  AgentRuntime.layer.pipe(
+export const servicesWith = <E>(parts: ServiceParts<E>) => {
+  const media = mediaWith(parts.photoHttp)
+  return AgentRuntime.layer.pipe(
     Layer.provideMerge(McpTools.layer),
     Layer.provideMerge(ModelFeatures),
     Layer.provideMerge(
       Layer.mergeAll(
-        RepositoriesLive.pipe(Layer.provide(parts.silpoHttp)),
+        repositoriesWith(media).pipe(Layer.provide(parts.silpoHttp)),
         CatalogueLive,
-        MediaLive,
+        media,
         OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
         parts.model.pipe(Layer.provideMerge(ModelProviderSettings.layer), Layer.provide(FetchHttpClient.layer))
       )
@@ -148,6 +171,7 @@ export const servicesWith = <E>(parts: ServiceParts<E>) =>
     Layer.provideMerge(Layer.mergeAll(parts.fetcher, SecureRandom.layerWebCrypto)),
     Layer.provideMerge(parts.settings)
   )
+}
 
 const NodeServer = Layer.unwrap(
   Effect.map(Effect.service(ApiSettings), (settings) =>

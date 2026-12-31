@@ -1,8 +1,8 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { AgentEvent, ProposedAction } from "./AgentEvent.ts"
-import { HouseholdRequired, SessionAuth } from "./Api.ts"
-import { ChatThreadId, RecipeId, RecipeRevisionId } from "./Ids.ts"
+import { HouseholdRequired, RecipeView, SessionAuth } from "./Api.ts"
+import { AgentCheckpointId, ChatCardId, ChatThreadId, RecipeId, RecipeRevisionId } from "./Ids.ts"
 import { Locale } from "./Locale.ts"
 import { ChatMessage, ChatThreadNotFound } from "./Ports.ts"
 import { Servings } from "./Recipe.ts"
@@ -45,6 +45,20 @@ export const sseKeepAlive = "15 seconds"
  * wrong once a stream has started, a thread that is not the caller's included, is its `Failed`
  * element.
  */
+/** No suggestion the caller can see has this card id. */
+export class SuggestionNotFound extends Schema.TaggedError<SuggestionNotFound>()(
+  "SuggestionNotFound",
+  {},
+  { httpApiStatus: 404 }
+) {}
+
+/** The Recipe a suggestion was saved as. `checkpointId` is what Undo of that save names. */
+export const SavedSuggestion = Schema.Struct({
+  recipe: RecipeView,
+  checkpointId: Schema.OptionFromNullOr(AgentCheckpointId)
+})
+export type SavedSuggestion = typeof SavedSuggestion.Type
+
 export class ChatGroup extends HttpApiGroup.make("chat")
   .add(
     HttpApiEndpoint.get("threads", "/threads", { success: Schema.Array(ChatThread), error: HouseholdRequired }),
@@ -71,6 +85,13 @@ export class ChatGroup extends HttpApiGroup.make("chat")
       payload: ProposedAction,
       success: HttpApiSchema.StreamSse({ data: AgentEvent, keepAlive: sseKeepAlive }),
       error: HouseholdRequired
+    }),
+    // Saves a suggested Recipe exactly as its card showed it. Tapped again, it answers with the
+    // same Recipe; after its Undo, it saves a new one.
+    HttpApiEndpoint.post("saveSuggestion", "/cards/:cardId/save", {
+      params: { cardId: ChatCardId },
+      success: SavedSuggestion,
+      error: [HouseholdRequired, SuggestionNotFound]
     }),
     HttpApiEndpoint.post("chef", "/chef", {
       payload: ChefQuestionPayload,

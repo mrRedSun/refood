@@ -117,6 +117,7 @@ describe("RefoodApi", () => {
       "PUT /api/chat/threads/:id/sharing",
       "POST /api/chat/threads/:id/turns",
       "POST /api/chat/actions",
+      "POST /api/chat/cards/:cardId/save",
       "POST /api/chat/chef",
       "POST /api/imports",
       "POST /api/imports/photo",

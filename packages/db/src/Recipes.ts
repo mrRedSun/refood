@@ -71,8 +71,11 @@ const snapshot = Effect.fnUntraced(function* (content: RecipeContent, image: Opt
 export class RecipeRepository extends Context.Service<
   RecipeRepository,
   {
-    /** Creates a Recipe with its first revision. */
-    readonly create: (content: RecipeContent) => Effect.Effect<StoredRecipe, never, ChangeContext>
+    /** Creates a Recipe with its first revision, and its photo when it has one already. */
+    readonly create: (
+      content: RecipeContent,
+      image?: Option.Option<RecipeImage>
+    ) => Effect.Effect<StoredRecipe, never, ChangeContext>
     /** The Recipe with its current content. A deleted Recipe is not found. */
     readonly get: (id: RecipeId) => Effect.Effect<StoredRecipe, NotFound>
     /**
@@ -275,35 +278,39 @@ export const makeRecipeRepository = Effect.gen(function* () {
     )
   )
 
-  const create = Effect.fn("RecipeRepository.create")((content: RecipeContent) =>
-    run(
-      sql.withTransaction(
-        Effect.gen(function* () {
-          const ids = yield* sql<{ recipe: string; revision: string }>`
+  const create = Effect.fn("RecipeRepository.create")(
+    (content: RecipeContent, image: Option.Option<RecipeImage> = Option.none()) =>
+      run(
+        sql.withTransaction(
+          Effect.gen(function* () {
+            const ids = yield* sql<{ recipe: string; revision: string }>`
               SELECT gen_random_uuid() AS recipe, gen_random_uuid() AS revision
             `
-          const recipeId = RecipeId.make(ids[0]?.recipe ?? "")
-          const revisionId = ids[0]?.revision ?? ""
-          const encoded = yield* encodeContent(content)
-          yield* sql`
+            const recipeId = RecipeId.make(ids[0]?.recipe ?? "")
+            const revisionId = ids[0]?.revision ?? ""
+            const encoded = yield* encodeContent(content)
+            const encodedImage = yield* Effect.transposeOption(Option.map(image, encodeImage))
+            yield* sql`
               INSERT INTO recipes (id, household_id, current_revision_id, version)
               VALUES (${recipeId}, ${scope.householdId}, ${revisionId}, 0)
             `
-          yield* sql`
-              INSERT INTO recipe_revisions (id, recipe_id, number, content, author_id)
-              VALUES (${revisionId}, ${recipeId}, 1, ${JSON.stringify(encoded)}::jsonb, ${scope.memberId})
+            yield* sql`
+              INSERT INTO recipe_revisions (id, recipe_id, number, content, image, author_id)
+              VALUES (${revisionId}, ${recipeId}, 1, ${JSON.stringify(encoded)}::jsonb,
+                ${Option.match(encodedImage, { onNone: () => null, onSome: (value) => JSON.stringify(value) })}::jsonb,
+                ${scope.memberId})
             `
-          yield* recordChange({
-            ref: { kind: "Recipe", id: recipeId },
-            before: Option.none(),
-            after: Option.some(encoded),
-            versionAfter: AggregateVersion.make(0)
+            yield* recordChange({
+              ref: { kind: "Recipe", id: recipeId },
+              before: Option.none(),
+              after: Option.some(yield* snapshot(content, image)),
+              versionAfter: AggregateVersion.make(0)
+            })
+            const stored = yield* readCurrent(recipeId)
+            return yield* Effect.fromOption(stored).pipe(Effect.orDie)
           })
-          const stored = yield* readCurrent(recipeId)
-          return yield* Effect.fromOption(stored).pipe(Effect.orDie)
-        })
+        )
       )
-    )
   )
 
   const revise = Effect.fn("RecipeRepository.revise")(

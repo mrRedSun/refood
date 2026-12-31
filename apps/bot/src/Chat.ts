@@ -1,15 +1,16 @@
 import {
   AgentEvent,
   type AgentFailure,
+  type ChatCard,
   clipText,
   type Locale,
-  type ProposedAction,
-  type ToolCard
+  type ProposedAction
 } from "@refood/domain"
 import { Context, Deferred, Effect, Layer, Option, Stream } from "effect"
+import { cardText, photoCaption, renderRecipeMessages } from "./Card.ts"
 import { conclude, logFailure, reply, replyText, whileTyping } from "./Delivery.ts"
 import { type Messages, messages } from "./Messages.ts"
-import { type Actor, ChatAgent } from "./Ports.ts"
+import { type Actor, CardPhotos, ChatAgent } from "./Ports.ts"
 import type { Incoming } from "./Router.ts"
 import { escapeHtml, splitMessage, telegramLimit } from "./Text.ts"
 import { type Button, type MessageRef, TelegramApi } from "./telegram/TelegramApi.ts"
@@ -20,28 +21,18 @@ const maxAnswer = 20_000
 /** How often the status message catches up with the answer as it is written. */
 export const streamEvery = "1500 millis"
 
-const cardLine = (card: ToolCard, text: Messages): string => {
-  switch (card._tag) {
-    case "Recipe":
-      return text.recipeCard(card.title)
-    case "CartChange": {
-      const added = card.diff.filter((change) => change.from === 0).length
-      const removed = card.diff.filter((change) => change.to === 0).length
-      return text.cartCard(added, removed, card.diff.length - added - removed)
-    }
-    case "KitchenNote":
-      return text.noteCard(card.text)
-    case "ImportJob":
-      return text.importCard
-  }
-}
-
 interface Turn {
   readonly answer: string
-  readonly cards: readonly string[]
+  /** In the order first shown; a card shown again under its id replaces itself. */
+  readonly cards: readonly ChatCard[]
   readonly buttons: readonly Button[]
   readonly failure: Option.Option<AgentFailure>
 }
+
+const shown = (cards: readonly ChatCard[], next: ChatCard): readonly ChatCard[] =>
+  cards.some((card) => card.id === next.id)
+    ? cards.map((card) => (card.id === next.id ? next : card))
+    : [...cards, next]
 
 const silent: Turn = { answer: "", cards: [], buttons: [], failure: Option.none() }
 
@@ -59,6 +50,7 @@ export class Chats extends Context.Service<
     Chats,
     Effect.gen(function* () {
       const agent = yield* ChatAgent
+      const photos = yield* CardPhotos
       const api = yield* TelegramApi
       const withApi = Effect.provideService(TelegramApi, api)
       // Proposed changes waiting for a tap. Bounded and in memory: a restart forgets them.
@@ -87,7 +79,7 @@ export class Chats extends Context.Service<
           }),
           ToolStarted: () => turn,
           ToolFinished: () => turn,
-          Card: ({ card }): Turn => ({ ...turn, cards: [...turn.cards, cardLine(card, text)] }),
+          Card: ({ card, id }): Turn => ({ ...turn, cards: shown(turn.cards, { id, card }) }),
           Proposal: ({ action }): Turn => ({
             ...turn,
             buttons: [...turn.buttons, { text: text.apply(action.tool), data: `a:${remember(actor, action)}` }]
@@ -114,6 +106,36 @@ export class Chats extends Context.Service<
               const preview = clipText(said, telegramLimit, { measure: "utf16", ellipsis: "…" })
               yield* api.editOnce(status, escapeHtml(preview)).pipe(Effect.catch(logFailure("stream")))
             }
+          }
+        })
+
+      /** Sends a Recipe's card: its photo, then the whole Recipe, with Save under a suggestion. */
+      const sendRecipe = (to: Incoming, actor: Actor, locale: Locale, { card, id }: ChatCard) =>
+        Effect.gen(function* () {
+          if (card._tag !== "Recipe" && card._tag !== "Suggestion") {
+            return
+          }
+          if (Option.isSome(card.photo)) {
+            const photo = card.photo.value
+            const bytes = yield* photos.read(actor, photo.mediaId)
+            if (Option.isSome(bytes)) {
+              yield* api
+                .sendPhoto({
+                  chatId: to.chat.id,
+                  threadId: to.threadId,
+                  bytes: bytes.value,
+                  caption: photoCaption(card.content.title, photo, locale)
+                })
+                .pipe(Effect.catch(logFailure("photo")))
+            }
+          }
+          const buttons =
+            card._tag === "Suggestion" && Option.isNone(card.savedAs)
+              ? [{ text: messages[locale].save, data: `s:${id}` }]
+              : []
+          const parts = renderRecipeMessages(card.content, locale)
+          for (const [index, part] of parts.entries()) {
+            yield* withApi(reply(to, part, index === parts.length - 1 ? buttons : []))
           }
         })
 
@@ -150,7 +172,9 @@ export class Chats extends Context.Service<
           )
           const body = [
             turn.answer,
-            turn.cards.join("\n"),
+            ...turn.cards.flatMap(({ card }) =>
+              card._tag === "Recipe" || card._tag === "Suggestion" ? [] : [cardText(card, locale)]
+            ),
             Option.match(turn.failure, { onNone: () => "", onSome: (reason) => text.agentFailed[reason] })
           ]
             .filter((section) => section !== "")
@@ -160,6 +184,9 @@ export class Chats extends Context.Service<
           yield* withApi(conclude(to, status, first, rest.length === 0 ? turn.buttons : [], text.assistantUnavailable))
           for (const [index, part] of rest.entries()) {
             yield* withApi(reply(to, part, index === rest.length - 1 ? turn.buttons : []))
+          }
+          for (const card of turn.cards) {
+            yield* sendRecipe(to, actor, locale, card)
           }
         })
 
