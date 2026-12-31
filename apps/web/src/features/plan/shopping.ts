@@ -49,7 +49,10 @@ export const matchedItems = (
         match,
         product: Option.fromUndefinedOr(product),
         // Silpo's count is for the pack it suggested. Another product's pack can be any size.
-        quantity: product !== undefined && product.productId === suggestion?.productId ? suggestion.quantity : 1,
+        quantity:
+          product !== undefined && product.productId === suggestion?.productId
+            ? suggestion.quantity
+            : (product?.step ?? 1),
         substituted: product !== undefined && product.productId !== match.candidates[0]?.productId
       }
     ]
@@ -61,7 +64,11 @@ export const cartLines = (matched: readonly Matched[]): readonly CartLine[] =>
     Option.toArray(entry.product).map((product) => ({
       itemId: entry.item.id,
       productId: product.productId,
-      quantity: entry.quantity
+      quantity: entry.quantity,
+      ...(typeof product.companyId === "string" && product.companyId.length > 0
+        ? { companyId: product.companyId }
+        : {}),
+      ...(typeof product.branchId === "string" && product.branchId.length > 0 ? { branchId: product.branchId } : {})
     }))
   )
 

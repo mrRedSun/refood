@@ -237,6 +237,7 @@ export const milk = SilpoProductId.make("milk")
 const session = (world: World): SilpoSession => ({
   connectionId,
   searchProducts: () => Effect.succeed([]),
+  searchProductsBatch: (queries) => Effect.succeed(queries.map(() => [])),
   productDetails: unused,
   readCart: Effect.sync(() => new Map(world.cart)),
   applyCartChanges: (wanted) =>

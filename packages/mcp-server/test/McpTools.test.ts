@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { type McpScope, SilpoProductId } from "@refood/domain"
-import { type SilpoSession, SilpoUnavailable } from "@refood/silpo"
+import { SilpoNoActiveCart, type SilpoSession, SilpoUnavailable } from "@refood/silpo"
 import { Deferred, Effect, Fiber, Option, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { McpTools, type ToolResult } from "../src/index.ts"
@@ -264,6 +264,49 @@ describe("an outside client's call", () => {
         yield* tools.call(home, everyScope, "revert_checkpoint", { checkpointId: id })
         assert.strictEqual(world.cart.get(milk), 0)
       })
+    )
+  })
+
+  it.effect("reports SilpoNoActiveCart cleanly and marks product details untrusted", () => {
+    const world = makeWorld()
+    return inTools(
+      world,
+      Effect.gen(function* () {
+        const tools = yield* McpTools
+        const noCart = yield* tools.call(home, ["silpo:cart"], "silpo_get_cart", {})
+        assert.strictEqual(errorOf(noCart), "SilpoNoActiveCart")
+        const details = yield* tools.call(home, ["silpo:cart"], "silpo_get_product_details", { slug: "milk-1" })
+        assert.isFalse(details.isError)
+        assert.isTrue(details.untrusted)
+      }),
+      {
+        readCart: Effect.fail(new SilpoNoActiveCart()),
+        productDetails: (slug) =>
+          Effect.succeed({
+            id: milk,
+            title: "Молоко 2.5%",
+            slug,
+            price: 42,
+            displayPrice: 42,
+            oldPrice: null,
+            unit: "900г",
+            displayRatio: "900г",
+            weighted: false,
+            step: 1,
+            stock: 0,
+            inStock: false,
+            companyId: null,
+            branchId: null,
+            image: null,
+            specialPrices: null,
+            externalProductId: null,
+            hasOfferAtBranch: false,
+            ratio: "шт",
+            url: `https://silpo.ua/product/${slug}`,
+            images: [],
+            attributes: null
+          })
+      }
     )
   })
 

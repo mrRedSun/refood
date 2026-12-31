@@ -44,7 +44,14 @@ const ProposedChange = Schema.Union([
     items: Schema.Array(ShoppingNeed)
   }),
   call("silpo_sync_cart", {
-    items: Schema.NonEmptyArray(Schema.Struct({ productId: SilpoProductId, quantity: Schema.Finite }))
+    items: Schema.NonEmptyArray(
+      Schema.Struct({
+        productId: SilpoProductId,
+        quantity: Schema.Finite,
+        companyId: Schema.optionalKey(Schema.NonEmptyString),
+        branchId: Schema.optionalKey(Schema.NonEmptyString)
+      })
+    )
   }),
   call("update_kitchen_notes", {
     change: Schema.TaggedUnion({

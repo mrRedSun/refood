@@ -108,4 +108,15 @@ describe("shopping", () => {
     await user.click(await screen.findByRole("button", { name: "Find products" }))
     expect(await screen.findByRole("button", { name: "Connect Silpo" })).toBeDefined()
   })
+
+  it("guides the Member to start a cart in Silpo when none is active", async () => {
+    const user = userEvent.setup()
+    const api = fakeApi({
+      currentList: Effect.succeed(Option.some(shoppingList())),
+      matchList: () => Effect.fail(new SilpoCartRefused({ reason: "NoActiveCart" }))
+    })
+    renderApp(view, { api })
+    await user.click(await screen.findByRole("button", { name: "Find products" }))
+    expect(await screen.findByText(/start a cart first/i)).toBeDefined()
+  })
 })

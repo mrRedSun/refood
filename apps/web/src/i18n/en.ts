@@ -271,6 +271,7 @@ export const en: Dictionary = {
     connectTitle: "Connect Silpo",
     connectHint: "Connect your Silpo account to see prices and fill the cart.",
     reconnectHint: "Silpo asks you to sign in again.",
+    noActiveCart: "Open Silpo and choose a store or delivery slot to start a cart first, then try again.",
     toolChanged: "Silpo changed something on their side, so this is paused for safety.",
     unreachable: "Silpo isn't answering. Try again shortly.",
     openSilpo: "Open Silpo",
