@@ -41,7 +41,7 @@ export const AvatarRepositoryLive = Layer.effect(
       JOIN member_avatars picture ON picture.member_id = owner.id
       WHERE viewer.id = ${viewer}
     `
-    const previous = (rows: ReadonlyArray<unknown>) =>
+    const previous = (rows: readonly unknown[]) =>
       Effect.map(decodeRows(rows), (found) => Option.map(Option.fromNullishOr(found[0]), (row) => row.avatar_id))
 
     const visibleTo = Effect.fn("AvatarRepository.visibleTo")(function* (viewer: MemberId) {

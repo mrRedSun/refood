@@ -155,7 +155,7 @@ describe("profile pictures", () => {
         // Leaving the Household hides it from there.
         const stored = state.members.get(olena.id)
         assert.isDefined(stored)
-        if (stored !== undefined) stored.householdId = Option.none()
+        stored.householdId = Option.none()
         assert.strictEqual((yield* picture(saved.avatarId, taras.session)).status, 404)
         assert.deepStrictEqual(yield* listed(taras.session), [])
         assert.strictEqual((yield* picture(saved.avatarId, olena.session)).status, 200)

@@ -1,20 +1,11 @@
 import { CloudOff, Icon } from "@refood/ui"
-import { useSyncExternalStore } from "react"
 import { useI18n } from "../i18n/I18n.tsx"
-
-const subscribe = (changed: () => void) => {
-  window.addEventListener("online", changed)
-  window.addEventListener("offline", changed)
-  return () => {
-    window.removeEventListener("online", changed)
-    window.removeEventListener("offline", changed)
-  }
-}
+import { useOnline } from "./useOnline.ts"
 
 /** Says so while the browser reports no network, above whatever screen is open. */
 export const OfflineNotice = () => {
   const { t } = useI18n()
-  const online = useSyncExternalStore(subscribe, () => navigator.onLine)
+  const online = useOnline()
   return (
     <div role="status">
       {online ? null : (

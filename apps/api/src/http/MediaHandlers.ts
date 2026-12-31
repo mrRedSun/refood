@@ -24,17 +24,20 @@ export const MediaHandlers = HttpApiBuilder.group(
       Effect.gen(function* () {
         const viewer = yield* CurrentMember
         const owner = yield* avatars.ownerFor(viewer.id, id)
-        const bytes = Option.isNone(owner) ? Option.none() : yield* store.readAvatar(owner.value, id)
-        if (Option.isNone(bytes)) {
-          return yield* Effect.fail(new MediaNotFound())
-        }
-        return HttpServerResponse.uint8Array(bytes.value, {
-          contentType: "image/webp",
-          headers: {
-            "cache-control": "private, max-age=31536000, immutable",
-            vary: "cookie",
-            "cross-origin-resource-policy": "same-origin"
-          }
+        const bytes = Option.isNone(owner) ? Option.none<Uint8Array>() : yield* store.readAvatar(owner.value, id)
+        return yield* Option.match(bytes, {
+          onNone: () => Effect.fail(new MediaNotFound()),
+          onSome: (body) =>
+            Effect.succeed(
+              HttpServerResponse.uint8Array(body, {
+                contentType: "image/webp",
+                headers: {
+                  "cache-control": "private, max-age=31536000, immutable",
+                  vary: "cookie",
+                  "cross-origin-resource-policy": "same-origin"
+                }
+              })
+            )
         })
       })
 

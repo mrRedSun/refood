@@ -4,6 +4,7 @@ import { motion } from "motion/react"
 import { useChatSession } from "../../features/chat/ChatSession.tsx"
 import { threadTitle, useStartChat } from "../../features/chat/threads.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
+import { usePictureSrc } from "../../profile/picture/Pictures.tsx"
 import { useMember } from "../../session/Session.tsx"
 import { tabPaths, tabs, type Tab } from "../tabs.ts"
 
@@ -49,6 +50,7 @@ export const Sidebar = ({
   const { t } = useI18n()
   const navigate = useNavigate()
   const member = useMember()
+  const picture = usePictureSrc(member?.id)
   const { start, starting } = useStartChat()
   const { transition } = useSpring("snappy")
   return (
@@ -112,7 +114,7 @@ export const Sidebar = ({
           }}
           className="flex cursor-pointer items-center justify-center gap-2.5 rounded-md p-1.5 transition-colors hover:bg-surface-muted active:bg-surface-pressed xl:justify-start"
         >
-          <Avatar name={member.displayName} size="sm" />
+          <Avatar name={member.displayName} size="sm" {...picture} />
           <span className="hidden min-w-0 truncate text-callout text-text xl:inline">{member.displayName}</span>
         </button>
       )}

@@ -1,4 +1,4 @@
-import { Avatar, Button, Flame, ListGroup, ListRow, LogOut, NotebookPen, Skeleton, TopBar } from "@refood/ui"
+import { Button, Flame, ListGroup, ListRow, LogOut, NotebookPen, Skeleton, TopBar } from "@refood/ui"
 import { Option } from "effect"
 import { useState } from "react"
 import { outcomeOf } from "../api/remote.ts"
@@ -15,6 +15,7 @@ import { useI18n } from "../i18n/I18n.tsx"
 import { Appearance } from "../profile/Appearance.tsx"
 import { householdSection, type HouseholdSection as Section } from "../profile/household.ts"
 import { HouseholdSection } from "../profile/HouseholdSection.tsx"
+import { ProfilePicture } from "../profile/picture/ProfilePicture.tsx"
 import { useMember, useSession } from "../session/Session.tsx"
 
 const HouseholdLine = ({ section }: { readonly section: Section }) => {
@@ -72,7 +73,7 @@ export const ProfileTab = () => {
 
   const identity = (
     <div className="flex items-center gap-4 rounded-xl border border-border bg-surface p-4 shadow-card">
-      <Avatar name={member.displayName} size="lg" />
+      <ProfilePicture member={member} />
       <div className="flex min-w-0 flex-col">
         <p className="truncate text-headline text-text">{member.displayName}</p>
         <HouseholdLine section={section} />
