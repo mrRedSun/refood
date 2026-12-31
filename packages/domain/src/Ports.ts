@@ -185,7 +185,11 @@ export const ChatMessage = Schema.Struct({
 })
 export type ChatMessage = typeof ChatMessage.Type
 
-export class ChatThreadNotFound extends Schema.TaggedError<ChatThreadNotFound>()("ChatThreadNotFound", {}) {}
+export class ChatThreadNotFound extends Schema.TaggedError<ChatThreadNotFound>()(
+  "ChatThreadNotFound",
+  {},
+  { httpApiStatus: 404 }
+) {}
 
 /** An I/O failure. It stays in memory: its cause is never sent over HTTP or MCP, or logged as is. */
 export class ChatStoreUnavailable extends Data.TaggedError("ChatStoreUnavailable")<{ readonly cause: unknown }> {}

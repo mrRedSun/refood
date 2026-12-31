@@ -1,7 +1,9 @@
 import {
   type EncryptedSilpoTokens,
-  type HouseholdId,
-  type MemberId,
+  HouseholdId,
+  MemberId,
+  SilpoClientRegistration,
+  SilpoClientStore,
   type SilpoConnection,
   type SilpoConnectionId,
   SilpoCartAlreadyShared,
@@ -14,7 +16,7 @@ import {
   StoredSilpoConnection
 } from "@refood/domain"
 import { PgClient } from "@effect/sql-pg"
-import { Effect, Layer, Option, Schema } from "effect"
+import { Context, DateTime, Effect, Layer, Option, Schema } from "effect"
 import * as Reactivity from "effect/reactivity/Reactivity"
 import { SqlClient, type SqlError } from "effect/sql"
 import { DatabaseUrl } from "./Database.ts"
@@ -196,3 +198,137 @@ export const SilpoRefreshLockLive = (options: { readonly lockTimeout: `${number}
       return SilpoRefreshLock.of({ run })
     })
   )
+
+const ClientRow = Schema.Struct({
+  issuer: Schema.NonEmptyString,
+  client_id: Schema.NonEmptyString
+})
+
+/** `SilpoClientStore` over Postgres (`silpo_clients`) for Dynamic Client Registration. */
+export const SilpoClientStoreLive = Layer.effect(
+  SilpoClientStore,
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    const unavailable = Effect.mapError((cause: unknown) => new SilpoStoreUnavailable({ cause }))
+    const decode = (row: unknown) =>
+      Effect.orDie(
+        Effect.flatMap(Schema.decodeUnknownEffect(ClientRow)(row), (value) =>
+          Schema.decodeUnknownEffect(SilpoClientRegistration)({ issuer: value.issuer, clientId: value.client_id })
+        )
+      )
+
+    return SilpoClientStore.of({
+      get: Effect.fn("SilpoClientStore.get")((issuer: string) =>
+        sql`SELECT issuer, client_id FROM silpo_clients WHERE issuer = ${issuer}`.pipe(
+          Effect.flatMap((rows) => Effect.transposeOption(Option.map(Option.fromNullishOr(rows[0]), decode))),
+          unavailable
+        )
+      ),
+      saveIfAbsent: Effect.fn("SilpoClientStore.saveIfAbsent")((registration: SilpoClientRegistration) =>
+        sql`
+          INSERT INTO silpo_clients (issuer, client_id)
+          VALUES (${registration.issuer}, ${registration.clientId})
+          ON CONFLICT (issuer) DO NOTHING
+        `.pipe(
+          Effect.andThen(sql`SELECT issuer, client_id FROM silpo_clients WHERE issuer = ${registration.issuer}`),
+          Effect.flatMap((rows) => decode(rows[0])),
+          unavailable
+        )
+      )
+    })
+  })
+)
+
+/** One Silpo authorization in progress. The `state` and the session appear only as hashes. */
+export interface SilpoAuthAttempt {
+  readonly stateHash: string
+  /** The hash of the session token that started it: only that browser may finish it. */
+  readonly sessionHash: string
+  readonly memberId: MemberId
+  readonly householdId: HouseholdId
+  readonly issuer: string
+  readonly clientId: string
+  readonly codeVerifier: string
+  readonly returnTo: string
+  readonly expiresAt: DateTime.Utc
+}
+
+const AttemptRow = Schema.Struct({
+  state_hash: Schema.String,
+  session_hash: Schema.String,
+  member_id: MemberId,
+  household_id: HouseholdId,
+  issuer: Schema.String,
+  client_id: Schema.String,
+  code_verifier: Schema.String,
+  return_to: Schema.String,
+  expires_at: Schema.DateTimeUtcFromDate
+})
+
+/** Silpo authorizations in progress, each finished at most once. */
+export class SilpoAuthAttemptRepository extends Context.Service<
+  SilpoAuthAttemptRepository,
+  {
+    readonly save: (attempt: SilpoAuthAttempt) => Effect.Effect<void>
+    /**
+     * Removes and returns the attempt this session started with this `state`, unless it expired.
+     * Another session's callback finds nothing and leaves the attempt in place.
+     */
+    readonly take: (
+      stateHash: string,
+      sessionHash: string,
+      now: DateTime.Utc
+    ) => Effect.Effect<Option.Option<SilpoAuthAttempt>>
+  }
+>()("@refood/db/SilpoAuthAttemptRepository") {}
+
+const instant = (at: DateTime.Utc) => new Date(at.epochMilliseconds)
+
+export const SilpoAuthAttemptRepositoryLive = Layer.effect(
+  SilpoAuthAttemptRepository,
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+
+    const save = Effect.fn("SilpoAuthAttemptRepository.save")(function* (attempt: SilpoAuthAttempt) {
+      yield* sql`
+        INSERT INTO silpo_auth_attempts (
+          state_hash, session_hash, member_id, household_id, issuer, client_id, code_verifier, return_to, expires_at
+        )
+        VALUES (
+          ${attempt.stateHash}, ${attempt.sessionHash}, ${attempt.memberId}, ${attempt.householdId},
+          ${attempt.issuer}, ${attempt.clientId}, ${attempt.codeVerifier}, ${attempt.returnTo},
+          ${instant(attempt.expiresAt)}
+        )
+      `.pipe(Effect.orDie)
+    })
+
+    const take = Effect.fn("SilpoAuthAttemptRepository.take")(function* (
+      stateHash: string,
+      sessionHash: string,
+      now: DateTime.Utc
+    ) {
+      const rows = yield* sql`
+        DELETE FROM silpo_auth_attempts
+        WHERE state_hash = ${stateHash} AND session_hash = ${sessionHash} AND expires_at > ${instant(now)}
+        RETURNING state_hash, session_hash, member_id, household_id, issuer, client_id, code_verifier,
+          return_to, expires_at
+      `.pipe(Effect.orDie)
+      const decoded = yield* Effect.transposeOption(
+        Option.map(Option.fromNullishOr(rows[0]), Schema.decodeUnknownEffect(AttemptRow))
+      ).pipe(Effect.orDie)
+      return Option.map(decoded, (row) => ({
+        stateHash: row.state_hash,
+        sessionHash: row.session_hash,
+        memberId: row.member_id,
+        householdId: row.household_id,
+        issuer: row.issuer,
+        clientId: row.client_id,
+        codeVerifier: row.code_verifier,
+        returnTo: row.return_to,
+        expiresAt: row.expires_at
+      }))
+    })
+
+    return SilpoAuthAttemptRepository.of({ save, take })
+  })
+)

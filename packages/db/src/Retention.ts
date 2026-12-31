@@ -15,6 +15,8 @@ export interface PurgeReport {
   readonly revisionsPurged: number
   readonly chatThreadsPurged: number
   readonly leftMembersCleared: number
+  readonly importJobsPurged: number
+  readonly silpoAttemptsPurged: number
 }
 
 /**
@@ -32,6 +34,9 @@ export interface PurgeReport {
  * - A Member who left the Household loses their private data: body data and their own target,
  *   their private chat threads, their SilpoConnection, their sessions, Telegram links and
  *   cooking sessions. What they wrote for the Household stays, with only their author id.
+ * - An ImportJob started before the window is deleted with the text it was given and its draft. The
+ *   Recipe it saved stays.
+ * - A Silpo authorization nobody finished in time is deleted.
  *
  * Each step runs in its own transaction and is idempotent, so a run that dies halfway is finished
  * by the next one, and one Household's backlog never holds every other row's locks.
@@ -110,12 +115,16 @@ export const purgeExpired = Effect.gen(function* () {
       return new Set(cleared.flat().map((row) => row["member_id"])).size
     })
   )
+  const imports = yield* step(sql`DELETE FROM import_jobs WHERE created_at < ${window} RETURNING id`)
+  const attempts = yield* step(sql`DELETE FROM silpo_auth_attempts WHERE expires_at < now() RETURNING state_hash`)
   return {
     closedAbandoned: closed.length,
     checkpointsPurged: new Set(checkpoints.map((row) => row["checkpoint_id"])).size,
     kitchenNotesPurged: notes.length,
     revisionsPurged: revisions.length,
     chatThreadsPurged: new Set(threads.map((row) => row["thread_id"])).size,
-    leftMembersCleared: left
+    leftMembersCleared: left,
+    importJobsPurged: imports.length,
+    silpoAttemptsPurged: attempts.length
   } satisfies PurgeReport
 })

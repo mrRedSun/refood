@@ -105,6 +105,23 @@ describe.skipIf(!hasTestDatabase)("purgeExpired", () => {
         `
         yield* sql`INSERT INTO chat_messages (thread_id, position, author, text, at) VALUES (${thread}, 0, 'member', 'Що на стіл?', now())`
 
+        yield* sql`
+          INSERT INTO import_jobs (id, household_id, requested_by, source, stage, draft, created_at)
+          VALUES
+            (gen_random_uuid(), ${home.householdId}, ${home.memberId}, '{"_tag":"Text","text":"Старе"}',
+              '{"_tag":"NeedsInput","ask":"enterServings"}', '{}', now() - interval '8 days'),
+            (gen_random_uuid(), ${home.householdId}, ${home.memberId}, '{"_tag":"Text","text":"Нове"}',
+              '{"_tag":"Completed"}', NULL, now())
+        `
+        yield* sql`
+          INSERT INTO silpo_auth_attempts (
+            state_hash, session_hash, member_id, household_id, issuer, client_id, code_verifier, return_to, expires_at
+          )
+          SELECT name, 'session', ${home.memberId}, ${home.householdId}, 'https://issuer.test', 'client',
+            ${"v".repeat(43)}, '/profile', now() + lifetime
+          FROM (VALUES ('expired', interval '-1 minute'), ('pending', interval '10 minutes')) AS attempts (name, lifetime)
+        `
+
         // Age what should be past the window, and the open turn past a turn's time limit.
         yield* sql`UPDATE agent_checkpoints SET closed_at = now() - interval '8 days' WHERE id = ${ids.oldTurn}`
         yield* sql`UPDATE agent_checkpoints SET created_at = now() - interval '2 hours' WHERE id = ${ids.abandoned}`
@@ -118,8 +135,12 @@ describe.skipIf(!hasTestDatabase)("purgeExpired", () => {
           kitchenNotesPurged: 1,
           revisionsPurged: 1,
           chatThreadsPurged: 1,
-          leftMembersCleared: 0
+          leftMembersCleared: 0,
+          importJobsPurged: 1,
+          silpoAttemptsPurged: 1
         })
+        assert.deepStrictEqual(yield* sql`SELECT source->>'text' AS text FROM import_jobs`, [{ text: "Нове" }])
+        assert.deepStrictEqual(yield* sql`SELECT state_hash FROM silpo_auth_attempts`, [{ state_hash: "pending" }])
 
         const entries = yield* sql<{ checkpoint_id: string; before: unknown; after: unknown; kind: string }>`
           SELECT checkpoint_id, before, after, kind FROM checkpoint_entries ORDER BY checkpoint_id, position
@@ -155,7 +176,9 @@ describe.skipIf(!hasTestDatabase)("purgeExpired", () => {
           kitchenNotesPurged: 0,
           revisionsPurged: 0,
           chatThreadsPurged: 0,
-          leftMembersCleared: 0
+          leftMembersCleared: 0,
+          importJobsPurged: 0,
+          silpoAttemptsPurged: 0
         })
       })
     )

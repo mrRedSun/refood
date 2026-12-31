@@ -369,6 +369,45 @@ describe.skipIf(!hasTestDatabase)("RecipeRepository and CheckpointRepository", (
       })
     )
 
+    it.effect("list the Household's deleted Recipes that can still be restored, latest first", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const remove = (who: typeof home, title: string) =>
+          as(
+            who,
+            Effect.gen(function* () {
+              const recipes = yield* RecipeRepository
+              const created = yield* recipes.create(content(title)).pipe(inApp)
+              yield* recipes.remove(created.id, created.version).pipe(inApp)
+              return created.id
+            })
+          )
+        const listDeleted = (who: typeof home, limit?: number) =>
+          as(
+            who,
+            Effect.flatMap(RecipeRepository, (recipes) => recipes.listDeleted(limit === undefined ? {} : { limit }))
+          )
+        yield* sql`UPDATE recipes SET deleted_at = now() - interval '8 days' WHERE deleted_at IS NOT NULL`
+        const earlier = yield* remove(home, "Вчорашній суп")
+        yield* sql`UPDATE recipes SET deleted_at = now() - interval '1 day' WHERE id = ${earlier}`
+        const latest = yield* remove(home, "Сьогоднішній суп")
+        const theirs = yield* remove(neighbour, "Їхній суп")
+
+        assert.deepStrictEqual(
+          (yield* listDeleted(home)).map((recipe) => recipe.id),
+          [latest, earlier]
+        )
+        assert.deepStrictEqual(
+          (yield* listDeleted(home, 1)).map((recipe) => recipe.content.title),
+          ["Сьогоднішній суп"]
+        )
+        assert.deepStrictEqual(
+          (yield* listDeleted(neighbour)).map((recipe) => recipe.id),
+          [theirs]
+        )
+      })
+    )
+
     it.effect("undelete brings a deleted Recipe back as a new revision, once", () =>
       as(
         home,
