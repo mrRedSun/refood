@@ -173,15 +173,7 @@ export const RecipeHandlers = HttpApiBuilder.group(
           Effect.gen(function* () {
             const found = yield* photos.resolve(ref)
             const candidate = yield* Effect.fromOption(found, () => new PhotoNotFound())
-            const bytes = yield* photos.download(candidate, maxImageBytes).pipe(
-              Effect.catchTag("ForeignMediaHost", () => Effect.fail(new ImageUnavailable({ reason: "refused" }))),
-              Effect.catchTags({
-                FetchRefused: (error) => Effect.fail(fetchFailure(error)),
-                FetchTooLarge: (error) => Effect.fail(fetchFailure(error)),
-                FetchTimedOut: (error) => Effect.fail(fetchFailure(error)),
-                FetchFailed: (error) => Effect.fail(fetchFailure(error))
-              })
-            )
+            const bytes = yield* photos.download(candidate, maxImageBytes).pipe(Effect.mapError(fetchFailure))
             return { bytes, attribution: foundAttribution(ref, candidate.credit) }
           }).pipe(Effect.catchTag("SourceUnavailable", () => Effect.fail(new PhotoSourceUnavailable())))
       })

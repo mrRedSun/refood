@@ -93,7 +93,39 @@ describe("GuardedFetch", () => {
       assert.strictEqual(net.sent.length, 1)
       assert.strictEqual(net.sent[0]?.host, "recipes.example")
       assert.strictEqual(net.sent[0]?.address.address, "93.184.215.14")
-      assert.strictEqual(net.sent[0]?.headers["accept"], "text/html")
+      // Some servers answer 406 to a list without a fallback; the body's type is checked all the same.
+      assert.strictEqual(net.sent[0]?.headers["accept"], "text/html, */*;q=0.1")
+      assert.strictEqual(net.sent[0]?.headers["user-agent"], "refood-importer")
+    }).pipe(Effect.provide(net.layer))
+  })
+
+  it.effect("names itself as the caller asks", () => {
+    const net = network(publicDns, () => html("x"))
+    return Effect.gen(function* () {
+      yield* (yield* GuardedFetch).get("https://recipes.example/", { ...limits, userAgent: "test-agent" })
+      assert.strictEqual(net.sent[0]?.headers["user-agent"], "test-agent")
+    }).pipe(Effect.provide(net.layer))
+  })
+
+  it.effect("reaches only the hosts the caller allows, refusing a redirect before following it", () => {
+    const net = network(publicDns, ({ url }) =>
+      url.pathname === "/away" ? redirect("https://elsewhere.example/x") : html("x")
+    )
+    const hosts = new Set(["recipes.example"])
+    return Effect.gen(function* () {
+      const fetch = yield* GuardedFetch
+      for (const url of ["https://recipes.example/away", "https://elsewhere.example/x"]) {
+        const error = yield* failureOf(fetch.get(url, { ...limits, hosts }))
+        assert.strictEqual(error._tag, "FetchRefused")
+        if (error._tag === "FetchRefused") {
+          assert.strictEqual(error.reason, "host")
+        }
+      }
+      assert.deepStrictEqual(
+        net.sent.map(({ host }) => host),
+        ["recipes.example"]
+      )
+      assert.deepStrictEqual(net.lookups, ["recipes.example"])
     }).pipe(Effect.provide(net.layer))
   })
 
