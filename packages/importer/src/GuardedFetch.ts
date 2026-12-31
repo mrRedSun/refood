@@ -144,9 +144,13 @@ const readLimited = (response: IncomingMessage, maxBytes: number) =>
     body.on("end", () => {
       resume(Effect.succeed(new Uint8Array(Buffer.concat(chunks))))
     })
-    body.on("error", (cause) => {
+    const failed = (cause: unknown) => {
       resume(Effect.fail(networkFailure(cause)))
-    })
+    }
+    body.on("error", failed)
+    if (body !== response) {
+      response.on("error", failed)
+    }
     return Effect.sync(() => {
       body.destroy()
       response.destroy()
