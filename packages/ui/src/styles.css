@@ -7,6 +7,7 @@
  * directly, so a data-theme set below the root still applies to them.
  */
 @import "tailwindcss";
+@import "./fonts.css";
 @plugin "./theme/tailwindPlugin.ts";
 
 /*
@@ -133,6 +134,27 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+}
+
+/*
+ * The two largest text styles are set in Fixel Display. `:where` adds no specificity, so `font-sans`
+ * beside them wins, for running text set at these sizes: Display has its bold weight only.
+ */
+@utility text-title {
+  :where(&) {
+    font-family: var(--rf-font-display);
+  }
+}
+
+@utility text-display {
+  :where(&) {
+    font-family: var(--rf-font-display);
+  }
+}
+
+/* Fixel kerns some pairs of its tabular digits, which would break up a column of amounts. */
+@utility tabular-nums {
+  font-kerning: none;
 }
 
 /* A soft blur of the page behind a modal layer. */

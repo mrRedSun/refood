@@ -40,6 +40,7 @@ export const themeVariables = (theme: Theme): ReadonlyMap<string, string> =>
 export const sharedVariables = (): ReadonlyMap<string, string> =>
   new Map([
     ["--rf-font-sans", fontFamily.sans],
+    ["--rf-font-display", fontFamily.display],
     ["--rf-font-mono", fontFamily.mono],
     ["--rf-spacing", spacingUnit],
     ["--rf-glass-saturation", glassSaturation],

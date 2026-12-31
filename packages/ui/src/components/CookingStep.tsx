@@ -85,7 +85,7 @@ export const StepTimer = ({ durationMs, labels, now = systemNow, onDone, value, 
     >
       <Icon icon={Timer} size={18} className={running && !done ? "text-accent" : undefined} />
       <div className="flex min-w-0 flex-1 flex-col gap-1 py-1.5">
-        <span role="timer" className="font-mono text-headline tabular-nums">
+        <span role="timer" className="text-headline tabular-nums">
           {formatClock(left)}
         </span>
         <span className="h-1 overflow-hidden rounded-full bg-border" aria-hidden="true">
@@ -180,7 +180,9 @@ export const CookingStep = ({
     >
       <p className={cx("text-footnote font-medium", tone.label)}>{stepLabel}</p>
       {title === undefined ? null : <h2 className={cx("text-title", tone.text)}>{title}</h2>}
-      <p className={cx(large ? "text-display font-normal" : "text-title font-normal", tone.text)}>{text}</p>
+      <p className={cx(large ? "font-sans text-display font-normal" : "font-sans text-title font-normal", tone.text)}>
+        {text}
+      </p>
       {timer === undefined ? null : (
         <StepTimer durationMs={timer.durationMs} labels={timer.labels} {...(now === undefined ? {} : { now })} />
       )}

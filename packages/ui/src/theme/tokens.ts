@@ -255,8 +255,14 @@ export const glassPairs: readonly GlassPairs[] = [
 ]
 
 /** Theme-independent scales, emitted once on `:root`. */
+const systemSans =
+  'ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'
+
+/** Fixel first; the `Fallback` faces of fonts.css stand in for it, at its size, while it loads. */
 export const fontFamily = {
-  sans: 'ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+  sans: `"Fixel Text", "Fixel Text Fallback", "Fixel Text Fallback Android", ${systemSans}`,
+  /** Set on the `title` and `display` text styles, by styles.css. */
+  display: `"Fixel Display", "Fixel Display Fallback", "Fixel Display Fallback Android", ${systemSans}`,
   mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace'
 } as const
 
@@ -276,8 +282,8 @@ export const typeScale: Readonly<Record<TypeScaleToken, TypeStep>> = {
   callout: { size: "0.9375rem", lineHeight: "1.375rem", weight: 400, tracking: "0" },
   body: { size: "1rem", lineHeight: "1.5rem", weight: 400, tracking: "-0.005em" },
   headline: { size: "1.0625rem", lineHeight: "1.5rem", weight: 600, tracking: "-0.01em" },
-  title: { size: "1.375rem", lineHeight: "1.75rem", weight: 600, tracking: "-0.015em" },
-  display: { size: "1.875rem", lineHeight: "2.25rem", weight: 600, tracking: "-0.02em" }
+  title: { size: "1.375rem", lineHeight: "1.75rem", weight: 700, tracking: "-0.02em" },
+  display: { size: "1.875rem", lineHeight: "2.25rem", weight: 700, tracking: "-0.02em" }
 }
 
 export const radiusTokens = ["sm", "md", "lg", "xl", "sheet", "full"] as const
