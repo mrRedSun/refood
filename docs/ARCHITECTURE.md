@@ -324,7 +324,7 @@ Each RecipeRevision has one canonical language, the one it was written in. Readi
 | mcp-server | Tool schemas, scope rules | Handlers with fake repositories, Silpo and importer | An MCP client over HTTP: authorization, Household isolation, tool list |
 | agent | Prompt assembly, turn limits, quoting of imported content | Turns with a scripted `LanguageModel`: tool calls, checkpoints, provider failures, a scripted injection in imported content that must not reach a destructive tool or a KitchenNote | An opt-in call to the provider: headers, image and video input |
 | ui | Token completeness and contrast | None needed | Components in a browser: keyboard, themes, reduced motion |
-| api | OAuth state machine, redirect and PKCE checks, link and invite token rules | Endpoints with fake services, including `Origin` checks and Telegram link and invite confirmation | OIDC against a test issuer; the full MCP authorization flow |
+| api | OAuth state machine, redirect and PKCE checks, link and invite token rules | Endpoints with fake services, including `Origin` checks and Telegram link and invite confirmation | OIDC against a test issuer; the full MCP authorization flow; end to end over HTTP and Postgres |
 | bot | `Command` router, message splitting, group reply rules | Ordering per chat, progress edits | Recorded Telegram updates |
 | web | Reducers, selectors, timer arithmetic, dictionary parity | Views with a fake API client | End-to-end on a phone viewport, in both languages |
 
