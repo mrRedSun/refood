@@ -136,7 +136,7 @@ export const ChatRecipeCard = ({
     <article
       aria-label={content.title}
       lang={content.locale}
-      className={cx("@container min-w-0 self-start", open && "@4xl:col-span-full")}
+      className={cx("@container relative min-w-0 self-start", open && "@4xl:col-span-full")}
     >
       <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-raised">
         <div className="flex flex-col @xl:flex-row">

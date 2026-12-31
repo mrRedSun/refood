@@ -107,7 +107,7 @@ export const kitchenUk: KitchenStrings = {
     nutritionForAmount: "Поживність",
     nutritionPer100g: "На 100 г",
     nutritionLine: (kcal, protein, fat, carbs) =>
-      `${kcal} ккал · білки ${protein} г · жири ${fat} г · вуглеводи ${carbs} г`,
+      `${kcal}\u00a0ккал · білки ${protein}\u00a0г · жири ${fat}\u00a0г · вуглеводи ${carbs}\u00a0г`,
     optional: "за бажанням",
     usedIn: "Використовується:",
     stepNumber: (position) => `Крок ${String(position)}`,

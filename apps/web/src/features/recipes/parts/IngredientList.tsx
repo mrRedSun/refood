@@ -14,7 +14,7 @@ export interface Ticking {
 }
 
 const Tick = ({ name, checked, onChange }: { name: string; checked: boolean; onChange: (on: boolean) => void }) => (
-  <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center dense:size-8">
+  <label className="relative flex size-11 shrink-0 cursor-pointer items-center justify-center dense:size-8">
     <input
       type="checkbox"
       aria-label={name}

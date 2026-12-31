@@ -105,7 +105,7 @@ export const kitchenEn: KitchenStrings = {
     nutritionForAmount: "Nutrition",
     nutritionPer100g: "Per 100 g",
     nutritionLine: (kcal, protein, fat, carbs) =>
-      `${kcal} kcal · protein ${protein} g · fat ${fat} g · carbs ${carbs} g`,
+      `${kcal}\u00a0kcal · protein ${protein}\u00a0g · fat ${fat}\u00a0g · carbs ${carbs}\u00a0g`,
     optional: "optional",
     usedIn: "Used in",
     stepNumber: (position) => `Step ${String(position)}`,

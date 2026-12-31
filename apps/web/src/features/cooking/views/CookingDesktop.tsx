@@ -165,7 +165,7 @@ export const CookingDesktop = ({ cooking }: { readonly cooking: CookingControls 
             <WakeLine cooking={cooking} className="text-center" />
           </div>
         </main>
-        <aside className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-l border-border p-4 xl:w-80 2xl:w-96">
+        <aside className="relative flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-l border-border p-4 xl:w-80 2xl:w-96">
           <OtherTimers cooking={cooking} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-headline text-text">{words.ingredients}</h2>

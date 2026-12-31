@@ -169,7 +169,7 @@ const Step = ({
           linking.toggle(target)
         }
       }}
-      className="group flex scroll-mt-20 gap-3 rounded-lg p-2 transition-colors data-linked:bg-accent-soft"
+      className="group relative flex scroll-mt-20 gap-3 rounded-lg p-2 transition-colors data-linked:bg-accent-soft"
     >
       <span
         aria-hidden="true"

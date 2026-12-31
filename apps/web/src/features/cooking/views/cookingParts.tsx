@@ -172,9 +172,9 @@ export const CurrentStep = ({
             current
             {...(className === undefined ? {} : { className })}
             stepLabel={words.stepOf(session.step + 1, scaled.steps.length)}
+            {...(step.title === undefined ? {} : { title: step.title })}
             text={<StepText step={step} onStart={cooking.startTimer} />}
           >
-            {step.title === undefined ? null : <h2 className="order-first text-title text-text">{step.title}</h2>}
             {step.heat === undefined ? null : (
               <div>
                 <HeatText heat={step.heat} />

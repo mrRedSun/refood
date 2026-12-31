@@ -71,7 +71,7 @@ export const DetailDesktop = ({ detail }: { readonly detail: Detail }) => {
       }
     >
       <article className="flex min-h-0 flex-1">
-        <div className="flex w-80 shrink-0 flex-col gap-6 overflow-y-auto border-r border-border p-5 xl:w-96 2xl:grid 2xl:w-auto 2xl:grid-cols-[22rem_20rem] 2xl:content-start 2xl:items-start 2xl:gap-x-8">
+        <div className="relative flex w-80 shrink-0 flex-col gap-6 overflow-y-auto border-r border-border p-5 xl:w-96 2xl:grid 2xl:w-auto 2xl:grid-cols-[22rem_20rem] 2xl:content-start 2xl:items-start 2xl:gap-x-8">
           <div className="flex flex-col gap-5">
             <Photo detail={detail} />
             <TranslationBar
@@ -84,7 +84,7 @@ export const DetailDesktop = ({ detail }: { readonly detail: Detail }) => {
           </div>
           <Ingredients detail={detail} linking={linking} />
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-8 py-6">
+        <div className="relative flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-8 py-6">
           <Heading detail={detail} className="max-w-[30ch] text-display" />
           <Method detail={detail} linking={linking} />
         </div>
