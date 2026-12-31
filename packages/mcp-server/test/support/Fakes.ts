@@ -1,6 +1,7 @@
-import { type CheckpointSummary, NotFound, type StoredRecipe } from "@refood/db"
+import { ChangeContext, type CheckpointSummary, NotFound, type StoredRecipe } from "@refood/db"
 import {
   AgentCheckpointId,
+  type AggregateRef,
   AggregateVersion,
   CatalogueUnavailable,
   type CheckpointCart,
@@ -52,6 +53,8 @@ export const makeWorld = () => {
       AgentCheckpointId,
       { householdId: HouseholdId; closed: boolean; cart: Option.Option<CheckpointCart> }
     >(),
+    /** The Recipes each checkpoint created. */
+    changes: new Map<AgentCheckpointId, AggregateRef[]>(),
     notes,
     cart: new Map<SilpoProductId, number>(),
     undone
@@ -76,7 +79,7 @@ const repositories = (world: World, scope: typeof home): Repositories => {
           authorId: scope.memberId,
           state: found.closed ? "Closed" : "Open",
           createdAt,
-          changes: [],
+          changes: world.changes.get(id) ?? [],
           changesCart: Option.isSome(found.cart)
         }))
       : Effect.fail(new NotFound({ kind: "AgentCheckpoint" }))
@@ -84,7 +87,7 @@ const repositories = (world: World, scope: typeof home): Repositories => {
   return {
     recipes: {
       create: (content) =>
-        Effect.map(DateTime.now, (revisedAt) => {
+        Effect.map(Effect.all([DateTime.now, ChangeContext]), ([revisedAt, { checkpoint }]) => {
           const recipe: StoredRecipe = {
             id: RecipeId.make(randomUUID()),
             revisionId: RecipeRevisionId.make(randomUUID()),
@@ -96,6 +99,10 @@ const repositories = (world: World, scope: typeof home): Repositories => {
             revisedAt
           }
           world.recipes.set(recipe.id, { householdId: scope.householdId, recipe })
+          if (Option.isSome(checkpoint)) {
+            const changes = world.changes.get(checkpoint.value) ?? []
+            world.changes.set(checkpoint.value, [...changes, { kind: "Recipe", id: recipe.id }])
+          }
           return recipe
         }),
       get: owned,
