@@ -3,6 +3,7 @@ import type { HouseholdId, McpScope, MemberId, SilpoConnectionId, CartDiff } fro
 import { Effect, Schema } from "effect"
 import { InvalidToolInput, type MissingScope, type TaintedTurnToolRefused, type ToolFailure } from "./Errors.ts"
 import type { Repositories } from "./HouseholdData.ts"
+import type { AfterImport } from "./ImportJobs.ts"
 import type { Risk } from "./Policy.ts"
 
 /** What a tool returns. `untrusted` says the data can carry imported or otherwise outside text. */
@@ -15,6 +16,8 @@ export interface ToolOutput {
 export interface CallContext {
   readonly memberId: MemberId
   readonly householdId: HouseholdId
+  /** What an import started by this call does with its draft, set where the session is made. */
+  readonly afterImport: AfterImport
   readonly repositories: Repositories
   /** Runs a write inside the caller's AgentCheckpoint, opening it on first use. */
   readonly change: <A, E>(effect: Effect.Effect<A, E, ChangeContext>) => Effect.Effect<A, E>
@@ -30,6 +33,8 @@ export interface CallContext {
 export interface ToolDefinition {
   readonly name: string
   readonly description: string
+  /** What refood's own chat agent reads instead, where a tool behaves differently there. */
+  readonly chatDescription: string
   /** JSON Schema of the arguments, with an object root. */
   readonly inputSchema: Readonly<Record<string, unknown>>
   readonly scopes: readonly McpScope[]
@@ -53,6 +58,7 @@ const jsonSchemaOf = (schema: Schema.Constraint): Readonly<Record<string, unknow
 export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definition: {
   readonly name: string
   readonly description: string
+  readonly chatDescription?: string
   readonly input: S
   readonly scopes: readonly McpScope[]
   readonly readOnly: boolean
@@ -63,6 +69,7 @@ export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definiti
   return {
     name: definition.name,
     description: definition.description,
+    chatDescription: definition.chatDescription ?? definition.description,
     inputSchema: jsonSchemaOf(definition.input),
     scopes: definition.scopes,
     readOnly: definition.readOnly,

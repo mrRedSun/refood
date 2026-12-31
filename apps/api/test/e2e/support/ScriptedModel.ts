@@ -101,6 +101,15 @@ export const scriptedModel = (dictionary: Readonly<Record<string, string>>) =>
         }
       })
 
+    const waitIfHeld = Effect.suspend(() => {
+      if (Option.isNone(held)) {
+        return Effect.void
+      }
+      const { started, release } = held.value
+      held = Option.none()
+      return Effect.andThen(Deferred.succeed(started, undefined), Deferred.await(release))
+    })
+
     const layer = Layer.effect(
       LanguageModel.LanguageModel,
       LanguageModel.make({
@@ -111,6 +120,7 @@ export const scriptedModel = (dictionary: Readonly<Record<string, string>>) =>
                 Option.fromNullishOr(extractions.shift()),
                 () => new Error("No scripted extraction is left")
               ).pipe(Effect.orDie)
+              yield* waitIfHeld
               return [{ type: "text" as const, text: JSON.stringify(extraction) }]
             }
             const user = options.prompt.content
@@ -119,12 +129,7 @@ export const scriptedModel = (dictionary: Readonly<Record<string, string>>) =>
               .join("\n")
             const text = yield* decodeText(quoted(user))
             calls.push({ tools: options.tools.length, text })
-            if (Option.isSome(held)) {
-              const { started, release } = held.value
-              held = Option.none()
-              yield* Deferred.succeed(started, undefined)
-              yield* Deferred.await(release)
-            }
+            yield* waitIfHeld
             return [{ type: "text" as const, text: JSON.stringify(yield* answer(text)) }]
           }),
         streamText: (options) =>
