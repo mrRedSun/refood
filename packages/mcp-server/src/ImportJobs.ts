@@ -1,9 +1,12 @@
 import { NotFound } from "@refood/db"
 import { type HouseholdId, ImportJobId, type ImportSource } from "@refood/domain"
 import { ImportJob, type ImportUpdate } from "@refood/importer"
-import { Context, Effect, Layer, Option, Ref, Scope, Stream } from "effect"
+import { Context, Effect, Layer, Option, Ref, Scope, Semaphore, Stream } from "effect"
 import { randomUUID } from "node:crypto"
 import { FeatureUnavailable } from "./Errors.ts"
+
+/** Model calls and downloads are expensive, so only this many imports run at once; the rest wait. */
+const maxRunningImports = 2
 
 /** ImportJobs by handle: starting one returns at once, and its progress is read separately. */
 export class ImportJobs extends Context.Service<
@@ -32,6 +35,7 @@ export class ImportJobs extends Context.Service<
       Effect.gen(function* () {
         const importer = yield* ImportJob
         const scope = yield* Scope.Scope
+        const running = yield* Semaphore.make(maxRunningImports)
         const jobs = yield* Ref.make(
           new Map<ImportJobId, { readonly householdId: HouseholdId; readonly update: ImportUpdate }>()
         )
@@ -54,6 +58,7 @@ export class ImportJobs extends Context.Service<
               yield* save(id, householdId, { _tag: "Progress", stage: { _tag: "Validating" } })
               yield* importer.run(source).pipe(
                 Stream.runForEach((update) => save(id, householdId, update)),
+                running.withPermits(1),
                 Effect.forkIn(scope)
               )
               return id

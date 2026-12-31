@@ -64,10 +64,10 @@ export const silpoTools = Effect.gen(function* () {
             if ([...wanted].some(([productId, quantity]) => quantity < (cart.get(productId) ?? 0))) {
               yield* context.authorize([], "destructive")
             }
-            // Uninterruptible, so a change that took effect is never left out of the checkpoint.
+            // The write stays interruptible, so its timeouts fire. Recording what took effect does not.
             const result = yield* context.change(
-              Effect.uninterruptible(
-                Effect.tap(session.applyCartChanges(wanted), (applied) =>
+              Effect.uninterruptibleMask((restore) =>
+                Effect.tap(restore(session.applyCartChanges(wanted)), (applied) =>
                   context.recordCart(session.connectionId, applied.changed)
                 )
               )
