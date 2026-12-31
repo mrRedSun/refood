@@ -83,25 +83,25 @@ services:
       retries: 3
       start_period: 60s
 
-  # The bot is a scaffold that logs a line and exits until its ticket lands, so it starts only with
-  # `docker compose --profile bot up -d`. It has no health endpoint yet.
   bot:
     <<: *hardening
     image: ghcr.io/mrredsun/refood-bot:${REFOOD_TAG:?Set REFOOD_TAG to an immutable sha-<commit> tag}
-    profiles:
-      - bot
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
+      # Only the api migrates the database, so the bot starts once the api serves.
+      api:
+        condition: service_healthy
     env_file: .env
     environment:
+      # Fixed by this file; the bot's token and the rest come from .env.
       DATABASE_URL: postgres://refood:${POSTGRES_PASSWORD}@postgres:5432/refood
+      HEALTH_PORT: "8081"
       # Empty without a file, which switches the catalogue off.
       REFOOD_CATALOGUE_PATH: ${REFOOD_CATALOGUE_FILE:+/data/catalogue/foodcom.sqlite}
       REFOOD_IMPORT_TMP_DIR: /tmp
     volumes:
-      - media:/data/media
       - type: bind
         source: ${REFOOD_CATALOGUE_FILE:-/dev/null}
         target: /data/catalogue/foodcom.sqlite
@@ -113,6 +113,16 @@ services:
     networks:
       - database
       - egress
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8081/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
 
 networks:
   # Postgres has no route out and no published port.

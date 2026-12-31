@@ -21,6 +21,7 @@ import {
   ChatThreadStoreLive,
   HouseholdContextSourceLive,
   HouseholdScope,
+  type ImportRunner,
   ImportJobStore,
   ImportJobStoreLive,
   RecipeRepository,
@@ -72,13 +73,14 @@ const saveSoup = (scope: typeof olia) =>
 
 const job = (id: string) => ImportJobId.make(`0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3b${id}`)
 
-const startJob = (id: ImportJobId) =>
+const startJob = (id: ImportJobId, runner: ImportRunner = "api") =>
   Effect.flatMap(ImportJobStore, (jobs) =>
     jobs.create({
       id,
       householdId: home,
       requestedBy: olia.memberId,
-      source: ImportSource.cases.Text.make({ text: "Борщ: буряк, капуста" })
+      source: ImportSource.cases.Text.make({ text: "Борщ: буряк, капуста" }),
+      runner
     })
   )
 
@@ -256,18 +258,22 @@ describe.skipIf(!hasTestDatabase)("chat threads, ImportJobs, Household context a
       })
     )
 
-    it.effect("fail the jobs an earlier process left running, and no others", () =>
+    it.effect("fail the jobs an earlier run of one process left running, and no others", () =>
       Effect.gen(function* () {
         const jobs = yield* ImportJobStore
         const id = job("03")
+        const bots = job("04")
         yield* startJob(id)
-        assert.strictEqual(yield* jobs.failUnfinished, 1)
+        yield* startJob(bots, "bot")
+        assert.strictEqual(yield* jobs.failUnfinished("api"), 1)
+        assert.strictEqual(Option.getOrThrow(yield* jobs.get(home, bots)).stage._tag, "Validating")
         assert.deepStrictEqual(
           Option.getOrThrow(yield* jobs.get(home, id)).stage,
           ImportStage.cases.Failed.make({ reason: "cancelled" })
         )
         assert.strictEqual(Option.getOrThrow(yield* jobs.get(home, job("01"))).stage._tag, "NeedsInput")
-        assert.strictEqual(yield* jobs.failUnfinished, 0)
+        assert.strictEqual(yield* jobs.failUnfinished("api"), 0)
+        assert.strictEqual(yield* jobs.failUnfinished("bot"), 1)
       })
     )
 

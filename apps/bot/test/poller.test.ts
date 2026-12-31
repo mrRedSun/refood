@@ -30,6 +30,7 @@ describe("long polling", () => {
         edit: () => unused,
         editOnce: () => unused,
         answerCallback: () => unused,
+        typing: () => unused,
         download: () => unused
       }),
       Layer.succeed(Bot, { dispatch: (incoming) => Effect.sync(() => void dispatched.push(incoming)) }),
@@ -45,6 +46,42 @@ describe("long polling", () => {
       assert.deepStrictEqual(
         dispatched.map((incoming) => incoming.command._tag),
         ["Help"]
+      )
+    }).pipe(Effect.provide(services))
+  })
+
+  it.effect("answers what waited while the bot was down, unless it is over a day old", () => {
+    const dispatched: Incoming[] = []
+    const hour = 3600
+    const waited = [
+      message(olena, "/start", { date: 1 * hour }),
+      message(olena, "/help", { date: 30 * hour }),
+      message(olena, "/start", { date: 47 * hour })
+    ]
+    const unused = Effect.die(new Error("Not part of this test"))
+    const batches = [Effect.succeed(waited)]
+    const services = Layer.mergeAll(
+      Layer.succeed(TelegramApi, {
+        getMe: Effect.succeed(bot),
+        getUpdates: () => Effect.suspend(() => batches.shift() ?? Effect.never),
+        send: () => unused,
+        edit: () => unused,
+        editOnce: () => unused,
+        answerCallback: () => unused,
+        typing: () => unused,
+        download: () => unused
+      }),
+      Layer.succeed(Bot, { dispatch: (incoming) => Effect.sync(() => void dispatched.push(incoming)) }),
+      PollHealth.layer,
+      Identity.layer
+    )
+    return Effect.gen(function* () {
+      yield* TestClock.adjust("48 hours")
+      yield* Effect.forkChild(poll)
+      yield* TestClock.adjust("1 milli")
+      assert.deepStrictEqual(
+        dispatched.map((incoming) => incoming.command._tag),
+        ["Help", "Start"]
       )
     }).pipe(Effect.provide(services))
   })

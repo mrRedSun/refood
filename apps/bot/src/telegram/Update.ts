@@ -20,8 +20,13 @@ const PhotoSize = Schema.Struct({
   file_size: Schema.optionalKey(Schema.Int)
 })
 
+/** A field only its presence matters of. */
+const Present = Schema.optionalKey(Schema.Unknown)
+
 const Message = Schema.Struct({
   message_id: Schema.Int,
+  /** Unix seconds. */
+  date: Schema.Int,
   chat: Chat,
   from: Schema.optionalKey(User),
   message_thread_id: Schema.optionalKey(Schema.Int),
@@ -29,7 +34,16 @@ const Message = Schema.Struct({
   text: Schema.optionalKey(Schema.String),
   caption: Schema.optionalKey(Schema.String),
   photo: Schema.optionalKey(Schema.Array(PhotoSize)),
-  reply_to_message: Schema.optionalKey(Schema.Struct({ from: Schema.optionalKey(Schema.Struct({ id: Schema.Int })) }))
+  reply_to_message: Schema.optionalKey(Schema.Struct({ from: Schema.optionalKey(Schema.Struct({ id: Schema.Int })) })),
+  // Service messages: Telegram's own notes about the chat, which nobody wrote.
+  forum_topic_created: Present,
+  forum_topic_edited: Present,
+  forum_topic_closed: Present,
+  forum_topic_reopened: Present,
+  pinned_message: Present,
+  write_access_allowed: Present,
+  message_auto_delete_timer_changed: Present,
+  chat_background_set: Present
 })
 export type Message = typeof Message.Type
 

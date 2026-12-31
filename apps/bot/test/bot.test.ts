@@ -9,6 +9,11 @@ const reel = "https://www.instagram.com/reel/C0abcdEfGhi/"
 
 const inWorld = <A, E>(world: World, test: Effect.Effect<A, E, Bot>) => test.pipe(Effect.provide(BotUnderTest(world)))
 
+const linkButtons = (userId: number) => [
+  { text: "Link Telegram", url: `https://refood.test/telegram/link/token-for-${userId.toString()}` },
+  { text: "Connections", url: "https://refood.test/profile" }
+]
+
 const texts = (world: World, chatId?: number) =>
   world.posted.filter((post) => chatId === undefined || post.chatId === chatId).map((post) => post.text)
 
@@ -23,7 +28,10 @@ describe("an unlinked sender", () => {
         assert.strictEqual(world.issued.length, 1)
         assert.strictEqual(world.turns.length + world.saved.length, 0)
         assert.strictEqual(world.posted.length, 2)
-        assert.isTrue(texts(world).every((text) => text.includes("https://refood.test/telegram/link/token-for-111")))
+        assert.deepStrictEqual(
+          world.posted.map((post) => post.buttons),
+          [linkButtons(olena.id), linkButtons(olena.id)]
+        )
         world.members.set(olena.id, memberOf("Olena"))
         yield* TestClock.adjust("3 seconds")
         assert.include(texts(world, olena.id).at(-1) ?? "", "linked")
@@ -39,7 +47,11 @@ describe("an unlinked sender", () => {
         yield* deliver(inGroup(petro, "/ask what is for dinner?"))
         assert.strictEqual(world.questions.length, 0)
         assert.isTrue(texts(world, groupChat.id).every((text) => !text.includes("token-for")))
-        assert.include(texts(world, petro.id).join(), "token-for-222")
+        const private_ = world.posted.find((post) => post.chatId === petro.id)
+        assert.include(JSON.stringify(private_?.buttons), "token-for-222")
+        assert.isFalse(
+          JSON.stringify(world.posted.filter((post) => post.chatId === groupChat.id)).includes("token-for")
+        )
       })
     )
   })

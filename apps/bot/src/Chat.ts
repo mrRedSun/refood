@@ -1,16 +1,26 @@
-import { clipText, type Locale } from "@refood/domain"
-import { Context, Effect, Layer, Option, Stream } from "effect"
-import { conclude, reply, replyText } from "./Delivery.ts"
+import {
+  AgentEvent,
+  type AgentFailure,
+  clipText,
+  type Locale,
+  type ProposedAction,
+  type ToolCard
+} from "@refood/domain"
+import { Context, Deferred, Effect, Layer, Option, Stream } from "effect"
+import { conclude, logFailure, reply, replyText, whileTyping } from "./Delivery.ts"
 import { type Messages, messages } from "./Messages.ts"
-import { type Actor, type AgentCard, AgentEvent, type AgentFailure, ChatAgent, type Proposal } from "./Ports.ts"
+import { type Actor, ChatAgent } from "./Ports.ts"
 import type { Incoming } from "./Router.ts"
-import { escapeHtml, splitMessage } from "./Text.ts"
-import { type Button, TelegramApi } from "./telegram/TelegramApi.ts"
+import { escapeHtml, splitMessage, telegramLimit } from "./Text.ts"
+import { type Button, type MessageRef, TelegramApi } from "./telegram/TelegramApi.ts"
 
 const maxProposals = 200
 const maxAnswer = 20_000
 
-const cardLine = (card: AgentCard, text: Messages): string => {
+/** How often the status message catches up with the answer as it is written. */
+export const streamEvery = "1500 millis"
+
+const cardLine = (card: ToolCard, text: Messages): string => {
   switch (card._tag) {
     case "Recipe":
       return text.recipeCard(card.title)
@@ -33,6 +43,8 @@ interface Turn {
   readonly failure: Option.Option<AgentFailure>
 }
 
+const silent: Turn = { answer: "", cards: [], buttons: [], failure: Option.none() }
+
 /** A private chat with the agent: the same one the web app talks to, with Undo. */
 export class Chats extends Context.Service<
   Chats,
@@ -50,10 +62,10 @@ export class Chats extends Context.Service<
       const api = yield* TelegramApi
       const withApi = Effect.provideService(TelegramApi, api)
       // Proposed changes waiting for a tap. Bounded and in memory: a restart forgets them.
-      const proposals = new Map<string, { readonly memberId: string; readonly action: Proposal }>()
+      const proposals = new Map<string, { readonly memberId: string; readonly action: ProposedAction }>()
       let proposed = 0
 
-      const remember = (actor: Actor, action: Proposal) => {
+      const remember = (actor: Actor, action: ProposedAction) => {
         proposed += 1
         const id = proposed.toString(36)
         proposals.set(id, { memberId: actor.memberId, action })
@@ -63,48 +75,72 @@ export class Chats extends Context.Service<
         return id
       }
 
+      /** Each thread of a chat is a conversation of its own. */
       const conversationOf = (to: Incoming) =>
         `telegram:${to.chat.id.toString()}:${Option.getOrElse(to.threadId, () => 0).toString()}`
 
-      /** Shows a status line, reads the turn to its end, and puts the answer in its place. */
+      const heed = (turn: Turn, event: AgentEvent, actor: Actor, text: Messages): Turn =>
+        AgentEvent.match(event, {
+          TextDelta: ({ text: delta }): Turn => ({
+            ...turn,
+            answer: clipText(turn.answer + delta, maxAnswer, { measure: "utf16", ellipsis: "…" })
+          }),
+          ToolStarted: () => turn,
+          ToolFinished: () => turn,
+          Card: ({ card }): Turn => ({ ...turn, cards: [...turn.cards, cardLine(card, text)] }),
+          Proposal: ({ action }): Turn => ({
+            ...turn,
+            buttons: [...turn.buttons, { text: text.apply(action.tool), data: `a:${remember(actor, action)}` }]
+          }),
+          Checkpoint: ({ checkpointId }): Turn => ({
+            ...turn,
+            buttons: [...turn.buttons, { text: text.undo, data: `u:${checkpointId}` }]
+          }),
+          Done: () => turn,
+          Failed: ({ reason }): Turn => ({ ...turn, failure: Option.some(reason) })
+        })
+
+      /**
+       * Edits the status message to what has been said so far, until `finished`. An edit under way
+       * is left to end, so none can land after the final answer.
+       */
+      const stream = (status: MessageRef, answer: () => string, finished: Deferred.Deferred<true>) =>
+        Effect.gen(function* () {
+          let shown = ""
+          while (Option.isNone(yield* Deferred.await(finished).pipe(Effect.timeoutOption(streamEvery)))) {
+            const said = answer()
+            if (said !== shown && said.trim() !== "") {
+              shown = said
+              const preview = clipText(said, telegramLimit, { measure: "utf16", ellipsis: "…" })
+              yield* api.editOnce(status, escapeHtml(preview)).pipe(Effect.catch(logFailure("stream")))
+            }
+          }
+        })
+
+      /** Shows a status line that fills with the answer, and puts the whole answer in its place. */
       const deliver = (to: Incoming, actor: Actor, locale: Locale, events: Stream.Stream<AgentEvent>) =>
         Effect.gen(function* () {
           const text = messages[locale]
           const status = yield* withApi(reply(to, escapeHtml(text.thinking)))
-          const turn = yield* events.pipe(
-            Stream.runFold(
-              (): Turn => ({ answer: "", cards: [], buttons: [], failure: Option.none() }),
-              (current, event) =>
-                AgentEvent.match(event, {
-                  TextDelta: ({ text: delta }): Turn => ({
-                    ...current,
-                    answer: clipText(current.answer + delta, maxAnswer, { measure: "utf16", ellipsis: "…" })
-                  }),
-                  Card: ({ card }): Turn => ({ ...current, cards: [...current.cards, cardLine(card, text)] }),
-                  Proposal: ({ action }): Turn => ({
-                    ...current,
-                    buttons: [
-                      ...current.buttons,
-                      { text: text.apply(action.tool), data: `a:${remember(actor, action)}` }
-                    ]
-                  }),
-                  Checkpoint: ({ checkpointId }): Turn => ({
-                    ...current,
-                    buttons: [...current.buttons, { text: text.undo, data: `u:${checkpointId}` }]
-                  }),
-                  Done: () => current,
-                  Failed: ({ reason }): Turn => ({ ...current, failure: Option.some(reason) })
-                })
+          const heard = { turn: silent }
+          const finished = yield* Deferred.make<true>()
+          const listen = events.pipe(
+            Stream.runForEach((event) =>
+              Effect.sync(() => {
+                heard.turn = heed(heard.turn, event, actor, text)
+              })
             ),
             Effect.timeoutOption("6 minutes"),
-            Effect.map(
-              Option.getOrElse((): Turn => ({
-                answer: "",
-                cards: [],
-                buttons: [],
-                failure: Option.some("timedOut")
-              }))
+            Effect.map((ended) =>
+              Option.isSome(ended) ? heard.turn : { ...silent, failure: Option.some<AgentFailure>("timedOut") }
             ),
+            Effect.ensuring(Deferred.succeed(finished, true))
+          )
+          const show = Option.match(status, {
+            onNone: () => Effect.void,
+            onSome: (ref) => stream(ref, () => heard.turn.answer, finished)
+          })
+          const [turn] = yield* withApi(whileTyping(to, Effect.all([listen, show], { concurrency: 2 }))).pipe(
             Effect.onInterrupt(() =>
               withApi(conclude(to, status, escapeHtml(text.cancelled), [], text.cancelled)).pipe(
                 Effect.timeout("3 seconds"),
@@ -142,7 +178,11 @@ export class Chats extends Context.Service<
         })
 
       const reset = (to: Incoming, actor: Actor, locale: Locale) =>
-        agent.reset(actor, conversationOf(to)).pipe(Effect.andThen(withApi(replyText(to, messages[locale].reset))))
+        agent.reset(actor, conversationOf(to)).pipe(
+          Effect.as(messages[locale].reset),
+          Effect.catchTag("AssistantUnavailable", () => Effect.succeed(messages[locale].assistantUnavailable)),
+          Effect.flatMap((sentence) => withApi(replyText(to, sentence)))
+        )
 
       return Chats.of({ ask, apply, reset })
     })

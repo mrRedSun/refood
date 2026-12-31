@@ -1,6 +1,8 @@
 import { assert, describe, layer } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, Fiber } from "effect"
 import { SqlClient } from "effect/sql"
+import { TestClock } from "effect/testing"
+import { awaitSchema } from "../src/index.ts"
 import { hasTestDatabase, TestDatabase } from "./support/TestDatabase.ts"
 
 const ids = {
@@ -104,6 +106,23 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           VALUES (${ids.otherPlan}, ${ids.household}, '2026-12-29')
         `)
         assert.strictEqual(tuesday._tag, "SqlError")
+      })
+    )
+
+    // Last: it takes the newest migration's record away.
+    it.effect("let a process that never migrates start only once the schema is there", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* awaitSchema
+        yield* sql`DELETE FROM refood_migrations WHERE migration_id = (SELECT max(migration_id) FROM refood_migrations)`
+        const waiting = yield* Effect.forkChild(Effect.flip(awaitSchema))
+        const clock = yield* TestClock.withLive(Effect.sleep("5 millis")).pipe(
+          Effect.andThen(TestClock.adjust("2 seconds")),
+          Effect.forever,
+          Effect.forkChild
+        )
+        assert.strictEqual((yield* Fiber.join(waiting))._tag, "SchemaBehind")
+        yield* Fiber.interrupt(clock)
       })
     )
   })

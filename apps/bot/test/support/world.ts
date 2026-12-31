@@ -1,6 +1,7 @@
 import { TelegramLinkRepository } from "@refood/db"
 import {
   AgentCheckpointId,
+  type AgentEvent,
   HouseholdId,
   ImportStage,
   MemberId,
@@ -17,9 +18,9 @@ import { Chats } from "../../src/Chat.ts"
 import { Imports } from "../../src/Import.ts"
 import { Lanes } from "../../src/Lanes.ts"
 import { Linking } from "../../src/Linking.ts"
-import { type AgentEvent, ChatAgent, CulinaryAssistant, HouseholdWrites, type UndoOutcome } from "../../src/Ports.ts"
+import { ChatAgent, CulinaryAssistant, HouseholdWrites, type UndoOutcome } from "../../src/Ports.ts"
 import { route } from "../../src/Router.ts"
-import { type Button, TelegramApi, TelegramRejected } from "../../src/telegram/TelegramApi.ts"
+import { type Button, type MessageRef, TelegramApi, TelegramRejected } from "../../src/telegram/TelegramApi.ts"
 import { Update } from "../../src/telegram/Update.ts"
 import { bot } from "./updates.ts"
 
@@ -35,6 +36,8 @@ export const memberOf = (name: string, household = true): SignedInMember => ({
 export interface Posted {
   readonly kind: "send" | "edit" | "callback"
   readonly chatId: number
+  /** The thread the message is in: for an edit, the one of the message it changes. */
+  readonly threadId: number | undefined
   readonly text: string
   readonly buttons: readonly Button[]
 }
@@ -66,6 +69,14 @@ const oneStepTurn: (message: string) => Stream.Stream<AgentEvent> = () => Stream
 export const makeWorld = () => ({
   posted: new Array<Posted>(),
   members: new Map<number, SignedInMember>(),
+  /** Each "typing…" shown: the thread, or undefined for none. */
+  typing: new Array<number | undefined>(),
+  /** The conversation each turn ran in. */
+  conversations: new Array<string>(),
+  /** What Telegram answers a send that carries link buttons with. */
+  refuseLinks: false,
+  /** Whether looking up who is linked fails, as when the database is down. */
+  linksDown: false,
   issued: new Array<TelegramAccount>(),
   turns: new Array<string>(),
   questions: new Array<string>(),
@@ -78,34 +89,50 @@ export const makeWorld = () => ({
 })
 export type World = ReturnType<typeof makeWorld>
 
-const fakes = (world: World) => {
+/** A Bot API that keeps what was sent, edited and shown. */
+export const fakeTelegram = (world: World) => {
   let messageId = 100
+  const threads = new Map<number, number | undefined>()
   const post = (entry: Posted) =>
     Effect.sync(() => {
       world.posted.push(entry)
     })
-  const edit = (chatId: number, text: string, buttons: readonly Button[] = []) =>
+  const edit = (ref: MessageRef, text: string, buttons: readonly Button[] = []) =>
     world.failEdit(text)
       ? Effect.fail(new TelegramRejected({ code: 400, reason: "other" }))
-      : post({ kind: "edit", chatId, text, buttons })
+      : post({ kind: "edit", chatId: ref.chatId, threadId: threads.get(ref.messageId), text, buttons })
 
-  return Layer.mergeAll(
-    Layer.succeed(TelegramApi, {
-      getMe: Effect.succeed(bot),
-      getUpdates: () => Effect.never,
-      send: (out) =>
-        Effect.suspend(() => {
-          messageId += 1
-          return Effect.as(post({ kind: "send", chatId: out.chatId, text: out.html, buttons: out.buttons ?? [] }), {
-            chatId: out.chatId,
-            messageId
-          })
-        }),
-      edit: (ref, html, buttons) => edit(ref.chatId, html, buttons),
-      editOnce: (ref, html) => edit(ref.chatId, html),
-      answerCallback: (_id, text) => post({ kind: "callback", chatId: 0, text, buttons: [] }),
-      download: () => Effect.succeed(new Uint8Array([0xff, 0xd8, 0xff]))
-    }),
+  return Layer.succeed(TelegramApi, {
+    getMe: Effect.succeed(bot),
+    getUpdates: () => Effect.never,
+    send: (out) =>
+      Effect.suspend(() => {
+        if (world.refuseLinks && (out.buttons ?? []).some((button) => "url" in button)) {
+          return Effect.fail(new TelegramRejected({ code: 400, reason: "other" }))
+        }
+        messageId += 1
+        const threadId = Option.getOrUndefined(out.threadId)
+        threads.set(messageId, threadId)
+        const entry: Posted = {
+          kind: "send",
+          chatId: out.chatId,
+          threadId,
+          text: out.html,
+          buttons: out.buttons ?? []
+        }
+        return Effect.as(post(entry), { chatId: out.chatId, messageId })
+      }),
+    edit,
+    editOnce: (ref, html) => edit(ref, html),
+    answerCallback: (_id, text) => post({ kind: "callback", chatId: 0, threadId: undefined, text, buttons: [] }),
+    typing: (_chatId, threadId) => Effect.sync(() => void world.typing.push(Option.getOrUndefined(threadId))),
+    download: () => Effect.succeed(new Uint8Array([0xff, 0xd8, 0xff]))
+  })
+}
+
+const fakes = (world: World) =>
+  Layer.mergeAll(
+    fakeTelegram(world),
     Layer.succeed(TelegramLinkRepository, {
       issue: (account) =>
         Effect.sync(() => {
@@ -114,7 +141,12 @@ const fakes = (world: World) => {
         }),
       preview: () => Effect.succeedNone,
       confirm: () => Effect.fail(new TelegramLinkNotFound()),
-      memberFor: (userId: TelegramUserId) => Effect.sync(() => Option.fromNullishOr(world.members.get(userId))),
+      memberFor: (userId: TelegramUserId) =>
+        Effect.suspend(() =>
+          world.linksDown
+            ? Effect.die(new Error("The database is down"))
+            : Effect.succeed(Option.fromNullishOr(world.members.get(userId)))
+        ),
       list: () => Effect.succeed([]),
       unlinkAccount: (userId: TelegramUserId) => Effect.sync(() => world.members.delete(userId)),
       unlink: () => Effect.void
@@ -123,6 +155,7 @@ const fakes = (world: World) => {
     Layer.succeed(ChatAgent, {
       run: (turn) => {
         world.turns.push(turn.message)
+        world.conversations.push(turn.conversation)
         return world.turn(turn.message)
       },
       apply: () => Stream.make({ _tag: "Done" }),
@@ -149,7 +182,6 @@ const fakes = (world: World) => {
     }),
     FileSystem.layerNoop({})
   )
-}
 
 /** The bot's own services over the fakes. `deliver` routes an update as the poller does. */
 export const BotUnderTest = (world: World) =>
@@ -172,7 +204,8 @@ export const BotUnderTest = (world: World) =>
 export const deliver = (raw: unknown) =>
   Effect.gen(function* () {
     const bots = yield* Bot
-    const update = yield* Schema.decodeUnknownEffect(Update)(raw)
+    // Through JSON, as an update arrives, so an absent field is absent.
+    const update = yield* Schema.decodeUnknownEffect(Update)(JSON.parse(JSON.stringify(raw)))
     const incoming = route(update, bot)
     if (Option.isSome(incoming)) {
       yield* bots.dispatch(incoming.value)

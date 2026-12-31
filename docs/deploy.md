@@ -10,7 +10,7 @@ Names in this runbook are placeholders: `refood.example.com` is the app, `auth.e
 | --- | --- | --- |
 | `postgres` | `postgres:16`, pinned by digest | Named volume `postgres`. Only on the internal `database` network: no published port, no route out. |
 | `api` | `ghcr.io/mrredsun/refood-api:${REFOOD_TAG}` | Publishes `${REFOOD_BIND}:${REFOOD_PORT}` to container port 8080. Serves the HttpApi, its own sign-in and invite pages, and the web app. Migrates Postgres before it listens. |
-| `bot` | `ghcr.io/mrredsun/refood-bot:${REFOOD_TAG}` | Behind the `bot` profile: it is a scaffold that logs a line and exits until its ticket lands. |
+| `bot` | `ghcr.io/mrredsun/refood-bot:${REFOOD_TAG}` | Long polls Telegram as the bot whose token `TELEGRAM_BOT_TOKEN` is; no published port. Starts once the api is healthy, since only the api migrates. Healthy while polling works. |
 
 Both app containers run as the image's `node` user with a read-only root filesystem, no capabilities, `no-new-privileges`, a process limit, and a 512 MB tmpfs at `/tmp` for video import jobs and tool caches. Uploaded and imported images live in the named volume `media`, at `/data/media`. The Food.com catalogue is an optional SQLite file on the host, mounted read-only at `/data/catalogue/foodcom.sqlite` when `REFOOD_CATALOGUE_FILE` names it.
 
@@ -38,6 +38,7 @@ Generate each one on a trusted machine, put it in `deploy/.env`, and keep that f
 | `POSTGRES_PASSWORD` | `openssl rand -hex 32`. Hex, because compose builds the apps' `DATABASE_URL` from it without escaping. |
 | `OIDC_CLIENT_SECRET` | `authelia crypto hash generate pbkdf2 --variant sha512 --random --random.length 72 --random.charset rfc3986`. The random password goes into `.env`; its digest goes into Authelia's client entry. |
 | `MODEL_API_KEY` | From the model provider's console. |
+| `TELEGRAM_BOT_TOKEN` | From [@BotFather](https://t.me/BotFather): `/newbot`, or `/token` for a bot that exists. |
 | `SILPO_TOKEN_KEYS` | Optional: without it, [Silpo](#silpo) is off. `k1:` followed by `openssl rand -base64 32`. To rotate, put a new key first (`k2:…,k1:…`): the first encrypts, all decrypt. Keep old keys until every stored token has been refreshed. |
 
 `POSTGRES_PASSWORD` is read by Postgres only when its volume is first created. Changing it later means changing the role's password inside Postgres too (`ALTER ROLE refood PASSWORD …`).
@@ -53,8 +54,15 @@ Generate each one on a trusted machine, put it in `deploy/.env`, and keep that f
 | `PUBLIC_URL` | The app's own origin, such as `https://refood.example.com`. |
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The [Authelia client](#register-refood-with-authelia). |
 | `MODEL_API_KEY` | See [Secrets](#secrets). `MODEL_BASE_URL` and `MODEL_MODEL` choose another endpoint. |
+| `TELEGRAM_BOT_TOKEN` | See [Secrets](#secrets). Without it the bot restarts over and over. |
 
 Set `REFOOD_FETCH_DENY` to the host's own public addresses as well, so that a link someone imports cannot reach what listens on them.
+
+### Telegram
+
+- The bot polls, so it needs no webhook and no public address. A bot that had a webhook set must have it removed first (`deleteWebhook`), or polling is refused.
+- One process may poll a token: stop any other copy of the bot first.
+- Private chats work with or without threads mode (@BotFather, "Threads Settings"). With it on, each thread is its own conversation.
 
 ### Silpo
 
@@ -122,6 +130,7 @@ The proxy terminates TLS for `refood.example.com` and forwards every path to the
    docker compose pull
    docker compose up -d
    docker compose logs -f api   # wait for "refood api started on ..."
+   docker compose logs -f bot   # then "refood bot started"
    ```
 
    The api runs the database migrations before it listens; a migration failure stops it with the error in its log.
@@ -130,7 +139,7 @@ The proxy terminates TLS for `refood.example.com` and forwards every path to the
 ## Smoke checks
 
 ```sh
-docker compose ps                                     # postgres and api are "healthy"
+docker compose ps                                     # postgres, api and bot are "healthy"
 curl -fsS http://127.0.0.1:8080/health                # {"status":"ok"}, from the host (use REFOOD_BIND and REFOOD_PORT)
 curl -fsSI https://refood.example.com/                # 200, text/html, cache-control: no-cache
 curl -fsSI https://refood.example.com/recipes         # 200 as well: the web app's own route
@@ -154,7 +163,7 @@ Restore, which replaces what the database holds:
 ```sh
 docker compose stop api bot
 docker compose exec -T postgres pg_restore --username=refood --dbname=refood --clean --if-exists < refood-2026-01-01.dump
-docker compose start api
+docker compose start api bot
 ```
 
 Media:
@@ -180,7 +189,7 @@ The catalogue file is rebuilt from its source, so it needs no backup beyond a co
 
 4. Run the smoke checks.
 
-A restart ends the imports that were running: the Member sees them as cancelled and starts them again. Run one api container at a time, since a starting api ends every import that another one left unfinished.
+A restart ends the imports that were running: the Member sees them as cancelled and starts them again. Run one api container and one bot container at a time, since a starting one ends every import that an earlier one of its kind left unfinished.
 
 ## Rolling back
 

@@ -14,8 +14,8 @@ import {
   SignInAttemptRepositoryLive,
   TelegramLinkRepositoryLive
 } from "@refood/db"
-import { GuardedFetch, ImportJob, PhotoSearch, PhotoSearchSettings, VideoCollector } from "@refood/importer"
-import { HouseholdData, ImportJobs, McpTools, PlanningAccess } from "@refood/mcp-server"
+import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
+import { CatalogueLive, HouseholdData, ImporterLive, ImportJobs, McpTools, PlanningAccess } from "@refood/mcp-server"
 import { type Config, Effect, Layer, Path } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
@@ -23,7 +23,6 @@ import { FetchHttpClient, type HttpClient, HttpRouter, HttpServer } from "effect
 import { createServer } from "node:http"
 import { ApiRoutes } from "./http/ApiHandlers.ts"
 import { RecipeAccess } from "./http/RecipeHandlers.ts"
-import { CatalogueLive } from "./Catalogue.ts"
 import { PurgeSchedule } from "./Purge.ts"
 import { RecipeTranslations, TranslationCacheAccess } from "./RecipeTranslations.ts"
 import { TranslationLimiter } from "./TranslationLimiter.ts"
@@ -118,11 +117,7 @@ const MediaLive = Layer.mergeAll(
 )
 
 /** ImportJobs over the whole importer. Needs the fetcher, the model, the catalogue and the stores. */
-const ImportsLive = ImportJobs.layer.pipe(
-  Layer.provide(ImportJob.layer),
-  Layer.provide(VideoCollector.layer),
-  Layer.provide(NodeServices.layer)
-)
+const ImportsLive = ImportJobs.layerFor("api").pipe(Layer.provide(ImporterLive), Layer.provide(NodeServices.layer))
 
 /** What asks the model: imports, translations with their cache and rate limit, and Ask Chef. */
 const ModelFeatures = Layer.mergeAll(

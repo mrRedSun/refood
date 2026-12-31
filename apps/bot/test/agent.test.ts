@@ -1,0 +1,144 @@
+import { assert, describe, it } from "@effect/vitest"
+import { NodeServices } from "@effect/platform-node"
+import {
+  HouseholdRepository,
+  HouseholdRepositoryLive,
+  MemberRepository,
+  MemberRepositoryLive,
+  TelegramLinkRepository
+} from "@refood/db"
+import { GuardedFetch } from "@refood/importer"
+import { ConfigProvider, Duration, Effect, Layer, Redacted } from "effect"
+import { SecureRandom } from "effect/crypto"
+import { FetchHttpClient } from "effect/http"
+import { SqlClient } from "effect/sql"
+import { PgClient } from "@effect/sql-pg"
+import { agentWith, BotServices } from "../src/App.ts"
+import { Identity } from "../src/Poller.ts"
+import { BotSettings } from "../src/Settings.ts"
+import { callsTool, says, scriptedModel } from "./support/ScriptedModel.ts"
+import { freshDatabase, hasTestDatabase } from "./support/TestDatabase.ts"
+import { deliver, fakeTelegram, makeWorld, type World } from "./support/world.ts"
+import { inThread, message, olena, tap } from "./support/updates.ts"
+
+/** The bot with the real agent, tools and Postgres; Telegram and the model are fakes. */
+const realBot = (world: World, url: string, model: ReturnType<typeof scriptedModel>) =>
+  BotServices.pipe(
+    Layer.provideMerge(Identity.layer),
+    Layer.provideMerge(
+      agentWith({ model: model.layer, fetcher: GuardedFetch.layerLive, silpoHttp: FetchHttpClient.layer })
+    ),
+    Layer.provideMerge(fakeTelegram(world)),
+    Layer.provide(
+      Layer.succeed(BotSettings, {
+        token: Redacted.make("123:test"),
+        apiUrl: "https://telegram.test",
+        publicUrl: "https://refood.test",
+        healthPort: 0
+      })
+    ),
+    Layer.provide(NodeServices.layer),
+    Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { DATABASE_URL: url, MODEL_API_KEY: "test" } })))
+  )
+
+const database = (url: string) => PgClient.layer({ url: Redacted.make(url) })
+
+/** A Member with a Household, as signing in to the web app makes them. */
+const signUp = (url: string) =>
+  Effect.gen(function* () {
+    const members = yield* MemberRepository
+    const households = yield* HouseholdRepository
+    const member = yield* members.signIn({ subject: "olena", displayName: "Olena", locale: "en" })
+    yield* households.create(member.id, "Home")
+    return member.id
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(MemberRepositoryLive, HouseholdRepositoryLive).pipe(
+        Layer.provide(Layer.merge(database(url), SecureRandom.layerWebCrypto))
+      )
+    )
+  )
+
+/** Database and tool calls take real time, so the test waits for what it expects. */
+const until = (condition: () => boolean, expected: string) =>
+  Effect.gen(function* () {
+    for (let waited = 0; !condition(); waited += 20) {
+      if (waited > 10_000) {
+        assert.fail(`Timed out waiting for ${expected}`)
+      }
+      yield* Effect.sleep(Duration.millis(20))
+    }
+  })
+
+const answered = (world: World, text: string) =>
+  until(() => world.posted.some((post) => post.text === text), `"${text}"`)
+
+const buttonData = (world: World, label: string) => {
+  const button = world.posted.flatMap((post) => post.buttons).find((each) => each.text === label)
+  return button !== undefined && "data" in button ? button.data : assert.fail(`No ${label} button`)
+}
+
+describe.skipIf(!hasTestDatabase)("the bot on the real agent and database", () => {
+  it.live("links, answers in the thread asked in, keeps threads apart, and undoes a change", () =>
+    Effect.gen(function* () {
+      const url = yield* freshDatabase
+      const memberId = yield* signUp(url)
+      const world = makeWorld()
+      const model = scriptedModel()
+      yield* Effect.gen(function* () {
+        const links = yield* TelegramLinkRepository
+        const sql = yield* SqlClient.SqlClient
+
+        yield* deliver(message(olena, "/start", inThread(5)))
+        yield* until(() => world.posted.length === 1, "the linking reply")
+        const first = world.posted[0]?.buttons[0]
+        const href = first !== undefined && "url" in first ? first.url : ""
+        yield* links.confirm(href.split("/").at(-1) ?? "", memberId)
+
+        model.scripts.push(
+          callsTool("update_kitchen_notes", { change: { _tag: "Add", text: "I am allergic to peanuts" } }),
+          says("Noted, no peanuts.")
+        )
+        yield* deliver(message(olena, "Remember that I am allergic to peanuts.", inThread(5)))
+        yield* answered(world, "Noted, no peanuts.\n\nKitchen note saved: I am allergic to peanuts")
+
+        model.scripts.push(says("Borshch needs beetroot."))
+        yield* deliver(message(olena, "What goes into borshch?", inThread(9)))
+        yield* answered(world, "Borshch needs beetroot.")
+        model.scripts.push(says("Yes, and dill."))
+        yield* deliver(message(olena, "Anything else?", inThread(9)))
+        yield* answered(world, "Yes, and dill.")
+
+        // The second thread heard its own conversation and nothing of the first.
+        const lastPrompt = model.prompts.at(-1) ?? ""
+        assert.include(lastPrompt, "What goes into borshch?")
+        assert.notInclude(lastPrompt, "Remember that I am allergic")
+        const answers = world.posted.filter((post) => post.text.startsWith("Borshch") || post.text.startsWith("Noted"))
+        assert.deepStrictEqual(
+          answers.map((post) => post.threadId),
+          [5, 9]
+        )
+        const threads = yield* sql`
+          SELECT conversation_key FROM chat_threads WHERE deleted_at IS NULL ORDER BY conversation_key
+        `
+        assert.deepStrictEqual(
+          threads.map((row) => row["conversation_key"]),
+          ["telegram:111:5", "telegram:111:9"]
+        )
+
+        yield* deliver(tap(olena, buttonData(world, "Undo"), undefined, inThread(5)))
+        yield* until(() => world.posted.some((post) => post.text === "Undone."), "the undo")
+        const notes = yield* sql`SELECT id FROM kitchen_notes WHERE deleted_at IS NULL`
+        assert.strictEqual(notes.length, 0)
+
+        yield* deliver(message(olena, "/reset", inThread(9)))
+        yield* answered(world, "The conversation starts over.")
+        const left = yield* sql`SELECT conversation_key FROM chat_threads WHERE deleted_at IS NULL`
+        assert.deepStrictEqual(
+          left.map((row) => row["conversation_key"]),
+          ["telegram:111:5"]
+        )
+      }).pipe(Effect.provide(Layer.merge(realBot(world, url, model), database(url))))
+    })
+  )
+})

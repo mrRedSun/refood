@@ -1,5 +1,4 @@
-import type { ImportFailure, ImportStage, Locale } from "@refood/domain"
-import type { AgentFailure } from "./Ports.ts"
+import type { AgentFailure, ImportFailure, ImportStage, Locale } from "@refood/domain"
 import type { UndoOutcome } from "./Ports.ts"
 
 type StageName = Exclude<ImportStage["_tag"], "Completed" | "NeedsInput" | "Failed">
@@ -7,7 +6,13 @@ type StageName = Exclude<ImportStage["_tag"], "Completed" | "NeedsInput" | "Fail
 /** Every sentence the bot says, in both languages. Texts are plain: the sender escapes them. */
 export interface Messages {
   readonly help: string
-  readonly linkPrompt: (url: string) => string
+  /** How to link, above a button that links and one that opens Connections in the app. */
+  readonly linkPrompt: string
+  readonly linkButton: string
+  readonly connectionsButton: string
+  /** When something of refood's own failed, to someone who may not be linked. */
+  readonly somethingWrong: string
+  readonly unsupported: string
   readonly linkSentPrivately: string
   readonly linkOpenPrivately: (deepLink: string) => string
   readonly linked: string
@@ -38,6 +43,7 @@ export interface Messages {
   readonly source: string
   readonly shortened: string
   readonly undo: string
+  /** A button that applies a change the agent proposed, by the tool that would make it. */
   readonly apply: (tool: string) => string
   readonly expiredAction: string
   readonly undone: Readonly<Record<UndoOutcome, string>>
@@ -48,10 +54,38 @@ export interface Messages {
   readonly emptyAnswer: string
 }
 
+/** What each tool the agent may propose does, by tool name. */
+const actionsEn = new Map([
+  ["delete_recipe", "delete the recipe"],
+  ["update_kitchen_notes", "change Kitchen notes"],
+  ["set_meal_slot", "change the plan"],
+  ["remove_meal_slot", "remove the meal from the plan"],
+  ["generate_shopping_list", "make a shopping list"],
+  ["update_shopping_list_items", "change the shopping list"],
+  ["silpo_sync_cart", "change the Silpo cart"],
+  ["revert_checkpoint", "undo an earlier change"]
+])
+
+const actionsUk = new Map([
+  ["delete_recipe", "видалити рецепт"],
+  ["update_kitchen_notes", "змінити кухонні нотатки"],
+  ["set_meal_slot", "змінити план"],
+  ["remove_meal_slot", "прибрати страву з плану"],
+  ["generate_shopping_list", "скласти список покупок"],
+  ["update_shopping_list_items", "змінити список покупок"],
+  ["silpo_sync_cart", "змінити кошик Silpo"],
+  ["revert_checkpoint", "скасувати попередню зміну"]
+])
+
 const en: Messages = {
   help: "Send a YouTube or Instagram Reel link, or a photo of a recipe, and I will import it. In a private chat you can also just talk to me.\n\nIn groups use /recipe <link>, /ask <question>, mention me or reply to me.\n\n/reset — start the conversation over\n/unlink — disconnect this Telegram account from refood",
-  linkPrompt: (url) =>
-    `To use me, link your refood account. Open this link, sign in and confirm. It works once, for 10 minutes, and only for this Telegram account. Do not forward it.\n\n${url}`,
+  linkPrompt:
+    "Your Telegram is not linked to refood yet. To link it, press “Link Telegram”, sign in and confirm. The button works once, for 10 minutes, and only for this Telegram account, so do not forward this message.\n\n“Connections” shows your linked accounts in the app.",
+  linkButton: "Link Telegram",
+  connectionsButton: "Connections",
+  somethingWrong:
+    "Something went wrong on my side. Please try again in a minute. Linked accounts are under “Connections” in the app.",
+  unsupported: "I can read text, links and photos of recipes. Send me one of those.",
   linkSentPrivately: "You need to link your refood account first. I sent you the link in a private chat.",
   linkOpenPrivately: (deepLink) =>
     `You need to link your refood account first. Open a private chat with me and press Start: ${deepLink}`,
@@ -70,7 +104,7 @@ const en: Messages = {
     threadNotFound: "This conversation is gone. Send /reset to start over.",
     modelUnavailable: "The assistant is unavailable right now. Please try again later.",
     quotaExhausted: "The assistant has reached its limit for now. Please try again later.",
-    toolsUnavailable: "I could not reach your refood data. Please try again.",
+    replyIncomplete: "My answer was cut off. Please ask again.",
     storageUnavailable: "I could not reach your refood data. Please try again.",
     stepLimit: "That took too many steps. Try asking for less at once.",
     tokenLimit: "That was too long. Try asking for less at once.",
@@ -109,7 +143,7 @@ const en: Messages = {
   source: "Source",
   shortened: "Shortened to fit Telegram.",
   undo: "Undo",
-  apply: (tool) => `Apply: ${tool}`,
+  apply: (tool) => `Apply: ${actionsEn.get(tool) ?? "the proposed change"}`,
   expiredAction: "This button is no longer active.",
   undone: {
     undone: "Undone.",
@@ -128,15 +162,20 @@ const en: Messages = {
 }
 
 const uk: Messages = {
-  help: "Надішліть посилання на YouTube чи Instagram Reel або фото рецепта, і я його імпортую. В особистому чаті зі мною можна просто розмовляти.\n\nУ групах: /recipe <посилання>, /ask <питання>, згадайте мене або відповідайте на мої повідомлення.\n\n/reset — почати розмову спочатку\n/unlink — відключити цей Telegram від refood",
-  linkPrompt: (url) =>
-    `Щоб користуватися ботом, підключіть свій обліковий запис refood. Відкрийте посилання, увійдіть і підтвердьте. Воно діє один раз, 10 хвилин і лише для цього Telegram. Не пересилайте його.\n\n${url}`,
-  linkSentPrivately: "Спершу підключіть обліковий запис refood. Я надіслав посилання в особистий чат.",
+  help: "Надішліть посилання на YouTube чи Instagram Reel або фото рецепта, і я його імпортую. В особистому чаті зі мною можна просто розмовляти.\n\nУ групах: /recipe <посилання>, /ask <питання>, згадайте мене або відповідайте на мої повідомлення.\n\n/reset — почати розмову спочатку\n/unlink — відв'язати цей Telegram від refood",
+  linkPrompt:
+    "Ваш Telegram ще не прив'язано до refood. Щоб прив'язати, натисніть «Прив'язати Telegram», увійдіть і підтвердьте. Кнопка діє один раз, 10 хвилин і лише для цього Telegram, тому не пересилайте це повідомлення.\n\n«Під'єднання» — ваші прив'язані облікові записи в застосунку.",
+  linkButton: "Прив'язати Telegram",
+  connectionsButton: "Під'єднання",
+  somethingWrong:
+    "У мене щось пішло не так. Спробуйте ще раз за хвилину. Прив'язані облікові записи — у розділі «Під'єднання» в застосунку.",
+  unsupported: "Я читаю текст, посилання та фото рецептів. Надішліть щось із цього.",
+  linkSentPrivately: "Спершу прив'яжіть обліковий запис refood. Я надіслав посилання в особистий чат.",
   linkOpenPrivately: (deepLink) =>
-    `Спершу підключіть обліковий запис refood. Відкрийте особистий чат зі мною і натисніть «Почати»: ${deepLink}`,
-  linked: "Обліковий запис refood підключено. Надішліть посилання на рецепт або запитання.",
-  alreadyLinked: "Цей Telegram уже підключено. Щоб відключити, надішліть /unlink.",
-  unlinked: "Відключено. Я більше не можу діяти від вашого імені.",
+    `Спершу прив'яжіть обліковий запис refood. Відкрийте особистий чат зі мною і натисніть «Почати»: ${deepLink}`,
+  linked: "Обліковий запис refood прив'язано. Надішліть посилання на рецепт або запитання.",
+  alreadyLinked: "Цей Telegram уже прив'язано. Щоб відв'язати, надішліть /unlink.",
+  unlinked: "Відв'язано. Я більше не можу діяти від вашого імені.",
   needHousehold: "Спершу створіть домогосподарство або приєднайтеся до нього у вебзастосунку refood.",
   reset: "Розмову почато спочатку.",
   busy: "Я ще працюю над попередніми повідомленнями. Спробуйте трохи згодом.",
@@ -149,7 +188,7 @@ const uk: Messages = {
     threadNotFound: "Ця розмова зникла. Надішліть /reset, щоб почати спочатку.",
     modelUnavailable: "Помічник зараз недоступний. Спробуйте пізніше.",
     quotaExhausted: "Помічник вичерпав ліміт. Спробуйте пізніше.",
-    toolsUnavailable: "Не вдалося отримати ваші дані refood. Спробуйте ще раз.",
+    replyIncomplete: "Відповідь обірвалася. Запитайте ще раз.",
     storageUnavailable: "Не вдалося отримати ваші дані refood. Спробуйте ще раз.",
     stepLimit: "Забагато кроків. Попросіть менше за один раз.",
     tokenLimit: "Задовгий запит. Попросіть менше за один раз.",
@@ -188,7 +227,7 @@ const uk: Messages = {
   source: "Джерело",
   shortened: "Скорочено, щоб уміститися в Telegram.",
   undo: "Скасувати",
-  apply: (tool) => `Застосувати: ${tool}`,
+  apply: (tool) => `Застосувати: ${actionsUk.get(tool) ?? "запропоновану зміну"}`,
   expiredAction: "Ця кнопка вже не діє.",
   undone: {
     undone: "Скасовано.",
