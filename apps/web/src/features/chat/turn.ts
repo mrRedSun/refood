@@ -1,0 +1,212 @@
+import type { AgentCheckpointId } from "@refood/domain"
+import { Option } from "effect"
+import type {
+  AgentEvent,
+  AgentFailure,
+  ChatMessage,
+  ProposedAction,
+  ToolCard,
+  ToolOutcome
+} from "../../api/agentContract.ts"
+import { readyToUndo, type UndoState } from "../undo/undo.ts"
+import type { Description } from "./proposal.ts"
+
+export interface ToolRun {
+  readonly callId: string
+  readonly tool: string
+  readonly outcome: Option.Option<ToolOutcome>
+}
+
+export type TurnStatus =
+  | { readonly _tag: "Streaming" }
+  | { readonly _tag: "Done" }
+  | { readonly _tag: "Failed"; readonly reason: AgentFailure | "connectionLost" }
+  | { readonly _tag: "Stopped" }
+
+/** What one checkpoint changed, with where its Undo stands. */
+export interface Recorded {
+  readonly checkpointId: AgentCheckpointId
+  readonly undo: UndoState
+}
+
+export type ProposalStatus = "open" | "applying" | "applied" | "failed"
+
+export interface Proposal {
+  readonly action: ProposedAction
+  readonly status: ProposalStatus
+  /** The words of the button the Member tapped, which the applied change keeps. */
+  readonly tapped: Option.Option<Description>
+  /** The tapped change is a call of its own, with its own Undo. */
+  readonly recorded: Option.Option<Recorded>
+}
+
+export interface AgentTurn {
+  readonly text: string
+  readonly status: TurnStatus
+  readonly tools: readonly ToolRun[]
+  readonly cards: readonly ToolCard[]
+  readonly proposals: readonly Proposal[]
+  readonly recorded: Option.Option<Recorded>
+  /** Whether the reply can carry imported content, as the thread's history says. */
+  readonly imported: boolean
+}
+
+/** What happens to a proposal: the Member's tap, the events of the call it starts, and its end. */
+export type ProposalSignal = AgentEvent | { readonly _tag: "Tapped"; readonly description: Description } | "cut"
+
+export type Entry =
+  | { readonly _tag: "Member"; readonly key: number; readonly text: string }
+  | { readonly _tag: "Agent"; readonly key: number; readonly turn: AgentTurn }
+
+export type Conversation = readonly Entry[]
+
+export const newTurn: AgentTurn = {
+  text: "",
+  status: { _tag: "Streaming" },
+  tools: [],
+  cards: [],
+  proposals: [],
+  recorded: Option.none(),
+  imported: false
+}
+
+export type ConversationAction =
+  | { readonly _tag: "Loaded"; readonly messages: readonly ChatMessage[] }
+  /** The Member's message takes `key`, and the reply to it `key + 1`. */
+  | { readonly _tag: "Sent"; readonly key: number; readonly text: string }
+  | { readonly _tag: "Event"; readonly key: number; readonly event: AgentEvent }
+  /** The stream ended without `Done` or `Failed`: the connection dropped, or the Member stopped it. */
+  | { readonly _tag: "Cut"; readonly key: number; readonly how: "connectionLost" | "stopped" }
+  | {
+      readonly _tag: "UndoChanged"
+      readonly key: number
+      readonly checkpointId: AgentCheckpointId
+      readonly undo: UndoState
+    }
+  | {
+      readonly _tag: "ProposalEvent"
+      readonly key: number
+      readonly index: number
+      readonly event: ProposalSignal
+    }
+
+const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
+  switch (event._tag) {
+    case "TextDelta":
+      return { ...turn, text: turn.text + event.text }
+    case "ToolStarted":
+      return { ...turn, tools: [...turn.tools, { callId: event.callId, tool: event.tool, outcome: Option.none() }] }
+    case "ToolFinished":
+      return {
+        ...turn,
+        tools: turn.tools.map((run) =>
+          run.callId === event.callId ? { ...run, outcome: Option.some(event.outcome) } : run
+        )
+      }
+    case "Card":
+      return { ...turn, cards: [...turn.cards, event.card] }
+    case "Proposal":
+      return {
+        ...turn,
+        proposals: [
+          ...turn.proposals,
+          { action: event.action, status: "open", tapped: Option.none(), recorded: Option.none() }
+        ]
+      }
+    case "Checkpoint":
+      return { ...turn, recorded: Option.some({ checkpointId: event.checkpointId, undo: readyToUndo }) }
+    case "Done":
+      return { ...turn, status: { _tag: "Done" } }
+    case "Failed":
+      return { ...turn, status: { _tag: "Failed", reason: event.reason } }
+  }
+}
+
+const onProposal = (proposal: Proposal, event: ProposalSignal): Proposal => {
+  if (event === "cut") return proposal.status === "applying" ? { ...proposal, status: "failed" } : proposal
+  switch (event._tag) {
+    case "Tapped":
+      return { ...proposal, status: "applying", tapped: Option.some(event.description) }
+    case "Checkpoint":
+      return { ...proposal, recorded: Option.some({ checkpointId: event.checkpointId, undo: readyToUndo }) }
+    case "Done":
+      return { ...proposal, status: "applied" }
+    case "Failed":
+      return { ...proposal, status: "failed" }
+    case "TextDelta":
+    case "ToolStarted":
+    case "ToolFinished":
+    case "Card":
+    case "Proposal":
+      return proposal
+  }
+}
+
+const withUndo = (recorded: Option.Option<Recorded>, checkpointId: AgentCheckpointId, undo: UndoState) =>
+  Option.map(recorded, (value) => (value.checkpointId === checkpointId ? { ...value, undo } : value))
+
+const updateTurn = (state: Conversation, key: number, change: (turn: AgentTurn) => AgentTurn): Conversation =>
+  state.map((entry) => (entry._tag === "Agent" && entry.key === key ? { ...entry, turn: change(entry.turn) } : entry))
+
+export const conversationReducer = (state: Conversation, action: ConversationAction): Conversation => {
+  switch (action._tag) {
+    case "Loaded":
+      return action.messages.map((message, key): Entry =>
+        message.author === "member"
+          ? { _tag: "Member", key, text: message.text }
+          : {
+              _tag: "Agent",
+              key,
+              turn: { ...newTurn, text: message.text, imported: message.holdsImported, status: { _tag: "Done" } }
+            }
+      )
+    case "Sent":
+      return [
+        ...state,
+        { _tag: "Member", key: action.key, text: action.text },
+        { _tag: "Agent", key: action.key + 1, turn: newTurn }
+      ]
+    case "Event":
+      return updateTurn(state, action.key, (turn) => onEvent(turn, action.event))
+    case "Cut":
+      return updateTurn(state, action.key, (turn) =>
+        turn.status._tag !== "Streaming"
+          ? turn
+          : {
+              ...turn,
+              status: action.how === "stopped" ? { _tag: "Stopped" } : { _tag: "Failed", reason: "connectionLost" }
+            }
+      )
+    case "UndoChanged":
+      return updateTurn(state, action.key, (turn) => ({
+        ...turn,
+        recorded: withUndo(turn.recorded, action.checkpointId, action.undo),
+        proposals: turn.proposals.map((proposal) => ({
+          ...proposal,
+          recorded: withUndo(proposal.recorded, action.checkpointId, action.undo)
+        }))
+      }))
+    case "ProposalEvent":
+      return updateTurn(state, action.key, (turn) => ({
+        ...turn,
+        proposals: turn.proposals.map((proposal, index) =>
+          index === action.index ? onProposal(proposal, action.event) : proposal
+        )
+      }))
+  }
+}
+
+export const isStreaming = (state: Conversation): boolean =>
+  state.some((entry) => entry._tag === "Agent" && entry.turn.status._tag === "Streaming")
+
+/** Tools that only read, so they leave nothing to list as changed. */
+const readOnlyTool = /^(get_|list_|search_|translate_|silpo_get|silpo_search)/u
+
+/** The tools that changed something and show no card of their own. */
+export const changedWithoutCard = (turn: AgentTurn): readonly string[] => {
+  const carded = /^(create_recipe|update_recipe$|restore_recipe|update_kitchen_notes|silpo_sync_cart|import_)/u
+  return turn.tools
+    .filter((run) => Option.contains(run.outcome, "succeeded"))
+    .map((run) => run.tool)
+    .filter((tool) => !readOnlyTool.test(tool) && !carded.test(tool))
+}

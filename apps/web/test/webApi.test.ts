@@ -1,9 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Fiber, Layer, Option } from "effect"
+import { Effect, Fiber, Layer, Option, Schema, Stream } from "effect"
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
+import { ChatThreadId, MondayDate, ShoppingListId } from "@refood/domain"
 import { WebApi } from "../src/api/WebApi.ts"
 import { householdJson, inviteJson, martaJson } from "./fixtures.ts"
+import { planIds } from "./planFixtures.ts"
 
 interface Seen {
   readonly method: string
@@ -133,4 +135,99 @@ describe("WebApi over the RefoodApi contract", () => {
       )
     )
   })
+})
+
+/** An api whose turn answers `body` as server-sent events. */
+const streaming = (status: number, body: string) =>
+  WebApi.layer("https://refood.example.org").pipe(
+    Layer.provide(
+      Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              new Response(body, { status, headers: { "content-type": "text/event-stream" } })
+            )
+          )
+        )
+      )
+    )
+  )
+
+const turn = Effect.gen(function* () {
+  const api = yield* WebApi
+  const thread = Schema.decodeUnknownSync(ChatThreadId)(planIds.thread)
+  return yield* Stream.runCollect(api.turn(thread, "Plan dinner", "en"))
+})
+
+const sse = (...events: readonly unknown[]) => events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("")
+
+describe("a turn over server-sent events", () => {
+  it.effect("reads each event as an AgentEvent", () =>
+    Effect.gen(function* () {
+      const events = yield* turn
+      assert.deepStrictEqual(
+        Array.from(events, (event) => event._tag),
+        ["TextDelta", "Done"]
+      )
+    }).pipe(Effect.provide(streaming(200, sse({ _tag: "TextDelta", text: "Борщ" }, { _tag: "Done" }))))
+  )
+
+  it.effect("reports an event it cannot read as ApiUnavailable", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(turn)
+      assert.strictEqual(error._tag, "ApiUnavailable")
+    }).pipe(Effect.provide(streaming(200, sse({ _tag: "Surprise" }))))
+  )
+
+  it.effect("reports a missing session as SignInRequired", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(turn)
+      assert.strictEqual(error._tag, "SignInRequired")
+    }).pipe(Effect.provide(streaming(401, "")))
+  )
+})
+
+describe("the calls RefoodApi does not hold yet", () => {
+  /** Runs `call` against an api that never answers, and reports how it ended after `wait`. */
+  const hung = <A, E extends { readonly _tag: string }>(
+    call: (api: WebApi["Service"]) => Effect.Effect<A, E>,
+    wait: "11 seconds" | "61 seconds"
+  ) => {
+    const seen: { url?: string; signal?: AbortSignal } = {}
+    const never = HttpClient.make((_request, url, signal) => {
+      seen.url = url.pathname
+      seen.signal = signal
+      return Effect.never
+    })
+    return Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(Effect.flip(call(yield* WebApi)))
+      yield* TestClock.adjust(wait)
+      return { error: yield* Fiber.join(fiber), url: seen.url, aborted: seen.signal?.aborted }
+    }).pipe(
+      Effect.provide(
+        WebApi.layer("https://refood.example.org").pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, never)))
+      )
+    )
+  }
+
+  it.effect("asks for the weekly plan under /api and gives up after ten seconds", () =>
+    Effect.gen(function* () {
+      const week = Schema.decodeUnknownSync(MondayDate)("2027-01-04")
+      const result = yield* hung((api) => api.week(week), "11 seconds")
+      assert.strictEqual(result.error._tag, "ApiUnavailable")
+      assert.strictEqual(result.url, "/api/plans/2027-01-04")
+      assert.isTrue(result.aborted)
+    })
+  )
+
+  it.effect("waits longer for Silpo, and still gives up", () =>
+    Effect.gen(function* () {
+      const list = Schema.decodeUnknownSync(ShoppingListId)(planIds.list)
+      const result = yield* hung((api) => api.matchList(list), "61 seconds")
+      assert.strictEqual(result.error._tag, "ApiUnavailable")
+      assert.isTrue(result.aborted)
+    })
+  )
 })

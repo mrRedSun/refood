@@ -1,0 +1,20 @@
+import { Data, Effect } from "effect"
+
+/**
+ * The api could not be reached or answered something the contract does not describe: offline, a
+ * proxy error, a response that does not parse. The Member can try again.
+ */
+export class ApiUnavailable extends Data.TaggedError("ApiUnavailable")<{ readonly cause: unknown }> {}
+
+const unavailable = (cause: unknown) => Effect.fail(new ApiUnavailable({ cause }))
+
+export const transportFailures = {
+  HttpClientError: unavailable,
+  SchemaError: unavailable,
+  TimeoutError: unavailable
+} as const
+
+/** No call waits longer than this. On expiry the request is aborted and reads as `ApiUnavailable`. */
+export const callTimeout = "10 seconds"
+/** For calls the api answers only after it has been to Silpo. */
+export const silpoTimeout = "60 seconds"

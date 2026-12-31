@@ -6,6 +6,8 @@ import {
   Navigate,
   type RouterHistory
 } from "@tanstack/react-router"
+import { chatSearch } from "../features/chat/search.ts"
+import { planSearch } from "../features/plan/search.ts"
 import { parseCookSearch, parseLibrarySearch } from "../features/search.ts"
 import { Gate } from "./Gate.tsx"
 import { RouteError } from "./RouteError.tsx"
@@ -32,6 +34,7 @@ const indexRoute = createRoute({
 const chatRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: tabPaths.chat,
+  validateSearch: chatSearch,
   component: lazyRouteComponent(() => import("../tabs/ChatTab.tsx"), "ChatTab")
 })
 
@@ -58,6 +61,7 @@ const cookRoute = createRoute({
 const planRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: tabPaths.plan,
+  validateSearch: planSearch,
   component: lazyRouteComponent(() => import("../tabs/PlanTab.tsx"), "PlanTab")
 })
 

@@ -40,6 +40,10 @@ export const formatDate = (locale: Locale, date: Date): string =>
 export const formatNumber = (locale: Locale, value: number): string =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)
 
+/** An amount of hryvnias as the locale writes it. */
+export const formatMoney = (locale: Locale, uah: number): string =>
+  new Intl.NumberFormat(locale, { style: "currency", currency: "UAH" }).format(uah)
+
 export const formatTime = (locale: Locale, date: Date): string =>
   new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(date)
 
