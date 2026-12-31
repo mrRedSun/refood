@@ -1,4 +1,4 @@
-import { useMemo } from "react"
+import { useCallback, useMemo } from "react"
 import type { Week } from "../../api/planApi.ts"
 import { useRemote } from "../../api/useRemote.ts"
 import { withApi } from "../../api/WebApi.ts"
@@ -13,9 +13,9 @@ export const useWeek = (week: Week) => {
   const recipes = useRemote(allRecipes)
   const { reload: reloadView } = view
   const { reload: reloadRecipes } = recipes
-  const retry = () => {
+  const retry = useCallback(() => {
     reloadView()
     reloadRecipes()
-  }
+  }, [reloadView, reloadRecipes])
   return { view, recipes, retry }
 }

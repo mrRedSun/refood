@@ -89,7 +89,7 @@ export const ChatInput = ({ view }: { readonly view: ChatView }) => {
 
 export const ChatImport = ({ view }: { readonly view: ChatView }) => (
   <ImportSheet
-    open={view.importing}
+    open={view.importing && !view.readOnly}
     onClose={() => {
       view.setImporting(false)
     }}

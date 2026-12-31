@@ -2,7 +2,7 @@ import { Meal, type RecipeId } from "@refood/domain"
 import { Button, ChefHat, Icon, IconButton, RotateCcw, SegmentedControl, Skeleton, X } from "@refood/ui"
 import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { Week } from "../../api/planApi.ts"
 import { useRemote } from "../../api/useRemote.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
@@ -40,10 +40,11 @@ const WeekSummary = ({ week, streaming }: { readonly week: Week; readonly stream
   const { t, locale } = useI18n()
   const navigate = useNavigate()
   const { view, recipes, retry } = useWeek(week)
-  const reload = view.reload
+  const wasStreaming = useRef(streaming)
   useEffect(() => {
-    if (!streaming) reload()
-  }, [streaming, reload])
+    if (wasStreaming.current && !streaming) retry()
+    wasStreaming.current = streaming
+  }, [streaming, retry])
 
   if (view.state._tag === "Failed" || recipes.state._tag === "Failed") return <Failed onRetry={retry} />
   if (view.state._tag === "Loading" || recipes.state._tag === "Loading") return <Loading />

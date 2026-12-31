@@ -186,7 +186,7 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
                   <div className="flex items-center gap-1 text-footnote text-text-muted">
                     <span aria-hidden="true">{t.desktop.shared}</span>
                     <Toggle
-                      className="scale-75"
+                      className="dense:scale-75"
                       checked={active.sharedWithHousehold}
                       label={t.chat.share(title)}
                       onChange={(shared) => {
@@ -195,15 +195,17 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
                     />
                   </div>
                 )}
-                <Button
-                  variant="ghost"
-                  icon={Plus}
-                  onClick={() => {
-                    view.setImporting(true)
-                  }}
-                >
-                  {t.chat.attach}
-                </Button>
+                {view.readOnly ? null : (
+                  <Button
+                    variant="ghost"
+                    icon={Plus}
+                    onClick={() => {
+                      view.setImporting(true)
+                    }}
+                  >
+                    {t.chat.attach}
+                  </Button>
+                )}
                 {panel ? null : (
                   <IconButton
                     icon={Info}
