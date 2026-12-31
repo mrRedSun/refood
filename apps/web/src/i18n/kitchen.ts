@@ -149,7 +149,9 @@ export interface KitchenStrings {
     readonly reconnect: string
     readonly saveServings: string
     /** A finished job whose Recipe the chef saved itself, so there is none to open from here. */
-    readonly savedByChef: string
+    /** The headline of a finished import that saved no Recipe. */
+    readonly finished: string
+    readonly notSaved: string
     readonly open: string
     readonly another: string
   }

@@ -173,7 +173,8 @@ export const kitchenEn: KitchenStrings = {
     connectionLost: "Lost the connection. The import keeps running.",
     reconnect: "Reconnect",
     saveServings: "Save the recipe",
-    savedByChef: "The chef saved it in your chat. You'll find it in Recipes.",
+    finished: "Import finished",
+    notSaved: "No Recipe was saved from it. If it isn't in Recipes, import it again.",
     open: "Open recipe",
     another: "Import something else"
   },

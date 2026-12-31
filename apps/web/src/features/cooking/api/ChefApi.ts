@@ -2,7 +2,7 @@ import { RefoodApi, type Locale, type RecipeId, type RecipeRevisionId, type Serv
 import { Context, Data, Effect, Layer, Option, Stream } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
-import { callTimeout, transportFailures } from "../../../api/errors.ts"
+import { requestFailures } from "../../../api/errors.ts"
 import { streamed } from "../../../api/streamed.ts"
 
 /** A mid-cook question, scoped to the revision on screen and the step the cook is on. */
@@ -40,11 +40,7 @@ export class ChefApi extends Context.Service<ChefApi, ChefApiShape>()("@refood/w
         const client = yield* HttpApiClient.make(RefoodApi, { baseUrl })
         return ChefApi.of({
           ask: (question, onText) =>
-            streamed(
-              client.chat
-                .chef({ payload: question })
-                .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures))
-            ).pipe(
+            streamed(client.chat.chef({ payload: question }).pipe(Effect.catchTags(requestFailures))).pipe(
               Stream.takeUntil((event) => event._tag !== "TextDelta"),
               Stream.tap((event) =>
                 Effect.sync(() => {

@@ -95,8 +95,9 @@ const Progress = ({
     state.progress,
     ({ stage: current }) => current._tag === "NeedsInput" && current.ask === "enterServings"
   )
-  // The chef saves the Recipe of an import it started itself, so such a job ends without one.
-  const savedByChef = Option.exists(
+  // A finished import usually names the Recipe it saved. One that keeps a draft, as for an outside
+  // MCP client, ends without one.
+  const notSaved = Option.exists(
     state.progress,
     (progress) => progress.stage._tag === "Completed" && Option.isNone(progress.recipeId)
   )
@@ -104,7 +105,7 @@ const Progress = ({
   return (
     <div className="flex flex-col gap-4 py-2">
       <div role="status" aria-live="polite" className="flex flex-col gap-1">
-        <p className="text-headline text-text">{words.stages[tag]}</p>
+        <p className="text-headline text-text">{notSaved ? words.finished : words.stages[tag]}</p>
         {Option.match(stage, {
           onNone: () => null,
           onSome: (current) =>
@@ -114,7 +115,7 @@ const Progress = ({
               <p className="text-callout text-text-muted">{words.asks[current.ask]}</p>
             ) : null
         })}
-        {savedByChef ? <p className="text-callout text-text-muted">{words.savedByChef}</p> : null}
+        {notSaved ? <p className="text-callout text-text-muted">{words.notSaved}</p> : null}
       </div>
       {asksServings ? <ServingsAnswer jobId={state.jobId} onAnswered={onAnswered} /> : null}
       {over || gone ? null : (

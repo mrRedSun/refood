@@ -52,10 +52,15 @@ describe("an import that needs something", () => {
     expect(await within(dialog).findByRole("button", { name: "Open recipe" })).toBeDefined()
   })
 
-  it("says that the chef saved a Recipe it imported itself", async () => {
+  it("says that a finished import saved no Recipe", async () => {
     open({ recipes: { followImport: reporting(ImportStage.cases.Completed.make({})) } })
     const dialog = await sheet()
-    expect(await within(dialog).findByText("The chef saved it in your chat. You'll find it in Recipes.")).toBeDefined()
+    expect(
+      await within(dialog).findByText("No Recipe was saved from it. If it isn't in Recipes, import it again.")
+    ).toBeDefined()
+    expect(within(dialog).getByText("Import finished")).toBeDefined()
+    expect(within(dialog).queryByText("Your recipe is ready")).toBeNull()
+    expect(within(dialog).queryByRole("button", { name: "Open recipe" })).toBeNull()
   })
 
   it("offers another import when the job is gone", async () => {
