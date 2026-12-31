@@ -83,7 +83,7 @@ describe("apps/api endpoints", () => {
     Effect.gen(function* () {
       const state = emptyState()
       const lines: string[] = []
-      const app = yield* makeTestApp(state, undefined, undefined, lines)
+      const app = yield* makeTestApp(state, undefined, undefined, { logLines: lines })
       const { path } = yield* householdWithInvite(state, app)
       const token = path.slice("/invite/".length)
       const petro = yield* member(state, "Petro")
