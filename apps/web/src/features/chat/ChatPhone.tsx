@@ -52,7 +52,7 @@ export const ChatPhone = ({ view }: { readonly view: ChatView }) => {
           </div>
         ) : null}
       </div>
-      <div className="sticky bottom-(--nav-bottom) w-full bg-bg px-3 pt-1 pb-3">
+      <div data-dock="" className="sticky bottom-(--nav-bottom) z-10 w-full px-3 pt-1 pb-2">
         <ChatInput view={view} />
       </div>
       <ThreadsSheet

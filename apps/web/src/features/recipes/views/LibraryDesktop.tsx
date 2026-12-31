@@ -28,7 +28,7 @@ export const TrashDesktop = ({ onBack }: { readonly onBack: () => void }) => {
             {deleted.state.value.map((recipe) => (
               <li
                 key={recipe.id}
-                className="flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2"
+                className="flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 shadow-card"
               >
                 <span className="text-text-muted">
                   <Icon icon={ChefHat} size={18} />
@@ -52,6 +52,7 @@ export const TrashDesktop = ({ onBack }: { readonly onBack: () => void }) => {
 
   return (
     <DesktopScreen
+      body="flow"
       toolbar={
         <Toolbar
           title={words.trashTitle}
@@ -73,6 +74,7 @@ export const LibraryDesktop = ({ library }: { readonly library: Library }) => {
   const words = t.kitchen.library
   return (
     <DesktopScreen
+      body="flow"
       toolbar={
         <Toolbar title={t.recipes.title}>
           <TextField

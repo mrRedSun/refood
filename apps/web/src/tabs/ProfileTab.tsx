@@ -71,7 +71,7 @@ export const ProfileTab = () => {
   }
 
   const identity = (
-    <div className="flex items-center gap-4 px-1">
+    <div className="flex items-center gap-4 rounded-xl border border-border bg-surface p-4 shadow-card">
       <Avatar name={member.displayName} size="lg" />
       <div className="flex min-w-0 flex-col">
         <p className="truncate text-headline text-text">{member.displayName}</p>
@@ -108,13 +108,14 @@ export const ProfileTab = () => {
   if (desktop) {
     return (
       <DesktopScreen
+        body="flow"
         toolbar={
           <Toolbar title={t.profile.title}>
             <div className="ml-auto">{signOut}</div>
           </Toolbar>
         }
       >
-        <div className="min-h-0 flex-1 overflow-y-auto p-6">
+        <div className="flex-1 p-6">
           {/* Sections flow into as many columns as the window has room for. */}
           <div className="columns-2 gap-6 2xl:columns-3 min-[137.5rem]:columns-4">
             {[<div key="identity">{identity}</div>, ...sections].map((part) => (

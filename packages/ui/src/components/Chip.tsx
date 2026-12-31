@@ -22,7 +22,10 @@ export const Chip = ({ label, selected, onToggle, className }: ChipProps) => (
     className={cx(
       "inline-flex min-h-11 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-full px-4 text-callout font-medium dense:min-h-8 dense:px-3 dense:text-footnote",
       "transition-[background-color,color,transform] duration-150 active:scale-[0.97]",
-      selected ? "bg-accent-soft text-on-accent-soft" : "bg-surface-muted text-text hover:bg-surface-pressed",
+      "border",
+      selected
+        ? "border-transparent bg-accent-soft text-on-accent-soft"
+        : "border-border bg-surface text-text shadow-raised hover:bg-surface-muted",
       className
     )}
   >
@@ -137,7 +140,7 @@ export const SegmentedControl = <Value extends string>({
               <motion.span
                 layoutId={layoutId}
                 transition={transition}
-                className="absolute inset-0 rounded-full bg-surface shadow-raised dense:rounded-md"
+                className="glass-rim absolute inset-0 rounded-full bg-surface shadow-card dense:rounded-md"
               />
             ) : null}
             <span className="relative">{option.label}</span>

@@ -120,7 +120,7 @@ const Days = ({ week, view, recipes, reload }: Loaded) => {
                           onClick={() => {
                             editor.setTarget({ _tag: "Filled", slot })
                           }}
-                          className="flex min-h-14 w-full flex-col rounded-lg bg-surface-muted px-3 py-2 text-left transition-[background-color,transform] hover:bg-surface-pressed active:scale-[0.98] motion-reduce:active:scale-100"
+                          className="flex min-h-14 w-full flex-col rounded-lg border border-border bg-surface px-3 py-2 text-left shadow-card transition-[background-color,transform] hover:bg-surface-muted active:scale-[0.98] motion-reduce:active:scale-100"
                         >
                           <span className="text-caption text-text-muted">{label}</span>
                           <span className="text-callout font-semibold text-text">{titleOf(slot.recipeId)}</span>

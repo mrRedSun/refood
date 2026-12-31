@@ -50,7 +50,7 @@ export const Sidebar = ({
   const member = useMember()
   const { start, starting } = useStartChat()
   return (
-    <div className="flex w-16 shrink-0 flex-col gap-3 border-r border-border bg-surface px-2 py-3 xl:w-60 xl:px-3">
+    <div className="z-10 flex w-16 shrink-0 flex-col gap-3 border-r border-border bg-surface px-2 py-3 shadow-card xl:w-60 xl:px-3">
       <p className="px-2.5 text-center text-headline text-text xl:text-left xl:text-title">
         <span className="xl:hidden" aria-hidden="true">
           {t.appName.slice(0, 1)}
@@ -69,7 +69,7 @@ export const Sidebar = ({
                 onClick={() => {
                   void navigate({ to: tabPaths[tab] })
                 }}
-                className="flex h-11 w-full cursor-pointer items-center justify-center gap-3 rounded-md text-callout font-medium text-text-muted transition-colors hover:bg-surface-muted hover:text-text active:bg-surface-pressed aria-[current=page]:bg-surface-muted aria-[current=page]:font-semibold aria-[current=page]:text-text xl:justify-start xl:px-2.5 dense:h-10"
+                className="flex h-11 w-full cursor-pointer items-center justify-center gap-3 rounded-md text-callout font-medium text-text-muted transition-colors hover:bg-surface-muted hover:text-text active:bg-surface-pressed aria-[current=page]:bg-accent-soft aria-[current=page]:font-semibold aria-[current=page]:text-on-accent-soft aria-[current=page]:shadow-raised xl:justify-start xl:px-2.5 dense:h-10"
               >
                 <Icon icon={icons[tab]} size={20} />
                 <span className="hidden xl:inline">{t.tabs[tab]}</span>

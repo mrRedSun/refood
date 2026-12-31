@@ -121,7 +121,10 @@ const CreateHousehold = ({
   return (
     <section className="flex flex-col gap-2">
       <h2 className="px-4 text-footnote font-medium text-text-muted">{t.profile.household}</h2>
-      <form onSubmit={submit} className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4">
+      <form
+        onSubmit={submit}
+        className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-4 shadow-card"
+      >
         <div className="flex flex-col gap-1">
           <p className="text-headline text-text">{t.profile.householdEmptyTitle}</p>
           <p className="text-callout text-text-muted">{t.profile.householdEmptyHint}</p>

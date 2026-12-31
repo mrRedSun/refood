@@ -37,7 +37,7 @@ const DayTotals = ({ total }: { readonly total: MacroTotalView }) => {
 
 /** A tall window has room to show each meal, not only name it. */
 const MealPicture = ({ photo }: { readonly photo: RecipeRecord["photo"] }) => (
-  <span className="hidden aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-md bg-surface text-text-muted [@media(min-height:75rem)]:flex">
+  <span className="hidden aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-md bg-surface-muted text-text-muted [@media(min-height:75rem)]:flex">
     {Option.match(photo, {
       onNone: () => <Icon icon={ChefHat} size={32} />,
       onSome: ({ thumbnailUrl }) => (
@@ -58,7 +58,7 @@ const Summary = ({
   const { t } = useI18n()
   const lines = useTargetLines(view.targets)
   return (
-    <div className="grid shrink-0 grid-cols-[minmax(0,4fr)_minmax(0,2fr)_minmax(0,6fr)] gap-4 border-b border-border px-4 py-3">
+    <div className="mx-4 mt-3 grid shrink-0 grid-cols-[minmax(0,4fr)_minmax(0,2fr)_minmax(0,6fr)] gap-4 rounded-xl border border-border bg-surface px-4 py-3 shadow-card">
       <section aria-label={t.plan.weekTotal}>
         <h2 className="text-caption text-text-muted">{t.plan.weekTotal}</h2>
         {view.slots.length === 0 ? (
@@ -140,29 +140,32 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
       <Summary view={view} titleOf={titleOf} />
       <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
         <div className="grid min-w-[40rem] grid-cols-7 gap-1.5">
-          {days.map((day) => {
-            const total = view.days[day]
-            const current = isToday(week, day, today)
-            return (
-              <div key={day} className="sticky top-0 z-10 flex flex-col gap-0.5 bg-bg pt-2 pb-1">
-                <h2
-                  aria-label={dayName(locale, week, day)}
-                  aria-current={current ? "date" : undefined}
-                  className={cx(
-                    "self-start rounded-md px-2 py-0.5 text-callout font-semibold first-letter:uppercase",
-                    current ? "bg-primary text-on-primary" : "text-text"
-                  )}
-                >
-                  {shortDayName(locale, week, day)}
-                </h2>
-                <span className="px-2">
-                  {view.slots.some((entry) => entry.slot.day === day) && total !== undefined ? (
-                    <DayTotals total={total} />
-                  ) : null}
-                </span>
-              </div>
-            )
-          })}
+          {/* One glass band for all seven headings: the meals scroll behind it, at the cost of one blur. */}
+          <div className="glass sticky top-0 z-10 col-span-7 grid grid-cols-subgrid rounded-b-lg border-b border-border-glass pt-2 pb-1">
+            {days.map((day) => {
+              const total = view.days[day]
+              const current = isToday(week, day, today)
+              return (
+                <div key={day} className="flex min-w-0 flex-col gap-0.5">
+                  <h2
+                    aria-label={dayName(locale, week, day)}
+                    aria-current={current ? "date" : undefined}
+                    className={cx(
+                      "self-start rounded-md px-2 py-0.5 text-callout font-semibold first-letter:uppercase",
+                      current ? "bg-primary text-on-primary" : "text-text"
+                    )}
+                  >
+                    {shortDayName(locale, week, day)}
+                  </h2>
+                  <span className="px-2">
+                    {view.slots.some((entry) => entry.slot.day === day) && total !== undefined ? (
+                      <DayTotals total={total} />
+                    ) : null}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
           {Meal.literals.map((meal) => (
             <div key={meal} className="contents">
               <h3 className="col-span-7 pt-2 text-caption font-semibold text-text-muted">{t.plan.meals[meal]}</h3>
@@ -223,7 +226,7 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
                           onClick={() => {
                             editor.setTarget({ _tag: "Filled", slot })
                           }}
-                          className="flex w-full min-w-0 cursor-grab flex-col justify-between gap-1 rounded-lg bg-surface-muted px-1.5 py-2 text-left transition-colors hover:bg-surface-pressed active:cursor-grabbing"
+                          className="flex w-full min-w-0 cursor-grab flex-col justify-between gap-1 rounded-lg border border-border bg-surface px-1.5 py-2 text-left shadow-card transition-[background-color,box-shadow] hover:bg-surface-muted hover:shadow-floating active:cursor-grabbing"
                         >
                           <MealPicture photo={Option.flatMap(slot.recipeId, (id) => photos.get(id) ?? Option.none())} />
                           <span className="line-clamp-4 text-footnote font-semibold break-words hyphens-auto text-text">

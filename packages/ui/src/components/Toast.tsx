@@ -89,7 +89,7 @@ const ToastCard = ({ message, actionLabel, onAction, actionIcon, onDismiss, dura
         setFocused(true)
       }}
       onBlur={onBlur}
-      className="pointer-events-auto flex min-h-12 w-full max-w-md items-center gap-3 rounded-lg bg-primary py-1 pl-4 pr-1 text-on-primary shadow-sheet"
+      className="glass-strong glass-rim pointer-events-auto flex min-h-12 w-full max-w-md items-center gap-3 rounded-xl py-1 pl-4 pr-1 text-text shadow-popover"
     >
       <span className="flex-1 text-callout">{message}</span>
       {actionLabel === undefined || onAction === undefined ? null : (
@@ -99,7 +99,7 @@ const ToastCard = ({ message, actionLabel, onAction, actionIcon, onDismiss, dura
             onDismiss()
             onAction()
           }}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-callout font-semibold text-on-primary transition-opacity hover:opacity-80"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-callout font-semibold text-accent transition-colors hover:bg-surface-muted"
         >
           {actionIcon === undefined ? null : <Icon icon={actionIcon} size={16} />}
           {actionLabel}

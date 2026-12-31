@@ -119,7 +119,7 @@ const ThreadColumn = ({ view }: { readonly view: ChatView }) => {
 const Start = ({ view }: { readonly view: ChatView }) => {
   const { t } = useI18n()
   const cardClass =
-    "flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-surface p-4 text-left text-callout text-text transition-colors hover:border-border-strong hover:bg-surface-muted active:bg-surface-pressed"
+    "flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-surface p-4 text-left text-callout text-text shadow-card transition-[background-color,border-color,box-shadow] hover:border-border-strong hover:shadow-floating active:bg-surface-pressed active:shadow-raised"
   return (
     <div className="m-auto flex w-full max-w-2xl flex-col gap-6 py-6">
       <div className="flex flex-col gap-2">
@@ -179,6 +179,7 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
       <ThreadColumn view={view} />
       <div className="min-w-0 flex-1">
         <DesktopScreen
+          body="flow"
           toolbar={
             <Toolbar title={title} longTitle>
               <div className="ml-auto flex items-center gap-2">
@@ -228,9 +229,13 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
             <Transcript view={view} />
             {view.empty ? <Start view={view} /> : null}
           </div>
-          <div className="sticky bottom-0 mx-auto w-full max-w-6xl bg-bg px-5 pt-1 pb-3">
+          <div data-dock="" className="sticky bottom-0 z-10 mx-auto w-full max-w-6xl px-5 pt-1 pb-3">
             <ChatInput view={view} />
-            {view.readOnly ? null : <p className="px-2 pt-1.5 text-caption text-text-muted">{t.desktop.sendHint}</p>}
+            {view.readOnly ? null : (
+              <p className="glass mt-1.5 w-fit rounded-full px-3 py-0.5 text-caption text-text-muted">
+                {t.desktop.sendHint}
+              </p>
+            )}
           </div>
         </DesktopScreen>
       </div>
@@ -241,7 +246,7 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
           onClose={() => {
             setChosen(false)
           }}
-          className="absolute inset-y-0 right-0 z-20 flex w-80 shrink-0 flex-col border-l border-border bg-bg shadow-sheet xl:static xl:shadow-none 2xl:w-96"
+          className="absolute inset-y-0 right-0 z-30 flex w-80 shrink-0 flex-col border-l border-border-glass max-xl:glass-strong max-xl:shadow-popover xl:static xl:bg-bg 2xl:w-96"
         />
       ) : null}
       <ChatImport view={view} />

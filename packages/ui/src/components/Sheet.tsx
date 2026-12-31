@@ -75,9 +75,9 @@ const overlayClass: Readonly<Record<Presentation, string>> = {
 }
 
 const panelClass: Readonly<Record<Presentation, string>> = {
-  sheet: "max-h-[92dvh] w-full max-w-lg rounded-t-sheet",
-  dialog: "max-h-[85dvh] w-full rounded-xl border border-border",
-  panel: "h-full w-full max-w-md border-l border-border"
+  sheet: "max-h-[92dvh] w-full max-w-lg rounded-t-sheet shadow-sheet",
+  dialog: "max-h-[85dvh] w-full rounded-xl shadow-popover",
+  panel: "h-full w-full max-w-md shadow-popover"
 }
 
 const SheetPanel = ({ onClose, title, closeLabel, children, footer, desktop = "dialog", wide = false }: SheetProps) => {
@@ -144,7 +144,7 @@ const SheetPanel = ({ onClose, title, closeLabel, children, footer, desktop = "d
       <motion.div
         aria-hidden="true"
         data-testid="sheet-scrim"
-        className="absolute inset-0 bg-scrim"
+        className="glass-scrim absolute inset-0"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -159,7 +159,7 @@ const SheetPanel = ({ onClose, title, closeLabel, children, footer, desktop = "d
         tabIndex={-1}
         onKeyDown={onKeyDown}
         className={cx(
-          "relative flex flex-col bg-surface text-text shadow-sheet outline-none",
+          "glass-strong glass-rim relative flex flex-col text-text outline-none",
           panelClass[presentation],
           // One width only: of two, the stylesheet's order would pick the narrower.
           presentation === "dialog" && (wide ? "max-w-2xl" : "max-w-lg")

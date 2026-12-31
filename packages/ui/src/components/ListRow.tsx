@@ -65,6 +65,8 @@ export interface ListGroupProps {
 export const ListGroup = ({ heading, children, className }: ListGroupProps) => (
   <section className={cx("flex flex-col gap-2", className)}>
     {heading === undefined ? null : <h2 className="px-4 text-footnote font-medium text-text-muted">{heading}</h2>}
-    <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">{children}</div>
+    <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+      {children}
+    </div>
   </section>
 )
