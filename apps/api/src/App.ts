@@ -7,8 +7,8 @@ import {
   SessionRepositoryLive,
   SignInAttemptRepositoryLive
 } from "@refood/db"
-import { HouseholdData } from "@refood/mcp-server"
 import { GuardedFetch } from "@refood/importer"
+import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
 import { Layer } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
@@ -22,6 +22,7 @@ import { McpTokens } from "./mcp/McpTokens.ts"
 import { McpRoutes } from "./mcp/Routes.ts"
 import { UnavailableFeatures } from "./mcp/Unavailable.ts"
 import { OidcClient } from "./oidc/OidcClient.ts"
+import { SilpoLive } from "./Silpo.ts"
 import { ApiSettings } from "./Settings.ts"
 import { WebSessions } from "./WebSessions.ts"
 
@@ -42,6 +43,8 @@ export const RepositoriesLive = Layer.mergeAll(
   InviteRepositoryLive,
   McpAuthRepositoryLive,
   RecipeAccess.layer,
+  SilpoLive,
+  PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
   HouseholdData.layer
 ).pipe(Layer.provide(DatabaseLive))
 

@@ -7,6 +7,7 @@ import {
   type TranslationUnavailable,
   type UndoConflict
 } from "@refood/domain"
+import type { ImportJobsBusy } from "@refood/importer"
 import type {
   SilpoInvalidInput,
   SilpoNotConnected,
@@ -55,6 +56,7 @@ export type ToolFailure =
   | InvalidToolInput
   | TargetWeekNotEmpty
   | FeatureUnavailable
+  | ImportJobsBusy
   | ToolCrashed
   | NotFound
   | AlreadyExists
@@ -85,6 +87,8 @@ export const describeFailure = (failure: ToolFailure): string => {
       return "The target week already has planned meals. Remove them first or choose another week."
     case "FeatureUnavailable":
       return `The ${failure.feature} feature is not set up on this server. Do not retry.`
+    case "ImportJobsBusy":
+      return "Too many imports are running or waiting. Wait for one to finish, then try again."
     case "ToolCrashed":
       return "The tool failed on the server. Try again later."
     case "NotFound":

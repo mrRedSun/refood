@@ -4,7 +4,11 @@ import { Schema } from "effect"
 // Errors that leave packages/silpo. None carries a token, a URL or Silpo's own error text, so each
 // can be logged by tag and sent over HTTP or MCP as it is.
 
-/** Silpo could not be reached or answered in a way refood does not accept. Safe to try again later. */
+/**
+ * Silpo could not be reached or answered in a way refood does not accept. Safe to try again later.
+ * `code` is the JSON-RPC error code Silpo answered with, where it sent one (never its message), so
+ * a refused protocol version (-32022) can be told apart from a failed call.
+ */
 export class SilpoUnavailable extends Schema.TaggedError<SilpoUnavailable>()("SilpoUnavailable", {
   reason: Schema.Literals([
     "Timeout",
@@ -14,13 +18,15 @@ export class SilpoUnavailable extends Schema.TaggedError<SilpoUnavailable>()("Si
     "MalformedResponse",
     "ProtocolVersion",
     "RpcError",
+    "InputRequired",
     "ToolFailed",
     "Metadata",
     "Registration",
     "TokenEndpoint",
     "RefreshBusy",
     "Store"
-  ])
+  ]),
+  code: Schema.optionalKey(Schema.Int)
 }) {}
 
 /**

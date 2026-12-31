@@ -1,6 +1,7 @@
 import { randomUUID, timingSafeEqual } from "node:crypto"
 import {
   type CartDiff,
+  type SilpoCartAlreadyShared,
   HouseholdId,
   MemberId,
   SilpoClientStore,
@@ -9,6 +10,7 @@ import {
   SilpoConnectionStore,
   type SilpoProductId,
   SilpoRefreshLock,
+  SilpoStoreUnavailable,
   type StoredSilpoConnection
 } from "@refood/domain"
 import { Clock, Context, Effect, Layer, Option, Redacted, Ref, Schema, type Scope } from "effect"
@@ -79,11 +81,18 @@ export interface SilpoSession {
   readonly searchProducts: (query: string, limit: number) => Effect.Effect<readonly SilpoProduct[], SilpoSessionError>
   readonly productDetails: (productId: SilpoProductId) => Effect.Effect<SilpoProductDetails, SilpoSessionError>
   readonly readCart: Effect.Effect<ReadonlyMap<SilpoProductId, number>, SilpoSessionError>
-  /** Sets each product to its quantity (0 removes it) and returns what changed, for the checkpoint. */
+  /**
+   * Sets each product to its quantity (0 removes it) and returns what changed, for the checkpoint.
+   * Once writing has started it finishes even if the caller is cancelled. A cancelled caller never
+   * receives the result, so run this and the checkpoint write together in `Effect.uninterruptible`.
+   */
   readonly applyCartChanges: (
     wanted: ReadonlyMap<SilpoProductId, number>
   ) => Effect.Effect<CartChangeResult, SilpoSessionError>
-  /** Reverses a recorded diff against the cart as it is now, reporting what it could not restore. */
+  /**
+   * Reverses a recorded diff against the cart as it is now, reporting what it could not restore.
+   * Interruption works as for `applyCartChanges`.
+   */
   readonly undoCartChanges: (recorded: CartDiff) => Effect.Effect<CartUndoResult, SilpoSessionError>
 }
 
@@ -97,12 +106,17 @@ export interface SilpoClientShape {
     { readonly authorizationUrl: string; readonly pending: PendingSilpoAuthorization },
     SilpoUnavailable
   >
-  /** Finishes it, creating the actor's SilpoConnection, not shared with the Household. */
+  /**
+   * Finishes it, creating the actor's SilpoConnection. It replaces their earlier one and revokes
+   * its tokens. The new connection is never shared, so a Member who had shared their cart has to
+   * share it again, and apps/api has to tell them. `SilpoCartAlreadyShared` is the store's typed
+   * refusal of `create`, which an unshared connection does not meet.
+   */
   readonly completeAuthorization: (
     actor: SilpoActor,
     pending: PendingSilpoAuthorization,
     callback: SilpoAuthorizationCallback
-  ) => Effect.Effect<SilpoConnection, SilpoAuthorizationRejected | SilpoUnavailable>
+  ) => Effect.Effect<SilpoConnection, SilpoAuthorizationRejected | SilpoCartAlreadyShared | SilpoUnavailable>
   /**
    * The SilpoConnection whose cart the actor may use: `connectionId` when given (as undo does, to
    * reach the cart a checkpoint changed), otherwise their own, otherwise the one shared with their
@@ -118,8 +132,15 @@ export interface SilpoClientShape {
     use: (session: SilpoSession) => Effect.Effect<A, E, R>,
     connectionId?: SilpoConnectionId
   ) => Effect.Effect<A, E | SilpoAccessError, Exclude<R, Scope.Scope>>
-  /** The owner grants or withdraws the Household's access to their cart. */
-  readonly setShared: (actor: SilpoActor, shared: boolean) => Effect.Effect<void, SilpoNotConnected | SilpoUnavailable>
+  /**
+   * The owner grants or withdraws the Household's access to their cart. A Household has at most
+   * one shared cart, so granting it while another Member shares theirs is `SilpoCartAlreadyShared`,
+   * for apps/api to offer to replace that one.
+   */
+  readonly setShared: (
+    actor: SilpoActor,
+    shared: boolean
+  ) => Effect.Effect<void, SilpoNotConnected | SilpoCartAlreadyShared | SilpoUnavailable>
   /** Removes the actor's own connection, revoking its tokens at Silpo where it can. */
   readonly disconnect: (actor: SilpoActor) => Effect.Effect<void, SilpoUnavailable>
   /** Re-encrypts a connection's tokens with the current key; true when it rewrote them. */
@@ -133,6 +154,9 @@ const defaultLifetimeSeconds = 3_600
 const metadataTtlMillis = 60 * 60_000
 
 const storeError = new SilpoUnavailable({ reason: "Store" })
+
+/** A store's typed refusal, as opposed to its I/O failure. */
+const isRefusal = <E>(error: E): error is Exclude<E, SilpoStoreUnavailable> => !(error instanceof SilpoStoreUnavailable)
 
 const bindingOf = (connection: SilpoConnection): TokenBinding => ({
   connectionId: connection.id,
@@ -159,8 +183,11 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
         Option.none<{ readonly metadata: AuthorizationServerMetadata; readonly at: number }>()
       )
 
-      const store = <A>(effect: Effect.Effect<A, unknown>): Effect.Effect<A, SilpoUnavailable> =>
-        Effect.mapError(effect, () => storeError)
+      /** A store's I/O failure becomes `SilpoUnavailable`; its typed refusals pass through. */
+      const store = <A, E>(
+        effect: Effect.Effect<A, E>
+      ): Effect.Effect<A, Exclude<E, SilpoStoreUnavailable> | SilpoUnavailable> =>
+        Effect.mapError(effect, (error) => (isRefusal(error) ? error : storeError))
 
       const metadata = Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis
@@ -205,6 +232,24 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
           expiresAt: now + Option.getOrElse(issued.expiresIn, () => defaultLifetimeSeconds) * 1000,
           scope: Option.orElse(issued.scope, () => Option.flatMap(previous, (tokens) => tokens.scope))
         }))
+
+      const readTokens = (stored: StoredSilpoConnection) =>
+        decryptTokens(settings, stored.tokens, bindingOf(stored.connection)).pipe(
+          // A row that does not decrypt was copied, tampered with or encrypted by a removed key.
+          // It is not marked, since a misconfigured key would otherwise mark every connection.
+          Effect.mapError(() => new SilpoReauthorizationRequired({ connectionId: stored.connection.id }))
+        )
+
+      /** Revokes a stored connection's tokens at Silpo, where they can be read and Silpo allows it. */
+      const revoke = (stored: StoredSilpoConnection) =>
+        Effect.gen(function* () {
+          const tokens = yield* Effect.option(readTokens(stored))
+          const server = yield* Effect.option(metadata)
+          if (Option.isSome(tokens) && Option.isSome(server) && server.value.issuer === tokens.value.issuer) {
+            const token = Option.getOrElse(tokens.value.refreshToken, () => tokens.value.accessToken)
+            yield* revokeToken(http, server.value, tokens.value.clientId, token)
+          }
+        })
 
       const startAuthorization = Effect.fn("SilpoClient.startAuthorization")(function* (actor: SilpoActor) {
         const server = yield* metadata
@@ -274,7 +319,9 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
           sharedWithHousehold: false,
           status: "Connected"
         }
+        const replaced = yield* store(connections.forMember(actor.memberId))
         yield* store(connections.create({ connection, tokens: encryptTokens(settings, tokens, bindingOf(connection)) }))
+        if (Option.isSome(replaced)) yield* revoke(replaced.value)
         yield* Effect.logInfo("silpo.connect").pipe(Effect.annotateLogs({ outcome: "connected" }))
         return connection
       })
@@ -307,14 +354,15 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
             Effect.andThen(Effect.fail(new SilpoReauthorizationRequired({ connectionId: id })))
           )
 
-      const readTokens = (stored: StoredSilpoConnection) =>
-        decryptTokens(settings, stored.tokens, bindingOf(stored.connection)).pipe(
-          // A row that does not decrypt was copied, tampered with or encrypted by a removed key.
-          // It is not marked, since a misconfigured key would otherwise mark every connection.
-          Effect.mapError(() => new SilpoReauthorizationRequired({ connectionId: stored.connection.id }))
-        )
-
       const isFresh = (tokens: SilpoTokens, now: number): boolean => tokens.expiresAt - expirySkewMillis > now
+
+      /**
+       * The refresh lock, shielded from interruption. Silpo may use up the refresh token as soon
+       * as it gets it, so a caller that goes away (a cancelled MCP request, say) must not stop the
+       * new tokens from being stored: the lock would keep its mark and the Member would have to
+       * connect again. The wait for the lock and each call inside it keep their own timeouts.
+       */
+      const locked: typeof refreshLock.run = (id, refreshing) => Effect.uninterruptible(refreshLock.run(id, refreshing))
 
       /**
        * Refreshes under the connection's lock, so one refresh token is sent once across processes.
@@ -325,7 +373,7 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
       const refresh = (id: SilpoConnectionId, staleAccessToken: Redacted.Redacted) =>
         Effect.gen(function* () {
           let refreshed = Option.none<SilpoTokens>()
-          yield* refreshLock.run(
+          yield* locked(
             id,
             Effect.gen(function* () {
               const current = yield* required(yield* store(connections.get(id)), new SilpoNotConnected())
@@ -365,6 +413,7 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
           Effect.catchTags({
             SilpoRefreshBusy: () => Effect.fail(new SilpoUnavailable({ reason: "RefreshBusy" })),
             SilpoRefreshInterrupted: () => markReauthorization(id),
+            SilpoConnectionGone: () => Effect.fail(new SilpoNotConnected()),
             SilpoStoreUnavailable: () => Effect.fail(storeError),
             TokenRequestFailed: (error) => {
               switch (error.kind) {
@@ -405,7 +454,7 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
           const listed = yield* session.listTools.pipe(
             Effect.catchTag("McpUnauthorized", () => markReauthorization(id))
           )
-          const tools = makeTools(session, verifyTools(listed))
+          const tools = makeTools(session, verifyTools(listed, settings.toolAllowlist), settings.toolAllowlist)
           yield* Effect.logDebug("silpo.session").pipe(Effect.annotateLogs({ usableTools: tools.usable.size }))
           return tools
         })
@@ -451,12 +500,7 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
       const disconnect = Effect.fn("SilpoClient.disconnect")(function* (actor: SilpoActor) {
         const own = yield* store(connections.forMember(actor.memberId))
         if (Option.isNone(own)) return
-        const tokens = yield* Effect.option(readTokens(own.value))
-        const server = yield* Effect.option(metadata)
-        if (Option.isSome(tokens) && Option.isSome(server) && server.value.issuer === tokens.value.issuer) {
-          const token = Option.getOrElse(tokens.value.refreshToken, () => tokens.value.accessToken)
-          yield* revokeToken(http, server.value, tokens.value.clientId, token)
-        }
+        yield* revoke(own.value)
         yield* store(connections.remove(own.value.connection.id))
       })
 
@@ -468,7 +512,7 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
         Effect.gen(function* () {
           const before = yield* store(connections.get(id))
           if (Option.isNone(before) || before.value.tokens.keyId === settings.currentKey.id) return false
-          yield* refreshLock.run(
+          yield* locked(
             id,
             Effect.gen(function* () {
               const stored = yield* required(yield* store(connections.get(id)), storeError)
@@ -481,6 +525,7 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
           Effect.catchTags({
             SilpoRefreshBusy: () => Effect.fail(new SilpoUnavailable({ reason: "RefreshBusy" })),
             SilpoRefreshInterrupted: () => Effect.succeed(false),
+            SilpoConnectionGone: () => Effect.succeed(false),
             SilpoStoreUnavailable: () => Effect.fail(storeError)
           })
         )

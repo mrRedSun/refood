@@ -79,6 +79,26 @@ describe("apps/api endpoints", () => {
     })
   )
 
+  it.live("keeps the invite token out of the logs, also when the origin check refuses", () =>
+    Effect.gen(function* () {
+      const state = emptyState()
+      const lines: string[] = []
+      const app = yield* makeTestApp(state, undefined, undefined, { logLines: lines })
+      const { path } = yield* householdWithInvite(state, app)
+      const token = path.slice("/invite/".length)
+      const petro = yield* member(state, "Petro")
+
+      yield* app.request("GET", path, { session: petro.session })
+      const refused = yield* app.request("POST", path, { session: petro.session, origin: "null" })
+      assert.strictEqual(refused.status, 403)
+
+      const logged = lines.join("\n")
+      assert.include(logged, "/invite/REDACTED")
+      assert.include(logged, "Refused a request from another origin")
+      assert.notInclude(logged, token)
+    })
+  )
+
   it.live("needs a session for the Member's endpoints", () =>
     Effect.gen(function* () {
       const state = emptyState()

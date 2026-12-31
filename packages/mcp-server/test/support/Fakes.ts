@@ -201,7 +201,14 @@ const repositories = (world: World, scope: typeof home): Repositories => {
         }),
       removeSlot: unused
     },
-    lists: { get: unused, forPlan: unused, create: unused, setItems: unused, remove: unused },
+    lists: {
+      get: unused,
+      forPlan: unused,
+      latest: Effect.die("not used by these tests"),
+      create: unused,
+      setItems: unused,
+      remove: unused
+    },
     household: Effect.die("not used by these tests")
   }
 }

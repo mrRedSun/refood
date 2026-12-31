@@ -33,7 +33,7 @@ An ingredient amount that a model read from imported material is `FromSource | F
 - `FromFrame` carries the frame or photo it was read from.
 - `Estimated` carries the basis for the guess.
 
-Only the evidence parser constructs `FromSource`, and only when the quoted span is actually found in the collected text; anything else becomes `Estimated`. Every screen, message and tool result shows which case it is. An amount stated in a page's JSON-LD or typed by a Member carries no confidence value, so a Member's edit settles an estimate.
+Only the evidence parser constructs `FromSource`, and only when the quoted span is found on word boundaries in the text collected from that same source, holds exactly one amount, which is the claimed number with the claimed unit after it, and names the ingredient; anything else becomes `Estimated`. Every screen, message and tool result shows which case it is. An amount stated in a page's JSON-LD or typed by a Member carries no confidence value, so a Member's edit settles an estimate.
 
 ## Silpo
 
