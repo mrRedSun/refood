@@ -44,3 +44,6 @@ export type ChatThreadId = typeof ChatThreadId.Type
 
 export const CookingSessionId = Uuid.pipe(Schema.brand("CookingSessionId"))
 export type CookingSessionId = typeof CookingSessionId.Type
+
+export const InviteId = Uuid.pipe(Schema.brand("InviteId"))
+export type InviteId = typeof InviteId.Type
