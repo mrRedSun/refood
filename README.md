@@ -49,7 +49,7 @@ Packages export their TypeScript sources directly, and Node runs the apps withou
 
 The import matrix in `scripts/import-matrix.ts` says which workspace packages each package may import. ESLint checks source imports against it, and `pnpm check:workspace` checks each `package.json` and `tsconfig.json`: a new package must be added to the matrix and referenced from the root `tsconfig.json`.
 
-Container images hold one app and the packages it imports: `docker build --build-arg APP=api .` (or `APP=bot`).
+Container images hold one app and the packages it imports: `docker build --build-arg APP=api .` (or `APP=bot`). The api image also carries the built web app, and both carry the pinned media tools. Pushes to `main` publish them to GHCR; [`docs/deploy.md`](docs/deploy.md) runs them with Docker Compose.
 
 The gate files (CI, checks, workspace config, `Dockerfile`, `scripts/`, agent rules) have the owner as code owner (`.github/CODEOWNERS`).
 
@@ -58,3 +58,4 @@ The gate files (CI, checks, workspace config, `Dockerfile`, `scripts/`, agent ru
 - [Glossary](GLOSSARY.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Architecture decisions](docs/adr/)
+- [Deploying](docs/deploy.md)
