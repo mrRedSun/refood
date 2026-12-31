@@ -86,16 +86,24 @@ export const scriptedModel = (dictionary: Readonly<Record<string, string>>) =>
       Effect.fromOption(Option.fromNullishOr(dictionary[line]), () => `No scripted translation for "${line}"`).pipe(
         Effect.orDie
       )
-    const translateAll = (lines: readonly string[] | undefined) =>
-      lines === undefined ? Effect.succeed(undefined) : Effect.forEach(lines, translate)
 
     const answer = (text: RecipeText) =>
       Effect.gen(function* () {
         const title = text.title === undefined ? undefined : yield* translate(text.title)
-        const ingredients = yield* translateAll(text.ingredients)
-        const steps = yield* translateAll(text.steps)
+        // The seeded Recipes have no notes or step titles, so each line is just its name or its text.
+        const ingredients =
+          text.ingredients === undefined
+            ? undefined
+            : yield* Effect.forEach(text.ingredients, (line) =>
+                Effect.map(translate(line.name), (name) => ({ name }))
+              )
+        const steps =
+          text.steps === undefined
+            ? undefined
+            : yield* Effect.forEach(text.steps, (line) => Effect.map(translate(line.text), (step) => ({ text: step })))
         return {
           ...(title === undefined ? {} : { title }),
+          ...(text.details === undefined ? {} : { details: {} }),
           ...(ingredients === undefined ? {} : { ingredients }),
           ...(steps === undefined ? {} : { steps })
         }

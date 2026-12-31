@@ -14,9 +14,7 @@ import {
   ImageUnavailable,
   ImageUnsupported,
   type PhotoChoice,
-  type PhotoCredit,
   PhotoNotFound,
-  type PhotoRef,
   PhotoSourceUnavailable,
   type RecipeId,
   type RecipeRevisionId,
@@ -71,7 +69,7 @@ const asMember = Effect.provideService(ChangeContext, { checkpoint: Option.none(
 
 const notFound = (error: NotFound) => (error.kind === "Recipe" ? Effect.fail(new RecipeNotFound()) : Effect.die(error))
 
-const view = (recipe: StoredRecipe): RecipeView => ({
+export const view = (recipe: StoredRecipe): RecipeView => ({
   id: recipe.id,
   revisionId: recipe.revisionId,
   revisionNumber: recipe.revisionNumber,

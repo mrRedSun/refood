@@ -244,6 +244,7 @@ describe.skipIf(!hasTestDatabase)(
           const translated = yield* json(TranslatedRecipeView, first)
           assert.deepStrictEqual(translated.fields, {
             title: "translated",
+            details: "translated",
             ingredients: "translated",
             steps: "translated"
           })

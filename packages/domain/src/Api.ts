@@ -18,6 +18,7 @@ import { ConnectedClient, CreatedPersonalToken, McpAccessNotFound, NewPersonalTo
 import { PhotoRef, PhotoSearchResult, RecipeImage } from "./Photo.ts"
 import { TelegramAccount, TelegramLinkNotFound, TelegramUserId } from "./TelegramLink.ts"
 import { Ingredient, RecipeContent, RecipeStep } from "./Recipe.ts"
+import { recipeDetails } from "./RevisionDiff.ts"
 import { TextOrigin, TranslatableField } from "./Translation.ts"
 import { AggregateVersion } from "./Version.ts"
 
@@ -186,6 +187,11 @@ export const RecipeChangeView = Schema.TaggedUnion({
   IngredientRemoved: { ingredient: Ingredient },
   IngredientChanged: { before: Ingredient, after: Ingredient },
   StepsChanged: { before: Schema.Array(RecipeStep), after: Schema.Array(RecipeStep) },
+  DetailChanged: {
+    detail: Schema.Literals(recipeDetails),
+    before: Schema.OptionFromNullOr(Schema.String),
+    after: Schema.OptionFromNullOr(Schema.String)
+  },
   ImageChanged: { before: Schema.OptionFromNullOr(RecipeImage), after: Schema.OptionFromNullOr(RecipeImage) }
 })
 

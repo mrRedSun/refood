@@ -24,8 +24,13 @@ const prefixed = (request: TranslationRequest): RecipeText => {
   const mark = (text: string) => `[${request.to}] ${text}`
   return {
     ...(request.text.title === undefined ? {} : { title: mark(request.text.title) }),
-    ...(request.text.ingredients === undefined ? {} : { ingredients: request.text.ingredients.map(mark) }),
-    ...(request.text.steps === undefined ? {} : { steps: request.text.steps.map(mark) })
+    ...(request.text.details === undefined ? {} : { details: request.text.details }),
+    ...(request.text.ingredients === undefined
+      ? {}
+      : { ingredients: request.text.ingredients.map((line) => ({ ...line, name: mark(line.name) })) }),
+    ...(request.text.steps === undefined
+      ? {}
+      : { steps: request.text.steps.map((line) => ({ ...line, text: mark(line.text) })) })
   }
 }
 

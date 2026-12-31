@@ -1,10 +1,31 @@
 import { assert, describe, layer } from "@effect/vitest"
-import { AgentEvent, ChatMessage, ChatThread, ChefEvent, RecipeView } from "@refood/domain"
-import { Deferred, Effect, Fiber, Schema, Stream } from "effect"
+import { AgentEvent, ChatMessage, ChatThread, ChefEvent, RecipeView, SavedSuggestion } from "@refood/domain"
+import { Deferred, Effect, Fiber, Option, Schema, Stream } from "effect"
 import { type Browser, json } from "./support/Browser.ts"
 import { hasTestDatabase } from "./support/Database.ts"
 import { callsTool, says } from "./support/ScriptedModel.ts"
 import { beetSalad, createRecipe, E2e, events, inHousehold, joining, person, Tagged } from "./support/World.ts"
+
+/** A Recipe the chef may save: the standard refuses the bare one a Member types. */
+const completeSalad = () => ({
+  ...beetSalad(),
+  description: "Beetroot with dill.",
+  prepMinutes: 5,
+  cookMinutes: 40,
+  totalMinutes: 45,
+  equipment: ["saucepan, 2 l"],
+  storage: "Keeps two days in the fridge.",
+  ingredients: beetSalad().ingredients.map((ingredient, index) =>
+    index === 0 ? ingredient : { ...ingredient, amount: { quantity: 5, unit: "g" } }
+  ),
+  steps: beetSalad().steps.map((step, index) => ({
+    ...step,
+    title: index === 0 ? "Boil" : "Dress",
+    timerSeconds: index === 0 ? 2400 : 300,
+    doneWhen: "Done when tender.",
+    uses: [{ ingredient: index, amount: index === 0 ? { quantity: 400, unit: "g" } : { quantity: 5, unit: "g" } }]
+  }))
+})
 
 const newThread = (browser: Browser) =>
   Effect.flatMap(browser.request("POST", "/api/chat/threads"), (page) => json(ChatThread, page))
@@ -23,6 +44,35 @@ const turn = (browser: Browser, thread: ChatThread, message: string) =>
 
 const tags = (found: readonly { readonly _tag: string }[]) => found.map((event) => event._tag)
 
+/** The arguments of a `suggest_recipe` call that meets the chef's standard. */
+const suggestion = {
+  title: "Buttered beets",
+  locale: "en",
+  servings: 2,
+  description: "Sweet beets glazed in butter.",
+  prepMinutes: 5,
+  cookMinutes: 20,
+  totalMinutes: 25,
+  equipment: ["saucepan, 2 l"],
+  ingredients: [
+    { name: "Beetroot", quantity: 400, unit: "g" },
+    { name: "Butter", quantity: 20, unit: "g" }
+  ],
+  steps: [
+    {
+      title: "Glaze",
+      text: "Cook the beetroot in the butter until tender.",
+      minutes: 20,
+      doneWhen: "A knife goes through easily.",
+      uses: [
+        { ingredient: "Beetroot", quantity: 400 },
+        { ingredient: "Butter", quantity: 20 }
+      ]
+    }
+  ],
+  storage: "Keeps two days in the fridge."
+}
+
 describe.skipIf(!hasTestDatabase)("chat end to end", () => {
   layer(E2e.layer, { timeout: "30 seconds", excludeTestServices: true })((it) => {
     it.effect("runs a turn that saves a Recipe, keeps the conversation, and undoes it", () =>
@@ -30,7 +80,7 @@ describe.skipIf(!hasTestDatabase)("chat end to end", () => {
         const { model } = yield* E2e
         const { browser } = yield* inHousehold(person("Olena"), "Kovals")
         const thread = yield* newThread(browser)
-        model.script(callsTool("create_recipe", { content: beetSalad() }), says("Saved your beet salad."))
+        model.script(callsTool("create_recipe", { content: completeSalad() }), says("Saved your beet salad."))
         const answered = yield* turn(browser, thread, "Save my beet salad")
         assert.deepStrictEqual(tags(answered), [
           "ToolStarted",
@@ -64,6 +114,42 @@ describe.skipIf(!hasTestDatabase)("chat end to end", () => {
         const undone = yield* browser.request("POST", `/api/checkpoints/${checkpoint?.checkpointId ?? ""}/undo`)
         assert.strictEqual(undone.status, 200, undone.text)
         assert.deepStrictEqual(yield* recipes(), [])
+      })
+    )
+
+    it.effect("keeps a suggested Recipe's card in the thread, and saves it once, undoably", () =>
+      Effect.gen(function* () {
+        const { model } = yield* E2e
+        const { browser } = yield* inHousehold(person("Olena"), "Kovals")
+        const { browser: stranger } = yield* inHousehold(person("Iryna"), "Shevchenky")
+        const thread = yield* newThread(browser)
+        model.script(callsTool("suggest_recipe", suggestion), says("Here is a quick one."))
+        const answered = yield* turn(browser, thread, "What can I cook in 30 minutes?")
+        assert.include(tags(answered), "Card")
+
+        const [, reply] = yield* messagesOf(browser, thread)
+        const [shown] = reply?.cards ?? []
+        assert.strictEqual(shown?.card._tag, "Suggestion")
+        const save = (who: Browser) => who.request("POST", `/api/chat/cards/${shown?.id ?? ""}/save`)
+        const saved = (who: Browser) => Effect.flatMap(save(who), (page) => json(SavedSuggestion, page))
+
+        assert.strictEqual((yield* save(stranger)).status, 404)
+        const first = yield* saved(browser)
+        assert.strictEqual(first.recipe.content.title, "Buttered beets")
+        assert.strictEqual(first.recipe.content.storage, "Keeps two days in the fridge.")
+        assert.strictEqual((yield* saved(browser)).recipe.id, first.recipe.id)
+        const [, reloaded] = yield* messagesOf(browser, thread)
+        const card = reloaded?.cards[0]?.card
+        assert.deepStrictEqual(
+          card?._tag === "Suggestion" ? Option.getOrNull(card.savedAs) : null,
+          first.recipe.id
+        )
+
+        const checkpoint = Option.getOrThrow(first.checkpointId)
+        const undone = yield* browser.request("POST", `/api/checkpoints/${checkpoint}/undo`)
+        assert.strictEqual(undone.status, 200, undone.text)
+        assert.strictEqual((yield* browser.request("GET", `/api/recipes/${first.recipe.id}`)).status, 404)
+        assert.notStrictEqual((yield* saved(browser)).recipe.id, first.recipe.id)
       })
     )
 

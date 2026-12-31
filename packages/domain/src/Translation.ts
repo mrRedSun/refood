@@ -70,6 +70,10 @@ const detailKeys = ["description", "equipment", "tips", "storage"] as const
 const ingredientKeys = ["note", "group", "substitutes"] as const
 const stepKeys = ["title", "doneWhen"] as const
 
+/** Whether the Recipe has any text of its own in `field`. An empty one needs no translator. */
+export const hasText = (content: RecipeContent, field: TranslatableField): boolean =>
+  field !== "details" || detailKeys.some((key) => content[key] !== undefined)
+
 /** The text of `fields` in a Recipe's content, ready to hand to a translator. */
 export const recipeText = (content: RecipeContent, fields: readonly TranslatableField[]): RecipeText => {
   const wanted = new Set(fields)

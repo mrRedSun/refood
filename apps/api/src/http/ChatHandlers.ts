@@ -1,10 +1,10 @@
 import { AgentRuntime, AskChef } from "@refood/agent"
-import { ChatThreadRepository, type HouseholdScope } from "@refood/db"
+import { ChatThreadRepository, type HouseholdScope, SuggestionStore } from "@refood/db"
 import { ChefEvent, type ChefQuestionPayload, CurrentMember, HouseholdContextSource, RefoodApi } from "@refood/domain"
 import { Effect, Stream } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { householdScope } from "./HouseholdScope.ts"
-import { RecipeAccess } from "./RecipeHandlers.ts"
+import { RecipeAccess, view } from "./RecipeHandlers.ts"
 import { revisionState } from "./Revisions.ts"
 
 /** The most messages a thread shows. */
@@ -24,6 +24,7 @@ export const ChatHandlers = HttpApiBuilder.group(
     const chef = yield* AskChef
     const recipes = yield* RecipeAccess
     const context = yield* HouseholdContextSource
+    const suggestions = yield* SuggestionStore
 
     const viewer = Effect.flatMap(Effect.service(CurrentMember), householdScope)
 
@@ -78,6 +79,12 @@ export const ChatHandlers = HttpApiBuilder.group(
         )
       )
       .handle("apply", ({ payload }) => Effect.map(viewer, (scope) => agent.apply(scope, payload)))
+      .handle("saveSuggestion", ({ params }) =>
+        Effect.gen(function* () {
+          const saved = yield* suggestions.save(yield* viewer, params.cardId)
+          return { recipe: view(saved.recipe), checkpointId: saved.checkpointId }
+        })
+      )
       .handle("chef", ({ payload }) => Effect.flatMap(viewer, (scope) => ask(scope, payload)))
   })
 )

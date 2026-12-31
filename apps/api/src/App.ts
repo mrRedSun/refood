@@ -77,13 +77,14 @@ const MediaSettingsLive = Layer.effect(
 )
 
 /** Stored images and the dish photo finder. Needs the fetcher every supplied link goes through. */
-const MediaLive = Layer.mergeAll(
-  MediaStore.layer.pipe(Layer.provide([NodeFileSystem.layer, Path.layer, MediaSettingsLive])),
-  PhotoSearch.layer.pipe(Layer.provide([FetchHttpClient.layer, PhotoSettingsLive]))
-)
+const mediaWith = (photoHttp: Layer.Layer<HttpClient.HttpClient>) =>
+  Layer.mergeAll(
+    MediaStore.layer.pipe(Layer.provide([NodeFileSystem.layer, Path.layer, MediaSettingsLive])),
+    PhotoSearch.layer.pipe(Layer.provide([photoHttp, PhotoSettingsLive]))
+  )
 
 /** The repositories on Postgres, migrated before the first request, and what else needs the database. */
-const RepositoriesLive = Layer.mergeAll(
+const repositoriesWith = (media: ReturnType<typeof mediaWith>) => Layer.mergeAll(
   MemberRepositoryLive,
   SessionRepositoryLive,
   SignInAttemptRepositoryLive,
@@ -99,7 +100,7 @@ const RepositoriesLive = Layer.mergeAll(
   TranslationCacheAccess.layer,
   SilpoLive,
   SuggestionStoreLive,
-  DishPhotosLive.pipe(Layer.provide([MediaLive, MediaSettingsLive])),
+  DishPhotosLive.pipe(Layer.provide([media, MediaSettingsLive])),
   PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
   HouseholdData.layer,
   MediaAccess.layer,
@@ -123,6 +124,8 @@ export interface ServiceParts<E> {
   readonly fetcher: Layer.Layer<GuardedFetch, Config.ConfigError>
   /** The HTTP client toward Silpo's authorization server and MCP endpoint. */
   readonly silpoHttp: Layer.Layer<HttpClient.HttpClient>
+  /** The HTTP client toward the openly licensed photo sources. */
+  readonly photoHttp: Layer.Layer<HttpClient.HttpClient>
 }
 
 /** The parts main.ts runs with. */
@@ -130,7 +133,8 @@ export const liveParts = {
   settings: ApiSettings.layer,
   model: ModelProviderLive,
   fetcher: GuardedFetch.layerLive,
-  silpoHttp: FetchHttpClient.layer
+  silpoHttp: FetchHttpClient.layer,
+  photoHttp: FetchHttpClient.layer
 } satisfies ServiceParts<Config.ConfigError>
 
 /** ImportJobs over the whole importer. Needs the fetcher, the model, the catalogue and the stores. */
@@ -149,15 +153,16 @@ const ModelFeatures = Layer.mergeAll(
  * one tool surface that the agent and `/mcp` share. Configuration outside `parts.settings`
  * (`DATABASE_URL`, `MODEL_*`, `SILPO_*`, `REFOOD_*`) comes from the current `ConfigProvider`.
  */
-export const servicesWith = <E>(parts: ServiceParts<E>) =>
-  AgentRuntime.layer.pipe(
+export const servicesWith = <E>(parts: ServiceParts<E>) => {
+  const media = mediaWith(parts.photoHttp)
+  return AgentRuntime.layer.pipe(
     Layer.provideMerge(McpTools.layer),
     Layer.provideMerge(ModelFeatures),
     Layer.provideMerge(
       Layer.mergeAll(
-        RepositoriesLive.pipe(Layer.provide(parts.silpoHttp)),
+        repositoriesWith(media).pipe(Layer.provide(parts.silpoHttp)),
         CatalogueLive,
-        MediaLive,
+        media,
         OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
         parts.model.pipe(Layer.provideMerge(ModelProviderSettings.layer), Layer.provide(FetchHttpClient.layer))
       )
@@ -165,6 +170,7 @@ export const servicesWith = <E>(parts: ServiceParts<E>) =>
     Layer.provideMerge(Layer.mergeAll(parts.fetcher, SecureRandom.layerWebCrypto)),
     Layer.provideMerge(parts.settings)
   )
+}
 
 const NodeServer = Layer.unwrap(
   Effect.map(Effect.service(ApiSettings), (settings) =>
