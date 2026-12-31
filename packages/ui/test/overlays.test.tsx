@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, render, renderHook, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { MotionGlobalConfig } from "motion/react"
 import { useState } from "react"
@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest"
 import {
   AssistantMessage,
   ChangesAppliedCard,
+  CookingStep,
   RecipeMessageCard,
   Sheet,
   Soup,
@@ -80,6 +81,28 @@ describe("Sheet", () => {
     })
   })
 
+  it("makes the page behind it inert while open, and only while open", async () => {
+    const elsewhere = document.createElement("div")
+    elsewhere.setAttribute("inert", "")
+    document.body.append(elsewhere)
+    const { container } = render(<SheetHarness />)
+    expect(container.hasAttribute("inert")).toBe(false)
+
+    await userEvent.click(screen.getByRole("button", { name: "Список покупок" }))
+    const dialog = screen.getByRole("dialog", { name: "Список покупок" })
+    expect(container.hasAttribute("inert")).toBe(true)
+    expect(dialog.closest("[inert]")).toBeNull()
+
+    await userEvent.keyboard("{Escape}")
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull()
+    })
+    expect(container.hasAttribute("inert")).toBe(false)
+    // Something that was inert before the sheet opened stays inert.
+    expect(elsewhere.hasAttribute("inert")).toBe(true)
+    elsewhere.remove()
+  })
+
   it("dismisses on a long or fast downward drag only", () => {
     expect(shouldDismiss({ offset: { x: 0, y: dismissDistance + 1 }, velocity: { x: 0, y: 0 } })).toBe(true)
     expect(shouldDismiss({ offset: { x: 0, y: 20 }, velocity: { x: 0, y: 900 } })).toBe(true)
@@ -123,7 +146,16 @@ describe("Toast", () => {
   it("announces politely, runs its action once and then leaves", async () => {
     const onAction = vi.fn()
     const onDismiss = vi.fn()
-    render(<Toast open message="Зміни застосовано" actionLabel="Скасувати" onAction={onAction} onDismiss={onDismiss} />)
+    render(
+      <Toast
+        open
+        id={1}
+        message="Зміни застосовано"
+        actionLabel="Скасувати"
+        onAction={onAction}
+        onDismiss={onDismiss}
+      />
+    )
     expect(screen.getByRole("status").getAttribute("aria-live")).toBe("polite")
     expect(screen.getByText("Зміни застосовано")).toBeDefined()
     await userEvent.click(screen.getByRole("button", { name: "Скасувати" }))
@@ -136,7 +168,7 @@ describe("Toast", () => {
   it("dismisses itself after its duration", () => {
     vi.useFakeTimers()
     const onDismiss = vi.fn()
-    render(<Toast open message="Готово" duration={3000} onDismiss={onDismiss} />)
+    render(<Toast open id={1} message="Готово" duration={3000} onDismiss={onDismiss} />)
     act(() => {
       vi.advanceTimersByTime(2999)
     })
@@ -144,6 +176,81 @@ describe("Toast", () => {
     act(() => {
       vi.advanceTimersByTime(1)
     })
+    expect(onDismiss).toHaveBeenCalledOnce()
+  })
+
+  const advance = (ms: number) => {
+    act(() => {
+      vi.advanceTimersByTime(ms)
+    })
+  }
+
+  it("keeps its timer when the parent passes a new onDismiss on each render, and calls the latest", () => {
+    vi.useFakeTimers()
+    const first = vi.fn()
+    const latest = vi.fn()
+    const { rerender } = render(<Toast open id={1} message="Готово" duration={3000} onDismiss={first} />)
+    for (let i = 0; i < 4; i++) {
+      advance(500)
+      rerender(<Toast open id={1} message="Готово" duration={3000} onDismiss={() => undefined} />)
+    }
+    rerender(<Toast open id={1} message="Готово" duration={3000} onDismiss={latest} />)
+    advance(999)
+    expect(latest).not.toHaveBeenCalled()
+    advance(1)
+    expect(latest).toHaveBeenCalledOnce()
+    expect(first).not.toHaveBeenCalled()
+  })
+
+  it("restarts for a new notice with the same message", () => {
+    vi.useFakeTimers()
+    const onDismiss = vi.fn()
+    const { rerender } = render(<Toast open id={1} message="Додано в кошик" duration={3000} onDismiss={onDismiss} />)
+    advance(2000)
+    rerender(<Toast open id={2} message="Додано в кошик" duration={3000} onDismiss={onDismiss} />)
+    advance(2999)
+    expect(onDismiss).not.toHaveBeenCalled()
+    advance(1)
+    expect(onDismiss).toHaveBeenCalledOnce()
+  })
+
+  it("pauses while hovered or holding focus, then finishes the time that was left", () => {
+    vi.useFakeTimers()
+    const onDismiss = vi.fn()
+    render(
+      <Toast
+        open
+        id={1}
+        message="Додано в кошик"
+        actionLabel="Скасувати"
+        onAction={vi.fn()}
+        duration={3000}
+        onDismiss={onDismiss}
+      />
+    )
+    const undo = screen.getByRole("button", { name: "Скасувати" })
+    const card = undo.parentElement
+    if (card === null) throw new Error("the toast has no card")
+
+    advance(1000)
+    fireEvent.pointerEnter(card)
+    advance(60_000)
+    expect(onDismiss).not.toHaveBeenCalled()
+    fireEvent.pointerLeave(card)
+
+    advance(1000)
+    act(() => {
+      undo.focus()
+    })
+    advance(60_000)
+    expect(onDismiss).not.toHaveBeenCalled()
+    act(() => {
+      undo.blur()
+    })
+
+    advance(999)
+    expect(onDismiss).not.toHaveBeenCalled()
+    advance(1)
     expect(onDismiss).toHaveBeenCalledOnce()
   })
 })
@@ -196,6 +303,56 @@ describe("chat messages", () => {
   })
 })
 
+describe("ChangesAppliedCard undo", () => {
+  const card = (props: { readonly onUndo: () => void; readonly pending?: boolean }) => (
+    <ChangesAppliedCard
+      title="Змінено «Сирники»"
+      changes={[{ kind: "removed", text: "Цукор" }]}
+      kindLabels={{ added: "Додано", removed: "Вилучено", changed: "Змінено" }}
+      undoLabel="Скасувати"
+      undoneLabel="Скасовано"
+      {...props}
+    />
+  )
+
+  it("sends one undo for a double tap, and marks the button busy while it runs", async () => {
+    const onUndo = vi.fn()
+    const Harness = () => {
+      const [pending, setPending] = useState(false)
+      return card({
+        pending,
+        onUndo: () => {
+          onUndo()
+          setPending(true)
+        }
+      })
+    }
+    render(<Harness />)
+    const button = screen.getByRole("button", { name: "Скасувати" })
+    await userEvent.dblClick(button)
+    expect(onUndo).toHaveBeenCalledOnce()
+    expect(button.getAttribute("aria-busy")).toBe("true")
+    expect(button.getAttribute("aria-disabled")).toBe("true")
+  })
+
+  it("ignores a second tap before the parent re-renders, and allows a retry once pending ends", () => {
+    const onUndo = vi.fn()
+    const { rerender } = render(card({ onUndo }))
+    const button = screen.getByRole("button", { name: "Скасувати" })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(onUndo).toHaveBeenCalledOnce()
+
+    // The undo ran and failed: pending went true, then false, so the Member may try again.
+    rerender(card({ onUndo, pending: true }))
+    fireEvent.click(button)
+    expect(onUndo).toHaveBeenCalledOnce()
+    rerender(card({ onUndo, pending: false }))
+    fireEvent.click(button)
+    expect(onUndo).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe("StepTimer", () => {
   const labels = { start: "Запустити", pause: "Пауза", resume: "Продовжити", reset: "Скинути", done: "Час вийшов" }
 
@@ -226,5 +383,50 @@ describe("StepTimer", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Скинути" }))
     expect(screen.getByRole("timer").textContent).toBe("3:00")
+  })
+
+  it("stops ticking at zero and calls an inline onDone exactly once", async () => {
+    let now = 0
+    const clock = () => now
+    const onDone = vi.fn()
+    const setInterval = vi.spyOn(window, "setInterval")
+    const clearInterval = vi.spyOn(window, "clearInterval")
+    const timer = () => (
+      <StepTimer
+        durationMs={60_000}
+        labels={labels}
+        now={clock}
+        onDone={() => {
+          onDone()
+        }}
+      />
+    )
+    const { rerender } = render(timer())
+    await userEvent.click(screen.getByRole("button", { name: "Запустити" }))
+    now = 60_000
+    await waitFor(() => {
+      expect(screen.getByRole("timer").textContent).toBe("0:00")
+    })
+    expect(onDone).toHaveBeenCalledOnce()
+
+    const started = setInterval.mock.results.map((result): unknown => result.value)
+    const cleared = new Set<unknown>(clearInterval.mock.calls.map(([id]) => id))
+    expect(started.length).toBeGreaterThan(0)
+    expect(started.every((id) => cleared.has(id))).toBe(true)
+
+    // A parent that re-renders with a new arrow neither restarts the clock nor rings again.
+    for (let i = 0; i < 3; i++) rerender(timer())
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(onDone).toHaveBeenCalledOnce()
+    expect(setInterval.mock.calls.length).toBe(started.length)
+  })
+})
+
+describe("CookingStep", () => {
+  it("dims steps around the current one with token colours, not opacity", () => {
+    render(<CookingStep stepLabel="Крок 1 з 3" text="Натерти картоплю" dimmed className="mt-1" />)
+    const step = screen.getByRole("article")
+    expect(step.className).not.toMatch(/opacity/)
+    expect(screen.getByText("Крок 1 з 3").className).toContain("text-text-muted")
   })
 })

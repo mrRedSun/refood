@@ -29,8 +29,24 @@ const focusableSelector =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /**
+ * Makes every other child of `document.body` inert, the app root among them, so assistive tech and
+ * the keyboard cannot reach the page behind `overlay`. Returns a function that undoes it, leaving
+ * alone anything that was inert already, such as the page behind an earlier sheet.
+ */
+export const makeSiblingsInert = (overlay: Element): (() => void) => {
+  const changed = [...document.body.children].filter(
+    (element) => element !== overlay && !element.contains(overlay) && !element.hasAttribute("inert")
+  )
+  for (const element of changed) element.setAttribute("inert", "")
+  return () => {
+    for (const element of changed) element.removeAttribute("inert")
+  }
+}
+
+/**
  * A modal bottom sheet. It rises on a spring, follows the finger from its handle, and closes on a
- * downward fling. Focus moves into it on open, stays inside while open, and returns on close.
+ * downward fling. Focus moves into it on open, stays inside while open, and returns on close. While
+ * open, the page behind it is inert.
  */
 export const Sheet = (props: SheetProps) => {
   if (typeof document === "undefined") return null
@@ -42,6 +58,7 @@ export const Sheet = (props: SheetProps) => {
 
 const SheetPanel = ({ onClose, title, closeLabel, children, footer }: SheetProps) => {
   const titleId = useId()
+  const overlay = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const drag = useDragControls()
   const { reduced, transition } = useSpring("sheet")
@@ -50,11 +67,13 @@ const SheetPanel = ({ onClose, title, closeLabel, children, footer }: SheetProps
     const root = document.documentElement
     const overflow = root.style.overflow
     root.style.overflow = "hidden"
+    const restoreInert = overlay.current === null ? undefined : makeSiblingsInert(overlay.current)
     const previous = document.activeElement
     const first = panel.current?.querySelector<HTMLElement>(focusableSelector)
     ;(first ?? panel.current)?.focus()
     return () => {
       root.style.overflow = overflow
+      restoreInert?.()
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus()
     }
   }, [])
@@ -80,7 +99,7 @@ const SheetPanel = ({ onClose, title, closeLabel, children, footer }: SheetProps
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center">
+    <div ref={overlay} className="fixed inset-0 z-40 flex items-end justify-center">
       <motion.div
         aria-hidden="true"
         data-testid="sheet-scrim"

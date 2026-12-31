@@ -1,5 +1,5 @@
 import { motion } from "motion/react"
-import type { ReactNode } from "react"
+import { useEffect, useRef, type ReactNode } from "react"
 import { cx } from "../cx.ts"
 import { ChevronRight, Icon, Minus, PenLine, Plus, Undo2, type IconGlyph } from "../icons.tsx"
 import { useSpring } from "../motion/reducedMotion.ts"
@@ -98,7 +98,13 @@ export interface ChangesAppliedCardProps {
   /** Translated names for the three kinds of change, read before each line. */
   readonly kindLabels: Readonly<Record<ChangeKind, string>>
   readonly undoLabel: string
+  /**
+   * Called once per press. Further presses are ignored until `pending` turns false again, so a double
+   * tap sends one undo; without `pending`, the card waits for `undone`.
+   */
   readonly onUndo: () => void
+  /** True while the undo is on its way: the button reads as busy and ignores presses. */
+  readonly pending?: boolean
   /** Once undone, the card says so in place of the button. */
   readonly undone?: boolean
   readonly undoneLabel: string
@@ -118,32 +124,52 @@ export const ChangesAppliedCard = ({
   kindLabels,
   undoLabel,
   onUndo,
+  pending = false,
   undone = false,
   undoneLabel
-}: ChangesAppliedCardProps) => (
-  <section className="rounded-lg border border-border bg-surface">
-    <header className="flex items-center gap-2 border-b border-border py-1 pl-4 pr-1">
-      <h3 className={cx("flex-1 text-callout font-semibold text-text", undone && "text-text-muted line-through")}>
-        {title}
-      </h3>
-      {undone ? (
-        <span className="flex min-h-11 items-center px-3 text-footnote text-text-muted">{undoneLabel}</span>
-      ) : (
-        <Button variant="ghost" icon={Undo2} onClick={onUndo}>
-          {undoLabel}
-        </Button>
-      )}
-    </header>
-    <ul className="flex flex-col gap-2 px-4 py-3">
-      {changes.map((change, index) => (
-        <li key={`${change.kind}-${String(index)}`} className="flex items-start gap-2.5 text-callout text-text">
-          <span className={cx("mt-0.5 flex", changeTone[change.kind])}>
-            <Icon icon={changeIcon[change.kind]} size={16} />
-          </span>
-          <span className="sr-only">{kindLabels[change.kind]}: </span>
-          <span className={cx(change.kind === "removed" && "text-text-muted line-through")}>{change.text}</span>
-        </li>
-      ))}
-    </ul>
-  </section>
-)
+}: ChangesAppliedCardProps) => {
+  // Set on the press itself, before any re-render, so a second tap in the same frame is ignored too.
+  const sent = useRef(false)
+  useEffect(() => {
+    if (!pending) sent.current = false
+  }, [pending])
+
+  return (
+    <section className="rounded-lg border border-border bg-surface">
+      <header className="flex items-center gap-2 border-b border-border py-1 pl-4 pr-1">
+        <h3 className={cx("flex-1 text-callout font-semibold text-text", undone && "text-text-muted line-through")}>
+          {title}
+        </h3>
+        {undone ? (
+          <span className="flex min-h-11 items-center px-3 text-footnote text-text-muted">{undoneLabel}</span>
+        ) : (
+          <Button
+            variant="ghost"
+            icon={Undo2}
+            aria-disabled={pending}
+            aria-busy={pending}
+            className={cx(pending && "opacity-40")}
+            onClick={() => {
+              if (pending || sent.current) return
+              sent.current = true
+              onUndo()
+            }}
+          >
+            {undoLabel}
+          </Button>
+        )}
+      </header>
+      <ul className="flex flex-col gap-2 px-4 py-3">
+        {changes.map((change, index) => (
+          <li key={`${change.kind}-${String(index)}`} className="flex items-start gap-2.5 text-callout text-text">
+            <span className={cx("mt-0.5 flex", changeTone[change.kind])}>
+              <Icon icon={changeIcon[change.kind]} size={16} />
+            </span>
+            <span className="sr-only">{kindLabels[change.kind]}: </span>
+            <span className={cx(change.kind === "removed" && "text-text-muted line-through")}>{change.text}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
