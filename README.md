@@ -37,7 +37,7 @@ Node 24 and pnpm 12, both pinned in `package.json` (`.nvmrc` holds the Node majo
 pnpm install
 pnpm check       # format, workspace layout, lint, typecheck and tests: the same gate CI runs
 pnpm format      # rewrite formatting
-pnpm --filter @refood/api start
+pnpm --filter @refood/api start   # needs Postgres and the settings in .env.example
 ```
 
 Packages export their TypeScript sources directly, and Node runs the apps without a build step. `pnpm typecheck` is `tsc --build` over every package (declarations go to gitignored `.tsbuild/` folders).

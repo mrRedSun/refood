@@ -60,12 +60,35 @@ jobs:
           persist-credentials: false
       - name: Build ${{ matrix.app }}
         run: docker build --build-arg APP="$APP" --tag "refood-$APP:ci" .
+      # The api migrates Postgres before it listens, so its smoke run gets a database of its own on a
+      # private network. Its other settings are placeholders: OIDC discovery happens at the first sign-in.
+      - name: Start Postgres for the api
+        if: matrix.app == 'api'
+        timeout-minutes: 2
+        run: |
+          docker network create smoke
+          docker run --detach --name smoke-db --network smoke \
+            -e POSTGRES_USER=refood -e POSTGRES_PASSWORD=refood postgres:16
+          for _ in $(seq 60); do
+            if docker exec smoke-db pg_isready -h 127.0.0.1 -U refood >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec smoke-db pg_isready -h 127.0.0.1 -U refood
       # Passes when the app logs its start line within 60 seconds and then either exits with 0 or is still
-      # running (a server), so it will not hang once an app serves requests.
+      # running (a server), so it will not hang once an app serves requests. A running api must also answer
+      # its health check.
       - name: Start ${{ matrix.app }}
         timeout-minutes: 3
         run: |
-          docker run --detach --name smoke "refood-$APP:ci"
+          if [ "$APP" = api ]; then
+            set -- --network smoke \
+              -e DATABASE_URL=postgres://refood:refood@smoke-db:5432/postgres \
+              -e PUBLIC_URL=https://refood.example.org \
+              -e OIDC_ISSUER_URL=https://auth.example.org \
+              -e OIDC_CLIENT_ID=refood-smoke \
+              -e OIDC_CLIENT_SECRET=smoke-placeholder
+          fi
+          docker run --detach --name smoke "$@" "refood-$APP:ci"
           started=false
           for _ in $(seq 60); do
             if docker logs smoke 2>&1 | grep -q "refood $APP .*started"; then started=true; break; fi
@@ -76,6 +99,10 @@ jobs:
           if [ "$started" != true ] && docker logs smoke 2>&1 | grep -q "refood $APP .*started"; then started=true; fi
           if [ "$started" != true ]; then echo "::error::$APP did not log its start line"; exit 1; fi
           if [ "$(docker inspect --format '{{.State.Running}}' smoke)" = true ]; then
+            if [ "$APP" = api ]; then
+              docker exec smoke node -e "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" \
+                || { echo "::error::api did not answer its health check"; exit 1; }
+            fi
             echo "$APP is still running after its start line; stopping it."
             docker stop smoke
           else
