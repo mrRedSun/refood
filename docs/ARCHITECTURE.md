@@ -231,6 +231,8 @@ Imported content is data in every turn, not only during extraction. Recipe text,
 
 Theme tokens (Light, Dark, Pretty Pink), one icon set (Phosphor or Lucide), Motion spring primitives, and components that receive their text from the caller's `en` or `uk` dictionary. Components take domain values and callbacks, and never fetch.
 
+The font is Fixel: its Text design (weights 400 to 600) everywhere, and its Display design (700) for the `title` and `display` text styles. `src/fonts/` holds WOFF2 subsets per script (Latin, Latin Extended, Cyrillic with ₴) and the OFL licence, `src/fonts.css` declares them with fallback faces of the same metrics, and `fonts/build.py` rebuilds the files from the upstream variable font. The build changes the font in one respect: tabular digits have a plain zero and one width.
+
 ### `apps/api`
 
 A thin Effect `HttpApi` server and the main entry point for composition.
@@ -284,7 +286,7 @@ How it is put together:
 - **Timers on a locked screen.** A locked phone does not run the page's scripts, so nothing rings when a timer ends while it is locked. The cooking screen's help says so, and on return it shows which timers finished and when. A notification is a possible follow-up.
 - **Appearance and language.** Theme and language picked in Profile are kept on the device (`localStorage`) until the contract has an endpoint for the Member's settings. The language is the device's choice, else the Member's `locale`, else the browser's first language (the rule the api applies to `Accept-Language`). The theme follows the system's light or dark until one is picked.
 - **Serving.** `vite build` writes static files to `apps/web/dist`. In development Vite proxies the api's paths to `apps/api`. In production `apps/api` serves the bundle itself from `REFOOD_WEB_DIR`, which its image sets: files by name, hashed `/assets/` cached for a year and everything else revalidated, and `index.html` for any other `GET` outside the server's paths (`/api`, `/health`, `/auth`, `/invite`, `/silpo`, `/mcp`, `/oauth`, `/media`, `/.well-known`, `/privacy`, `/terms`). [`docs/deploy.md`](deploy.md) is the runbook.
-- **Content-Security-Policy.** The api serves the app with `style-src 'self'` and `script-src 'self'`, so nothing may add an inline `<style>` or script. The theme's `--rf-*` variables are generated from `packages/ui/src/theme/tokens.ts` into the built stylesheet by the Tailwind plugin that `styles.css` loads, and `motion`'s `popLayout` mode, which inserts a `<style>`, is not used. `apps/web/test/build.test.ts` checks the built files.
+- **Content-Security-Policy.** The api serves the app with `style-src 'self'` and `script-src 'self'`, so nothing may add an inline `<style>` or script. The theme's `--rf-*` variables are generated from `packages/ui/src/theme/tokens.ts` into the built stylesheet by the Tailwind plugin that `styles.css` loads, and `motion`'s `popLayout` mode, which inserts a `<style>`, is not used. Fonts are `font-src 'self'`: they are built as hashed `/assets/` files, never inlined, and `index.html` preloads the two Text files that every screen draws. `apps/web/test/build.test.ts` checks the built files.
 
 ## Runtime flows
 
