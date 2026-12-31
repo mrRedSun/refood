@@ -45,7 +45,7 @@ const Offer = ({
   const { t } = useI18n()
   const [loaded, setLoaded] = useState(false)
   return (
-    <li className="flex min-w-0 flex-col gap-1">
+    <li className="flex min-w-0 flex-col gap-2">
       <button
         type="button"
         aria-label={t.kitchen.photos.choose(offer.title)}
@@ -70,7 +70,8 @@ const Offer = ({
   )
 }
 
-const grid = "grid grid-cols-2 gap-3 dense:grid-cols-4"
+// The row gap keeps the next photo clear of a credit link's touch target.
+const grid = "grid grid-cols-2 gap-x-3 gap-y-2 dense:grid-cols-4"
 
 /** The photos one search found. A photo whose preview fails is taken out, never shown broken. */
 const Results = ({
@@ -294,7 +295,7 @@ const Picker = ({ recipe, onRecipe, onReload, onClose }: Omit<PhotoSheetProps, "
             setBadLink(false)
           }}
         />
-        <Button type="submit" variant="secondary" disabled={saving}>
+        <Button type="submit" variant="secondary" className="dense:self-start" disabled={saving}>
           {words.useLink}
         </Button>
       </form>

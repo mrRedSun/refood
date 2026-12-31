@@ -100,7 +100,7 @@ export const PhotoCreditLine = ({ photo }: { readonly photo: RecipePhoto }) => {
         )
       })}
       <p className="flex items-start gap-1">
-        <span>{photo.license}</span>
+        <span className="shrink-0">{photo.license}</span>
         {Option.match(photo.sourceUrl, {
           onNone: () => null,
           onSome: (url) => (
