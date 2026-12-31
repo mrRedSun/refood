@@ -21,6 +21,9 @@ services:
       POSTGRES_USER: refood
       POSTGRES_DB: refood
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      # Search ignores case only for the letters the locale knows, and Recipes are written in Ukrainian.
+      # Read once, when the volume is first created.
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=en_US.utf8
     volumes:
       - postgres:/var/lib/postgresql/data
     networks:
@@ -48,14 +51,16 @@ services:
       HOST: 0.0.0.0
       PORT: "8080"
       TRUST_PROXY: "true"
-      REFOOD_CATALOGUE_PATH: /data/catalogue/foodcom.sqlite
+      REFOOD_MEDIA_DIR: /data/media
+      # Empty without a file, which switches the catalogue off.
+      REFOOD_CATALOGUE_PATH: ${REFOOD_CATALOGUE_FILE:+/data/catalogue/foodcom.sqlite}
       REFOOD_IMPORT_TMP_DIR: /tmp
     ports:
       - ${REFOOD_BIND:-0.0.0.0}:${REFOOD_PORT:-8080}:8080
     volumes:
       - media:/data/media
       - type: bind
-        source: ${REFOOD_CATALOGUE_FILE:?Set REFOOD_CATALOGUE_FILE to the Food.com SQLite file}
+        source: ${REFOOD_CATALOGUE_FILE:-/dev/null}
         target: /data/catalogue/foodcom.sqlite
         read_only: true
         bind:
@@ -92,12 +97,13 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgres://refood:${POSTGRES_PASSWORD}@postgres:5432/refood
-      REFOOD_CATALOGUE_PATH: /data/catalogue/foodcom.sqlite
+      # Empty without a file, which switches the catalogue off.
+      REFOOD_CATALOGUE_PATH: ${REFOOD_CATALOGUE_FILE:+/data/catalogue/foodcom.sqlite}
       REFOOD_IMPORT_TMP_DIR: /tmp
     volumes:
       - media:/data/media
       - type: bind
-        source: ${REFOOD_CATALOGUE_FILE:?Set REFOOD_CATALOGUE_FILE to the Food.com SQLite file}
+        source: ${REFOOD_CATALOGUE_FILE:-/dev/null}
         target: /data/catalogue/foodcom.sqlite
         read_only: true
         bind:
