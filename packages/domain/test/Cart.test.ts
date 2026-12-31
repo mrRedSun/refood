@@ -44,6 +44,18 @@ describe("planCartUndo", () => {
     assert.deepStrictEqual(plan.restore, [{ productId: id("milk"), from: 2, to: 1 }])
     assert.deepStrictEqual(plan.changedSince, [id("bread")])
   })
+
+  it("preserves companyId and branchId when inverting or planning undo for a removal", () => {
+    const recorded = [{ productId: id("milk"), from: 2, to: 0, companyId: "co-1", branchId: "br-1" }]
+    assert.deepStrictEqual(invertCartDiff(recorded), [
+      { productId: id("milk"), from: 0, to: 2, companyId: "co-1", branchId: "br-1" }
+    ])
+    const plan = planCartUndo(cart({}), recorded)
+    assert.deepStrictEqual(plan.restore, [
+      { productId: id("milk"), from: 0, to: 2, companyId: "co-1", branchId: "br-1" }
+    ])
+    assert.deepStrictEqual(plan.changedSince, [])
+  })
 })
 
 describe("planCartUndo properties", () => {
