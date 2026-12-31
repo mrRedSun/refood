@@ -103,17 +103,55 @@ describe("Profile", () => {
     expect(await screen.findByText("Sunday table · 2 members")).toBeDefined()
   })
 
-  it("explains when the Member already belongs to a Household", async () => {
+  it("shows the Household, and says why, when the Member already belongs to one", async () => {
+    const user = userEvent.setup()
+    let attempts = 0
+    const currentHousehold = Effect.suspend(() => {
+      attempts += 1
+      return Effect.succeed(attempts === 1 ? Option.none() : Option.some(household))
+    })
+    renderApp("/profile", {
+      api: fakeApi({ currentHousehold, createHousehold: () => Effect.fail(new AlreadyInHousehold()) })
+    })
+    await user.type(await screen.findByLabelText("Household name"), "Home")
+    await user.click(screen.getByRole("button", { name: "Create" }))
+    expect(await screen.findByText("Koval kitchen · 2 members")).toBeDefined()
+    expect(screen.getByText("You already belong to a Household.")).toBeDefined()
+    expect(screen.queryByLabelText("Household name")).toBeNull()
+  })
+
+  it("asks to sign in again when the session expired before creating a Household", async () => {
     const user = userEvent.setup()
     renderApp("/profile", {
       api: fakeApi({
         currentHousehold: Effect.succeed(Option.none()),
-        createHousehold: () => Effect.fail(new AlreadyInHousehold())
+        createHousehold: () => Effect.fail(new SignInRequired())
       })
     })
     await user.type(await screen.findByLabelText("Household name"), "Home")
     await user.click(screen.getByRole("button", { name: "Create" }))
-    expect(await screen.findByText("You already belong to a Household.")).toBeDefined()
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeDefined()
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
+  })
+
+  it("asks to sign in again when the session expired before making an invite", async () => {
+    const user = userEvent.setup()
+    renderApp("/profile", { api: fakeApi({ createInvite: Effect.fail(new SignInRequired()) }) })
+    await user.click(await screen.findByRole("button", { name: "Invite a member" }))
+    const signIn = await screen.findByRole("button", { name: "Sign in" })
+    expect(signIn.closest("form")?.querySelector<HTMLInputElement>('input[name="returnTo"]')?.value).toBe("/profile")
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("says to copy by hand where the browser has no clipboard", async () => {
+    const user = userEvent.setup()
+    renderApp("/profile", { api: fakeApi({ createInvite: Effect.succeed(createdInvite) }) })
+    await user.click(await screen.findByRole("button", { name: "Invite a member" }))
+    const sheet = await screen.findByRole("dialog")
+    // What a page on an insecure origin, such as a LAN address, sees.
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true })
+    await user.click(await within(sheet).findByRole("button", { name: "Copy link" }))
+    expect(await within(sheet).findByText(/Couldn't copy/)).toBeDefined()
   })
 
   it("offers a retry when the Household cannot be loaded", async () => {

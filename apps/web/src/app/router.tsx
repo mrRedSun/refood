@@ -7,6 +7,7 @@ import {
   type RouterHistory
 } from "@tanstack/react-router"
 import { Gate } from "./Gate.tsx"
+import { RouteError } from "./RouteError.tsx"
 import { Shell } from "./Shell.tsx"
 import { tabPaths } from "./tabs.ts"
 
@@ -55,7 +56,7 @@ const routeTree = rootRoute.addChildren([indexRoute, chatRoute, recipesRoute, pl
 
 /** The app's router over `history`: the browser's in the app, memory in tests. */
 export const createAppRouter = (history: RouterHistory) =>
-  createRouter({ routeTree, history, defaultPreload: "intent" })
+  createRouter({ routeTree, history, defaultPreload: "intent", defaultErrorComponent: RouteError })
 
 export type AppRouter = ReturnType<typeof createAppRouter>
 

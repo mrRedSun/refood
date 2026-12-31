@@ -52,13 +52,13 @@ describe("RefoodApi", () => {
     })
     assert.deepStrictEqual(endpoints, [
       "GET /health",
-      "GET /auth/me",
-      "POST /auth/sign-out",
-      "POST /households",
-      "GET /households/current",
-      "POST /households/current/invites",
-      "GET /households/current/invites",
-      "DELETE /households/current/invites/:id"
+      "GET /api/auth/me",
+      "POST /api/auth/sign-out",
+      "POST /api/households",
+      "GET /api/households/current",
+      "POST /api/households/current/invites",
+      "GET /api/households/current/invites",
+      "DELETE /api/households/current/invites/:id"
     ])
   })
 })

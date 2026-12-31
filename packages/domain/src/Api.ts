@@ -36,7 +36,7 @@ export type SignedInMember = typeof SignedInMember.Type
 /** The Member a request's session belongs to, provided by `SessionAuth`. */
 export class CurrentMember extends Context.Service<CurrentMember, SignedInMember>()("@refood/domain/CurrentMember") {}
 
-/** The request has no valid session. The web app sends the Member to `/auth/login`. */
+/** The request has no valid session. The web app sends the Member to `/auth/sign-in`. */
 export class SignInRequired extends Schema.TaggedError<SignInRequired>()(
   "SignInRequired",
   {},
@@ -86,7 +86,7 @@ export class AuthGroup extends HttpApiGroup.make("auth")
     HttpApiEndpoint.get("me", "/me", { success: SignedInMember }).middleware(SessionAuth),
     HttpApiEndpoint.post("signOut", "/sign-out", { success: HttpApiSchema.NoContent })
   )
-  .prefix("/auth") {}
+  .prefix("/api/auth") {}
 
 /** The Member's Household and the Members in it. Nobody's body data is part of this. */
 export const HouseholdView = Schema.Struct({
@@ -121,11 +121,12 @@ export class HouseholdsGroup extends HttpApiGroup.make("households")
     })
   )
   .middleware(SessionAuth)
-  .prefix("/households") {}
+  .prefix("/api/households") {}
 
 /**
  * The `HttpApi` contract shared by `apps/api`, which serves it, and `apps/web`, which derives its
- * client from it. Later slices add their groups here. Browser pages that `apps/api` renders itself
- * (sign-in redirects and confirm pages) are routes of the app, not part of this contract.
+ * client from it. Later slices add their groups here, each under `/api`, so no endpoint shares a path
+ * with a page of the web app. Browser pages that `apps/api` renders itself (sign-in redirects and
+ * confirm pages) are routes of the app, not part of this contract, and so is `/health` left at the root.
  */
 export class RefoodApi extends HttpApi.make("refood").add(SystemGroup).add(AuthGroup).add(HouseholdsGroup) {}

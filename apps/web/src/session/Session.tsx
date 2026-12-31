@@ -8,7 +8,7 @@ export interface Session {
   readonly view: SessionView
   /** Asks the api again, for the Try again button of an unreachable api. */
   readonly retry: () => void
-  /** Shows the sign-in screen after `signOut` succeeded. */
+  /** Shows the sign-in screen: after `signOut` succeeded, or once a call finds the session expired. */
   readonly markSignedOut: () => void
 }
 
