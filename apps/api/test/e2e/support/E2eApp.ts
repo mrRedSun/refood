@@ -1,9 +1,10 @@
 import { NodeFileSystem } from "@effect/platform-node"
 import { ConfigProvider, Context, Duration, Effect, FileSystem, Layer, Option, Redacted, References } from "effect"
-import { HttpServer } from "effect/http"
+import { HttpClient, HttpServer } from "effect/http"
 import { makeServer } from "../../../src/App.ts"
 import { ApiSettings, type ApiSettingsShape } from "../../../src/Settings.ts"
 import { makeIssuer, testClient } from "../../support/FakeIssuer.ts"
+import { fakeFetcher, type TestDocument } from "../../support/FakeMcp.ts"
 import { makeBrowser } from "./Browser.ts"
 import { freshDatabase } from "./Database.ts"
 import { scriptedModel } from "./ScriptedModel.ts"
@@ -47,15 +48,29 @@ const settingsFor = (issuer: string, mediaRoot: string): ApiSettingsShape => ({
   }
 })
 
+export interface AppOptions {
+  /** Pages the guarded fetcher finds, by URL. Every other link is unreachable. */
+  readonly documents?: ReadonlyMap<string, TestDocument>
+  /** Configuration beyond the database and the model, such as `SILPO_*`. */
+  readonly config?: Readonly<Record<string, string>>
+  /** Silpo's authorization server; without one, asking Silpo anything is a defect. */
+  readonly silpoHttp?: Layer.Layer<HttpClient.HttpClient>
+}
+
+const NoSilpo = Layer.succeed(
+  HttpClient.HttpClient,
+  HttpClient.make(() => Effect.die(new Error("Silpo is not part of this suite")))
+)
+
 /**
  * The api as `makeServer` composes it for main.ts, on an ephemeral port: Postgres in a new
  * database that the app migrates as it starts, OIDC against the in-process test issuer, and the
- * scripted model in place of the provider. Only the settings and the model differ from
- * production; the rest of the configuration comes from a provider that holds just what it needs,
+ * scripted model in place of the provider. Only the settings, the model and the two ways out to the
+ * internet (the fetcher and Silpo's HTTP client) differ from production; the rest of the configuration comes from a provider that holds just what it needs,
  * so nothing from the developer's environment leaks in. The server stops, gracefully, when the
  * scope closes, and the database is dropped after it.
  */
-export const startApp = Effect.gen(function* () {
+export const startApp = Effect.fnUntraced(function* (options: AppOptions = {}) {
   const databaseUrl = yield* freshDatabase
   const issuer = yield* makeIssuer
   const model = yield* scriptedModel(ukrainian)
@@ -64,10 +79,14 @@ export const startApp = Effect.gen(function* () {
   ).pipe(Effect.provide(NodeFileSystem.layer))
   const server = makeServer({
     settings: Layer.succeed(ApiSettings, settingsFor(issuer.issuer(), mediaRoot)),
-    model: model.layer
+    model: model.layer,
+    fetcher: fakeFetcher(options.documents ?? new Map()),
+    silpoHttp: options.silpoHttp ?? NoSilpo
   }).pipe(
     Layer.provide(
-      ConfigProvider.layer(ConfigProvider.fromUnknown({ DATABASE_URL: databaseUrl, MODEL_API_KEY: "e2e-placeholder" }))
+      ConfigProvider.layer(
+        ConfigProvider.fromUnknown({ ...options.config, DATABASE_URL: databaseUrl, MODEL_API_KEY: "e2e-placeholder" })
+      )
     ),
     // Each request's access log stays out of the test output; warnings still show.
     Layer.provide(Layer.succeed(References.MinimumLogLevel, "Warn"))
