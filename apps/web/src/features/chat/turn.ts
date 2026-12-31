@@ -1,4 +1,12 @@
-import type { AgentCheckpointId, AgentEvent, AgentFailure, ChatMessage, ProposedAction, ToolCard } from "@refood/domain"
+import type {
+  AgentCheckpointId,
+  AgentEvent,
+  AgentFailure,
+  ChatMessage,
+  ImportJobId,
+  ProposedAction,
+  ToolCard
+} from "@refood/domain"
 import { Option } from "effect"
 import { readyToUndo, type UndoState } from "../undo/undo.ts"
 import type { Description } from "./proposal.ts"
@@ -32,6 +40,8 @@ export interface Proposal {
   readonly tapped: Option.Option<Description>
   /** The tapped change is a call of its own, with its own Undo. */
   readonly recorded: Option.Option<Recorded>
+  /** The ImportJob a tapped import started, whose progress the Member can open. */
+  readonly importJob: Option.Option<ImportJobId>
 }
 
 export interface AgentTurn {
@@ -108,7 +118,13 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
         ...turn,
         proposals: [
           ...turn.proposals,
-          { action: event.action, status: "open", tapped: Option.none(), recorded: Option.none() }
+          {
+            action: event.action,
+            status: "open",
+            tapped: Option.none(),
+            recorded: Option.none(),
+            importJob: Option.none()
+          }
         ]
       }
     case "Checkpoint":
@@ -131,10 +147,11 @@ const onProposal = (proposal: Proposal, event: ProposalSignal): Proposal => {
       return { ...proposal, status: "applied" }
     case "Failed":
       return { ...proposal, status: "failed" }
+    case "Card":
+      return event.card._tag === "ImportJob" ? { ...proposal, importJob: Option.some(event.card.jobId) } : proposal
     case "TextDelta":
     case "ToolStarted":
     case "ToolFinished":
-    case "Card":
     case "Proposal":
       return proposal
   }

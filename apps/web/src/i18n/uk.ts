@@ -86,6 +86,7 @@ export const uk: Dictionary = {
     cartLine: (from, to) => `Товар: було ${String(from)}, стало ${String(to)}`,
     recipeCard: "Рецепт",
     importStarted: "Імпорт рецепта почався",
+    importArrives: "Коли рецепт буде готовий, він з'явиться в розділі «Рецепти».",
     imported: "Містить імпортований вміст",
     proposalTitle: "Чекає на ваше підтвердження",
     proposalHint: "Шеф читав імпортований вміст, тому лише пропонує зміну.",

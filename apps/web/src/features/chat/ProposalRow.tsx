@@ -1,5 +1,6 @@
 import type { KitchenNoteId } from "@refood/domain"
 import { Button, Check, Icon } from "@refood/ui"
+import { useNavigate } from "@tanstack/react-router"
 import { Effect, Option } from "effect"
 import { useMemo, type ReactNode } from "react"
 import { useRemote } from "../../api/useRemote.ts"
@@ -7,6 +8,7 @@ import { useI18n } from "../../i18n/I18n.tsx"
 import { UndoableCard } from "../undo/UndoableCard.tsx"
 import { useChatSession } from "./ChatSession.tsx"
 import { describeChange, knownFor, nothingKnown, parseProposal, type Description } from "./proposal.ts"
+import { toolKind } from "./tools.ts"
 import type { Conversation, Proposal } from "./turn.ts"
 
 interface RowProps {
@@ -26,6 +28,36 @@ const Frame = ({ children }: { readonly children: ReactNode }) => {
   )
 }
 
+/** What a tapped change came to. An import has only started by then, so it says that and no more. */
+const Applied = ({ proposal }: { readonly proposal: Proposal }) => {
+  const { t } = useI18n()
+  const navigate = useNavigate()
+  const importing = toolKind(proposal.action.tool) === "importRecipe"
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p role="status" className="flex min-h-11 items-center gap-2 text-callout text-success">
+        <Icon icon={Check} size={16} />
+        {importing ? t.chat.importStarted : t.chat.applied}
+      </p>
+      {importing
+        ? Option.match(proposal.importJob, {
+            onNone: () => <p className="text-footnote text-text-muted">{t.chat.importArrives}</p>,
+            onSome: (job) => (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  void navigate({ to: "/recipes", search: { job } })
+                }}
+              >
+                {t.kitchen.library.resumeImport}
+              </Button>
+            )
+          })
+        : null}
+    </div>
+  )
+}
+
 const Described = ({ turnKey, index, proposal, description }: RowProps & { readonly description: Description }) => {
   const { t } = useI18n()
   const { apply, undo } = useChatSession()
@@ -37,10 +69,7 @@ const Described = ({ turnKey, index, proposal, description }: RowProps & { reado
         </p>
       ))}
       {proposal.status === "applied" ? (
-        <p role="status" className="flex min-h-11 items-center gap-2 text-callout text-success">
-          <Icon icon={Check} size={16} />
-          {t.chat.applied}
-        </p>
+        <Applied proposal={proposal} />
       ) : (
         <Button
           variant="secondary"

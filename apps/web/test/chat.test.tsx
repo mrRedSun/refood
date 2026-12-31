@@ -189,6 +189,33 @@ describe("a chat turn", () => {
     expect(await screen.findByText("Applied")).toBeDefined()
   })
 
+  it("says a tapped import has started and links to its progress", async () => {
+    const job = "7d8e9f0a-1b2c-4d3e-8f40-516273849506"
+    const action = { tool: "import_recipe_from_url", input: { url: "https://example.org/borshch" } }
+    const turn = () => Stream.fromIterable([event({ _tag: "Proposal", action }), event({ _tag: "Done" })])
+    const apply = () =>
+      Stream.fromIterable([event({ _tag: "Card", card: { _tag: "ImportJob", jobId: job } }), event({ _tag: "Done" })])
+    const { router } = renderApp("/chat", { api: fakeApi({ turn, apply }) })
+    const user = await send("Import this")
+    await user.click(await screen.findByRole("button", { name: /example\.org/u }))
+    expect(await screen.findByText("Recipe import started")).toBeDefined()
+    expect(screen.queryByText("Applied")).toBeNull()
+    await user.click(screen.getByRole("button", { name: "See import progress" }))
+    await waitFor(() => {
+      expect(router.state.location.href).toContain(job)
+    })
+  })
+
+  it("says where the Recipe will appear when a tapped import names no job", async () => {
+    const action = { tool: "import_recipe_from_url", input: { url: "https://example.org/borshch" } }
+    const turn = () => Stream.fromIterable([event({ _tag: "Proposal", action }), event({ _tag: "Done" })])
+    const apply = () => Stream.fromIterable([event({ _tag: "Done" })])
+    renderApp("/chat", { api: fakeApi({ turn, apply }) })
+    const user = await send("Import this")
+    await user.click(await screen.findByRole("button", { name: /example\.org/u }))
+    expect(await screen.findByText("The Recipe will appear in Recipes when it's ready.")).toBeDefined()
+  })
+
   it("names the recipe to delete in Ukrainian", async () => {
     vi.spyOn(navigator, "languages", "get").mockReturnValue(["uk-UA"])
     const action = { tool: "delete_recipe", input: { id: planIds.recipe, version: 1 } }

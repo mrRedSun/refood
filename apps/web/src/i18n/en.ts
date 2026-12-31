@@ -86,6 +86,7 @@ export const en: Dictionary = {
     cartLine: (from, to) => `A product: ${String(from)} to ${String(to)}`,
     recipeCard: "Recipe",
     importStarted: "Recipe import started",
+    importArrives: "The Recipe will appear in Recipes when it's ready.",
     imported: "Includes imported content",
     proposalTitle: "Waiting for your tap",
     proposalHint: "This turn read imported content, so the chef only proposes the change.",
