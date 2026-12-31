@@ -31,10 +31,11 @@ export const EXCLUDED_KINDS = [
   "AddressPromotions"
 ] as const
 
-/** refood's typed methods, one per allowed kind. A method has no tool until the allowlist names one. */
+/** refood's typed methods, each mapped to one allowed kind. A method has no tool until allowlisted. */
 export const TOOL_METHODS = [
   "searchProducts",
   "productDetails",
+  "getMyCart",
   "readCart",
   "addCartItem",
   "updateCartItem",
@@ -46,6 +47,7 @@ export type ToolMethod = (typeof TOOL_METHODS)[number]
 export const METHOD_KINDS = {
   searchProducts: "ProductSearch",
   productDetails: "ProductDetails",
+  getMyCart: "CartRead",
   readCart: "CartRead",
   addCartItem: "CartAddItem",
   updateCartItem: "CartUpdateItem",
@@ -64,18 +66,52 @@ export interface AllowedTool {
 export type ToolAllowlist = Readonly<Partial<Record<ToolMethod, AllowedTool>>>
 
 /**
- * ┌──────────────────────────────────────────────────────────────────────────────────────────┐
- * │ EMPTY UNTIL REVIEWED. Silpo's real tool names were not available when this was written,   │
- * │ so no tool is allowlisted and every method fails with SilpoToolChanged, which is the safe │
- * │ failure: nothing can be called. Fill it from a reviewed `tools/list` response             │
- * │ (`pnpm silpo:live-tools` prints each name and hash), check each tool against ADR 0004,    │
- * │ and record the names in ADR 0004. Tests use their own allowlist over invented tools.      │
- * └──────────────────────────────────────────────────────────────────────────────────────────┘
+ * The closed, default-deny allowlist reviewed from Silpo's live `tools/list` (MCP `2026-07-28`)
+ * and checked against ADR 0004. Every excluded kind — checkout, orders, payment, bonuses,
+ * certificates, addresses, timeslots, cart creation, full cart clearing, profile, family, and
+ * address promotions — stays off this list and unreachable.
  *
- * The closed, default-deny allowlist: a Silpo tool missing from it has no method and cannot be
- * called.
+ * Each pin is the SHA-256 of canonical JSON (RFC 8785) over `{ name, description, inputSchema,
+ * outputSchema }`. A tool whose pin no longer matches is refused with `SilpoToolChanged` until
+ * reviewed again.
  */
-export const SILPO_TOOL_ALLOWLIST: ToolAllowlist = {}
+export const SILPO_TOOL_ALLOWLIST = {
+  searchProducts: {
+    kind: "ProductSearch",
+    name: "silpo_find_products_batch",
+    pin: "dcad7d978d70fe877d4d9fdc34617f6cac8cf213667f4548801678af07e6acc9"
+  },
+  productDetails: {
+    kind: "ProductDetails",
+    name: "silpo_get_product_details",
+    pin: "0964f3798293342b8ae105d40cacb3eca1371f2288ac46039055322fe19b2aeb"
+  },
+  getMyCart: {
+    kind: "CartRead",
+    name: "silpo_get_my_shopping_cart",
+    pin: "3cd4b8f5f3351929d8a2198d25fc2a69f356d7e0e740268337c4d04eecbf2fd9"
+  },
+  readCart: {
+    kind: "CartRead",
+    name: "silpo_get_shopping_cart_by_id",
+    pin: "8058fae12aac9aac8b69d44684f87e738ffcd8c38af8c6141848df502aa2410e"
+  },
+  addCartItem: {
+    kind: "CartAddItem",
+    name: "silpo_add_cart_products",
+    pin: "3b28d9ac8d387a1051f446cb66512dd41bf85137c18cf24952d708868d80a1da"
+  },
+  updateCartItem: {
+    kind: "CartUpdateItem",
+    name: "silpo_update_cart_products",
+    pin: "60bfb94571935ecc0c88ea33073f135e52f3acb13f828b2d05d1128ab9a49afa"
+  },
+  removeCartItem: {
+    kind: "CartRemoveItem",
+    name: "silpo_remove_cart_products",
+    pin: "1c949c985f02b6b35914d5c343dbf7c7838cc8f6ff01920009c665e010bb5835"
+  }
+} as const satisfies ToolAllowlist
 
 /** The hash a tool is pinned by (ADR 0004). An absent description or output schema hashes as null. */
 export const toolHash = (tool: RemoteTool): string =>

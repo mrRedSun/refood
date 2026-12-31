@@ -53,6 +53,13 @@ export class SilpoToolChanged extends Schema.TaggedError<SilpoToolChanged>()("Si
  */
 export class SilpoNotConnected extends Schema.TaggedError<SilpoNotConnected>()("SilpoNotConnected", {}) {}
 
+/**
+ * The Silpo account has no active shopping cart yet (or its cart has no branch and delivery slot
+ * set). Starting a cart requires choosing a delivery address and slot, which ADR 0004 excludes, so
+ * the Member starts a cart in Silpo first.
+ */
+export class SilpoNoActiveCart extends Schema.TaggedError<SilpoNoActiveCart>()("SilpoNoActiveCart", {}) {}
+
 /** The answer to an authorization request does not belong to the request this Member started. */
 export class SilpoAuthorizationRejected extends Schema.TaggedError<SilpoAuthorizationRejected>()(
   "SilpoAuthorizationRejected",
