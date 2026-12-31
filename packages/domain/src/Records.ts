@@ -73,6 +73,16 @@ export const RecipeRevision = Schema.Struct({
 })
 export type RecipeRevision = typeof RecipeRevision.Type
 
+/**
+ * The Silpo cart change one turn made, with the SilpoConnection whose cart it changed, so undo
+ * goes to the same cart.
+ */
+export const CheckpointCart = Schema.Struct({
+  connectionId: SilpoConnectionId,
+  diff: CartDiff
+})
+export type CheckpointCart = typeof CheckpointCart.Type
+
 /** All the changes the agent made in one turn of conversation, undoable as a whole. */
 export const AgentCheckpoint = Schema.Struct({
   id: AgentCheckpointId,
@@ -80,7 +90,7 @@ export const AgentCheckpoint = Schema.Struct({
   authorId: MemberId,
   state: CheckpointState,
   entries: Schema.Array(CheckpointEntry),
-  cartDiff: Schema.OptionFromNullOr(CartDiff),
+  cart: Schema.OptionFromNullOr(CheckpointCart),
   createdAt: Timestamp
 })
 export type AgentCheckpoint = typeof AgentCheckpoint.Type

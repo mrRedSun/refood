@@ -8,7 +8,8 @@ const ids = {
   member: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a52",
   recipe: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a53",
   plan: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a54",
-  slot: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a55"
+  slot: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a55",
+  connection: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a56"
 }
 
 describe("AgentCheckpoint", () => {
@@ -27,7 +28,7 @@ describe("AgentCheckpoint", () => {
             versionAfter: 3
           }
         ],
-        cartDiff: [{ productId: "silpo-123", from: 0, to: 2 }],
+        cart: { connectionId: ids.connection, diff: [{ productId: "silpo-123", from: 0, to: 2 }] },
         createdAt: "2026-12-30T21:00:00.000Z"
       }
       const checkpoint = yield* Schema.decodeUnknownEffect(AgentCheckpoint)(stored)
