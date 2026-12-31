@@ -151,7 +151,7 @@ Each job works in its own scoped directory on tmpfs, removed on success, failure
 
 The model's evidence is itself model output, so it is checked before it counts.
 
-- `FromSource` is given only when the quoted span is found, on word boundaries and after normalizing case, whitespace and decimal commas, in the collected text: page text, captions, the transcript (a platform's auto-generated captions, fetched with the other captions), uploader comments or pasted text. The quoted span must hold exactly one amount, which is the claimed number with the claimed unit written after it (a piece may have no unit), and must name the ingredient. Anything else is `Estimated`.
+- `FromSource` is given only when the quoted span is found, on word boundaries and after normalizing case, whitespace and decimal commas, in the text collected from that same source: page text, captions, the transcript (a platform's auto-generated captions, fetched with the other captions), uploader comments or pasted text. The quoted span must hold exactly one amount, which is the claimed number with the claimed unit written after it (a piece may have no unit), and must name the ingredient. Anything else is `Estimated`.
 - `FromFrame` covers amounts read from a video frame or a photo, which cannot be checked against text. It is shown like an estimate, with the frame or photo it came from.
 - An amount stated in a page's JSON-LD or typed by a Member carries no confidence value.
 
@@ -252,7 +252,7 @@ sequenceDiagram
 - The consent screen names the `client_id` host and the redirect host as well as `client_name`, and is served with `frame-ancestors 'none'`. Authorization responses carry `iss` (RFC 9207).
 - `/mcp` accepts only tokens issued for it as the audience. Authelia and Silpo tokens never pass through it in either direction.
 - Refresh token reuse revokes the whole grant. Codes, tokens and personal tokens are stored as hashes.
-- Personal tokens serve clients without OAuth. They have scopes and an expiry, are shown once, and can be revoked in Profile.
+- Personal tokens serve clients without OAuth. They have scopes and an expiry, are shown once, and can be revoked in Profile. A personal token holds `refood:destructive` only when the Member ticks it while making the token. The built-in agent takes no such scope: the marked-turn rule in "Untrusted content in turns" covers it instead.
 
 ### Silpo
 
