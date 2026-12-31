@@ -22,6 +22,12 @@ export interface Dictionary {
   readonly tabBarLabel: string
   readonly close: string
   readonly tryAgain: string
+  /** The pages apps/api renders: the privacy policy and the terms of use. */
+  readonly legal: {
+    readonly label: string
+    readonly privacy: string
+    readonly terms: string
+  }
   readonly loading: string
   /** A tab that failed to load or to render. */
   readonly routeError: {

@@ -8,6 +8,7 @@ export const uk: Dictionary = {
   tabBarLabel: "Основні розділи",
   close: "Закрити",
   tryAgain: "Спробувати ще раз",
+  legal: { label: "Правова інформація", privacy: "Політика конфіденційності", terms: "Умови користування" },
   loading: "Завантаження",
   routeError: {
     title: "Не вдалося відкрити сторінку",

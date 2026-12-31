@@ -19,6 +19,7 @@ import { useRun } from "../api/Run.tsx"
 import { useRemote } from "../api/useRemote.ts"
 import { calls } from "../api/WebApi.ts"
 import { useNotices } from "../app/Notices.tsx"
+import { LegalLinks } from "../components/LegalLinks.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { Appearance } from "../profile/Appearance.tsx"
 import { householdSection, type HouseholdSection as Section } from "../profile/household.ts"
@@ -125,6 +126,7 @@ export const ProfileTab = () => {
         <Button variant="danger" icon={LogOut} fullWidth disabled={signingOut} onClick={onSignOut}>
           {t.profile.signOut}
         </Button>
+        <LegalLinks />
       </div>
     </div>
   )

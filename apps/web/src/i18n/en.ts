@@ -8,6 +8,7 @@ export const en: Dictionary = {
   tabBarLabel: "Main sections",
   close: "Close",
   tryAgain: "Try again",
+  legal: { label: "Legal", privacy: "Privacy policy", terms: "Terms of use" },
   loading: "Loading",
   routeError: {
     title: "This page didn't open",
