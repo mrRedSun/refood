@@ -1,0 +1,125 @@
+import type { Locale } from "@refood/domain"
+import type { ThemeName } from "@refood/ui"
+import { Option } from "effect"
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode
+} from "react"
+import {
+  parseStoredPreferences,
+  resolveTheme,
+  serializePreferences,
+  storageKey,
+  themeColor,
+  type StoredPreferences
+} from "./preferences.ts"
+
+/** Where preferences live: the browser's localStorage in the app, memory in tests. */
+export interface PreferenceStore {
+  readonly read: () => string | null
+  readonly write: (value: string) => void
+}
+
+/** localStorage, tolerating browsers that refuse it (private modes, full quota): choices then last a visit. */
+export const localPreferenceStore: PreferenceStore = {
+  read: () => {
+    try {
+      return window.localStorage.getItem(storageKey)
+    } catch {
+      return null
+    }
+  },
+  write: (value) => {
+    try {
+      window.localStorage.setItem(storageKey, value)
+    } catch {
+      // Nothing to do: the choice still applies until the page closes.
+    }
+  }
+}
+
+const darkQuery = "(prefers-color-scheme: dark)"
+
+const subscribeToScheme = (onChange: () => void): (() => void) => {
+  if (typeof window.matchMedia !== "function") return () => undefined
+  const list = window.matchMedia(darkQuery)
+  list.addEventListener("change", onChange)
+  return () => {
+    list.removeEventListener("change", onChange)
+  }
+}
+
+const systemPrefersDark = (): boolean =>
+  typeof window.matchMedia === "function" ? window.matchMedia(darkQuery).matches : false
+
+/** Puts a theme on the page: the `data-theme` packages/ui reads, and the browser chrome's colour. */
+export const applyTheme = (theme: ThemeName): void => {
+  document.documentElement.dataset["theme"] = theme
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+    meta.content = themeColor(theme)
+  }
+}
+
+export interface Preferences {
+  readonly theme: ThemeName
+  /** The language picked on this device, if any; see `resolveLocale`. */
+  readonly chosenLocale: Option.Option<Locale>
+  readonly setTheme: (theme: ThemeName) => void
+  readonly setLocale: (locale: Locale) => void
+}
+
+const PreferencesContext = createContext<Preferences>({
+  theme: "light",
+  chosenLocale: Option.none(),
+  setTheme: () => undefined,
+  setLocale: () => undefined
+})
+
+export interface PreferencesProviderProps {
+  readonly store?: PreferenceStore
+  readonly children: ReactNode
+}
+
+/** Theme and language choices, kept on this device and applied to the page as they change. */
+export const PreferencesProvider = ({ store = localPreferenceStore, children }: PreferencesProviderProps) => {
+  const [stored, setStored] = useState<StoredPreferences>(() => parseStoredPreferences(store.read()))
+  const prefersDark = useSyncExternalStore(subscribeToScheme, systemPrefersDark, () => false)
+  const theme = resolveTheme(stored.theme, prefersDark)
+
+  useEffect(() => {
+    applyTheme(theme)
+  }, [theme])
+
+  const update = useCallback(
+    (change: StoredPreferences) => {
+      const next = { ...stored, ...change }
+      setStored(next)
+      store.write(serializePreferences(next))
+    },
+    [store, stored]
+  )
+
+  const value = useMemo<Preferences>(
+    () => ({
+      theme,
+      chosenLocale: Option.fromUndefinedOr(stored.locale),
+      setTheme: (next) => {
+        update({ theme: next })
+      },
+      setLocale: (next) => {
+        update({ locale: next })
+      }
+    }),
+    [theme, stored.locale, update]
+  )
+
+  return <PreferencesContext value={value}>{children}</PreferencesContext>
+}
+
+export const usePreferences = (): Preferences => use(PreferencesContext)

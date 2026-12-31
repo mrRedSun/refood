@@ -135,7 +135,9 @@ export const McpRoutes = Layer.unwrap(
       code_challenge_methods_supported: ["S256"],
       token_endpoint_auth_methods_supported: ["none"],
       client_id_metadata_document_supported: true,
-      authorization_response_iss_parameter_supported: true
+      authorization_response_iss_parameter_supported: true,
+      op_policy_uri: `${issuer}/privacy`,
+      op_tos_uri: `${issuer}/terms`
     })
 
     const register = HttpRouter.add("POST", "/oauth/register", (request) =>

@@ -30,6 +30,10 @@ export interface Messages {
     readonly deny: string
     readonly scopes: Readonly<Record<McpScope, string>>
   }
+  readonly legalLinks: {
+    readonly privacy: string
+    readonly terms: string
+  }
 }
 
 const en: Messages = {
@@ -83,6 +87,10 @@ const en: Messages = {
       "silpo:cart": "Change the Silpo cart",
       "refood:destructive": "Delete and clear things without asking in refood"
     }
+  },
+  legalLinks: {
+    privacy: "Privacy",
+    terms: "Terms"
   }
 }
 
@@ -137,6 +145,10 @@ const uk: Messages = {
       "silpo:cart": "Змінювати кошик Сільпо",
       "refood:destructive": "Видаляти й очищати без запиту в refood"
     }
+  },
+  legalLinks: {
+    privacy: "Конфіденційність",
+    terms: "Умови"
   }
 }
 

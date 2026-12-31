@@ -25,12 +25,12 @@ import { HttpServer } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { randomBytes, randomUUID } from "node:crypto"
 import { RecipeAccess } from "../src/http/RecipeHandlers.ts"
-import { UnavailableFeatures } from "../src/mcp/Unavailable.ts"
+import { UnavailableFeatures, UnavailableTranslator } from "../src/mcp/Unavailable.ts"
 import { ApiSettings } from "../src/Settings.ts"
 import { SilpoDisabled } from "../src/Silpo.ts"
 import { hashToken } from "../src/Tokens.ts"
 import { fakeFetcher } from "./support/FakeMcp.ts"
-import { serve, testSettings, UnusedMedia, UnusedOidc } from "./support/TestApp.ts"
+import { serve, testSettings, UnusedMedia, UnusedOidc, UnusedTranslations } from "./support/TestApp.ts"
 import { hasTestDatabase, TestDatabase } from "./support/TestDatabase.ts"
 
 const connectionId = SilpoConnectionId.make(randomUUID())
@@ -108,8 +108,10 @@ const services = (silpoLayer: Layer.Layer<SilpoClient>) =>
     silpoLayer,
     HouseholdData.layer,
     UnavailableFeatures,
+    UnavailableTranslator,
     UnusedMedia,
     UnusedOidc,
+    UnusedTranslations,
     SecureRandom.layerWebCrypto,
     Layer.succeed(ApiSettings, testSettings("https://auth.test")),
     HttpServer.layerServices
@@ -188,7 +190,7 @@ const setup = (silpoLayer: Layer.Layer<SilpoClient> = FakeSilpo) =>
       app.request(method, path, { session: who.session, ...(json === undefined ? {} : { json }) })
     const recipe = yield* read(
       Id,
-      yield* call("POST", "/recipes", {
+      yield* call("POST", "/api/recipes", {
         title: "Борщ",
         locale: "uk",
         servings: 4,

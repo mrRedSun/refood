@@ -188,12 +188,12 @@ const setup = Effect.gen(function* () {
   const home = HouseholdId.make(randomUUID())
   const olena = yield* member(state, "Olena", home)
   const stranger = yield* member(state, "Taras", HouseholdId.make(randomUUID()))
-  const recipe = yield* body(View, yield* app.request("POST", "/recipes", { session: olena, json: borshch }))
+  const recipe = yield* body(View, yield* app.request("POST", "/api/recipes", { session: olena, json: borshch }))
 
   const upload = (bytes: Uint8Array, basedOn = recipe.revisionId, session = olena) =>
-    app.request("PUT", `/recipes/${recipe.id}/photo/file?basedOn=${basedOn}`, { session, bytes })
+    app.request("PUT", `/api/recipes/${recipe.id}/photo/file?basedOn=${basedOn}`, { session, bytes })
   const choose = (chosen: unknown, basedOn = recipe.revisionId, session = olena) =>
-    app.request("PUT", `/recipes/${recipe.id}/photo`, { session, json: { basedOn, photo: chosen } })
+    app.request("PUT", `/api/recipes/${recipe.id}/photo`, { session, json: { basedOn, photo: chosen } })
   /** Every file under the media root. */
   const files = fs
     .readDirectory(root, { recursive: true })
@@ -249,7 +249,7 @@ describe("Recipe photos", () => {
 
         const diff = yield* app.request(
           "GET",
-          `/recipes/${recipe.id}/diff?from=${recipe.revisionId}&to=${pictured.revisionId}`,
+          `/api/recipes/${recipe.id}/diff?from=${recipe.revisionId}&to=${pictured.revisionId}`,
           { session: olena }
         )
         assert.deepStrictEqual(
@@ -257,7 +257,7 @@ describe("Recipe photos", () => {
           ["ImageChanged"]
         )
 
-        const restored = yield* app.request("POST", `/recipes/${recipe.id}/restore`, {
+        const restored = yield* app.request("POST", `/api/recipes/${recipe.id}/restore`, {
           session: olena,
           json: { revisionId: recipe.revisionId, basedOn: pictured.revisionId }
         })
@@ -278,7 +278,7 @@ describe("Recipe photos", () => {
           yield* app.request("GET", `/media/${id}/thumbnail`, { session: stranger }),
           yield* app.request("GET", `/media/${id}`, { session: stranger, headers: { "if-none-match": etag } }),
           yield* app.request("GET", `/media/${randomUUID()}`, { session: stranger }),
-          yield* app.request("GET", `/recipes/${recipe.id}/photos`, { session: stranger }),
+          yield* app.request("GET", `/api/recipes/${recipe.id}/photos`, { session: stranger }),
           yield* upload(image, pictured.revisionId, stranger),
           yield* choose({ _tag: "Link", url: "https://photos.example/a.jpg" }, pictured.revisionId, stranger)
         ]) {
@@ -353,7 +353,10 @@ describe("Recipe photos", () => {
     run(
       Effect.gen(function* () {
         const { app, olena, recipe, choose, files } = yield* setup
-        const found = yield* body(Found, yield* app.request("GET", `/recipes/${recipe.id}/photos`, { session: olena }))
+        const found = yield* body(
+          Found,
+          yield* app.request("GET", `/api/recipes/${recipe.id}/photos`, { session: olena })
+        )
         assert.deepStrictEqual(found.unavailable, [])
         const [candidate] = found.candidates
         assert.isDefined(candidate)

@@ -255,7 +255,7 @@ export const fakeServices = (world: World, cartSession: Partial<SilpoSession> = 
     Layer.succeed(RecipeCatalogue, {
       search: () => Effect.fail(new CatalogueUnavailable({ cause: "test" }))
     }),
-    Layer.succeed(RecipeTranslator, { version: "test", translate: (_id, content) => Effect.succeed(content) }),
+    Layer.succeed(RecipeTranslator, { version: "test", translate: (request) => Effect.succeed(request.text) }),
     Layer.succeed(SilpoClient, {
       startAuthorization: unused,
       completeAuthorization: unused,

@@ -15,6 +15,7 @@ import {
   signInCookieName
 } from "./Cookies.ts"
 import { page } from "./Html.ts"
+import { LegalRoutes } from "./Legal.ts"
 import { messages } from "./Messages.ts"
 
 const searchParam = (request: HttpServerRequest.HttpServerRequest, name: string) =>
@@ -202,6 +203,6 @@ export const PageRoutes = Layer.unwrap(
       { redactedParams: ["token"] }
     )
 
-    return Layer.mergeAll(signInPage, callback, showInvite, acceptInvite)
+    return Layer.mergeAll(signInPage, callback, showInvite, acceptInvite, LegalRoutes)
   })
 )
