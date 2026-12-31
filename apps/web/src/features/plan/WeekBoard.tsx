@@ -186,8 +186,10 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
                       event.preventDefault()
                       setOver(cell)
                     }}
-                    onDragLeave={() => {
-                      setOver((current) => (current === cell ? undefined : current))
+                    onDragLeave={(event) => {
+                      if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+                        setOver((current) => (current === cell ? undefined : current))
+                      }
                     }}
                     onDrop={(event) => {
                       event.preventDefault()
@@ -246,7 +248,7 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
                         onClick={onAdd}
                         className={cx(
                           "flex w-full cursor-pointer items-center justify-center rounded-lg border border-dashed text-text-muted transition-colors hover:border-border-strong hover:bg-surface-muted hover:text-text active:bg-surface-pressed",
-                          filled.length === 0 ? "min-h-18 flex-1" : "h-7",
+                          filled.length === 0 ? "min-h-18 flex-1" : "h-11 dense:h-7",
                           picked === undefined ? "border-border" : "border-accent bg-accent-soft/40"
                         )}
                       >

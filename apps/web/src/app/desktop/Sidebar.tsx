@@ -24,7 +24,7 @@ const Recents = () => {
             onClick={() => {
               void navigate({ to: "/chat", search: { thread: thread.id } })
             }}
-            className="w-full cursor-pointer truncate rounded-md px-2.5 py-1.5 text-left text-footnote text-text-muted transition-colors hover:bg-surface-muted hover:text-text active:bg-surface-pressed"
+            className="min-h-11 w-full cursor-pointer truncate rounded-md px-2.5 py-1.5 text-left text-footnote text-text-muted transition-colors hover:bg-surface-muted hover:text-text active:bg-surface-pressed dense:min-h-0"
           >
             {threadTitle(t, thread)}
           </button>
@@ -69,7 +69,7 @@ export const Sidebar = ({
                 onClick={() => {
                   void navigate({ to: tabPaths[tab] })
                 }}
-                className="flex h-10 w-full cursor-pointer items-center justify-center gap-3 rounded-md text-callout font-medium text-text-muted transition-colors hover:bg-surface-muted hover:text-text active:bg-surface-pressed aria-[current=page]:bg-surface-muted aria-[current=page]:font-semibold aria-[current=page]:text-text xl:justify-start xl:px-2.5"
+                className="flex h-11 w-full cursor-pointer items-center justify-center gap-3 rounded-md text-callout font-medium text-text-muted transition-colors hover:bg-surface-muted hover:text-text active:bg-surface-pressed aria-[current=page]:bg-surface-muted aria-[current=page]:font-semibold aria-[current=page]:text-text xl:justify-start xl:px-2.5 dense:h-10"
               >
                 <Icon icon={icons[tab]} size={20} />
                 <span className="hidden xl:inline">{t.tabs[tab]}</span>

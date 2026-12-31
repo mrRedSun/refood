@@ -4,6 +4,7 @@ import { useMemo } from "react"
 import { useRemote } from "../../../api/useRemote.ts"
 import { useLayout } from "../../../app/layout.tsx"
 import { EmptyState } from "../../../components/EmptyState.tsx"
+import { DesktopScreen, Toolbar } from "../../../components/Toolbar.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { recipeCalls } from "../api/RecipeApi.ts"
 import { DetailDesktop } from "./DetailDesktop.tsx"
@@ -26,6 +27,7 @@ const Loaded = (props: DetailProps) => {
 
 export const DetailScreen = ({ id, onBack, onRestored, onCook }: DetailScreenProps) => {
   const { t } = useI18n()
+  const desktop = useLayout() === "desktop"
   const query = useMemo(() => recipeCalls.get(id), [id])
   const { state, reload, replace } = useRemote(query)
   switch (state._tag) {
@@ -37,22 +39,40 @@ export const DetailScreen = ({ id, onBack, onRestored, onCook }: DetailScreenPro
           <Skeleton className="h-24 w-full" />
         </div>
       )
-    case "Failed":
-      return (
+    case "Failed": {
+      const empty = (
+        <EmptyState
+          icon={CloudOff}
+          title={t.kitchen.library.failedTitle}
+          hint={failureText(t, state.error)}
+          action={
+            <Button variant="secondary" icon={RotateCcw} onClick={reload}>
+              {t.tryAgain}
+            </Button>
+          }
+        />
+      )
+      return desktop ? (
+        <DesktopScreen
+          toolbar={
+            <Toolbar
+              leading={
+                <Button variant="ghost" icon={ArrowLeft} onClick={onBack}>
+                  {t.recipes.title}
+                </Button>
+              }
+            />
+          }
+        >
+          {empty}
+        </DesktopScreen>
+      ) : (
         <div>
           <TopBar leading={<IconButton icon={ArrowLeft} label={t.kitchen.recipe.back} onClick={onBack} />} />
-          <EmptyState
-            icon={CloudOff}
-            title={t.kitchen.library.failedTitle}
-            hint={failureText(t, state.error)}
-            action={
-              <Button variant="secondary" icon={RotateCcw} onClick={reload}>
-                {t.tryAgain}
-              </Button>
-            }
-          />
+          {empty}
         </div>
       )
+    }
     case "Ready":
       return (
         <Loaded
