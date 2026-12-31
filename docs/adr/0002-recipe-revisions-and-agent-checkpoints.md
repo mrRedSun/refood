@@ -6,4 +6,4 @@ The agent changes data without asking first, so every change must be cheap to re
 
 - Every aggregate a checkpoint can touch carries a version, and deletes are soft, so undo can detect a later change and restore a deleted row.
 - Undo runs at most once per checkpoint, guarded by the checkpoint's own state, because a cart diff has no row to conflict on.
-- Deleted content is purged from revisions and checkpoint states after the undo window ([Keeping and purging history](../ARCHITECTURE.md#keeping-and-purging-history)). That purge is the only exception to immutable history.
+- After the undo window, every checkpoint's before and after states are purged, and deleted content is purged from revisions ([Keeping and purging history](../ARCHITECTURE.md#keeping-and-purging-history)). These purges are the only exceptions to immutable history.

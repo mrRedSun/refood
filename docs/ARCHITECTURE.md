@@ -85,7 +85,7 @@ It also implements `RecipeCatalogue` over a read-only SQLite file of Food.com re
 
 Effect client for Silpo's Streamable HTTP MCP server at `https://mcp.silpo.ua/mcp`.
 
-- A SilpoConnection belongs to the Member who made it, because a Silpo account is personal (phone number, bonuses, addresses). That Member grants the Household access to the cart explicitly, and can withdraw it. The grant ends when they disconnect or leave the Household. Cart writes need their own MCP scope, `silpo:cart`, separate from the recipe scopes.
+- A SilpoConnection belongs to the Member who made it, because a Silpo account is personal (phone number, bonuses, addresses). That Member grants the Household access to the cart explicitly, and can withdraw it. The grant ends when they disconnect or leave the Household. A Household has at most one shared cart at a time: sharing another one asks to replace it. Cart writes need their own MCP scope, `silpo:cart`, separate from the recipe scopes.
 - OAuth 2.1 with PKCE S256. refood registers **one** client with Silpo for the whole app, not one per Household, using a Client ID Metadata Document where Silpo supports it and Dynamic Client Registration otherwise ([ADR 0005](adr/0005-client-id-metadata-documents.md)). Stored credentials are keyed by issuer, and the client checks the `iss` returned with an authorization response (RFC 9207).
 - Tokens are encrypted with an authenticated cipher before they reach `SilpoConnectionStore`, with the SilpoConnection id as associated data, so a row copied to another connection does not decrypt. The key comes from `Config` at the app's edge, and only `packages/silpo` decrypts. Keys carry an id, so a new key can encrypt while old rows are re-encrypted in the background.
 - Refresh is single-flight per SilpoConnection across processes, since a refresh token may be usable only once. It takes a **session** advisory lock on a dedicated connection with a short timeout, outside any transaction, calls Silpo, and writes the new tokens before releasing the lock. If the process dies after Silpo rotated the token but before it was stored, the next attempt fails and the connection moves to `SilpoReauthorizationRequired`, which asks the Member to connect again.
@@ -118,14 +118,14 @@ Each job works in its own scoped directory on tmpfs, removed on success, failure
 #### Sandboxing tools and fetches
 
 - **The guarded fetcher**, `GuardedFetch`, is owned by `packages/importer`. `apps/api` imports it from there for CIMD documents, as the import matrix allows, so pages, images and client metadata all go through the same code. It resolves the name, checks every address, then connects to the checked address itself and sends the original Host and SNI, so a second DNS answer cannot point it somewhere else. Redirects repeat the whole check.
-- **`yt-dlp`** runs with `--use-extractors youtube,instagram`, so a URL that slipped past normalization cannot reach the generic extractor, plus `--ignore-config` and no cookies. Its process may reach public addresses only, enforced by the container's egress rules rather than by trust in the tool.
-- **`ffmpeg` and `ffprobe`** read untrusted files, so they run with `-protocol_whitelist file,pipe`, a forced demuxer where the format is known, no network, a read-only filesystem except the job directory, and memory and time limits.
+- **`yt-dlp`** runs with `--use-extractors youtube,instagram`, so a URL that slipped past normalization cannot reach the generic extractor, plus `--ignore-config` and no cookies. It runs in its own sandbox container (or network namespace), apart from `apps/api` and `apps/bot`, which still reach Postgres and Authelia. That sandbox may reach public addresses only, enforced by its egress rules rather than by trust in the tool, and yt-dlp's own ffmpeg merge step runs inside it too.
+- **`ffmpeg` and `ffprobe`** read untrusted files, so they run inside the same sandbox with `-protocol_whitelist file,pipe`, a forced demuxer where the format is known, no network, a read-only filesystem except the job directory, and memory and time limits.
 
 #### Confidence of imported amounts
 
 The model's evidence is itself model output, so it is checked before it counts.
 
-- `FromSource` is given only when the quoted span is found, after normalizing case, whitespace and numbers, in the collected captions, transcript, uploader comments or pasted text. Anything else is `Estimated`.
+- `FromSource` is given only when the quoted span is found, on word boundaries and after normalizing case, whitespace and decimal commas, in the collected text: page text, captions, the transcript (a platform's auto-generated captions, fetched with the other captions), uploader comments or pasted text. The claimed amount must also appear in the quoted span. Anything else is `Estimated`.
 - `FromFrame` covers amounts read from a video frame or a photo, which cannot be checked against text. It is shown like an estimate, with the frame or photo it came from.
 - An amount stated in a page's JSON-LD or typed by a Member carries no confidence value.
 
@@ -143,18 +143,19 @@ The one tool surface, over Streamable HTTP, targeting the MCP specification date
 The built-in agent: an Effect loop that calls `packages/mcp-server` through an in-process transport.
 
 - The model is a swappable `LanguageModel` layer, chosen by `Config`. The default is `glm-5.3-flash` on OpenCode Go, which expects the app's own `User-Agent` and a stable `x-opencode-session` for each thread, used for routing and prompt caching. The session value is a random id stored with the thread.
-- OpenCode Go is a subscription meant for coding agents, with a monthly allowance and 5-hour and weekly caps. Before it is the production default, its terms are checked for this kind of use. The fallback is any OpenAI-compatible pay-as-you-go endpoint behind the same `LanguageModel` layer, chosen by `Config`, serving the same model or one tested to match it in Ukrainian. It takes over when Go answers with a quota error, and the switch is a configuration change, not a code change. Each Household has a daily model budget, so one Household cannot use up the allowance for the others.
+- OpenCode Go is a subscription meant for coding agents, with a monthly allowance and 5-hour and weekly caps. Before it is the production default, its terms are checked for this kind of use. The fallback is any OpenAI-compatible pay-as-you-go endpoint behind the same `LanguageModel` layer, chosen by `Config`, serving the same model or one tested to match it in Ukrainian. It takes over automatically when Go answers with a quota error; which endpoint and model it is, and whether it is enabled, are configuration, not code. Each Household has a daily model budget, so one Household cannot use up the allowance for the others.
 - Culinary, Ukrainian cooking, macro, meal-prep, Silpo and import skills are structured prompt modules, loaded when a turn needs them.
 - Chat threads belong to one Member, who can share a thread with the Household and stop sharing it.
-- KitchenNotes shape every turn, and Members can read, edit and delete them. Because they reach every later turn for the whole Household, the agent creates or changes a KitchenNote only when the Member's own message in that turn asks for it, never on the strength of a tool result or imported content. Each new or changed note is shown in the chat with Undo.
+- KitchenNotes shape every turn, and Members can read, edit and delete them. Because they reach every later turn for the whole Household, the agent creates or changes a KitchenNote only when the Member's own message in that turn asks for it, never on the strength of a tool result or imported content, and never in a marked turn (below). Each new or changed note is shown in the chat with Undo.
 - Each mutating turn records one AgentCheckpoint. Steps, tokens and time per turn are limited.
 
 #### Untrusted content in turns
 
 Imported content is data in every turn, not only during extraction. Recipe text, captions, transcripts, comments, translations, ImportJob results and anything else that came from outside the Household reach the model wrapped as quoted data, with a fixed marker the prompt modules explain, and never as instructions.
 
-- A turn whose context holds imported content may not make destructive changes (deleting a Recipe, clearing a WeeklyPlan, removing items from the cart) unless the Member's own message in that turn asks for them. Prompt assembly marks such a turn, and `mcp-server` refuses the destructive tools for it.
-- A KitchenNote write needs the Member's own message, as above.
+- **Code marks the turn, not the model.** A turn is marked the moment any of its context or any tool result carries imported content: prompt assembly marks it when the prompt holds some, and every tool whose result can hold imported content (reading a Recipe that was imported, an ImportJob result, a translation, a catalogue match) says so in its result type, which marks the turn when the result arrives mid-turn. A mark is never removed within the turn.
+- In a marked turn, `mcp-server` refuses destructive tools (deleting a Recipe, clearing a WeeklyPlan, removing items from the cart) and KitchenNote writes outright, whatever the Member's message said. The agent proposes the change instead, and the Member applies it with a structured action, a button in the web app or the bot, which runs it as a new call outside the marked turn and records its own AgentCheckpoint.
+- In an unmarked turn the model sees only the Member's own messages and the Household's own data, so the rule "the Member's own message asks for it" has no outside text to be steered by.
 - Undo stays the safety net, but it only helps when a Member notices, so these rules come first.
 
 ### `packages/ui`
@@ -220,8 +221,8 @@ sequenceDiagram
 ### Silpo
 
 1. A Member connects their own Silpo account through Silpo's own OAuth page, then chooses whether to share its cart with the Household. The callback is bound to the Member's session.
-2. "Fill the cart" matches the ShoppingList to products and shows any substitution.
-3. `packages/silpo` reads the cart, applies the diff at once, reads it again, and records the difference that took effect in the AgentCheckpoint. The Member sees that difference with Undo.
+2. "Fill the cart" uses the acting Member's own SilpoConnection when they have one, and otherwise the Household's shared cart. It matches the ShoppingList to products and shows any substitution.
+3. `packages/silpo` reads the cart, applies the diff at once, reads it again, and records the difference that took effect in the AgentCheckpoint, together with the SilpoConnection id, so undo goes to the same cart. The Member sees that difference with Undo.
 4. The Member opens Silpo and places the order there.
 
 The guardrail is the allowlist inside `packages/silpo`: neither the agent nor an outside client can name a tool that is missing from it, and an allowed tool whose schema changed is refused.
@@ -232,7 +233,7 @@ The guardrail is the allowlist inside `packages/silpo`: neither the agent nor an
 - **Every aggregate a checkpoint can touch carries a version**: Recipe (through its revision), WeeklyPlan, MealSlot, ShoppingList, KitchenNote and Household. Every write supplies the version it was based on, and a stale one is a typed conflict.
 - **Deletes are soft.** A deleted aggregate keeps its row as a tombstone with the version it was deleted at, so undoing a delete has something to restore.
 - An AgentCheckpoint lists what one turn changed, with the state before and after and the version each change produced. A turn that changes nothing records none. The server cannot see where an outside client's turn begins, so each of its mutating calls is a checkpoint of its own.
-- **A checkpoint has a state:** `Open` while its turn runs, `Closed` when the turn ends, and `Undone` once undone. Undo first moves it from `Closed` to `Undone` with a compare-and-set in the same transaction as the database part, so a double tap, or the web app and the bot together, undo it once at most, even when the checkpoint holds only a cart diff.
+- **A checkpoint has a state:** `Open` while its turn runs, `Closed` when the turn ends, and `Undone` once undone. The turn closes its checkpoint whether it succeeds, fails or is interrupted (a finalizer on the turn's scope), so a crashed turn can still be undone; a checkpoint left `Open` by a dead process is closed on the next start. Undo first moves it from `Closed` to `Undone` with a compare-and-set in the same transaction as the database part, so a double tap, or the web app and the bot together, undo it once at most, even when the checkpoint holds only a cart diff.
 - Undo is all or nothing within Postgres. It appends revisions that restore the earlier content, and is itself recorded. When any aggregate's current version differs from the one the checkpoint produced, undo changes nothing and returns a conflict that names it.
 - A Silpo cart lives outside the transaction. Undo reverses the recorded diff against the cart as it is now, after the database part commits, and reports anything it could not restore.
 
@@ -243,7 +244,7 @@ History exists so a Member can undo, not to keep what they deleted.
 - The undo window is 7 days. After it, a checkpoint can no longer be undone, and its before and after states are purged, leaving only what changed, who changed it and when.
 - When a Member deletes a KitchenNote or a chat thread, or stops sharing a thread, its content is purged from checkpoint states once the undo window ends, and tombstones keep no content.
 - RecipeRevisions stay append-only while the Recipe exists. Deleting a Recipe and letting the undo window pass purges its revisions.
-- When a Member leaves a Household, their private data (body measurements, targets, private threads, their SilpoConnection) leaves with them, and nothing of theirs stays in the Household's history beyond the author id.
+- When a Member leaves a Household, their private data (body measurements, private threads, their SilpoConnection) leaves with them, and so do their targets, which the Household could see only while they belonged to it. Recipes, plans and KitchenNotes they wrote for the Household stay, with only their author id.
 
 ### Import progress
 

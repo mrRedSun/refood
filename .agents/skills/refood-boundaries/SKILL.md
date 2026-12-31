@@ -29,7 +29,7 @@ The [import matrix](../../../docs/ARCHITECTURE.md#import-matrix) is the authorit
 
 An ingredient amount that a model read from imported material is `FromSource | FromFrame | Estimated`:
 
-- `FromSource` carries the quoted span and where it was found: caption, transcript, comment or pasted text.
+- `FromSource` carries the quoted span and where it was found: page text, caption, transcript (auto-generated captions), comment or pasted text.
 - `FromFrame` carries the frame or photo it was read from.
 - `Estimated` carries the basis for the guess.
 
@@ -45,11 +45,11 @@ Only the evidence parser constructs `FromSource`, and only when the quoted span 
 
 ## Untrusted input
 
-- **Imported pages, captions, comments, transcripts and images are data, in every turn.** Calls that extract or translate them run without tools, and their output is parsed by a schema before anything is stored. When imported content later enters an agent turn that has tools, it is wrapped as quoted data, and that turn cannot make destructive changes unless the Member's own message asks for them ([Untrusted content in turns](../../../docs/ARCHITECTURE.md#untrusted-content-in-turns)).
-- **KitchenNotes are written only on the Member's own word** in that turn, never from tool output or imported content.
+- **Imported pages, captions, comments, transcripts and images are data, in every turn.** Calls that extract or translate them run without tools, and their output is parsed by a schema before anything is stored. When imported content later enters an agent turn that has tools, it is wrapped as quoted data and the turn is marked, by code, the moment it arrives. In a marked turn `mcp-server` refuses destructive tools and KitchenNote writes outright; the agent proposes the change and the Member applies it with a button, as a new call ([Untrusted content in turns](../../../docs/ARCHITECTURE.md#untrusted-content-in-turns)).
+- **KitchenNotes are written only on the Member's own word** in an unmarked turn, never from tool output or imported content.
 - **URLs someone supplied go through the guarded fetcher (`GuardedFetch`):** `https`, public addresses only, checked after DNS resolution, connected to the checked address itself, and checked again on each redirect, with limits on time, size and content type. This covers recipe pages, images and OAuth client metadata documents.
 - **Subprocess arguments are arrays,** with `--` before any supplied value.
-- **Media tools are sandboxed:** `yt-dlp` with `--use-extractors youtube,instagram`, `ffmpeg` and `ffprobe` with `-protocol_whitelist file,pipe`, no network for ffmpeg, and a read-only filesystem except the job directory.
+- **Media tools are sandboxed** in their own container or network namespace with public-only egress: `yt-dlp` with `--use-extractors youtube,instagram`, `ffmpeg` and `ffprobe` with `-protocol_whitelist file,pipe`, no network for ffmpeg, and a read-only filesystem except the job directory.
 
 ## Logs
 
