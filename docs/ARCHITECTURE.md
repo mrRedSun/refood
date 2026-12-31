@@ -137,6 +137,10 @@ The one tool surface, over Streamable HTTP, targeting the MCP specification date
 - Every handler runs with a caller: Member, Household and scopes. Outside clients get it from their access token; the built-in agent gets it from the signed-in Member.
 - Mutating tools write through the ambient `ChangeContext`, which carries the author and the open AgentCheckpoint.
 - Tool errors are written for a model to act on and contain no internals.
+- Both ways in go through one registry, `McpTools`. The agent holds a `turn` open across calls, which share one AgentCheckpoint and one untrusted mark; each outside call is a session of its own. A checkpoint is opened by the first write, so reading records none.
+- `/mcp` also answers clients that still `initialize` a 2025-11-25 session. Every request is authenticated on its own, whichever version it speaks. A Member without a Household gets 403, not 401.
+- A Recipe does not yet record whether it was imported, so every result carrying stored Recipe text marks the turn.
+- The app supplies `McpAuthenticator` (its tokens), and `ImportJobs` comes from the package's in-memory runner until ImportJobs are stored (issue #15).
 
 ### `packages/agent`
 

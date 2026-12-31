@@ -41,6 +41,8 @@ pnpm --filter @refood/api start   # needs Postgres and the settings in .env.exam
 pnpm --filter @refood/ui dev   # the design prototype: four tabs, three themes, uk/en
 ```
 
+The api serves the MCP tools at `/mcp` (see `docs/ARCHITECTURE.md`, `packages/mcp-server`). Import, translation, the Food.com reference and Silpo answer "not available" there until their providers are wired in.
+
 Packages export their TypeScript sources directly, and Node runs the apps without a build step. `pnpm typecheck` is `tsc --build` over every package (declarations go to gitignored `.tsbuild/` folders).
 
 The import matrix in `scripts/import-matrix.ts` says which workspace packages each package may import. ESLint checks source imports against it, and `pnpm check:workspace` checks each `package.json` and `tsconfig.json`: a new package must be added to the matrix and referenced from the root `tsconfig.json`.
