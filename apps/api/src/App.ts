@@ -6,7 +6,8 @@ import {
   McpAuthRepositoryLive,
   MemberRepositoryLive,
   SessionRepositoryLive,
-  SignInAttemptRepositoryLive
+  SignInAttemptRepositoryLive,
+  TelegramLinkRepositoryLive
 } from "@refood/db"
 import { NodeFileSystem } from "@effect/platform-node"
 import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
@@ -55,13 +56,14 @@ export const RepositoriesLive = Layer.mergeAll(
   HouseholdRepositoryLive,
   InviteRepositoryLive,
   McpAuthRepositoryLive,
+  TelegramLinkRepositoryLive,
   RecipeAccess.layer,
   TranslationCacheAccess.layer,
   SilpoLive,
   PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
   HouseholdData.layer,
   MediaAccess.layer
-).pipe(Layer.provide(DatabaseLive))
+).pipe(Layer.provide(Layer.merge(DatabaseLive, SecureRandom.layerWebCrypto)))
 
 /**
  * Reading Recipes in the other language: the translator on the configured model, the cache and

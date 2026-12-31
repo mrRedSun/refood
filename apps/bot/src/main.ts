@@ -1,4 +1,5 @@
 import { NodeRuntime } from "@effect/platform-node"
-import { program } from "./program.ts"
+import { main } from "./App.ts"
 
-NodeRuntime.runMain(program)
+// runMain interrupts the program on SIGINT and SIGTERM, which closes every layer and its fibers.
+NodeRuntime.runMain(main)

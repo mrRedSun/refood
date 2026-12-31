@@ -7,10 +7,10 @@ const apiTarget = process.env["REFOOD_API_URL"] ?? "http://localhost:3000"
 
 /**
  * The paths apps/api answers: the HttpApi contract (`/api/*`, `/health`, `/media/*`) and the pages
- * and protocol endpoints it serves itself (`/auth/*`, `/invite/*`, `/oauth/*`, `/mcp`,
- * `/.well-known/*`, `/privacy`, `/terms`). Everything else is the web app, so no tab's path may
- * start with one of these. The proxy keeps the Host header, so cookies stay on the dev server's
- * origin.
+ * and protocol endpoints it serves itself (`/auth/*`, `/invite/*`, `/telegram/*`, `/oauth/*`,
+ * `/mcp`, `/.well-known/*`, `/privacy`, `/terms`). Everything else is the web app, so no tab's
+ * path may start with one of these. The proxy keeps the Host header, so cookies stay on the dev
+ * server's origin.
  */
 const apiPaths = [
   "/api",
@@ -18,6 +18,7 @@ const apiPaths = [
   "/media",
   "/auth",
   "/invite",
+  "/telegram",
   "/oauth",
   "/mcp",
   "/.well-known",

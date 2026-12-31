@@ -72,7 +72,17 @@ const text = (response: Response) => Effect.promise(() => response.text())
 
 describe("apps/api web app", () => {
   it("keeps the server's paths for the server", () => {
-    for (const path of ["/api", "/api/auth/me", "/health", "/auth/sign-in", "/invite/x", "/mcp", "/oauth/token"]) {
+    for (const path of [
+      "/api",
+      "/api/auth/me",
+      "/health",
+      "/auth/sign-in",
+      "/invite/x",
+      "/telegram",
+      "/telegram/link/x",
+      "/mcp",
+      "/oauth/token"
+    ]) {
       assert.isTrue(isServerPath(path), path)
     }
     for (const path of ["/media/a.webp", "/.well-known/oauth-authorization-server", "/healthz", "/privacy", "/terms"]) {
@@ -161,6 +171,7 @@ describe("apps/api web app", () => {
       const get = yield* appServing(yield* writeBundle)
       for (const path of [
         "/api/nothing",
+        "/telegram/nothing",
         "/mcp/nothing",
         "/oauth/nothing",
         "/media/a/b",

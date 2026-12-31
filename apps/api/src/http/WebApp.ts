@@ -21,6 +21,7 @@ export const serverPathPrefixes = [
   "/healthz",
   "/auth",
   "/invite",
+  "/telegram",
   "/mcp",
   "/oauth",
   "/media",

@@ -1,0 +1,218 @@
+import type { ImportAsk, ImportFailure, ImportStage, PositiveQuantity } from "@refood/domain"
+
+/** Strings of the Recipes tab and Guided Cooking Mode. `Dictionary` holds them under `kitchen`. */
+export interface KitchenStrings {
+  readonly units: {
+    readonly g: string
+    readonly kg: string
+    readonly ml: string
+    readonly l: string
+    readonly tsp: string
+    readonly tbsp: string
+    readonly cup: (count: number) => string
+    readonly glass: (count: number) => string
+    readonly piece: (count: number) => string
+  }
+  readonly failures: {
+    readonly unreachable: string
+    readonly notServed: string
+    readonly gone: string
+    readonly signedOut: string
+    readonly householdRequired: string
+    readonly conflict: string
+    readonly reload: string
+    readonly photoUnsupported: string
+    readonly photoTooLarge: string
+    readonly photoUnavailable: string
+  }
+  readonly library: {
+    readonly searchLabel: string
+    readonly filtersLabel: string
+    readonly filterProtein: string
+    readonly filterLight: string
+    readonly filterQuick: string
+    readonly filterPhoto: string
+    readonly add: string
+    readonly trash: string
+    readonly trashTitle: string
+    readonly trashEmptyTitle: string
+    readonly trashEmptyHint: string
+    readonly restore: string
+    readonly restoreNamed: (title: string) => string
+    readonly restored: string
+    readonly noMatchTitle: string
+    readonly noMatchHint: string
+    readonly clearFilters: string
+    readonly failedTitle: string
+    readonly emptyAction: string
+    readonly resumeImport: string
+  }
+  readonly facts: {
+    readonly perServing: string
+    readonly kcal: string
+    readonly protein: string
+    readonly fat: string
+    readonly carbs: string
+    readonly proteinShort: string
+    readonly fatShort: string
+    readonly carbsShort: string
+    readonly grams: (value: PositiveQuantity | number) => string
+    readonly timed: (minutes: number) => string
+    readonly partial: (names: string) => string
+    readonly servings: (count: number) => string
+  }
+  readonly recipe: {
+    readonly back: string
+    readonly edit: string
+    readonly delete: string
+    readonly deleted: string
+    readonly undo: string
+    readonly history: string
+    readonly photo: string
+    readonly cook: string
+    readonly ingredients: string
+    readonly method: string
+    readonly servings: string
+    readonly fewer: string
+    readonly more: string
+    readonly toTaste: string
+    readonly translated: string
+    readonly translating: string
+    readonly translationFailed: string
+    readonly showOriginal: string
+    readonly language: string
+    readonly photoCredit: (author: string, license: string) => string
+    readonly photoLicense: (license: string) => string
+    readonly photoSource: string
+  }
+  readonly confidence: {
+    readonly fromText: string
+    readonly fromCaption: string
+    readonly fromTranscript: string
+    readonly fromComment: string
+    readonly fromFrame: string
+    readonly fromPhoto: string
+    readonly estimated: string
+    readonly quoted: (quote: string) => string
+    readonly basis: (basis: string) => string
+  }
+  readonly editor: {
+    readonly createTitle: string
+    readonly editTitle: string
+    readonly title: string
+    readonly language: string
+    readonly servings: string
+    readonly ingredients: string
+    readonly ingredientName: (position: number) => string
+    readonly amount: (position: number) => string
+    readonly unit: (position: number) => string
+    readonly noUnit: string
+    readonly addIngredient: string
+    readonly removeIngredient: (position: number) => string
+    readonly steps: string
+    readonly step: (position: number) => string
+    readonly timer: (position: number) => string
+    readonly addStep: string
+    readonly removeStep: (position: number) => string
+    readonly save: string
+    readonly errorTitle: string
+    readonly errorServings: string
+    readonly errorName: (position: number) => string
+    readonly errorAmount: (position: number) => string
+    readonly errorStep: (position: number) => string
+    readonly errorTimer: (position: number) => string
+    readonly discardAndReload: string
+  }
+  readonly importing: {
+    readonly title: string
+    readonly modeLabel: string
+    readonly modes: Readonly<Record<"manual" | "link" | "video" | "text" | "photo", string>>
+    readonly linkLabel: string
+    readonly videoLabel: string
+    readonly textLabel: string
+    readonly photoLabel: string
+    readonly start: string
+    readonly invalidLink: string
+    readonly invalidVideo: string
+    readonly emptyText: string
+    readonly noPhoto: string
+    readonly progress: string
+    readonly stages: Readonly<Record<ImportStage["_tag"], string>>
+    readonly failures: Readonly<Record<ImportFailure, string>>
+    readonly asks: Readonly<Record<ImportAsk, string>>
+    readonly cancel: string
+    readonly connectionLost: string
+    readonly reconnect: string
+    readonly open: string
+    readonly another: string
+  }
+  readonly photos: {
+    readonly title: string
+    readonly searching: string
+    readonly none: string
+    readonly unavailable: (sources: string) => string
+    readonly choose: (title: string) => string
+    readonly linkLabel: string
+    readonly useLink: string
+    readonly upload: string
+    readonly invalidLink: string
+    readonly saved: string
+  }
+  readonly history: {
+    readonly title: string
+    readonly revision: (number: number) => string
+    readonly current: string
+    readonly compare: (number: number) => string
+    readonly compareShort: string
+    readonly comparing: (from: number, to: number) => string
+    readonly restore: (number: number) => string
+    readonly restored: (number: number) => string
+    readonly noChanges: string
+    readonly purged: string
+    readonly added: string
+    readonly removed: string
+    readonly titleLine: (title: string) => string
+    readonly servingsLine: (servings: number) => string
+    readonly stepLine: (position: number, text: string) => string
+    readonly timerLine: (clock: string) => string
+    readonly undo: string
+    readonly undone: string
+    readonly changed: string
+    readonly date: (date: Date) => string
+  }
+  readonly cooking: {
+    readonly exit: string
+    readonly stepOf: (step: number, total: number) => string
+    readonly previous: string
+    readonly next: string
+    readonly finish: string
+    readonly ingredients: string
+    readonly askChef: string
+    readonly help: string
+    readonly helpTitle: string
+    readonly helpText: string
+    readonly wakeOn: string
+    readonly wakeUnsupported: string
+    readonly wakeDenied: string
+    readonly timerStart: string
+    readonly timerPause: string
+    readonly timerResume: string
+    readonly timerReset: string
+    readonly timerDone: string
+    readonly startTimer: (duration: string) => string
+    readonly duration: (hours: number, minutes: number, seconds: number) => string
+    readonly finished: (step: number, time: Date) => string
+    readonly running: (step: number, clock: string) => string
+    readonly dismiss: string
+    readonly noSteps: string
+  }
+  readonly chef: {
+    readonly title: string
+    readonly label: string
+    readonly placeholder: string
+    readonly send: string
+    readonly stop: string
+    readonly intro: (step: number) => string
+    readonly failed: string
+  }
+}

@@ -16,6 +16,7 @@ import { CreatedInvite, HouseholdInvite, TokenRefusal } from "./Invite.ts"
 import { Locale } from "./Locale.ts"
 import { ConnectedClient, CreatedPersonalToken, McpAccessNotFound, NewPersonalToken, PersonalToken } from "./Mcp.ts"
 import { PhotoRef, PhotoSearchResult, RecipeImage } from "./Photo.ts"
+import { TelegramAccount, TelegramLinkNotFound, TelegramUserId } from "./TelegramLink.ts"
 import { Ingredient, RecipeContent, RecipeStep } from "./Recipe.ts"
 import { TextOrigin, TranslatableField } from "./Translation.ts"
 import { AggregateVersion } from "./Version.ts"
@@ -410,3 +411,19 @@ export class MediaGroup extends HttpApiGroup.make("media")
   )
   .middleware(SessionAuth)
   .prefix("/media") {}
+
+/**
+ * The Telegram accounts linked to the signed-in Member, for Profile. Linking itself starts in the
+ * bot and ends on a confirm page, outside this contract.
+ */
+export class TelegramGroup extends HttpApiGroup.make("telegram")
+  .add(
+    HttpApiEndpoint.get("list", "/links", { success: Schema.Array(TelegramAccount) }),
+    HttpApiEndpoint.delete("unlink", "/links/:userId", {
+      params: { userId: Schema.NumberFromString.pipe(Schema.decodeTo(TelegramUserId)) },
+      success: HttpApiSchema.NoContent,
+      error: TelegramLinkNotFound
+    })
+  )
+  .middleware(SessionAuth)
+  .prefix("/api/telegram") {}

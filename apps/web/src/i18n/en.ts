@@ -1,4 +1,5 @@
 import type { Dictionary } from "./dictionary.ts"
+import { kitchenEn } from "./kitchen.en.ts"
 import { countOf, formatDate } from "./plural.ts"
 
 export const en: Dictionary = {
@@ -30,6 +31,7 @@ export const en: Dictionary = {
     emptyTitle: "No recipes yet",
     emptyHint: "Recipes you add or import will show up here."
   },
+  kitchen: kitchenEn,
   plan: {
     title: "This week",
     emptyTitle: "Nothing planned yet",
