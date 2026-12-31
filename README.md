@@ -8,7 +8,7 @@ An AI-native, bilingual (English and Ukrainian) app for meal prep, recipes and g
 
 - Recipes and weekly meal plans for a household, in English and Ukrainian.
 - An agent that edits recipes and plans, with one-tap undo of each turn.
-- Shopping through each household's own Silpo MCP connection (`mcp.silpo.ua/mcp`). The agent cannot check out or place orders.
+- Shopping through a Member's own Silpo MCP connection (`mcp.silpo.ua/mcp`), whose cart they can share with the household. The agent cannot check out or place orders.
 - Guided cooking mode.
 - Light, Dark and Pretty Pink themes.
 - Sign-in through Authelia (OIDC), and an MCP server protected by OAuth 2.1 that is backed by Authelia.
@@ -38,6 +38,7 @@ pnpm install
 pnpm check       # format, workspace layout, lint, typecheck and tests: the same gate CI runs
 pnpm format      # rewrite formatting
 pnpm --filter @refood/api start
+pnpm --filter @refood/ui dev   # the design prototype: four tabs, three themes, uk/en
 ```
 
 Packages export their TypeScript sources directly, and Node runs the apps without a build step. `pnpm typecheck` is `tsc --build` over every package (declarations go to gitignored `.tsbuild/` folders).
@@ -51,4 +52,5 @@ The gate files (CI, checks, workspace config, `Dockerfile`, `scripts/`, agent ru
 ## Documentation
 
 - [Glossary](GLOSSARY.md)
+- [Architecture](docs/ARCHITECTURE.md)
 - [Architecture decisions](docs/adr/)
