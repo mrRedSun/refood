@@ -36,7 +36,8 @@ export const testSettings = (issuer: string): ApiSettingsShape => ({
     root: "/nonexistent",
     maxImageBytes: 64 * 1024,
     userAgent: "refood-test",
-    theMealDbKey: Option.none()
+    theMealDbKey: Option.none(),
+    openverse: Option.none()
   },
   trustProxy: false,
   legal: {

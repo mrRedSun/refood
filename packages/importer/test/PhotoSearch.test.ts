@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { CommonsFile, OpenverseImageId, type PhotoRef } from "@refood/domain"
-import { Effect, Fiber, Layer, Logger, Option, Redacted } from "effect"
+import { Duration, Effect, Fiber, Layer, Logger, Option, Redacted } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import {
@@ -15,6 +15,7 @@ import {
   PhotoSearchSettings,
   type TransportResponse
 } from "../src/index.ts"
+import { limitGroupOf, retryAfterOf } from "../src/SourceLimits.ts"
 
 const commonsPage = (name: string, license: string, artist = '<a href="//x">Оля &amp; Co</a>') => ({
   title: `File:${name}`,
@@ -48,13 +49,16 @@ const json = (value: unknown): Answer => ({ body: JSON.stringify(value) })
 /** MediaWiki reports a refusal as `error` with status 200, as Commons does when its search is busy. */
 const refusal = (code: string): Answer => json({ error: { code, info: "Search is currently too busy." } })
 
+/** One answer, or several given in turn with the last one for every later request. */
+type InTurn = Answer | readonly Answer[]
+
 interface Answers {
-  /** Answered in turn, the last one for every later request. */
-  readonly commonsSearch?: Answer | readonly Answer[]
-  readonly commonsTitles?: Answer
-  readonly wikipedia?: Answer
-  readonly openverse?: Answer
-  readonly theMealDb?: Answer
+  readonly commonsSearch?: InTurn
+  readonly commonsTitles?: InTurn
+  readonly wikipedia?: InTurn
+  readonly openverse?: InTurn
+  readonly openverseToken?: InTurn
+  readonly theMealDb?: InTurn
 }
 
 const goodSearch = json({ query: { pages: [commonsPage("Search.jpg", "cc-by-sa-4.0")] } })
@@ -67,26 +71,25 @@ const defaults: Required<Answers> = {
     originalimage: { source: "https://upload.wikimedia.org/wikipedia/commons/a/a7/Linked.jpg?utm=1" }
   }),
   openverse: json({ results: [openverseImage] }),
+  openverseToken: json({ access_token: "invented-token", expires_in: 3600, token_type: "Bearer" }),
   theMealDb: json({
     meals: [{ strImageSource: "https://commons.wikimedia.org/wiki/File:Meal.jpg" }, { strImageSource: null }]
   })
 }
 
-const isList = (answer: Answer | readonly Answer[]): answer is readonly Answer[] => Array.isArray(answer)
+const isList = (answer: InTurn): answer is readonly Answer[] => Array.isArray(answer)
 
-/** `attempt` counts the searches Commons has had before this one. */
-const answerFor = (url: URL, answers: Required<Answers>, attempt: number): Answer => {
+const sourceOf = (url: URL): keyof Answers => {
   if (url.hostname === "commons.wikimedia.org") {
-    if (url.searchParams.has("titles")) {
-      return answers.commonsTitles
-    }
-    const search = answers.commonsSearch
-    return isList(search) ? (search[Math.min(attempt, search.length - 1)] ?? "hang") : search
+    return url.searchParams.has("titles") ? "commonsTitles" : "commonsSearch"
   }
   if (url.hostname.endsWith("wikipedia.org")) {
-    return answers.wikipedia
+    return "wikipedia"
   }
-  return url.hostname === "api.openverse.org" ? answers.openverse : answers.theMealDb
+  if (url.hostname === "api.openverse.org") {
+    return url.pathname === "/v1/auth_tokens/token/" ? "openverseToken" : "openverse"
+  }
+  return "theMealDb"
 }
 
 /** How a media host answers one URL; any other URL is a three-byte JPEG. */
@@ -94,26 +97,45 @@ interface Media {
   readonly type?: string
   readonly location?: string
   readonly size?: number
+  readonly status?: number
+  readonly retryAfter?: string
 }
 
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff])
 
+const client = {
+  clientId: Redacted.make("invented-client-id"),
+  clientSecret: Redacted.make("invented-client-secret")
+}
+
 const setup = (
   answers: Answers = {},
   theMealDbKey = Option.some(Redacted.make("test-key")),
-  media: Readonly<Record<string, Media>> | "hang" = {}
+  media: Readonly<Record<string, Media>> | "hang" = {},
+  openverse: Option.Option<typeof client> = Option.none()
 ) => {
   const fetched: { readonly url: string; readonly userAgent: string | undefined }[] = []
-  const requests: { readonly url: URL; readonly userAgent: string | undefined }[] = []
-  let searches = 0
+  const requests: {
+    readonly url: URL
+    readonly userAgent: string | undefined
+    readonly authorization: string | undefined
+    readonly body: string
+  }[] = []
+  const asked = new Map<keyof Answers, number>()
   const http = Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((request, url) => {
-      requests.push({ url, userAgent: request.headers["user-agent"] })
-      const answer = answerFor(url, { ...defaults, ...answers }, searches)
-      if (url.hostname === "commons.wikimedia.org" && url.searchParams.has("generator")) {
-        searches += 1
-      }
+      requests.push({
+        url,
+        userAgent: request.headers["user-agent"],
+        authorization: request.headers["authorization"],
+        body: request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
+      })
+      const source = sourceOf(url)
+      const turn = asked.get(source) ?? 0
+      asked.set(source, turn + 1)
+      const given = answers[source] ?? defaults[source]
+      const answer = isList(given) ? (given[Math.min(turn, given.length - 1)] ?? "hang") : given
       return answer === "hang"
         ? Effect.never
         : Effect.succeed(
@@ -136,10 +158,11 @@ const setup = (
           const answer = media[url.href] ?? {}
           const replied: Readonly<Record<string, string | undefined>> = {
             "content-type": answer.type ?? "image/jpeg",
-            location: answer.location
+            location: answer.location,
+            "retry-after": answer.retryAfter
           }
           return Effect.succeed<TransportResponse>({
-            status: answer.location === undefined ? 200 : 302,
+            status: answer.status ?? (answer.location === undefined ? 200 : 302),
             header: (name) => replied[name],
             readBody: (maxBytes) => {
               const body = answer.size === undefined ? jpeg : new Uint8Array(answer.size)
@@ -151,7 +174,11 @@ const setup = (
     ])
   )
   const layer = PhotoSearch.layer.pipe(
-    Layer.provide([http, fetcher, Layer.succeed(PhotoSearchSettings, { userAgent: "test-agent", theMealDbKey })])
+    Layer.provide([
+      http,
+      fetcher,
+      Layer.succeed(PhotoSearchSettings, { userAgent: "test-agent", theMealDbKey, openverse })
+    ])
   )
   return { layer, requests, fetched }
 }
@@ -258,14 +285,14 @@ describe("PhotoSearch", () => {
     }).pipe(Effect.provide(layer))
   })
 
-  const sources = [
+  const unreliable = [
     ["wikipedia", "wikipedia"],
     ["commonsSearch", "wikimediaCommons"],
     ["theMealDb", "theMealDb"],
     ["openverse", "openverse"]
   ] as const
 
-  for (const [key, source] of sources) {
+  for (const [key, source] of unreliable) {
     it.effect(`goes on without ${source} when its answer is malformed`, () => {
       const { layer } = setup({ [key]: { body: "<html>busy</html>" } })
       return Effect.gen(function* () {
@@ -300,8 +327,6 @@ describe("PhotoSearch", () => {
   const temporary: readonly (readonly [string, Answer])[] = [
     ["a busy search", refusal("cirrussearch-too-busy-error")],
     ["replication lag", refusal("maxlag")],
-    ["a rate limit answered with status 200", refusal("ratelimited")],
-    ["status 429", { body: "", status: 429 }],
     ["status 503", { body: "", status: 503 }]
   ]
 
@@ -335,7 +360,7 @@ describe("PhotoSearch", () => {
 
   it.effect("waits as long as Retry-After asks", () => {
     const { layer, requests } = setup({
-      commonsSearch: [{ body: "", status: 429, headers: { "retry-after": "3" } }, goodSearch]
+      commonsSearch: [{ body: "", status: 503, headers: { "retry-after": "3" } }, goodSearch]
     })
     return Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(find())
@@ -505,19 +530,308 @@ describe("PhotoSearch previews", () => {
     }).pipe(Effect.provide(layer))
   })
 
-  it.effect("fetches a few previews at a time", () => {
-    const { layer, fetched } = setup({}, Option.none(), "hang")
+  for (const [name, ref, atOnce] of [
+    ["three Wikimedia previews", commonsRef("Search.jpg"), 3],
+    ["six previews of other hosts", openverseRef, 6]
+  ] as const) {
+    it.effect(`fetches ${name} at a time`, () => {
+      const { layer, fetched } = setup({}, Option.none(), "hang")
+      return Effect.gen(function* () {
+        yield* find()
+        const all = Effect.forEach(
+          Array.from({ length: 10 }, () => preview(ref)),
+          Effect.exit,
+          { concurrency: "unbounded" }
+        )
+        const fiber = yield* Effect.forkChild(all)
+        yield* TestClock.adjust("1 second")
+        assert.strictEqual(fetched.length, atOnce)
+        yield* Fiber.interrupt(fiber)
+      }).pipe(Effect.provide(layer))
+    })
+  }
+})
+
+const isWikimedia = ({ url }: { readonly url: URL }) => limitGroupOf(url.hostname) === "wikimedia"
+const toOpenverse = ({ url }: { readonly url: URL }) => url.hostname === "api.openverse.org"
+const sources = (requests: readonly { readonly url: URL }[]) => requests.map(({ url }) => sourceOf(url)).toSorted()
+
+describe("source limits", () => {
+  it("counts every Wikimedia host together and others on their own", () => {
+    for (const host of ["uk.wikipedia.org", "commons.wikimedia.org", "upload.wikimedia.org", "thumb.wikimedia.org"]) {
+      assert.strictEqual(limitGroupOf(host), "wikimedia", host)
+    }
+    assert.strictEqual(limitGroupOf("api.openverse.org"), "api.openverse.org")
+    assert.strictEqual(limitGroupOf("evilwikimedia.org"), "evilwikimedia.org")
+  })
+
+  it("reads Retry-After as seconds or as a date", () => {
+    const now = Date.parse("2026-01-01T00:00:00Z")
+    const millis = (header: string | undefined) => Duration.toMillis(retryAfterOf(header, now))
+    assert.strictEqual(millis("120"), 120_000)
+    assert.strictEqual(millis("Thu, 01 Jan 2026 00:01:00 GMT"), 60_000)
+    assert.strictEqual(millis("Wed, 31 Dec 2025 00:00:00 GMT"), 0)
+    assert.strictEqual(millis("soon"), 0)
+    assert.strictEqual(millis(undefined), 0)
+  })
+})
+
+describe("PhotoSearch request counts", () => {
+  for (const [name, key] of [
+    ["without TheMealDB", Option.none()],
+    ["with TheMealDB", Option.some(Redacted.make("test-key"))]
+  ] as const) {
+    it.effect(`sends three requests to Wikimedia for a search ${name}`, () => {
+      const { layer, requests } = setup({}, key)
+      return Effect.gen(function* () {
+        yield* find()
+        assert.deepStrictEqual(sources(requests.filter(isWikimedia)), ["commonsSearch", "commonsTitles", "wikipedia"])
+        const titles = requests.find(({ url }) => url.searchParams.has("titles"))?.url.searchParams.get("titles")
+        assert.strictEqual(titles, Option.isSome(key) ? "File:Linked.jpg|File:Meal.jpg" : "File:Linked.jpg")
+      }).pipe(Effect.provide(layer))
+    })
+  }
+
+  it.effect("asks the Wikipedia of the text's script", () => {
+    const { layer, requests } = setup()
     return Effect.gen(function* () {
-      yield* find()
-      const all = Effect.forEach(
-        Array.from({ length: 10 }, () => preview(commonsRef("Search.jpg"))),
-        Effect.exit,
-        { concurrency: "unbounded" }
+      yield* find("Борщ")
+      yield* find("Borscht")
+      assert.deepStrictEqual(
+        requests.filter(({ url }) => url.hostname.endsWith("wikipedia.org")).map(({ url }) => url.hostname),
+        ["uk.wikipedia.org", "en.wikipedia.org"]
       )
-      const fiber = yield* Effect.forkChild(all)
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("has at most three requests to Wikimedia under way, over all searches", () => {
+    const { layer, requests } = setup({ wikipedia: "hang", commonsSearch: "hang" }, Option.none())
+    return Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(
+        Effect.forEach(["a", "b", "c"], (dish) => find(dish), { concurrency: "unbounded" })
+      )
       yield* TestClock.adjust("1 second")
-      assert.strictEqual(fetched.length, 6)
+      assert.strictEqual(requests.filter(isWikimedia).length, 3)
       yield* Fiber.interrupt(fiber)
     }).pipe(Effect.provide(layer))
+  })
+})
+
+describe("PhotoSearch stored answers", () => {
+  it.effect("answers an equal search for a day without a request, whatever its case and spaces", () => {
+    const { layer, requests } = setup()
+    return Effect.gen(function* () {
+      const first = yield* find("Борщ")
+      const count = requests.length
+      yield* TestClock.adjust("23 hours")
+      assert.deepStrictEqual(yield* find("  бОРЩ "), first)
+      assert.strictEqual(requests.length, count)
+      yield* TestClock.adjust("2 hours")
+      yield* find("Борщ")
+      assert.strictEqual(requests.length, count * 2)
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("makes one set of requests for equal searches at the same time", () => {
+    const { layer, requests } = setup()
+    return Effect.gen(function* () {
+      const [first, second] = yield* Effect.all([find("Борщ"), find("борщ")], { concurrency: 2 })
+      assert.deepStrictEqual(first, second)
+      assert.strictEqual(requests.length, 5)
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("goes on for a waiting search when the one that started the requests leaves", () => {
+    const { layer, requests } = setup(
+      { commonsSearch: [{ body: "", status: 503, headers: { "retry-after": "2" } }, goodSearch] },
+      Option.none()
+    )
+    return Effect.gen(function* () {
+      const leaving = yield* Effect.forkChild(find())
+      const staying = yield* Effect.forkChild(find())
+      yield* TestClock.adjust("1 second")
+      yield* Fiber.interrupt(leaving)
+      yield* TestClock.adjust("1 minute")
+      assert.deepStrictEqual((yield* Fiber.join(staying)).unavailable, [])
+      assert.strictEqual(requests.filter(({ url }) => url.searchParams.has("generator")).length, 2)
+    }).pipe(Effect.provide(layer))
+  })
+
+  const failing: readonly (readonly [keyof Answers, readonly (keyof Answers)[]])[] = [
+    ["openverse", ["openverse"]],
+    ["wikipedia", ["wikipedia", "commonsTitles"]],
+    ["commonsTitles", ["commonsTitles"]],
+    ["commonsSearch", ["commonsSearch"]]
+  ]
+
+  for (const [source, repeated] of failing) {
+    it.effect(`asks only what failed again after ${source} did not answer`, () => {
+      const good = defaults[source]
+      const { layer, requests } = setup(
+        { [source]: [{ body: "", status: 403 }, ...(isList(good) ? good : [good])] },
+        Option.none()
+      )
+      return Effect.gen(function* () {
+        assert.strictEqual((yield* find()).unavailable.length, 1)
+        const count = requests.length
+        assert.deepStrictEqual((yield* find()).unavailable, [])
+        assert.deepStrictEqual(sources(requests.slice(count)), repeated.toSorted())
+      }).pipe(Effect.provide(layer))
+    })
+  }
+})
+
+describe("PhotoSearch after a 429", () => {
+  const refused = (retryAfter?: string): Answer => ({
+    body: "",
+    status: 429,
+    ...(retryAfter === undefined ? {} : { headers: { "retry-after": retryAfter } })
+  })
+
+  const waits: readonly (readonly [string, string | undefined, number])[] = [
+    ["seconds", "3600", 3600],
+    ["a date", "Thu, 01 Jan 1970 00:10:00 GMT", 600],
+    ["nothing", undefined, 5],
+    ["less than the shortest pause", "1", 5]
+  ]
+
+  for (const [name, header, seconds] of waits) {
+    it.effect(`leaves the source alone when Retry-After names ${name}, and still names it`, () => {
+      const { layer, requests } = setup({ openverse: [refused(header), json({ results: [] })] }, Option.none())
+      return Effect.gen(function* () {
+        assert.deepStrictEqual((yield* find("a")).unavailable, ["openverse"])
+        yield* TestClock.adjust((seconds - 1) * 1000)
+        assert.deepStrictEqual((yield* find("b")).unavailable, ["openverse"])
+        assert.strictEqual(requests.filter(toOpenverse).length, 1)
+        yield* TestClock.adjust(1000)
+        assert.deepStrictEqual((yield* find("b")).unavailable, [])
+        assert.strictEqual(requests.filter(toOpenverse).length, 2)
+      }).pipe(Effect.provide(layer))
+    })
+  }
+
+  const wikimediaRefusals: readonly (readonly [string, Answers])[] = [
+    ["Wikipedia", { wikipedia: refused("60") }],
+    ["the Commons search", { commonsSearch: refused("60") }],
+    ["a rate limit answered with status 200", { commonsSearch: refusal("ratelimited") }]
+  ]
+
+  for (const [name, answers] of wikimediaRefusals) {
+    it.effect(`asks no Wikimedia host after ${name} was refused, and does not retry`, () => {
+      const { layer, requests } = setup(answers, Option.none())
+      return Effect.gen(function* () {
+        const fiber = yield* Effect.forkChild(find("a"))
+        yield* TestClock.adjust("4 seconds")
+        yield* Fiber.join(fiber)
+        const count = requests.filter(isWikimedia).length
+        assert.isAtMost(requests.filter(({ url }) => url.searchParams.has("generator")).length, 1)
+        const later = yield* find("b")
+        assert.includeMembers([...later.unavailable], ["wikipedia", "wikimediaCommons"])
+        assert.strictEqual(requests.filter(isWikimedia).length, count)
+      }).pipe(Effect.provide(layer))
+    })
+  }
+
+  const smallSearch = "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a7/Search.jpg/500px-x.jpg"
+  const searchPhoto: PhotoRef = { _tag: "Commons", file: CommonsFile.make("Search.jpg") }
+
+  it.effect("pauses Wikimedia after a refused preview, for previews and searches", () => {
+    const { layer, requests, fetched } = setup({}, Option.none(), {
+      [smallSearch]: { status: 429, retryAfter: "60" }
+    })
+    return Effect.gen(function* () {
+      const photos = yield* PhotoSearch
+      yield* photos.find("a")
+      const count = requests.filter(isWikimedia).length
+      for (const attempt of [1, 2]) {
+        const error = yield* Effect.flip(photos.preview(searchPhoto, 100))
+        assert.strictEqual(error._tag, "FetchFailed", attempt.toString())
+      }
+      assert.strictEqual(fetched.length, 1)
+      assert.deepStrictEqual((yield* photos.find("b")).unavailable, ["wikipedia", "wikimediaCommons"])
+      assert.strictEqual(requests.filter(isWikimedia).length, count)
+      yield* TestClock.adjust("1 minute")
+      assert.deepStrictEqual((yield* photos.find("b")).unavailable, [])
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("pauses the host that refused after a redirect, not the one asked first", () => {
+    const flickr = "https://live.staticflickr.com/1/2_z.jpg"
+    const { layer, fetched } = setup({}, Option.none(), {
+      [openverseImage.thumbnail]: { location: flickr },
+      [flickr]: { status: 429 }
+    })
+    const ref: PhotoRef = { _tag: "Openverse", imageId: OpenverseImageId.make(openverseImage.id) }
+    return Effect.gen(function* () {
+      const photos = yield* PhotoSearch
+      yield* photos.find("a")
+      yield* Effect.flip(photos.preview(ref, 100))
+      const again = yield* Effect.flip(photos.preview(ref, 100))
+      assert.strictEqual(again._tag, "FetchRefused")
+      assert.deepStrictEqual(
+        fetched.map(({ url }) => url),
+        [openverseImage.thumbnail, flickr, openverseImage.thumbnail]
+      )
+      assert.deepStrictEqual((yield* photos.find("b")).unavailable, [])
+    }).pipe(Effect.provide(layer))
+  })
+})
+
+describe("PhotoSearch with a registered Openverse client", () => {
+  const registered = (answers: Answers = {}) => setup(answers, Option.none(), {}, Option.some(client))
+  const tokens = (requests: readonly { readonly url: URL }[]) =>
+    requests.filter(({ url }) => sourceOf(url) === "openverseToken").length
+  const authorizations = (requests: readonly { readonly url: URL; readonly authorization: string | undefined }[]) =>
+    requests.filter(({ url }) => sourceOf(url) === "openverse").map(({ authorization }) => authorization)
+
+  it.effect("asks for one token, sends it with each search and renews it before it ends", () => {
+    const { layer, requests } = registered()
+    return Effect.gen(function* () {
+      yield* find("a")
+      yield* find("b")
+      assert.strictEqual(tokens(requests), 1)
+      assert.deepStrictEqual(authorizations(requests), ["Bearer invented-token", "Bearer invented-token"])
+      const body = new URLSearchParams(requests.find(({ url }) => sourceOf(url) === "openverseToken")?.body)
+      assert.strictEqual(body.get("grant_type"), "client_credentials")
+      assert.strictEqual(body.get("client_secret"), "invented-client-secret")
+      yield* TestClock.adjust("59 minutes")
+      yield* find("c")
+      assert.strictEqual(tokens(requests), 2)
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("sends no token and asks for none without a client", () => {
+    const { layer, requests } = setup({}, Option.none())
+    return Effect.gen(function* () {
+      yield* find()
+      assert.strictEqual(tokens(requests), 0)
+      assert.deepStrictEqual(authorizations(requests), [undefined])
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("asks for a new token after Openverse refuses the old one", () => {
+    const { layer, requests } = registered({ openverse: [{ body: "", status: 401 }, json({ results: [] })] })
+    return Effect.gen(function* () {
+      assert.deepStrictEqual((yield* find("a")).unavailable, ["openverse"])
+      assert.deepStrictEqual((yield* find("a")).unavailable, [])
+      assert.strictEqual(tokens(requests), 2)
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("names Openverse when it refuses the client, and logs neither id nor secret", () => {
+    const logged: string[] = []
+    const logger = Logger.layer([
+      Logger.make((options) => {
+        logged.push(Logger.formatJson.log(options))
+      })
+    ])
+    const { layer, requests } = registered({ openverseToken: { body: "{}", status: 401 } })
+    return Effect.gen(function* () {
+      assert.deepStrictEqual((yield* find()).unavailable, ["openverse"])
+      assert.deepStrictEqual(authorizations(requests), [])
+      const text = logged.join("\n")
+      assert.include(text, "status-401")
+      assert.notInclude(text, "invented-client")
+    }).pipe(Effect.provide(Layer.merge(layer, logger)))
   })
 })

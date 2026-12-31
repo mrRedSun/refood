@@ -35,6 +35,9 @@ export class FetchTimedOut extends Data.TaggedError("FetchTimedOut") {}
 export class FetchFailed extends Data.TaggedError("FetchFailed")<{
   readonly reason: "dns" | "network" | "status"
   readonly status?: number | undefined
+  /** For a status: the host that answered, after any redirect, and what its `Retry-After` says. */
+  readonly host?: string | undefined
+  readonly retryAfter?: string | undefined
   readonly cause?: unknown
 }> {}
 
@@ -292,7 +295,8 @@ const interpret = (response: TransportResponse, url: URL, limits: FetchLimits): 
       : Effect.succeed({ _tag: "Redirect", location })
   }
   if (response.status < 200 || response.status > 299) {
-    return Effect.fail(new FetchFailed({ reason: "status", status: response.status }))
+    const retryAfter = response.header("retry-after")
+    return Effect.fail(new FetchFailed({ reason: "status", status: response.status, host: url.hostname, retryAfter }))
   }
   const contentType = mediaTypeOf(response.header("content-type"))
   if (

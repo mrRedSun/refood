@@ -199,7 +199,11 @@ const setup = (served?: Uint8Array) =>
         Layer.provide([
           fakeSources(asked),
           fetcher,
-          Layer.succeed(PhotoSearchSettings, { userAgent: "refood-test", theMealDbKey: Option.none() })
+          Layer.succeed(PhotoSearchSettings, {
+            userAgent: "refood-test",
+            theMealDbKey: Option.none(),
+            openverse: Option.none()
+          })
         ])
       )
     )

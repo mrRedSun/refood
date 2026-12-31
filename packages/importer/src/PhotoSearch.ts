@@ -6,7 +6,7 @@ import {
   type PhotoCredit,
   type PhotoRef,
   type PhotoSearchResult,
-  type PhotoSourceName
+  PhotoSourceName
 } from "@refood/domain"
 import {
   Cache,
@@ -15,7 +15,9 @@ import {
   Data,
   Duration,
   Effect,
+  Equal,
   Exit,
+  Hash,
   Layer,
   Match,
   Option,
@@ -26,9 +28,10 @@ import {
 } from "effect"
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
 import { commonsFileName, smallThumbnail } from "./CommonsFile.ts"
-import { type FetchError, type FetchLimits, GuardedFetch } from "./GuardedFetch.ts"
+import { type FetchError, FetchFailed, type FetchLimits, GuardedFetch } from "./GuardedFetch.ts"
 import { textOfHtml } from "./Html.ts"
 import { commonsLicense, type FoundLicense, openverseLicense } from "./License.ts"
+import { makeSourceLimits, retryAfterOf } from "./SourceLimits.ts"
 
 /** Image types accepted from the web. The app sniffs the bytes again before decoding them. */
 export const imageContentTypes: readonly string[] = ["image/jpeg", "image/png", "image/webp"]
@@ -50,6 +53,15 @@ export const photoMediaHosts: ReadonlySet<string> = new Set([
 /** The only hosts a preview is fetched from: the media hosts, and Openverse's thumbnail service. */
 const photoPreviewHosts: ReadonlySet<string> = new Set([...photoMediaHosts, "api.openverse.org"])
 
+/** How long a source's complete answer to a search is kept and given to the next equal search. */
+const answersKeptFor = Duration.days(1)
+
+/** The most answers kept of each kind. */
+const keptAnswers = 500
+
+/** A token is renewed this long before Openverse ends it. */
+const tokenMargin = Duration.minutes(1)
+
 /** How long a found photo is remembered, so that showing its preview does not ask its source again. */
 const rememberedFor = Duration.minutes(10)
 
@@ -64,7 +76,10 @@ const isMediaUrl = (address: string): boolean => {
   return url?.protocol === "https:" && photoMediaHosts.has(url.hostname)
 }
 
-/** How long one source may take, all its requests together. */
+/**
+ * How long one source may take. Reading the Commons records of the files that Wikipedia and
+ * TheMealDB lead to is one more step for both, with the same limit of its own.
+ */
 export const photoSourceTimeout = Duration.seconds(8)
 
 /** The largest answer read from a source's API. */
@@ -94,21 +109,17 @@ export class SourceUnavailable extends Data.TaggedError("SourceUnavailable")<{
   readonly cause: unknown
 }> {}
 
-/** MediaWiki's error codes for a refusal that passes by itself. */
-const temporaryErrors: ReadonlySet<string> = new Set(["cirrussearch-too-busy-error", "maxlag", "ratelimited"])
+/**
+ * MediaWiki's error codes for a refusal that passes by itself. `ratelimited` is not one: like a 429,
+ * it pauses the source.
+ */
+const temporaryErrors: ReadonlySet<string> = new Set(["cirrussearch-too-busy-error", "maxlag"])
 
 /** The pauses before asking a busy source again, short enough to fit in `photoSourceTimeout`. */
 const retryPauses: readonly Duration.Duration[] = [300, 900, 2500].map((millis) => Duration.millis(millis))
 
 /** A source that asks for a longer wait than this is not asked again. */
 const longestWait = Duration.seconds(5)
-
-/** The wait a `Retry-After` header asks for, given in seconds or as a date; zero without one. */
-const retryAfterOf = (header: string | undefined, now: number): Duration.Duration => {
-  const text = header?.trim() ?? ""
-  const millis = /^\d+$/u.test(text) ? Number(text) * 1000 : Date.parse(text) - now
-  return Number.isFinite(millis) ? Duration.millis(Math.max(0, millis)) : Duration.zero
-}
 
 /** Repeats a read that was refused for the moment, after a growing pause, and fails at once otherwise. */
 const askingAgain = <A, R>(
@@ -131,6 +142,11 @@ export interface PhotoSearchSettingsShape {
   readonly userAgent: string
   /** TheMealDB supporter key. Without one that source is not asked. */
   readonly theMealDbKey: Option.Option<Redacted.Redacted>
+  /** A registered Openverse client, with its higher limits. Without one Openverse is asked anonymously. */
+  readonly openverse: Option.Option<{
+    readonly clientId: Redacted.Redacted
+    readonly clientSecret: Redacted.Redacted
+  }>
 }
 
 export class PhotoSearchSettings extends Context.Service<PhotoSearchSettings, PhotoSearchSettingsShape>()(
@@ -175,6 +191,10 @@ const OpenverseImage = Schema.Struct({
   mature: Schema.optional(Schema.Boolean)
 })
 const OpenverseAnswer = Schema.Struct({ results: Items })
+const OpenverseToken = Schema.Struct({
+  access_token: Schema.RedactedFromValue(Schema.NonEmptyString),
+  expires_in: Schema.Number
+})
 
 const SummaryAnswer = Schema.Struct({
   type: Schema.String,
@@ -244,6 +264,35 @@ const refKey = (ref: PhotoRef): string =>
     Openverse: ({ imageId }) => `openverse:${imageId}`
   })
 
+/**
+ * A search as its source is asked, equal to another that differs only in case or the space around
+ * it, so that both are answered from one request.
+ */
+class SearchText implements Equal.Equal {
+  readonly text: string
+  private readonly key: string
+
+  constructor(dish: string) {
+    this.text = dish.trim()
+    this.key = this.text.normalize("NFC").toLowerCase()
+  }
+
+  [Equal.symbol](that: Equal.Equal): boolean {
+    return that instanceof SearchText && that.key === this.key
+  }
+
+  [Hash.symbol](): number {
+    return Hash.string(this.key)
+  }
+}
+
+/** The answers of one kind of lookup, shared by equal ones at the same time. A failure is not kept. */
+const kept = <K, A, E, R>(lookup: (key: K) => Effect.Effect<A, E, R>) =>
+  Cache.makeWith(lookup, {
+    capacity: keptAnswers,
+    timeToLive: (exit) => (Exit.isSuccess(exit) ? answersKeptFor : Duration.zero)
+  })
+
 const unique = (candidates: readonly PhotoCandidate[]): readonly PhotoCandidate[] => [
   ...new Map(candidates.map((candidate) => [refKey(candidate.ref), candidate])).values()
 ]
@@ -279,29 +328,32 @@ export class PhotoSearch extends Context.Service<
         HttpClient.mapRequest(HttpClientRequest.setHeader("user-agent", settings.userAgent))
       )
 
-      /** The parsed answer of one GET, or none for a 404. */
-      const getJson = <S extends Schema.Top & { readonly DecodingServices: never }>(
+      const limits = yield* makeSourceLimits
+
+      /** The parsed answer of one request, or none for a 404. A 429 pauses its host. */
+      const read = <S extends Schema.Top & { readonly DecodingServices: never }>(
         schema: S,
-        url: string,
-        urlParams: Readonly<Record<string, string>> = {}
-      ) =>
-        Effect.gen(function* () {
+        request: HttpClientRequest.HttpClientRequest
+      ) => {
+        const { hostname } = new URL(request.url)
+        const exchange = Effect.gen(function* () {
           const response: HttpClientResponse.HttpClientResponse = yield* client
-            .get(url, { urlParams })
+            .execute(request)
             .pipe(Effect.mapError((cause) => unusable("network", cause)))
           const { status } = response
           if (status === 404) {
             return Option.none<S["Type"]>()
           }
           if (status < 200 || status > 299) {
+            const header = response.headers["retry-after"]
+            if (status === 429) {
+              yield* limits.pause(hostname, header)
+            }
             const now = yield* Clock.currentTimeMillis
             yield* Effect.fail(
               new AnswerFailed({
                 reason: `status-${status.toString()}`,
-                retryAfter:
-                  status === 429 || status >= 500
-                    ? Option.some(retryAfterOf(response.headers["retry-after"], now))
-                    : Option.none()
+                retryAfter: status >= 500 ? Option.some(retryAfterOf(header, now)) : Option.none()
               })
             )
           }
@@ -325,23 +377,38 @@ export class PhotoSearch extends Context.Service<
               Effect.mapError((cause) => unusable("unreadable", cause))
             )
           )
-        }).pipe(Effect.provideService(HttpClient.TracerDisabledWhen, () => true))
+        })
+        return limits.send(hostname, exchange).pipe(
+          Effect.catchTag("SourcePaused", () => Effect.fail(unusable("paused"))),
+          Effect.provideService(HttpClient.TracerDisabledWhen, () => true)
+        )
+      }
+
+      const get = (url: string, urlParams: Readonly<Record<string, string>> = {}) =>
+        HttpClientRequest.get(url, { urlParams })
 
       const commons = (params: Readonly<Record<string, string>>) =>
         askingAgain(
           Effect.gen(function* () {
-            const answer = yield* getJson(CommonsAnswer, "https://commons.wikimedia.org/w/api.php", {
-              action: "query",
-              format: "json",
-              formatversion: "2",
-              prop: "imageinfo",
-              iiprop: "url|mime|extmetadata",
-              iiurlwidth: "1920",
-              iiextmetadatafilter: "License|Artist|NonFree",
-              ...params
-            })
+            const url = "https://commons.wikimedia.org/w/api.php"
+            const answer = yield* read(
+              CommonsAnswer,
+              get(url, {
+                action: "query",
+                format: "json",
+                formatversion: "2",
+                prop: "imageinfo",
+                iiprop: "url|mime|extmetadata",
+                iiurlwidth: "1920",
+                iiextmetadatafilter: "License|Artist|NonFree",
+                ...params
+              })
+            )
             const found = yield* Effect.fromOption(answer, () => unusable("status-404"))
             if (found.error !== undefined) {
+              if (found.error.code === "ratelimited") {
+                yield* limits.pause(new URL(url).hostname, undefined)
+              }
               yield* Effect.fail(
                 new AnswerFailed({
                   reason: found.error.code,
@@ -356,19 +423,14 @@ export class PhotoSearch extends Context.Service<
           })
         )
 
-      /** The Commons records of files another source pointed at. */
-      const commonsFiles = (names: readonly string[]) => {
-        const files = [...new Set(readItems(CommonsFile, names))].slice(0, perSource)
-        return files.length === 0
-          ? Effect.succeed<readonly PhotoCandidate[]>([])
-          : commons({ titles: files.map((file) => `File:${file}`).join("|") })
-      }
-
-      const wikipediaFiles = (language: "en" | "uk", dish: string) =>
-        getJson(
-          SummaryAnswer,
-          `https://${language}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(dish.replaceAll(" ", "_"))}`
-        ).pipe(
+      /**
+       * The lead image of the dish's article on the Wikipedia of the text's script. The other one
+       * hardly ever has an article under the same words, and each request counts against the limit.
+       */
+      const wikipediaFiles = (dish: string) => {
+        const language = /\p{Script=Cyrillic}/u.test(dish) ? "uk" : "en"
+        const title = encodeURIComponent(dish.replaceAll(" ", "_"))
+        return read(SummaryAnswer, get(`https://${language}.wikipedia.org/api/rest_v1/page/summary/${title}`)).pipe(
           Effect.map((answer) =>
             Option.match(answer, {
               onNone: () => [],
@@ -380,71 +442,114 @@ export class PhotoSearch extends Context.Service<
             })
           )
         )
+      }
+
+      // TheMealDB states no license for its images, so only those it took from Commons count.
+      const theMealDbFiles = (dish: string) =>
+        Option.match(settings.theMealDbKey, {
+          onNone: () => Effect.succeed<string[]>([]),
+          onSome: (key) =>
+            read(
+              MealAnswer,
+              get(`https://www.themealdb.com/api/json/v1/${encodeURIComponent(Redacted.value(key))}/search.php`, {
+                s: dish
+              })
+            ).pipe(
+              Effect.flatMap((answer) =>
+                Option.match(answer, {
+                  onNone: () => Effect.fail(unusable("status-404")),
+                  onSome: ({ meals }) =>
+                    Effect.succeed(
+                      readItems(Meal, meals ?? [])
+                        .flatMap((meal) => commonsFileName(meal.strImageSource) ?? [])
+                        .slice(0, perSource)
+                    )
+                })
+              )
+            )
+        })
 
       const openverseImages = "https://api.openverse.org/v1/images/"
 
-      const searches: Readonly<
-        Record<PhotoSourceName, (dish: string) => Effect.Effect<readonly PhotoCandidate[], AnswerFailed>>
-      > = {
-        wikipedia: (dish) =>
-          Effect.all([wikipediaFiles("uk", dish), wikipediaFiles("en", dish)], { concurrency: 2 }).pipe(
-            Effect.flatMap((found) => commonsFiles(found.flat()))
-          ),
-        wikimediaCommons: (dish) =>
-          commons({
-            generator: "search",
-            gsrsearch: `filetype:bitmap ${dish}`,
-            gsrnamespace: "6",
-            gsrlimit: perSource.toString()
-          }),
-        theMealDb: (dish) =>
-          Option.match(settings.theMealDbKey, {
-            onNone: () => Effect.succeed<readonly PhotoCandidate[]>([]),
-            // TheMealDB states no license for its images, so only those it took from Commons count.
-            onSome: (key) =>
-              getJson(
-                MealAnswer,
-                `https://www.themealdb.com/api/json/v1/${encodeURIComponent(Redacted.value(key))}/search.php`,
-                { s: dish }
-              ).pipe(
-                Effect.flatMap((answer) =>
-                  Option.match(answer, {
-                    onNone: () => Effect.fail(unusable("status-404")),
-                    onSome: ({ meals }) =>
-                      commonsFiles(
-                        readItems(Meal, meals ?? []).flatMap((meal) => commonsFileName(meal.strImageSource) ?? [])
-                      )
+      /** How a request reaches Openverse: as it is, or with a registered client's token. */
+      const openverseRead = yield* Option.match(settings.openverse, {
+        onNone: () => Effect.succeed(read),
+        onSome: ({ clientId, clientSecret }) =>
+          Effect.gen(function* () {
+            /** A token for the registered client. A failure keeps no cause: the request holds the secret. */
+            const requestToken = (grant: "client_credentials") =>
+              read(
+                OpenverseToken,
+                HttpClientRequest.post("https://api.openverse.org/v1/auth_tokens/token/").pipe(
+                  HttpClientRequest.bodyUrlParams({
+                    grant_type: grant,
+                    client_id: Redacted.value(clientId),
+                    client_secret: Redacted.value(clientSecret)
                   })
                 )
+              ).pipe(
+                Effect.flatMap((answer) => Effect.fromOption(answer, () => unusable("status-404"))),
+                Effect.mapError(({ reason, retryAfter }) => new AnswerFailed({ reason, retryAfter }))
               )
-          }),
-        openverse: (dish) =>
-          getJson(OpenverseAnswer, openverseImages, {
-            q: dish,
+            const tokens = yield* Cache.makeWith(requestToken, {
+              capacity: 1,
+              timeToLive: (exit) =>
+                Exit.isSuccess(exit)
+                  ? Duration.max(Duration.zero, Duration.subtract(Duration.seconds(exit.value.expires_in), tokenMargin))
+                  : Duration.zero
+            })
+            return <S extends Schema.Top & { readonly DecodingServices: never }>(
+              schema: S,
+              anonymous: HttpClientRequest.HttpClientRequest
+            ) =>
+              Cache.get(tokens, "client_credentials").pipe(
+                Effect.flatMap((token) => read(schema, HttpClientRequest.bearerToken(anonymous, token.access_token))),
+                // A token Openverse no longer takes is asked for anew by the next request.
+                Effect.tapError((failure) =>
+                  failure.reason === "status-401" ? Cache.invalidate(tokens, "client_credentials") : Effect.void
+                )
+              )
+          })
+      })
+
+      const commonsSearch = yield* kept((search: SearchText) =>
+        commons({
+          generator: "search",
+          gsrsearch: `filetype:bitmap ${search.text}`,
+          gsrnamespace: "6",
+          gsrlimit: perSource.toString()
+        })
+      )
+      const openverseSearch = yield* kept((search: SearchText) =>
+        openverseRead(
+          OpenverseAnswer,
+          get(openverseImages, {
+            q: search.text,
             license: "cc0,pdm,by,by-sa",
             mature: "false",
             page_size: (perSource * 2).toString()
-          }).pipe(
-            Effect.flatMap((answer) => Effect.fromOption(answer, () => unusable("status-404"))),
-            Effect.map(({ results }) =>
-              readItems(OpenverseImage, results)
-                .flatMap((image) => openverseCandidate(image) ?? [])
-                .slice(0, perSource)
-            )
+          })
+        ).pipe(
+          Effect.flatMap((answer) => Effect.fromOption(answer, () => unusable("status-404"))),
+          Effect.map(({ results }) =>
+            readItems(OpenverseImage, results)
+              .flatMap((image) => openverseCandidate(image) ?? [])
+              .slice(0, perSource)
           )
-      }
+        )
+      )
+      const wikipediaLeads = yield* kept((search: SearchText) => wikipediaFiles(search.text))
+      const theMealDbLeads = yield* kept((search: SearchText) => theMealDbFiles(search.text))
+      /** The Commons records of the files other sources pointed at, by the titles asked for. */
+      const commonsRecords = yield* kept((titles: string) => commons({ titles }))
+
+      const reasonOf = (cause: AnswerFailed | { readonly _tag: "TimeoutError" }): string =>
+        cause._tag === "AnswerFailed" ? cause.reason : "timeout"
 
       const bounded = <A>(source: PhotoSourceName, effect: Effect.Effect<A, AnswerFailed>) =>
         effect.pipe(
           Effect.timeout(photoSourceTimeout),
-          Effect.mapError(
-            (cause) =>
-              new SourceUnavailable({
-                source,
-                reason: cause._tag === "AnswerFailed" ? cause.reason : "timeout",
-                cause
-              })
-          )
+          Effect.mapError((cause) => new SourceUnavailable({ source, reason: reasonOf(cause), cause }))
         )
 
       const resolve = Effect.fn("PhotoSearch.resolve")((ref: PhotoRef) =>
@@ -457,7 +562,7 @@ export class PhotoSearch extends Context.Service<
           Openverse: ({ imageId }) =>
             bounded(
               "openverse",
-              getJson(OpenverseImage, `${openverseImages}${encodeURIComponent(imageId)}/`).pipe(
+              openverseRead(OpenverseImage, get(`${openverseImages}${encodeURIComponent(imageId)}/`)).pipe(
                 Effect.map(Option.flatMap((image) => Option.fromNullishOr(openverseCandidate(image))))
               )
             )
@@ -471,32 +576,102 @@ export class PhotoSearch extends Context.Service<
       })
       const previews = yield* Semaphore.make(previewsAtOnce)
 
-      const find = Effect.fn("PhotoSearch.find")(function* (dish: string) {
-        const outcomes = yield* Effect.forEach(
-          ["wikipedia", "wikimediaCommons", "theMealDb", "openverse"] as const,
-          (source) =>
-            bounded(source, searches[source](dish)).pipe(
-              Effect.map((candidates) => ({ candidates, unavailable: new Array<PhotoSourceName>() })),
-              Effect.catch(({ reason }) =>
-                Effect.logWarning("A photo source did not answer", { source, reason }).pipe(
-                  Effect.as({ candidates: new Array<PhotoCandidate>(), unavailable: [source] })
-                )
-              )
-            ),
-          { concurrency: 4 }
+      const warnUnanswered = (source: PhotoSourceName, reason: string) =>
+        Effect.logWarning("A photo source did not answer", { source, reason })
+
+      /** What one source found, or nothing and its name when it did not answer. */
+      const answered = <A>(source: PhotoSourceName, effect: Effect.Effect<readonly A[], AnswerFailed>) =>
+        bounded(source, effect).pipe(
+          Effect.map((found) => ({ found, unavailable: new Array<PhotoSourceName>() })),
+          Effect.catch(({ reason }) =>
+            warnUnanswered(source, reason).pipe(Effect.as({ found: new Array<A>(), unavailable: [source] }))
+          )
         )
-        const candidates = unique(outcomes.flatMap((outcome) => outcome.candidates))
+
+      /**
+       * The photos Wikipedia and TheMealDB lead to. Both name Commons files, so one request reads the
+       * records of them all.
+       */
+      const linked = Effect.fnUntraced(function* (search: SearchText) {
+        const [wikipedia, theMealDb] = yield* Effect.all(
+          [
+            answered("wikipedia", Cache.get(wikipediaLeads, search)),
+            answered("theMealDb", Cache.get(theMealDbLeads, search))
+          ],
+          { concurrency: 2 }
+        )
+        const unavailable = [...wikipedia.unavailable, ...theMealDb.unavailable]
+        const files = [...new Set(readItems(CommonsFile, [...wikipedia.found, ...theMealDb.found]))]
+        const none = new Array<PhotoCandidate>()
+        if (files.length === 0) {
+          return { first: none, rest: none, unavailable }
+        }
+        const leading: readonly PhotoSourceName[] = [
+          ...(wikipedia.found.length > 0 ? ["wikipedia" as const] : []),
+          ...(theMealDb.found.length > 0 ? ["theMealDb" as const] : [])
+        ]
+        const titles = files
+          .map((file) => `File:${file}`)
+          .toSorted()
+          .join("|")
+        return yield* Cache.get(commonsRecords, titles).pipe(
+          Effect.timeout(photoSourceTimeout),
+          Effect.map((records) => {
+            const fromWikipedia = new Set(wikipedia.found)
+            const isLead = ({ ref }: PhotoCandidate) => ref._tag === "Commons" && fromWikipedia.has(ref.file)
+            return {
+              first: records.filter(isLead),
+              rest: records.filter((record) => !isLead(record)),
+              unavailable
+            }
+          }),
+          Effect.catch((cause) =>
+            Effect.forEach(leading, (source) => warnUnanswered(source, reasonOf(cause)), { discard: true }).pipe(
+              Effect.as({ first: none, rest: none, unavailable: [...unavailable, ...leading] })
+            )
+          )
+        )
+      })
+
+      const find = Effect.fn("PhotoSearch.find")(function* (dish: string) {
+        const search = new SearchText(dish)
+        const [links, wikimediaCommons, openverse] = yield* Effect.all(
+          [
+            linked(search),
+            answered("wikimediaCommons", Cache.get(commonsSearch, search)),
+            answered("openverse", Cache.get(openverseSearch, search))
+          ],
+          { concurrency: 3 }
+        )
+        const candidates = unique([...links.first, ...wikimediaCommons.found, ...links.rest, ...openverse.found])
         yield* Effect.forEach(candidates, (candidate) => Cache.set(remembered, candidate.ref, Option.some(candidate)), {
           discard: true
         })
-        return { candidates, unavailable: outcomes.flatMap((outcome) => outcome.unavailable) }
+        const unanswered = new Set([...links.unavailable, ...wikimediaCommons.unavailable, ...openverse.unavailable])
+        return { candidates, unavailable: PhotoSourceName.literals.filter((source) => unanswered.has(source)) }
       })
 
-      /** One image from `hosts` only, redirects included. */
-      const fetchImage = (url: string, hosts: ReadonlySet<string>, maxBytes: number) =>
-        fetcher
-          .get(url, { ...imageFetchLimits(maxBytes), hosts, userAgent: settings.userAgent })
-          .pipe(Effect.map((fetched) => fetched.body))
+      /**
+       * One image from `hosts` only, redirects included. A host that answered 429 is not asked again
+       * before its time: the image counts as refused with 429 until then.
+       */
+      const fetchImage = (url: string, hosts: ReadonlySet<string>, maxBytes: number) => {
+        const host = URL.parse(url)?.hostname ?? ""
+        const exchange = limits.open(hosts).pipe(
+          Effect.flatMap((open) =>
+            fetcher.get(url, { ...imageFetchLimits(maxBytes), hosts: open, userAgent: settings.userAgent })
+          ),
+          Effect.tapError((error) =>
+            error._tag === "FetchFailed" && error.status === 429
+              ? limits.pause(error.host ?? host, error.retryAfter)
+              : Effect.void
+          )
+        )
+        return limits.send(host, exchange).pipe(
+          Effect.catchTag("SourcePaused", () => Effect.fail(new FetchFailed({ reason: "status", status: 429 }))),
+          Effect.map((fetched) => fetched.body)
+        )
+      }
 
       const preview = Effect.fn("PhotoSearch.preview")(
         function* (ref: PhotoRef, maxBytes: number) {

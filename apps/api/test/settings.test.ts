@@ -20,6 +20,26 @@ describe("media settings", () => {
       assert.strictEqual(media.maxImageBytes, 10 * 1024 * 1024)
       assert.strictEqual(media.userAgent, "refood-photo-finder/1.0")
       assert.isTrue(Option.isNone(media.theMealDbKey))
+      assert.isTrue(Option.isNone(media.openverse))
+    })
+  )
+
+  it.effect("take an Openverse client's id and secret together, kept redacted", () =>
+    Effect.gen(function* () {
+      const { media } = yield* parse({
+        OPENVERSE_CLIENT_ID: "invented-client-id",
+        OPENVERSE_CLIENT_SECRET: "invented-client-secret"
+      })
+      assert.isTrue(Option.isSome(media.openverse))
+      assert.notInclude(JSON.stringify(media.openverse), "invented-client")
+      for (const [env, missing] of [
+        [{ OPENVERSE_CLIENT_ID: "invented-client-id" }, "OPENVERSE_CLIENT_SECRET"],
+        [{ OPENVERSE_CLIENT_SECRET: "invented-client-secret" }, "OPENVERSE_CLIENT_ID"]
+      ] as const) {
+        const error = yield* Effect.flip(parse(env))
+        assert.include(error.message, missing)
+        assert.notInclude(error.message, "invented-client")
+      }
     })
   )
 
