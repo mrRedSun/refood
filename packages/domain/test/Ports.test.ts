@@ -61,7 +61,7 @@ describe("CatalogueRecipe", () => {
 })
 
 describe("RefoodApi", () => {
-  it("has a health endpoint, the session, Household, MCP access, Recipe, media, planning, undo and Telegram link endpoints", () => {
+  it("has a health endpoint, the session, Household, MCP access, Recipe, media, planning, undo, chat, import, Silpo and Telegram link endpoints", () => {
     const endpoints: string[] = []
     HttpApi.reflect(RefoodApi, {
       onGroup: () => undefined,
@@ -84,6 +84,7 @@ describe("RefoodApi", () => {
       "POST /api/mcp-access/tokens",
       "DELETE /api/mcp-access/tokens/:id",
       "GET /api/recipes",
+      "GET /api/recipes/deleted",
       "POST /api/recipes",
       "GET /api/recipes/:id",
       "PUT /api/recipes/:id",
@@ -109,6 +110,23 @@ describe("RefoodApi", () => {
       "POST /api/shopping-lists/:id/silpo/match",
       "POST /api/shopping-lists/:id/silpo/sync",
       "POST /api/checkpoints/:id/undo",
+      "GET /api/chat/threads",
+      "POST /api/chat/threads",
+      "GET /api/chat/threads/:id/messages",
+      "PUT /api/chat/threads/:id/sharing",
+      "POST /api/chat/threads/:id/turns",
+      "POST /api/chat/actions",
+      "POST /api/chat/chef",
+      "POST /api/imports",
+      "POST /api/imports/photo",
+      "GET /api/imports/:id",
+      "GET /api/imports/:id/events",
+      "PUT /api/imports/:id/servings",
+      "POST /api/imports/:id/cancel",
+      "GET /api/silpo/status",
+      "POST /api/silpo/connect",
+      "PUT /api/silpo/sharing",
+      "DELETE /api/silpo/connection",
       "GET /media/:id",
       "GET /media/:id/thumbnail",
       "GET /api/telegram/links",
