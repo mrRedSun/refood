@@ -13,3 +13,6 @@ export const tabPaths = {
 /** The tab a path belongs to, including paths below it; Chat for anything else. */
 export const tabFromPath = (pathname: string): Tab =>
   tabs.find((tab) => pathname === tabPaths[tab] || pathname.startsWith(`${tabPaths[tab]}/`)) ?? "chat"
+
+/** Whether a path fills the screen, hiding the tab bar: Guided Cooking Mode. */
+export const isImmersive = (pathname: string): boolean => /^\/recipes\/[^/]+\/cook\/?$/u.test(pathname)
