@@ -52,7 +52,13 @@ export const useTimerClock = (state: TimerState, now: () => number = systemNow) 
   }, [running, done, now])
   // A state set from outside can be newer than the last tick, so never show more than the whole.
   const left = Math.min(state.durationMs, remainingMs(state, at))
-  return { done, left, read: () => setAt(now()) }
+  return {
+    done,
+    left,
+    read: () => {
+      setAt(now())
+    }
+  }
 }
 
 /** The ring of a timer, filled as its time passes, with the sign of what pressing it does. */
