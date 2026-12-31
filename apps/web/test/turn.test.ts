@@ -7,10 +7,10 @@ import { recipeIds } from "./kitchen.ts"
 import { planIds } from "./planFixtures.ts"
 
 const event = Schema.decodeUnknownSync(AgentEvent)
-const sent = conversationReducer([], { _tag: "Sent", key: 0, text: "Plan dinner" })
+const sent = conversationReducer([], { _tag: "Sent", key: 0, text: "Plan dinner", at: 0, seed: 1 })
 const after = (state: Conversation, ...events: readonly unknown[]) =>
   events.reduce<Conversation>(
-    (current, next) => conversationReducer(current, { _tag: "Event", key: 1, event: event(next) }),
+    (current, next) => conversationReducer(current, { _tag: "Event", key: 1, event: event(next), at: 100 }),
     state
   )
 const turnOf = (state: Conversation) => {

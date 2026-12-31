@@ -22,7 +22,13 @@ export interface ToolRun {
 }
 
 export type TurnStatus =
-  | { readonly _tag: "Streaming" }
+  /** `sentAt` and `arrivedAt` (the last text or card) are the page's clock; `seed` orders the chef's lines. */
+  | {
+      readonly _tag: "Streaming"
+      readonly sentAt: number
+      readonly seed: number
+      readonly arrivedAt: Option.Option<number>
+    }
   | { readonly _tag: "Done" }
   | { readonly _tag: "Failed"; readonly reason: AgentFailure | "connectionLost" }
   | { readonly _tag: "Stopped" }
@@ -69,9 +75,8 @@ export type Entry =
 
 export type Conversation = readonly Entry[]
 
-export const newTurn: AgentTurn = {
+const emptyReply: Omit<AgentTurn, "status"> = {
   text: "",
-  status: { _tag: "Streaming" },
   tools: [],
   cards: [],
   saves: [],
@@ -83,12 +88,18 @@ export const newTurn: AgentTurn = {
 export type ConversationAction =
   | { readonly _tag: "Loaded"; readonly messages: readonly ChatMessage[] }
   /** The Member's message takes `key`, and the reply to it `key + 1`. */
-  | { readonly _tag: "Sent"; readonly key: number; readonly text: string }
+  | {
+      readonly _tag: "Sent"
+      readonly key: number
+      readonly text: string
+      readonly at: number
+      readonly seed: number
+    }
   /** The message at `key` got no answer at all, so it may be sent again. Takes its empty reply away. */
   | { readonly _tag: "NotSent"; readonly key: number }
   /** A message that was not sent is taken out, to be sent afresh. */
   | { readonly _tag: "Dropped"; readonly key: number }
-  | { readonly _tag: "Event"; readonly key: number; readonly event: AgentEvent }
+  | { readonly _tag: "Event"; readonly key: number; readonly event: AgentEvent; readonly at: number }
   /** The stream ended without `Done` or `Failed`: the connection dropped, or the Member stopped it. */
   | { readonly _tag: "Cut"; readonly key: number; readonly how: "connectionLost" | "stopped" }
   | {
@@ -171,6 +182,23 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
   }
 }
 
+/** The events that put something new in front of the Member. */
+const visible: Readonly<Record<AgentEvent["_tag"], boolean>> = {
+  TextDelta: true,
+  Card: true,
+  Proposal: true,
+  Checkpoint: true,
+  ToolStarted: false,
+  ToolFinished: false,
+  Done: false,
+  Failed: false
+}
+
+const arrived = (turn: AgentTurn, event: AgentEvent, at: number): AgentTurn =>
+  turn.status._tag === "Streaming" && visible[event._tag]
+    ? { ...turn, status: { ...turn.status, arrivedAt: Option.some(at) } }
+    : turn
+
 const onProposal = (proposal: Proposal, event: ProposalSignal): Proposal => {
   if (event === "cut") return proposal.status === "applying" ? { ...proposal, status: "failed" } : proposal
   switch (event._tag) {
@@ -208,7 +236,7 @@ export const conversationReducer = (state: Conversation, action: ConversationAct
               _tag: "Agent",
               key,
               turn: {
-                ...newTurn,
+                ...emptyReply,
                 text: message.text,
                 cards: message.cards,
                 imported: message.holdsImported,
@@ -220,7 +248,14 @@ export const conversationReducer = (state: Conversation, action: ConversationAct
       return [
         ...state,
         { _tag: "Member", key: action.key, text: action.text, delivery: "sent" },
-        { _tag: "Agent", key: action.key + 1, turn: newTurn }
+        {
+          _tag: "Agent",
+          key: action.key + 1,
+          turn: {
+            ...emptyReply,
+            status: { _tag: "Streaming", sentAt: action.at, seed: action.seed, arrivedAt: Option.none() }
+          }
+        }
       ]
     case "NotSent":
       return state.flatMap((entry): Conversation => {
@@ -230,7 +265,7 @@ export const conversationReducer = (state: Conversation, action: ConversationAct
     case "Dropped":
       return state.filter((entry) => entry.key !== action.key)
     case "Event":
-      return updateTurn(state, action.key, (turn) => onEvent(turn, action.event))
+      return updateTurn(state, action.key, (turn) => arrived(onEvent(turn, action.event), action.event, action.at))
     case "Cut":
       return updateTurn(state, action.key, (turn) =>
         turn.status._tag !== "Streaming"

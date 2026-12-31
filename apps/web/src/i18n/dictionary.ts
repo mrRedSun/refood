@@ -91,6 +91,16 @@ export interface Dictionary {
     readonly conversation: string
     readonly tools: Readonly<Record<ToolKind, string>>
     readonly toolStates: Readonly<Record<"running" | ToolOutcome, string>>
+    /** What the chat shows while the chef works. Lines are short enough for one line on a phone. */
+    readonly thinking: {
+      /** Read once by a screen reader. */
+      readonly announce: string
+      /** Kitchen mutterings, written for each language rather than translated. */
+      readonly lines: readonly string[]
+      /** Said instead while a known tool runs. */
+      readonly tools: Readonly<Record<ToolKind, string>>
+      readonly seconds: (seconds: number) => string
+    }
     readonly failures: Readonly<Record<AgentFailure | "connectionLost", string>>
     /** Loads the open chat again after a dropped connection. */
     readonly reload: string
