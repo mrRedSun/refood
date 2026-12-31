@@ -8,6 +8,7 @@ import { AppRoutes } from "../../src/App.ts"
 import { RecipeAccess } from "../../src/http/RecipeHandlers.ts"
 import { MediaAccess } from "../../src/media/MediaAccess.ts"
 import { MediaStore } from "../../src/media/MediaStore.ts"
+import { RecipeTranslations } from "../../src/RecipeTranslations.ts"
 import { OidcClient } from "../../src/oidc/OidcClient.ts"
 import { ApiSettings, type ApiSettingsShape, type LegalSettings } from "../../src/Settings.ts"
 import { SilpoDisabled } from "../../src/Silpo.ts"
@@ -75,6 +76,15 @@ export const UnusedRecipes = Layer.succeed(
   RecipeAccess.of({ forScope: () => Effect.die(new Error("Recipes are not part of this test")) })
 )
 
+/** Translations that are never reached. */
+export const UnusedTranslations = Layer.succeed(
+  RecipeTranslations,
+  RecipeTranslations.of({
+    read: () => Effect.die(new Error("Translations are not part of this test")),
+    evict: () => Effect.die(new Error("Translations are not part of this test"))
+  })
+)
+
 const unused = () => Effect.die(new Error("Media is not part of this test"))
 
 /** Images that are never reached. */
@@ -98,6 +108,7 @@ const testServices = (
   oidc: Layer.Layer<OidcClient>,
   issuer: string,
   recipes: Layer.Layer<RecipeAccess>,
+  translations: Layer.Layer<RecipeTranslations>,
   planning: Layer.Layer<PlanningAccess | SilpoClient>,
   media: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>,
   fetcher: Layer.Layer<GuardedFetch, Config.ConfigError>,
@@ -109,6 +120,7 @@ const testServices = (
     fetcher,
     oidc,
     recipes,
+    translations,
     planning,
     media,
     SecureRandom.layerWebCrypto,
@@ -129,6 +141,7 @@ export const makeTestApp = (
   issuer = "https://auth.test",
   options: {
     readonly recipes?: Layer.Layer<RecipeAccess>
+    readonly translations?: Layer.Layer<RecipeTranslations>
     readonly planning?: Layer.Layer<PlanningAccess | SilpoClient>
     readonly media?: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>
     /** Given, the request logger runs and every log line is pushed here as text. */
@@ -147,6 +160,7 @@ export const makeTestApp = (
       oidc,
       issuer,
       options.recipes ?? UnusedRecipes,
+      options.translations ?? UnusedTranslations,
       options.planning ?? UnusedPlanning,
       options.media ?? UnusedMedia,
       options.fetcher ?? fakeFetcher(options.documents ?? new Map()),
