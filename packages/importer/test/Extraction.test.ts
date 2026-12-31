@@ -86,6 +86,22 @@ describe("fromExtraction", () => {
     assert.isTrue(draft.ingredients.every((ingredient) => Schema.is(Ingredient)(ingredient)))
   })
 
+  it("estimates an amount whose quote holds two amounts, another unit or another ingredient", () => {
+    const draft = fromExtraction(
+      extraction([
+        { name: "капуста", quantity: 300, unit: "g", quote: "2 буряки, 300 г капусти" },
+        { name: "капуста", quantity: 300, unit: "ml", quote: "300 г капусти" },
+        { name: "морква", quantity: 300, unit: "g", quote: "300 г капусти" },
+        { name: "буряк", quantity: 2, unit: "piece", quote: "2 буряки" }
+      ]),
+      pasted(source)
+    )
+    assert.deepStrictEqual(
+      draft.ingredients.map((ingredient) => Option.getOrUndefined(ingredient.confidence)?._tag),
+      ["Estimated", "Estimated", "Estimated", "FromSource"]
+    )
+  })
+
   it("marks every amount read from a photo as FromFrame", () => {
     const draft = fromExtraction(extraction([{ name: "flour", quantity: 200, unit: "g", quote: "200 g flour" }]), {
       _tag: "Photo",

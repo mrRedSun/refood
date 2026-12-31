@@ -108,11 +108,13 @@ const asQuantity = Schema.decodeUnknownOption(PositiveQuantity)
 
 /**
  * The confidence of an amount the model read. From text, `FromSource` only when the domain's
- * evidence check finds the quote in the text that was collected, else `Estimated`. From a photo,
+ * evidence check finds the quote in the text that was collected, holding that one amount and
+ * naming the ingredient line's name, else `Estimated`. From a photo,
  * `FromFrame`, since a photo cannot be checked against text.
  */
 const confidenceOf = (
   extracted: ExtractedIngredient,
+  name: string,
   amount: { readonly quantity: PositiveQuantity; readonly unit: Unit },
   material: Material
 ): Confidence => {
@@ -123,7 +125,7 @@ const confidenceOf = (
     return Confidence.cases.Estimated.make({ basis: "the model estimated it; the text states no amount" })
   }
   return checkEvidence(
-    { source: "text", quote: extracted.quote, amount },
+    { source: "text", quote: extracted.quote, ingredient: name, amount },
     { text: [material.text] },
     "the quoted words are not in the text"
   )
@@ -138,7 +140,7 @@ const ingredientOf = (extracted: ExtractedIngredient, material: Material): Optio
   return asIngredient({
     name,
     amount: Option.getOrNull(amount),
-    confidence: Option.getOrNull(Option.map(amount, (value) => confidenceOf(extracted, value, material))),
+    confidence: Option.getOrNull(Option.map(amount, (value) => confidenceOf(extracted, name, value, material))),
     grams: null,
     nutrition: null
   }).pipe(
