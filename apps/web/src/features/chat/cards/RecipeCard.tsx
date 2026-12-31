@@ -112,9 +112,16 @@ export const ChatRecipeCard = ({
   /** A suggestion opens from its chat, so its page survives a reload before it is saved. */
   const open = () => {
     const element = article.current
-    if (element !== null) leaveFrom(cardId, router.state.location.href, element)
+    const suggestion = card._tag === "Suggestion" && threadId !== undefined
+    if (element !== null) {
+      const saved =
+        !suggestion && threadId !== undefined && Option.isSome(recipeId)
+          ? { recipeId: recipeId.value, threadId }
+          : undefined
+      leaveFrom(cardId, router.state.location.href, element, saved)
+    }
     Option.map(recipeId, (id) => kept?.previews.set(id, { content, photo }))
-    if (card._tag === "Suggestion" && threadId !== undefined) {
+    if (suggestion) {
       void navigate({ to: "/chat/suggestions/$threadId/$cardId", params: { threadId, cardId } })
     } else {
       Option.map(recipeId, (id) => navigate({ to: "/recipes/$recipeId", params: { recipeId: id } }))

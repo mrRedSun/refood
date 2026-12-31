@@ -231,6 +231,37 @@ describe("a saved recipe's card", () => {
     })
     expect(await screen.findByRole("button", { name: "Undo" })).toBeDefined()
   })
+
+  it("leads back from its page to the chat it lies in, and from the library to the library", async () => {
+    const messages = () =>
+      Effect.succeed([
+        Schema.decodeUnknownSync(Schema.toCodecJson(ChatMessage))({
+          author: "agent",
+          text: "Here it is.",
+          at: "2026-12-30T10:00:00.000Z",
+          holdsImported: false,
+          cards: [{ id: cardId, card }]
+        })
+      ])
+    const { router } = renderApp(`/chat?thread=${planIds.thread}`, { api: fakeApi({ messages }) })
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole("button", { name: "Open “Buttered beets”" }))
+    await screen.findByRole("button", { name: "More" })
+    await user.click(screen.getByRole("button", { name: "Chef" }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/chat")
+    })
+    expect(router.state.location.search).toEqual({ thread: planIds.thread })
+
+    await user.click(screen.getByRole("button", { name: "Recipes" }))
+    await user.click(await screen.findByRole("button", { name: /Syrnyky/ }))
+    await screen.findByRole("button", { name: "More" })
+    await user.click(screen.getByRole("button", { name: "Back to recipes" }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/recipes")
+    })
+  })
 })
 
 describe("sharing a chat", () => {

@@ -1,6 +1,7 @@
 import { ChatCardId, ChatThreadId, RecipeId } from "@refood/domain"
 import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
+import { travelOrigin } from "../app/transitions/travel.ts"
 import { useI18n } from "../i18n/I18n.tsx"
 import { parseLibrarySearch, read, type CookSearch } from "./search.ts"
 import { SuggestionScreen } from "./chat/SuggestionScreen.tsx"
@@ -31,11 +32,20 @@ export const Detail = ({ recipeId }: { readonly recipeId: string }) => {
   }
   // An id that is not a UUID cannot name a Recipe.
   if (id === undefined) return <Library search={{}} />
+  const saved = travelOrigin()?.saved
+  const chat = saved?.recipeId === id ? saved.threadId : undefined
   return (
     <DetailScreen
       key={id}
       id={id}
       onBack={back}
+      {...(chat === undefined
+        ? {}
+        : {
+            onBackToChat: () => {
+              void navigate({ to: "/chat", search: { thread: chat } })
+            }
+          })}
       onRestored={() => {
         void navigate({ to: "/recipes/$recipeId", params: { recipeId } })
       }}

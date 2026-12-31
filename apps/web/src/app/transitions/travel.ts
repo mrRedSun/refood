@@ -1,3 +1,5 @@
+import type { ChatThreadId, RecipeId } from "@refood/domain"
+
 /**
  * The card a Recipe was opened from. Only it carries the names of a View Transition, so they stay
  * unique, and going back puts it where it was on screen.
@@ -8,6 +10,13 @@ export interface Origin {
   readonly href: string
   /** How far below the top of the window it was. */
   readonly top: number
+  /** Set where a chat card opened a saved Recipe's page, whose way back then leads to that chat. */
+  readonly saved: SavedFromChat | undefined
+}
+
+export interface SavedFromChat {
+  readonly recipeId: RecipeId
+  readonly threadId: ChatThreadId
 }
 
 const mark = "data-travel"
@@ -15,10 +24,10 @@ const mark = "data-travel"
 let origin: Origin | undefined
 
 /** Marks `card` as the one being left, before the screen changes. */
-export const leaveFrom = (key: string, href: string, card: Element) => {
+export const leaveFrom = (key: string, href: string, card: Element, saved?: SavedFromChat) => {
   for (const marked of document.querySelectorAll(`[${mark}]`)) marked.removeAttribute(mark)
   card.setAttribute(mark, "")
-  origin = { key, href, top: card.getBoundingClientRect().top }
+  origin = { key, href, top: card.getBoundingClientRect().top, saved }
 }
 
 /** The mark for a card rendered again, so the way back finds it. */

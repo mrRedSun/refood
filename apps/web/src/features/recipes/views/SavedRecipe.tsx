@@ -38,7 +38,7 @@ export const SavedRecipe = ({ detail }: { readonly detail: Detail }) => {
         onServings={detail.setServings}
         photo={recipe.photo}
         timerKey={`recipe:${recipe.id}`}
-        back={{ label: desktop ? t.recipes.title : words.back, run: detail.onBack }}
+        back={detail.back}
         actions={desktop ? [edit, more] : [more]}
         plan={{
           icon: CalendarDays,

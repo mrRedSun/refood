@@ -15,6 +15,8 @@ export interface DetailProps {
   readonly onRecipe: (recipe: RecipeRecord) => void
   readonly onReload: () => void
   readonly onBack: () => void
+  /** The page's way back and its name. */
+  readonly back: { readonly label: string; readonly run: () => void }
   /** Called when Undo has brought a deleted Recipe back. */
   readonly onRestored: () => void
   readonly onCook: (servings: Servings, language: Locale) => void

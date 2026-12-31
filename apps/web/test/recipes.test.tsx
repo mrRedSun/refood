@@ -44,6 +44,24 @@ describe("the library", () => {
     expect(router.state.location.search).toEqual({})
   })
 
+  it("never shows one search's list under another on the next visit", async () => {
+    // The unfiltered list arrives; the search stays on its way.
+    const list: RecipeApiShape["list"] = (query) => (query === "" ? Effect.succeed([syrnyky]) : Effect.never)
+    const { user, router } = open("/recipes", { recipes: { list } })
+    await screen.findByRole("button", { name: /Syrnyky/ })
+    await user.type(screen.getByRole("searchbox", { name: "Search recipes" }), "z")
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ q: "z" })
+    })
+    await user.click(screen.getByRole("button", { name: "Plan" }))
+    await screen.findByText("Nothing planned yet")
+
+    router.history.back()
+
+    expect(await screen.findByRole("searchbox", { name: "Search recipes" })).toBeDefined()
+    expect(screen.queryByRole("button", { name: /Syrnyky/ })).toBeNull()
+  })
+
   it("says so when the server can't be reached, with a way to try again", async () => {
     const list = () => Effect.fail(new ApiUnavailable({ cause: "offline" }))
     renderApp("/recipes", { kitchen: fakeKitchen({ recipes: { list } }) })
