@@ -310,6 +310,49 @@ describe("an outside client's call", () => {
     )
   })
 
+  it.effect("names a cart change on its card from the products Silpo has answered with", () =>
+    inTools(
+      makeWorld(),
+      Effect.gen(function* () {
+        const tools = yield* McpTools
+        const sync = tools.call(home, everyScope, "silpo_sync_cart", { items: [{ productId: milk, quantity: 1 }] })
+        const unnamed = yield* sync
+        assert.deepStrictEqual(unnamed.cards, [{ _tag: "CartChange", diff: [{ productId: milk, from: 0, to: 1 }] }])
+        yield* tools.call(home, everyScope, "silpo_search_products", { query: "молоко" })
+        const named = yield* tools.call(home, everyScope, "silpo_sync_cart", {
+          items: [{ productId: milk, quantity: 2 }]
+        })
+        assert.deepStrictEqual(named.cards, [
+          { _tag: "CartChange", diff: [{ productId: milk, from: 1, to: 2, title: "Молоко 2.5%" }] }
+        ])
+      }),
+      {
+        searchProducts: () =>
+          Effect.succeed([
+            {
+              id: milk,
+              title: "Молоко 2.5%",
+              slug: "milk-1",
+              price: 42,
+              displayPrice: 42,
+              oldPrice: null,
+              unit: "900г",
+              displayRatio: "900г",
+              weighted: false,
+              step: 1,
+              stock: 5,
+              inStock: true,
+              companyId: null,
+              branchId: null,
+              image: null,
+              specialPrices: null,
+              externalProductId: null
+            }
+          ])
+      }
+    )
+  )
+
   it.effect("needs refood:destructive to empty or replace a planned meal", () => {
     const world = makeWorld()
     return inTools(
