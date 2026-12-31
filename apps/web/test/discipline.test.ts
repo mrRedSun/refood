@@ -15,6 +15,8 @@ const directFetch = /\bfetch\(|XMLHttpRequest|from "lucide-react"/
 // The api serves the app with `style-src 'self'`, which blocks every inline <style>. motion inserts one
 // for "popLayout" and for view transitions.
 const inlineStyle = /<style\b|createElement\(["'`]style|popLayout|\b(?:AnimateView|animateView)\b|insertRule/
+// Tailwind writes a container's upper bound as `@max-*:`; `max-@*:` compiles to nothing, silently.
+const unknownVariant = /\bmax-@/
 const uiSources: Readonly<Record<string, string>> = import.meta.glob(["../../../packages/ui/src/**/*.{ts,tsx}"], {
   query: "?raw",
   import: "default",
@@ -31,6 +33,7 @@ describe("web app discipline", () => {
     expect(source).not.toMatch(defaultPalette)
     expect(source).not.toMatch(emoji)
     expect(source).not.toMatch(directFetch)
+    expect(source).not.toMatch(unknownVariant)
   })
 
   it.each(Object.entries({ ...sources, ...uiSources }))("%s inserts no inline <style>", (_path, source) => {

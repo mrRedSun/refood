@@ -41,3 +41,35 @@ export const weekTable = (slots: Card["slots"]): WeekTable => {
     dishes: planned.length
   }
 }
+
+/** One row of the week where its days are stacked: a day, or a run of days with nothing planned. */
+export type WeekRow =
+  | { readonly _tag: "Day"; readonly day: number }
+  | { readonly _tag: "Quiet"; readonly from: number; readonly to: number }
+
+/**
+ * The week with each run of two or more empty days folded into one row. A day with a dish and today
+ * keep rows of their own.
+ */
+export const weekRows = (days: WeekTable["days"], today: Option.Option<number>): readonly WeekRow[] => {
+  const rows: WeekRow[] = []
+  let run: number[] = []
+  const close = () => {
+    const [from] = run
+    const to = run.at(-1)
+    if (from !== undefined && to !== undefined) {
+      rows.push(from === to ? { _tag: "Day", day: from } : { _tag: "Quiet", from, to })
+    }
+    run = []
+  }
+  days.forEach((places, day) => {
+    if (places.every((place) => place.dishes.length === 0) && !Option.contains(today, day)) {
+      run.push(day)
+    } else {
+      close()
+      rows.push({ _tag: "Day", day })
+    }
+  })
+  close()
+  return rows
+}

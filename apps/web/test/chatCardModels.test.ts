@@ -2,7 +2,7 @@ import { RecipeId, ShoppingList, ShoppingListItemId, ToolCard } from "@refood/do
 import { Option, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { listLines, standingOf } from "../src/features/chat/cards/listLines.ts"
-import { weekTable } from "../src/features/chat/cards/weekCard.ts"
+import { weekRows, weekTable } from "../src/features/chat/cards/weekCard.ts"
 import { ids } from "./fixtures.ts"
 import { planIds } from "./planFixtures.ts"
 
@@ -72,5 +72,25 @@ describe("the lines of a list card", () => {
     for (const standing of [none, standingOf(card.listId, { _tag: "Loading" })]) {
       expect(listLines(card, standing, new Map()).map((line) => line.state)).toEqual(["waiting", "waiting"])
     }
+  })
+})
+
+describe("the week where its days are stacked", () => {
+  const dish = { meal: "dinner", dishes: [{ recipeId: RecipeId.make(crypto.randomUUID()), title: "Borshch" }] } as const
+  const none = { meal: "dinner", dishes: [] } as const
+  const week = (...planned: readonly number[]) =>
+    [0, 1, 2, 3, 4, 5, 6].map((day) => [planned.includes(day) ? dish : none])
+  const shown = (planned: readonly number[], today: Option.Option<number>) =>
+    weekRows(week(...planned), today).map((row) =>
+      row._tag === "Day" ? String(row.day) : `${String(row.from)}-${String(row.to)}`
+    )
+
+  it("folds two or more empty days in a row, and keeps a single one", () => {
+    expect(shown([5], Option.none())).toEqual(["0-4", "5", "6"])
+    expect(shown([1, 4], Option.none())).toEqual(["0", "1", "2-3", "4", "5-6"])
+  })
+
+  it("never folds today", () => {
+    expect(shown([5], Option.some(2))).toEqual(["0-1", "2", "3-4", "5", "6"])
   })
 })

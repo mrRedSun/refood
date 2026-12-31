@@ -104,7 +104,9 @@ describe("the week card", () => {
         .getAttribute("href")
     ).toBe(`/recipes/${planIds.recipe}`)
     expect(within(week).getByRole("link", { name: "Open plan" }).getAttribute("href")).toContain("week=2027-01-04")
-    expect(within(week).getAllByRole("listitem")).toHaveLength(7)
+    // Seven days, and the row that folds Tuesday to Sunday where days are stacked.
+    expect(within(week).getAllByRole("listitem")).toHaveLength(8)
+    expect(within(week).getByRole("link", { name: /Tue – Sun/ }).textContent).toContain("Nothing planned")
   })
 
   it("says so when nothing is planned", async () => {
