@@ -32,6 +32,8 @@ ARG APP=api
 ENV NODE_ENV=production
 # Root-owned, so the runtime user cannot change the app or its dependencies.
 COPY --from=prune /app /app
+# The api keeps images here (MEDIA_ROOT). Mount a volume on it; a new volume takes this ownership.
+RUN install --directory --owner=node --group=node /data/media
 WORKDIR /app/apps/$APP
 USER node
 CMD ["node", "src/main.ts"]
