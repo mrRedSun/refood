@@ -1,15 +1,14 @@
 import { Fragment } from "react"
 import { cx } from "../cx.ts"
-import { Icon, type IconGlyph } from "../icons.tsx"
+import { DishArt } from "./DishArt.tsx"
 
-export type RecipeThumbnail =
-  { readonly kind: "photo"; readonly src: string } | { readonly kind: "glyph"; readonly icon: IconGlyph }
+export type RecipeThumbnail = { readonly kind: "photo"; readonly src: string } | { readonly kind: "art" }
 
 export interface RecipeCardProps {
   readonly title: string
   /** Short facts such as time and servings, already formatted for the locale. */
   readonly details: readonly string[]
-  /** Photos come from the dish photo finder or a Member's upload; a glyph stands in until then. */
+  /** Photos come from the dish photo finder or a Member's upload; the dish's colour and steam stand in until then. */
   readonly thumbnail: RecipeThumbnail
   readonly onOpen: () => void
   readonly className?: string
@@ -21,8 +20,8 @@ export const RecipeCard = ({ title, details, thumbnail, onOpen, className }: Rec
     type="button"
     onClick={onOpen}
     className={cx(
-      "group flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-surface text-left shadow-card",
-      "transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-floating active:translate-y-0 active:scale-[0.98] active:shadow-raised",
+      "group flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-sheet bg-surface text-left shadow-floating",
+      "transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-popover active:translate-y-0 active:scale-[0.98] active:shadow-raised",
       "motion-reduce:hover:translate-y-0 motion-reduce:active:scale-100",
       className
     )}
@@ -31,10 +30,10 @@ export const RecipeCard = ({ title, details, thumbnail, onOpen, className }: Rec
       {thumbnail.kind === "photo" ? (
         <img src={thumbnail.src} alt="" className="size-full object-cover" />
       ) : (
-        <Icon icon={thumbnail.icon} size={32} />
+        <DishArt name={title} className="size-full" />
       )}
     </span>
-    <span className="flex flex-col px-2.5 py-2.5">
+    <span className="flex flex-col px-3.5 py-3">
       <span className="line-clamp-2 text-callout font-semibold text-text">{title}</span>
       <span className="text-footnote text-text-muted">
         {/* A line breaks between two facts, not inside one. */}

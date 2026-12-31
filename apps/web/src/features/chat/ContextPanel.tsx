@@ -1,14 +1,13 @@
 import { Meal, type RecipeId } from "@refood/domain"
-import { Button, ChefHat, Icon, IconButton, RotateCcw, SegmentedControl, Skeleton, X } from "@refood/ui"
+import { Button, DishArt, IconButton, RotateCcw, SegmentedControl, Skeleton, X } from "@refood/ui"
 import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useState } from "react"
 import type { Week } from "../../api/planApi.ts"
 import { useRemote } from "../../api/useRemote.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { dayName, days } from "../plan/format.ts"
-import { useWeek } from "../plan/useWeek.ts"
-import { weekOf } from "../plan/week.ts"
+import type { useWeek } from "../plan/useWeek.ts"
 import { recipeCalls } from "../recipes/api/RecipeApi.ts"
 import { amountText } from "../recipes/model/amounts.ts"
 
@@ -36,15 +35,10 @@ const Loading = () => {
 }
 
 /** This week's meals, day by day, read again after each reply in case it changed them. */
-const WeekSummary = ({ week, streaming }: { readonly week: Week; readonly streaming: boolean }) => {
+const WeekSummary = ({ week, meals }: { readonly week: Week; readonly meals: ReturnType<typeof useWeek> }) => {
   const { t, locale } = useI18n()
   const navigate = useNavigate()
-  const { view, recipes, retry } = useWeek(week)
-  const wasStreaming = useRef(streaming)
-  useEffect(() => {
-    if (wasStreaming.current && !streaming) retry()
-    wasStreaming.current = streaming
-  }, [streaming, retry])
+  const { view, recipes, retry } = meals
 
   if (view.state._tag === "Failed" || recipes.state._tag === "Failed") return <Failed onRetry={retry} />
   if (view.state._tag === "Loading" || recipes.state._tag === "Loading") return <Loading />
@@ -107,9 +101,9 @@ const RecipeSummaryPanel = ({ id }: { readonly id: RecipeId }) => {
       const recipe = state.value
       return (
         <div className="flex flex-col gap-3 p-4">
-          <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg bg-surface-muted text-text-muted">
+          <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-sheet">
             {Option.match(recipe.photo, {
-              onNone: () => <Icon icon={ChefHat} size={36} />,
+              onNone: () => <DishArt name={recipe.content.title} className="size-full" />,
               onSome: (photo) => <img src={photo.url} alt="" className="size-full object-cover" />
             })}
           </div>
@@ -142,12 +136,14 @@ const RecipeSummaryPanel = ({ id }: { readonly id: RecipeId }) => {
 /** Beside the conversation: what it is about, the Recipe under discussion or this week's plan. */
 export const ContextPanel = ({
   recipe,
-  streaming,
+  week,
+  meals,
   onClose,
   className
 }: {
   readonly recipe: Option.Option<RecipeId>
-  readonly streaming: boolean
+  readonly week: Week
+  readonly meals: ReturnType<typeof useWeek>
   readonly onClose: () => void
   readonly className?: string
 }) => {
@@ -158,7 +154,6 @@ export const ContextPanel = ({
   )
   const about = Option.getOrElse(recipe, () => "")
   const tab = picked?.about === about ? picked.tab : Option.isSome(recipe) ? "recipe" : "week"
-  const week = weekOf(new Date())
   return (
     <aside aria-label={t.desktop.about} className={className}>
       <div className="flex min-h-14 shrink-0 items-center gap-2 border-b border-border px-4">
@@ -184,7 +179,7 @@ export const ContextPanel = ({
         {tab === "recipe" && Option.isSome(recipe) ? (
           <RecipeSummaryPanel key={recipe.value} id={recipe.value} />
         ) : (
-          <WeekSummary key={week} week={week} streaming={streaming} />
+          <WeekSummary week={week} meals={meals} />
         )}
       </div>
     </aside>

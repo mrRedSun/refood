@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { RecipeContent } from "@refood/domain"
+import { RecipeContent, type RecipeStep } from "@refood/domain"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Option, Schema } from "effect"
@@ -7,8 +7,9 @@ import { describe, expect, it } from "vitest"
 import { I18nProvider } from "../src/i18n/I18n.tsx"
 import { linkingReducer, stepsStateAmounts, stepsUsing, unlinked } from "../src/features/recipes/model/linking.ts"
 import { stepPace, unnamedUses } from "../src/features/recipes/model/steps.ts"
+import { Facts } from "../src/features/recipes/parts/Facts.tsx"
 import { IngredientList } from "../src/features/recipes/parts/IngredientList.tsx"
-import { MethodList } from "../src/features/recipes/parts/Method.tsx"
+import { MethodList, StepSentence } from "../src/features/recipes/parts/Method.tsx"
 import { useChosen } from "../src/features/recipes/parts/useChosen.ts"
 import { setupViewTests } from "./setup.ts"
 
@@ -71,6 +72,10 @@ describe("linking an ingredient with its steps", () => {
   })
 })
 
+const Sentence = ({ step }: { readonly step: RecipeStep }) => (
+  <StepSentence content={content} step={step} chosen={useChosen()} />
+)
+
 const Parts = () => {
   const chosen = useChosen()
   return (
@@ -91,11 +96,27 @@ describe("the ingredients and method of a Recipe", () => {
     const butter = screen.getByRole("button", { name: "10 g Butter" })
     await user.hover(butter)
     expect(marked("10 g Butter")).toBe(true)
-    expect(marked("10 g butter")).toBe(true)
+    expect(marked("butter\u00a010\u00a0g")).toBe(true)
     expect(marked("Eggs")).toBe(false)
     await user.unhover(butter)
-    expect(marked("10 g butter")).toBe(false)
+    expect(marked("butter\u00a010\u00a0g")).toBe(false)
     cleanup()
+  })
+
+  it("shows a use's amount only where the sentence first names it", () => {
+    const step: RecipeStep = {
+      text: "Melt {{0|butter}}, then add the rest of the {{0|butter}}.",
+      timerSeconds: Option.none(),
+      uses: content.steps[0]?.uses ?? []
+    }
+    render(
+      <I18nProvider locale="en">
+        <Sentence step={step} />
+      </I18nProvider>
+    )
+    expect(screen.getByRole("paragraph").textContent).toBe(
+      "Melt butter\u00a010\u00a0g, then add the rest of the butter."
+    )
   })
 
   it("pin by keyboard or touch, show only what is known, and let go on Escape", async () => {
@@ -112,7 +133,38 @@ describe("the ingredients and method of a Recipe", () => {
     await user.keyboard("{Escape}")
     expect(marked("Eggs")).toBe(false)
 
-    await user.pointer({ keys: "[TouchA]", target: screen.getByRole("button", { name: "10 g butter" }) })
+    await user.pointer({ keys: "[TouchA]", target: screen.getByRole("button", { name: "butter\u00a010\u00a0g" }) })
     expect(marked("10 g Butter")).toBe(true)
+  })
+})
+
+describe("the facts under a title", () => {
+  const counted = (known: number) =>
+    Schema.decodeUnknownSync(RecipeContent)({
+      title: "Omelette",
+      locale: "en",
+      servings: 2,
+      ingredients: ["Eggs", "Butter", "Salt"].map((name, index) => ({
+        name,
+        amount: { quantity: 100, unit: "g" },
+        confidence: null,
+        grams: null,
+        nutrition: index < known ? { kcal: 100, proteinG: 1, fatG: 1, carbsG: 1 } : null
+      })),
+      steps: []
+    })
+  const show = (nutrition: number) =>
+    render(
+      <I18nProvider locale="en">
+        <Facts content={counted(nutrition)} />
+      </I18nProvider>
+    )
+
+  it("leave the calories out when fewer than half of the ingredients are counted", () => {
+    show(1)
+    expect(screen.queryByText("kcal")).toBeNull()
+    cleanup()
+    show(2)
+    expect(screen.getByText("kcal")).toBeDefined()
   })
 })

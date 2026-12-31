@@ -1,5 +1,5 @@
 import type { ChatCardId, RecipeContent, ToolCard } from "@refood/domain"
-import { ArrowRight, Bookmark, CalendarDays, DishArt, RoundButton } from "@refood/ui"
+import { ArrowRight, Bookmark, CalendarDays, DishArt, PhotoFoot, RoundButton } from "@refood/ui"
 import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { useId, useState } from "react"
@@ -19,10 +19,10 @@ const Times = ({ content }: { readonly content: RecipeContent }) => {
   const { t } = useI18n()
   const minutes = useMinutesText()
   return (
-    <p className="min-w-0 text-callout font-medium tabular-nums whitespace-nowrap">
+    <p className="min-w-0 text-footnote font-medium tabular-nums @xs:text-callout">
       {content.totalMinutes === undefined ? null : <span className="block">{minutes(content.totalMinutes)}</span>}
       {content.prepMinutes === undefined ? null : (
-        <span className="block font-normal opacity-80">
+        <span className="block font-normal opacity-90">
           {minutes(content.prepMinutes)} {t.kitchen.cards.handsOnLabel}
         </span>
       )}
@@ -68,55 +68,49 @@ export const ChatRecipeCard = ({
   return (
     <article aria-labelledby={titleId} className="flex min-w-0 flex-col gap-2 self-start">
       <div className="rounded-sheet shadow-floating transition-transform duration-200 has-[h3_button:active]:scale-[0.98] motion-reduce:has-[h3_button:active]:scale-100">
-        <div className="relative isolate flex h-80 flex-col justify-end gap-3 overflow-hidden rounded-sheet p-4.5 text-on-photo [clip-path:inset(0_round_var(--rf-radius-sheet))] lg:h-93">
+        <div className="@container relative isolate flex h-80 flex-col justify-end overflow-hidden rounded-sheet text-on-photo [clip-path:inset(0_round_var(--rf-radius-sheet))] lg:h-93">
           {Option.match(photo, {
             onNone: () => <DishArt name={content.title} className="absolute inset-0 -z-20" />,
             onSome: (found) => (
-              <>
-                <img
-                  data-hero="photo"
-                  src={found.url}
-                  alt=""
-                  className="absolute inset-0 -z-20 size-full object-cover"
-                />
-                <span aria-hidden="true" className="photo-foot absolute inset-0 -z-10 isolate" />
-              </>
+              <img data-hero="photo" src={found.url} alt="" className="absolute inset-0 -z-20 size-full object-cover" />
             )
           })}
-          <h3 id={titleId} data-hero="title" lang={content.locale} className="shrink-0 pr-3 text-section break-words">
-            {/* Its touch area is the whole card; the round buttons lie above it. */}
-            <button type="button" className="cursor-pointer text-left after:absolute after:inset-0" onClick={open}>
-              <span className="line-clamp-3">{content.title}</span>
-            </button>
-          </h3>
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <Times content={content} />
-            <div className="relative z-10 ml-auto flex gap-2">
-              <RoundButton
-                tone="photo"
-                icon={CalendarDays}
-                label={words.addToPlan}
-                disabled={busy}
-                onClick={() => {
-                  withRecipe((id) => {
-                    setPlanned(Option.some({ recipeId: id, title: content.title, servings: content.servings }))
-                  })
-                }}
-              />
-              <RoundButton
-                tone="photo"
-                icon={Bookmark}
-                filled={Option.isSome(recipeId)}
-                label={Option.isSome(recipeId) ? words.savedShort : words.save}
-                aria-pressed={Option.isSome(recipeId)}
-                disabled={busy}
-                onClick={() => {
-                  withRecipe(() => undefined)
-                }}
-              />
-              <RoundButton tone="photoAction" icon={ArrowRight} label={words.open(content.title)} onClick={open} />
+          <PhotoFoot shaded={Option.isSome(photo)} className="flex flex-col gap-3 px-3.5 pb-3.5 @xs:px-4.5 @xs:pb-4.5">
+            <h3 id={titleId} data-hero="title" lang={content.locale} className="shrink-0 pr-3 text-section break-words">
+              {/* Its touch area is the whole card; the round buttons lie above it. */}
+              <button type="button" className="cursor-pointer text-left after:absolute after:inset-0" onClick={open}>
+                <span className="line-clamp-3">{content.title}</span>
+              </button>
+            </h3>
+            <div className="flex items-end justify-between gap-2 @xs:gap-3">
+              <Times content={content} />
+              <div className="relative z-10 flex shrink-0 gap-1.5 @xs:gap-2">
+                <RoundButton
+                  tone="photo"
+                  icon={CalendarDays}
+                  label={words.addToPlan}
+                  disabled={busy}
+                  onClick={() => {
+                    withRecipe((id) => {
+                      setPlanned(Option.some({ recipeId: id, title: content.title, servings: content.servings }))
+                    })
+                  }}
+                />
+                <RoundButton
+                  tone="photo"
+                  icon={Bookmark}
+                  filled={Option.isSome(recipeId)}
+                  label={Option.isSome(recipeId) ? words.savedShort : words.save}
+                  aria-pressed={Option.isSome(recipeId)}
+                  disabled={busy}
+                  onClick={() => {
+                    withRecipe(() => undefined)
+                  }}
+                />
+                <RoundButton tone="photoAction" icon={ArrowRight} label={words.open(content.title)} onClick={open} />
+              </div>
             </div>
-          </div>
+          </PhotoFoot>
         </div>
       </div>
       {failed ? (

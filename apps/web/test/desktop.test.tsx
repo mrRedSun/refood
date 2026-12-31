@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { AgentCheckpointId, AgentEvent, MemberId, RecipeId, Servings } from "@refood/domain"
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Effect, Option, Schema, Stream } from "effect"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -227,6 +227,8 @@ describe("on a desktop", () => {
       api: fakeApi({ week, turn }),
       kitchen: fakeKitchen({ recipes: { list } })
     })
+    // The week is empty, so the panel waits to be asked for.
+    await user.click(await screen.findByRole("button", { name: "Show details" }))
     expect(await screen.findByRole("button", { name: "Open the plan" })).toBeDefined()
     expect(week).toHaveBeenCalledTimes(1)
     expect(list).toHaveBeenCalledTimes(1)
@@ -237,6 +239,19 @@ describe("on a desktop", () => {
       expect(week).toHaveBeenCalledTimes(2)
       expect(list).toHaveBeenCalledTimes(2)
     })
+  })
+
+  it("opens the chat panel by itself only once the week has meals", async () => {
+    renderApp("/chat", {
+      api: fakeApi({ week: (weekStart) => Effect.succeed(weekView(weekStart, { planned: true })) }),
+      kitchen: planKitchen()
+    })
+    expect(await screen.findByRole("button", { name: "Open the plan" })).toBeDefined()
+    cleanup()
+
+    renderApp("/chat", { kitchen: planKitchen() })
+    expect(await screen.findByRole("button", { name: "Show details" })).toBeDefined()
+    expect(screen.queryByRole("button", { name: "Open the plan" })).toBeNull()
   })
 
   it("renders the desktop toolbar when a recipe fails to load", async () => {

@@ -42,12 +42,15 @@ const Named = ({
   content,
   use,
   words,
-  chosen
+  chosen,
+  again = false
 }: {
   readonly content: RecipeContent
   readonly use: StepUse
   readonly words: string
   readonly chosen: Chosen
+  /** The sentence named this use before, where its amount already stands. */
+  readonly again?: boolean
 }) => {
   const { t, locale } = useI18n()
   return (
@@ -55,10 +58,13 @@ const Named = ({
       type="button"
       aria-pressed={chosen.isPinned(use.ingredient)}
       {...chosen.control(use.ingredient)}
-      className="-my-1 inline cursor-pointer py-1 text-left font-semibold tabular-nums"
+      className="-my-1 inline cursor-pointer py-1 text-left font-semibold whitespace-normal"
     >
       <span lang={content.locale} className={chosen.isChosen(use.ingredient) ? "marker" : undefined}>
-        {use.amount === undefined ? words : `${formatAmount(t, locale, use.amount)} ${words}`}
+        {/* No-break spaces, so the amount never leaves the last word. */}
+        {use.amount === undefined || again
+          ? words
+          : `${words}\u00a0${formatAmount(t, locale, use.amount).replaceAll(" ", "\u00a0")}`}
       </span>
     </button>
   )
@@ -101,6 +107,9 @@ const Words = ({
   )
 }
 
+/** Punctuation that closes what stands before it. */
+const leadingMark = /^[,.;:!?)»…]+/u
+
 /** A step's sentence, its amounts inside it, at the servings on screen. */
 export const StepSentence = ({
   content,
@@ -123,16 +132,32 @@ export const StepSentence = ({
         {parts.map((part, index) => {
           if (part._tag === "Use") {
             const use = step.uses?.[part.use]
-            return use === undefined ? (
-              <Fragment key={index}>{part.words}</Fragment>
-            ) : (
-              <Named key={index} content={content} use={use} words={part.words} chosen={chosen} />
+            const next = parts[index + 1]
+            const mark = next?._tag === "Text" ? (leadingMark.exec(next.text)?.[0] ?? "") : ""
+            return (
+              // A button is a box of its own, so the mark after it is held on its line.
+              <span key={index} className="whitespace-nowrap">
+                {use === undefined ? (
+                  part.words
+                ) : (
+                  <Named
+                    content={content}
+                    use={use}
+                    words={part.words}
+                    chosen={chosen}
+                    again={parts.slice(0, index).some((other) => other._tag === "Use" && other.use === part.use)}
+                  />
+                )}
+                {mark}
+              </span>
             )
           }
           const before = parts
             .slice(0, index)
             .reduce((count, other) => count + (other._tag === "Text" ? findDurations(other.text).length : 0), 0)
-          return <Words key={index} text={part.text} from={before} onDuration={onDuration} />
+          // The mark that went with the use before this text is not written twice.
+          const text = parts[index - 1]?._tag === "Use" ? part.text.replace(leadingMark, "") : part.text
+          return <Words key={index} text={text} from={before} onDuration={onDuration} />
         })}
       </p>
       {rest.length === 0 ? null : (
@@ -140,13 +165,16 @@ export const StepSentence = ({
         <p className="max-w-[62ch] break-words text-text">
           {rest.map((use, index) => (
             <Fragment key={index}>
-              {index === 0 ? null : ", "}
-              <Named
-                content={content}
-                use={use}
-                words={content.ingredients[use.ingredient]?.name ?? ""}
-                chosen={chosen}
-              />
+              {index === 0 ? null : " "}
+              <span className="whitespace-nowrap">
+                <Named
+                  content={content}
+                  use={use}
+                  words={content.ingredients[use.ingredient]?.name ?? ""}
+                  chosen={chosen}
+                />
+                {index === rest.length - 1 ? null : ","}
+              </span>
             </Fragment>
           ))}
         </p>

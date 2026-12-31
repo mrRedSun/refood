@@ -60,7 +60,8 @@ export interface KitchenStrings {
     readonly carbsShort: string
     readonly grams: (value: PositiveQuantity | number) => string
     readonly timed: (minutes: number) => string
-    readonly partial: (names: string) => string
+    readonly counted: (counted: number, total: number) => string
+    readonly uncounted: (names: string) => string
     readonly servings: (count: number) => string
   }
   readonly recipe: {

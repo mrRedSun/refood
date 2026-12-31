@@ -23,6 +23,14 @@ export const perServing = (content: RecipeContent): Option.Option<MacroTotal> =>
   return total.totals.kcal === 0 && total._tag === "Partial" ? Option.none() : Option.some(total)
 }
 
+/** How many of a Recipe's ingredients its nutrition counts. */
+export const countedIngredients = (content: RecipeContent, total: MacroTotal): number =>
+  content.ingredients.length - (total._tag === "Partial" ? total.missing.length : 0)
+
+/** Whether fewer than half of the ingredients are counted, so that the total would mislead. */
+export const mostlyUncounted = (content: RecipeContent, total: MacroTotal): boolean =>
+  countedIngredients(content, total) * 2 < content.ingredients.length
+
 const passes = (recipe: RecipeRecord, filter: LibraryFilter): boolean => {
   switch (filter) {
     case "protein":

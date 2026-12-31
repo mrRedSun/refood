@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { formatNumber } from "../../../i18n/plural.ts"
 import type { RecipePhoto } from "../api/RecipeApi.ts"
-import { perServing } from "../model/library.ts"
+import { countedIngredients, perServing } from "../model/library.ts"
 import { PhotoCreditLine } from "../views/shared.tsx"
 
 const Note = ({ title, children }: { readonly title: string; readonly children: ReactNode }) => (
@@ -67,7 +67,12 @@ export const Notes = ({
               {` · ${formatNumber(locale, Math.round(serving.totals.kcal))} ${facts.kcal}`}
             </p>
             {serving._tag === "Partial" ? (
-              <p className="text-text-muted">{facts.partial(serving.missing.join(", "))}</p>
+              <details className="text-text-muted">
+                <summary className="min-h-11 cursor-pointer py-2.5 dense:min-h-0 dense:py-0.5">
+                  {facts.counted(countedIngredients(content, serving), content.ingredients.length)}
+                </summary>
+                <p>{facts.uncounted(serving.missing.join(", "))}</p>
+              </details>
             ) : null}
           </Note>
         )

@@ -64,7 +64,9 @@ export const kitchenUk: KitchenStrings = {
     carbsShort: "В",
     grams: (value) => `${formatNumber("uk", value)} г`,
     timed: (minutes) => `${formatNumber("uk", minutes)} хв за таймерами`,
-    partial: (names) => `Неповний підрахунок: немає даних про поживність для: ${names}.`,
+    counted: (counted, total) =>
+      `Пораховано ${String(counted)} з ${String(total)} ${pluralForm("uk", total, { one: "інгредієнта", few: "інгредієнтів", many: "інгредієнтів", other: "інгредієнтів" })}`,
+    uncounted: (names) => `Немає даних про поживність: ${names}.`,
     servings: (count) => countOf("uk", count, servings)
   },
   recipe: {

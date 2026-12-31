@@ -62,7 +62,9 @@ export const kitchenEn: KitchenStrings = {
     carbsShort: "C",
     grams: (value) => `${formatNumber("en", value)} g`,
     timed: (minutes) => `${formatNumber("en", minutes)} min on timers`,
-    partial: (names) => `Partial: no nutrition data for ${names}.`,
+    counted: (counted, total) =>
+      `Counted ${String(counted)} of ${String(total)} ${pluralForm("en", total, { one: "ingredient", few: "ingredients", many: "ingredients", other: "ingredients" })}`,
+    uncounted: (names) => `No nutrition data for: ${names}.`,
     servings: (count) => countOf("en", count, { one: "serving", other: "servings" })
   },
   recipe: {

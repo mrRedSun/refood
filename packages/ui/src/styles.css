@@ -263,12 +263,13 @@
   &::before {
     -webkit-backdrop-filter: blur(26px) saturate(1.3);
     backdrop-filter: blur(26px) saturate(1.3);
-    -webkit-mask-image: linear-gradient(transparent 42%, black 78%);
-    mask-image: linear-gradient(transparent 42%, black 78%);
+    -webkit-mask-image: linear-gradient(transparent, black 4rem);
+    mask-image: linear-gradient(transparent, black 4rem);
   }
 
   &::after {
-    background-image: linear-gradient(transparent 40%, var(--rf-color-photo-shade));
+    /* Full strength where the words begin: PhotoFoot puts 4rem above them. */
+    background-image: linear-gradient(transparent, var(--rf-color-photo-shade) 4rem);
   }
 }
 

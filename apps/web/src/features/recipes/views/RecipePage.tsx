@@ -7,6 +7,7 @@ import {
   DishArt,
   Icon,
   IconButton,
+  PhotoFoot,
   RoundButton,
   Stepper,
   TimerRing,
@@ -24,6 +25,9 @@ import { Notes } from "../parts/Notes.tsx"
 import { TimeLine } from "../parts/TimeLine.tsx"
 import { useRunningTimer } from "../parts/timers.tsx"
 import { stepId, useChosen, type Chosen } from "../parts/useChosen.ts"
+
+/** A title this long takes a smaller size, or it would fill the photo. */
+const isLongTitle = (title: string): boolean => title.length > 48
 
 /** A round button at the top of the page. */
 export interface PageAction {
@@ -180,20 +184,23 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
           />
         ))}
       </div>
-      <header className="relative isolate flex min-h-[max(20rem,min(28.25rem,62dvh))] flex-col justify-end overflow-hidden px-5 pt-20 pb-5.5 text-on-photo">
+      <header className="relative isolate flex min-h-[max(20rem,min(28.25rem,62dvh))] flex-col justify-end overflow-hidden text-on-photo">
         {Option.match(photo, {
           onNone: () => <DishArt name={content.title} className="absolute inset-0 -z-20" />,
           onSome: (found) => (
-            <>
-              <img data-hero="photo" src={found.url} alt="" className="absolute inset-0 -z-20 size-full object-cover" />
-              <span aria-hidden="true" className="photo-foot absolute inset-0 -z-10 isolate" />
-            </>
+            <img data-hero="photo" src={found.url} alt="" className="absolute inset-0 -z-20 size-full object-cover" />
           )
         })}
-        <h1 data-hero="title" lang={content.locale} className="text-hero break-words">
-          {content.title}
-        </h1>
-        <Lead page={page} className="mt-2 text-callout opacity-90" />
+        <PhotoFoot shaded={Option.isSome(photo)} className="px-5 pb-5.5">
+          <h1
+            data-hero="title"
+            lang={content.locale}
+            className={cx("break-words", isLongTitle(content.title) ? "text-section" : "text-hero")}
+          >
+            {content.title}
+          </h1>
+          <Lead page={page} className="mt-2 text-callout opacity-90" />
+        </PhotoFoot>
       </header>
       <div className="flex flex-col gap-9 px-5 pt-5">
         <div className="flex flex-col gap-3.5">
@@ -284,7 +291,11 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
         </div>
         <header className="grid min-h-96 grid-cols-[minmax(0,1fr)_46%]">
           <div className="flex min-w-0 flex-col justify-end gap-3.5 px-10 pt-24 pb-7">
-            <h1 data-hero="title" lang={content.locale} className="text-poster break-words text-text">
+            <h1
+              data-hero="title"
+              lang={content.locale}
+              className={cx("break-words text-text", isLongTitle(content.title) ? "text-hero" : "text-poster")}
+            >
               {content.title}
             </h1>
             <Lead page={page} className="text-body text-text-muted" />

@@ -88,7 +88,7 @@ export const RecipesScreen = ({ t, locale, openRecipe }: ScreenProps) => {
               <RecipeCard
                 key={recipe.id}
                 title={recipe.title[locale]}
-                thumbnail={{ kind: "glyph", icon: recipe.icon }}
+                thumbnail={{ kind: "art" }}
                 details={[t.recipes.minutes(recipe.minutes), t.recipes.servings(recipe.servings)]}
                 onOpen={() => {
                   openRecipe(recipe.id)

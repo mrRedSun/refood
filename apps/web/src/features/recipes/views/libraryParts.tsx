@@ -1,4 +1,4 @@
-import { BookOpen, Button, Chip, ChefHat, CloudOff, Plus, RecipeCard, RotateCcw, Search, Skeleton } from "@refood/ui"
+import { BookOpen, Button, Chip, CloudOff, Plus, RecipeCard, RotateCcw, Search, Skeleton } from "@refood/ui"
 import { Option } from "effect"
 import { motion } from "motion/react"
 import { EmptyState } from "../../../components/EmptyState.tsx"
@@ -15,7 +15,7 @@ export const Loading = ({ className }: { readonly className: string }) => {
   return (
     <div role="status" aria-label={t.loading} className={className}>
       {[0, 1, 2, 3, 4, 5].map((key) => (
-        <Skeleton key={key} className="aspect-[4/3] w-full rounded-lg" />
+        <Skeleton key={key} className="aspect-[4/3] w-full rounded-sheet" />
       ))}
     </div>
   )
@@ -143,7 +143,7 @@ export const LibraryBody = ({ library, className }: { readonly library: Library;
                 title={recipe.content.title}
                 details={details(recipe)}
                 thumbnail={Option.match(recipe.photo, {
-                  onNone: () => ({ kind: "glyph" as const, icon: ChefHat }),
+                  onNone: () => ({ kind: "art" as const }),
                   onSome: (photo) => ({ kind: "photo" as const, src: photo.thumbnailUrl })
                 })}
                 onOpen={() => {
