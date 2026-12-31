@@ -199,13 +199,29 @@ const applyPlanned = (
   }).pipe(Effect.uninterruptible)
 
 /**
- * Sets each product in `wanted` to its quantity (0 removes it) as one diff against the cart as it
- * is now, and returns what actually changed.
+ * How a wanted quantity is read. `exact` sets it, and 0 removes the line. `atLeast` only raises: the
+ * product ends with the larger of the cart's quantity and the wanted one.
+ */
+export type QuantityMode = "exact" | "atLeast"
+
+const targetQuantity = (mode: QuantityMode, inCart: number, wanted: number): number => {
+  switch (mode) {
+    case "exact":
+      return wanted
+    case "atLeast":
+      return Math.max(inCart, wanted)
+  }
+}
+
+/**
+ * Brings each product in `wanted` to its quantity, read by `mode`, as one diff against the cart as
+ * it is now, and returns what actually changed.
  */
 export const applyCartChanges = (
   tools: SilpoTools,
   wanted: ReadonlyMap<SilpoProductId, number>,
-  meta?: ReadonlyMap<SilpoProductId, CartProductMeta>
+  meta?: ReadonlyMap<SilpoProductId, CartProductMeta>,
+  mode: QuantityMode = "exact"
 ): Effect.Effect<CartChangeResult, ToolError> =>
   Effect.gen(function* () {
     // A quantity that is not a finite number would otherwise read as "remove the line".
@@ -215,7 +231,8 @@ export const applyCartChanges = (
     const before = yield* tools.readCartSnapshot
     const beforeCart = cartOfSnapshot(before)
     const target = new Map(beforeCart)
-    for (const [productId, quantity] of wanted) {
+    for (const [productId, asked] of wanted) {
+      const quantity = targetQuantity(mode, quantityIn(beforeCart, productId), asked)
       if (quantity > 0) target.set(productId, quantity)
       else target.delete(productId)
     }

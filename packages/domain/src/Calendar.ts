@@ -6,7 +6,7 @@ import { IsoDate } from "./Records.ts"
 // model ever works out a date.
 
 /** The zone every Household's days are counted in; a Household has none of its own. */
-const householdTimeZone = "Europe/Kyiv"
+export const householdTimeZone = "Europe/Kyiv"
 
 /** The date a Household is on at an instant. */
 export const todayAt = (instant: DateTime.Utc): IsoDate =>

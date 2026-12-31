@@ -225,6 +225,11 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
       {problem === undefined ? null : <Problem problem={problem} />}
       {matched.length === 0 ? null : (
         <>
+          {matches.some((match) => match.slotPassed === true) ? (
+            <p role="status" className="px-1 text-callout text-text-muted">
+              {t.shopping.slotPassed}
+            </p>
+          ) : null}
           <ListGroup>
             {matched.map((entry) => (
               <ListRow

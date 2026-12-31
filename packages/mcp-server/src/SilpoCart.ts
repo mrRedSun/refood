@@ -75,8 +75,9 @@ const suggestedQuantity = (item: ShoppingListItem, product: SilpoProduct): numbe
   return rounded
 }
 
-const matchOf = (item: ShoppingListItem, products: readonly SilpoProduct[]): ItemMatch => ({
+const matchOf = (item: ShoppingListItem, products: readonly SilpoProduct[], slotPassed: boolean): ItemMatch => ({
   itemId: item.id,
+  ...(slotPassed && products.length > 0 ? { slotPassed } : {}),
   candidates: products.map((product) => ({
     productId: product.id,
     title: product.title,
@@ -109,8 +110,8 @@ export const matchList = Effect.fn("SilpoCart.matchList")(function* (id: Shoppin
   const queries = pending.map((item) => clipText(item.name, 200, { measure: "utf16" }))
   return yield* silpoFailure(
     silpo.withSession(store.actor, (session) =>
-      Effect.map(session.searchProductsBatch(queries, candidatesPerItem), (batches) =>
-        pending.map((item, index) => matchOf(item, batches[index] ?? []))
+      Effect.map(session.searchProductsBatch(queries, candidatesPerItem), ({ found, slotPassed }) =>
+        pending.map((item, index) => matchOf(item, found[index] ?? [], slotPassed))
       )
     )
   )
@@ -137,7 +138,7 @@ const wantedMeta = (lines: readonly CartLine[]): ReadonlyMap<SilpoProductId, Car
 }
 
 /**
- * Applies the chosen products to the cart at once, and records what actually changed in an
+ * Adds the chosen products to the cart at once, never lowering what it already holds, and records what actually changed in an
  * AgentCheckpoint with the SilpoConnection whose cart it was, so it can be undone.
  */
 export const syncList = Effect.fn("SilpoCart.syncList")(function* (
@@ -153,7 +154,7 @@ export const syncList = Effect.fn("SilpoCart.syncList")(function* (
   }
   const { connectionId, result } = yield* silpoFailure(
     silpo.withSession(store.actor, (session) =>
-      Effect.map(session.applyCartChanges(wantedQuantities(lines), wantedMeta(lines)), (result) => ({
+      Effect.map(session.applyCartChanges(wantedQuantities(lines), wantedMeta(lines), "atLeast"), (result) => ({
         connectionId: session.connectionId,
         result
       }))

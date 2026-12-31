@@ -210,14 +210,19 @@ export const ItemMatch = Schema.Struct({
       quantity: Schema.Finite.check(Schema.isGreaterThan(0)),
       substituted: Schema.Boolean
     })
-  )
+  ),
+  /**
+   * Present when the cart's delivery slot has passed, so these prices and stock are for the next
+   * possible delivery.
+   */
+  slotPassed: Schema.optionalKey(Schema.Boolean)
 })
 export type ItemMatch = typeof ItemMatch.Type
 
 export const CartLine = Schema.Struct({
   itemId: ShoppingListItemId,
   productId: SilpoProductId,
-  /** The quantity the cart should hold of the product (in kg when weighted, in units otherwise). */
+  /** The least the cart should hold of the product (in kg when weighted, in units otherwise). */
   quantity: Schema.Finite.check(Schema.isBetween({ minimum: 0.001, maximum: 1000 })),
   companyId: Schema.optionalKey(Schema.NonEmptyString),
   branchId: Schema.optionalKey(Schema.NonEmptyString)

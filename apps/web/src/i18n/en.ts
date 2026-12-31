@@ -375,6 +375,8 @@ export const en: Dictionary = {
     quantityChange: (from, to) => `Quantity ${formatNumber("en", from)} to ${formatNumber("en", to)}`,
     unnamedProduct: "Product",
     nothingToAdd: "The cart already has everything on the list.",
+    slotPassed:
+      "Your cart's delivery time has passed, so prices and stock are for the next possible delivery. Choose a new time in Silpo before ordering.",
     notApplied: (count) => `${countOf("en", count, { one: "product", other: "products" })} could not be added`,
     unverified: "Silpo couldn't confirm the cart, so check it before ordering.",
     connectTitle: "Connect Silpo",
