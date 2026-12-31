@@ -151,7 +151,7 @@ Each job works in its own scoped directory on tmpfs, removed on success, failure
 
 The model's evidence is itself model output, so it is checked before it counts.
 
-- `FromSource` is given only when the quoted span is found, on word boundaries and after normalizing case, whitespace and decimal commas, in the collected text: page text, captions, the transcript (a platform's auto-generated captions, fetched with the other captions), uploader comments or pasted text. The quoted span must hold exactly one amount, which is the claimed number with the claimed unit written after it (a piece may have no unit), and must name the ingredient. Anything else is `Estimated`.
+- `FromSource` is given only when the quoted span is found, on word boundaries and after normalizing case, whitespace and decimal commas, in the text collected from that same source: page text, captions, the transcript (a platform's auto-generated captions, fetched with the other captions), uploader comments or pasted text. The quoted span must hold exactly one amount, which is the claimed number with the claimed unit written after it (a piece may have no unit), and must name the ingredient. Anything else is `Estimated`.
 - `FromFrame` covers amounts read from a video frame or a photo, which cannot be checked against text. It is shown like an estimate, with the frame or photo it came from.
 - An amount stated in a page's JSON-LD or typed by a Member carries no confidence value.
 
@@ -203,11 +203,12 @@ A thin Effect `HttpApi` server and the main entry point for composition.
 
 A thin Telegram shell and the second entry point.
 
-- A Member links Telegram by opening a one-time link and signing in to Authelia in the browser. The link carries a random, single-use token that expires after 10 minutes and is bound to the Telegram **user id** that asked for it, not to the chat. After sign-in, a confirm page names the Telegram account (`@username` and display name) and the access it gets, and the link is made only when the Member confirms there. The web app then shows a "Telegram linked" notice, and Profile lists linked accounts with a way to unlink. This stops someone from sending their own link to a Member and getting their Telegram tied to that Member's account.
+- A Member links Telegram by opening a one-time link and signing in to Authelia in the browser. The link carries a random, single-use token that expires after 10 minutes and is bound to the Telegram **user id** that asked for it, not to the chat. After sign-in, a confirm page in `apps/api` (`/telegram/link/:token`) names the Telegram account and the access it gets, and the link is made only when the Member confirms there. This stops someone from sending their own link to a Member and getting their Telegram tied to that Member's account. The bot sends the link to the sender's private chat only, since another person in a group could open it and tie their account to the sender's Telegram. `GET` and `DELETE /api/telegram/links` list and remove a Member's links for Profile, and `/unlink` removes one from the chat. The reverse proxy must not log the path of the confirm page, which holds the token.
 - Updates are parsed into a `Command` union by a pure router.
-- One fiber per chat keeps messages in order while chats run side by side.
-- Chat with the agent matches the web app. Reels, YouTube links and photos import with a progress message that is edited in place.
-- Groups use explicit commands. A group command acts as the sender's own linked Member, with that Member's Household and scopes, and an unlinked sender is refused. A reply in a group carries no Household data (Recipes, KitchenNotes, allergies, plans, the cart) unless every person in the group is a Member of that Household; otherwise the bot answers in the sender's private chat.
+- One fiber per chat and forum topic keeps messages in order while chats run side by side, with bounded queues. `/reset` and `/unlink` interrupt the sender's running work. Buttons run beside the chat, so Undo does not wait for an import.
+- A private chat talks to the same agent as the web app, with Undo. Links and photos import with a status message that is edited in place; a finished import is saved as a Recipe with its own AgentCheckpoint.
+- Groups answer only when addressed. A group command acts as the sender's own linked Member, and an unlinked sender is refused. A group question goes to a culinary assistant that is handed the question and nothing else: no Member, no Household and no tools. A group import replies with the card of the public source.
+- `GET /healthz` answers 503 once long polling has failed several times in a row or been silent for three minutes. SIGTERM interrupts running jobs, which end their status messages.
 
 ### `apps/web`
 
@@ -222,9 +223,12 @@ How it is put together:
 
 - **One runtime.** `src/main.tsx` builds the only `ManagedRuntime`, over `WebApi`: the client `HttpApiClient` derives from the `RefoodApi` contract, with transport and decoding failures mapped to `ApiUnavailable`. Views receive a `Run` function through context and use hooks (`useRemote`) over the Effect values in `calls`; nothing fetches directly, and tests hand the same views a runtime over a fake `WebApi`.
 - **Session.** `GET /api/auth/me` decides between the sign-in screen and the app. Signing in is a plain `GET` form to the api's `/auth/sign-in?returnTo=…`, which redirects to Authelia and back. Writes are same-origin `fetch` calls, so the session cookie and the `Origin` header the api checks go with them.
-- **URL.** Each tab is a path (`/chat`, `/recipes`, `/plan`, `/profile`) and its own lazily loaded chunk. The HttpApi contract lives under `/api`, apart from `/health` and `/media`, and the api renders its own pages under `/auth`, `/invite` and `/oauth`; anything else is the web app, so a tab and an endpoint never share a path.
+- **URL.** Each tab is a path (`/chat`, `/recipes`, `/plan`, `/profile`) and its own lazily loaded chunk. The HttpApi contract lives under `/api`, apart from `/health` and `/media`, and the api renders its own pages under `/auth`, `/invite`, `/oauth`, `/privacy` and `/terms`; anything else is the web app, so a tab and an endpoint never share a path.
+- **Recipes and cooking.** `src/features/recipes` and `src/features/cooking` hold the pure models (filters, the editor's parser, revision diff lines, import progress, duration parsing, the CookingSession reducer) and the views. They reach the server through two client ports, `RecipeApi` and `ChefApi`, shaped by what the views need. `RecipeApi.live` derives its client from `RefoodApi` for `/api/recipes/*` and `/media/*` (list, get, create, revise, delete, undelete, revision history, restore, photo search, photo pick and upload), while operations not yet in `RefoodApi` (`listDeleted`, `translate`, imports and `ChefApi`) answer `NotServedYet` / `ChefUnavailable`, and the screens say so.
+- **Cooking mode.** `/recipes/$recipeId/cook` fills the screen, without the tab bar. It asks for a Wake Lock and asks again each time the page becomes visible. Durations written in a step, and the step's stored timer, are offered as timers that keep their end time, and one clock rings them whichever step is showing. A CookingSession lives in the page: reloading it starts over.
+- **Timers on a locked screen.** A locked phone does not run the page's scripts, so nothing rings when a timer ends while it is locked. The cooking screen's help says so, and on return it shows which timers finished and when. A notification is a possible follow-up.
 - **Appearance and language.** Theme and language picked in Profile are kept on the device (`localStorage`) until the contract has an endpoint for the Member's settings. The language is the device's choice, else the Member's `locale`, else the browser's first language (the rule the api applies to `Accept-Language`). The theme follows the system's light or dark until one is picked.
-- **Serving.** `vite build` writes static files to `apps/web/dist`. In development Vite proxies the api's paths to `apps/api`; in production the same origin must serve both, with the api's paths routed to the api and every other path falling back to `index.html`.
+- **Serving.** `vite build` writes static files to `apps/web/dist`. In development Vite proxies the api's paths to `apps/api`. In production `apps/api` serves the bundle itself from `REFOOD_WEB_DIR`, which its image sets: files by name, hashed `/assets/` cached for a year and everything else revalidated, and `index.html` for any other `GET` outside the server's paths (`/api`, `/health`, `/auth`, `/invite`, `/mcp`, `/oauth`, `/media`, `/.well-known`, `/privacy`, `/terms`). [`docs/deploy.md`](deploy.md) is the runbook.
 
 ## Runtime flows
 
@@ -252,7 +256,7 @@ sequenceDiagram
 - The consent screen names the `client_id` host and the redirect host as well as `client_name`, and is served with `frame-ancestors 'none'`. Authorization responses carry `iss` (RFC 9207).
 - `/mcp` accepts only tokens issued for it as the audience. Authelia and Silpo tokens never pass through it in either direction.
 - Refresh token reuse revokes the whole grant. Codes, tokens and personal tokens are stored as hashes.
-- Personal tokens serve clients without OAuth. They have scopes and an expiry, are shown once, and can be revoked in Profile.
+- Personal tokens serve clients without OAuth. They have scopes and an expiry, are shown once, and can be revoked in Profile. A personal token holds `refood:destructive` only when the Member ticks it while making the token. The built-in agent takes no such scope: the marked-turn rule in "Untrusted content in turns" covers it instead.
 
 ### Silpo
 

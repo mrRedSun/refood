@@ -7,7 +7,8 @@ import {
   McpAuthRepositoryLive,
   MemberRepositoryLive,
   SessionRepositoryLive,
-  SignInAttemptRepositoryLive
+  SignInAttemptRepositoryLive,
+  TelegramLinkRepositoryLive
 } from "@refood/db"
 import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
 import { PlanningAccess } from "@refood/mcp-server"
@@ -22,6 +23,7 @@ import { RecipeTranslations, TranslationCacheAccess } from "./RecipeTranslations
 import { TranslationLimiter } from "./TranslationLimiter.ts"
 import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
+import { WebAppRoutes } from "./http/WebApp.ts"
 import { McpClients } from "./mcp/Clients.ts"
 import { McpTokens } from "./mcp/McpTokens.ts"
 import { McpRoutes } from "./mcp/Routes.ts"
@@ -33,11 +35,11 @@ import { ApiSettings } from "./Settings.ts"
 import { WebSessions } from "./WebSessions.ts"
 
 /**
- * Every route the api serves, with the origin check and security headers around them. It needs
- * the repositories, the media store, the photo finder and fetcher, the OIDC client and the settings,
- * so tests can give it fakes.
+ * Every route the api serves, with the origin check and security headers around them, and the web
+ * app's files when `REFOOD_WEB_DIR` is set. It needs the repositories, the media store, the photo
+ * finder and fetcher, the OIDC client and the settings, so tests can give it fakes.
  */
-export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, McpRoutes, SecurityMiddleware).pipe(
+export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, McpRoutes, WebAppRoutes, SecurityMiddleware).pipe(
   Layer.provide([WebSessions.layer, McpClients.layer, McpTokens.layer])
 )
 
@@ -49,12 +51,13 @@ export const RepositoriesLive = Layer.mergeAll(
   HouseholdRepositoryLive,
   InviteRepositoryLive,
   McpAuthRepositoryLive,
+  TelegramLinkRepositoryLive,
   RecipeAccess.layer,
   TranslationCacheAccess.layer,
   SilpoLive,
   PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
   MediaAccess.layer
-).pipe(Layer.provide(DatabaseLive))
+).pipe(Layer.provide(Layer.merge(DatabaseLive, SecureRandom.layerWebCrypto)))
 
 /** The model behind translations, given its settings, an `HttpClient` and secure randomness. */
 export type ModelLayer = Layer.Layer<

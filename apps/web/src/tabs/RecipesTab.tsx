@@ -1,14 +1,11 @@
-import { BookOpen, TopBar } from "@refood/ui"
-import { EmptyState } from "../components/EmptyState.tsx"
-import { useI18n } from "../i18n/I18n.tsx"
+import { useParams, useSearch } from "@tanstack/react-router"
+import { Cook, Detail, Library } from "../features/routes.tsx"
+import { parseCookSearch, parseLibrarySearch } from "../features/search.ts"
 
-/** The library arrives with #22, once the Recipe endpoints exist. */
-export const RecipesTab = () => {
-  const { t } = useI18n()
-  return (
-    <div>
-      <TopBar large title={t.recipes.title} />
-      <EmptyState icon={BookOpen} title={t.recipes.emptyTitle} hint={t.recipes.emptyHint} />
-    </div>
-  )
-}
+export const RecipesTab = () => <Library search={parseLibrarySearch(useSearch({ strict: false }))} />
+
+export const RecipeTab = () => <Detail recipeId={useParams({ strict: false }).recipeId ?? ""} />
+
+export const CookTab = () => (
+  <Cook recipeId={useParams({ strict: false }).recipeId ?? ""} search={parseCookSearch(useSearch({ strict: false }))} />
+)

@@ -32,6 +32,7 @@ const settingsFor = (issuer: string): ApiSettingsShape => ({
   },
   sessionLifetime: Duration.days(14),
   inviteLifetime: Duration.days(7),
+  webDir: Option.none(),
   media: {
     root: "/nonexistent",
     maxImageBytes: 64 * 1024,

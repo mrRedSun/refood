@@ -1,4 +1,5 @@
 import type { ThemeName } from "@refood/ui"
+import type { KitchenStrings } from "./kitchen.ts"
 
 /**
  * Every string the web app shows, accessible names and errors included. `en` and `uk` are both typed
@@ -41,6 +42,7 @@ export interface Dictionary {
     readonly emptyTitle: string
     readonly emptyHint: string
   }
+  readonly kitchen: KitchenStrings
   readonly plan: {
     readonly title: string
     readonly emptyTitle: string

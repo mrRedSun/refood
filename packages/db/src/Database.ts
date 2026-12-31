@@ -6,6 +6,7 @@ import signInAndInvites from "./migrations/0002_sign_in_and_invites.ts"
 import rowOrder from "./migrations/0003_row_order.ts"
 import mcpOauth from "./migrations/0004_mcp_oauth.ts"
 import recipeTranslations from "./migrations/0005_recipe_translations.ts"
+import telegramLinks from "./migrations/0006_telegram_links.ts"
 
 /**
  * Migrations, in order. They are forward-only and must be safe to run while the previous release
@@ -16,7 +17,8 @@ export const migrations = Migrator.fromRecord({
   "0002_sign_in_and_invites": signInAndInvites,
   "0003_row_order": rowOrder,
   "0004_mcp_oauth": mcpOauth,
-  "0005_recipe_translations": recipeTranslations
+  "0005_recipe_translations": recipeTranslations,
+  "0006_telegram_links": telegramLinks
 })
 
 const runMigrations = Migrator.make({})

@@ -26,7 +26,7 @@ An AI-native, bilingual (English and Ukrainian) app for meal prep, recipes and g
 | `packages/agent` | Agent and its tools |
 | `packages/ui` | Shared interface components |
 | `apps/api` | HTTP API |
-| `apps/bot` | Chat bot |
+| `apps/bot` | Telegram bot (long polling; `GET /healthz` on `HEALTH_PORT`) |
 | `apps/web` | Web app |
 
 ## Development
@@ -40,6 +40,7 @@ pnpm install
 pnpm check       # format, workspace layout, lint, typecheck and tests: the same gate CI runs
 pnpm format      # rewrite formatting
 pnpm --filter @refood/api start   # needs Postgres and the settings in .env.example
+pnpm --filter @refood/bot start   # needs Postgres, a bot token and the settings in .env.example
 pnpm --filter @refood/ui dev   # the design prototype: four tabs, three themes, uk/en
 pnpm --filter @refood/web dev   # the web app on Vite, proxying api routes to localhost:3000
 pnpm --filter @refood/web build # static files in apps/web/dist
@@ -51,7 +52,7 @@ Packages export their TypeScript sources directly, and Node runs the apps withou
 
 The import matrix in `scripts/import-matrix.ts` says which workspace packages each package may import. ESLint checks source imports against it, and `pnpm check:workspace` checks each `package.json` and `tsconfig.json`: a new package must be added to the matrix and referenced from the root `tsconfig.json`.
 
-Container images hold one app and the packages it imports: `docker build --build-arg APP=api .` (or `APP=bot`).
+Container images hold one app and the packages it imports: `docker build --build-arg APP=api .` (or `APP=bot`). The api image also carries the built web app, and both carry the pinned media tools. Pushes to `main` publish them to GHCR; [`docs/deploy.md`](docs/deploy.md) runs them with Docker Compose.
 
 The gate files (CI, checks, workspace config, `Dockerfile`, `scripts/`, agent rules) have the owner as code owner (`.github/CODEOWNERS`).
 
@@ -69,3 +70,4 @@ A new photo can be uploaded, fetched from a pasted link, or found on Wikimedia C
 - [Glossary](GLOSSARY.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Architecture decisions](docs/adr/)
+- [Deploying](docs/deploy.md)

@@ -1,0 +1,311 @@
+import type { ImportJobId, RecipeContent, RecipeId } from "@refood/domain"
+import { Button, Check, cx, Icon, SegmentedControl, Sheet, TextField } from "@refood/ui"
+import { Option } from "effect"
+import { motion } from "motion/react"
+import { useCallback, useEffect, useReducer, useState } from "react"
+import { useCall } from "../../../api/useCall.ts"
+import { useI18n } from "../../../i18n/I18n.tsx"
+import { recipeCalls } from "../api/RecipeApi.ts"
+import { emptyDraft } from "../model/draft.ts"
+import {
+  editing,
+  followingJob,
+  importReducer,
+  importRequest,
+  isTerminal,
+  type ImportMode,
+  type ImportProblem,
+  type ImportState
+} from "../model/importing.ts"
+import { RecipeEditor } from "./RecipeEditor.tsx"
+import { failureText, Problem } from "./shared.tsx"
+
+export interface AddRecipeSheetProps {
+  readonly open: boolean
+  /** A job to resume, from the URL. */
+  readonly job: Option.Option<ImportJobId>
+  readonly onClose: () => void
+  /** The job now being followed, or none once it is over, so the URL can keep it. */
+  readonly onJob: (job: Option.Option<ImportJobId>) => void
+  readonly onDone: (id: RecipeId) => void
+}
+
+const order = ["Validating", "ReadingSource", "Downloading", "SamplingFrames", "Extracting", "Grounding"] as const
+
+const Progress = ({
+  state,
+  onCancel,
+  onReconnect,
+  onReset,
+  onOpen
+}: {
+  readonly state: Extract<ImportState, { _tag: "Following" | "Disconnected" }>
+  readonly onCancel: () => void
+  readonly onReconnect: () => void
+  readonly onReset: () => void
+  readonly onOpen: (id: RecipeId) => void
+}) => {
+  const { t } = useI18n()
+  const words = t.kitchen.importing
+  const stage = Option.map(state.progress, (progress) => progress.stage)
+  const tag = Option.match(stage, { onNone: () => "Validating" as const, onSome: (s) => s._tag })
+  const reached = order.findIndex((name) => name === tag)
+  const over = Option.exists(state.progress, isTerminal)
+
+  return (
+    <div className="flex flex-col gap-4 py-2">
+      <div role="status" aria-live="polite" className="flex flex-col gap-1">
+        <p className="text-headline text-text">{words.stages[tag]}</p>
+        {Option.match(stage, {
+          onNone: () => null,
+          onSome: (current) =>
+            current._tag === "Failed" ? (
+              <p className="text-callout text-danger">{words.failures[current.reason]}</p>
+            ) : current._tag === "NeedsInput" ? (
+              <p className="text-callout text-text-muted">{words.asks[current.ask]}</p>
+            ) : null
+        })}
+      </div>
+      {over ? null : (
+        <ol aria-label={words.progress} className="flex flex-col gap-2">
+          {order.map((name, index) => (
+            <motion.li
+              layout
+              key={name}
+              aria-current={index === reached ? "step" : undefined}
+              className={cx("flex items-center gap-3 text-callout", index <= reached ? "text-text" : "text-text-muted")}
+            >
+              <span
+                aria-hidden="true"
+                className={cx(
+                  "flex size-5 items-center justify-center rounded-full border",
+                  index < reached ? "border-accent bg-accent text-on-accent" : "border-border-strong",
+                  index === reached && "border-accent bg-accent-soft"
+                )}
+              >
+                {index < reached ? <Icon icon={Check} size={12} /> : null}
+              </span>
+              {words.stages[name]}
+            </motion.li>
+          ))}
+        </ol>
+      )}
+      {state._tag === "Disconnected" ? (
+        <>
+          <Problem text={`${words.connectionLost} ${failureText(t, state.failure)}`} />
+          <Button onClick={onReconnect}>{words.reconnect}</Button>
+        </>
+      ) : null}
+      {Option.match(
+        Option.flatMap(state.progress, (progress) => progress.recipeId),
+        {
+          onNone: () => null,
+          onSome: (id) => (
+            <Button
+              onClick={() => {
+                onOpen(id)
+              }}
+            >
+              {words.open}
+            </Button>
+          )
+        }
+      )}
+      {over ? (
+        <Button variant="secondary" onClick={onReset}>
+          {words.another}
+        </Button>
+      ) : (
+        <Button variant="danger" onClick={onCancel}>
+          {words.cancel}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** Adds a Recipe by hand or by import. The sheet's content lives as long as the sheet is open. */
+const AddRecipe = ({ job, onJob, onDone }: Omit<AddRecipeSheetProps, "open" | "onClose">) => {
+  const { t, locale } = useI18n()
+  const words = t.kitchen.importing
+  const call = useCall()
+  const [mode, setMode] = useState<ImportMode | "manual">("link")
+  const [link, setLink] = useState("")
+  const [text, setText] = useState("")
+  const [file, setFile] = useState<Option.Option<Blob>>(Option.none())
+  const [problem, setProblem] = useState<Option.Option<ImportProblem>>(Option.none())
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<Option.Option<string>>(Option.none())
+  const [state, dispatch] = useReducer(
+    importReducer,
+    Option.match(job, { onNone: () => editing, onSome: followingJob })
+  )
+  const following = state._tag === "Following" ? state.jobId : undefined
+
+  useEffect(() => {
+    if (following === undefined) return
+    const controller = new AbortController()
+    const follow = recipeCalls.followImport(following, (progress) => {
+      dispatch({ _tag: "Progressed", progress })
+    })
+    void call(follow, controller).then((outcome) => {
+      if (outcome._tag === "Err") dispatch({ _tag: "Lost", failure: outcome.error })
+    })
+    // Closing the sheet stops watching; the job goes on and can be resumed.
+    return () => {
+      controller.abort()
+    }
+  }, [following, call])
+
+  const start = useCallback(() => {
+    if (mode === "manual") return
+    const request = importRequest(mode, { link, text, file })
+    if (typeof request === "string") {
+      setProblem(Option.some(request))
+      return
+    }
+    dispatch({ _tag: "Submitted" })
+    void call(recipeCalls.startImport(request)).then((outcome) => {
+      if (outcome._tag === "Ok") {
+        dispatch({ _tag: "Started", jobId: outcome.value })
+        onJob(Option.some(outcome.value))
+      } else if (outcome._tag === "Err") dispatch({ _tag: "Refused", failure: outcome.error })
+    })
+  }, [mode, link, text, file, call, onJob])
+
+  const reset = () => {
+    onJob(Option.none())
+    dispatch({ _tag: "Reset" })
+  }
+
+  const save = (content: RecipeContent) => {
+    setSaving(true)
+    setSaveError(Option.none())
+    void call(recipeCalls.create(content)).then((outcome) => {
+      setSaving(false)
+      if (outcome._tag === "Ok") onDone(outcome.value.id)
+      else if (outcome._tag === "Err") setSaveError(Option.some(failureText(t, outcome.error)))
+    })
+  }
+
+  if (state._tag === "Following" || state._tag === "Disconnected") {
+    return (
+      <Progress
+        state={state}
+        onReset={reset}
+        onReconnect={() => {
+          dispatch({ _tag: "Reconnected" })
+        }}
+        onCancel={() => {
+          void call(recipeCalls.cancelImport(state.jobId)).then((outcome) => {
+            if (outcome._tag === "Ok") reset()
+            else if (outcome._tag === "Err") dispatch({ _tag: "Lost", failure: outcome.error })
+          })
+        }}
+        onOpen={(id) => {
+          onJob(Option.none())
+          onDone(id)
+        }}
+      />
+    )
+  }
+
+  const problems: Readonly<Record<ImportProblem, string>> = {
+    invalidLink: words.invalidLink,
+    invalidVideo: words.invalidVideo,
+    emptyText: words.emptyText,
+    noPhoto: words.noPhoto
+  }
+
+  return (
+    <div className="flex flex-col gap-4 pb-2">
+      <SegmentedControl
+        label={words.modeLabel}
+        value={mode}
+        options={(["link", "video", "text", "photo", "manual"] as const).map((value) => ({
+          value,
+          label: words.modes[value]
+        }))}
+        onChange={(next) => {
+          setMode(next)
+          setProblem(Option.none())
+        }}
+      />
+      {mode === "manual" ? (
+        <>
+          {Option.match(saveError, { onNone: () => null, onSome: (message) => <Problem text={message} /> })}
+          <RecipeEditor initial={emptyDraft(locale)} saving={saving} onSave={save} />
+        </>
+      ) : (
+        <form
+          noValidate
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            start()
+          }}
+        >
+          {mode === "link" || mode === "video" ? (
+            <TextField
+              type="url"
+              label={mode === "link" ? words.linkLabel : words.videoLabel}
+              value={link}
+              onValueChange={(value) => {
+                setLink(value)
+                setProblem(Option.none())
+              }}
+            />
+          ) : null}
+          {mode === "text" ? (
+            <label className="flex flex-col gap-1.5 text-footnote font-medium text-text-muted">
+              {words.textLabel}
+              <textarea
+                rows={8}
+                maxLength={50_000}
+                className="rounded-md bg-surface-muted px-4 py-3 text-body text-text"
+                value={text}
+                onChange={(event) => {
+                  setText(event.target.value)
+                  setProblem(Option.none())
+                }}
+              />
+            </label>
+          ) : null}
+          {mode === "photo" ? (
+            <label className="flex flex-col gap-2 text-footnote font-medium text-text-muted">
+              {words.photoLabel}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="min-h-11 text-callout text-text"
+                onChange={(event) => {
+                  setFile(Option.fromUndefinedOr(event.target.files?.[0]))
+                  setProblem(Option.none())
+                }}
+              />
+            </label>
+          ) : null}
+          {Option.match(problem, { onNone: () => null, onSome: (p) => <Problem text={problems[p]} /> })}
+          {state._tag === "Editing"
+            ? Option.match(state.failure, {
+                onNone: () => null,
+                onSome: (failure) => <Problem text={failureText(t, failure)} />
+              })
+            : null}
+          <Button type="submit" size="lg" fullWidth disabled={state._tag === "Starting"}>
+            {words.start}
+          </Button>
+        </form>
+      )}
+    </div>
+  )
+}
+
+export const AddRecipeSheet = ({ open, onClose, ...rest }: AddRecipeSheetProps) => {
+  const { t } = useI18n()
+  return (
+    <Sheet open={open} onClose={onClose} title={t.kitchen.importing.title} closeLabel={t.close}>
+      <AddRecipe {...rest} />
+    </Sheet>
+  )
+}

@@ -1,13 +1,18 @@
 import type { Effect, Exit } from "effect"
 import { createContext, use, type ReactNode } from "react"
+import type { ChefApi } from "../features/cooking/api/ChefApi.ts"
+import type { RecipeApi } from "../features/recipes/api/RecipeApi.ts"
 import type { WebApi } from "./WebApi.ts"
+
+/** Every service the one runtime provides. */
+export type AppServices = WebApi | RecipeApi | ChefApi
 
 /**
  * Runs an Effect that needs the api, on the one runtime that `src/main.tsx` builds. Components get it
  * from context, so a test can hand them a runtime over a fake `WebApi`.
  */
 export type Run = <A, E>(
-  effect: Effect.Effect<A, E, WebApi>,
+  effect: Effect.Effect<A, E, AppServices>,
   options?: { readonly signal?: AbortSignal }
 ) => Promise<Exit.Exit<A, E>>
 

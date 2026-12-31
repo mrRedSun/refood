@@ -64,11 +64,23 @@ jobs:
           persist-credentials: false
       - name: Build ${{ matrix.app }}
         run: docker build --build-arg APP="$APP" --tag "refood-$APP:ci" .
-      # The api migrates Postgres before it listens, so its smoke run gets a database of its own on a
-      # private network. Its other settings are placeholders: OIDC discovery happens at the first sign-in,
-      # and the model is called only when a Recipe is first read in the other language.
-      - name: Start Postgres for the api
-        if: matrix.app == 'api'
+      # yt-dlp's verbose header names the ffmpeg, ffprobe, yt-dlp-ejs and JS runtime it found; without a
+      # URL it then exits with 2, so only its output counts. Run as in deploy/compose.yaml: read-only and
+      # with no capabilities, and here without a network.
+      - name: Check the media tools
+        run: |
+          docker run --rm --read-only --tmpfs /tmp:uid=1000,gid=1000 --cap-drop ALL \
+            --security-opt no-new-privileges --network none --entrypoint sh "refood-$APP:ci" -c \
+            'ffmpeg -hide_banner -version | head -n 1 && ffprobe -hide_banner -version | head -n 1 \
+              && deno --version && { yt-dlp -v --ignore-config --no-update 2>&1 || true; }' | tee tools.txt
+          for expected in "yt-dlp version stable@2026.08.19" "exe versions: ffmpeg" "ffprobe" \
+            "yt_dlp_ejs-0.8.0" "JS runtimes: deno-2.9.10"; do
+            grep -qF "$expected" tools.txt || { echo "::error::$APP image lacks: $expected"; exit 1; }
+          done
+      # Both apps migrate Postgres before they start, so each smoke run gets a database of its own on a
+      # private network. Their other settings are placeholders: OIDC discovery happens at the first sign-in,
+      # the model is called only when something needs it, and the bot's Telegram address answers nothing.
+      - name: Start Postgres
         timeout-minutes: 2
         run: |
           docker network create smoke
@@ -85,14 +97,17 @@ jobs:
       - name: Start ${{ matrix.app }}
         timeout-minutes: 3
         run: |
+          set -- --network smoke \
+            -e DATABASE_URL=postgres://refood:refood@smoke-db:5432/postgres \
+            -e PUBLIC_URL=https://refood.example.org \
+            -e MODEL_API_KEY=smoke-placeholder
           if [ "$APP" = api ]; then
-            set -- --network smoke \
-              -e DATABASE_URL=postgres://refood:refood@smoke-db:5432/postgres \
-              -e PUBLIC_URL=https://refood.example.org \
+            set -- "$@" \
               -e OIDC_ISSUER_URL=https://auth.example.org \
               -e OIDC_CLIENT_ID=refood-smoke \
-              -e OIDC_CLIENT_SECRET=smoke-placeholder \
-              -e MODEL_API_KEY=smoke-placeholder
+              -e OIDC_CLIENT_SECRET=smoke-placeholder
+          else
+            set -- "$@" -e TELEGRAM_BOT_TOKEN=1:smoke-placeholder -e TELEGRAM_API_URL=http://127.0.0.1:9
           fi
           docker run --detach --name smoke "$@" "refood-$APP:ci"
           started=false
@@ -108,6 +123,8 @@ jobs:
             if [ "$APP" = api ]; then
               docker exec smoke node -e "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" \
                 || { echo "::error::api did not answer its health check"; exit 1; }
+              docker exec smoke node -e "fetch('http://127.0.0.1:3000/recipes', { headers: { accept: 'text/html' } }).then((r) => process.exit(r.ok && (r.headers.get('content-type') ?? '').startsWith('text/html') ? 0 : 1), () => process.exit(1))" \
+                || { echo "::error::api did not serve the web app"; exit 1; }
             fi
             echo "$APP is still running after its start line; stopping it."
             docker stop smoke

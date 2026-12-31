@@ -256,7 +256,12 @@ export const RecipeHandlers = HttpApiBuilder.group(
         Effect.gen(function* () {
           const recipes = yield* repository
           return view(yield* asMember(recipes.undelete(params.id, payload.version)))
-        }).pipe(Effect.catchTag("NotFound", notFound))
+        }).pipe(
+          Effect.catchTag("NotFound", (error): Effect.Effect<never, RecipeNotFound | RevisionPurged> =>
+            // A Recipe deleted long enough ago that the purge job cleared its content.
+            error.kind === "RecipeRevision" ? Effect.fail(new RevisionPurged()) : notFound(error)
+          )
+        )
       )
       .handle("history", ({ params }) =>
         Effect.gen(function* () {
