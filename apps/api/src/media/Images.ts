@@ -30,11 +30,8 @@ export const sniffImage = (bytes: Uint8Array): "jpeg" | "png" | "webp" | undefin
 const decode = <A>(operation: () => Promise<A>) =>
   Effect.tryPromise({ try: operation, catch: () => new ImageUnsupported() })
 
-/**
- * Re-encodes an image as WebP, upright, at the stored size and as a thumbnail. Only pixels are
- * carried over: EXIF, GPS positions, color profiles and other metadata are all dropped.
- */
-export const toWebp = Effect.fn("Images.toWebp")(function* (bytes: Uint8Array) {
+/** Refuses what is not a JPEG, PNG or WebP image, or has more pixels than the limit. */
+const checkImage = Effect.fn("Images.checkImage")(function* (bytes: Uint8Array) {
   if (sniffImage(bytes) === undefined) {
     yield* Effect.fail(new ImageUnsupported())
   }
@@ -43,14 +40,30 @@ export const toWebp = Effect.fn("Images.toWebp")(function* (bytes: Uint8Array) {
   if (width * height > maxImagePixels) {
     yield* Effect.fail(new ImageTooLarge())
   }
-  const render = (edge: number) =>
-    decode(() =>
-      sharp(bytes, { limitInputPixels: maxImagePixels, failOn: "error" })
-        .autoOrient()
-        .resize({ width: edge, height: edge, fit: "inside", withoutEnlargement: true })
-        .webp({ quality: 82 })
-        .timeout({ seconds: 20 })
-        .toBuffer()
-    )
-  return { full: yield* render(imageEdge), thumbnail: yield* render(thumbnailEdge) }
+})
+
+/**
+ * Re-encodes a checked image as WebP, upright, within `edge`. Only pixels are carried over: EXIF,
+ * GPS positions, color profiles and other metadata are all dropped.
+ */
+const render = (bytes: Uint8Array, edge: number) =>
+  decode(() =>
+    sharp(bytes, { limitInputPixels: maxImagePixels, failOn: "error" })
+      .autoOrient()
+      .resize({ width: edge, height: edge, fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 82 })
+      .timeout({ seconds: 20 })
+      .toBuffer()
+  )
+
+/** An image as it is stored: at the stored size and as a thumbnail. */
+export const toWebp = Effect.fn("Images.toWebp")(function* (bytes: Uint8Array) {
+  yield* checkImage(bytes)
+  return { full: yield* render(bytes, imageEdge), thumbnail: yield* render(bytes, thumbnailEdge) }
+})
+
+/** A found photo's preview: a thumbnail that is served and not stored. */
+export const toPreview = Effect.fn("Images.toPreview")(function* (bytes: Uint8Array) {
+  yield* checkImage(bytes)
+  return yield* render(bytes, thumbnailEdge)
 })

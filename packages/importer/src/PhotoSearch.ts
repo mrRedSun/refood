@@ -498,14 +498,24 @@ export class PhotoSearch extends Context.Service<
           .get(url, { ...imageFetchLimits(maxBytes), hosts, userAgent: settings.userAgent })
           .pipe(Effect.map((fetched) => fetched.body))
 
-      const preview = Effect.fn("PhotoSearch.preview")(function* (ref: PhotoRef, maxBytes: number) {
-        const found = yield* Cache.get(remembered, ref)
-        if (Option.isNone(found)) {
-          return Option.none<Uint8Array>()
-        }
-        const fetched = fetchImage(found.value.thumbnailUrl, photoPreviewHosts, maxBytes)
-        return Option.some(yield* previews.withPermit(fetched))
-      })
+      const preview = Effect.fn("PhotoSearch.preview")(
+        function* (ref: PhotoRef, maxBytes: number) {
+          const found = yield* Cache.get(remembered, ref)
+          if (Option.isNone(found)) {
+            return Option.none<Uint8Array>()
+          }
+          const fetched = fetchImage(found.value.thumbnailUrl, photoPreviewHosts, maxBytes)
+          return Option.some(yield* previews.withPermit(fetched))
+        },
+        // The error's tag and codes only: its cause holds URLs.
+        Effect.tapError((error) =>
+          Effect.logWarning("A photo preview failed", {
+            error: error._tag,
+            reason: "reason" in error ? error.reason : undefined,
+            status: "status" in error ? error.status : undefined
+          })
+        )
+      )
 
       const download = Effect.fn("PhotoSearch.download")((candidate: PhotoCandidate, maxBytes: number) =>
         fetchImage(candidate.imageUrl, photoMediaHosts, maxBytes)

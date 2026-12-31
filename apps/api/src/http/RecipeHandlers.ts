@@ -31,9 +31,10 @@ import {
 import { type FetchError, GuardedFetch, imageFetchLimits, PhotoSearch } from "@refood/importer"
 import { Context, Effect, Layer, Match, Option } from "effect"
 import { HttpServerResponse } from "effect/http"
-import { HttpApiBuilder } from "effect/http-api"
+import { HttpApiBuilder, HttpApiClient } from "effect/http-api"
 import { SqlClient } from "effect/sql"
 import { attachPhoto, type Attribution } from "../media/Attach.ts"
+import { toPreview } from "../media/Images.ts"
 import { MediaAccess } from "../media/MediaAccess.ts"
 import { MediaStore } from "../media/MediaStore.ts"
 import { RecipeTranslations } from "../RecipeTranslations.ts"
@@ -91,6 +92,18 @@ const fetchFailure = (error: FetchError) =>
     FetchTimedOut: () => new ImageUnavailable({ reason: "timedOut" }),
     FetchFailed: () => new ImageUnavailable({ reason: "unreachable" })
   })
+
+/** Paths of this api on the app's own origin, built from the contract. */
+const paths = HttpApiClient.urlBuilder(RefoodApi)
+
+/**
+ * A found photo never changes under its reference, and it is no Household's data, so the browser may
+ * keep its preview for a day and reopening the sheet downloads nothing again.
+ */
+const previewHeaders = {
+  "cache-control": "private, max-age=86400",
+  "cross-origin-resource-policy": "same-origin"
+}
 
 /** The stored credit of a found photo. */
 const foundAttribution = (ref: PhotoRef, credit: PhotoCredit): Attribution => {
@@ -280,12 +293,38 @@ export const RecipeHandlers = HttpApiBuilder.group(
           return view(yield* asMember(recipes.revise(params.id, payload.basedOn, content, image)))
         }).pipe(Effect.catchTag("NotFound", notFound))
       )
-      .handle("findPhotos", ({ params }) =>
+      .handle("findPhotos", ({ params, query }) =>
         Effect.gen(function* () {
           const recipes = yield* repository
           const recipe = yield* recipes.get(params.id)
-          return yield* photos.find(recipe.content.title)
+          const { candidates, unavailable } = yield* photos.find(query.q ?? recipe.content.title)
+          return {
+            unavailable,
+            candidates: candidates.map((candidate) => ({
+              ...candidate,
+              thumbnailUrl: paths.recipes.previewPhoto({ query: { ref: candidate.ref } })
+            }))
+          }
         }).pipe(Effect.catchTag("NotFound", notFound))
+      )
+      .handle("previewPhoto", ({ query }) =>
+        Effect.gen(function* () {
+          yield* scope
+          const found = yield* photos.preview(query.ref, maxImageBytes)
+          const bytes = yield* Effect.fromOption(found, () => new PhotoNotFound())
+          return HttpServerResponse.uint8Array(yield* toPreview(bytes), {
+            contentType: "image/webp",
+            headers: previewHeaders
+          })
+        }).pipe(
+          Effect.catchTags({
+            SourceUnavailable: () => Effect.fail(new PhotoSourceUnavailable()),
+            FetchRefused: (error) => Effect.fail(fetchFailure(error)),
+            FetchTooLarge: (error) => Effect.fail(fetchFailure(error)),
+            FetchTimedOut: (error) => Effect.fail(fetchFailure(error)),
+            FetchFailed: (error) => Effect.fail(fetchFailure(error))
+          })
+        )
       )
       .handle("choosePhoto", ({ params, payload }) =>
         picture(params.id, payload.basedOn, chosen(payload.photo)).pipe(Effect.catchTag("NotFound", notFound))
