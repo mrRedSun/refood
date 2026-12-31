@@ -1,6 +1,7 @@
 import { BookOpen, CalendarDays, MessageCircle, TabBar, User, useSpring, type IconGlyph } from "@refood/ui"
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
 import { motion } from "motion/react"
+import { ChatSessionProvider } from "../features/chat/ChatSession.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { NoticesProvider } from "./Notices.tsx"
 import { tabFromPath, tabPaths, tabs, type Tab } from "./tabs.ts"
@@ -24,16 +25,18 @@ export const Shell = () => {
 
   return (
     <NoticesProvider>
-      <div className="mx-auto min-h-dvh max-w-lg bg-bg pr-[env(safe-area-inset-right)] pb-[calc(3.5rem+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)]">
-        <motion.main
-          key={active}
-          initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
-          animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
-          transition={reduced ? transition : { ...transition, opacity: { duration: 0.12 } }}
-        >
-          <Outlet />
-        </motion.main>
-      </div>
+      <ChatSessionProvider>
+        <div className="mx-auto min-h-dvh max-w-lg bg-bg pr-[env(safe-area-inset-right)] pb-[calc(3.5rem+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)]">
+          <motion.main
+            key={active}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+            animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
+            transition={reduced ? transition : { ...transition, opacity: { duration: 0.12 } }}
+          >
+            <Outlet />
+          </motion.main>
+        </div>
+      </ChatSessionProvider>
       <TabBar
         className="fixed inset-x-0 bottom-0 z-30"
         label={t.tabBarLabel}
