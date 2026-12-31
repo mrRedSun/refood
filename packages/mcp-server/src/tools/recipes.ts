@@ -17,6 +17,7 @@ import {
   TranslationUnavailable
 } from "@refood/domain"
 import { Effect, Option, Schema } from "effect"
+import { recipeCard, recipeListCards } from "../Cards.ts"
 import { type CallContext, defineTool, encoded, trusted, untrusted } from "../Tool.ts"
 
 const Limit = Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })))
@@ -43,9 +44,16 @@ export const recipeTools = Effect.gen(function* () {
 
   const list = ({ repositories }: CallContext, query: Option.Option<string>, limit = 30) =>
     repositories.recipes.list({ query, limit }).pipe(
-      Effect.flatMap((found) => encoded(Schema.Array(RecipeView), found.map(view))),
-      Effect.map(untrusted)
+      Effect.flatMap((found) =>
+        Effect.map(encoded(Schema.Array(RecipeView), found.map(view)), (data) =>
+          untrusted(data, ...recipeListCards(found))
+        )
+      )
     )
+
+  /** The Recipe as the result's data, with its card. */
+  const shown = (recipe: StoredRecipe, result: typeof trusted) =>
+    Effect.map(encoded(RecipeView, view(recipe)), (data) => result(data, recipeCard(recipe)))
 
   return [
     defineTool({
@@ -71,10 +79,7 @@ export const recipeTools = Effect.gen(function* () {
       scopes: ["recipes:read"],
       readOnly: true,
       run: ({ id }, { repositories }) =>
-        repositories.recipes.get(id).pipe(
-          Effect.flatMap((recipe) => encoded(RecipeView, view(recipe))),
-          Effect.map(untrusted)
-        )
+        repositories.recipes.get(id).pipe(Effect.flatMap((recipe) => shown(recipe, untrusted)))
     }),
     defineTool({
       name: "create_recipe",
@@ -83,10 +88,7 @@ export const recipeTools = Effect.gen(function* () {
       scopes: ["recipes:write"],
       readOnly: false,
       run: ({ content }, { repositories, change }) =>
-        change(repositories.recipes.create(content)).pipe(
-          Effect.flatMap((recipe) => encoded(RecipeView, view(recipe))),
-          Effect.map(trusted)
-        )
+        change(repositories.recipes.create(content)).pipe(Effect.flatMap((recipe) => shown(recipe, trusted)))
     }),
     defineTool({
       name: "update_recipe",
@@ -96,8 +98,7 @@ export const recipeTools = Effect.gen(function* () {
       readOnly: false,
       run: ({ id, basedOn, content }, { repositories, change }) =>
         change(repositories.recipes.revise(id, basedOn, content)).pipe(
-          Effect.flatMap((recipe) => encoded(RecipeView, view(recipe))),
-          Effect.map(trusted)
+          Effect.flatMap((recipe) => shown(recipe, trusted))
         )
     }),
     defineTool({
@@ -138,7 +139,7 @@ export const recipeTools = Effect.gen(function* () {
           )
           const content = yield* Effect.fromOption(entry.content, notFound)
           const recipe = yield* change(repositories.recipes.revise(id, basedOn, content, entry.image))
-          return untrusted(yield* encoded(RecipeView, view(recipe)))
+          return yield* shown(recipe, untrusted)
         })
     }),
     defineTool({

@@ -103,6 +103,28 @@ export const RecipeImage = Schema.Union([
 ])
 export type RecipeImage = typeof RecipeImage.Type
 
+/** A word's first letters, enough to match its other forms in either language. */
+const stems = (text: string): readonly string[] =>
+  (text.normalize("NFC").toLowerCase().match(/\p{L}{3,}/gu) ?? []).map((word) => word.slice(0, 4))
+
+const fillers = new Set(["with", "and", "the", "for", "from", "file", "jpg", "jpeg", "png", "webp"])
+
+/**
+ * The candidates whose title names something of the dish, those naming most of it first. A source
+ * that answers with something unrelated gives no photo rather than a wrong one.
+ */
+export const fittingPhotos = (dish: string, candidates: readonly PhotoCandidate[]): readonly PhotoCandidate[] => {
+  const wanted = new Set(stems(dish).filter((stem) => !fillers.has(stem)))
+  return candidates
+    .map((candidate) => ({
+      candidate,
+      shared: new Set(stems(candidate.title).filter((stem) => wanted.has(stem))).size
+    }))
+    .filter(({ shared }) => shared > 0)
+    .toSorted((left, right) => right.shared - left.shared)
+    .map(({ candidate }) => candidate)
+}
+
 /** The change of a Recipe's photo from one RecipeRevision to another, if there is one. */
 export const diffImage = (before: Option.Option<RecipeImage>, after: Option.Option<RecipeImage>) =>
   Equal.equals(before, after) ? [] : [{ _tag: "ImageChanged" as const, before, after }]

@@ -1,6 +1,18 @@
 import { ChangeContext } from "@refood/db"
-import type { AgentCheckpointId, CartChange, CheckpointCart, HouseholdId, McpScope, MemberId } from "@refood/domain"
+import type {
+  AgentCheckpointId,
+  CartChange,
+  CheckpointCart,
+  HouseholdId,
+  McpScope,
+  MemberId,
+  RecipeId,
+  RecipeImage,
+  RecipeRevisionId,
+  ToolCard
+} from "@refood/domain"
 import { Cause, Context, Effect, Layer, Option, Ref, Schema, Semaphore } from "effect"
+import { recipeCard } from "./Cards.ts"
 import type { AfterImport } from "./ImportJobs.ts"
 import { describeFailure, type ToolFailure, ToolCrashed, UnknownTool } from "./Errors.ts"
 import { HouseholdData, type Repositories } from "./HouseholdData.ts"
@@ -25,6 +37,7 @@ export interface ToolResult {
   readonly isError: boolean
   readonly content: Schema.Json
   readonly untrusted: boolean
+  readonly cards: readonly ToolCard[]
 }
 
 /** One stretch of tool calls that share a checkpoint and a mark: an agent turn, or one outside call. */
@@ -37,6 +50,15 @@ export interface Session {
    * after writes that all failed.
    */
   readonly recorded: Effect.Effect<Option.Option<AgentCheckpointId>>
+  /**
+   * Gives a Recipe the session wrote its photo, inside the same checkpoint, and returns its card.
+   * None when the Recipe has a photo by now or was changed since.
+   */
+  readonly attachPhoto: (
+    recipeId: RecipeId,
+    revisionId: RecipeRevisionId,
+    photo: RecipeImage
+  ) => Effect.Effect<Option.Option<ToolCard>>
 }
 
 type Kind = { readonly _tag: "External"; readonly scopes: readonly McpScope[] } | { readonly _tag: "Agent" }
@@ -156,7 +178,8 @@ export class McpTools extends Context.Service<
             Effect.map((output) => ({
               isError: false,
               content: output.untrusted ? { notice: untrustedMarker, data: output.data } : output.data,
-              untrusted: output.untrusted
+              untrusted: output.untrusted,
+              cards: output.cards
             })),
             // Defects (a database that is down, a bug) become one opaque failure, logged by name only.
             Effect.catchCauseIf(
@@ -174,7 +197,8 @@ export class McpTools extends Context.Service<
               Effect.succeed({
                 isError: true,
                 content: { error: failure._tag, message: describeFailure(failure) },
-                untrusted: false
+                untrusted: false,
+                cards: []
               })
             ),
             Effect.withSpan("McpTools.call", { attributes: { tool: name } })
@@ -197,7 +221,20 @@ export class McpTools extends Context.Service<
           return summary.changes.length > 0 ? id : Option.none()
         })
 
-        const session: Session = { call, markUntrusted: Ref.set(marked, true), recorded }
+        const attachPhoto = (recipeId: RecipeId, revisionId: RecipeRevisionId, photo: RecipeImage) =>
+          Effect.gen(function* () {
+            const recipe = yield* repositories.recipes.get(recipeId)
+            if (recipe.revisionId !== revisionId || Option.isSome(recipe.image)) {
+              return Option.none<ToolCard>()
+            }
+            const id = yield* open
+            const revised = yield* repositories.recipes
+              .revise(recipeId, revisionId, recipe.content, Option.some(photo))
+              .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.some(id) }))
+            return Option.some(recipeCard(revised))
+          }).pipe(Effect.catch(() => Effect.succeed(Option.none<ToolCard>())))
+
+        const session: Session = { call, markUntrusted: Ref.set(marked, true), recorded, attachPhoto }
         return { session, close }
       })
 

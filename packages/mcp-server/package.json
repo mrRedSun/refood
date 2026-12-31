@@ -11,6 +11,7 @@
     "@refood/domain": "workspace:*",
     "@refood/importer": "workspace:*",
     "@refood/silpo": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "sharp": "0.35.6"
   }
 }

@@ -14,6 +14,7 @@ import {
   ShoppingListId,
   ShoppingListItem,
   ShoppingListItemId,
+  ToolCard,
   AggregateVersion,
   WeeklyPlan
 } from "@refood/domain"
@@ -59,6 +60,36 @@ const recipesOf = (context: CallContext, ids: readonly RecipeId[]) =>
     )
   ).pipe(Effect.map((entries) => new Map(entries.flatMap((entry) => Option.toArray(entry)))))
 
+/** The week as a card shows it: each slot with its Recipe's title, none for a deleted one. */
+const weekCard = (context: CallContext, weekStart: typeof MondayDate.Type, slots: PlanWithSlots["slots"]) =>
+  Effect.map(
+    recipesOf(
+      context,
+      slots.flatMap((slot) => Option.toArray(slot.recipeId))
+    ),
+    (recipes) =>
+      ToolCard.cases.WeeklyPlan.make({
+        weekStart,
+        slots: slots.map((slot) => ({
+          day: slot.day,
+          meal: slot.meal,
+          servings: slot.servings,
+          recipe: Option.flatMap(slot.recipeId, (recipeId) =>
+            Option.map(Option.fromNullishOr(recipes.get(recipeId)), ({ content }) => ({
+              recipeId,
+              title: content.title
+            }))
+          )
+        }))
+      })
+  )
+
+/** The week as it stands after a change. */
+const currentWeekCard = (context: CallContext, weekStart: typeof MondayDate.Type) =>
+  Effect.flatMap(planFor(context, weekStart), ({ slots }) => weekCard(context, weekStart, slots))
+
+const listCard = (list: ShoppingList) => ToolCard.cases.ShoppingList.make({ listId: list.id, items: list.items })
+
 export const planningTools = [
   defineTool({
     name: "get_weekly_plan",
@@ -78,8 +109,12 @@ export const planningTools = [
           slots: yield* encoded(Schema.Array(MealSlot), found.value.slots),
           shoppingList: yield* encoded(Schema.OptionFromNullOr(ShoppingList), list)
         }
+        const cards = [
+          yield* weekCard(context, weekStart, found.value.slots),
+          ...Option.toArray(Option.map(list, listCard))
+        ]
         // Shopping lines are ingredient names, which may come from imported Recipes.
-        return Option.isSome(list) ? untrusted(data) : trusted(data)
+        return Option.isSome(list) ? untrusted(data, ...cards) : trusted(data, ...cards)
       })
   }),
   defineTool({
@@ -109,7 +144,7 @@ export const planningTools = [
             ? context.repositories.plans.addSlot(plan.id, input)
             : context.repositories.plans.updateSlot(existing.id, existing.version, input)
         )
-        return trusted(yield* encoded(MealSlot, slot))
+        return trusted(yield* encoded(MealSlot, slot), yield* currentWeekCard(context, weekStart))
       })
   }),
   defineTool({
@@ -129,7 +164,7 @@ export const planningTools = [
         yield* Effect.forEach(found, (slot) =>
           context.change(context.repositories.plans.removeSlot(slot.id, slot.version))
         )
-        return trusted({ removed: found.map((slot) => slot.id) })
+        return trusted({ removed: found.map((slot) => slot.id) }, yield* currentWeekCard(context, weekStart))
       })
   }),
   defineTool({
@@ -160,7 +195,7 @@ export const planningTools = [
             })
           )
         )
-        return trusted(yield* encoded(Schema.Array(MealSlot), copied))
+        return trusted(yield* encoded(Schema.Array(MealSlot), copied), yield* currentWeekCard(context, to))
       })
   }),
   defineTool({
@@ -194,10 +229,13 @@ export const planningTools = [
             onSome: (current) => context.repositories.lists.setItems(current.id, current.version, items)
           })
         )
-        return untrusted({
-          shoppingList: yield* encoded(ShoppingList, list),
-          slotsWithMissingRecipes: missingRecipes.map((slot) => slot.id)
-        })
+        return untrusted(
+          {
+            shoppingList: yield* encoded(ShoppingList, list),
+            slotsWithMissingRecipes: missingRecipes.map((slot) => slot.id)
+          },
+          listCard(list)
+        )
       })
   }),
   defineTool({
@@ -218,7 +256,7 @@ export const planningTools = [
           yield* context.authorize([], "destructive")
         }
         const list = yield* context.change(context.repositories.lists.setItems(listId, version, items))
-        return untrusted(yield* encoded(ShoppingList, list))
+        return untrusted(yield* encoded(ShoppingList, list), listCard(list))
       })
   })
 ]

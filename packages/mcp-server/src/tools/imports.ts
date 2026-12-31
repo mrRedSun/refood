@@ -1,4 +1,4 @@
-import { ImportJobId, ImportSource } from "@refood/domain"
+import { ImportJobId, ImportSource, ToolCard } from "@refood/domain"
 import { Effect, Schema } from "effect"
 import { type AfterImport, ImportJobs, ImportStatus } from "../ImportJobs.ts"
 import { defineTool, encoded, trusted, untrusted } from "../Tool.ts"
@@ -16,7 +16,10 @@ const savesItself =
   "The Recipe is saved by itself when the job completes: do not call create_recipe for it. A job that needs servings waits for the Member's answer on the import screen."
 
 const started = (jobId: ImportJobId, after: AfterImport) =>
-  trusted(after === "saveRecipe" ? { jobId, note: savesItself } : { jobId })
+  trusted(
+    after === "saveRecipe" ? { jobId, note: savesItself } : { jobId },
+    ToolCard.cases.ImportJob.make({ jobId })
+  )
 
 export const importTools = Effect.gen(function* () {
   const jobs = yield* ImportJobs

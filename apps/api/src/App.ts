@@ -12,10 +12,21 @@ import {
   MemberRepositoryLive,
   SessionRepositoryLive,
   SignInAttemptRepositoryLive,
+  SuggestionStoreLive,
   TelegramLinkRepositoryLive
 } from "@refood/db"
 import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
-import { CatalogueLive, HouseholdData, ImporterLive, ImportJobs, McpTools, PlanningAccess } from "@refood/mcp-server"
+import {
+  CatalogueLive,
+  DishPhotosLive,
+  HouseholdData,
+  ImporterLive,
+  ImportJobs,
+  McpTools,
+  MediaSettings,
+  MediaStore,
+  PlanningAccess
+} from "@refood/mcp-server"
 import { type Config, Effect, Layer, Path } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
@@ -35,7 +46,6 @@ import { McpEndpoint } from "./mcp/Endpoint.ts"
 import { McpTokens } from "./mcp/McpTokens.ts"
 import { McpRoutes } from "./mcp/Routes.ts"
 import { MediaAccess } from "./media/MediaAccess.ts"
-import { MediaStore } from "./media/MediaStore.ts"
 import { OidcClient } from "./oidc/OidcClient.ts"
 import { SilpoLive } from "./Silpo.ts"
 import { ApiSettings } from "./Settings.ts"
@@ -56,6 +66,22 @@ export const AppRoutes = Layer.mergeAll(
   SecurityMiddleware
 ).pipe(Layer.provide([WebSessions.layer, McpClients.layer, McpTokens.layer]))
 
+const PhotoSettingsLive = Layer.effect(
+  PhotoSearchSettings,
+  Effect.map(Effect.service(ApiSettings), (settings) => settings.media)
+)
+
+const MediaSettingsLive = Layer.effect(
+  MediaSettings,
+  Effect.map(Effect.service(ApiSettings), (settings) => settings.media)
+)
+
+/** Stored images and the dish photo finder. Needs the fetcher every supplied link goes through. */
+const MediaLive = Layer.mergeAll(
+  MediaStore.layer.pipe(Layer.provide([NodeFileSystem.layer, Path.layer, MediaSettingsLive])),
+  PhotoSearch.layer.pipe(Layer.provide([FetchHttpClient.layer, PhotoSettingsLive]))
+)
+
 /** The repositories on Postgres, migrated before the first request, and what else needs the database. */
 const RepositoriesLive = Layer.mergeAll(
   MemberRepositoryLive,
@@ -72,6 +98,8 @@ const RepositoriesLive = Layer.mergeAll(
   RecipeAccess.layer,
   TranslationCacheAccess.layer,
   SilpoLive,
+  SuggestionStoreLive,
+  DishPhotosLive.pipe(Layer.provide([MediaLive, MediaSettingsLive])),
   PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
   HouseholdData.layer,
   MediaAccess.layer,
@@ -104,17 +132,6 @@ export const liveParts = {
   fetcher: GuardedFetch.layerLive,
   silpoHttp: FetchHttpClient.layer
 } satisfies ServiceParts<Config.ConfigError>
-
-const PhotoSettingsLive = Layer.effect(
-  PhotoSearchSettings,
-  Effect.map(Effect.service(ApiSettings), (settings) => settings.media)
-)
-
-/** Stored images and the dish photo finder. Needs the fetcher every supplied link goes through. */
-const MediaLive = Layer.mergeAll(
-  MediaStore.layer.pipe(Layer.provide([NodeFileSystem.layer, Path.layer])),
-  PhotoSearch.layer.pipe(Layer.provide([FetchHttpClient.layer, PhotoSettingsLive]))
-)
 
 /** ImportJobs over the whole importer. Needs the fetcher, the model, the catalogue and the stores. */
 const ImportsLive = ImportJobs.layerFor("api").pipe(Layer.provide(ImporterLive), Layer.provide(NodeServices.layer))

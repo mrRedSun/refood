@@ -3,7 +3,7 @@ import { Effect, Option } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { MediaAccess } from "../media/MediaAccess.ts"
-import { MediaStore, type MediaVariant } from "../media/MediaStore.ts"
+import { MediaStore, type MediaVariant } from "@refood/mcp-server"
 import { householdScope } from "./HouseholdScope.ts"
 
 export const MediaHandlers = HttpApiBuilder.group(

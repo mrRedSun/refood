@@ -1,10 +1,15 @@
 import { type HouseholdId, ImageTooLarge, type ImageUnsupported, type MediaId } from "@refood/domain"
 import { Context, Effect, FileSystem, Layer, Option, Path, Semaphore } from "effect"
 import { randomUUID } from "node:crypto"
-import { ApiSettings } from "../Settings.ts"
 import { toWebp } from "./Images.ts"
 
 export type MediaVariant = "full" | "thumbnail"
+
+/** Where images are kept and how large one may be, given by the app. */
+export class MediaSettings extends Context.Service<
+  MediaSettings,
+  { readonly root: string; readonly maxImageBytes: number }
+>()("@refood/mcp-server/MediaSettings") {}
 
 const fileName = (id: MediaId, variant: MediaVariant) => (variant === "full" ? `${id}.webp` : `${id}.thumb.webp`)
 
@@ -30,13 +35,13 @@ export class MediaStore extends Context.Service<
     ) => Effect.Effect<Option.Option<Uint8Array>>
     readonly remove: (householdId: HouseholdId, id: MediaId) => Effect.Effect<void>
   }
->()("@refood/api/MediaStore") {
+>()("@refood/mcp-server/MediaStore") {
   static readonly layer = Layer.effect(
     MediaStore,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
-      const { maxImageBytes, root } = (yield* ApiSettings).media
+      const { maxImageBytes, root } = yield* MediaSettings
       // Decoding is memory-hungry, so only a few images are processed at once.
       const encoding = yield* Semaphore.make(2)
       yield* fs.makeDirectory(root, { recursive: true }).pipe(Effect.orDie)

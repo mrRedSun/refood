@@ -1,4 +1,4 @@
-import { AggregateVersion, Household, KitchenNote, KitchenNoteId, MemberProfile } from "@refood/domain"
+import { AggregateVersion, Household, KitchenNote, KitchenNoteId, MemberProfile, ToolCard } from "@refood/domain"
 import { Effect, Schema } from "effect"
 import { defineTool, encoded, trusted } from "../Tool.ts"
 
@@ -9,6 +9,12 @@ const NoteChange = Schema.TaggedUnion({
   Edit: { id: KitchenNoteId, version: AggregateVersion, text: Text },
   Remove: { id: KitchenNoteId, version: AggregateVersion }
 })
+
+/** A new or changed note, with its card. */
+const saved = (note: typeof KitchenNote.Type) =>
+  Effect.map(encoded(KitchenNote, note), (data) =>
+    trusted(data, ToolCard.cases.KitchenNote.make({ noteId: note.id, text: note.text }))
+  )
 
 export const householdTools = [
   defineTool({
@@ -40,13 +46,11 @@ export const householdTools = [
       switch (note._tag) {
         case "Add":
           return change(repositories.notes.create(note.text)).pipe(
-            Effect.flatMap((created) => encoded(KitchenNote, created)),
-            Effect.map(trusted)
+            Effect.flatMap(saved)
           )
         case "Edit":
           return change(repositories.notes.update(note.id, note.version, note.text)).pipe(
-            Effect.flatMap((updated) => encoded(KitchenNote, updated)),
-            Effect.map(trusted)
+            Effect.flatMap(saved)
           )
         case "Remove":
           return change(repositories.notes.remove(note.id, note.version)).pipe(Effect.as(trusted({ removed: note.id })))

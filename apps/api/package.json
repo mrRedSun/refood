@@ -15,10 +15,10 @@
     "@refood/mcp-server": "workspace:*",
     "@refood/silpo": "workspace:*",
     "effect": "catalog:",
-    "jose": "6.3.1",
-    "sharp": "0.35.6"
+    "jose": "6.3.1"
   },
   "devDependencies": {
-    "@effect/sql-pg": "catalog:"
+    "@effect/sql-pg": "catalog:",
+    "sharp": "0.35.6"
   }
 }
