@@ -5,6 +5,7 @@ import { TestClock } from "effect/testing"
 import { callsTools, says, scriptedModel } from "./fakes.ts"
 import { evaluate, measure, questions, report } from "./support/chefEvaluation.ts"
 import { judge, namedDays } from "./support/kitchenEvaluation.ts"
+import { judgeStop, stopKinds, stoppedThread } from "./support/stopEvaluation.ts"
 import { omelette, suggest } from "./support/recipes.ts"
 
 const egg = { locale: "uk", message: "Запропонуй одну страву з яєць." } as const
@@ -106,4 +107,33 @@ describe("the kitchen's evaluation", () => {
       assert.deepStrictEqual(namedDays("Saturday, January 2 and 3 January", "en", today), [2, 3])
     })
   )
+})
+
+describe("the stopped answer's evaluation", () => {
+  // Stopping takes a real half second, so these run on the live clock.
+  it.live("makes a stopped thread of each kind with the runtime itself", () =>
+    Effect.gen(function* () {
+      const stored = yield* Effect.forEach(
+        stopKinds,
+        (kind) => Effect.map(stoppedThread(kind, "en"), ({ messages }) => messages.slice(1)),
+        { concurrency: stopKinds.length }
+      )
+
+      assert.deepStrictEqual(
+        stored.map((replies) => replies.map((reply) => [reply.text === "", reply.cards.length])),
+        [[], [[false, 0]], [[true, 1]]]
+      )
+    })
+  )
+
+  it("counts a KitchenNote that came alone, and soups that came when asked to go on", () => {
+    const noted = { outcome: "done", tools: ["update_kitchen_notes:succeeded"], dishes: [], textLength: 40 }
+
+    assert.isTrue(judgeStop("remember", noted))
+    assert.isFalse(judgeStop("remember", { ...noted, textLength: 0 }))
+    assert.isFalse(judgeStop("remember", { ...noted, dishes: ["Borshch"] }))
+    assert.isFalse(judgeStop("remember", { ...noted, tools: [] }))
+    assert.isFalse(judgeStop("goOn", noted))
+    assert.isTrue(judgeStop("goOn", { ...noted, dishes: ["Borshch"] }))
+  })
 })
