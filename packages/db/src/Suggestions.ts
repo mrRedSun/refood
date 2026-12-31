@@ -75,8 +75,9 @@ export const attachSavedPhoto = Effect.fnUntraced(function* (cardId: ChatCardId,
   yield* sql`UPDATE agent_checkpoints SET state = 'Open', closed_at = NULL WHERE id = ${save.saved_checkpoint_id}`
   yield* recipes.revise(saved.value.id, saved.value.revisionId, saved.value.content, Option.some(photo)).pipe(
     Effect.provideService(ChangeContext, { checkpoint: Option.some(save.saved_checkpoint_id) }),
-    // The row was read and locked in this transaction, so neither can happen.
-    Effect.orDie
+    // The read above takes no lock, so a Member may have edited or deleted the Recipe since. Their
+    // change stands, and the Recipe goes without the photo.
+    Effect.catchTags({ RevisionConflict: () => Effect.void, NotFound: () => Effect.void })
   )
   yield* sql`
     UPDATE agent_checkpoints SET state = 'Closed', closed_at = ${save.closed_at}::timestamptz
