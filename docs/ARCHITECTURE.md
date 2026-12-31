@@ -104,22 +104,46 @@ Turns a link, text, photo or video into a Recipe draft. `ImportJob.run` returns 
 
 The video pipeline keeps the behavior v1 learned in production:
 
-1. Normalize the URL to a canonical YouTube or Instagram form, and reject everything else.
+1. Normalize the URL to a canonical YouTube video or Instagram `/p/` or `/reel/` form, and reject everything else (`/live/`, `/embed/`, `/share/` and `/<user>/reel/` included). A link is also found inside a message's prose.
 2. Fetch metadata with `yt-dlp --dump-single-json`, anonymously: no cookies, no account, `--ignore-config`. Instagram wraps one Reel in a playlist, so a playlist with exactly one entry is flattened to it, and one with more is an unsupported source.
 3. Reject live and overlong videos before downloading.
-4. Download at up to 720p with `--load-info-json` from the saved metadata, which avoids a second extraction and its rate limits.
+4. Download at up to 720p (the shorter side, so a portrait Reel counts as 720p at 720×1280) with `--load-info-json` from the saved metadata, which avoids a second extraction and its rate limits.
 5. Collect captions, and on YouTube the uploader's own comments. Both are optional: a failure is recorded, and the import goes on.
 6. Measure the file with `ffprobe`, since metadata can be missing or wrong, and apply the duration limit again.
 7. Sample up to 12 frames with `ffmpeg`, limiting the **long** edge so portrait Reels are not enlarged.
-8. Ask the model for evidence, then for the Recipe. `glm-5.3-flash` receives the frames, or the video itself where the provider accepts it.
+8. Ask the model, in one call without tools, for the Recipe with the evidence claimed for each amount, and check every claim. `glm-5.3-flash` receives the frames, or the MP4 itself where the provider accepts it (`REFOOD_IMPORT_NATIVE_VIDEO_BYTES`, off by default), falling back to the frames when it refuses the request. There is no OCR step.
 
 Each job works in its own scoped directory on tmpfs, removed on success, failure and interruption. Subprocess time, output size, file size and the number of concurrent jobs are all limited, and the largest file times the most concurrent jobs must fit in the tmpfs size the deployment sets: the defaults are 200 MB and 2 jobs against a 512 MB tmpfs.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `REFOOD_IMPORT_MAX_VIDEO_SECONDS` | 240 | Longest video, 15 to 900. |
+| `REFOOD_IMPORT_MAX_VIDEO_BYTES` | 200000000 | Largest download. |
+| `REFOOD_IMPORT_CONCURRENCY` | 2 | Videos processed at once. |
+| `REFOOD_IMPORT_TMPFS_BYTES` | 536870912 | The tmpfs budget. Start fails unless bytes × concurrency fits. |
+| `REFOOD_IMPORT_TMP_DIR` | system temp | The tmpfs mount. |
+| `REFOOD_IMPORT_NATIVE_VIDEO_BYTES` | 0 | An MP4 up to this size is sent to the model itself; 0 sends sampled frames. |
+| `REFOOD_YTDLP_PATH`, `REFOOD_FFMPEG_PATH`, `REFOOD_FFPROBE_PATH` | the tool's name | Executables, or sandbox wrappers. |
+
+`ImportJobs` starts a job in a fiber it owns and returns its id. Readers subscribe by id, get the latest update first, and can leave without stopping the job; cancel interrupts it. Both check the Household. Jobs are kept in memory, at most 20 running or waiting, until `packages/db` stores them.
+
+`node packages/importer/src/probe.ts <URL>` is an opt-in check against one public video: it runs steps 1 to 7 with the real tools and prints counts and sizes only. It needs `yt-dlp`, `deno`, `ffmpeg` and `ffprobe` on `PATH`.
 
 #### Sandboxing tools and fetches
 
 - **The guarded fetcher**, `GuardedFetch`, is owned by `packages/importer`. `apps/api` imports it from there for CIMD documents, as the import matrix allows, so pages, images and client metadata all go through the same code. It resolves the name, checks every address, then connects to the checked address itself and sends the original Host and SNI, so a second DNS answer cannot point it somewhere else. Redirects repeat the whole check. Public addresses that lead back to the deployment itself, such as the host's own public IPs, are listed in `REFOOD_FETCH_DENY` and refused like private ones, so a page cannot reach what listens on the host's public interface.
-- **`yt-dlp`** runs with `--use-extractors youtube,instagram`, so a URL that slipped past normalization cannot reach the generic extractor, plus `--ignore-config` and no cookies. It runs in its own sandbox container (or network namespace), apart from `apps/api` and `apps/bot`, which still reach Postgres and Authelia. That sandbox may reach public addresses only, enforced by its egress rules rather than by trust in the tool, and yt-dlp's own ffmpeg merge step runs inside it too.
-- **`ffmpeg` and `ffprobe`** read untrusted files, so they run inside the same sandbox with `-protocol_whitelist file,pipe`, a forced demuxer where the format is known, no network, a read-only filesystem except the job directory, and memory and time limits.
+- **`yt-dlp`** runs with `--use-extractors youtube,instagram`, so a URL that slipped past normalization cannot reach the generic extractor, plus `--ignore-config`, no cookies, and `--` before the URL. It downloads one video stream, so it merges nothing.
+- **`ffmpeg` and `ffprobe`** read untrusted files with `-protocol_whitelist file,pipe` and a forced demuxer (`mov` for MP4, `matroska` for WebM and MKV). Any other file is refused, so a playlist or a concat script is never followed.
+- **The code also enforces,** for all three: a bare environment (`PATH`, and the job directory as `HOME`, `TMPDIR` and cache), so no secret of the app reaches them; a timeout and a stdout limit per call; a process group of their own, killed on timeout, failure or interruption; and stderr classified into a reason, never logged.
+- **The deployment must enforce the rest** (#25), in a sandbox container apart from `apps/bot` and the parts of `apps/api` that reach Postgres and Authelia:
+
+| Limit | Mechanism |
+| --- | --- |
+| Public addresses only for `yt-dlp` | The sandbox network's egress rules refuse private, link-local and metadata ranges. |
+| No network for `ffmpeg` and `ffprobe` | A wrapper set as `REFOOD_FFMPEG_PATH` and `REFOOD_FFPROBE_PATH` that drops the network namespace. |
+| Read-only filesystem except the job directory | `read_only: true`, with a tmpfs mounted at `REFOOD_IMPORT_TMP_DIR`. |
+| Memory | The container's memory limit, covering the tmpfs, the frames and, when enabled, one native video per job. |
+| No privileges | Non-root user, all capabilities dropped, `no-new-privileges`. |
 
 #### Confidence of imported amounts
 
