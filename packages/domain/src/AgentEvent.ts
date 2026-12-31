@@ -104,11 +104,6 @@ export const AgentFailure = Schema.Literals([
 ])
 export type AgentFailure = typeof AgentFailure.Type
 
-/**
- * One element of a turn's output. `Done` and `Failed` are terminal, and every stream ends with
- * exactly one of them. `Checkpoint` names the turn's AgentCheckpoint, for Undo; it comes before the
- * terminal element of a turn that changed something, also when that turn failed.
- */
 /** One dish a change added, changed or removed, with its day when it is on the plan. */
 export const DishChange = Schema.Struct({
   kind: Schema.Literals(["added", "changed", "removed"]),
@@ -117,6 +112,11 @@ export const DishChange = Schema.Struct({
 })
 export type DishChange = typeof DishChange.Type
 
+/**
+ * One element of a turn's output. `Done` and `Failed` are terminal, and every stream ends with
+ * exactly one of them. `Checkpoint` names the turn's AgentCheckpoint, for Undo; it comes before the
+ * terminal element of a turn that changed something, also when that turn failed.
+ */
 export const AgentEvent = Schema.TaggedUnion({
   TextDelta: { text: Schema.String },
   ToolStarted: { callId: Schema.String, tool: Schema.String },
