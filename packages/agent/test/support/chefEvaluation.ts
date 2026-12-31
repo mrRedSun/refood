@@ -1,3 +1,4 @@
+import type { McpTools } from "@refood/mcp-server"
 import { ChatThreadId, type Locale, type RecipeContent, stepParts } from "@refood/domain"
 import { Clock, Duration, Effect, Layer, Logger, Option, References, Schema, Stream } from "effect"
 import type { LanguageModel } from "effect/ai"
@@ -46,6 +47,7 @@ export interface Measured {
   /** The shown dishes' steps that use an ingredient, and how many of them name one by reference. */
   readonly steps: { readonly withUses: number; readonly referenced: number }
   readonly textLength: number
+  readonly text: string
   /** How many times a suggestion was saved. */
   readonly saves: number
   readonly modelCalls: number
@@ -117,20 +119,20 @@ const referencesIn = (dishes: readonly RecipeContent[]): Measured["steps"] => {
 export const measure = <R>(
   model: Layer.Layer<LanguageModel.LanguageModel, never, R>,
   question: Question,
-  patience: Duration.Duration
+  patience: Duration.Duration,
+  // The tool as the chef reads it; the fake kitchen answers it.
+  mcp: Layer.Layer<McpTools> = fakeKitchen({
+    definitions: [saveSuggestionTool({ save: () => Effect.die("unused") })]
+  }).layer
 ) =>
   Effect.gen(function* () {
     const log = turnLog()
-    const { layer } = world({
-      model: { layer: Layer.succeedContext(yield* Layer.build(model)), asked: [] },
-      // The tool as the chef reads it; the fake kitchen answers it.
-      kitchen: fakeKitchen({ definitions: [saveSuggestionTool({ save: () => Effect.die("unused") })] })
-    })
+    const { layer } = world({ model: { layer: Layer.succeedContext(yield* Layer.build(model)), asked: [] }, mcp })
     const started = yield* Clock.currentTimeMillis
     let firstText = Option.none<number>()
     let firstCard = Option.none<number>()
     let outcome = `gave up after ${String(Duration.toSeconds(patience))} s`
-    let textLength = 0
+    let text = ""
     let saves = 0
     const dishes = new Map<string, RecipeContent>()
     yield* Effect.flatMap(AgentRuntime, (runtime) =>
@@ -141,7 +143,7 @@ export const measure = <R>(
             const after = now - started
             if (event._tag === "TextDelta") {
               firstText = Option.orElse(firstText, () => Option.some(after))
-              textLength += event.text.length
+              text += event.text
             } else if (event._tag === "Card" && event.card._tag === "Suggestion") {
               firstCard = Option.orElse(firstCard, () => Option.some(after))
               dishes.set(event.id, event.card.content)
@@ -169,7 +171,8 @@ export const measure = <R>(
       dishes: [...dishes.values()].map((dish) => dish.title),
       methods: [...dishes.values()].map((dish) => ({ steps: dish.steps.length, tips: dish.tips?.length ?? 0 })),
       steps: referencesIn([...dishes.values()]),
-      textLength,
+      textLength: text.length,
+      text,
       saves,
       ...log.read()
     } satisfies Measured

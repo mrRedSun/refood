@@ -405,6 +405,8 @@ export const scriptedModel = (...scripts: readonly Script[]) => {
 export interface World {
   readonly model: ReturnType<typeof scriptedModel>
   readonly kitchen?: ReturnType<typeof fakeKitchen>
+  /** Tools of the test's own in place of the fake kitchen's. */
+  readonly mcp?: Layer.Layer<McpTools>
   readonly threads?: ReturnType<typeof fakeThreads>
   readonly household?: HouseholdSnapshot
   readonly limits?: Partial<TurnLimits>
@@ -421,7 +423,7 @@ export const world = (setup: World) => {
     Layer.provide(
       Layer.mergeAll(
         setup.model.layer,
-        kitchen.layer,
+        setup.mcp ?? kitchen.layer,
         threads.layer,
         Layer.succeed(
           DishPhotos,

@@ -1,8 +1,10 @@
+import { IsoDate } from "@refood/domain"
 import { assert, describe, it } from "@effect/vitest"
 import { Duration, Effect, Fiber, Option, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { callsTools, says, scriptedModel } from "./fakes.ts"
 import { evaluate, measure, questions, report } from "./support/chefEvaluation.ts"
+import { judge, namedDays } from "./support/kitchenEvaluation.ts"
 import { omelette, suggest } from "./support/recipes.ts"
 
 const egg = { locale: "uk", message: "Запропонуй одну страву з яєць." } as const
@@ -57,6 +59,51 @@ describe("the chef's evaluation", () => {
       })
 
       assert.strictEqual(printed.length, questions.length)
+    })
+  )
+})
+
+describe("the kitchen's evaluation", () => {
+  const today = IsoDate.make("2026-12-31")
+  const patience = Duration.seconds(150)
+  const listEn = { locale: "en", message: "Show me my saved recipes." } as const
+
+  it.effect("counts a short reply beside a card as good, and a written-out list as a miss", () =>
+    Effect.gen(function* () {
+      const short = scriptedModel(callsTools(["list_recipes", {}]), says("Five so far. Plan one?"))
+      assert.isTrue((yield* judge(short.layer, "cards", listEn, patience, today)).good)
+      assert.include(short.asked[1]?.prompt, "a card that shows every item")
+      assert.include(short.asked[1]?.prompt, "The card holds 5 saved Recipes.")
+
+      const long = scriptedModel(callsTools(["list_recipes", {}]), says("- Borshch\n- Lentil soup"))
+      assert.isFalse((yield* judge(long.layer, "cards", listEn, patience, today)).good)
+    })
+  )
+
+  it.effect("counts a list written for a request to see it as a miss", () =>
+    Effect.gen(function* () {
+      const writes = scriptedModel(callsTools(["generate_shopping_list", { weekStart: "2026-12-28" }]), says("Done."))
+      const question = { locale: "en", message: "Show my shopping list." } as const
+
+      assert.isFalse((yield* judge(writes.layer, "show", question, patience, today)).good)
+    })
+  )
+
+  it.effect("accepts Saturday's date and no other", () =>
+    Effect.gen(function* () {
+      const place = callsTools([
+        "set_meal_slot",
+        { weekStart: "2026-12-28", day: 5, meal: "dinner", recipeId: null, servings: 4 }
+      ])
+      const question = { locale: "uk", message: "Постав борщ на суботу." } as const
+      for (const [reply, good] of [
+        ["Поставив на суботу, 2 січня.", true],
+        ["Поставив на суботу, 3 січня.", false]
+      ] as const) {
+        const model = scriptedModel(place, says(reply))
+        assert.strictEqual((yield* judge(model.layer, "dates", question, patience, today)).good, good, reply)
+      }
+      assert.deepStrictEqual(namedDays("Saturday, January 2 and 3 January", "en", today), [2, 3])
     })
   )
 })
