@@ -23,6 +23,7 @@ import {
 import { Context, Data, DateTime, Duration, Effect, Layer, Option, Stream } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
+import { callTimeout, requestFailures, transportFailures, unavailable } from "../../../api/errors.ts"
 import { streamed } from "../../../api/streamed.ts"
 import { ApiUnavailable } from "../../../api/WebApi.ts"
 
@@ -157,11 +158,8 @@ export interface RecipeApiShape {
   readonly cancelImport: (id: ImportJobId) => Effect.Effect<void, ImportError>
 }
 
-const unavailable = (cause: unknown) => Effect.fail(new ApiUnavailable({ cause }))
-const transportFailures = { HttpClientError: unavailable, SchemaError: unavailable, TimeoutError: unavailable } as const
 const gone = () => Effect.fail(new RecipeGone())
 const importGone = () => Effect.fail(new ImportGone())
-const callTimeout = "10 seconds"
 const photoTimeout = "30 seconds"
 // A first read in a language waits for the model.
 const translationTimeout = "60 seconds"
@@ -234,11 +232,7 @@ export class RecipeApi extends Context.Service<RecipeApi, RecipeApiShape>()("@re
 
         /** One connection to the job's events. It fails when it ends before a final stage. */
         const listen = (id: ImportJobId, onProgress: (progress: ImportProgress) => void) =>
-          streamed(
-            client.imports
-              .events({ params: { id } })
-              .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures))
-          ).pipe(
+          streamed(client.imports.events({ params: { id } }).pipe(Effect.catchTags(requestFailures))).pipe(
             Stream.tap((view) =>
               Effect.sync(() => {
                 onProgress(toProgress(view))

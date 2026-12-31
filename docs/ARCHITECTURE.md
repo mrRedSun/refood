@@ -174,7 +174,7 @@ The one tool surface, over Streamable HTTP, targeting the MCP specification date
 
 `ImportJobs` runs the jobs of `packages/importer` and stores each stage, the draft and the finished Recipe's id in Postgres:
 
-- An import a Member starts in the app saves its Recipe itself when it completes. That is the Member's own act, so it records no AgentCheckpoint. An import started by a tool keeps its draft, which the agent or client reads and saves with `create_recipe`.
+- An import a Member starts in the app or in refood's chat (a tool call in a turn, or a proposal they tap) saves its Recipe itself when it completes, also after the turn has ended. That is the Member's own import, so it records no AgentCheckpoint. An import an outside client starts over `/mcp` keeps its draft, which the client reads and saves with `create_recipe`. The choice is made where the tool session is made, so no tool argument can change it.
 - A job saves one Recipe at most, however often its end is reported: the Recipe and the job's `Completed` stage commit in one transaction.
 - A source without servings ends in `NeedsInput`. The Member supplies the number, and the kept draft becomes the Recipe without reading the source again.
 - Jobs live in the process that started them. When the service starts, it ends every job an earlier process left unfinished as `Failed` with `cancelled`, so none looks as if it were still running. This is why only one process may hold it.

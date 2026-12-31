@@ -12,7 +12,7 @@ import type {
 } from "@refood/domain"
 import { Effect, type Stream } from "effect"
 import type { HttpApiClient } from "effect/http-api"
-import { callTimeout, transportFailures, type ApiUnavailable } from "./errors.ts"
+import { callTimeout, requestFailures, transportFailures, type ApiUnavailable } from "./errors.ts"
 import { streamed } from "./streamed.ts"
 
 type Common = SignInRequired | HouseholdRequired | ApiUnavailable
@@ -42,12 +42,7 @@ export const chatApi = (client: HttpApiClient.Client<typeof ChatGroup>): ChatApi
       .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   turn: (id, message, locale) =>
     streamed(
-      client.chat
-        .turn({ params: { id }, payload: { message, locale } })
-        .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures))
+      client.chat.turn({ params: { id }, payload: { message, locale } }).pipe(Effect.catchTags(requestFailures))
     ),
-  apply: (action) =>
-    streamed(
-      client.chat.apply({ payload: action }).pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures))
-    )
+  apply: (action) => streamed(client.chat.apply({ payload: action }).pipe(Effect.catchTags(requestFailures)))
 })

@@ -1,6 +1,6 @@
 // Updates in the shape Telegram sends them, with invented people.
 
-export const bot = { id: 900, username: "refood_app_bot" }
+export const bot = { id: 900, username: "refood_app" }
 
 export const olena = { id: 111, is_bot: false, first_name: "Olena", username: "olena_test", language_code: "en" }
 export const petro = { id: 222, is_bot: false, first_name: "Petro", language_code: "uk" }

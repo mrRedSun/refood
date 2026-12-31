@@ -1,6 +1,7 @@
 import { ChangeContext } from "@refood/db"
 import type { AgentCheckpointId, CartChange, CheckpointCart, HouseholdId, McpScope, MemberId } from "@refood/domain"
 import { Cause, Context, Effect, Layer, Option, Ref, Schema, Semaphore } from "effect"
+import type { AfterImport } from "./ImportJobs.ts"
 import { describeFailure, type ToolFailure, ToolCrashed, UnknownTool } from "./Errors.ts"
 import { HouseholdData, type Repositories } from "./HouseholdData.ts"
 import { type Principal, refusal, type Risk } from "./Policy.ts"
@@ -89,7 +90,7 @@ export class McpTools extends Context.Service<
       ]
       const byName = new Map(definitions.map((tool) => [tool.name, tool]))
 
-      const openSession = Effect.fnUntraced(function* (member: Member, kind: Kind) {
+      const openSession = Effect.fnUntraced(function* (member: Member, kind: Kind, afterImport: AfterImport) {
         const repositories: Repositories = yield* data.forScope(member)
         const marked = yield* Ref.make(false)
         const checkpoint = yield* Ref.make(Option.none<AgentCheckpointId>())
@@ -119,6 +120,7 @@ export class McpTools extends Context.Service<
 
         const context = (tool: ToolDefinition): CallContext => ({
           ...member,
+          afterImport,
           repositories,
           change: (effect) =>
             Effect.flatMap(open, (id) => Effect.provideService(effect, ChangeContext, { checkpoint: Option.some(id) })),
@@ -199,18 +201,25 @@ export class McpTools extends Context.Service<
         return { session, close }
       })
 
-      const within = <A, E, R>(member: Member, kind: Kind, use: (session: Session) => Effect.Effect<A, E, R>) =>
+      const within = <A, E, R>(
+        member: Member,
+        kind: Kind,
+        afterImport: AfterImport,
+        use: (session: Session) => Effect.Effect<A, E, R>
+      ) =>
         Effect.acquireUseRelease(
-          openSession(member, kind),
+          openSession(member, kind, afterImport),
           ({ session }) => use(session),
           ({ close }) => close
         )
 
       return McpTools.of({
         definitions,
-        turn: (member, use) => within(member, { _tag: "Agent" }, use),
+        // refood's own chat has no screen that saves a draft later, so its imports save themselves. An
+        // outside client keeps the job id, reads the draft and saves it.
+        turn: (member, use) => within(member, { _tag: "Agent" }, "saveRecipe", use),
         call: (member, scopes, name, input) =>
-          within(member, { _tag: "External", scopes }, (session) => session.call(name, input))
+          within(member, { _tag: "External", scopes }, "keepDraft", (session) => session.call(name, input))
       })
     })
   )
