@@ -41,7 +41,11 @@ pnpm check       # format, workspace layout, lint, typecheck and tests: the same
 pnpm format      # rewrite formatting
 pnpm --filter @refood/api start   # needs Postgres and the settings in .env.example
 pnpm --filter @refood/ui dev   # the design prototype: four tabs, three themes, uk/en
+pnpm --filter @refood/web dev   # the web app on Vite, proxying api routes to localhost:3000
+pnpm --filter @refood/web build # static files in apps/web/dist
 ```
+
+For the web app in development, start the api with `PUBLIC_URL=http://localhost:5173` (Vite's address), so its `Origin` check accepts the app's writes and Authelia's redirect comes back through the proxy. `REFOOD_API_URL` points the proxy at an api elsewhere.
 
 Packages export their TypeScript sources directly, and Node runs the apps without a build step. `pnpm typecheck` is `tsc --build` over every package (declarations go to gitignored `.tsbuild/` folders).
 

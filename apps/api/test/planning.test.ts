@@ -186,7 +186,7 @@ const setup = (silpoLayer: Layer.Layer<SilpoClient> = FakeSilpo) =>
       app.request(method, path, { session: who.session, ...(json === undefined ? {} : { json }) })
     const recipe = yield* read(
       Id,
-      yield* call("POST", "/recipes", {
+      yield* call("POST", "/api/recipes", {
         title: "Борщ",
         locale: "uk",
         servings: 4,
