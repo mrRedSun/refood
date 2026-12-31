@@ -28,6 +28,7 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       shareThread: notFaked,
       turn: () => Stream.fail(new ApiUnavailable({ cause: "not faked" })),
       apply: () => Stream.fail(new ApiUnavailable({ cause: "not faked" })),
+      saveSuggestion: notFaked,
       week: (weekStart) => Effect.succeed(weekView(weekStart)),
       putSlots: notFaked,
       removeSlot: notFaked,

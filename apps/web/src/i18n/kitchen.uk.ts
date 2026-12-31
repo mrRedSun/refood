@@ -213,6 +213,28 @@ export const kitchenUk: KitchenStrings = {
     servingsLine: (count) => countOf("uk", count, servings),
     stepLine: (position, text) => `Крок ${String(position)}: ${text}`,
     timerLine: (clock) => `Таймер ${clock}`,
+    optional: "за бажанням",
+    substitutes: (list) => `або: ${list}`,
+    asWritten: (words) => `у джерелі: ${words}`,
+    uses: (list) => `для цього кроку: ${list}`,
+    doneWhen: (sign) => `готовність: ${sign}`,
+    hob: {
+      low: "малий вогонь",
+      mediumLow: "помірно малий вогонь",
+      medium: "середній вогонь",
+      mediumHigh: "помірно сильний вогонь",
+      high: "сильний вогонь"
+    },
+    oven: (celsius) => `духовка ${String(celsius)} °C`,
+    details: {
+      description: "Опис",
+      prepMinutes: "Підготовка, хв",
+      cookMinutes: "Приготування, хв",
+      totalMinutes: "Разом, хв",
+      equipment: "Посуд і прилади",
+      tips: "Поради",
+      storage: "Зберігання й розігрівання"
+    },
     undo: "Повернути",
     undone: "Повернуто",
     date: (date) => formatDateTime("uk", date)

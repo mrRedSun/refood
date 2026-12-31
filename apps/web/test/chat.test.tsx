@@ -1,8 +1,15 @@
 // @vitest-environment happy-dom
 import { screen, waitFor } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
-import { AgentEvent, ChatMessage, UndoConflict } from "@refood/domain"
-import { Deferred, Effect, Queue, Schema, Stream } from "effect"
+import {
+  AgentCheckpointId,
+  AgentEvent,
+  ChatCardId,
+  ChatMessage,
+  SavedSuggestion,
+  UndoConflict
+} from "@refood/domain"
+import { Deferred, Effect, Option, Queue, Schema, Stream } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { ApiUnavailable } from "../src/api/WebApi.ts"
 import type { RecipeApiShape } from "../src/features/recipes/api/RecipeApi.ts"
@@ -16,6 +23,8 @@ setupViewTests()
 
 const event = Schema.decodeUnknownSync(AgentEvent)
 const chatMessage = Schema.decodeUnknownSync(ChatMessage)
+
+const cardId = ChatCardId.make("5b0e2c9a-4f1d-4f7a-8b2e-6c9d1a3e5f70")
 
 const send = async (text: string) => {
   const user = userEvent.setup()
@@ -82,7 +91,7 @@ describe("importing from chat", () => {
   it("opens the progress of an import the chef started", async () => {
     const turn = () =>
       Stream.fromIterable([
-        event({ _tag: "Card", card: { _tag: "ImportJob", jobId: recipeIds.job } }),
+        event({ _tag: "Card", id: cardId, card: { _tag: "ImportJob", jobId: recipeIds.job } }),
         event({ _tag: "Done" })
       ])
     const { router } = renderApp("/chat", {
@@ -94,6 +103,64 @@ describe("importing from chat", () => {
     await waitFor(() => {
       expect(router.state.location.search).toEqual({ job: recipeIds.job })
     })
+  })
+})
+
+describe("a suggested recipe", () => {
+  const card = {
+    _tag: "Suggestion",
+    content: {
+      title: "Buttered beets",
+      locale: "en",
+      servings: 2,
+      ingredients: [
+        { name: "Beetroot", amount: { quantity: 400, unit: "g" }, confidence: null, grams: null, nutrition: null }
+      ],
+      steps: [{ text: "Cook the beetroot until tender.", timerSeconds: 1200 }]
+    },
+    photo: null,
+    savedAs: null
+  }
+
+  it("is read from its card after a reload, saved once tapped, and can be undone", async () => {
+    const messages = () =>
+      Effect.succeed([
+        Schema.decodeUnknownSync(Schema.toCodecJson(ChatMessage))({
+          author: "agent",
+          text: "A quick one.",
+          at: "2026-12-30T10:00:00.000Z",
+          holdsImported: false,
+          cards: [{ id: cardId, card }]
+        })
+      ])
+    const saved = Schema.decodeUnknownSync(Schema.toCodecJson(SavedSuggestion))({
+      recipe: {
+        id: recipeIds.syrnyky,
+        revisionId: "7a1c2b3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        revisionNumber: 1,
+        version: 1,
+        content: card.content,
+        image: null,
+        authorId: marta.id,
+        revisedAt: "2026-12-30T10:00:00.000Z"
+      },
+      checkpointId: planIds.checkpoint
+    })
+    const saveSuggestion = vi.fn(() => Effect.succeed(saved))
+    const undo = vi.fn(() =>
+      Effect.succeed({ undoCheckpointId: AgentCheckpointId.make(planIds.checkpoint), cart: Option.none() })
+    )
+    renderApp(`/chat?thread=${planIds.thread}`, { api: fakeApi({ messages, saveSuggestion, undo }) })
+    const user = userEvent.setup()
+
+    expect(await screen.findByRole("heading", { name: "Buttered beets" })).toBeDefined()
+    expect(screen.getByText("Beetroot: 400 g")).toBeDefined()
+    await user.click(screen.getByRole("button", { name: "Save recipe" }))
+    expect(saveSuggestion).toHaveBeenCalledWith(cardId)
+    expect(await screen.findByRole("button", { name: "Open recipe" })).toBeDefined()
+
+    await user.click(screen.getByRole("button", { name: "Undo" }))
+    expect(await screen.findByRole("button", { name: "Save recipe" })).toBeDefined()
   })
 })
 
@@ -221,7 +288,10 @@ describe("a chat turn", () => {
     const action = { tool: "import_recipe_from_url", input: { url: "https://example.org/borshch" } }
     const turn = () => Stream.fromIterable([event({ _tag: "Proposal", action }), event({ _tag: "Done" })])
     const apply = () =>
-      Stream.fromIterable([event({ _tag: "Card", card: { _tag: "ImportJob", jobId: job } }), event({ _tag: "Done" })])
+      Stream.fromIterable([
+        event({ _tag: "Card", id: cardId, card: { _tag: "ImportJob", jobId: job } }),
+        event({ _tag: "Done" })
+      ])
     const { router } = renderApp("/chat", { api: fakeApi({ turn, apply }) })
     const user = await send("Import this")
     await user.click(await screen.findByRole("button", { name: /example\.org/u }))

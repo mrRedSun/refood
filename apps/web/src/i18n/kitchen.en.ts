@@ -211,6 +211,28 @@ export const kitchenEn: KitchenStrings = {
     servingsLine: (servings) => countOf("en", servings, { one: "serving", other: "servings" }),
     stepLine: (position, text) => `Step ${String(position)}: ${text}`,
     timerLine: (clock) => `Timer ${clock}`,
+    optional: "optional",
+    substitutes: (list) => `or: ${list}`,
+    asWritten: (words) => `as written: ${words}`,
+    uses: (list) => `in this step: ${list}`,
+    doneWhen: (sign) => `done when: ${sign}`,
+    hob: {
+      low: "low heat",
+      mediumLow: "medium-low heat",
+      medium: "medium heat",
+      mediumHigh: "medium-high heat",
+      high: "high heat"
+    },
+    oven: (celsius) => `oven ${String(celsius)} °C`,
+    details: {
+      description: "Description",
+      prepMinutes: "Preparation, minutes",
+      cookMinutes: "Cooking, minutes",
+      totalMinutes: "Total, minutes",
+      equipment: "Equipment",
+      tips: "Tips",
+      storage: "Storage and reheating"
+    },
     undo: "Undo",
     undone: "Undone",
     date: (date) => formatDateTime("en", date)

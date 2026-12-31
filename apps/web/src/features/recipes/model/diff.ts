@@ -1,8 +1,8 @@
-import { diffRecipe, type Ingredient, type Locale, type RecipeContent, type RecipeStep } from "@refood/domain"
+import { diffRecipe, type Heat, type Ingredient, type Locale, type RecipeContent, type RecipeStep } from "@refood/domain"
 import { formatClock } from "@refood/ui"
 import { Option } from "effect"
 import type { Dictionary } from "../../../i18n/dictionary.ts"
-import { amountText, confidenceText } from "./amounts.ts"
+import { amountText, confidenceText, formatAmount } from "./amounts.ts"
 
 export interface DiffLine {
   readonly kind: "added" | "removed"
@@ -14,17 +14,46 @@ const ingredientLine = (t: Dictionary, locale: Locale, ingredient: Ingredient): 
     onNone: () => "",
     onSome: (confidence) => ` (${confidenceText(t, confidence).label})`
   })
-  return `${ingredient.name}: ${amountText(t, locale, ingredient)}${mark}`
+  const words = t.kitchen.history
+  const asides = [
+    ...(ingredient.group === undefined ? [] : [ingredient.group]),
+    ...(ingredient.note === undefined ? [] : [ingredient.note]),
+    ...(ingredient.optional === true ? [words.optional] : []),
+    ...(ingredient.substitutes === undefined ? [] : [words.substitutes(ingredient.substitutes.join(", "))]),
+    ...(ingredient.asWritten === undefined ? [] : [words.asWritten(ingredient.asWritten)])
+  ]
+  const aside = asides.length === 0 ? "" : `, ${asides.join("; ")}`
+  return `${ingredient.name}: ${amountText(t, locale, ingredient)}${aside}${mark}`
 }
 
-const stepLines = (t: Dictionary, steps: readonly RecipeStep[]): readonly string[] =>
-  steps.map((step, index) => {
-    const line = t.kitchen.history.stepLine(index + 1, step.text)
-    return Option.match(step.timerSeconds, {
-      onNone: () => line,
-      onSome: (seconds) => `${line} (${t.kitchen.history.timerLine(formatClock(seconds * 1000))})`
+const heatText = (t: Dictionary, heat: Heat): string =>
+  heat._tag === "Hob" ? t.kitchen.history.hob[heat.level] : t.kitchen.history.oven(heat.celsius)
+
+const stepLines = (
+  t: Dictionary,
+  locale: Locale,
+  steps: readonly RecipeStep[],
+  ingredients: readonly Ingredient[]
+): readonly string[] => {
+  const words = t.kitchen.history
+  return steps.map((step, index) => {
+    const line = words.stepLine(index + 1, step.title === undefined ? step.text : `${step.title}. ${step.text}`)
+    const uses = (step.uses ?? []).map((use) => {
+      const name = ingredients[use.ingredient]?.name ?? ""
+      return use.amount === undefined ? name : `${name} ${formatAmount(t, locale, use.amount)}`
     })
+    const asides = [
+      ...Option.match(step.timerSeconds, {
+        onNone: () => [],
+        onSome: (seconds) => [words.timerLine(formatClock(seconds * 1000))]
+      }),
+      ...(step.heat === undefined ? [] : [heatText(t, step.heat)]),
+      ...(uses.length === 0 ? [] : [words.uses(uses.join(", "))]),
+      ...(step.doneWhen === undefined ? [] : [words.doneWhen(step.doneWhen)])
+    ]
+    return asides.length === 0 ? line : `${line} (${asides.join("; ")})`
   })
+}
 
 /** Lines only one side has, keeping the longest run both share out of the diff. */
 export const lineDiff = (before: readonly string[], after: readonly string[]): readonly DiffLine[] => {
@@ -82,7 +111,17 @@ export const revisionLines = (
         return [removed(ingredientLine(t, locale, change.ingredient))]
       case "IngredientChanged":
         return [removed(ingredientLine(t, locale, change.before)), added(ingredientLine(t, locale, change.after))]
+      case "DetailChanged": {
+        const line = (value: string) => `${words.details[change.detail]}: ${value}`
+        return [
+          ...Option.toArray(Option.map(change.before, (value) => removed(line(value)))),
+          ...Option.toArray(Option.map(change.after, (value) => added(line(value))))
+        ]
+      }
       case "StepsChanged":
-        return lineDiff(stepLines(t, change.before), stepLines(t, change.after))
+        return lineDiff(
+          stepLines(t, locale, change.before, before.ingredients),
+          stepLines(t, locale, change.after, after.ingredients)
+        )
     }
   })

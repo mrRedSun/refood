@@ -188,7 +188,7 @@ describe("RecipeApi over /api/recipes/*", () => {
     revisionId: recipeIds.second,
     locale: "uk",
     translatorVersion: "test-1",
-    fields: { title: "translated", ingredients: "translated", steps: "translated" },
+    fields: { title: "translated", details: "translated", ingredients: "translated", steps: "translated" },
     content: { ...recipeJson.content, title: "Сирники" }
   }
 

@@ -2,10 +2,12 @@ import type {
   AgentCheckpointId,
   AgentEvent,
   AgentFailure,
+  ChatCard,
+  ChatCardId,
   ChatMessage,
   ImportJobId,
   ProposedAction,
-  ToolCard
+  RecipeId
 } from "@refood/domain"
 import { Option } from "effect"
 import { readyToUndo, type UndoState } from "../undo/undo.ts"
@@ -48,7 +50,10 @@ export interface AgentTurn {
   readonly text: string
   readonly status: TurnStatus
   readonly tools: readonly ToolRun[]
-  readonly cards: readonly ToolCard[]
+  /** In the order first shown; a card shown again under its id replaces itself. */
+  readonly cards: readonly ChatCard[]
+  /** The suggestions saved from this reply's cards, each with its own Undo. */
+  readonly saves: readonly { readonly cardId: ChatCardId; readonly recorded: Recorded }[]
   readonly proposals: readonly Proposal[]
   readonly recorded: Option.Option<Recorded>
   /** Whether the reply can carry imported content, as the thread's history says. */
@@ -69,6 +74,7 @@ export const newTurn: AgentTurn = {
   status: { _tag: "Streaming" },
   tools: [],
   cards: [],
+  saves: [],
   proposals: [],
   recorded: Option.none(),
   imported: false
@@ -92,11 +98,31 @@ export type ConversationAction =
       readonly undo: UndoState
     }
   | {
+      readonly _tag: "CardSaved"
+      readonly key: number
+      readonly cardId: ChatCardId
+      readonly recipeId: RecipeId
+      readonly checkpointId: Option.Option<AgentCheckpointId>
+    }
+  | {
       readonly _tag: "ProposalEvent"
       readonly key: number
       readonly index: number
       readonly event: ProposalSignal
     }
+
+const shown = (cards: readonly ChatCard[], next: ChatCard): readonly ChatCard[] =>
+  cards.some((card) => card.id === next.id)
+    ? cards.map((card) => (card.id === next.id ? next : card))
+    : [...cards, next]
+
+/** Marks a suggestion's card saved, or not saved once its save was undone. */
+const savedAs = (cards: readonly ChatCard[], cardId: ChatCardId, recipeId: Option.Option<RecipeId>) =>
+  cards.map((shownCard) =>
+    shownCard.id === cardId && shownCard.card._tag === "Suggestion"
+      ? { ...shownCard, card: { ...shownCard.card, savedAs: recipeId } }
+      : shownCard
+  )
 
 const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
   switch (event._tag) {
@@ -112,7 +138,7 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
         )
       }
     case "Card":
-      return { ...turn, cards: [...turn.cards, event.card] }
+      return { ...turn, cards: shown(turn.cards, { id: event.id, card: event.card }) }
     case "Proposal":
       return {
         ...turn,
@@ -172,7 +198,13 @@ export const conversationReducer = (state: Conversation, action: ConversationAct
           : {
               _tag: "Agent",
               key,
-              turn: { ...newTurn, text: message.text, imported: message.holdsImported, status: { _tag: "Done" } }
+              turn: {
+                ...newTurn,
+                text: message.text,
+                cards: message.cards,
+                imported: message.holdsImported,
+                status: { _tag: "Done" }
+              }
             }
       )
     case "Sent":
@@ -202,11 +234,36 @@ export const conversationReducer = (state: Conversation, action: ConversationAct
     case "UndoChanged":
       return updateTurn(state, action.key, (turn) => ({
         ...turn,
+        cards:
+          action.undo._tag === "Undone"
+            ? turn.saves
+                .filter((save) => save.recorded.checkpointId === action.checkpointId)
+                .reduce((cards, save) => savedAs(cards, save.cardId, Option.none()), turn.cards)
+            : turn.cards,
+        saves: turn.saves.map((save) =>
+          save.recorded.checkpointId === action.checkpointId
+            ? { ...save, recorded: { ...save.recorded, undo: action.undo } }
+            : save
+        ),
         recorded: withUndo(turn.recorded, action.checkpointId, action.undo),
         proposals: turn.proposals.map((proposal) => ({
           ...proposal,
           recorded: withUndo(proposal.recorded, action.checkpointId, action.undo)
         }))
+      }))
+    case "CardSaved":
+      return updateTurn(state, action.key, (turn) => ({
+        ...turn,
+        cards: savedAs(turn.cards, action.cardId, Option.some(action.recipeId)),
+        saves: [
+          ...turn.saves.filter((save) => save.cardId !== action.cardId),
+          ...Option.toArray(
+            Option.map(action.checkpointId, (checkpointId) => ({
+              cardId: action.cardId,
+              recorded: { checkpointId, undo: readyToUndo }
+            }))
+          )
+        ]
       }))
     case "ProposalEvent":
       return updateTurn(state, action.key, (turn) => ({
@@ -222,7 +279,7 @@ export const isStreaming = (state: Conversation): boolean =>
   state.some((entry) => entry._tag === "Agent" && entry.turn.status._tag === "Streaming")
 
 /** Tools that only read, so they leave nothing to list as changed. */
-const readOnlyTool = /^(get_|list_|search_|translate_|silpo_get|silpo_search)/u
+const readOnlyTool = /^(get_|list_|search_|translate_|suggest_|silpo_get|silpo_search)/u
 
 /** The tools that changed something and show no card of their own. */
 export const changedWithoutCard = (turn: AgentTurn): readonly string[] => {

@@ -1,5 +1,6 @@
 import type {
   AgentEvent,
+  ChatCardId,
   ChatGroup,
   ChatMessage,
   ChatThread,
@@ -8,7 +9,9 @@ import type {
   HouseholdRequired,
   Locale,
   ProposedAction,
-  SignInRequired
+  SavedSuggestion,
+  SignInRequired,
+  SuggestionNotFound
 } from "@refood/domain"
 import { Effect, type Stream } from "effect"
 import type { HttpApiClient } from "effect/http-api"
@@ -28,6 +31,8 @@ export interface ChatApiShape {
   readonly turn: (id: ChatThreadId, message: string, locale: Locale) => TurnStream
   /** Applies a change the agent proposed. Only ever called from a Member's own tap. */
   readonly apply: (action: ProposedAction) => TurnStream
+  /** Saves a suggested Recipe as its card showed it, once however often it is asked. */
+  readonly saveSuggestion: (cardId: ChatCardId) => Effect.Effect<SavedSuggestion, Common | SuggestionNotFound>
 }
 
 /** `ChatApiShape` over the derived `RefoodApi` client. */
@@ -44,5 +49,9 @@ export const chatApi = (client: HttpApiClient.Client<typeof ChatGroup>): ChatApi
     streamed(
       client.chat.turn({ params: { id }, payload: { message, locale } }).pipe(Effect.catchTags(requestFailures))
     ),
+  saveSuggestion: (cardId) =>
+    client.chat
+      .saveSuggestion({ params: { cardId } })
+      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   apply: (action) => streamed(client.chat.apply({ payload: action }).pipe(Effect.catchTags(requestFailures)))
 })

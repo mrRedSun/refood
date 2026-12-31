@@ -1,6 +1,7 @@
 /** What a tool call does, as the chat names it. New tools fall into `other`. */
 export type ToolKind =
   | "recipeRead"
+  | "recipeSuggest"
   | "recipeWrite"
   | "recipeDelete"
   | "importRecipe"
@@ -19,6 +20,7 @@ const kinds: Readonly<Record<string, ToolKind>> = {
   list_recipe_revisions: "recipeRead",
   search_foodcom_reference: "recipeRead",
   translate_recipe: "recipeRead",
+  suggest_recipe: "recipeSuggest",
   create_recipe: "recipeWrite",
   update_recipe: "recipeWrite",
   restore_recipe_revision: "recipeWrite",
