@@ -80,6 +80,31 @@ export class SilpoConnectionStore extends Context.Service<
   }
 >()("@refood/domain/SilpoConnectionStore") {}
 
+/** Another process held a connection's refresh lock for longer than the wait allows. Try again later. */
+export class SilpoRefreshBusy extends Data.TaggedError("SilpoRefreshBusy") {}
+
+/**
+ * An earlier refresh of this connection started and never finished, so Silpo may have rotated the
+ * refresh token and the new one was never stored. The Member has to connect again.
+ */
+export class SilpoRefreshInterrupted extends Data.TaggedError("SilpoRefreshInterrupted") {}
+
+/**
+ * Single-flight token refresh across processes (docs/ARCHITECTURE.md, `packages/silpo`). `run`
+ * holds the connection's lock while `refresh` calls Silpo, stores what `refresh` returns and only
+ * then releases it. A refresh that a dead process left unfinished is `SilpoRefreshInterrupted`.
+ * `packages/db` implements it with a session advisory lock.
+ */
+export class SilpoRefreshLock extends Context.Service<
+  SilpoRefreshLock,
+  {
+    readonly run: <E, R>(
+      id: SilpoConnectionId,
+      refresh: Effect.Effect<EncryptedSilpoTokens, E, R>
+    ) => Effect.Effect<void, E | SilpoRefreshBusy | SilpoRefreshInterrupted | SilpoStoreUnavailable, R>
+  }
+>()("@refood/domain/SilpoRefreshLock") {}
+
 /** One message in a ChatThread. */
 export const ChatMessage = Schema.Struct({
   author: Schema.Literals(["member", "agent"]),
