@@ -81,10 +81,10 @@ export const Sidebar = ({
                     className="absolute inset-0 rounded-md bg-surface shadow-floating"
                   />
                 ) : null}
-                <span className="relative flex">
+                <span className="relative z-10 flex">
                   <Icon icon={icons[tab]} size={20} />
                 </span>
-                <span className="relative hidden xl:inline">{t.tabs[tab]}</span>
+                <span className="relative z-10 hidden xl:inline">{t.tabs[tab]}</span>
               </button>
             </li>
           ))}

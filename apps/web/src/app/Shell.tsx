@@ -61,7 +61,7 @@ export const Shell = () => {
           <div className="my-3 mr-3 flex min-w-0 flex-1 flex-col overflow-clip rounded-sheet bg-surface shadow-floating">
             <OfflineNotice />
             <SilpoReturnNotice />
-            <main key={active} className="min-h-0 flex-1">
+            <main key={active} data-screen="" className="min-h-0 flex-1">
               <Outlet />
             </main>
           </div>

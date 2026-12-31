@@ -201,7 +201,7 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
         </PhotoFoot>
       </header>
       <div className="flex flex-col gap-9 px-5 pt-5">
-        <div className="flex flex-col gap-3.5">
+        <div data-hero="facts" className="flex flex-col gap-3.5">
           <Facts content={content} />
           <TimeLine content={content} chosen={chosen.chosen} onStep={toStep} />
           {page.status}
@@ -297,7 +297,9 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
               {content.title}
             </h1>
             <Lead page={page} className="text-body text-text-muted" />
-            <Facts content={content} />
+            <div data-hero="facts">
+              <Facts content={content} />
+            </div>
             {page.status}
           </div>
           <div className="relative overflow-hidden rounded-bl-sheet [clip-path:inset(0_round_0_0_0_var(--rf-radius-sheet))]">
