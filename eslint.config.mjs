@@ -2,6 +2,7 @@
 import comments from "@eslint-community/eslint-plugin-eslint-comments/configs"
 import js from "@eslint/js"
 import { defineConfig, globalIgnores } from "eslint/config"
+import reactHooks from "eslint-plugin-react-hooks"
 import { builtinModules } from "node:module"
 import tseslint from "typescript-eslint"
 import { importMatrix } from "./scripts/import-matrix.ts"
@@ -129,6 +130,17 @@ export default defineConfig(
     }
   },
   ...importMatrixConfigs,
+  {
+    name: "refood/react",
+    // Hooks also live in .ts files (useSpring, useLatest), so React packages are checked whole.
+    files: ["**/*.tsx", ...sources("packages/ui"), ...sources("apps/web")],
+    extends: [reactHooks.configs.flat.recommended],
+    languageOptions: {
+      parserOptions: {
+        ecmaFeatures: { jsx: true }
+      }
+    }
+  },
   {
     name: "refood/static-workspace-imports",
     files: [...sources("packages"), ...sources("apps")],
