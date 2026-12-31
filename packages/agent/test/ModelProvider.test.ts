@@ -39,9 +39,30 @@ describe("the model provider", () => {
       assert.strictEqual(request.headers["authorization"], "Bearer primary-key")
       assert.strictEqual(request.headers["user-agent"], "refood/0.0.0")
       assert.strictEqual(request.headers["x-opencode-session"], "thread-session-1")
-      assert.strictEqual(request.body["model"], "glm-5.3-flash")
+      assert.strictEqual(request.body["model"], "deepseek-v4.1-flash")
       assert.isArray(request.body["messages"])
       assert.isUndefined(request.body["tools"])
+    })
+  )
+
+  it.effect("sends a reasoning effort only when one is set, to the fallback too", () =>
+    Effect.gen(function* () {
+      const unset = yield* generate([completion("a")], testSettings, Option.none())
+      assert.notProperty(unset.seen[0]?.body, "reasoning_effort")
+      const set = yield* generate(
+        [{ status: 429, json: { error: { code: "insufficient_quota" } } }, completion("b")],
+        {
+          ...testSettings,
+          retries: 0,
+          reasoningEffort: Option.some("low"),
+          fallback: Option.some({ ...testSettings.primary, baseUrl: "https://payg.example.test/v1" })
+        },
+        Option.none()
+      )
+      assert.deepStrictEqual(
+        set.seen.map((request) => request.body["reasoning_effort"]),
+        ["low", "low"]
+      )
     })
   )
 
@@ -138,7 +159,7 @@ describe("the model provider", () => {
         fallback: Option.some({
           baseUrl: "https://payg.example.test/api/v1",
           apiKey: Redacted.make("fallback-key"),
-          model: "glm-5.3-flash-payg"
+          model: "deepseek-v4.1-flash-payg"
         })
       }
       const { result, seen } = yield* generate(
@@ -149,8 +170,8 @@ describe("the model provider", () => {
       assert.deepStrictEqual(
         seen.map((request) => [request.url, request.headers["authorization"], request.body["model"]]),
         [
-          ["https://go.example.test/v1/chat/completions", "Bearer primary-key", "glm-5.3-flash"],
-          ["https://payg.example.test/api/v1/chat/completions", "Bearer fallback-key", "glm-5.3-flash-payg"]
+          ["https://go.example.test/v1/chat/completions", "Bearer primary-key", "deepseek-v4.1-flash"],
+          ["https://payg.example.test/api/v1/chat/completions", "Bearer fallback-key", "deepseek-v4.1-flash-payg"]
         ]
       )
 
@@ -165,7 +186,7 @@ describe("the provider settings", () => {
   const read = (env: Record<string, string>) =>
     Effect.result(ModelProviderSettings.config.parse(ConfigProvider.fromEnv({ env })))
 
-  it.effect("default to glm-5.3-flash on OpenCode Go, with only a key given", () =>
+  it.effect("default to deepseek-v4.1-flash on OpenCode Go, with only a key given", () =>
     Effect.gen(function* () {
       const result = yield* read({ MODEL_API_KEY: "a-key" })
       assert.strictEqual(result._tag, "Success")
@@ -184,7 +205,7 @@ describe("the provider settings", () => {
         MODEL_API_KEY: "a-key",
         MODEL_FALLBACK_BASE_URL: "https://payg.example.test/v1/",
         MODEL_FALLBACK_API_KEY: "another-key",
-        MODEL_FALLBACK_MODEL: "glm-5.3-flash"
+        MODEL_FALLBACK_MODEL: "deepseek-v4.1-flash"
       })
       assert.isTrue(full._tag === "Success" && Option.isSome(full.success.fallback))
       if (full._tag === "Success" && Option.isSome(full.success.fallback)) {
@@ -192,6 +213,10 @@ describe("the provider settings", () => {
       }
       const partial = yield* read({ MODEL_API_KEY: "a-key", MODEL_FALLBACK_BASE_URL: "https://payg.example.test/v1" })
       assert.strictEqual(partial._tag, "Failure")
+      const effort = yield* read({ MODEL_API_KEY: "a-key", MODEL_REASONING_EFFORT: "low" })
+      assert.isTrue(effort._tag === "Success" && Option.getOrNull(effort.success.reasoningEffort) === "low")
+      const unknown = yield* read({ MODEL_API_KEY: "a-key", MODEL_REASONING_EFFORT: "lots" })
+      assert.strictEqual(unknown._tag, "Failure")
       const plain = yield* read({ MODEL_API_KEY: "a-key", MODEL_BASE_URL: "http://go.example.test/v1" })
       assert.strictEqual(plain._tag, "Failure")
     })

@@ -169,7 +169,7 @@ describe("RecipeTranslator", () => {
   it.effect("names the prompt and the model in its version", () =>
     Effect.gen(function* () {
       const translator = yield* RecipeTranslator
-      assert.strictEqual(translator.version, "2/glm-5.3-flash")
+      assert.strictEqual(translator.version, "2/deepseek-v4.1-flash")
     }).pipe(Effect.provide(translatorWith(scriptedModel([]).layer)))
   )
 

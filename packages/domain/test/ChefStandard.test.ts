@@ -32,7 +32,9 @@ const omelette = Schema.decodeUnknownSync(RecipeContent)({
 })
 
 const problems = (change: (content: RecipeContent) => RecipeContent) =>
-  chefStandardProblems(change(omelette)).join("\n")
+  chefStandardProblems(change(omelette))
+    .map((problem) => problem.message)
+    .join("\n")
 
 describe("chefStandardProblems", () => {
   it("accepts a complete Recipe", () => {

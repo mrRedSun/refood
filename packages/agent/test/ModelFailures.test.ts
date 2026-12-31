@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Fiber, Layer, Stream } from "effect"
+import { Duration, Effect, Fiber, Layer, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { AgentRuntime } from "../src/index.ts"
 import { borshch, fakeKitchen, outcomes, owner, tags, threadId, world } from "./fakes.ts"
@@ -11,7 +11,7 @@ import { type Answer, providerOver, scriptedHttpClient, testSettings } from "./s
 const chunk = (delta: object, finishReason: string | null = null) => ({
   id: "chatcmpl-test",
   object: "chat.completion.chunk",
-  model: "glm-5.3-flash",
+  model: "deepseek-v4.1-flash",
   created: 1_767_225_600,
   choices: [{ index: 0, delta, finish_reason: finishReason }]
 })
@@ -50,7 +50,9 @@ const turn = (...answers: readonly Answer[]) =>
     const http = scriptedHttpClient(answers)
     const kitchen = fakeKitchen()
     const model = providerOver(http.layer, { ...testSettings, maxResponseBytes: 20_000 })
-    const layer = world({ model: { layer: model.pipe(Layer.orDie), asked: [] }, kitchen }).layer
+    // The scripted answers are read through real promises, which the test clock does not wait for.
+    const limits = { silenceTimeout: Duration.minutes(2) }
+    const layer = world({ model: { layer: model.pipe(Layer.orDie), asked: [] }, kitchen, limits }).layer
     const fiber = yield* Effect.forkChild(
       Effect.flatMap(AgentRuntime, (runtime) =>
         Stream.runCollect(runtime.run({ viewer: owner, threadId, message: "Rename borshch", locale: "en" }))

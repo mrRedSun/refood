@@ -33,6 +33,7 @@ const settings = Layer.succeed(ModelProviderSettings, {
     model: process.env["MODEL_MODEL"] ?? defaultModel
   },
   fallback: Option.none(),
+  reasoningEffort: Option.none(),
   userAgent,
   requestTimeout: Duration.seconds(90),
   maxResponseBytes: 2_000_000,
@@ -53,7 +54,7 @@ const described = (content: RecipeContent) => {
   return [
     `  ${content.title}: ${String(content.ingredients.length)} ingredients, ${String(content.steps.length)} steps,`,
     ` ${String(content.totalMinutes ?? "?")} min, ${String(content.tips?.length ?? 0)} tips`,
-    problems.length === 0 ? ", complete" : `\n    ${problems.join("\n    ")}`
+    problems.length === 0 ? ", complete" : `\n    ${problems.map((problem) => problem.message).join("\n    ")}`
   ].join("")
 }
 

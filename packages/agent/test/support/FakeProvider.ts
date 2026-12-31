@@ -17,8 +17,13 @@ export type Answer =
   | "hang"
 
 export const testSettings: ModelProviderSettingsShape = {
-  primary: { baseUrl: "https://go.example.test/v1", apiKey: Redacted.make("primary-key"), model: "glm-5.3-flash" },
+  primary: {
+    baseUrl: "https://go.example.test/v1",
+    apiKey: Redacted.make("primary-key"),
+    model: "deepseek-v4.1-flash"
+  },
   fallback: Option.none(),
+  reasoningEffort: Option.none(),
   userAgent: "refood/0.0.0",
   requestTimeout: Duration.seconds(30),
   maxResponseBytes: 10_000,
@@ -30,7 +35,7 @@ export const completion = (content: string) => ({
   status: 200,
   json: {
     id: "chatcmpl-test",
-    model: "glm-5.3-flash",
+    model: "deepseek-v4.1-flash",
     created: 1_767_225_600,
     choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content } }],
     usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 }

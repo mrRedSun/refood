@@ -18,7 +18,7 @@ import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } fr
 
 // The model behind the agent, the translator and the importer (docs/ARCHITECTURE.md,
 // "packages/agent"): an OpenAI-compatible chat completions endpoint as a swappable `LanguageModel`
-// layer. The default is `glm-5.3-flash` on OpenCode Go. A second, pay-as-you-go endpoint can be
+// layer. The default is `deepseek-v4.1-flash` on OpenCode Go. A second, pay-as-you-go endpoint can be
 // configured, and takes over when the first answers that its allowance is spent.
 
 /** One OpenAI-compatible chat completions endpoint and the model to ask there. */
@@ -29,7 +29,13 @@ export interface ModelEndpoint {
   readonly model: string
 }
 
+/** How hard a reasoning model thinks before it answers, as chat completions endpoints name it. */
+export const ReasoningEffort = Schema.Literals(["none", "minimal", "low", "medium", "high", "xhigh", "max"])
+export type ReasoningEffort = typeof ReasoningEffort.Type
+
 export interface ModelProviderSettingsShape {
+  /** Sent to both endpoints when set, and otherwise left to the provider's default. */
+  readonly reasoningEffort: Option.Option<ReasoningEffort>
   readonly primary: ModelEndpoint
   /** Asked when the primary endpoint's allowance or rate limit is spent. */
   readonly fallback: Option.Option<ModelEndpoint>
@@ -49,8 +55,8 @@ export const userAgent = "refood/0.0.0"
 /** OpenCode Go's OpenAI-compatible API. */
 export const openCodeGoBaseUrl = "https://opencode.ai/inference/go/v1"
 
-/** The default model: fast, cheap, and good enough in Ukrainian. */
-export const defaultModel = "glm-5.3-flash"
+/** The default model: fast, cheap, and good enough in Ukrainian. It takes pictures, but no video files. */
+export const defaultModel = "deepseek-v4.1-flash"
 
 const HttpsUrl = Schema.URL.check(Schema.makeFilter((url: URL) => url.protocol === "https:" || "must use https"))
 
@@ -105,6 +111,7 @@ export class ModelProviderSettings extends Context.Service<ModelProviderSettings
   static readonly config: Config.Config<ModelProviderSettingsShape> = Config.all({
     primary: endpointConfig("MODEL_", { baseUrl: openCodeGoBaseUrl, model: defaultModel }),
     fallback: fallbackConfig,
+    reasoningEffort: Config.option(Config.schema(ReasoningEffort, "MODEL_REASONING_EFFORT")),
     requestTimeout: Config.Duration("MODEL_REQUEST_TIMEOUT").pipe(Config.withDefault(Duration.seconds(90))),
     maxResponseBytes: Config.Int("MODEL_MAX_RESPONSE_BYTES").pipe(Config.withDefault(2_000_000)),
     retries: Config.Int("MODEL_RETRIES").pipe(Config.withDefault(2))
@@ -128,6 +135,11 @@ export const withModelSession =
   (id: string) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
     Effect.provideService(effect, ModelSession, Option.some(id))
+
+/** Set on a second attempt: ask the fallback model at once, when there is one. */
+export const PreferFallback = Context.Reference<boolean>("@refood/agent/PreferFallback", {
+  defaultValue: () => false
+})
 
 /** A response body that went past the limit, reported as a failed decode. */
 const tooLarge = (response: HttpClientResponse.HttpClientResponse, limit: number) =>
@@ -215,7 +227,7 @@ export const fallsBack = (error: AiError.AiError): boolean =>
 /**
  * One client over two endpoints: every chat request goes to the primary, and goes again to the
  * fallback, with the fallback's model, when the primary's allowance or rate limit is spent, after
- * the primary's own retries.
+ * the primary's own retries. Under `PreferFallback` it goes to the fallback alone.
  */
 const withFallback = (
   primary: OpenAiClient.Service,
@@ -226,16 +238,19 @@ const withFallback = (
     <A>(again: Effect.Effect<A, AiError.AiError>) =>
     (error: AiError.AiError) =>
       fallsBack(error) ? again : Effect.fail(error)
+  const either = <A>(
+    first: Effect.Effect<A, AiError.AiError>,
+    other: Effect.Effect<A, AiError.AiError>
+  ): Effect.Effect<A, AiError.AiError> =>
+    Effect.flatMap(PreferFallback, (preferred) =>
+      preferred ? other : first.pipe(Effect.catchTag("AiError", retry(other)))
+    )
   return {
     client: primary.client,
     createResponse: (request) =>
-      primary
-        .createResponse(request)
-        .pipe(Effect.catchTag("AiError", retry(fallback.createResponse({ ...request, model })))),
+      either(primary.createResponse(request), fallback.createResponse({ ...request, model })),
     createResponseStream: (request) =>
-      primary
-        .createResponseStream(request)
-        .pipe(Effect.catchTag("AiError", retry(fallback.createResponseStream({ ...request, model })))),
+      either(primary.createResponseStream(request), fallback.createResponseStream({ ...request, model })),
     // Embedding models differ between providers, so embeddings never fall back.
     createEmbedding: primary.createEmbedding
   }
@@ -264,7 +279,12 @@ export const ModelProviderLive: Layer.Layer<
       onNone: () => Effect.succeed(primary),
       onSome: (fallback) => Effect.map(clientFor(fallback), (other) => withFallback(primary, other, fallback.model))
     })
-    return OpenAiLanguageModel.layer({ model: settings.primary.model }).pipe(
+    // Chat completions takes it as a top-level `reasoning_effort`, which the client passes through.
+    const config = Option.match(settings.reasoningEffort, {
+      onNone: () => ({}),
+      onSome: (effort) => ({ reasoning_effort: effort })
+    })
+    return OpenAiLanguageModel.layer({ model: settings.primary.model, config }).pipe(
       Layer.provide(Layer.succeed(OpenAiClient.OpenAiClient, client))
     )
   })
