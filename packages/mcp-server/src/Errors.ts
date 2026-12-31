@@ -21,7 +21,10 @@ export class MissingScope extends Schema.TaggedError<MissingScope>()("MissingSco
   scopes: Schema.Array(McpScope)
 }) {}
 
-/** The turn holds outside content, so destructive tools and KitchenNote writes are off for its rest. */
+/**
+ * The turn holds outside content, so destructive tools, KitchenNote writes and link imports are off
+ * for its rest.
+ */
 export class TaintedTurnToolRefused extends Schema.TaggedError<TaintedTurnToolRefused>()("TaintedTurnToolRefused", {
   tool: Schema.String
 }) {}

@@ -22,6 +22,8 @@ export const importTools = Effect.gen(function* () {
       input: Schema.Struct({ url: Schema.NonEmptyString.check(Schema.isMaxLength(2048)) }),
       scopes: ["import"],
       readOnly: false,
+      // Imported text could ask for a URL that carries Household data, which the server would fetch.
+      risk: "egress",
       run: ({ url }, { householdId }) =>
         jobs.start(householdId, sourceOfUrl(url)).pipe(Effect.map((jobId) => trusted({ jobId })))
     }),
