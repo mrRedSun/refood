@@ -231,7 +231,7 @@ const cardNote = (cards: readonly ToolCard[], lookedUp: boolean): string => {
     card._tag === "RecipeList" ? [` The card holds ${String(card.recipes.length)} saved Recipes.`] : []
   )
   const unless = lookedUp ? ", unless you go on to change something: then they see only the change" : ""
-  return `\n\nThe Member sees this as a card that shows every item${unless}.${counts.join("")} Write one or two sentences and no list: what stands out, what is missing, or what to do next. Do not name the items one by one.`
+  return `\n\nThe Member sees this as a card that shows every item${unless}.${counts.join("")} Write one or two sentences and no list: what stands out, what is missing, or what to do next. Do not name the items one by one. The card is drawn after your words, so never say where it is.`
 }
 
 const isToolError = Schema.is(Schema.Struct({ error: Schema.String }))
