@@ -7,12 +7,23 @@ import { type ChatThread, SilpoConnection } from "./Records.ts"
 // Ports: services that a package uses without importing the package that owns the I/O. Each is
 // implemented elsewhere and joined at an app's entry point (docs/ARCHITECTURE.md, "Import matrix").
 
-/** A recipe from the read-only Food.com catalogue. It has ingredient names and a method, never amounts. */
+/** The page a catalogue recipe came from, cited where grounding contributes to a Recipe: an `http(s)` URL. */
+export const CatalogueSourceUrl = Schema.String.check(
+  Schema.isMaxLength(2048),
+  Schema.isPattern(/^https?:\/\/[^\s/?#]+\S*$/)
+)
+export type CatalogueSourceUrl = typeof CatalogueSourceUrl.Type
+
+/**
+ * A recipe from the read-only Food.com catalogue. It has ingredient names and a method, never
+ * amounts. `url` is its source page, absent when the catalogue has none that is a web address.
+ */
 export const CatalogueRecipe = Schema.Struct({
   id: Schema.Int,
   title: Schema.NonEmptyString,
   ingredients: Schema.Array(Schema.NonEmptyString),
-  steps: Schema.Array(Schema.String)
+  steps: Schema.Array(Schema.String),
+  url: Schema.optionalKey(CatalogueSourceUrl)
 })
 export type CatalogueRecipe = typeof CatalogueRecipe.Type
 
