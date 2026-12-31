@@ -1,15 +1,17 @@
-import type { AgentCheckpointId } from "@refood/domain"
-import { Option } from "effect"
 import type {
+  AgentCheckpointId,
   AgentEvent,
   AgentFailure,
   ChatMessage,
+  ImportJobId,
   ProposedAction,
-  ToolCard,
-  ToolOutcome
-} from "../../api/agentContract.ts"
+  ToolCard
+} from "@refood/domain"
+import { Option } from "effect"
 import { readyToUndo, type UndoState } from "../undo/undo.ts"
 import type { Description } from "./proposal.ts"
+
+export type ToolOutcome = Extract<AgentEvent, { readonly _tag: "ToolFinished" }>["outcome"]
 
 export interface ToolRun {
   readonly callId: string
@@ -38,6 +40,8 @@ export interface Proposal {
   readonly tapped: Option.Option<Description>
   /** The tapped change is a call of its own, with its own Undo. */
   readonly recorded: Option.Option<Recorded>
+  /** The ImportJob a tapped import started, whose progress the Member can open. */
+  readonly importJob: Option.Option<ImportJobId>
 }
 
 export interface AgentTurn {
@@ -55,7 +59,7 @@ export interface AgentTurn {
 export type ProposalSignal = AgentEvent | { readonly _tag: "Tapped"; readonly description: Description } | "cut"
 
 export type Entry =
-  | { readonly _tag: "Member"; readonly key: number; readonly text: string }
+  | { readonly _tag: "Member"; readonly key: number; readonly text: string; readonly delivery: "sent" | "failed" }
   | { readonly _tag: "Agent"; readonly key: number; readonly turn: AgentTurn }
 
 export type Conversation = readonly Entry[]
@@ -74,6 +78,10 @@ export type ConversationAction =
   | { readonly _tag: "Loaded"; readonly messages: readonly ChatMessage[] }
   /** The Member's message takes `key`, and the reply to it `key + 1`. */
   | { readonly _tag: "Sent"; readonly key: number; readonly text: string }
+  /** The message at `key` got no answer at all, so it may be sent again. Takes its empty reply away. */
+  | { readonly _tag: "NotSent"; readonly key: number }
+  /** A message that was not sent is taken out, to be sent afresh. */
+  | { readonly _tag: "Dropped"; readonly key: number }
   | { readonly _tag: "Event"; readonly key: number; readonly event: AgentEvent }
   /** The stream ended without `Done` or `Failed`: the connection dropped, or the Member stopped it. */
   | { readonly _tag: "Cut"; readonly key: number; readonly how: "connectionLost" | "stopped" }
@@ -110,7 +118,13 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
         ...turn,
         proposals: [
           ...turn.proposals,
-          { action: event.action, status: "open", tapped: Option.none(), recorded: Option.none() }
+          {
+            action: event.action,
+            status: "open",
+            tapped: Option.none(),
+            recorded: Option.none(),
+            importJob: Option.none()
+          }
         ]
       }
     case "Checkpoint":
@@ -133,10 +147,11 @@ const onProposal = (proposal: Proposal, event: ProposalSignal): Proposal => {
       return { ...proposal, status: "applied" }
     case "Failed":
       return { ...proposal, status: "failed" }
+    case "Card":
+      return event.card._tag === "ImportJob" ? { ...proposal, importJob: Option.some(event.card.jobId) } : proposal
     case "TextDelta":
     case "ToolStarted":
     case "ToolFinished":
-    case "Card":
     case "Proposal":
       return proposal
   }
@@ -153,7 +168,7 @@ export const conversationReducer = (state: Conversation, action: ConversationAct
     case "Loaded":
       return action.messages.map((message, key): Entry =>
         message.author === "member"
-          ? { _tag: "Member", key, text: message.text }
+          ? { _tag: "Member", key, text: message.text, delivery: "sent" }
           : {
               _tag: "Agent",
               key,
@@ -163,9 +178,16 @@ export const conversationReducer = (state: Conversation, action: ConversationAct
     case "Sent":
       return [
         ...state,
-        { _tag: "Member", key: action.key, text: action.text },
+        { _tag: "Member", key: action.key, text: action.text, delivery: "sent" },
         { _tag: "Agent", key: action.key + 1, turn: newTurn }
       ]
+    case "NotSent":
+      return state.flatMap((entry): Conversation => {
+        if (entry.key === action.key + 1) return []
+        return entry.key === action.key && entry._tag === "Member" ? [{ ...entry, delivery: "failed" }] : [entry]
+      })
+    case "Dropped":
+      return state.filter((entry) => entry.key !== action.key)
     case "Event":
       return updateTurn(state, action.key, (turn) => onEvent(turn, action.event))
     case "Cut":

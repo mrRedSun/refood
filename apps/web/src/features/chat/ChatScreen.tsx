@@ -42,6 +42,9 @@ const ReadOnlyWatch = ({
   return null
 }
 
+/** The longest message the server takes. */
+const messageLimit = 20_000
+
 export const ChatScreen = () => {
   const { t, locale } = useI18n()
   const member = useMember()
@@ -72,11 +75,14 @@ export const ChatScreen = () => {
   }, [conversation.length, takeScrollTarget])
 
   const send = (text: string) => {
+    if (text.length > messageLimit) {
+      setDraft(text)
+      notify(t.chat.tooLong)
+      return
+    }
     setDraft("")
     void session.send(text, locale).then((sent) => {
-      if (sent) return
-      setDraft(text)
-      notify(t.chat.actionFailed)
+      if (!sent) setDraft(text)
     })
   }
 
@@ -90,7 +96,7 @@ export const ChatScreen = () => {
   if (member === undefined) return null
 
   return (
-    <div className="flex min-h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom))] flex-col">
+    <div className="flex min-h-[calc(100dvh-var(--nav-bottom))] flex-col">
       <TopBar
         large
         title={t.chat.title}
@@ -105,7 +111,12 @@ export const ChatScreen = () => {
         }
       />
       {threadId === undefined ? null : <ReadOnlyWatch key={threadId} threadId={threadId} onChange={setReadOnly} />}
-      <div role="log" aria-label={t.chat.conversation} aria-live="off" className="flex flex-1 flex-col gap-5 px-4 py-4">
+      <div
+        role="log"
+        aria-label={t.chat.conversation}
+        aria-live="off"
+        className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-5 px-4 py-4"
+      >
         {session.history === "loading" ? (
           <div role="status" aria-label={t.loading} className="flex flex-col gap-3">
             <Skeleton className="h-10 w-2/3 self-end rounded-xl" />
@@ -149,14 +160,33 @@ export const ChatScreen = () => {
         {conversation.map((entry) => (
           <div key={entry.key} id={`chat-entry-${String(entry.key)}`} className="scroll-mt-20">
             {entry._tag === "Member" ? (
-              <UserMessage text={entry.text} />
+              <div className="flex flex-col gap-2">
+                <UserMessage text={entry.text} />
+                {entry.delivery === "failed" ? (
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <p role="alert" className="text-footnote text-danger">
+                      {t.chat.notSent}
+                    </p>
+                    <Button
+                      variant="secondary"
+                      icon={RotateCcw}
+                      disabled={session.streaming}
+                      onClick={() => {
+                        session.retry(entry.key, entry.text, locale)
+                      }}
+                    >
+                      {t.chat.retry}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
             ) : (
               <TurnView turnKey={entry.key} turn={entry.turn} />
             )}
           </div>
         ))}
       </div>
-      <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] bg-bg px-3 pt-1 pb-3">
+      <div className="sticky bottom-(--nav-bottom) mx-auto w-full max-w-4xl bg-bg px-3 pt-1 pb-3">
         {readOnly ? (
           <p className="py-3 text-center text-footnote text-text-muted">{t.chat.readOnly}</p>
         ) : (
@@ -194,6 +224,10 @@ export const ChatScreen = () => {
         onImport={(message) => {
           close()
           send(message)
+        }}
+        onStarted={(job) => {
+          close()
+          void navigate({ to: "/recipes", search: { job } })
         }}
       />
     </div>

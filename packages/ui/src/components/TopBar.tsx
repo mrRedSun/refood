@@ -16,7 +16,7 @@ export interface TopBarProps {
 /** The bar at the top of a screen. Its title is the screen's heading. */
 export const TopBar = ({ title, leading, trailing, large = false, className }: TopBarProps) => (
   <header className={cx("sticky top-0 z-20 bg-bg pt-[env(safe-area-inset-top)]", className)}>
-    <div className="mx-auto flex min-h-14 max-w-lg items-center gap-1 px-2">
+    <div className="mx-auto flex min-h-14 max-w-lg items-center gap-1 px-2 lg:max-w-none">
       {/* A large title starts at the page's edge unless a control sits before it. */}
       {large && leading === undefined ? null : <div className="flex min-w-11 items-center">{leading}</div>}
       {title === undefined ? (

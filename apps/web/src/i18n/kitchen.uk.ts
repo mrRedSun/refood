@@ -2,6 +2,8 @@ import type { KitchenStrings } from "./kitchen.ts"
 import { countOf, formatDateTime, formatNumber, formatTime, pluralForm } from "./plural.ts"
 
 const servings = { one: "порція", few: "порції", many: "порцій", other: "порції" }
+// The accusative, as after «через».
+const minutesAhead = { one: "хвилину", few: "хвилини", many: "хвилин", other: "хвилини" }
 
 export const kitchenUk: KitchenStrings = {
   units: {
@@ -17,7 +19,9 @@ export const kitchenUk: KitchenStrings = {
   },
   failures: {
     unreachable: "Не вдалося з'єднатися з refood. Перевірте з'єднання і спробуйте ще раз.",
-    notServed: "Цю частину refood на цьому сервері ще не під'єднано.",
+    importGone: "Цей імпорт більше недоступний.",
+    importsBusy: "Уже триває кілька імпортів. Спробуйте за кілька хвилин.",
+    importMovedOn: "Цей імпорт уже пішов далі.",
     gone: "Цього рецепта вже немає в бібліотеці домогосподарства.",
     signedOut: "Сеанс завершився. Перезавантажте сторінку, щоб увійти.",
     householdRequired: "Щоб зберігати рецепти, створіть домогосподарство в профілі або приєднайтеся до нього.",
@@ -81,6 +85,8 @@ export const kitchenUk: KitchenStrings = {
     translated: "Перекладено",
     translating: "Перекладаємо",
     translationFailed: "Не вдалося перекласти. Показано оригінал.",
+    translationLimited: (minutes) =>
+      `Забагато перекладів. Спробуйте знову через ${countOf("uk", minutes, minutesAhead)}.`,
     showOriginal: "Показати оригінал",
     language: "Мова рецепта",
     photoCredit: (author, license) => `Автор фото: ${author}, ${license}`,
@@ -167,6 +173,9 @@ export const kitchenUk: KitchenStrings = {
     },
     cancel: "Скасувати імпорт",
     connectionLost: "Зв'язок перервався. Імпорт триває.",
+    saveServings: "Зберегти рецепт",
+    finished: "Імпорт завершено",
+    notSaved: "Рецепт з нього не збережено. Якщо його немає в рецептах, імпортуйте ще раз.",
     reconnect: "Під'єднатися знову",
     open: "Відкрити рецепт",
     another: "Імпортувати щось інше"
@@ -246,6 +255,11 @@ export const kitchenUk: KitchenStrings = {
     send: "Надіслати",
     stop: "Зупинити",
     intro: (step) => `Шеф знає цей рецепт і те, що ви на кроці ${String(step)}.`,
-    failed: "Шеф не відповів. Надішліть запитання ще раз."
+    failures: {
+      unavailable: "Шеф зараз не може відповісти. Надішліть запитання ще раз трохи згодом.",
+      notFound: "Цей рецепт змінили або видалили. Вийдіть із режиму приготування й відкрийте його знову.",
+      lost: "З’єднання перервалося. Надішліть запитання ще раз.",
+      tooLong: "Запитання задовге. Сформулюйте його коротше."
+    }
   }
 }

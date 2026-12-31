@@ -1,4 +1,4 @@
-import { CreatedInvite, HouseholdView, SignedInMember } from "@refood/domain"
+import { CreatedInvite, HouseholdView, SignedInMember, SilpoStatusView } from "@refood/domain"
 import { Schema } from "effect"
 
 /** Invented people and ids, in the shapes the api sends them. */
@@ -56,3 +56,16 @@ export const marta = Schema.decodeUnknownSync(SignedInMember)(martaJson)
 export const martaWithoutHousehold = Schema.decodeUnknownSync(SignedInMember)({ ...martaJson, householdId: null })
 export const household = Schema.decodeUnknownSync(HouseholdView)(householdJson)
 export const createdInvite = Schema.decodeUnknownSync(CreatedInvite)(inviteJson)
+
+export const silpoConnectionJson = {
+  id: "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+  memberId: ids.marta,
+  householdId: ids.household,
+  sharedWithHousehold: false,
+  status: "Connected"
+} as const
+
+export const silpoStatus = (json: unknown): SilpoStatusView => Schema.decodeUnknownSync(SilpoStatusView)(json)
+
+/** Marta's own cart, connected and not shared. */
+export const connectedStatus = silpoStatus({ configured: true, own: silpoConnectionJson, householdShared: null })

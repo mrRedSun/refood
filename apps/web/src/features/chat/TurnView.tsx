@@ -1,10 +1,12 @@
 import {
   AssistantMessage,
+  Button,
   Check,
   Clock,
   CookingPot,
   Icon,
   RecipeMessageCard,
+  RotateCcw,
   useSpring,
   X,
   type Change,
@@ -82,7 +84,13 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
 export const TurnView = ({ turnKey, turn }: { readonly turnKey: number; readonly turn: AgentTurn }) => {
   const { t } = useI18n()
   const navigate = useNavigate()
-  const { undo } = useChatSession()
+  const { undo, reload, streaming } = useChatSession()
+  // Reloading replaces the conversation with what was saved, which holds no Undo and no proposals.
+  const reloadable =
+    turn.status._tag === "Failed" &&
+    turn.status.reason === "connectionLost" &&
+    Option.isNone(turn.recorded) &&
+    turn.proposals.length === 0
   const changes = useTurnChanges(turn)
   return (
     <div className="flex flex-col gap-3">
@@ -104,15 +112,23 @@ export const TurnView = ({ turnKey, turn }: { readonly turnKey: number; readonly
                   details={[t.chat.recipeCard]}
                   icon={CookingPot}
                   onOpen={() => {
-                    void navigate({ to: "/recipes" })
+                    void navigate({ to: "/recipes/$recipeId", params: { recipeId: card.recipeId } })
                   }}
                 />
               )
             case "ImportJob":
               return (
-                <p key={card.jobId} className="text-callout text-text-muted">
-                  {t.chat.importStarted}
-                </p>
+                <div key={card.jobId} className="flex flex-col items-start gap-1">
+                  <p className="text-callout text-text-muted">{t.chat.importStarted}</p>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      void navigate({ to: "/recipes", search: { job: card.jobId } })
+                    }}
+                  >
+                    {t.kitchen.library.resumeImport}
+                  </Button>
+                </div>
               )
             case "KitchenNote":
             case "CartChange":
@@ -140,6 +156,11 @@ export const TurnView = ({ turnKey, turn }: { readonly turnKey: number; readonly
         <p role="alert" className="text-callout text-danger">
           {t.chat.failures[turn.status.reason]}
         </p>
+      ) : null}
+      {reloadable && !streaming ? (
+        <Button variant="secondary" icon={RotateCcw} onClick={reload}>
+          {t.chat.reload}
+        </Button>
       ) : null}
       {turn.status._tag === "Stopped" ? <p className="text-footnote text-text-muted">{t.chat.stopped}</p> : null}
     </div>

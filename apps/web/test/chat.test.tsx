@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
 import { screen, waitFor } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
-import { UndoConflict } from "@refood/domain"
+import { AgentEvent, UndoConflict } from "@refood/domain"
 import { Deferred, Effect, Queue, Schema, Stream } from "effect"
 import { describe, expect, it, vi } from "vitest"
-import { AgentEvent } from "../src/api/agentContract.ts"
 import { ApiUnavailable } from "../src/api/WebApi.ts"
+import type { RecipeApiShape } from "../src/features/recipes/api/RecipeApi.ts"
 import { marta } from "./fixtures.ts"
 import { fakeApi, renderApp } from "./harness.tsx"
-import { fakeKitchen } from "./kitchen.ts"
-import { planIds, planKitchen, recipes } from "./planFixtures.ts"
+import { fakeKitchen, recipeIds } from "./kitchen.ts"
+import { planIds, planKitchen, recipes, thread } from "./planFixtures.ts"
 import { setupViewTests } from "./setup.ts"
 
 setupViewTests()
@@ -36,7 +36,121 @@ describe("a thread's history", () => {
   })
 })
 
+describe("importing from chat", () => {
+  it("sends a photo straight to an import and follows it", async () => {
+    const startImport = vi.fn<RecipeApiShape["startImport"]>(() => Effect.succeed(recipeIds.job))
+    const { router } = renderApp("/chat", {
+      kitchen: fakeKitchen({ recipes: { startImport, followImport: () => Effect.never } })
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole("button", { name: "Import a recipe" }))
+    const photo = new File([new Uint8Array([1])], "card.jpg", { type: "image/jpeg" })
+    await user.upload(await screen.findByLabelText("Import from a photo"), photo)
+    expect(startImport).toHaveBeenCalledWith({ _tag: "Photo", file: photo })
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ job: recipeIds.job })
+    })
+  })
+
+  it("opens the progress of an import the chef started", async () => {
+    const turn = () =>
+      Stream.fromIterable([
+        event({ _tag: "Card", card: { _tag: "ImportJob", jobId: recipeIds.job } }),
+        event({ _tag: "Done" })
+      ])
+    const { router } = renderApp("/chat", {
+      api: fakeApi({ turn }),
+      kitchen: fakeKitchen({ recipes: { followImport: () => Effect.never } })
+    })
+    const user = await send("Import that")
+    await user.click(await screen.findByRole("button", { name: "See import progress" }))
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ job: recipeIds.job })
+    })
+  })
+})
+
+describe("sharing a chat", () => {
+  it("shares the Member's own thread with the Household", async () => {
+    const shareThread = vi.fn(() => Effect.succeed({ ...thread, sharedWithHousehold: true }))
+    renderApp("/chat", { api: fakeApi({ threads: Effect.succeed([thread]), shareThread }) })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole("button", { name: "Chats" }))
+    await user.click(await screen.findByRole("switch", { name: 'Share "Dinner ideas" with the Household' }))
+    expect(shareThread).toHaveBeenCalledWith(thread.id, true)
+    expect(await screen.findByText("Shared with the Household")).toBeDefined()
+  })
+})
+
+describe("a message longer than the server takes", () => {
+  it("stays in the composer, with the reason", async () => {
+    const turn = vi.fn(() => Stream.fromIterable([event({ _tag: "Done" })]))
+    renderApp("/chat", { api: fakeApi({ turn }) })
+    const user = userEvent.setup()
+    const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Message to the chef" })
+    await user.click(box)
+    await user.paste("a".repeat(20_001))
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    expect(await screen.findByText("That message is too long. Send it in smaller parts.")).toBeDefined()
+    expect(box.value).toHaveLength(20_001)
+    expect(turn).not.toHaveBeenCalled()
+  })
+})
+
 describe("a chat turn", () => {
+  it("says when the connection dropped, and loads the chat again on request", async () => {
+    const messages = vi.fn(() => Effect.succeed([]))
+    const turn = () =>
+      Stream.concat(
+        Stream.fromIterable([event({ _tag: "TextDelta", text: "Borshch" })]),
+        Stream.fail(new ApiUnavailable({ cause: "stream" }))
+      )
+    renderApp("/chat", { api: fakeApi({ turn, messages }) })
+    const user = await send("Plan dinner")
+    expect(await screen.findByText("The connection dropped before the reply finished.")).toBeDefined()
+    const asked = messages.mock.calls.length
+    await user.click(screen.getByRole("button", { name: "Reload the chat" }))
+    await waitFor(() => {
+      expect(messages).toHaveBeenCalledTimes(asked + 1)
+    })
+    expect(screen.queryByText("The connection dropped before the reply finished.")).toBeNull()
+  })
+
+  it("keeps a message that got no answer, and sends it again on Retry", async () => {
+    let attempts = 0
+    const turn = vi.fn(() => {
+      attempts += 1
+      return attempts === 1
+        ? Stream.fail(new ApiUnavailable({ cause: "offline" }))
+        : Stream.fromIterable([event({ _tag: "TextDelta", text: "Borshch." }), event({ _tag: "Done" })])
+    })
+    renderApp("/chat", { api: fakeApi({ turn }) })
+    const user = await send("Plan dinner")
+    expect(await screen.findByText("Couldn't send the message.")).toBeDefined()
+    expect(screen.getByText("Plan dinner")).toBeDefined()
+    await user.click(screen.getByRole("button", { name: "Retry" }))
+    expect(await screen.findByText("Borshch.")).toBeDefined()
+    expect(screen.queryByText("Couldn't send the message.")).toBeNull()
+    expect(screen.getAllByText("Plan dinner")).toHaveLength(1)
+  })
+
+  it("says at the message that it was not sent when no chat could be started", async () => {
+    const turn = vi.fn(() => Stream.fromIterable([event({ _tag: "Done" })]))
+    const createThread = Effect.fail(new ApiUnavailable({ cause: "offline" }))
+    renderApp("/chat", { api: fakeApi({ createThread, turn }) })
+    await send("Plan dinner")
+    expect(await screen.findByText("Couldn't send the message.")).toBeDefined()
+    expect(screen.getByRole("button", { name: "Retry" })).toBeDefined()
+    expect(turn).not.toHaveBeenCalled()
+  })
+
+  it("names a reply that was cut short", async () => {
+    const turn = () => Stream.fromIterable([event({ _tag: "Failed", reason: "replyIncomplete" })])
+    renderApp("/chat", { api: fakeApi({ turn }) })
+    await send("Plan dinner")
+    expect(await screen.findByText("The reply was cut short. Ask again.")).toBeDefined()
+  })
+
   it("shows text as it streams without moving the reader, then offers Undo", async () => {
     const scroll = vi.spyOn(Element.prototype, "scrollIntoView")
     const queue = Effect.runSync(Queue.unbounded<AgentEvent>())
@@ -73,6 +187,33 @@ describe("a chat turn", () => {
     await user.click(button)
     expect(apply).toHaveBeenCalledWith(action)
     expect(await screen.findByText("Applied")).toBeDefined()
+  })
+
+  it("says a tapped import has started and links to its progress", async () => {
+    const job = "7d8e9f0a-1b2c-4d3e-8f40-516273849506"
+    const action = { tool: "import_recipe_from_url", input: { url: "https://example.org/borshch" } }
+    const turn = () => Stream.fromIterable([event({ _tag: "Proposal", action }), event({ _tag: "Done" })])
+    const apply = () =>
+      Stream.fromIterable([event({ _tag: "Card", card: { _tag: "ImportJob", jobId: job } }), event({ _tag: "Done" })])
+    const { router } = renderApp("/chat", { api: fakeApi({ turn, apply }) })
+    const user = await send("Import this")
+    await user.click(await screen.findByRole("button", { name: /example\.org/u }))
+    expect(await screen.findByText("Recipe import started")).toBeDefined()
+    expect(screen.queryByText("Applied")).toBeNull()
+    await user.click(screen.getByRole("button", { name: "See import progress" }))
+    await waitFor(() => {
+      expect(router.state.location.href).toContain(job)
+    })
+  })
+
+  it("says where the Recipe will appear when a tapped import names no job", async () => {
+    const action = { tool: "import_recipe_from_url", input: { url: "https://example.org/borshch" } }
+    const turn = () => Stream.fromIterable([event({ _tag: "Proposal", action }), event({ _tag: "Done" })])
+    const apply = () => Stream.fromIterable([event({ _tag: "Done" })])
+    renderApp("/chat", { api: fakeApi({ turn, apply }) })
+    const user = await send("Import this")
+    await user.click(await screen.findByRole("button", { name: /example\.org/u }))
+    expect(await screen.findByText("The Recipe will appear in Recipes when it's ready.")).toBeDefined()
   })
 
   it("names the recipe to delete in Ukrainian", async () => {

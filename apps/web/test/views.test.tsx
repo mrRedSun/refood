@@ -173,8 +173,6 @@ describe("Profile", () => {
     renderApp("/profile")
     expect(await screen.findByText("No targets yet")).toBeDefined()
     expect(screen.getByText("No kitchen notes yet")).toBeDefined()
-    expect(screen.getByText("Silpo")).toBeDefined()
-    expect(screen.getByText("Not connected")).toBeDefined()
     expect(screen.getByText("Not linked")).toBeDefined()
     expect(screen.getByText("None connected")).toBeDefined()
   })

@@ -4,7 +4,7 @@ import { userEvent } from "@testing-library/user-event"
 import { Effect, Option } from "effect"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { RunProvider } from "../src/api/Run.tsx"
-import type { ChefApiShape } from "../src/features/cooking/api/ChefApi.ts"
+import { ChefUnavailable, type ChefApiShape } from "../src/features/cooking/api/ChefApi.ts"
 import { CookingScreen } from "../src/features/cooking/views/CookingScreen.tsx"
 import { I18nProvider } from "../src/i18n/I18n.tsx"
 import { fakeApi, runOver } from "./harness.tsx"
@@ -120,6 +120,19 @@ describe("Guided Cooking Mode", () => {
     await user.click(within(sheet).getByRole("button", { name: "Close" }))
     await user.click(screen.getByRole("button", { name: "About timers" }))
     expect(await screen.findByText(/A locked phone doesn't run this page/)).toBeDefined()
+  })
+
+  it.each([
+    ["unavailable", "The chef can't answer right now. Send your question again shortly."],
+    ["notFound", "This recipe has changed or is gone. Leave cooking and open it again."],
+    ["lost", "The connection dropped. Send your question again."]
+  ] as const)("says why the chef's answer is %s", async (reason, words) => {
+    const ask = () => Effect.fail(new ChefUnavailable({ reason }))
+    const { user } = cook({ kitchen: { chef: { ask } } })
+    await user.click(await screen.findByRole("button", { name: "Ask Chef" }))
+    const sheet = await screen.findByRole("dialog", { name: "Ask Chef" })
+    await user.type(within(sheet).getByRole("textbox", { name: "Your question" }), "Butter?{Enter}")
+    expect(await within(sheet).findByText(words)).toBeDefined()
   })
 
   it("asks the chef about the step on screen and streams the answer", async () => {

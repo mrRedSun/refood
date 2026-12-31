@@ -2,6 +2,7 @@ import { Button, CloudOff, RotateCcw } from "@refood/ui"
 import { useRouterState } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { EmptyState } from "../components/EmptyState.tsx"
+import { LegalLinks } from "../components/LegalLinks.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { useSession } from "../session/Session.tsx"
 import { returnToFor } from "../session/session.ts"
@@ -31,6 +32,7 @@ export const SignInScreen = () => {
           {t.signIn.button}
         </Button>
       </form>
+      <LegalLinks className="mt-2" />
     </FullScreen>
   )
 }
