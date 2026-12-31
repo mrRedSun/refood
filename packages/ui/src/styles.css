@@ -37,11 +37,15 @@
   --color-danger: var(--rf-color-danger);
   --color-focus: var(--rf-color-focus);
   --color-scrim: var(--rf-color-scrim);
+  --color-border-glass: var(--rf-color-border-glass);
   --color-transparent: transparent;
   --color-current: currentColor;
 
   --shadow-*: initial;
   --shadow-raised: var(--rf-shadow-raised);
+  --shadow-card: var(--rf-shadow-card);
+  --shadow-floating: var(--rf-shadow-floating);
+  --shadow-popover: var(--rf-shadow-popover);
   --shadow-sheet: var(--rf-shadow-sheet);
 
   --radius-*: initial;
@@ -89,6 +93,73 @@
 
   --animate-shimmer: rf-shimmer 1.6s ease-in-out infinite;
   --animate-caret: rf-caret 1s steps(2, start) infinite;
+}
+
+/*
+ * Glass: the material of the few layers that float over scrolling content. Not for cards in a list,
+ * where every backdrop blur costs a phone another pass. A browser that cannot blur, and a person who
+ * asked for less transparency, get the solid surface with a clear edge.
+ *
+ *   glass          bars and docks          glass-strong   sheets, dialogs, panels
+ *   glass-rim      their hairline, lit along the top; bars with one edge use border-border-glass
+ */
+@utility glass {
+  background-color: var(--rf-color-surface-glass);
+  -webkit-backdrop-filter: blur(var(--rf-blur-md)) saturate(var(--rf-glass-saturation));
+  backdrop-filter: blur(var(--rf-blur-md)) saturate(var(--rf-glass-saturation));
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background-color: var(--rf-color-surface);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--rf-color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@utility glass-strong {
+  background-color: var(--rf-color-surface-glass-strong);
+  -webkit-backdrop-filter: blur(var(--rf-blur-lg)) saturate(var(--rf-glass-saturation));
+  backdrop-filter: blur(var(--rf-blur-lg)) saturate(var(--rf-glass-saturation));
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background-color: var(--rf-color-surface);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--rf-color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* A soft blur of the page behind a modal layer. */
+@utility glass-scrim {
+  background-color: var(--rf-color-scrim);
+  -webkit-backdrop-filter: blur(var(--rf-blur-sm));
+  backdrop-filter: blur(var(--rf-blur-sm));
+
+  @media (prefers-reduced-transparency: reduce) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@utility glass-rim {
+  border-width: 1px;
+  border-style: solid;
+  border-color: var(--rf-color-border-glass);
+  border-top-color: var(--rf-color-highlight);
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    border-color: var(--rf-color-border-strong);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    border-color: var(--rf-color-border-strong);
+  }
 }
 
 @keyframes rf-shimmer {

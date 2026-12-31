@@ -1,6 +1,10 @@
 import {
+  blur,
+  blurTokens,
   colorTokens,
   fontFamily,
+  glassSaturation,
+  materialTokens,
   radius,
   radiusTokens,
   shadowTokens,
@@ -16,6 +20,7 @@ import {
 export const cssVariable = {
   color: (token: string) => `--rf-color-${token}`,
   shadow: (token: string) => `--rf-shadow-${token}`,
+  blur: (token: string) => `--rf-blur-${token}`,
   radius: (token: string) => `--rf-radius-${token}`,
   text: (token: string) => `--rf-text-${token}`,
   leading: (token: string) => `--rf-leading-${token}`,
@@ -27,6 +32,7 @@ export const cssVariable = {
 export const themeVariables = (theme: Theme): ReadonlyMap<string, string> =>
   new Map([
     ...colorTokens.map((token) => [cssVariable.color(token), theme.colors[token]] as const),
+    ...materialTokens.map((token) => [cssVariable.color(token), theme.materials[token]] as const),
     ...shadowTokens.map((token) => [cssVariable.shadow(token), theme.shadows[token]] as const)
   ])
 
@@ -36,6 +42,8 @@ export const sharedVariables = (): ReadonlyMap<string, string> =>
     ["--rf-font-sans", fontFamily.sans],
     ["--rf-font-mono", fontFamily.mono],
     ["--rf-spacing", spacingUnit],
+    ["--rf-glass-saturation", glassSaturation],
+    ...blurTokens.map((token) => [cssVariable.blur(token), blur[token]] as const),
     ...radiusTokens.map((token) => [cssVariable.radius(token), radius[token]] as const),
     ...typeScaleTokens.flatMap((token) => {
       const step = typeScale[token]

@@ -7,6 +7,22 @@ export const contrastRatio = (foreground: string, background: string): number | 
   return (lighter + 0.05) / (darker + 0.05)
 }
 
+/**
+ * The `#rrggbb` colour seen where a translucent `rgb(r g b / a)` fill lies over an opaque one, or
+ * `undefined` if either is not written that way. Blur only averages the backdrop, so compositing over
+ * its most contrary colour is the worst case.
+ */
+export const composite = (fill: string, backdrop: string): string | undefined => {
+  const over = /^rgb\((\d{1,3}) (\d{1,3}) (\d{1,3}) \/ (0|1|0?\.\d+)\)$/.exec(fill)
+  const under = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(backdrop)
+  if (over === null || under === null) return undefined
+  const alpha = Number(over[4])
+  const mixed = [1, 2, 3].map((index) =>
+    Math.round(alpha * Number(over[index]) + (1 - alpha) * Number.parseInt(under[index] ?? "", 16))
+  )
+  return `#${mixed.map((value) => value.toString(16).padStart(2, "0")).join("")}`
+}
+
 /** Relative luminance of a `#rrggbb` colour, as WCAG defines it. */
 export const relativeLuminance = (hex: string): number | undefined => {
   const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
