@@ -1,4 +1,11 @@
-export { type AddressClass, type AddressRefusal, classifyAddress } from "./Address.ts"
+export {
+  type AddressClass,
+  type AddressRefusal,
+  classifyAddress,
+  classifyAddressExcept,
+  type DeniedRange,
+  parseDenyList
+} from "./Address.ts"
 export * from "./Draft.ts"
 export {
   BodyTooLarge,
@@ -10,6 +17,7 @@ export {
   FetchTimedOut,
   FetchTooLarge,
   type Fetched,
+  fetchDenyList,
   GuardedFetch,
   HttpsTransport,
   maxRedirects,

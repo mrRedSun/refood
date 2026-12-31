@@ -1,5 +1,13 @@
 import { assert, describe, it } from "@effect/vitest"
-import { classifyAddress, parseIpv4, parseIpv6 } from "../src/Address.ts"
+import {
+  classifyAddress,
+  classifyAddressExcept,
+  isDenied,
+  parseDeniedRange,
+  parseDenyList,
+  parseIpv4,
+  parseIpv6
+} from "../src/Address.ts"
 import { checkUrl } from "../src/Url.ts"
 
 const reasonOf = (address: string): string => {
@@ -172,5 +180,60 @@ describe("checkUrl", () => {
     assert.strictEqual(refusal("/next", new URL("https://recipes.example/a")), "accepted")
     assert.strictEqual(refusal("http://recipes.example/next", new URL("https://recipes.example/a")), "notHttps")
     assert.strictEqual(refusal("//10.0.0.1/admin", new URL("https://recipes.example/a")), "address")
+  })
+})
+
+describe("the deny list", () => {
+  const denied = parseDenyList(" 93.184.215.14, 93.184.216.0/24 ,, 2606:2800:21f::/48 ") ?? []
+
+  it("reads addresses and CIDR ranges of both families, skipping blank entries", () => {
+    assert.deepStrictEqual(parseDenyList(""), [])
+    assert.deepStrictEqual(parseDeniedRange("93.184.215.14"), { family: 4, base: 0x5db8d70e, bits: 32 })
+    assert.deepStrictEqual(parseDeniedRange("2606:2800:21f::/48"), {
+      family: 6,
+      groups: [0x2606, 0x2800, 0x21f, 0, 0, 0, 0, 0],
+      bits: 48
+    })
+    assert.strictEqual(denied.length, 3)
+  })
+
+  it.each([
+    "93.184.215.14/33",
+    "2606:2800::/129",
+    "93.184.215.0/024",
+    "93.184.215.0/",
+    "93.184.215.0/24/8",
+    "fe80::1%eth0",
+    "recipes.example",
+    "93.184.215"
+  ])("refuses the entry %s, and the whole list with it", (entry) => {
+    assert.isUndefined(parseDeniedRange(entry))
+    assert.isUndefined(parseDenyList(`93.184.215.14,${entry}`))
+  })
+
+  it.each([
+    ["93.184.215.14", true],
+    ["93.184.215.15", false],
+    ["93.184.216.200", true],
+    ["2606:2800:21f:cb07:6820:80da:af6b:8b2c", true],
+    ["[2606:2800:21f::1]", true],
+    ["2606:2800:220::1", false],
+    ["64:ff9b::93.184.216.9", true],
+    ["64:ff9b::93.184.217.9", false]
+  ] as const)("covers %s: %s", (address, expected) => {
+    assert.strictEqual(isDenied(address, denied), expected)
+  })
+
+  it("refuses a listed public address as self, and leaves other verdicts alone", () => {
+    const reason = (address: string) => {
+      const verdict = classifyAddressExcept(address, denied)
+      return verdict._tag === "Public" ? "public" : verdict.reason
+    }
+    assert.strictEqual(reason("93.184.216.1"), "self")
+    assert.strictEqual(reason("2606:2800:21f::7"), "self")
+    assert.strictEqual(reason("93.184.217.1"), "public")
+    assert.strictEqual(reason("10.0.0.1"), "private")
+    assert.strictEqual(reason("93.184.216.1"), reason("64:ff9b::93.184.216.1"))
+    assert.strictEqual(classifyAddressExcept("93.184.216.1", [])._tag, "Public")
   })
 })

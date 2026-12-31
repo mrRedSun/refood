@@ -1,11 +1,17 @@
-import { Context, Data, type Duration, Effect, Layer, type Scope } from "effect"
+import { Config, Context, Data, type Duration, Effect, Layer, Schema, type Scope } from "effect"
 import type { IncomingMessage } from "node:http"
 import { lookup } from "node:dns/promises"
 import type { LookupAddress, LookupOptions } from "node:dns"
 import { request as httpsRequest } from "node:https"
 import type { Readable } from "node:stream"
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib"
-import { type AddressRefusal, classifyAddress } from "./Address.ts"
+import {
+  type AddressRefusal,
+  classifyAddress,
+  classifyAddressExcept,
+  type DeniedRange,
+  parseDenyList
+} from "./Address.ts"
 import { type CheckedUrl, checkUrl, type UrlRefusal } from "./Url.ts"
 
 // ---------------------------------------------------------------------------------------------
@@ -234,12 +240,16 @@ export const mediaTypeOf = (header: string | undefined): string | undefined => {
 type Hop =
   { readonly _tag: "Redirect"; readonly location: string } | { readonly _tag: "Body"; readonly fetched: Fetched }
 
-/** The first answer, once every answer is public: a name that also points inward is refused, not raced. */
+/**
+ * The first answer, once every answer is public and off the deny list: a name that also points
+ * inward is refused, not raced.
+ */
 const pickPublic = (
-  answers: readonly ResolvedAddress[]
+  answers: readonly ResolvedAddress[],
+  denied: readonly DeniedRange[]
 ): Effect.Effect<ResolvedAddress, FetchFailed | FetchRefused> => {
   for (const answer of answers) {
-    const verdict = classifyAddress(answer.address)
+    const verdict = classifyAddressExcept(answer.address, denied)
     if (verdict._tag === "Refused") {
       return Effect.fail(new FetchRefused({ reason: "address", address: verdict.reason }))
     }
@@ -283,27 +293,54 @@ export const charsetOf = (header: string | undefined): string | undefined => {
 }
 
 /**
+ * `REFOOD_FETCH_DENY`: comma-separated IPv4 and IPv6 addresses or CIDR ranges that are public but
+ * lead back to the deployment, such as the host's own public addresses. The fetcher refuses them as
+ * `self`, so a page cannot redirect to the host's public interface and reach what listens there.
+ * Optional; an entry that is not an address or range fails at start-up.
+ */
+export const fetchDenyList: Config.Config<readonly DeniedRange[]> = Config.schema(
+  Schema.String.check(
+    Schema.makeFilter(
+      (text: string) => parseDenyList(text) !== undefined || "every entry must be an IPv4 or IPv6 address or CIDR range"
+    )
+  ),
+  "REFOOD_FETCH_DENY"
+).pipe(
+  Config.withDefault(""),
+  Config.map((text) => parseDenyList(text) ?? [])
+)
+
+/**
  * Fetches a URL someone supplied, for recipe pages, images and OAuth client metadata documents:
  * `https` on the default port only, every address the name resolves to must be public, the
  * connection goes to the checked address with the original Host and server name, each redirect
- * repeats the whole check, and time, size and content type are limited.
+ * repeats the whole check, and time, size and content type are limited. Addresses on
+ * `REFOOD_FETCH_DENY` are refused as `self`.
  */
 export class GuardedFetch extends Context.Service<
   GuardedFetch,
   { readonly get: (url: string, limits: FetchLimits) => Effect.Effect<Fetched, FetchError> }
 >()("@refood/importer/GuardedFetch") {
-  /** Needs a `DnsResolver` and an `HttpsTransport`; `GuardedFetch.layerLive` supplies Node's. */
+  /**
+   * Needs a `DnsResolver` and an `HttpsTransport`; `GuardedFetch.layerLive` supplies Node's. Reads
+   * `REFOOD_FETCH_DENY` once, while the layer is built.
+   */
   static readonly layer = Layer.effect(
     GuardedFetch,
     Effect.gen(function* () {
       const resolver = yield* DnsResolver
       const transport = yield* HttpsTransport
+      const denied = yield* fetchDenyList
 
       const addressFor = (checked: CheckedUrl): Effect.Effect<ResolvedAddress, FetchFailed | FetchRefused> => {
         if (checked.literal !== undefined) {
-          return Effect.succeed({ address: checked.literal, family: checked.literal.includes(":") ? 6 : 4 })
+          // `checkUrl` has classified the literal already; only the deny list is left.
+          const verdict = classifyAddressExcept(checked.literal, denied)
+          return verdict._tag === "Refused"
+            ? Effect.fail(new FetchRefused({ reason: "address", address: verdict.reason }))
+            : Effect.succeed({ address: checked.literal, family: checked.literal.includes(":") ? 6 : 4 })
         }
-        return resolver.resolve(checked.host).pipe(Effect.flatMap(pickPublic))
+        return resolver.resolve(checked.host).pipe(Effect.flatMap((answers) => pickPublic(answers, denied)))
       }
 
       const hop = (checked: CheckedUrl, limits: FetchLimits): Effect.Effect<Hop, FetchError> =>

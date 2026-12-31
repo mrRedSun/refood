@@ -17,6 +17,8 @@ export type AddressRefusal =
   | "uniqueLocal"
   | "ipv4Mapped"
   | "zoned"
+  /** On the deployment's own deny list (`REFOOD_FETCH_DENY`), such as the host's public address. */
+  | "self"
 
 export type AddressClass =
   { readonly _tag: "Public"; readonly family: 4 | 6 } | { readonly _tag: "Refused"; readonly reason: AddressRefusal }
@@ -122,7 +124,7 @@ const ipv4Refused: readonly Ipv4Range[] = [
   v4("240.0.0.0/4", "reserved")
 ]
 
-const inIpv4Range = (address: number, range: Ipv4Range): boolean => {
+const inIpv4Range = (address: number, range: Pick<Ipv4Range, "base" | "bits">): boolean => {
   const size = 2 ** (32 - range.bits)
   return Math.floor(address / size) === Math.floor(range.base / size)
 }
@@ -143,7 +145,7 @@ const v6 = (cidr: string, reason: AddressRefusal): Ipv6Range => {
   return { groups: parseIpv6(address) ?? [], bits: Number(bits), reason }
 }
 
-const inIpv6Range = (groups: readonly number[], range: Ipv6Range): boolean => {
+const inIpv6Range = (groups: readonly number[], range: Pick<Ipv6Range, "groups" | "bits">): boolean => {
   let bits = range.bits
   for (let index = 0; index < 8 && bits > 0; index += 1) {
     const take = Math.min(16, bits)
@@ -230,4 +232,87 @@ export const classifyAddress = (text: string): AddressClass => {
   }
   const groups = address.includes(":") ? parseIpv6(address) : undefined
   return groups === undefined ? refused("invalid") : classifyIpv6Groups(groups)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The deployment's own deny list: public addresses that still lead back to the host.
+// ---------------------------------------------------------------------------------------------
+
+/** One address or range the deployment refuses as its own. */
+export type DeniedRange =
+  | { readonly family: 4; readonly base: number; readonly bits: number }
+  | { readonly family: 6; readonly groups: readonly number[]; readonly bits: number }
+
+const prefixLength = (text: string | undefined, max: number): number | undefined => {
+  if (text === undefined) {
+    return max
+  }
+  if (!/^(0|[1-9][0-9]{0,2})$/u.test(text)) {
+    return undefined
+  }
+  const bits = Number(text)
+  return bits > max ? undefined : bits
+}
+
+/**
+ * One deny-list entry: an IPv4 or IPv6 address, alone or with a prefix length ("203.0.113.7",
+ * "2001:db8:5::/48"). A range covers every address that shares its first `bits` bits, so host bits
+ * after the prefix are ignored. None when the entry is neither.
+ */
+export const parseDeniedRange = (text: string): DeniedRange | undefined => {
+  const [address = "", bitsText, ...rest] = text.trim().split("/")
+  if (rest.length > 0) {
+    return undefined
+  }
+  const ipv4 = parseIpv4(address)
+  if (ipv4 !== undefined) {
+    const bits = prefixLength(bitsText, 32)
+    return bits === undefined ? undefined : { family: 4, base: ipv4, bits }
+  }
+  const groups = address.includes(":") && !address.includes("%") ? parseIpv6(address) : undefined
+  const bits = prefixLength(bitsText, 128)
+  return groups === undefined || bits === undefined ? undefined : { family: 6, groups, bits }
+}
+
+/**
+ * A comma-separated deny list, as `REFOOD_FETCH_DENY` holds it. Blank entries are skipped; none
+ * when any other entry is not an address or range, so a typo fails at start-up instead of
+ * leaving the host reachable.
+ */
+export const parseDenyList = (text: string): readonly DeniedRange[] | undefined => {
+  const ranges: DeniedRange[] = []
+  for (const entry of text.split(",")) {
+    if (entry.trim() === "") {
+      continue
+    }
+    const range = parseDeniedRange(entry)
+    if (range === undefined) {
+      return undefined
+    }
+    ranges.push(range)
+  }
+  return ranges
+}
+
+/**
+ * Whether a deny list covers an address. An IPv4 entry also covers the NAT64 form
+ * (`64:ff9b::a.b.c.d`) of the addresses it holds, since the classifier judges that form by the IPv4
+ * address it embeds.
+ */
+export const isDenied = (text: string, denied: readonly DeniedRange[]): boolean => {
+  const address = text.startsWith("[") && text.endsWith("]") ? text.slice(1, -1) : text
+  const ipv4 = parseIpv4(address)
+  const groups = ipv4 === undefined && address.includes(":") && !address.includes("%") ? parseIpv6(address) : undefined
+  const asIpv4 = ipv4 ?? (groups !== undefined && inIpv6Range(groups, nat64) ? embeddedIpv4(groups) : undefined)
+  return denied.some((range) =>
+    range.family === 4
+      ? asIpv4 !== undefined && inIpv4Range(asIpv4, range)
+      : groups !== undefined && inIpv6Range(groups, range)
+  )
+}
+
+/** `classifyAddress`, with a public address on the deny list refused as `self`. */
+export const classifyAddressExcept = (text: string, denied: readonly DeniedRange[]): AddressClass => {
+  const verdict = classifyAddress(text)
+  return verdict._tag === "Public" && isDenied(text, denied) ? refused("self") : verdict
 }
