@@ -76,10 +76,16 @@ describe("cartQuantity", () => {
     assert.strictEqual(cartQuantity([amount(300, "g"), amount(300, "g")], weighed(0.5)), 1)
   })
 
+  it("takes a piece to weigh 100 g when none is known, so ten are not one step", () => {
+    assert.strictEqual(cartQuantity([amount(10, "piece")], weighed(0.2)), 1)
+    assert.strictEqual(cartQuantity([amount(1, "piece")], weighed(0.2)), 0.2)
+    assert.strictEqual(cartQuantity([amount(10, "piece")], pack("500г")), 2)
+    assert.strictEqual(cartQuantity([amount(10, "piece")], pack("10шт")), 1)
+  })
+
   it("takes one step when nothing can be compared, and never more than the stock", () => {
     assert.strictEqual(cartQuantity([Option.none()], pack("500г")), 1)
-    assert.strictEqual(cartQuantity([amount(2, "piece")], pack("220г")), 1)
-    assert.strictEqual(cartQuantity([amount(3, "piece")], weighed(0.3)), 0.3)
+    assert.strictEqual(cartQuantity([amount(300, "g")], pack("10шт")), 1)
     assert.strictEqual(cartQuantity([amount(5, "kg")], weighed(0.5, 1.2)), 1)
     assert.strictEqual(cartQuantity([amount(5, "kg")], { ...pack("1кг"), stock: 3 }), 3)
   })
