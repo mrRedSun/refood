@@ -49,6 +49,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
             "member_sessions",
             "members",
             "personal_tokens",
+            "photo_lookups",
+            "photo_source_pauses",
             "recipe_revisions",
             "recipe_translations",
             "recipes",

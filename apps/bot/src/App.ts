@@ -7,6 +7,8 @@ import {
   HouseholdContextSourceLive,
   HouseholdRepositoryLive,
   ImportJobStoreLive,
+  PhotoLookupStoreLive,
+  PhotoSourcePausesLive,
   SuggestionStoreLive,
   TelegramLinkRepositoryLive
 } from "@refood/db"
@@ -88,7 +90,13 @@ const mediaWith = (photoHttp: Layer.Layer<HttpClient.HttpClient>) =>
       return Layer.mergeAll(
         settings,
         MediaStore.layer.pipe(Layer.provide(settings)),
-        PhotoSearch.layer.pipe(Layer.provide([photoHttp, Layer.succeed(PhotoSearchSettings, media)]))
+        PhotoSearch.layer.pipe(
+          Layer.provide([
+            photoHttp,
+            Layer.succeed(PhotoSearchSettings, media),
+            PhotoSourcePausesLive.pipe(Layer.provide(AttachedDatabaseLive))
+          ])
+        )
       )
     })
   )
@@ -106,7 +114,7 @@ const storesWith = (media: ReturnType<typeof mediaWith>) =>
     ImportJobStoreLive,
     SilpoClientLive,
     SuggestionStoreLive,
-    DishPhotosLive.pipe(Layer.provide(media)),
+    DishPhotosLive.pipe(Layer.provide([media, PhotoLookupStoreLive])),
     PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
     HouseholdData.layer
   ).pipe(Layer.provide(Layer.merge(AttachedDatabaseLive, SecureRandom.layerWebCrypto)))

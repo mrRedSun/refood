@@ -133,7 +133,12 @@ const makeChatStore = Effect.gen(function* () {
       INSERT INTO chat_cards (id, thread_id, position, ordinal, card)
       VALUES (${id}, ${threadId}, ${position}, ${ordinal}, ${encoded}::jsonb)
       ON CONFLICT (id) DO UPDATE
-      SET card = EXCLUDED.card, position = coalesce(EXCLUDED.position, chat_cards.position), ordinal = EXCLUDED.ordinal
+      SET card = CASE
+            WHEN EXCLUDED.card->>'photo' IS NULL AND chat_cards.card->>'photo' IS NOT NULL
+            THEN jsonb_set(EXCLUDED.card, '{photo}', chat_cards.card->'photo')
+            ELSE EXCLUDED.card
+          END,
+          position = coalesce(EXCLUDED.position, chat_cards.position), ordinal = EXCLUDED.ordinal
       WHERE chat_cards.thread_id = EXCLUDED.thread_id
     `
     // A suggestion saved before its photo arrived still gets it.

@@ -1,15 +1,18 @@
-import { HouseholdScope, makeMediaRepository } from "@refood/db"
+import { HouseholdScope, makeMediaRepository, type PhotoLookup, PhotoLookupStore } from "@refood/db"
 import {
   type ChatViewer,
+  type Dish,
   DishPhotos,
   fittingPhotos,
   MediaId,
+  nextTry,
   type PhotoCandidate,
   type PhotoRef,
-  type RecipeImage
+  type RecipeImage,
+  triesUsedUp
 } from "@refood/domain"
 import { PhotoSearch } from "@refood/importer"
-import { Effect, Layer, Option } from "effect"
+import { Data, DateTime, Duration, Effect, Layer, Option, Schedule } from "effect"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import { MediaSettings, MediaStore } from "./media/MediaStore.ts"
@@ -29,51 +32,168 @@ export const foundAttribution = (ref: PhotoRef, credit: PhotoCandidate["credit"]
   }
 }
 
-/** How long a card waits for its photo at most. */
+/** How long one try at a photo takes at most. */
 const lookupTimeout = "20 seconds"
 
-/** `DishPhotos` over the openly licensed photo sources, keeping the file for the Household. */
+/** How long a try is left to whoever took it, before another process takes it up. */
+const lease = Duration.minutes(5)
+
+/** How often the lookups that are due are looked at. */
+const retriesEvery = "30 seconds"
+
+/** What one try at a photo came to. `Busy` is the only one worth repeating. */
+type Attempt = Data.TaggedEnum<{
+  Found: { readonly image: RecipeImage }
+  Nothing: object
+  Busy: { readonly wait: Duration.Duration }
+}>
+const Attempt = Data.taggedEnum<Attempt>()
+
+/**
+ * One try at a photo of a dish: the search, and the first fitting file that downloads and decodes,
+ * kept for the Household with its credit.
+ */
+const makeAttempt = Effect.gen(function* () {
+  const photos = yield* PhotoSearch
+  const store = yield* MediaStore
+  const { maxImageBytes } = yield* MediaSettings
+  const sql = yield* SqlClient.SqlClient
+
+  const keep = (viewer: ChatViewer, candidate: PhotoCandidate) =>
+    Effect.gen(function* () {
+      const bytes = yield* photos.download(candidate, maxImageBytes)
+      const mediaId = MediaId.make(randomUUID())
+      const records = yield* makeMediaRepository.pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.provideService(HouseholdScope, viewer)
+      )
+      const size = yield* store.save(viewer.householdId, mediaId, bytes)
+      yield* records.add(mediaId, size)
+      const image: RecipeImage = { mediaId, ...foundAttribution(candidate.ref, candidate.credit) }
+      return image
+    })
+
+  /** Never fails: whatever goes wrong is a lookup to repeat, or nothing to be had. */
+  return (viewer: ChatViewer, dish: Dish): Effect.Effect<Attempt> =>
+    photos.find(dish).pipe(
+      Effect.flatMap(({ candidates, retryAfter, unavailable }) => {
+        const none = unavailable.length === 0 ? Attempt.Nothing() : Attempt.Busy({ wait: retryAfter })
+        const [first, second] = fittingPhotos(dish, candidates)
+        if (first === undefined) {
+          return Effect.succeed(none)
+        }
+        // A file that cannot be fetched or decoded gives way to the next fitting one.
+        return keep(viewer, first).pipe(
+          Effect.catch((error) => (second === undefined ? Effect.fail(error) : keep(viewer, second))),
+          Effect.map((image) => Attempt.Found({ image })),
+          // A media host that did not answer may do so later. A file that cannot be used will not.
+          Effect.catch((error) =>
+            Effect.succeed(
+              error._tag === "FetchFailed" || error._tag === "FetchTimedOut" ? Attempt.Busy({ wait: retryAfter }) : none
+            )
+          )
+        )
+      }),
+      Effect.timeoutOrElse({
+        duration: lookupTimeout,
+        orElse: () => Effect.succeed(Attempt.Busy({ wait: Duration.zero }))
+      }),
+      // A card without a photo is fine, whatever went wrong. Search terms stay out of the log.
+      Effect.catchDefect(() => Effect.as(Effect.logWarning("A dish photo lookup crashed"), Attempt.Nothing()))
+    )
+})
+
+/**
+ * `DishPhotos` over the openly licensed photo sources. Each lookup is written down before it starts,
+ * so that one a busy source or a restart cut short is taken up again by `PhotoRetries`.
+ */
 export const DishPhotosLive = Layer.effect(
   DishPhotos,
   Effect.gen(function* () {
-    const photos = yield* PhotoSearch
-    const store = yield* MediaStore
-    const { maxImageBytes } = yield* MediaSettings
-    const sql = yield* SqlClient.SqlClient
+    const attempt = yield* makeAttempt
+    const lookups = yield* PhotoLookupStore
 
-    const keep = (viewer: ChatViewer, candidate: PhotoCandidate) =>
-      Effect.gen(function* () {
-        const bytes = yield* photos.download(candidate, maxImageBytes)
-        const mediaId = MediaId.make(randomUUID())
-        const records = yield* makeMediaRepository.pipe(
-          Effect.provideService(SqlClient.SqlClient, sql),
-          Effect.provideService(HouseholdScope, viewer)
-        )
-        const size = yield* store.save(viewer.householdId, mediaId, bytes)
-        yield* records.add(mediaId, size)
-        const image: RecipeImage = { mediaId, ...foundAttribution(candidate.ref, candidate.credit) }
-        return image
-      })
+    /** Without its record a lookup is only tried once, which is better than no photo at all. */
+    const unrecorded = <A>(fallback: A) =>
+      Effect.catchDefect(() => Effect.as(Effect.logWarning("A photo lookup was not recorded"), fallback))
 
     return DishPhotos.of({
-      find: (viewer, dish) =>
-        photos.find(dish).pipe(
-          Effect.flatMap(({ candidates }) =>
-            Effect.firstSuccessOf(
-              // A file that cannot be fetched or decoded gives way to the next fitting one.
-              [
-                Effect.fail("none" as const),
-                ...fittingPhotos(dish, candidates)
-                  .slice(0, 2)
-                  .map((c) => keep(viewer, c))
-              ]
-            )
-          ),
-          Effect.timeout(lookupTimeout),
-          Effect.option,
-          // A card without a photo is fine, whatever went wrong. Search terms stay out of the log.
-          Effect.catchDefect(() => Effect.as(Effect.logWarning("A dish photo lookup crashed"), Option.none()))
+      find: Effect.fn("DishPhotos.find")(function* (viewer, dish, target) {
+        const now = yield* DateTime.now
+        const due = nextTry({ attempts: 0, createdAt: now, now, wait: Duration.zero })
+        const id = yield* Option.match(due, {
+          onNone: () => Effect.succeed(Option.none<string>()),
+          onSome: (first) =>
+            lookups.open({ viewer, target, dish, now, due: first }).pipe(unrecorded(Option.none<string>()))
+        })
+        const result = yield* attempt(viewer, dish)
+        if (Option.isSome(id)) {
+          yield* Attempt.$match(result, {
+            Found: () => lookups.settle(id.value),
+            Nothing: () => lookups.settle(id.value),
+            Busy: ({ wait }) =>
+              Effect.flatMap(DateTime.now, (later) =>
+                Option.match(nextTry({ attempts: 0, createdAt: now, now: later, wait }), {
+                  onNone: () => lookups.settle(id.value),
+                  onSome: (next) => lookups.postpone(id.value, next)
+                })
+              )
+          }).pipe(unrecorded(undefined))
+        }
+        return result._tag === "Found" ? Option.some(result.image) : Option.none()
+      })
+    })
+  })
+)
+
+/**
+ * Takes up every lookup that is due, one at a time, and gives its target the photo. Busy sources
+ * postpone it with a growing pause until it is given up.
+ */
+export const retryDuePhotos = Effect.gen(function* () {
+  const attempt = yield* makeAttempt
+  const lookups = yield* PhotoLookupStore
+
+  const retry = Effect.fnUntraced(function* (lookup: PhotoLookup) {
+    // A try that keeps crashing is claimed again and again, so the count is checked here too.
+    if (triesUsedUp(lookup.attempts) || !(yield* lookups.wanted(lookup))) {
+      return yield* lookups.settle(lookup.id)
+    }
+    const result = yield* attempt(lookup.viewer, lookup.dish)
+    yield* Attempt.$match(result, {
+      Found: ({ image }) => Effect.andThen(lookups.deliver(lookup, image), lookups.settle(lookup.id)),
+      Nothing: () => lookups.settle(lookup.id),
+      Busy: ({ wait }) =>
+        Effect.flatMap(DateTime.now, (now) =>
+          Option.match(nextTry({ attempts: lookup.attempts, createdAt: lookup.createdAt, now, wait }), {
+            onNone: () => lookups.settle(lookup.id),
+            onSome: (due) => lookups.postpone(lookup.id, due)
+          })
         )
     })
+  })
+
+  const next = Effect.gen(function* () {
+    const now = yield* DateTime.now
+    const claimed = yield* lookups.claim(now, DateTime.addDuration(now, lease))
+    if (Option.isSome(claimed)) {
+      yield* retry(claimed.value)
+    }
+    return Option.isSome(claimed)
+  })
+
+  return Effect.asVoid(Effect.repeat(next, { while: (more) => more }))
+})
+
+/** Runs `retryDuePhotos` for as long as the process does. One app runs it. */
+export const PhotoRetries = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const run = yield* retryDuePhotos
+    yield* run.pipe(
+      // A run that fails, as with the database down, leaves its lookups for a later one.
+      Effect.catchDefect(() => Effect.logWarning("Retrying dish photos failed")),
+      Effect.repeat(Schedule.spaced(retriesEvery)),
+      Effect.forkScoped
+    )
   })
 )
