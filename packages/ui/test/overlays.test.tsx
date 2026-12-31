@@ -356,36 +356,40 @@ describe("ChangesAppliedCard undo", () => {
 describe("StepTimer", () => {
   const labels = { start: "Запустити", pause: "Пауза", resume: "Продовжити", reset: "Скинути", done: "Час вийшов" }
 
-  it("starts, pauses and finishes from its end time", async () => {
+  // Inside `act`, a tick's render and its effects (where `onDone` rings) are both flushed.
+  const passTime = (ms: number) => act(() => vi.advanceTimersByTime(ms))
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }))
+
+  it("starts, pauses and finishes from its end time", () => {
+    vi.useFakeTimers()
     let now = 0
     const clock = () => now
     const onDone = vi.fn()
     render(<StepTimer durationMs={180_000} labels={labels} now={clock} onDone={onDone} />)
     expect(screen.getByRole("timer").textContent).toBe("3:00")
 
-    await userEvent.click(screen.getByRole("button", { name: "Запустити" }))
+    press("Запустити")
     now = 61_000
-    await waitFor(() => {
-      expect(screen.getByRole("timer").textContent).toBe("1:59")
-    })
+    passTime(250)
+    expect(screen.getByRole("timer").textContent).toBe("1:59")
 
-    await userEvent.click(screen.getByRole("button", { name: "Пауза" }))
+    press("Пауза")
     now = 500_000
     expect(screen.getByRole("timer").textContent).toBe("1:59")
 
-    await userEvent.click(screen.getByRole("button", { name: "Продовжити" }))
+    press("Продовжити")
     now = 500_000 + 119_000
-    await waitFor(() => {
-      expect(screen.getAllByText("Час вийшов").length).toBeGreaterThan(0)
-    })
+    passTime(250)
+    expect(screen.getAllByText("Час вийшов").length).toBeGreaterThan(0)
     expect(screen.getByRole("timer").textContent).toBe("0:00")
     expect(onDone).toHaveBeenCalledOnce()
 
-    await userEvent.click(screen.getByRole("button", { name: "Скинути" }))
+    press("Скинути")
     expect(screen.getByRole("timer").textContent).toBe("3:00")
   })
 
-  it("stops ticking at zero and calls an inline onDone exactly once", async () => {
+  it("stops ticking at zero and calls an inline onDone exactly once", () => {
+    vi.useFakeTimers()
     let now = 0
     const clock = () => now
     const onDone = vi.fn()
@@ -402,11 +406,10 @@ describe("StepTimer", () => {
       />
     )
     const { rerender } = render(timer())
-    await userEvent.click(screen.getByRole("button", { name: "Запустити" }))
+    press("Запустити")
     now = 60_000
-    await waitFor(() => {
-      expect(screen.getByRole("timer").textContent).toBe("0:00")
-    })
+    passTime(250)
+    expect(screen.getByRole("timer").textContent).toBe("0:00")
     expect(onDone).toHaveBeenCalledOnce()
 
     const started = setInterval.mock.results.map((result): unknown => result.value)
@@ -416,7 +419,7 @@ describe("StepTimer", () => {
 
     // A parent that re-renders with a new arrow neither restarts the clock nor rings again.
     for (let i = 0; i < 3; i++) rerender(timer())
-    await new Promise((resolve) => setTimeout(resolve, 600))
+    passTime(600)
     expect(onDone).toHaveBeenCalledOnce()
     expect(setInterval.mock.calls.length).toBe(started.length)
   })
