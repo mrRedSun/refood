@@ -1,2 +1,1 @@
-/** Placeholder until the ticket that builds this package; see docs/ARCHITECTURE.md. */
-export const packageName = "@refood/agent"
+export * from "./LlmProvider.ts"
