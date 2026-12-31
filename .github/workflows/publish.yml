@@ -1,0 +1,55 @@
+name: Publish images
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# One run at a time, oldest first, so the `main` tag ends on the newest commit.
+concurrency:
+  group: publish-main
+  cancel-in-progress: false
+
+# Third-party actions are pinned to full commit SHAs (version in the comment); Dependabot proposes updates.
+# Signing in, building and pushing use the Docker CLI on the runner, so no other action holds the token.
+jobs:
+  publish:
+    name: Publish ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [api, bot]
+    env:
+      APP: ${{ matrix.app }}
+      IMAGE: ghcr.io/mrredsun/refood-${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Build ${{ matrix.app }}
+        run: |
+          docker build --build-arg APP="$APP" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.title=refood-$APP" \
+            --tag "$IMAGE:sha-$GITHUB_SHA" \
+            --tag "$IMAGE:main" \
+            .
+      - name: Sign in to GHCR
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Push ${{ matrix.app }}
+        run: |
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          docker push "$IMAGE:main"
+          echo "Pushed $IMAGE:sha-$GITHUB_SHA and $IMAGE:main" >> "$GITHUB_STEP_SUMMARY"
+      - name: Sign out of GHCR
+        if: always()
+        run: docker logout ghcr.io

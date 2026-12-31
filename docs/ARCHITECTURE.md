@@ -151,7 +151,7 @@ Each job works in its own scoped directory on tmpfs, removed on success, failure
 
 The model's evidence is itself model output, so it is checked before it counts.
 
-- `FromSource` is given only when the quoted span is found, on word boundaries and after normalizing case, whitespace and decimal commas, in the collected text: page text, captions, the transcript (a platform's auto-generated captions, fetched with the other captions), uploader comments or pasted text. The quoted span must hold exactly one amount, which is the claimed number with the claimed unit written after it (a piece may have no unit), and must name the ingredient. Anything else is `Estimated`.
+- `FromSource` is given only when the quoted span is found, on word boundaries and after normalizing case, whitespace and decimal commas, in the text collected from that same source: page text, captions, the transcript (a platform's auto-generated captions, fetched with the other captions), uploader comments or pasted text. The quoted span must hold exactly one amount, which is the claimed number with the claimed unit written after it (a piece may have no unit), and must name the ingredient. Anything else is `Estimated`.
 - `FromFrame` covers amounts read from a video frame or a photo, which cannot be checked against text. It is shown like an estimate, with the frame or photo it came from.
 - An amount stated in a page's JSON-LD or typed by a Member carries no confidence value.
 
@@ -228,9 +228,9 @@ How it is put together:
 
 - **One runtime.** `src/main.tsx` builds the only `ManagedRuntime`, over `WebApi`: the client `HttpApiClient` derives from the `RefoodApi` contract, with transport and decoding failures mapped to `ApiUnavailable`. Views receive a `Run` function through context and use hooks (`useRemote`) over the Effect values in `calls`; nothing fetches directly, and tests hand the same views a runtime over a fake `WebApi`.
 - **Session.** `GET /api/auth/me` decides between the sign-in screen and the app. Signing in is a plain `GET` form to the api's `/auth/sign-in?returnTo=…`, which redirects to Authelia and back. Writes are same-origin `fetch` calls, so the session cookie and the `Origin` header the api checks go with them.
-- **URL.** Each tab is a path (`/chat`, `/recipes`, `/plan`, `/profile`) and its own lazily loaded chunk. The HttpApi contract lives under `/api`, apart from `/health` and `/media`, and the api renders its own pages under `/auth`, `/invite` and `/oauth`; anything else is the web app, so a tab and an endpoint never share a path.
+- **URL.** Each tab is a path (`/chat`, `/recipes`, `/plan`, `/profile`) and its own lazily loaded chunk. The HttpApi contract lives under `/api`, apart from `/health` and `/media`, and the api renders its own pages under `/auth`, `/invite`, `/oauth`, `/privacy` and `/terms`; anything else is the web app, so a tab and an endpoint never share a path.
 - **Appearance and language.** Theme and language picked in Profile are kept on the device (`localStorage`) until the contract has an endpoint for the Member's settings. The language is the device's choice, else the Member's `locale`, else the browser's first language (the rule the api applies to `Accept-Language`). The theme follows the system's light or dark until one is picked.
-- **Serving.** `vite build` writes static files to `apps/web/dist`. In development Vite proxies the api's paths to `apps/api`; in production the same origin must serve both, with the api's paths routed to the api and every other path falling back to `index.html`.
+- **Serving.** `vite build` writes static files to `apps/web/dist`. In development Vite proxies the api's paths to `apps/api`. In production `apps/api` serves the bundle itself from `REFOOD_WEB_DIR`, which its image sets: files by name, hashed `/assets/` cached for a year and everything else revalidated, and `index.html` for any other `GET` outside the server's paths (`/api`, `/health`, `/auth`, `/invite`, `/mcp`, `/oauth`, `/media`, `/.well-known`, `/privacy`, `/terms`). [`docs/deploy.md`](deploy.md) is the runbook.
 
 ## Runtime flows
 
@@ -258,7 +258,7 @@ sequenceDiagram
 - The consent screen names the `client_id` host and the redirect host as well as `client_name`, and is served with `frame-ancestors 'none'`. Authorization responses carry `iss` (RFC 9207).
 - `/mcp` accepts only tokens issued for it as the audience. Authelia and Silpo tokens never pass through it in either direction.
 - Refresh token reuse revokes the whole grant. Codes, tokens and personal tokens are stored as hashes.
-- Personal tokens serve clients without OAuth. They have scopes and an expiry, are shown once, and can be revoked in Profile.
+- Personal tokens serve clients without OAuth. They have scopes and an expiry, are shown once, and can be revoked in Profile. A personal token holds `refood:destructive` only when the Member ticks it while making the token. The built-in agent takes no such scope: the marked-turn rule in "Untrusted content in turns" covers it instead.
 
 ### Silpo
 
