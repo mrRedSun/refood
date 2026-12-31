@@ -79,7 +79,7 @@ describe("recipeMacros", () => {
       ...Schema.encodeSync(RecipeContent)(content),
       servings: 2
     })
-    assert.deepStrictEqual(servingMacros(twoServings, override, 1), {
+    assert.deepStrictEqual(servingMacros(twoServings, override, PositiveQuantity.make(1)), {
       _tag: "Complete",
       totals: { kcal: 60, proteinG: 1.5, fatG: 4, carbsG: 4.5 }
     })

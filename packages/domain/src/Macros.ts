@@ -113,7 +113,7 @@ export const recipeMacros = (content: RecipeContent, override: Option.Option<Nut
 export const servingMacros = (
   content: RecipeContent,
   override: Option.Option<NutritionTotals>,
-  servings = 1
+  servings: PositiveQuantity = oneServing
 ): MacroTotal => {
   const whole = recipeMacros(content, override)
   return totalOf(scaleTotals(whole.totals, servings / content.servings), missingOf(whole))
