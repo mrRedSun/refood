@@ -18,6 +18,16 @@ const credit = {
   attributionLicense: Schema.Literals(["CC-BY", "CC-BY-SA"])
 }
 
+/** Licenses that need no attribution. */
+const UnattributedLicense = Schema.Literals(["CC0", "PD", "uploaded"])
+
+/**
+ * Licenses a dish photo may have, made from the two that `RecipeImage` uses so they can't drift
+ * apart. Non-commercial and no-derivatives licenses are refused.
+ */
+export const ImageLicense = Schema.Literals([...UnattributedLicense.literals, ...credit.attributionLicense.literals])
+export type ImageLicense = typeof ImageLicense.Type
+
 /** The license of a found photo, with the page and author it must be credited to. */
 export const PhotoCredit = Schema.Union([
   Schema.Struct({
@@ -80,7 +90,7 @@ const stored = { mediaId: MediaId, source: ImageSource }
 export const RecipeImage = Schema.Union([
   Schema.Struct({
     ...stored,
-    license: Schema.Literals(["CC0", "PD", "uploaded"]),
+    license: UnattributedLicense,
     sourceUrl: Schema.OptionFromNullOr(Schema.NonEmptyString),
     author: Schema.OptionFromNullOr(Schema.NonEmptyString)
   }),

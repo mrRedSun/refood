@@ -8,6 +8,7 @@ import {
 } from "@refood/db"
 import { NodeFileSystem } from "@effect/platform-node"
 import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
+import { PlanningAccess } from "@refood/mcp-server"
 import { Effect, Layer, Path } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
@@ -18,6 +19,7 @@ import { SecurityMiddleware } from "./http/Security.ts"
 import { MediaAccess } from "./media/MediaAccess.ts"
 import { MediaStore } from "./media/MediaStore.ts"
 import { OidcClient } from "./oidc/OidcClient.ts"
+import { SilpoLive } from "./Silpo.ts"
 import { ApiSettings } from "./Settings.ts"
 import { WebSessions } from "./WebSessions.ts"
 
@@ -38,6 +40,8 @@ export const RepositoriesLive = Layer.mergeAll(
   HouseholdRepositoryLive,
   InviteRepositoryLive,
   RecipeAccess.layer,
+  SilpoLive,
+  PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
   MediaAccess.layer
 ).pipe(Layer.provide(DatabaseLive))
 

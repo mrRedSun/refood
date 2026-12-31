@@ -33,10 +33,6 @@ export const Recipe = Schema.Struct({
 })
 export type Recipe = typeof Recipe.Type
 
-/** Licenses a dish photo may have. Non-commercial and no-derivatives licenses are refused. */
-export const ImageLicense = Schema.Literals(["CC0", "PD", "CC-BY", "CC-BY-SA", "uploaded"])
-export type ImageLicense = typeof ImageLicense.Type
-
 /**
  * The unchangeable content of a Recipe as it stood after one change. `macroOverride` replaces the
  * total computed from ingredients when a Member has entered one.

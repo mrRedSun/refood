@@ -1,0 +1,18 @@
+import { HttpApi } from "effect/http-api"
+import { AuthGroup, HouseholdsGroup, MediaGroup, RecipesGroup, SystemGroup } from "./Api.ts"
+import { CheckpointsGroup, PlansGroup, ShoppingListsGroup } from "./PlanningApi.ts"
+
+/**
+ * The `HttpApi` contract shared by `apps/api`, which serves it, and `apps/web`, which derives its
+ * client from it. Later slices add their groups here. Browser pages that `apps/api` renders itself
+ * (sign-in redirects and confirm pages) are routes of the app, not part of this contract.
+ */
+export class RefoodApi extends HttpApi.make("refood")
+  .add(SystemGroup)
+  .add(AuthGroup)
+  .add(HouseholdsGroup)
+  .add(RecipesGroup)
+  .add(PlansGroup)
+  .add(ShoppingListsGroup)
+  .add(CheckpointsGroup)
+  .add(MediaGroup) {}

@@ -181,7 +181,7 @@ const setup = Effect.gen(function* () {
     ),
     fetcher
   )
-  const app = yield* makeTestApp(state, UnusedOidc, "https://auth.test", fakeRecipeAccess(recipes), media)
+  const app = yield* makeTestApp(state, UnusedOidc, "https://auth.test", { recipes: fakeRecipeAccess(recipes), media })
   const home = HouseholdId.make(randomUUID())
   const olena = yield* member(state, "Olena", home)
   const stranger = yield* member(state, "Taras", HouseholdId.make(randomUUID()))

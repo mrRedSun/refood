@@ -2,6 +2,7 @@
 import comments from "@eslint-community/eslint-plugin-eslint-comments/configs"
 import js from "@eslint/js"
 import { defineConfig, globalIgnores } from "eslint/config"
+import reactHooks from "eslint-plugin-react-hooks"
 import { builtinModules } from "node:module"
 import tseslint from "typescript-eslint"
 import { importMatrix } from "./scripts/import-matrix.ts"
@@ -130,6 +131,17 @@ export default defineConfig(
   },
   ...importMatrixConfigs,
   {
+    name: "refood/react",
+    // Hooks also live in .ts files (useSpring, useLatest), so React packages are checked whole.
+    files: ["**/*.tsx", ...sources("packages/ui"), ...sources("apps/web")],
+    extends: [reactHooks.configs.flat.recommended],
+    languageOptions: {
+      parserOptions: {
+        ecmaFeatures: { jsx: true }
+      }
+    }
+  },
+  {
     name: "refood/static-workspace-imports",
     files: [...sources("packages"), ...sources("apps")],
     rules: {
@@ -139,7 +151,13 @@ export default defineConfig(
   {
     name: "refood/run-at-the-edge",
     files: [...sources("packages"), ...sources("apps")],
-    ignores: ["apps/*/src/main.{ts,tsx,mts,cts}", "{packages,apps}/*/test/**", "**/*.test.{ts,tsx,mts,cts}"],
+    // packages/importer/src/probe.ts is a developer's command line entry point, not imported by any app.
+    ignores: [
+      "apps/*/src/main.{ts,tsx,mts,cts}",
+      "packages/importer/src/probe.ts",
+      "{packages,apps}/*/test/**",
+      "**/*.test.{ts,tsx,mts,cts}"
+    ],
     rules: {
       // Repeats the dynamic import bans, because this no-restricted-syntax replaces the one above for these files.
       "no-restricted-syntax": ["error", ...dynamicImportBans, ...runnerBans]
