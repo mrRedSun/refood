@@ -38,6 +38,7 @@ pnpm install
 pnpm check       # format, workspace layout, lint, typecheck and tests: the same gate CI runs
 pnpm format      # rewrite formatting
 pnpm --filter @refood/api start
+pnpm --filter @refood/ui dev   # the design prototype: four tabs, three themes, uk/en
 ```
 
 Packages export their TypeScript sources directly, and Node runs the apps without a build step. `pnpm typecheck` is `tsc --build` over every package (declarations go to gitignored `.tsbuild/` folders).
