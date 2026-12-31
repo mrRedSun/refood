@@ -19,6 +19,7 @@ export * from "./PrivateData.ts"
 export * from "./ShoppingLists.ts"
 export * from "./SilpoStore.ts"
 export * from "./Translations.ts"
+export * from "./Telegram.ts"
 export {
   type FoodComCatalogue,
   type FoodComCatalogueOptions,

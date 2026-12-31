@@ -1,4 +1,10 @@
-import { HouseholdRepository, HouseholdScope, InviteRepository, McpAuthRepository } from "@refood/db"
+import {
+  HouseholdRepository,
+  HouseholdScope,
+  InviteRepository,
+  McpAuthRepository,
+  TelegramLinkRepository
+} from "@refood/db"
 import {
   CurrentMember,
   McpAccessNotFound,
@@ -136,6 +142,19 @@ export const McpAccessHandlers = HttpApiBuilder.group(
   })
 )
 
+export const TelegramHandlers = HttpApiBuilder.group(
+  RefoodApi,
+  "telegram",
+  Effect.fn(function* (handlers) {
+    const links = yield* TelegramLinkRepository
+    return handlers
+      .handle("list", () => Effect.flatMap(Effect.service(CurrentMember), (member) => links.list(member.id)))
+      .handle("unlink", ({ params }) =>
+        Effect.flatMap(Effect.service(CurrentMember), (member) => links.unlink(member.id, params.userId))
+      )
+  })
+)
+
 /** The `HttpApi` routes, with their handlers and the session middleware. */
 export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
   Layer.provide([
@@ -145,7 +164,8 @@ export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
     McpAccessHandlers,
     RecipeHandlers,
     PlanningHandlers,
-    MediaHandlers
+    MediaHandlers,
+    TelegramHandlers
   ]),
   Layer.provide(SessionAuthLive)
 )
