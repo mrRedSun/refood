@@ -8,7 +8,7 @@ export const contrastRatio = (foreground: string, background: string): number | 
 }
 
 /**
- * The `#rrggbb` colour seen where a translucent `rgb(r g b / a)` fill lies over an opaque one, or
+ * The `#rrggbb` colour seen where a translucent fill, written `rgb` with an alpha, lies over an opaque one, or
  * `undefined` if either is not written that way. Blur only averages the backdrop, so compositing over
  * its most contrary colour is the worst case.
  */
