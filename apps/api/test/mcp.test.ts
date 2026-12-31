@@ -343,7 +343,7 @@ describe("the MCP authorization flow against a test OIDC issuer", () => {
     Effect.gen(function* () {
       const { app, signIn } = yield* signedInApp
       const { session } = yield* signIn("/")
-      const created = yield* app.request("POST", "/mcp-access/tokens", {
+      const created = yield* app.request("POST", "/api/mcp-access/tokens", {
         session,
         json: { name: "script", scopes: ["plan:read"], expiresInDays: 1 }
       })
@@ -351,10 +351,10 @@ describe("the MCP authorization flow against a test OIDC issuer", () => {
       const { secret, token } = yield* Schema.decodeUnknownEffect(
         Schema.Struct({ secret: Schema.String, token: Schema.Struct({ id: Schema.String }) })
       )(yield* jsonBody(created))
-      const listed = yield* app.request("GET", "/mcp-access/tokens", { session })
+      const listed = yield* app.request("GET", "/api/mcp-access/tokens", { session })
       assert.notInclude(yield* Effect.promise(() => listed.text()), secret)
       assert.strictEqual((yield* callMcp(app, secret)).status, 200)
-      const revoked = yield* app.request("DELETE", `/mcp-access/tokens/${token.id}`, { session })
+      const revoked = yield* app.request("DELETE", `/api/mcp-access/tokens/${token.id}`, { session })
       assert.strictEqual(revoked.status, 204)
       assert.strictEqual((yield* callMcp(app, secret)).status, 401)
     })

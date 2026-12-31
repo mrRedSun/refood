@@ -10,7 +10,7 @@ import { MediaAccess } from "../../src/media/MediaAccess.ts"
 import { MediaStore } from "../../src/media/MediaStore.ts"
 import { RecipeTranslations } from "../../src/RecipeTranslations.ts"
 import { OidcClient } from "../../src/oidc/OidcClient.ts"
-import { ApiSettings, type ApiSettingsShape } from "../../src/Settings.ts"
+import { ApiSettings, type ApiSettingsShape, type LegalSettings } from "../../src/Settings.ts"
 import { SilpoDisabled } from "../../src/Silpo.ts"
 import { fakeFetcher, fakeMcpRepository, type TestDocument } from "./FakeMcp.ts"
 import { type FakeState, fakeRepositories } from "./Fakes.ts"
@@ -35,7 +35,11 @@ export const testSettings = (issuer: string): ApiSettingsShape => ({
     userAgent: "refood-test",
     theMealDbKey: Option.none()
   },
-  trustProxy: false
+  trustProxy: false,
+  legal: {
+    operatorName: "refood host",
+    contactEmail: Option.none()
+  }
 })
 
 /** An OIDC client that is never reached: endpoint tests start with a session. */
@@ -107,7 +111,8 @@ const testServices = (
   translations: Layer.Layer<RecipeTranslations>,
   planning: Layer.Layer<PlanningAccess | SilpoClient>,
   media: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>,
-  fetcher: Layer.Layer<GuardedFetch, Config.ConfigError>
+  fetcher: Layer.Layer<GuardedFetch, Config.ConfigError>,
+  legal?: LegalSettings
 ) =>
   Layer.mergeAll(
     fakeRepositories(state),
@@ -119,7 +124,7 @@ const testServices = (
     planning,
     media,
     SecureRandom.layerWebCrypto,
-    Layer.succeed(ApiSettings, testSettings(issuer)),
+    Layer.succeed(ApiSettings, { ...testSettings(issuer), ...(legal === undefined ? {} : { legal }) }),
     HttpServer.layerServices
   )
 
@@ -145,6 +150,8 @@ export const makeTestApp = (
     readonly documents?: ReadonlyMap<string, TestDocument>
     /** The guarded fetcher; by default one that serves `documents`. */
     readonly fetcher?: Layer.Layer<GuardedFetch, Config.ConfigError>
+    /** Operator details shown on `/privacy` and `/terms`. */
+    readonly legal?: LegalSettings
   } = {}
 ) =>
   serve(
@@ -156,7 +163,8 @@ export const makeTestApp = (
       options.translations ?? UnusedTranslations,
       options.planning ?? UnusedPlanning,
       options.media ?? UnusedMedia,
-      options.fetcher ?? fakeFetcher(options.documents ?? new Map())
+      options.fetcher ?? fakeFetcher(options.documents ?? new Map()),
+      options.legal
     ),
     options.logLines
   )

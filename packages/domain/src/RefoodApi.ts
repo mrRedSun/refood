@@ -12,8 +12,10 @@ import { CheckpointsGroup, PlansGroup, ShoppingListsGroup } from "./PlanningApi.
 
 /**
  * The `HttpApi` contract shared by `apps/api`, which serves it, and `apps/web`, which derives its
- * client from it. Later slices add their groups here. Browser pages that `apps/api` renders itself
- * (sign-in redirects and confirm pages) are routes of the app, not part of this contract.
+ * client from it. Later slices add their groups here, each under `/api`, so no endpoint shares a
+ * path with a page of the web app. `/health` and `/media/*` stay at their root paths, and browser
+ * pages that `apps/api` renders itself (sign-in redirects and confirm pages) are routes of the app,
+ * not part of this contract.
  */
 export class RefoodApi extends HttpApi.make("refood")
   .add(SystemGroup)

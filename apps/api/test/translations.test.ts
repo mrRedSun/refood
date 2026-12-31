@@ -81,10 +81,10 @@ const setup = (limits: TranslationLimits = roomy, translator: FakeTranslator = f
     const stranger = yield* member(state, "Taras", HouseholdId.make(randomUUID()))
     const recipe = yield* body(
       Created,
-      yield* app.request("POST", "/recipes", { session: olena.session, json: holubtsi })
+      yield* app.request("POST", "/api/recipes", { session: olena.session, json: holubtsi })
     )
     const path = (locale: string, fields?: string) =>
-      `/recipes/${recipe.id}/revisions/${recipe.revisionId}/translations/${locale}${fields === undefined ? "" : `?fields=${fields}`}`
+      `/api/recipes/${recipe.id}/revisions/${recipe.revisionId}/translations/${locale}${fields === undefined ? "" : `?fields=${fields}`}`
     return { app, olena, petro, stranger, recipe, path, translator }
   })
 
@@ -215,7 +215,7 @@ describe("reading a Recipe in the other language", () => {
         assert.strictEqual(response.status, 404, method)
         assert.strictEqual((yield* body(Tagged, response))._tag, "RecipeNotFound")
       }
-      const unknown = `/recipes/${recipe.id}/revisions/${randomUUID()}/translations/en`
+      const unknown = `/api/recipes/${recipe.id}/revisions/${randomUUID()}/translations/en`
       assert.strictEqual((yield* app.request("GET", unknown, { session: olena.session })).status, 404)
       assert.strictEqual((yield* app.request("DELETE", unknown, { session: olena.session })).status, 404)
       assert.strictEqual((yield* app.request("GET", path("en", "amounts"), { session: olena.session })).status, 400)

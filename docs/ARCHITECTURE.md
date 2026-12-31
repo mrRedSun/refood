@@ -203,7 +203,7 @@ A thin Effect `HttpApi` server and the main entry point for composition.
 
 A thin Telegram shell and the second entry point.
 
-- A Member links Telegram by opening a one-time link and signing in to Authelia in the browser. The link carries a random, single-use token that expires after 10 minutes and is bound to the Telegram **user id** that asked for it, not to the chat. After sign-in, a confirm page in `apps/api` (`/telegram/link/:token`) names the Telegram account and the access it gets, and the link is made only when the Member confirms there. This stops someone from sending their own link to a Member and getting their Telegram tied to that Member's account. The bot sends the link to the sender's private chat only, since another person in a group could open it and tie their account to the sender's Telegram. `GET` and `DELETE /telegram/links` list and remove a Member's links for Profile, and `/unlink` removes one from the chat. The reverse proxy must not log the path of the confirm page, which holds the token.
+- A Member links Telegram by opening a one-time link and signing in to Authelia in the browser. The link carries a random, single-use token that expires after 10 minutes and is bound to the Telegram **user id** that asked for it, not to the chat. After sign-in, a confirm page in `apps/api` (`/telegram/link/:token`) names the Telegram account and the access it gets, and the link is made only when the Member confirms there. This stops someone from sending their own link to a Member and getting their Telegram tied to that Member's account. The bot sends the link to the sender's private chat only, since another person in a group could open it and tie their account to the sender's Telegram. `GET` and `DELETE /api/telegram/links` list and remove a Member's links for Profile, and `/unlink` removes one from the chat. The reverse proxy must not log the path of the confirm page, which holds the token.
 - Updates are parsed into a `Command` union by a pure router.
 - One fiber per chat and forum topic keeps messages in order while chats run side by side, with bounded queues. `/reset` and `/unlink` interrupt the sender's running work. Buttons run beside the chat, so Undo does not wait for an import.
 - A private chat talks to the same agent as the web app, with Undo. Links and photos import with a status message that is edited in place; a finished import is saved as a Recipe with its own AgentCheckpoint.
@@ -218,6 +218,14 @@ A mobile-first PWA: Vite, React 19, TanStack Router, Tailwind v4 and `motion/rea
 - **Recipes:** the library, import, and the fullscreen CookingSession with Wake Lock, step timers inline, a servings scaler and Ask Chef.
 - **Weekly Plan:** MealSlots, a batch-prep tray, and the Silpo shopping drawer.
 - **Profile:** language, theme, targets, Household, KitchenNotes, SilpoConnection, and connected MCP clients.
+
+How it is put together:
+
+- **One runtime.** `src/main.tsx` builds the only `ManagedRuntime`, over `WebApi`: the client `HttpApiClient` derives from the `RefoodApi` contract, with transport and decoding failures mapped to `ApiUnavailable`. Views receive a `Run` function through context and use hooks (`useRemote`) over the Effect values in `calls`; nothing fetches directly, and tests hand the same views a runtime over a fake `WebApi`.
+- **Session.** `GET /api/auth/me` decides between the sign-in screen and the app. Signing in is a plain `GET` form to the api's `/auth/sign-in?returnTo=…`, which redirects to Authelia and back. Writes are same-origin `fetch` calls, so the session cookie and the `Origin` header the api checks go with them.
+- **URL.** Each tab is a path (`/chat`, `/recipes`, `/plan`, `/profile`) and its own lazily loaded chunk. The HttpApi contract lives under `/api`, apart from `/health` and `/media`, and the api renders its own pages under `/auth`, `/invite` and `/oauth`; anything else is the web app, so a tab and an endpoint never share a path.
+- **Appearance and language.** Theme and language picked in Profile are kept on the device (`localStorage`) until the contract has an endpoint for the Member's settings. The language is the device's choice, else the Member's `locale`, else the browser's first language (the rule the api applies to `Accept-Language`). The theme follows the system's light or dark until one is picked.
+- **Serving.** `vite build` writes static files to `apps/web/dist`. In development Vite proxies the api's paths to `apps/api`; in production the same origin must serve both, with the api's paths routed to the api and every other path falling back to `index.html`.
 
 ## Runtime flows
 

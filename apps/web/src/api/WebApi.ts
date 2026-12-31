@@ -1,0 +1,90 @@
+import {
+  RefoodApi,
+  type AlreadyInHousehold,
+  type CreatedInvite,
+  type HouseholdRequired,
+  type SignInRequired,
+  type HouseholdView,
+  type SignedInMember
+} from "@refood/domain"
+import { Context, Data, Effect, Layer, Option } from "effect"
+import { FetchHttpClient } from "effect/http"
+import { HttpApiClient } from "effect/http-api"
+
+/**
+ * The api could not be reached or answered something the contract does not describe: offline, a
+ * proxy error, a response that does not parse. The Member can try again.
+ */
+export class ApiUnavailable extends Data.TaggedError("ApiUnavailable")<{ readonly cause: unknown }> {}
+
+/** Everything the web app asks of apps/api. Views reach it through hooks, never by fetching. */
+export interface WebApiShape {
+  /** The signed-in Member, or `SignInRequired` when the session cookie is missing or expired. */
+  readonly me: Effect.Effect<SignedInMember, SignInRequired | ApiUnavailable>
+  readonly signOut: Effect.Effect<void, ApiUnavailable>
+  /** The Member's Household, or none while they have not created or joined one. */
+  readonly currentHousehold: Effect.Effect<Option.Option<HouseholdView>, SignInRequired | ApiUnavailable>
+  readonly createHousehold: (
+    name: string
+  ) => Effect.Effect<HouseholdView, SignInRequired | AlreadyInHousehold | ApiUnavailable>
+  /** A single-use invite link to the Member's Household. Its token is shown only in this answer. */
+  readonly createInvite: Effect.Effect<CreatedInvite, SignInRequired | HouseholdRequired | ApiUnavailable>
+}
+
+const unavailable = (cause: unknown) => Effect.fail(new ApiUnavailable({ cause }))
+const transportFailures = { HttpClientError: unavailable, SchemaError: unavailable, TimeoutError: unavailable } as const
+/** No call waits longer than this. On expiry the request is aborted and reads as `ApiUnavailable`. */
+const callTimeout = "10 seconds"
+
+export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/WebApi") {
+  /**
+   * The client derived from the `RefoodApi` contract, against the api at `baseUrl` (the page's own
+   * origin in the app, so the session cookie goes with every request and writes carry its `Origin`).
+   */
+  static readonly layer = (baseUrl: string) =>
+    Layer.effect(
+      WebApi,
+      Effect.gen(function* () {
+        const client = yield* HttpApiClient.make(RefoodApi, { baseUrl })
+        return WebApi.of({
+          me: client.auth.me().pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+          signOut: client.auth
+            .signOut()
+            .pipe(Effect.asVoid, Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+          currentHousehold: client.households.current().pipe(
+            Effect.map(Option.some),
+            Effect.timeout(callTimeout),
+            Effect.catchTags({
+              ...transportFailures,
+              HouseholdRequired: () => Effect.succeed(Option.none<HouseholdView>())
+            })
+          ),
+          createHousehold: (name) =>
+            client.households
+              .create({ payload: { name } })
+              .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+          createInvite: client.households
+            .createInvite()
+            .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures))
+        })
+      })
+    )
+
+  /** The client over the browser's `fetch`. */
+  static readonly live = (baseUrl: string) => WebApi.layer(baseUrl).pipe(Layer.provide(FetchHttpClient.layer))
+}
+
+const withApi = <A, E>(f: (api: WebApiShape) => Effect.Effect<A, E>): Effect.Effect<A, E, WebApi> =>
+  Effect.flatMap(Effect.service(WebApi), f)
+
+/**
+ * Each call as an Effect value that needs `WebApi`. The ones without arguments are constants, so a hook
+ * that runs one gets the same Effect on every render.
+ */
+export const calls = {
+  me: withApi((api) => api.me),
+  signOut: withApi((api) => api.signOut),
+  currentHousehold: withApi((api) => api.currentHousehold),
+  createHousehold: (name: string) => withApi((api) => api.createHousehold(name)),
+  createInvite: withApi((api) => api.createInvite)
+} as const

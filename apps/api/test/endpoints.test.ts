@@ -28,7 +28,7 @@ const decoded = <S extends Schema.Top & { readonly DecodingServices: never }>(sc
 /** A new invite of the Member's Household: its id and the path of its link. */
 const createInvite = (app: Effect.Success<ReturnType<typeof makeTestApp>>, session: string) =>
   Effect.gen(function* () {
-    const response = yield* app.request("POST", "/households/current/invites", { session })
+    const response = yield* app.request("POST", "/api/households/current/invites", { session })
     assert.strictEqual(response.status, 201)
     const created = yield* decoded(Created, response)
     return { id: created.invite.id, url: created.url, path: new URL(created.url).pathname }
@@ -42,7 +42,7 @@ const householdOf = (state: FakeState, id: MemberId): Option.Option<HouseholdId>
 const householdWithInvite = (state: FakeState, app: Effect.Success<ReturnType<typeof makeTestApp>>) =>
   Effect.gen(function* () {
     const host = yield* member(state, "Hanna")
-    yield* app.request("POST", "/households", { session: host.session, json: { name: "Kovalenko kitchen" } })
+    yield* app.request("POST", "/api/households", { session: host.session, json: { name: "Kovalenko kitchen" } })
     const { path, url } = yield* createInvite(app, host.session)
     return { host, path, url }
   })
@@ -65,7 +65,7 @@ describe("apps/api endpoints", () => {
       const app = yield* makeTestApp(state)
       const olena = yield* member(state, "Olena")
       for (const origin of ["https://evil.example", null, "null", "https://refood.test.evil.example"]) {
-        const response = yield* app.request("POST", "/households", {
+        const response = yield* app.request("POST", "/api/households", {
           session: olena.session,
           origin,
           json: { name: "Home" }
@@ -73,7 +73,7 @@ describe("apps/api endpoints", () => {
         assert.strictEqual(response.status, 403, String(origin))
       }
       assert.isTrue(Option.isNone(householdOf(state, olena.id)))
-      const signOut = yield* app.request("POST", "/auth/sign-out", { session: olena.session, origin: null })
+      const signOut = yield* app.request("POST", "/api/auth/sign-out", { session: olena.session, origin: null })
       assert.strictEqual(signOut.status, 403)
       assert.strictEqual(state.sessions.size, 1)
     })
@@ -104,12 +104,12 @@ describe("apps/api endpoints", () => {
       const state = emptyState()
       const app = yield* makeTestApp(state)
       for (const session of [undefined, "a".repeat(43), "not-a-token"]) {
-        const response = yield* app.request("GET", "/auth/me", session === undefined ? {} : { session })
+        const response = yield* app.request("GET", "/api/auth/me", session === undefined ? {} : { session })
         assert.strictEqual(response.status, 401)
         assert.deepStrictEqual(yield* json(response), { _tag: "SignInRequired" })
       }
       const taras = yield* member(state, "Taras", "uk")
-      const me = yield* app.request("GET", "/auth/me", { session: taras.session })
+      const me = yield* app.request("GET", "/api/auth/me", { session: taras.session })
       assert.deepStrictEqual(yield* json(me), { id: taras.id, displayName: "Taras", locale: "uk", householdId: null })
     })
   )
@@ -119,11 +119,11 @@ describe("apps/api endpoints", () => {
       const state = emptyState()
       const app = yield* makeTestApp(state)
       const olena = yield* member(state, "Olena")
-      const response = yield* app.request("POST", "/auth/sign-out", { session: olena.session })
+      const response = yield* app.request("POST", "/api/auth/sign-out", { session: olena.session })
       assert.strictEqual(response.status, 204)
       assert.strictEqual(setCookie(response, "__Host-refood_session"), "")
       assert.include(cookieAttributes(response, "__Host-refood_session"), "max-age=0")
-      assert.strictEqual((yield* app.request("GET", "/auth/me", { session: olena.session })).status, 401)
+      assert.strictEqual((yield* app.request("GET", "/api/auth/me", { session: olena.session })).status, 401)
     })
   )
 
@@ -132,22 +132,25 @@ describe("apps/api endpoints", () => {
       const state = emptyState()
       const app = yield* makeTestApp(state)
       const maria = yield* member(state, "Maria")
-      const missing = yield* app.request("GET", "/households/current", { session: maria.session })
+      const missing = yield* app.request("GET", "/api/households/current", { session: maria.session })
       assert.strictEqual(missing.status, 409)
       assert.deepStrictEqual(yield* json(missing), { _tag: "HouseholdRequired" })
 
-      const created = yield* app.request("POST", "/households", { session: maria.session, json: { name: "  Home  " } })
+      const created = yield* app.request("POST", "/api/households", {
+        session: maria.session,
+        json: { name: "  Home  " }
+      })
       assert.strictEqual(created.status, 201)
-      const view = yield* app.request("GET", "/households/current", { session: maria.session })
+      const view = yield* app.request("GET", "/api/households/current", { session: maria.session })
       const body = yield* text(view)
       assert.include(body, '"name":"Home"')
       assert.notInclude(body, "weightKg")
       assert.notInclude(body, "body")
 
-      const again = yield* app.request("POST", "/households", { session: maria.session, json: { name: "Dacha" } })
+      const again = yield* app.request("POST", "/api/households", { session: maria.session, json: { name: "Dacha" } })
       assert.strictEqual(again.status, 409)
       assert.deepStrictEqual(yield* json(again), { _tag: "AlreadyInHousehold" })
-      const empty = yield* app.request("POST", "/households", { session: maria.session, json: { name: "   " } })
+      const empty = yield* app.request("POST", "/api/households", { session: maria.session, json: { name: "   " } })
       assert.strictEqual(empty.status, 400)
     })
   )
@@ -216,7 +219,7 @@ describe("apps/api endpoints", () => {
       assert.include(yield* text(expired), "expired")
 
       const revocable = yield* createInvite(app, host.session)
-      const revoke = yield* app.request("DELETE", `/households/current/invites/${revocable.id}`, {
+      const revoke = yield* app.request("DELETE", `/api/households/current/invites/${revocable.id}`, {
         session: host.session
       })
       assert.strictEqual(revoke.status, 204)
@@ -226,7 +229,7 @@ describe("apps/api endpoints", () => {
 
       const listed = yield* decoded(
         Listed,
-        yield* app.request("GET", "/households/current/invites", { session: host.session })
+        yield* app.request("GET", "/api/households/current/invites", { session: host.session })
       )
       assert.deepStrictEqual(listed.map((value) => value.status).sort(), ["Expired", "Revoked", "Used"])
       assert.isTrue(Option.isNone(householdOf(state, second.id)))
@@ -252,7 +255,7 @@ describe("apps/api endpoints", () => {
       const app = yield* makeTestApp(state)
       const { path } = yield* householdWithInvite(state, app)
       const other = yield* member(state, "Iryna")
-      yield* app.request("POST", "/households", { session: other.session, json: { name: "Own place" } })
+      yield* app.request("POST", "/api/households", { session: other.session, json: { name: "Own place" } })
       assert.strictEqual((yield* app.request("GET", path, { session: other.session })).status, 409)
       const posted = yield* app.request("POST", path, { session: other.session, form: {} })
       assert.strictEqual(posted.status, 409)
@@ -267,14 +270,16 @@ describe("apps/api endpoints", () => {
       const { host } = yield* householdWithInvite(state, app)
       const [invite] = [...state.invites.values()]
       const stranger = yield* member(state, "Mykola")
-      yield* app.request("POST", "/households", { session: stranger.session, json: { name: "Elsewhere" } })
+      yield* app.request("POST", "/api/households", { session: stranger.session, json: { name: "Elsewhere" } })
 
-      const current = yield* text(yield* app.request("GET", "/households/current", { session: stranger.session }))
+      const current = yield* text(yield* app.request("GET", "/api/households/current", { session: stranger.session }))
       assert.notInclude(current, "Kovalenko kitchen")
       assert.notInclude(current, host.id)
-      const list = yield* json(yield* app.request("GET", "/households/current/invites", { session: stranger.session }))
+      const list = yield* json(
+        yield* app.request("GET", "/api/households/current/invites", { session: stranger.session })
+      )
       assert.deepStrictEqual(list, [])
-      const revoke = yield* app.request("DELETE", `/households/current/invites/${invite?.id ?? ""}`, {
+      const revoke = yield* app.request("DELETE", `/api/households/current/invites/${invite?.id ?? ""}`, {
         session: stranger.session
       })
       assert.strictEqual(revoke.status, 404)
@@ -283,10 +288,10 @@ describe("apps/api endpoints", () => {
 
       const lone = yield* member(state, "Lone")
       for (const [method, path] of [
-        ["GET", "/households/current"],
-        ["GET", "/households/current/invites"],
-        ["POST", "/households/current/invites"],
-        ["DELETE", `/households/current/invites/${invite?.id ?? ""}`]
+        ["GET", "/api/households/current"],
+        ["GET", "/api/households/current/invites"],
+        ["POST", "/api/households/current/invites"],
+        ["DELETE", `/api/households/current/invites/${invite?.id ?? ""}`]
       ] as const) {
         assert.strictEqual((yield* app.request(method, path, { session: lone.session })).status, 409, path)
       }
@@ -298,7 +303,7 @@ describe("apps/api endpoints", () => {
       const state = emptyState()
       const app = yield* makeTestApp(state)
       const host = yield* member(state, "<b>Host</b>")
-      yield* app.request("POST", "/households", {
+      yield* app.request("POST", "/api/households", {
         session: host.session,
         json: { name: `<script>alert("x")</script>` }
       })

@@ -45,7 +45,7 @@ export type SignedInMember = typeof SignedInMember.Type
 /** The Member a request's session belongs to, provided by `SessionAuth`. */
 export class CurrentMember extends Context.Service<CurrentMember, SignedInMember>()("@refood/domain/CurrentMember") {}
 
-/** The request has no valid session. The web app sends the Member to `/auth/login`. */
+/** The request has no valid session. The web app sends the Member to `/auth/sign-in`. */
 export class SignInRequired extends Schema.TaggedError<SignInRequired>()(
   "SignInRequired",
   {},
@@ -95,7 +95,7 @@ export class AuthGroup extends HttpApiGroup.make("auth")
     HttpApiEndpoint.get("me", "/me", { success: SignedInMember }).middleware(SessionAuth),
     HttpApiEndpoint.post("signOut", "/sign-out", { success: HttpApiSchema.NoContent })
   )
-  .prefix("/auth") {}
+  .prefix("/api/auth") {}
 
 /** The Member's Household and the Members in it. Nobody's body data is part of this. */
 export const HouseholdView = Schema.Struct({
@@ -130,7 +130,7 @@ export class HouseholdsGroup extends HttpApiGroup.make("households")
     })
   )
   .middleware(SessionAuth)
-  .prefix("/households") {}
+  .prefix("/api/households") {}
 
 /** The Member's MCP access, for Profile: connected clients and personal tokens. */
 export class McpAccessGroup extends HttpApiGroup.make("mcpAccess")
@@ -153,7 +153,7 @@ export class McpAccessGroup extends HttpApiGroup.make("mcpAccess")
     })
   )
   .middleware(SessionAuth)
-  .prefix("/mcp-access") {}
+  .prefix("/api/mcp-access") {}
 
 /** A Recipe as the api returns it: the aggregate with the content of its current revision. */
 export const RecipeView = Schema.Struct({
@@ -393,7 +393,7 @@ export class RecipesGroup extends HttpApiGroup.make("recipes")
     })
   )
   .middleware(SessionAuth)
-  .prefix("/recipes") {}
+  .prefix("/api/recipes") {}
 
 const WebpBytes = Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "image/webp" }))
 
@@ -426,4 +426,4 @@ export class TelegramGroup extends HttpApiGroup.make("telegram")
     })
   )
   .middleware(SessionAuth)
-  .prefix("/telegram") {}
+  .prefix("/api/telegram") {}
