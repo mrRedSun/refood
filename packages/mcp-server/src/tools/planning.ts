@@ -88,11 +88,16 @@ export const planningTools = [
     }),
     scopes: ["plan:write"],
     readOnly: false,
+    risk: "mayDestroy",
     run: ({ weekStart, day, meal, recipeId, servings }, context) =>
       Effect.gen(function* () {
         const { plan, slots } = yield* ensurePlan(context, weekStart)
         const input = { day, meal, recipeId: Option.fromNullOr(recipeId), servings }
         const existing = slots.find((slot) => slot.day === day && slot.meal === meal)
+        // Emptying a slot, or putting another Recipe in it, drops a planned meal.
+        if (existing !== undefined && Option.isSome(existing.recipeId) && existing.recipeId.value !== recipeId) {
+          yield* context.authorize([], "destructive")
+        }
         const slot = yield* context.change(
           existing === undefined
             ? context.repositories.plans.addSlot(plan.id, input)
