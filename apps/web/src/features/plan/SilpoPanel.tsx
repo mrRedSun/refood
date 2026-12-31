@@ -1,0 +1,329 @@
+import type { SilpoProductId } from "@refood/domain"
+import { Button, Icon, ListGroup, ListRow, RotateCcw, Sheet, ShoppingBasket, type Change } from "@refood/ui"
+import { useNavigate } from "@tanstack/react-router"
+import { Option } from "effect"
+import { useState } from "react"
+import { outcomeOf } from "../../api/remote.ts"
+import { useRun } from "../../api/Run.tsx"
+import type { CartError } from "../../api/planApi.ts"
+import type { CartSyncResult, ItemMatch, ShoppingList, ShoppingListItemId } from "../../api/planContract.ts"
+import { withApi } from "../../api/WebApi.ts"
+import { useNotices } from "../../app/Notices.tsx"
+import { useI18n } from "../../i18n/I18n.tsx"
+import { formatNumber } from "../../i18n/plural.ts"
+import { readyToUndo, type UndoState } from "../undo/undo.ts"
+import { UndoableCard } from "../undo/UndoableCard.tsx"
+import { useUndo } from "../undo/useUndo.ts"
+import { cartLines, diffLines, estimatedTotal, matchedItems, type Choices, type Matched } from "./shopping.ts"
+
+export type SilpoProblem = "notConnected" | "reauthorize" | "toolChanged" | "unreachable" | "failed"
+
+export const silpoProblem = (error: CartError | { readonly _tag: "UnexpectedFailure" }): SilpoProblem => {
+  switch (error._tag) {
+    case "SilpoCartRefused":
+      return error.reason === "NotConnected" ? "notConnected" : "reauthorize"
+    case "SilpoCartDown":
+      return error.reason === "ToolUnavailable" ? "toolChanged" : "unreachable"
+    case "SignInRequired":
+    case "HouseholdRequired":
+    case "ShoppingListNotFound":
+    case "ShoppingItemNotFound":
+    case "RevisionConflict":
+    case "ApiUnavailable":
+    case "UnexpectedFailure":
+      return "failed"
+  }
+}
+
+interface Found {
+  readonly matches: readonly ItemMatch[]
+  readonly names: ReadonlyMap<ShoppingListItemId, string>
+}
+
+interface Applied {
+  readonly result: CartSyncResult
+  readonly undo: UndoState
+}
+
+const Problem = ({ problem }: { readonly problem: SilpoProblem }) => {
+  const { t } = useI18n()
+  const navigate = useNavigate()
+  const toProfile = () => {
+    void navigate({ to: "/profile" })
+  }
+  switch (problem) {
+    case "notConnected":
+    case "reauthorize":
+      return (
+        <div role="status" className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4">
+          <p className="text-headline text-text">{t.shopping.connectTitle}</p>
+          <p className="text-callout text-text-muted">
+            {problem === "notConnected" ? t.shopping.connectHint : t.shopping.reconnectHint}
+          </p>
+          <Button variant="secondary" onClick={toProfile}>
+            {t.shopping.goToProfile}
+          </Button>
+        </div>
+      )
+    case "toolChanged":
+    case "unreachable":
+    case "failed":
+      return (
+        <p role="alert" className="text-callout text-danger">
+          {problem === "toolChanged"
+            ? t.shopping.toolChanged
+            : problem === "unreachable"
+              ? t.shopping.unreachable
+              : t.shopping.saveFailed}
+        </p>
+      )
+  }
+}
+
+const SwapSheet = ({
+  entry,
+  onPick,
+  onClose
+}: {
+  readonly entry: Matched | undefined
+  readonly onPick: (itemId: ShoppingListItemId, productId: SilpoProductId) => void
+  readonly onClose: () => void
+}) => {
+  const { t } = useI18n()
+  return (
+    <Sheet
+      open={entry !== undefined}
+      onClose={onClose}
+      title={entry === undefined ? "" : t.shopping.swapTitle(entry.item.name)}
+      closeLabel={t.close}
+    >
+      {entry === undefined ? null : (
+        <ListGroup>
+          {entry.match.candidates.map((product) => (
+            <ListRow
+              key={product.productId}
+              title={product.title}
+              description={product.inStock ? t.shopping.price(product.price, product.unit) : t.shopping.outOfStock}
+              {...(product.inStock
+                ? {
+                    onPress: () => {
+                      onPick(entry.item.id, product.productId)
+                    }
+                  }
+                : {})}
+            />
+          ))}
+        </ListGroup>
+      )}
+    </Sheet>
+  )
+}
+
+/** Live Silpo products for what is still to buy, and one tap to put them in the cart. */
+export const SilpoPanel = ({ list, busy }: { readonly list: ShoppingList; readonly busy: boolean }) => {
+  const { t, locale } = useI18n()
+  const run = useRun()
+  const undoCheckpoint = useUndo()
+  const { notify } = useNotices()
+  // What Silpo answered, with the name each line had when it was asked about.
+  const [found, setFound] = useState<Found | undefined>(undefined)
+  const [choices, setChoices] = useState<Choices>(new Map())
+  const [working, setWorking] = useState(false)
+  const [problem, setProblem] = useState<SilpoProblem | undefined>(undefined)
+  const [applied, setApplied] = useState<Applied | undefined>(undefined)
+  const [swapping, setSwapping] = useState<ShoppingListItemId | undefined>(undefined)
+
+  /** The answers that still fit: a renamed line is asked about again. */
+  const stillFitting = (answer: Found | undefined): readonly ItemMatch[] =>
+    answer?.matches.filter((match) =>
+      list.items.some((item) => item.id === match.itemId && answer.names.get(item.id) === item.name)
+    ) ?? []
+  const matches = stillFitting(found)
+  const matched = matchedItems(list.items, matches, choices)
+  const pendingItems = list.items.filter((item) => !item.checked)
+
+  const find = async (): Promise<readonly ItemMatch[] | undefined> => {
+    const outcome = outcomeOf(await run(withApi((api) => api.matchList(list.id))))
+    if (outcome._tag === "Ok") {
+      setFound({ matches: outcome.value, names: new Map(list.items.map((item) => [item.id, item.name])) })
+      return outcome.value
+    }
+    if (outcome._tag === "Err") setProblem(silpoProblem(outcome.error))
+    return undefined
+  }
+
+  const sync = async () => {
+    // Asks Silpo only when some line has no answer yet.
+    const known = pendingItems.every((item) => matches.some((match) => match.itemId === item.id))
+      ? matches
+      : await find()
+    if (known === undefined) return
+    const lines = cartLines(matchedItems(list.items, known, choices))
+    if (lines.length === 0) {
+      notify(t.shopping.nothingToAdd)
+      return
+    }
+    const outcome = outcomeOf(await run(withApi((api) => api.syncCart(list.id, list.version, lines))))
+    if (outcome._tag === "Err") {
+      setProblem(silpoProblem(outcome.error))
+      return
+    }
+    if (outcome._tag !== "Ok") return
+    setApplied({ result: outcome.value, undo: readyToUndo })
+    notify(
+      Option.isNone(outcome.value.checkpointId)
+        ? t.shopping.nothingToAdd
+        : t.shopping.synced(outcome.value.changed.filter((change) => change.to > change.from).length)
+    )
+  }
+
+  const busyWith = (work: () => Promise<unknown>) => {
+    setWorking(true)
+    setProblem(undefined)
+    void work().finally(() => {
+      setWorking(false)
+    })
+  }
+
+  const changes = (result: CartSyncResult): readonly Change[] =>
+    diffLines(result.changed, found?.matches ?? []).map((line): Change => {
+      const name = Option.match(line.product, {
+        onNone: () => t.shopping.unnamedProduct,
+        onSome: (product) => `${product.title} · ${t.shopping.price(product.price, product.unit)}`
+      })
+      return {
+        kind: line.from === 0 ? "added" : line.to === 0 ? "removed" : "changed",
+        text:
+          line.from === 0
+            ? `${name} · × ${formatNumber(locale, line.to)}`
+            : `${name} · ${t.shopping.quantityChange(line.from, line.to)}`
+      }
+    })
+
+  const undo = (result: CartSyncResult) => {
+    Option.map(result.checkpointId, (checkpointId) =>
+      undoCheckpoint(checkpointId, (state) => {
+        setApplied((current) => (current?.result === result ? { result, undo: state } : current))
+      })
+    )
+  }
+
+  return (
+    <section aria-label={t.shopping.silpo} className="flex flex-col gap-3 px-4">
+      <h2 className="text-footnote font-medium text-text-muted">{t.shopping.silpo}</h2>
+      {problem === undefined ? null : <Problem problem={problem} />}
+      {matched.length === 0 ? null : (
+        <>
+          <ListGroup>
+            {matched.map((entry) => (
+              <ListRow
+                key={entry.item.id}
+                title={Option.match(entry.product, {
+                  onNone: () => t.shopping.notFound,
+                  onSome: (product) => product.title
+                })}
+                description={Option.match(entry.product, {
+                  onNone: () => entry.item.name,
+                  onSome: (product) =>
+                    [
+                      entry.item.name,
+                      t.shopping.price(product.price, product.unit),
+                      ...(entry.substituted ? [t.shopping.substituted] : [])
+                    ].join(" · ")
+                })}
+                {...(entry.match.candidates.length === 0
+                  ? {}
+                  : {
+                      trailing: (
+                        <Button
+                          variant="ghost"
+                          icon={RotateCcw}
+                          aria-label={t.shopping.swap(entry.item.name)}
+                          onClick={() => {
+                            setSwapping(entry.item.id)
+                          }}
+                        >
+                          <span aria-hidden="true">{`× ${formatNumber(locale, entry.quantity)}`}</span>
+                        </Button>
+                      )
+                    })}
+              />
+            ))}
+          </ListGroup>
+          <p className="px-1 text-callout font-semibold tabular-nums text-text">
+            {t.shopping.total(estimatedTotal(matched))}
+          </p>
+        </>
+      )}
+      <Button
+        size="lg"
+        fullWidth
+        icon={ShoppingBasket}
+        disabled={working || busy || pendingItems.length === 0}
+        aria-busy={working}
+        onClick={() => {
+          busyWith(sync)
+        }}
+      >
+        {t.shopping.sync}
+      </Button>
+      {matches.length === 0 ? (
+        <Button
+          variant="secondary"
+          fullWidth
+          disabled={working || pendingItems.length === 0}
+          onClick={() => {
+            busyWith(find)
+          }}
+        >
+          {t.shopping.find}
+        </Button>
+      ) : null}
+      {working ? (
+        <p role="status" className="text-center text-footnote text-text-muted">
+          {t.shopping.working}
+        </p>
+      ) : null}
+      {applied === undefined || Option.isNone(applied.result.checkpointId) ? null : (
+        <UndoableCard
+          title={t.shopping.synced(applied.result.changed.filter((change) => change.to > change.from).length)}
+          changes={changes(applied.result)}
+          state={applied.undo}
+          onUndo={() => {
+            undo(applied.result)
+          }}
+        />
+      )}
+      {applied !== undefined && applied.result.notApplied.length > 0 ? (
+        <p role="alert" className="text-footnote text-danger">
+          {t.shopping.notApplied(applied.result.notApplied.length)}
+        </p>
+      ) : null}
+      {applied !== undefined && !applied.result.verified ? (
+        <p role="alert" className="text-footnote text-danger">
+          {t.shopping.unverified}
+        </p>
+      ) : null}
+      <a
+        href="https://silpo.ua/"
+        target="_blank"
+        rel="noreferrer"
+        className="flex min-h-11 items-center justify-center gap-2 text-callout font-semibold text-accent"
+      >
+        <Icon icon={ShoppingBasket} size={16} />
+        {t.shopping.openSilpo}
+      </a>
+      <p className="text-center text-footnote text-text-muted">{t.shopping.orderHint}</p>
+      <SwapSheet
+        entry={matched.find((entry) => entry.item.id === swapping)}
+        onClose={() => {
+          setSwapping(undefined)
+        }}
+        onPick={(itemId, productId) => {
+          setChoices((current) => new Map(current).set(itemId, productId))
+          setSwapping(undefined)
+        }}
+      />
+    </section>
+  )
+}
