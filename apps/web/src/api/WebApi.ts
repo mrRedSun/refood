@@ -16,6 +16,7 @@ import { connectionsApi, type ConnectionsApiShape } from "./connectionsApi.ts"
 import { ApiUnavailable, callTimeout, transportFailures } from "./errors.ts"
 import { planApi, type PlanApiShape } from "./planApi.ts"
 import { silpoApi, type SilpoApiShape } from "./silpoApi.ts"
+import { wholeBodies } from "./wholeBodies.ts"
 
 export { ApiUnavailable } from "./errors.ts"
 
@@ -42,7 +43,7 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
     Layer.effect(
       WebApi,
       Effect.gen(function* () {
-        const client = yield* HttpApiClient.make(RefoodApi, { baseUrl })
+        const client = yield* HttpApiClient.make(RefoodApi, { baseUrl, transformClient: wholeBodies })
         return WebApi.of({
           ...avatarApi(client),
           ...chatApi(client),

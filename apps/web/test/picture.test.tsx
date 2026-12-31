@@ -2,14 +2,15 @@
 import { AvatarId, type MemberPicture } from "@refood/domain"
 import { fireEvent, screen, waitFor } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
-import { Effect } from "effect"
+import { Effect, Stream } from "effect"
+import { HttpBody, HttpClient, type HttpClientRequest, HttpClientResponse } from "effect/http"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { PictureRefused } from "../src/api/avatarApi.ts"
 import { ApiUnavailable } from "../src/api/WebApi.ts"
 import { centredCrop, clampCrop, maxZoom, panCrop, sourceSquare, zoomCrop } from "../src/profile/picture/crop.ts"
 import { closedEditor, editorReducer } from "../src/profile/picture/editor.ts"
 import { isHeic } from "../src/profile/picture/photo.ts"
-import { wholeBodyFetch } from "../src/api/wholeBodyFetch.ts"
+import { wholeBodies } from "../src/api/wholeBodies.ts"
 import { marta } from "./fixtures.ts"
 import { fakeApi, renderApp } from "./harness.tsx"
 import { mediaQueries, setupViewTests } from "./setup.ts"
@@ -229,14 +230,25 @@ describe("changing the picture on Profile", () => {
 })
 
 describe("uploading", () => {
-  it("sends a streamed body whole, which plain HTTP can carry", async () => {
-    const sent = vi.fn<typeof fetch>(() => Promise.resolve(new Response()))
-    vi.stubGlobal("fetch", sent)
-    const body = new Blob(["jpeg bytes"]).stream()
-    await wholeBodyFetch("/api/avatar", { method: "PUT", body })
-    const given = sent.mock.calls[0]?.[1]?.body
-    expect(given).toBeInstanceOf(ArrayBuffer)
-    await expect(new Response(given).text()).resolves.toBe("jpeg bytes")
-    vi.unstubAllGlobals()
+  it.each([
+    [
+      "a streamed body whole, which plain HTTP can carry",
+      HttpBody.stream(Stream.make(new TextEncoder().encode("jpeg")))
+    ],
+    ["a body already whole as it is", HttpBody.uint8Array(new TextEncoder().encode("jpeg"))]
+  ])("sends %s", async (_name, body) => {
+    const sent: HttpClientRequest.HttpClientRequest[] = []
+    const client = wholeBodies(
+      HttpClient.make((request) =>
+        Effect.sync(() => {
+          sent.push(request)
+          return HttpClientResponse.fromWeb(request, new Response())
+        })
+      )
+    )
+    await Effect.runPromise(client.put("/api/avatar", { body }))
+    const given = sent[0]?.body
+    expect(given?._tag).toBe("Uint8Array")
+    expect(given?._tag === "Uint8Array" ? new TextDecoder().decode(given.body) : "").toBe("jpeg")
   })
 })
