@@ -10,7 +10,8 @@ import {
 import { Clock, Context, Duration, Effect, Layer, Ref } from "effect"
 
 /**
- * How often translations may miss the cache, and so call the model.
+ * How often translations may miss the cache, and so call the model. Matching a ShoppingList to
+ * Silpo products takes from the same allowance.
  *
  * - Each Member: a burst of 20, then 60 an hour.
  * - Each client (the web app, later each MCP client): a burst of 300, then 1200 an hour, which

@@ -7,6 +7,7 @@ import type { Locale } from "./Locale.ts"
 import type { RecipeImage } from "./Photo.ts"
 import type { PhotoTarget } from "./PhotoRetry.ts"
 import { type ChatThread, SilpoConnection } from "./Records.ts"
+import type { Amount } from "./Quantity.ts"
 import type { RecipeText } from "./Translation.ts"
 
 // Ports: services that a package uses without importing the package that owns the I/O. Each is
@@ -278,6 +279,59 @@ export class RecipeTranslator extends Context.Service<
     readonly translate: (request: TranslationRequest) => Effect.Effect<RecipeText, TranslationUnavailable>
   }
 >()("@refood/domain/RecipeTranslator") {}
+
+/**
+ * The model could not be asked about shop products: it failed, timed out, ran out of allowance or
+ * answered something that does not parse. Its cause is never sent over HTTP or MCP, or logged as is.
+ */
+export class ProductMatcherUnavailable extends Data.TaggedError("ProductMatcherUnavailable")<{
+  readonly cause: unknown
+}> {}
+
+/** One ShoppingList line as the matcher reads it. */
+export interface ShopLine {
+  readonly name: string
+  readonly amount: Option.Option<Amount>
+}
+
+/** How to look for one line in the shop. */
+export interface LineSearch {
+  /** Short Ukrainian shop queries for the plain product. None when nothing is bought for the line. */
+  readonly queries: readonly string[]
+  /** What one of the thing weighs, when the line counts it. */
+  readonly gramsPerPiece: Option.Option<number>
+}
+
+/** A product the shop offered, as the matcher reads it. Its title is the shop's text, so it is data. */
+export interface OfferedProduct {
+  readonly title: string
+  /** The pack's size as the shop writes it, or that it is sold by weight. */
+  readonly size: string
+}
+
+export interface OfferedLine {
+  readonly line: ShopLine
+  readonly products: readonly OfferedProduct[]
+}
+
+/**
+ * The judgement a shop's search cannot make: what to search for, and which of the answers is the
+ * food a line asks for. Both methods answer in the order of the lines given, with none for a line
+ * the model left out. The implementation is a model call without tools that treats names and titles
+ * as quoted data.
+ */
+export class ProductMatcher extends Context.Service<
+  ProductMatcher,
+  {
+    readonly searches: (
+      lines: readonly ShopLine[]
+    ) => Effect.Effect<readonly Option.Option<LineSearch>[], ProductMatcherUnavailable>
+    /** For each line, the positions in its `products` of those that are what it asks for, best first. */
+    readonly judge: (
+      lines: readonly OfferedLine[]
+    ) => Effect.Effect<readonly Option.Option<readonly number[]>[], ProductMatcherUnavailable>
+  }
+>()("@refood/domain/ProductMatcher") {}
 
 /** A photo of a dish for a card, stored for the viewer's Household with its credit. */
 export class DishPhotos extends Context.Service<

@@ -1,6 +1,6 @@
-import { type Cart, type CartDiff, diffCart, SilpoProductId, ToolCard } from "@refood/domain"
+import { type Cart, type CartDiff, diffCart, packSize, SilpoProductId, ToolCard } from "@refood/domain"
 import { type CartProductMeta, SilpoClient, SilpoProduct, SilpoProductDetails, type SilpoSession } from "@refood/silpo"
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { type CallContext, defineTool, encoded, untrusted } from "../Tool.ts"
 
 const Quantity = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1000 }))
@@ -28,6 +28,13 @@ const landedChanges = (
       )
     )
   )
+
+/** A packed product with what one pack holds read out of its label, for the chef's arithmetic. */
+const withPackSize = <A extends { readonly weighted: boolean; readonly displayRatio: string | null }>(product: A) =>
+  Option.match(product.weighted ? Option.none() : Option.flatMap(Option.fromNullishOr(product.displayRatio), packSize), {
+    onNone: () => product,
+    onSome: (pack) => ({ ...product, packSize: pack })
+  })
 
 /** Said beside search results when they are for another slot than the cart's. */
 const slotNote =
@@ -71,7 +78,7 @@ export const silpoTools = Effect.gen(function* () {
     defineTool({
       name: "silpo_search_products",
       description:
-        "Searches Silpo's products at the active cart's branch. Returns id, title, slug, price, displayPrice, displayRatio, weighted, step, stock, inStock, companyId and branchId. When weighted=true, step and cart quantity are ALWAYS in kilograms (even if displayRatio says 100г). A result with slotNote holds the products under products.",
+        "Searches Silpo's products at the active cart's branch. Returns id, title, slug, price, displayPrice, displayRatio, weighted, step, stock, inStock, companyId, branchId and, where the label says it, packSize (what one pack holds, in g, ml or piece). When weighted=true, step and cart quantity are ALWAYS in kilograms (even if displayRatio says 100г). A result with slotNote holds the products under products.",
       input: Schema.Struct({
         query: Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
         limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 30 })))

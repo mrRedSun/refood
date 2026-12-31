@@ -1,0 +1,67 @@
+import { assert, describe, it } from "@effect/vitest"
+import { Effect, Layer, Option, Stream } from "effect"
+import { LanguageModel } from "effect/ai"
+import { SecureRandom } from "effect/crypto"
+import { readFile } from "node:fs/promises"
+import { ProductMatcherLive, quoteClose, quoteOpen } from "../src/index.ts"
+import { closest, evaluate, lists, readRecorded, report, summary } from "./support/productEvaluation.ts"
+
+const textOf = (content: unknown): string =>
+  Array.isArray(content)
+    ? content
+        .map((part: unknown) =>
+          typeof part === "object" && part !== null && "text" in part && typeof part.text === "string" ? part.text : ""
+        )
+        .join("")
+    : String(content)
+
+/** Searches the onion and the carrot by the right words, and takes the first product offered. */
+const scripted = Layer.effect(
+  LanguageModel.LanguageModel,
+  LanguageModel.make({
+    generateText: (options) => {
+      const asked = options.prompt.content
+        .filter((message) => message.role === "user")
+        .map((message) => textOf(message.content))
+        .join("")
+      const data = JSON.parse(asked.slice(quoteOpen.length, -quoteClose.length)) as readonly {
+        readonly line: number
+        readonly ingredient: string
+        readonly products?: readonly unknown[]
+      }[]
+      const words: Readonly<Record<string, readonly string[]>> = {
+        Onion: ["цибуля ріпчаста"],
+        Carrot: ["морква"]
+      }
+      const answer = {
+        lines: data.map((entry) =>
+          entry.products === undefined
+            ? { line: entry.line, queries: words[entry.ingredient] ?? [], gramsPerPiece: 100 }
+            : { line: entry.line, fits: [1] }
+        )
+      }
+      return Effect.succeed([{ type: "text" as const, text: JSON.stringify(answer) }])
+    },
+    streamText: () => Stream.empty
+  })
+)
+
+describe("the product matching evaluation", () => {
+  it.effect("runs the matching over the recorded answers and counts each line", () =>
+    Effect.gen(function* () {
+      const text = yield* Effect.promise(() =>
+        readFile(new URL("fixtures/silpo-search.jsonl", import.meta.url), "utf8")
+      )
+      const recorded = yield* readRecorded(text)
+      assert.strictEqual(Option.getOrUndefined(closest(recorded, "морква мита свіжа"))?.query, "морква мита")
+      assert.isTrue(Option.isNone(closest(recorded, "кокосове молоко")))
+      const [english] = lists
+      assert.isDefined(english)
+      const evaluation = yield* evaluate(recorded, english)
+      const carrot = evaluation.rows.find((row) => row.line === "Carrot")
+      assert.deepStrictEqual([carrot?.verdict, carrot?.quantity], ["right", "0.5 kg"])
+      assert.include(report("en", evaluation), "Морква")
+      assert.include(summary([evaluation]), "WRONG: 0")
+    }).pipe(Effect.provide(ProductMatcherLive.pipe(Layer.provide([scripted, SecureRandom.layerWebCrypto]))))
+  )
+})
