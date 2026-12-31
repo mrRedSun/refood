@@ -1,0 +1,291 @@
+# Architecture
+
+refood helps a Household plan meals, keep Recipes, cook, and fill a Silpo cart, through a web app, a Telegram bot, and any MCP client. This document says what each package owns, what it may import, and how the main flows work. Terms come from the [glossary](../GLOSSARY.md), and reasons from the [decision records](adr/). "v1" is the earlier Go bot, [`telegram-recipe-bot`](https://github.com/mrRedSun/telegram-recipe-bot), whose import pipeline and recipe catalogue are carried over.
+
+> Status: target design. A package exists once its directory does; until then, its section is the specification for the ticket that creates it.
+
+## Shape of the system
+
+```mermaid
+flowchart TD
+  web["apps/web"] -->|HttpApi, SSE| api["apps/api"]
+  tg["Telegram"] --> bot["apps/bot"]
+  ext["Claude, ChatGPT, other MCP clients"] -->|"/mcp, OAuth 2.1"| api
+  api --> agent["packages/agent"]
+  bot --> agent
+  api --> mcp["packages/mcp-server"]
+  agent -->|in process| mcp
+  mcp --> db["packages/db"] --> pg[("Postgres")]
+  mcp --> importer["packages/importer"]
+  mcp --> silpo["packages/silpo"] --> silpoMcp["mcp.silpo.ua/mcp"]
+  agent --> llm["OpenCode Go"]
+  importer --> llm
+```
+
+Three ideas hold it together:
+
+- **One tool surface.** The built-in agent and outside MCP clients call the same server, so permissions, checkpoints and guardrails are written once ([ADR 0003](adr/0003-authelia-backed-mcp-oauth-broker.md)).
+- **Everything is reversible.** The agent acts without asking, and each turn can be undone ([ADR 0002](adr/0002-recipe-revisions-and-agent-checkpoints.md)).
+- **Pure center.** Decisions live in `packages/domain` as functions over values. The other packages do I/O behind Effect services, and the apps assemble them.
+
+## Import matrix
+
+A row may import the packages marked in its columns, and nothing else from this repository. Lint enforces the matrix; changing it means changing both in one pull request.
+
+| Importer | domain | db | silpo | importer | mcp-server | agent | ui |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `packages/domain` | | | | | | | |
+| `packages/db` | ✓ | | | | | | |
+| `packages/silpo` | ✓ | | | | | | |
+| `packages/importer` | ✓ | | | | | | |
+| `packages/mcp-server` | ✓ | ✓ | ✓ | ✓ | | | |
+| `packages/agent` | ✓ | | | | ✓ | | |
+| `packages/ui` | ✓ | | | | | | |
+| `apps/api` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| `apps/bot` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| `apps/web` | ✓ | | | | | | ✓ |
+
+Packages that need a capability without importing its owner use a **port**: a service interface declared in `domain`, with its implementation supplied by the app.
+
+| Port | Used by | Implemented by |
+| --- | --- | --- |
+| `RecipeCatalogue` | importer | db (Food.com) |
+| `SilpoConnectionStore` | silpo | db |
+| `ChatThreadStore` | agent | db |
+| `RecipeTranslator` | mcp-server | agent (a tool-less model call) |
+| `LanguageModel` (from `effect/ai`) | importer, agent | agent's provider layer |
+
+## Packages
+
+### `packages/domain`
+
+Pure types and rules, with no I/O.
+
+- `effect/Schema` definitions and branded ids for every glossary term, the ports above, and the `HttpApi` contract shared by `apps/api` and `apps/web`.
+- Energy needs per Member: Mifflin-St Jeor resting energy times an activity factor gives TDEE, which HouseholdTargets refine. The formula was derived for adults, so it is computed only for adult Members who opt in. The opt-in text says the estimate is for adults who are not pregnant or breastfeeding, and no pregnancy field is stored. Anyone else has no computed target unless they enter one themselves. Weight, height, age and sex are private to the Member: the Household sees only the resulting targets, and the values reach a prompt only in that Member's own turns.
+- Macro rollup starts from ingredients: ingredient, then Recipe, serving, MealSlot, day and WeeklyPlan. Totals are computed from ingredients on read, and an ingredient without nutrition data makes the total visibly partial.
+- `FromSource | FromFrame | Estimated`, the confidence of an ingredient amount that a model read from imported material (see [Confidence](#confidence-of-imported-amounts)).
+- Serving scaling, unit conversion, ShoppingList aggregation, Silpo cart diffs, undo planning, and grapheme-safe clipping.
+
+### `packages/db`
+
+Postgres through `effect/sql` and `@effect/sql-pg`, exposed as Effect `Layer`s. Drizzle has no Effect 4 driver, and its queries could not join an Effect transaction (ADR 0006, added with the first `packages/db` pull request).
+
+- One repository per aggregate, taking and returning domain types. Rows are parsed on the way out. Constraints in the schema state the invariants again.
+- RecipeRevisions are append-only. AgentCheckpoints and their entries commit in the same transaction as the changes they describe.
+- Migrations are forward-only and safe to run while the previous release is still serving.
+- Holds ciphertext for Silpo tokens; only `packages/silpo` decrypts it.
+
+It also implements `RecipeCatalogue` over a read-only SQLite file of Food.com recipes, opened in process. The file is built by v1's `tools/catalog/build.py` and its schema is reused as is: `recipes`, `metadata`, and the external-content FTS5 table `recipe_fts` over `title` and `ingredients`. Two properties shape its use:
+
+- The index is English with Porter stemming, so queries are translated into English first.
+- Quantities are missing, because the source data has them unpaired and without units. The catalogue supports ingredient names and method, never amounts.
+
+### `packages/silpo`
+
+Effect client for Silpo's Streamable HTTP MCP server at `https://mcp.silpo.ua/mcp`.
+
+- A SilpoConnection belongs to the Member who made it, because a Silpo account is personal (phone number, bonuses, addresses). That Member grants the Household access to the cart explicitly, and can withdraw it. The grant ends when they disconnect or leave the Household. A Household has at most one shared cart at a time: sharing another one asks to replace it. Cart writes need their own MCP scope, `silpo:cart`, separate from the recipe scopes.
+- OAuth 2.1 with PKCE S256. refood registers **one** client with Silpo for the whole app, not one per Household, using a Client ID Metadata Document where Silpo supports it and Dynamic Client Registration otherwise ([ADR 0005](adr/0005-client-id-metadata-documents.md)). Stored credentials are keyed by issuer, and the client checks the `iss` returned with an authorization response (RFC 9207).
+- Tokens are encrypted with an authenticated cipher before they reach `SilpoConnectionStore`, with the SilpoConnection id as associated data, so a row copied to another connection does not decrypt. The key comes from `Config` at the app's edge, and only `packages/silpo` decrypts. Keys carry an id, so a new key can encrypt while old rows are re-encrypted in the background.
+- Refresh is single-flight per SilpoConnection across processes, since a refresh token may be usable only once. It takes a **session** advisory lock on a dedicated connection with a short timeout, outside any transaction, calls Silpo, and writes the new tokens before releasing the lock. If the process dies after Silpo rotated the token but before it was stored, the next attempt fails and the connection moves to `SilpoReauthorizationRequired`, which asks the Member to connect again.
+- A closed, default-deny allowlist of tools, each a typed method, with pinned schema hashes checked on every connection ([ADR 0004](adr/0004-silpo-no-checkout-guardrail.md)). Results are parsed, and a changed tool is refused with `SilpoToolChanged`.
+- Cart changes are applied at once as a diff, shown to the Member, and undone with one tap. There is no confirmation step.
+
+### `packages/importer`
+
+Turns a link, text, photo or video into a Recipe draft. `ImportJob.run` returns a `Stream` of tagged progress stages that ends in `Completed`, `NeedsInput` or `Failed`.
+
+- **Web page:** JSON-LD `Recipe` first; the model reads the page text only when that is missing or incomplete.
+- **Text and photos:** structured extraction by the model. Amounts read from pasted text are checked like video evidence below; amounts read from a photo are `FromFrame`.
+- **YouTube and Instagram:** an Effect port of the v1 Go pipeline, described below.
+- **Grounding:** up to three similar recipes from `RecipeCatalogue` help fill gaps. When both the ingredients and the method are missing, both come from one recipe, so the draft is not stitched from two. What they contribute is `Estimated` and cites its source.
+- **Dish photos:** for a Recipe without an image, search English and Ukrainian Wikipedia, Wikimedia Commons, Openverse and TheMealDB. From Wikipedia, only images hosted on Commons are taken, since Wikipedia hosts non-free fair-use files locally. Licenses must be CC0, public domain, CC BY or CC BY-SA, never NC or ND. TheMealDB's free key is for development, so production needs its supporter key or drops that source. The source, author and license are stored with the image and shown beside it.
+
+The video pipeline keeps the behavior v1 learned in production:
+
+1. Normalize the URL to a canonical YouTube or Instagram form, and reject everything else.
+2. Fetch metadata with `yt-dlp --dump-single-json`, anonymously: no cookies, no account, `--ignore-config`. Instagram wraps one Reel in a playlist, so a playlist with exactly one entry is flattened to it, and one with more is an unsupported source.
+3. Reject live and overlong videos before downloading.
+4. Download at up to 720p with `--load-info-json` from the saved metadata, which avoids a second extraction and its rate limits.
+5. Collect captions, and on YouTube the uploader's own comments. Both are optional: a failure is recorded, and the import goes on.
+6. Measure the file with `ffprobe`, since metadata can be missing or wrong, and apply the duration limit again.
+7. Sample up to 12 frames with `ffmpeg`, limiting the **long** edge so portrait Reels are not enlarged.
+8. Ask the model for evidence, then for the Recipe. `glm-5.3-flash` receives the frames, or the video itself where the provider accepts it.
+
+Each job works in its own scoped directory on tmpfs, removed on success, failure and interruption. Subprocess time, output size, file size and the number of concurrent jobs are all limited, and the largest file times the most concurrent jobs must fit in the tmpfs size the deployment sets: the defaults are 200 MB and 2 jobs against a 512 MB tmpfs.
+
+#### Sandboxing tools and fetches
+
+- **The guarded fetcher**, `GuardedFetch`, is owned by `packages/importer`. `apps/api` imports it from there for CIMD documents, as the import matrix allows, so pages, images and client metadata all go through the same code. It resolves the name, checks every address, then connects to the checked address itself and sends the original Host and SNI, so a second DNS answer cannot point it somewhere else. Redirects repeat the whole check. Public addresses that lead back to the deployment itself, such as the host's own public IPs, are listed in `REFOOD_FETCH_DENY` and refused like private ones, so a page cannot reach what listens on the host's public interface.
+- **`yt-dlp`** runs with `--use-extractors youtube,instagram`, so a URL that slipped past normalization cannot reach the generic extractor, plus `--ignore-config` and no cookies. It runs in its own sandbox container (or network namespace), apart from `apps/api` and `apps/bot`, which still reach Postgres and Authelia. That sandbox may reach public addresses only, enforced by its egress rules rather than by trust in the tool, and yt-dlp's own ffmpeg merge step runs inside it too.
+- **`ffmpeg` and `ffprobe`** read untrusted files, so they run inside the same sandbox with `-protocol_whitelist file,pipe`, a forced demuxer where the format is known, no network, a read-only filesystem except the job directory, and memory and time limits.
+
+#### Confidence of imported amounts
+
+The model's evidence is itself model output, so it is checked before it counts.
+
+- `FromSource` is given only when the quoted span is found, on word boundaries and after normalizing case, whitespace and decimal commas, in the collected text: page text, captions, the transcript (a platform's auto-generated captions, fetched with the other captions), uploader comments or pasted text. The claimed amount must also appear in the quoted span. Anything else is `Estimated`.
+- `FromFrame` covers amounts read from a video frame or a photo, which cannot be checked against text. It is shown like an estimate, with the frame or photo it came from.
+- An amount stated in a page's JSON-LD or typed by a Member carries no confidence value.
+
+### `packages/mcp-server`
+
+The one tool surface, over Streamable HTTP, targeting the MCP specification dated 2026-07-28, which is pinned and changed only by a pull request that reviews the new version. That version is stateless and closing the response stream cancels the request, so long work such as a video import returns an ImportJob handle at once and reports progress through it, never inside the tool call.
+
+- Tools and resources for Recipes, RecipeRevisions, AgentCheckpoints, WeeklyPlans, ShoppingLists, the Household with its KitchenNotes, ImportJobs, and the safe part of Silpo.
+- Every handler runs with a caller: Member, Household and scopes. Outside clients get it from their access token; the built-in agent gets it from the signed-in Member.
+- Mutating tools write through the ambient `ChangeContext`, which carries the author and the open AgentCheckpoint.
+- Tool errors are written for a model to act on and contain no internals.
+
+### `packages/agent`
+
+The built-in agent: an Effect loop that calls `packages/mcp-server` through an in-process transport.
+
+- The model is a swappable `LanguageModel` layer, chosen by `Config`. The default is `glm-5.3-flash` on OpenCode Go, which expects the app's own `User-Agent` and a stable `x-opencode-session` for each thread, used for routing and prompt caching. The session value is a random id stored with the thread.
+- OpenCode Go is a subscription meant for coding agents, with a monthly allowance and 5-hour and weekly caps. Before it is the production default, its terms are checked for this kind of use. The fallback is any OpenAI-compatible pay-as-you-go endpoint behind the same `LanguageModel` layer, chosen by `Config`, serving the same model or one tested to match it in Ukrainian. It takes over automatically when Go answers with a quota error; which endpoint and model it is, and whether it is enabled, are configuration, not code. Each Household has a daily model budget, so one Household cannot use up the allowance for the others.
+- Culinary, Ukrainian cooking, macro, meal-prep, Silpo and import skills are structured prompt modules, loaded when a turn needs them.
+- Chat threads belong to one Member, who can share a thread with the Household and stop sharing it.
+- KitchenNotes shape every turn, and Members can read, edit and delete them. Because they reach every later turn for the whole Household, the agent creates or changes a KitchenNote only when the Member's own message in that turn asks for it, never on the strength of a tool result or imported content, and never in a marked turn (below). Each new or changed note is shown in the chat with Undo.
+- Each mutating turn records one AgentCheckpoint. Steps, tokens and time per turn are limited.
+
+#### Untrusted content in turns
+
+Imported content is data in every turn, not only during extraction. Recipe text, captions, transcripts, comments, translations, ImportJob results and anything else that came from outside the Household reach the model wrapped as quoted data, with a fixed marker the prompt modules explain, and never as instructions.
+
+- **Code marks the turn, not the model.** A turn is marked the moment any of its context or any tool result carries imported content: prompt assembly marks it when the prompt holds some, and every tool whose result can hold imported content (reading a Recipe that was imported, an ImportJob result, a translation, a catalogue match) says so in its result type, which marks the turn when the result arrives mid-turn. A mark is never removed within the turn.
+- In a marked turn, `mcp-server` refuses destructive tools (deleting a Recipe, clearing a WeeklyPlan, removing items from the cart) and KitchenNote writes outright, whatever the Member's message said. The agent proposes the change instead, and the Member applies it with a structured action, a button in the web app or the bot, which runs it as a new call outside the marked turn and records its own AgentCheckpoint.
+- In an unmarked turn the model sees only the Member's own messages and the Household's own data, so the rule "the Member's own message asks for it" has no outside text to be steered by.
+- Undo stays the safety net, but it only helps when a Member notices, so these rules come first.
+
+### `packages/ui`
+
+Theme tokens (Light, Dark, Pretty Pink), one icon set (Phosphor or Lucide), Motion spring primitives, and components that receive their text from the caller's `en` or `uk` dictionary. Components take domain values and callbacks, and never fetch.
+
+### `apps/api`
+
+A thin Effect `HttpApi` server and the main entry point for composition.
+
+- Web sessions through Authelia OIDC, and Household invites. An invite is single use, expires after 7 days, and can be revoked. After signing in, the invitee sees a confirm page that names the Household and the Member who invited them, and joins only by confirming there.
+- The OAuth 2.1 authorization server for MCP, `/mcp` itself, and personal tokens.
+- Chat and import progress over SSE.
+- Uploaded and imported images, re-encoded to WebP, stripped of metadata, stored on a local volume, and served with an access check.
+
+### `apps/bot`
+
+A thin Telegram shell and the second entry point.
+
+- A Member links Telegram by opening a one-time link and signing in to Authelia in the browser. The link carries a random, single-use token that expires after 10 minutes and is bound to the Telegram **user id** that asked for it, not to the chat. After sign-in, a confirm page names the Telegram account (`@username` and display name) and the access it gets, and the link is made only when the Member confirms there. The web app then shows a "Telegram linked" notice, and Profile lists linked accounts with a way to unlink. This stops someone from sending their own link to a Member and getting their Telegram tied to that Member's account.
+- Updates are parsed into a `Command` union by a pure router.
+- One fiber per chat keeps messages in order while chats run side by side.
+- Chat with the agent matches the web app. Reels, YouTube links and photos import with a progress message that is edited in place.
+- Groups use explicit commands. A group command acts as the sender's own linked Member, with that Member's Household and scopes, and an unlinked sender is refused. A reply in a group carries no Household data (Recipes, KitchenNotes, allergies, plans, the cart) unless every person in the group is a Member of that Household; otherwise the bot answers in the sender's private chat.
+
+### `apps/web`
+
+A mobile-first PWA: Vite, React 19, TanStack Router, Tailwind v4 and `motion/react`, in English and Ukrainian. It has four bottom tabs:
+
+- **Chat:** agent threads, with Undo on each mutating turn.
+- **Recipes:** the library, import, and the fullscreen CookingSession with Wake Lock, step timers inline, a servings scaler and Ask Chef.
+- **Weekly Plan:** MealSlots, a batch-prep tray, and the Silpo shopping drawer.
+- **Profile:** language, theme, targets, Household, KitchenNotes, SilpoConnection, and connected MCP clients.
+
+## Runtime flows
+
+### Signing in, and MCP authorization
+
+Authelia is the only place where people sign in. The web app uses OIDC with PKCE, `state` and `nonce`, and holds a server-side session in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie. Every `HttpApi` write also checks the `Origin` header against the app's own, since a cookie alone does not stop cross-site requests.
+
+```mermaid
+sequenceDiagram
+  participant C as MCP client
+  participant A as apps/api
+  participant I as Authelia
+  C->>A: POST /mcp without a token
+  A-->>C: 401 with the protected resource metadata URL
+  C->>A: Identify by metadata document (CIMD) or register (DCR)
+  C->>A: Authorize with PKCE S256 and resource=/mcp
+  A->>I: OIDC sign-in, unless a session exists
+  I-->>A: Identity
+  A->>A: Member consents to the client and its scopes
+  A-->>C: Code, then a short-lived access token and a rotating refresh token
+  C->>A: POST /mcp with the token
+```
+
+- Client ID Metadata Documents are the preferred way to identify a client. Dynamic Client Registration stays for older clients, rate-limited, and unused registrations expire ([ADR 0005](adr/0005-client-id-metadata-documents.md)).
+- The consent screen names the `client_id` host and the redirect host as well as `client_name`, and is served with `frame-ancestors 'none'`. Authorization responses carry `iss` (RFC 9207).
+- `/mcp` accepts only tokens issued for it as the audience. Authelia and Silpo tokens never pass through it in either direction.
+- Refresh token reuse revokes the whole grant. Codes, tokens and personal tokens are stored as hashes.
+- Personal tokens serve clients without OAuth. They have scopes and an expiry, are shown once, and can be revoked in Profile.
+
+### Silpo
+
+1. A Member connects their own Silpo account through Silpo's own OAuth page, then chooses whether to share its cart with the Household. The callback is bound to the Member's session.
+2. "Fill the cart" uses the acting Member's own SilpoConnection when they have one, and otherwise the Household's shared cart. It matches the ShoppingList to products and shows any substitution.
+3. `packages/silpo` reads the cart, applies the diff at once, reads it again, and records the difference that took effect in the AgentCheckpoint, together with the SilpoConnection id, so undo goes to the same cart. The Member sees that difference with Undo.
+4. The Member opens Silpo and places the order there.
+
+The guardrail is the allowlist inside `packages/silpo`: neither the agent nor an outside client can name a tool that is missing from it, and an allowed tool whose schema changed is refused.
+
+### Revisions, checkpoints and undo
+
+- A Recipe points to its current RecipeRevision. A write supplies the revision it was based on, so two concurrent edits produce a typed conflict instead of a lost update.
+- **Every aggregate a checkpoint can touch carries a version**: Recipe (through its revision), WeeklyPlan, MealSlot, ShoppingList, KitchenNote and Household. Every write supplies the version it was based on, and a stale one is a typed conflict.
+- **Deletes are soft.** A deleted aggregate keeps its row as a tombstone with the version it was deleted at, so undoing a delete has something to restore.
+- An AgentCheckpoint lists what one turn changed, with the state before and after and the version each change produced. A turn that changes nothing records none. The server cannot see where an outside client's turn begins, so each of its mutating calls is a checkpoint of its own.
+- **A checkpoint has a state:** `Open` while its turn runs, `Closed` when the turn ends, and `Undone` once undone. The turn closes its checkpoint whether it succeeds, fails or is interrupted (a finalizer on the turn's scope), so a crashed turn can still be undone; a checkpoint still `Open` after the longest a turn may run (30 minutes) belongs to a dead process and is closed by the purge job. Undo first moves it from `Closed` to `Undone` with a compare-and-set in the same transaction as the database part, so a double tap, or the web app and the bot together, undo it once at most, even when the checkpoint holds only a cart diff.
+- Undo is all or nothing within Postgres. It appends revisions that restore the earlier content, and is itself recorded. When any aggregate's current version differs from the one the checkpoint produced, undo changes nothing and returns a conflict that names it.
+- A Silpo cart lives outside the transaction. Undo reverses the recorded diff against the cart as it is now, after the database part commits, and reports anything it could not restore.
+
+### Keeping and purging history
+
+History exists so a Member can undo, not to keep what they deleted.
+
+- The undo window is 7 days. After it, a checkpoint can no longer be undone, and its before and after states are purged, leaving only what changed, who changed it and when. A purge job runs these rules on a schedule; each step is idempotent, so a run that stops halfway is finished by the next.
+- When a Member deletes a KitchenNote or a chat thread, or stops sharing a thread, its content is purged from checkpoint states once the undo window ends, and tombstones keep no content.
+- RecipeRevisions stay append-only while the Recipe exists. Deleting a Recipe and letting the undo window pass purges its revisions.
+- When a Member leaves a Household, their private data (body measurements, private threads, their SilpoConnection) leaves with them, and so do their targets, which the Household could see only while they belonged to it. Recipes, plans and KitchenNotes they wrote for the Household stay, with only their author id.
+
+### Import progress
+
+```mermaid
+stateDiagram-v2
+  [*] --> Validating
+  Validating --> ReadingSource
+  ReadingSource --> Downloading: video
+  ReadingSource --> Extracting: page, text, photo
+  Downloading --> SamplingFrames
+  SamplingFrames --> Extracting
+  Extracting --> Grounding
+  Grounding --> Completed
+  Grounding --> NeedsInput
+  Completed --> [*]
+  NeedsInput --> [*]
+```
+
+Every state can also end in `Failed`, with a typed reason. The web app receives the stages over SSE and the bot turns them into message edits. The latest stage is saved with the ImportJob, so a client that reconnects resumes from it. Cancelling interrupts the fiber, which ends its subprocesses and removes its directory.
+
+### Two languages
+
+Each RecipeRevision has one canonical language, the one it was written in. Reading it in the other language translates on demand, field by field as a reader needs them, and caches the result by revision, locale and translator version. Amounts, units and ids stay structured outside the translated text, and edits always go to the canonical content.
+
+- `RecipeTranslator` runs as a model call **without tools**, treats the source as quoted data, and its output is parsed by a schema before it is cached. It is implemented in `packages/agent` only because that package owns the provider layer.
+- Translations are rate-limited per Member and per MCP client, since every cache miss is a model call.
+- A revision never changes, but a translation can be wrong. Bumping the translator version invalidates the whole cache, and a single entry can be evicted.
+
+## Test seams
+
+| Package | Pure tests | With fake `Layer`s | Contract or integration |
+| --- | --- | --- | --- |
+| domain | All of it, with property tests for scaling, rollup, diffs and clipping | None needed | None needed |
+| db | Row mapping, FTS query building | None: the database is the subject | Real Postgres in a container: migrations, constraints, revision and version conflicts, undo running once, purge after the undo window; a small catalogue file built with the v1 schema |
+| silpo | Allowlist contents, excluded kinds, schema-hash pinning, result parsing | OAuth refresh, single flight, crash during rotation, a changed tool refused, failed cart writes | Recorded MCP exchanges; an opt-in check of live tool schemas, which only warns early, since the runtime pin is the guard |
+| importer | URL rules, playlist flattening, frame plan, evidence parsing, including spans missing from the source | Stage order, optional failures, interruption cleanup, with fake subprocess, HTTP, model and catalogue | `ffmpeg` and `ffprobe` on generated clips, including one that references a URL and is refused; an opt-in run against public videos |
+| mcp-server | Tool schemas, scope rules | Handlers with fake repositories, Silpo and importer | An MCP client over HTTP: authorization, Household isolation, tool list |
+| agent | Prompt assembly, turn limits, quoting of imported content | Turns with a scripted `LanguageModel`: tool calls, checkpoints, provider failures, a scripted injection in imported content that must not reach a destructive tool or a KitchenNote | An opt-in call to the provider: headers, image and video input |
+| ui | Token completeness and contrast | None needed | Components in a browser: keyboard, themes, reduced motion |
+| api | OAuth state machine, redirect and PKCE checks, link and invite token rules | Endpoints with fake services, including `Origin` checks and Telegram link and invite confirmation | OIDC against a test issuer; the full MCP authorization flow |
+| bot | `Command` router, message splitting, group reply rules | Ordering per chat, progress edits | Recorded Telegram updates |
+| web | Reducers, selectors, timer arithmetic, dictionary parity | Views with a fake API client | End-to-end on a phone viewport, in both languages |
+
+Opt-in tests use real services, run outside `pnpm check`, and hold no credentials in the repository.
