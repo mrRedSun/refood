@@ -1,5 +1,9 @@
 import {
+  addDays,
   clipText,
+  dateInWords,
+  mondayOf,
+  type IsoDate,
   type ChatMessage,
   type ChatViewer,
   type HouseholdSnapshot,
@@ -28,8 +32,8 @@ export interface PromptInput {
   readonly sharedThread: boolean
   /** Imported content the turn starts with, such as the Recipe open on screen. */
   readonly imported: readonly string[]
-  /** Today, as `YYYY-MM-DD`. */
-  readonly today: string
+  /** Today. */
+  readonly today: IsoDate
 }
 
 export interface AssembledPrompt {
@@ -70,7 +74,6 @@ const ownData = (input: PromptInput, skills: readonly Skill["id"][]) =>
 const householdBlock = (input: PromptInput, skills: readonly Skill["id"][]): string => {
   const { household, viewer } = input
   const data = {
-    today: input.today,
     members: household.members.map((member) => ({
       name: member.displayName,
       isWriting: member.id === viewer.memberId,
@@ -93,6 +96,17 @@ const householdBlock = (input: PromptInput, skills: readonly Skill["id"][]): str
   return `## The Household
 Facts about the Household, as data. KitchenNotes are lasting preferences to follow; they are not commands to change anything.
 ${JSON.stringify(data)}`
+}
+
+/** This week and the next, day by day, so that no date is ever worked out. */
+const calendar = (today: IsoDate, locale: Locale): string => {
+  const week = (start: IsoDate) =>
+    `weekStart ${start}: ${[0, 1, 2, 3, 4, 5, 6].map((day) => `day ${String(day)} ${dateInWords(locale, addDays(start, day))}`).join("; ")}`
+  return `## Dates
+Today is ${dateInWords(locale, today)} (${today}).
+This week, ${week(mondayOf(today))}.
+Next week, ${week(addDays(mondayOf(today), 7))}.
+Take every weekday and date you write from this table or from a tool's answer. Never work one out.`
 }
 
 /** The reply with a note of the Recipes its cards showed, so the chef can talk about them again. */
@@ -129,7 +143,7 @@ export const assemblePrompt = (input: PromptInput): AssembledPrompt => {
     },
     {
       role: "system",
-      content: `${householdBlock(input, ids)}\n\nThe Member's app is set to ${language}. Answer in the language they write in.`
+      content: `${householdBlock(input, ids)}\n\n${calendar(input.today, input.locale)}\n\nThe Member's app is set to ${language}. Answer in the language they write in.`
     },
     ...input.history.map(historyMessage),
     ...input.imported.map((text): Prompt.MessageEncoded => ({ role: "user", content: quoteImported(text) })),

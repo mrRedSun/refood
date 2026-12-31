@@ -9,8 +9,10 @@ import {
   type ChatViewer,
   clipText,
   type Dish,
+  type DishChange,
   DishPhotos,
   HouseholdContextSource,
+  IsoDate,
   type Locale,
   PhotoTarget,
   type ProposedAction,
@@ -118,6 +120,7 @@ type Outcome = "succeeded" | "failed" | "refused"
 interface ToolAnswer {
   readonly outcome: Outcome
   readonly result: string
+  readonly changes?: readonly DishChange[]
 }
 
 interface SuggestionAnswer extends ToolAnswer {
@@ -194,6 +197,29 @@ const isNoteText = Schema.is(Schema.Struct({ change: Schema.Struct({ text: Schem
 const isMarkedRefusal = Schema.is(Schema.Struct({ error: Schema.Literal("TaintedTurnToolRefused") }))
 
 const decodeSavedCard = Schema.decodeUnknownOption(SavedCardResult)
+
+/** The cards that show a whole list, which the chef's text must not show again. */
+const listCards: ReadonlySet<ToolCard["_tag"]> = new Set([
+  "RecipeList",
+  "WeeklyPlan",
+  "ShoppingList",
+  "Products",
+  "CartChange"
+])
+
+/**
+ * What the model reads after a result that put a list on screen. It stands with the result, which
+ * models follow better than a rule at the top of the prompt.
+ */
+const cardNote = (cards: readonly ToolCard[]): string => {
+  if (!cards.some((card) => listCards.has(card._tag))) {
+    return ""
+  }
+  const counts = cards.flatMap((card) =>
+    card._tag === "RecipeList" ? [` The card holds ${String(card.recipes.length)} saved Recipes.`] : []
+  )
+  return `\n\nThe Member now sees this as a card that shows every item.${counts.join("")} Write one or two sentences and no list: what stands out, what is missing, or what to do next. Do not name the items one by one.`
+}
 
 const isToolError = Schema.is(Schema.Struct({ error: Schema.String }))
 
@@ -281,8 +307,9 @@ export class AgentRuntime extends Context.Service<
                 }
                 return {
                   outcome: "succeeded",
-                  result: result.untrusted ? quoteImported(output) : output,
-                  holdsImported: result.untrusted
+                  result: `${result.untrusted ? quoteImported(output) : output}${cardNote(result.cards)}`,
+                  holdsImported: result.untrusted,
+                  ...(result.changes === undefined ? {} : { changes: result.changes })
                 } as const
               })
             ),
@@ -327,7 +354,7 @@ export class AgentRuntime extends Context.Service<
               household,
               sharedThread: thread.sharedWithHousehold,
               imported: request.imported ?? [],
-              today: DateTime.formatIsoDateUtc(yield* DateTime.now)
+              today: IsoDate.make(DateTime.formatIsoDateUtc(yield* DateTime.now))
             })
             if (assembled.mark === "marked") {
               state.markImported()
@@ -499,8 +526,15 @@ export class AgentRuntime extends Context.Service<
               const results: Prompt.ToolMessagePartEncoded[] = []
               for (const call of calls) {
                 yield* emit(AgentEvent.cases.ToolStarted.make({ callId: call.id, tool: call.name }))
-                const { outcome, result } = yield* answer(call, early)
-                yield* emit(AgentEvent.cases.ToolFinished.make({ callId: call.id, tool: call.name, outcome }))
+                const { changes, outcome, result } = yield* answer(call, early)
+                yield* emit(
+                  AgentEvent.cases.ToolFinished.make({
+                    callId: call.id,
+                    tool: call.name,
+                    outcome,
+                    ...(changes === undefined ? {} : { changes })
+                  })
+                )
                 results.push({
                   type: "tool-result",
                   id: call.id,
@@ -533,7 +567,7 @@ export class AgentRuntime extends Context.Service<
          * reference is sent only once it can be undone.
          */
         const events = (
-          member: ChatViewer & { readonly threadId?: ChatThreadId },
+          member: ChatViewer & { readonly threadId?: ChatThreadId; readonly locale?: Locale },
           about: Readonly<Record<string, string>>,
           body: (emit: Emit, session: Session) => Effect.Effect<void, TurnStopped, Scope.Scope>,
           persist: Effect.Effect<void>
@@ -623,7 +657,7 @@ export class AgentRuntime extends Context.Service<
               )
             })
             return events(
-              { ...request.viewer, threadId: request.threadId },
+              { ...request.viewer, threadId: request.threadId, locale: request.locale },
               { threadId: request.threadId },
               (emit, session) => turn(request, emit, session, state),
               persist
