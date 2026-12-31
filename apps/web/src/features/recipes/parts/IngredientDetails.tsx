@@ -19,15 +19,18 @@ const facts = (ingredient: Ingredient, t: ReturnType<typeof useI18n>["t"], local
       formatNumber(locale, Math.round(values.fatG)),
       formatNumber(locale, Math.round(values.carbsG))
     )
-  const rows: (readonly [label: string, value: string])[] = [[words.amount, amountText(t, locale, ingredient)]]
+  /** `own` marks a value in the Recipe's words, which is read out in the Recipe's language. */
+  const rows: (readonly [label: string, value: string, own?: "own"])[] = [
+    [words.amount, amountText(t, locale, ingredient)]
+  ]
   if (Option.isSome(ingredient.grams) && !Option.exists(ingredient.amount, (amount) => weightUnits.has(amount.unit))) {
     rows.push([words.weight, formatAmount(t, locale, { quantity: ingredient.grams.value, unit: "g" })])
   }
-  if (ingredient.note !== undefined) rows.push([words.preparation, ingredient.note])
+  if (ingredient.note !== undefined) rows.push([words.preparation, ingredient.note, "own"])
   if (ingredient.substitutes !== undefined && ingredient.substitutes.length > 0) {
-    rows.push([words.substitutes, ingredient.substitutes.join(", ")])
+    rows.push([words.substitutes, ingredient.substitutes.join(", "), "own"])
   }
-  if (ingredient.asWritten !== undefined) rows.push([words.source, ingredient.asWritten])
+  if (ingredient.asWritten !== undefined) rows.push([words.source, ingredient.asWritten, "own"])
   const totals = ingredientTotals(ingredient)
   if (Option.isSome(totals)) rows.push([words.nutritionForAmount, nutritionText(totals.value)])
   else if (Option.isSome(ingredient.nutrition)) {
@@ -70,10 +73,12 @@ export const IngredientDetails = ({
       )}
     >
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-        {facts(ingredient, t, locale).map(([label, value]) => (
+        {facts(ingredient, t, locale).map(([label, value, own]) => (
           <div key={label} className="contents">
             <dt className="text-text-muted">{label}</dt>
-            <dd className="min-w-0 break-words tabular-nums">{value}</dd>
+            <dd lang={own === undefined ? undefined : content.locale} className="min-w-0 break-words tabular-nums">
+              {value}
+            </dd>
           </div>
         ))}
       </dl>

@@ -17,7 +17,7 @@ import { useState } from "react"
 import { useRoomy } from "../../app/layout.tsx"
 import { DesktopScreen, Toolbar } from "../../components/Toolbar.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
-import { recipeInTalk } from "./context.ts"
+import { recipeBesideTalk } from "./context.ts"
 import { ContextPanel } from "./ContextPanel.tsx"
 import { ChatImport, ChatInput, Transcript } from "./parts.tsx"
 import { threadTitle, useStartChat } from "./threads.ts"
@@ -236,7 +236,7 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
       </div>
       {panel ? (
         <ContextPanel
-          recipe={recipeInTalk(session.conversation)}
+          recipe={recipeBesideTalk(session.conversation)}
           streaming={session.streaming}
           onClose={() => {
             setChosen(false)

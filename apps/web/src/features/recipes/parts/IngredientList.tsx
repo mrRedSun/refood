@@ -13,11 +13,22 @@ export interface Ticking {
   readonly onCheck: (index: number, on: boolean) => void
 }
 
-const Tick = ({ name, checked, onChange }: { name: string; checked: boolean; onChange: (on: boolean) => void }) => (
+const Tick = ({
+  name,
+  lang,
+  checked,
+  onChange
+}: {
+  readonly name: string
+  readonly lang: string
+  readonly checked: boolean
+  readonly onChange: (on: boolean) => void
+}) => (
   <label className="relative flex size-11 shrink-0 cursor-pointer items-center justify-center dense:size-8">
     <input
       type="checkbox"
       aria-label={name}
+      lang={lang}
       checked={checked}
       onChange={(event) => {
         onChange(event.target.checked)
@@ -67,6 +78,7 @@ const Row = ({
         {ticking === undefined ? null : (
           <Tick
             name={ingredient.name}
+            lang={content.locale}
             checked={ticked}
             onChange={(on) => {
               ticking.onCheck(index, on)
@@ -86,19 +98,21 @@ const Row = ({
               ticked ? "text-text-muted line-through" : "text-text"
             )}
           >
-            {ingredient.name}
+            <span lang={content.locale}>{ingredient.name}</span>
             {ingredient.note === undefined && ingredient.optional !== true ? null : (
               <span className="block text-footnote text-text-muted no-underline group-data-linked:text-on-accent-soft">
-                {[ingredient.note, ingredient.optional === true ? words.optional : undefined]
-                  .filter((part) => part !== undefined)
-                  .join(", ")}
+                {ingredient.note === undefined ? null : <span lang={content.locale}>{ingredient.note}</span>}
+                {ingredient.note !== undefined && ingredient.optional === true ? ", " : null}
+                {ingredient.optional === true ? words.optional : null}
               </span>
             )}
           </span>
           <span className="flex shrink-0 flex-col items-end group-data-linked:[&_*]:text-on-accent-soft">
             <IngredientAmount ingredient={ingredient} />
             {ingredient.asWritten === undefined ? null : (
-              <span className="max-w-[12rem] text-right text-caption text-text-muted">{ingredient.asWritten}</span>
+              <span lang={content.locale} className="max-w-[12rem] text-right text-caption text-text-muted">
+                {ingredient.asWritten}
+              </span>
             )}
           </span>
         </button>
@@ -126,7 +140,11 @@ export const IngredientList = ({
   <div className="flex flex-col gap-3">
     {ingredientGroups(content).map((group) => (
       <div key={group.name} className="flex flex-col gap-1">
-        {group.name === "" ? null : <h4 className="px-2 text-footnote font-semibold text-text-muted">{group.name}</h4>}
+        {group.name === "" ? null : (
+          <h4 lang={content.locale} className="px-2 text-footnote font-semibold text-text-muted">
+            {group.name}
+          </h4>
+        )}
         <ul className="flex flex-col gap-px">
           {group.entries.map(({ index, ingredient }) => (
             <Row

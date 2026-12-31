@@ -79,7 +79,7 @@ const MainIngredients = ({ content }: { readonly content: RecipeContent }) => {
   return names.length === 0 ? null : (
     <p className="text-footnote break-words text-text-muted">
       <span className="sr-only">{words.mainIngredients}: </span>
-      {names.slice(0, namedIngredients).join(", ")}
+      <span lang={content.locale}>{names.slice(0, namedIngredients).join(", ")}</span>
       {rest > 0 ? `, ${words.more(rest)}` : ""}
     </p>
   )
@@ -111,6 +111,7 @@ export const ChatRecipeCard = ({
   const [planned, setPlanned] = useState<Option.Option<Planned>>(Option.none())
   const linking = useLinking()
   const bodyId = useId()
+  const titleId = useId()
   const { content } = card
   const servings = Option.getOrElse(chosen, () => content.servings)
   const scaled = scaleRecipe(content, servings)
@@ -134,17 +135,20 @@ export const ChatRecipeCard = ({
 
   return (
     <article
-      aria-label={content.title}
-      lang={content.locale}
+      aria-labelledby={titleId}
       className={cx("@container relative min-w-0 self-start", open && "@4xl:col-span-full")}
     >
       <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
         <div className="flex flex-col @xl:flex-row">
           <CardPhoto photo={photo} />
           <div className="flex min-w-0 flex-1 flex-col gap-2 p-4">
-            <h3 className="text-title break-words text-text">{content.title}</h3>
+            <h3 id={titleId} lang={content.locale} className="text-title break-words text-text">
+              {content.title}
+            </h3>
             {content.description === undefined ? null : (
-              <p className="line-clamp-2 text-callout text-text-muted">{content.description}</p>
+              <p lang={content.locale} className="line-clamp-2 text-callout text-text-muted">
+                {content.description}
+              </p>
             )}
             <Facts content={content} servings={servings} />
             <MainIngredients content={content} />

@@ -16,7 +16,7 @@ import {
   SilpoClientStore,
   ToolCard
 } from "@refood/domain"
-import { DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
+import { DateTime, Deferred, Duration, Effect, Fiber, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import {
   ChangeContext,
@@ -402,6 +402,64 @@ describe.skipIf(!hasTestDatabase)("chat threads, ImportJobs, Household context a
         const again = yield* suggestions.save(olia, card.id)
         assert.notStrictEqual(again.recipe.id, saved.recipe.id)
       }).pipe(Effect.provide(CheckpointRepositoryLive.pipe(Layer.provide(Layer.succeed(HouseholdScope, olia)))))
+    )
+
+    it.effect("leave a Recipe edited while its late photo was being attached, and close the save again", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const threads = yield* ChatThreadRepository
+        const store = yield* ChatThreadStore
+        const suggestions = yield* SuggestionStore
+        const recipes = yield* RecipeRepository
+        const thread = yield* threads.createNew(olia)
+        const content = ToolCard.cases.Suggestion.make({ content: soup, photo: Option.none(), savedAs: Option.none() })
+        const card = { id: ChatCardId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3c05"), card: content }
+        const photo: RecipeImage = {
+          mediaId: MediaId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3c06"),
+          source: "openverse",
+          license: "CC0",
+          sourceUrl: Option.none(),
+          author: Option.none()
+        }
+        yield* store.showCard(olia, thread.id, card)
+        const saved = yield* suggestions.save(olia, card.id)
+
+        // The Member's edit holds the Recipe's row until the card has read the first revision.
+        const edited = yield* Deferred.make<boolean>()
+        const commit = yield* Deferred.make<boolean>()
+        const editing = yield* Effect.forkChild(
+          sql.withTransaction(
+            recipes
+              .revise(saved.recipe.id, saved.recipe.revisionId, { ...soup, title: "My soup" })
+              .pipe(
+                Effect.provideService(ChangeContext, { checkpoint: Option.none() }),
+                Effect.andThen(Deferred.succeed(edited, true)),
+                Effect.andThen(Deferred.await(commit))
+              )
+          )
+        )
+        yield* Deferred.await(edited)
+        const showing = yield* Effect.forkChild(
+          store.showCard(olia, thread.id, { id: card.id, card: { ...content, photo: Option.some(photo) } })
+        )
+        // Wait, in real time, until the card's write waits for that row.
+        let waiting = 0
+        while (waiting === 0) {
+          const rows = yield* sql<{ waiting: number }>`SELECT count(*)::int AS waiting FROM pg_locks WHERE NOT granted`
+          waiting = rows[0]?.waiting ?? 0
+        }
+        yield* Deferred.succeed(commit, true)
+        yield* Fiber.join(editing)
+        yield* Fiber.join(showing)
+
+        const after = yield* recipes.get(saved.recipe.id)
+        assert.strictEqual(after.content.title, "My soup")
+        assert.deepStrictEqual(after.image, Option.none())
+        const states = yield* sql<{ state: string }>`
+          SELECT state FROM agent_checkpoints WHERE id = ${Option.getOrThrow(saved.checkpointId)}
+        `
+        assert.strictEqual(states[0]?.state, "Closed")
+      }).pipe(Effect.provide(RecipeRepositoryLive.pipe(Layer.provide(Layer.succeed(HouseholdScope, olia)))))
     )
   })
 })
