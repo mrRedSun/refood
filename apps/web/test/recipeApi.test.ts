@@ -138,7 +138,7 @@ describe("RecipeApi over /api/recipes/*", () => {
             {
               ref: { _tag: "Commons", file: "Syrnyky.jpg" },
               title: "Syrnyky",
-              thumbnailUrl: "https://upload.wikimedia.org/thumb.jpg",
+              thumbnailUrl: "/api/recipes/photos/preview?ref=x",
               imageUrl: "https://upload.wikimedia.org/full.jpg",
               credit: {
                 license: "CC0",
@@ -155,8 +155,14 @@ describe("RecipeApi over /api/recipes/*", () => {
     })
     return Effect.gen(function* () {
       const recipes = yield* RecipeApi
-      const search = yield* recipes.findPhotos(recipeIds.syrnyky)
+      const search = yield* recipes.findPhotos(recipeIds.syrnyky, Option.none())
       assert.strictEqual(search.offers.length, 1)
+      assert.strictEqual(search.offers[0]?.photo.thumbnailUrl, "/api/recipes/photos/preview?ref=x")
+      yield* recipes.findPhotos(recipeIds.syrnyky, Option.some("cheese pancakes"))
+      assert.deepStrictEqual(
+        api.seen.map(({ url }) => new URL(url).search),
+        ["", "?q=cheese+pancakes"]
+      )
       assert.deepStrictEqual(search.unavailable, ["openverse"])
       const picked = yield* recipes.choosePhoto(recipeIds.syrnyky, recipeIds.second, {
         _tag: "Found",

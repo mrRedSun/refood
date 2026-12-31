@@ -85,8 +85,7 @@ export interface KitchenStrings {
     readonly translationLimited: (minutes: number) => string
     readonly showOriginal: string
     readonly language: string
-    readonly photoCredit: (author: string, license: string) => string
-    readonly photoLicense: (license: string) => string
+    readonly photoBy: (author: string) => string
     readonly photoSource: string
   }
   readonly confidence: {
@@ -160,7 +159,10 @@ export interface KitchenStrings {
   readonly photos: {
     readonly title: string
     readonly searching: string
+    readonly searchLabel: string
+    readonly search: string
     readonly none: string
+    readonly previewsFailed: string
     readonly unavailable: (sources: string) => string
     readonly choose: (title: string) => string
     readonly linkLabel: string

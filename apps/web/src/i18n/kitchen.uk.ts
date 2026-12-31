@@ -89,8 +89,7 @@ export const kitchenUk: KitchenStrings = {
       `Забагато перекладів. Спробуйте знову через ${countOf("uk", minutes, minutesAhead)}.`,
     showOriginal: "Показати оригінал",
     language: "Мова рецепта",
-    photoCredit: (author, license) => `Автор фото: ${author}, ${license}`,
-    photoLicense: (license) => `Ліцензія фото: ${license}`,
+    photoBy: (author) => `Фото: ${author}`,
     photoSource: "Джерело"
   },
   confidence: {
@@ -184,6 +183,9 @@ export const kitchenUk: KitchenStrings = {
   photos: {
     title: "Вибір фото",
     searching: "Шукаємо фото",
+    searchLabel: "Шукати фото за запитом",
+    search: "Шукати",
+    previewsFailed: "Фото не завантажилися.",
     none: "Фото з відкритою ліцензією не знайдено. Завантажте своє або вставте посилання.",
     unavailable: (sources) => `Не відповіли: ${sources}.`,
     choose: (title) => `Вибрати фото «${title}»`,

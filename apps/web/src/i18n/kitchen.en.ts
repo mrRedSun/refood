@@ -87,8 +87,7 @@ export const kitchenEn: KitchenStrings = {
       `Too many translations for now. Try again in ${countOf("en", minutes, { one: "minute", other: "minutes" })}.`,
     showOriginal: "Show the original",
     language: "Recipe language",
-    photoCredit: (author, license) => `Photo by ${author}, ${license}`,
-    photoLicense: (license) => `Photo license: ${license}`,
+    photoBy: (author) => `Photo by ${author}`,
     photoSource: "Source"
   },
   confidence: {
@@ -182,6 +181,9 @@ export const kitchenEn: KitchenStrings = {
   photos: {
     title: "Choose a photo",
     searching: "Searching for photos",
+    searchLabel: "Search for photos of",
+    search: "Search",
+    previewsFailed: "The photos didn't load.",
     none: "No openly licensed photos found. Upload your own or paste a link.",
     unavailable: (sources) => `Didn't answer: ${sources}.`,
     choose: (title) => `Use photo ${title}`,

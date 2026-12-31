@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { AggregateVersion, OpenverseImageId, RevisionConflict } from "@refood/domain"
-import { screen, waitFor, within } from "@testing-library/react"
+import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Effect, Option } from "effect"
 import { describe, expect, it, vi } from "vitest"
@@ -116,7 +116,8 @@ describe("a recipe", () => {
     expect(await screen.findByText("400 g")).toBeDefined()
     expect(screen.getByText("Unverified: read from a video frame")).toBeDefined()
     expect(screen.getByText("Estimated")).toBeDefined()
-    expect(screen.getByText("Photo by Olena Test, CC-BY")).toBeDefined()
+    expect(screen.getByText("Photo by Olena Test")).toBeDefined()
+    expect(screen.getByText("CC-BY")).toBeDefined()
     await user.click(screen.getByRole("button", { name: "More servings" }))
     expect(screen.getByText("600 g")).toBeDefined()
     expect(screen.getByText("3 servings")).toBeDefined()
@@ -144,31 +145,6 @@ describe("a recipe", () => {
     await user.click(within(sheet).getByRole("button", { name: "Save recipe" }))
     expect(await within(sheet).findByText(/Someone changed this recipe/)).toBeDefined()
     expect(within(sheet).getByRole("button", { name: "Discard my edit and load the latest" })).toBeDefined()
-  })
-
-  it("picks a found photo, with its credit on show", async () => {
-    const offer = {
-      ref: { _tag: "Openverse" as const, imageId: OpenverseImageId.make("6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c") },
-      title: "Fried syrnyky",
-      photo: { ...Option.getOrThrow(syrnyky.photo), url: "/offer", author: Option.some("Ivan Test") }
-    }
-    const choosePhoto = vi.fn<RecipeApiShape["choosePhoto"]>(() => Effect.succeed(syrnyky))
-    const { user } = open(detail, {
-      recipes: {
-        findPhotos: () => Effect.succeed({ offers: [offer], unavailable: ["wikipedia"] }),
-        choosePhoto
-      }
-    })
-    await user.click(await screen.findByRole("button", { name: "Change photo" }))
-    const sheet = await screen.findByRole("dialog", { name: "Choose a photo" })
-    expect(await within(sheet).findByText("Photo by Ivan Test, CC-BY")).toBeDefined()
-    expect(within(sheet).getByText("Didn't answer: Wikipedia.")).toBeDefined()
-    await user.type(within(sheet).getByLabelText("Image link"), "nope")
-    await user.click(within(sheet).getByRole("button", { name: "Use link" }))
-    expect(within(sheet).getByText("Enter a full https link to an image.")).toBeDefined()
-    await user.click(within(sheet).getByRole("button", { name: "Use photo Fried syrnyky" }))
-    expect(choosePhoto).toHaveBeenCalledWith(syrnyky.id, syrnyky.revisionId, { _tag: "Found", ref: offer.ref })
-    expect(await screen.findByText("Photo updated")).toBeDefined()
   })
 
   it("shows what an older version changed, restores it and undoes the restore", async () => {
@@ -236,5 +212,112 @@ describe("a recipe", () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(detail)
     })
+  })
+})
+
+describe("choosing a photo", () => {
+  const offer = (id: string, title: string) => ({
+    ref: { _tag: "Openverse" as const, imageId: OpenverseImageId.make(`${id}-0d1e-4f2a-8b3c-4d5e6f7a8b9c`) },
+    title,
+    photo: {
+      ...Option.getOrThrow(syrnyky.photo),
+      url: `/offer/${id}`,
+      thumbnailUrl: `/preview/${id}`,
+      author: Option.some("Ivan Test")
+    }
+  })
+  const fried = offer("6f7a8b9c", "Fried syrnyky")
+  const baked = offer("7a8b9c0d", "Baked syrnyky")
+
+  const openSheet = async (recipes: Partial<RecipeApiShape>) => {
+    const { user } = open(detail, { recipes })
+    await user.click(await screen.findByRole("button", { name: "Change photo" }))
+    return { user, sheet: await screen.findByRole("dialog", { name: "Choose a photo" }) }
+  }
+  const tile = (sheet: HTMLElement, title: string) => within(sheet).findByRole("button", { name: `Use photo ${title}` })
+  const preview = (button: HTMLElement) => {
+    const image = button.querySelector("img")
+    if (image === null) throw new Error("No preview")
+    return image
+  }
+
+  it("picks a found photo, with its author, license and source on show", async () => {
+    const choosePhoto = vi.fn<RecipeApiShape["choosePhoto"]>(() => Effect.succeed(syrnyky))
+    const { user, sheet } = await openSheet({
+      findPhotos: () => Effect.succeed({ offers: [fried], unavailable: [] }),
+      choosePhoto
+    })
+    expect(await within(sheet).findByText("Photo by Ivan Test")).toBeDefined()
+    expect(within(sheet).getByText("CC-BY")).toBeDefined()
+    expect(within(sheet).getByRole("link", { name: "Source" }).getAttribute("href")).toBe(
+      Option.getOrThrow(fried.photo.sourceUrl)
+    )
+    await user.type(within(sheet).getByLabelText("Image link"), "nope")
+    await user.click(within(sheet).getByRole("button", { name: "Use link" }))
+    expect(within(sheet).getByText("Enter a full https link to an image.")).toBeDefined()
+    await user.click(await tile(sheet, "Fried syrnyky"))
+    expect(choosePhoto).toHaveBeenCalledWith(syrnyky.id, syrnyky.revisionId, { _tag: "Found", ref: fried.ref })
+    expect(await screen.findByText("Photo updated")).toBeDefined()
+  })
+
+  it("holds a place for each preview, and takes out a photo whose preview fails", async () => {
+    const { sheet } = await openSheet({
+      findPhotos: () => Effect.succeed({ offers: [fried, baked], unavailable: [] })
+    })
+    const loading = await tile(sheet, "Fried syrnyky")
+    expect(loading.querySelector("[data-skeleton]")).not.toBeNull()
+    fireEvent.load(preview(loading))
+    expect(loading.querySelector("[data-skeleton]")).toBeNull()
+
+    fireEvent.error(preview(await tile(sheet, "Baked syrnyky")))
+    expect(within(sheet).queryByRole("button", { name: "Use photo Baked syrnyky" })).toBeNull()
+    expect(within(sheet).getAllByText("Photo by Ivan Test")).toHaveLength(1)
+  })
+
+  it("says so when no preview loads, and searches again on request", async () => {
+    const findPhotos = vi.fn<RecipeApiShape["findPhotos"]>(() => Effect.succeed({ offers: [fried], unavailable: [] }))
+    const { user, sheet } = await openSheet({ findPhotos })
+    fireEvent.error(preview(await tile(sheet, "Fried syrnyky")))
+    expect(within(sheet).getByText("The photos didn't load.")).toBeDefined()
+    await user.click(within(sheet).getByRole("button", { name: "Try again" }))
+    expect(await tile(sheet, "Fried syrnyky")).toBeDefined()
+    expect(findPhotos).toHaveBeenCalledTimes(2)
+  })
+
+  it("names a source that did not answer below the photos, with a retry that keeps them", async () => {
+    let asked = 0
+    const { user, sheet } = await openSheet({
+      findPhotos: () =>
+        Effect.suspend(() => {
+          asked += 1
+          return Effect.succeed(
+            asked === 1
+              ? { offers: [fried], unavailable: ["wikimediaCommons" as const] }
+              : { offers: [fried, baked], unavailable: [] }
+          )
+        })
+    })
+    const photo = await tile(sheet, "Fried syrnyky")
+    const line = within(sheet).getByText("Didn't answer: Wikimedia Commons.")
+    expect(photo.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    await user.click(within(sheet).getByRole("button", { name: "Try again" }))
+    expect(await tile(sheet, "Baked syrnyky")).toBeDefined()
+    expect(within(sheet).queryByText(/Didn't answer/)).toBeNull()
+  })
+
+  it("searches for the Recipe's title until the Member types something else", async () => {
+    const findPhotos = vi.fn<RecipeApiShape["findPhotos"]>((_id, search) =>
+      Effect.succeed({ offers: Option.isSome(search) ? [baked] : [fried], unavailable: [] })
+    )
+    const { user, sheet } = await openSheet({ findPhotos })
+    expect(await tile(sheet, "Fried syrnyky")).toBeDefined()
+    expect(findPhotos).toHaveBeenLastCalledWith(syrnyky.id, Option.none())
+    const field = within(sheet).getByRole("searchbox", { name: "Search for photos of" })
+    expect(field).toHaveProperty("value", syrnyky.content.title)
+    await user.clear(field)
+    expect(within(sheet).getByRole("button", { name: "Search" })).toHaveProperty("disabled", true)
+    await user.type(field, "  cheese pancakes {Enter}")
+    expect(await tile(sheet, "Baked syrnyky")).toBeDefined()
+    expect(findPhotos).toHaveBeenLastCalledWith(syrnyky.id, Option.some("cheese pancakes"))
   })
 })
