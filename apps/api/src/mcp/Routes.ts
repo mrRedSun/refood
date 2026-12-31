@@ -12,7 +12,7 @@ import { ApiSettings } from "../Settings.ts"
 import { hashToken, isTokenShape, newToken, sameSecret } from "../Tokens.ts"
 import { WebSessions } from "../WebSessions.ts"
 import { ClientName, McpClients, RedirectUris } from "./Clients.ts"
-import { mcpResource, McpTokens } from "./McpTokens.ts"
+import { mcpResource } from "./McpTokens.ts"
 import { makeRateLimit } from "./RateLimit.ts"
 import {
   accessTokenLifetime,
@@ -95,20 +95,18 @@ const formTarget = (redirectUri: string): string => {
 /** Binds the consent form to the session that was shown it. */
 const csrfToken = (session: string, request: string) => hashToken(`consent.${session}.${request}`)
 
-/** The OAuth 2.1 authorization server for MCP, and `/mcp` itself as a stub until the tools arrive. */
+/** The OAuth 2.1 authorization server for MCP. `/mcp` itself is `Endpoint.ts`. */
 export const McpRoutes = Layer.unwrap(
   Effect.gen(function* () {
     const settings = yield* ApiSettings
     const sessions = yield* WebSessions
     const repository = yield* McpAuthRepository
     const clients = yield* McpClients
-    const tokens = yield* McpTokens
     const random = yield* Effect.context<SecureRandom.SecureRandom>()
     const token = Effect.provideContext(newToken, random)
 
     const issuer = settings.origin
     const resource = mcpResource(settings.origin)
-    const resourceMetadataUrl = `${issuer}/.well-known/oauth-protected-resource/mcp`
     const registrationLimit = makeRateLimit(10)
     const authorizeLimit = makeRateLimit(60)
 
@@ -386,35 +384,6 @@ ${escapeHtml(text.returnsTo)} <strong>${escapeHtml(redirect.host === "" ? redire
       })
     )
 
-    const unauthorized = (error: Option.Option<string>) =>
-      HttpServerResponse.empty({
-        status: 401,
-        headers: {
-          "www-authenticate": `Bearer resource_metadata="${resourceMetadataUrl}"${Option.match(error, {
-            onNone: () => "",
-            onSome: (value) => `, error="${value}"`
-          })}`
-        }
-      })
-
-    /** A stub that echoes the caller, until `packages/mcp-server` serves the tools here. */
-    const mcp = HttpRouter.add("*", "/mcp", (request) =>
-      Effect.gen(function* () {
-        const bearer = /^Bearer ([\w-]+)$/iu.exec(request.headers["authorization"] ?? "")?.[1]
-        if (bearer === undefined) {
-          return unauthorized(Option.none())
-        }
-        const caller = yield* tokens.verify(bearer)
-        return Option.isNone(caller)
-          ? unauthorized(Option.some("invalid_token"))
-          : json({
-              memberId: caller.value.memberId,
-              clientId: Option.getOrNull(caller.value.clientId),
-              scopes: caller.value.scopes
-            })
-      })
-    )
-
     return Layer.mergeAll(
       HttpRouter.add("GET", "/.well-known/oauth-protected-resource", resourceMetadata),
       HttpRouter.add("GET", "/.well-known/oauth-protected-resource/mcp", resourceMetadata),
@@ -423,8 +392,7 @@ ${escapeHtml(text.returnsTo)} <strong>${escapeHtml(redirect.host === "" ? redire
       authorize,
       showConsent,
       answerConsent,
-      tokenEndpoint,
-      mcp
+      tokenEndpoint
     )
   })
 )

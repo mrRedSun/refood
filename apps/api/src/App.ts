@@ -7,6 +7,7 @@ import {
   SessionRepositoryLive,
   SignInAttemptRepositoryLive
 } from "@refood/db"
+import { HouseholdData } from "@refood/mcp-server"
 import { GuardedFetch } from "@refood/importer"
 import { Layer } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -16,8 +17,10 @@ import { RecipeAccess } from "./http/RecipeHandlers.ts"
 import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
 import { McpClients } from "./mcp/Clients.ts"
+import { McpEndpoint } from "./mcp/Endpoint.ts"
 import { McpTokens } from "./mcp/McpTokens.ts"
 import { McpRoutes } from "./mcp/Routes.ts"
+import { UnavailableFeatures } from "./mcp/Unavailable.ts"
 import { OidcClient } from "./oidc/OidcClient.ts"
 import { ApiSettings } from "./Settings.ts"
 import { WebSessions } from "./WebSessions.ts"
@@ -26,7 +29,7 @@ import { WebSessions } from "./WebSessions.ts"
  * Every route the api serves, with the origin check and security headers around them. It needs
  * the repositories, the OIDC client and the settings, so tests can give it fakes.
  */
-export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, McpRoutes, SecurityMiddleware).pipe(
+export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, McpRoutes, McpEndpoint, SecurityMiddleware).pipe(
   Layer.provide([WebSessions.layer, McpClients.layer, McpTokens.layer])
 )
 
@@ -38,7 +41,8 @@ export const RepositoriesLive = Layer.mergeAll(
   HouseholdRepositoryLive,
   InviteRepositoryLive,
   McpAuthRepositoryLive,
-  RecipeAccess.layer
+  RecipeAccess.layer,
+  HouseholdData.layer
 ).pipe(Layer.provide(DatabaseLive))
 
 /** The live services behind `AppRoutes`, read from the environment. */
@@ -46,5 +50,6 @@ export const ServicesLive = Layer.mergeAll(
   OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
   RepositoriesLive,
   GuardedFetch.layerLive,
+  UnavailableFeatures,
   SecureRandom.layerWebCrypto
 ).pipe(Layer.provideMerge(ApiSettings.layer))

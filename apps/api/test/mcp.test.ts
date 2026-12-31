@@ -215,8 +215,32 @@ const tokenRequest = (app: App, form: Record<string, string>) =>
 const tokens = (response: Response) =>
   Effect.flatMap(jsonBody(response), Schema.decodeUnknownEffect(Tokens)).pipe(Effect.orDie)
 
+/** One stateless 2026-07-28 `tools/list`, as an MCP client sends it. */
 const callMcp = (app: App, bearer: string) =>
-  app.request("POST", "/mcp", { origin: null, headers: { authorization: `Bearer ${bearer}` } })
+  app.request("POST", "/mcp", {
+    origin: null,
+    headers: {
+      authorization: `Bearer ${bearer}`,
+      accept: "application/json, text/event-stream",
+      "mcp-protocol-version": "2026-07-28",
+      "mcp-method": "tools/list"
+    },
+    json: {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/list",
+      params: {
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
+          "io.modelcontextprotocol/clientCapabilities": {}
+        }
+      }
+    }
+  })
+
+const createHousehold = (app: App, session: string) =>
+  app.request("POST", "/households", { session, json: { name: "Home" } })
 
 describe("the MCP authorization flow against a test OIDC issuer", () => {
   it.live("goes from 401 through CIMD, sign-in and consent to an authenticated call", () =>
@@ -260,9 +284,13 @@ describe("the MCP authorization flow against a test OIDC issuer", () => {
       assert.deepStrictEqual(yield* jsonBody(noResource), { error: "invalid_target" })
       const first = yield* tokens(yield* tokenRequest(app, exchange))
       assert.strictEqual(first.scope, "recipes:read")
+      // A Member without a Household has nothing to reach, and signing in again would not help.
+      assert.strictEqual((yield* callMcp(app, first.access_token)).status, 403)
+      const home = yield* signIn("/")
+      assert.strictEqual((yield* createHousehold(app, home.session)).status, 201)
       const called = yield* callMcp(app, first.access_token)
       assert.strictEqual(called.status, 200)
-      assert.deepInclude(yield* jsonBody(called), { clientId, scopes: ["recipes:read"] })
+      assert.include(yield* Effect.promise(() => called.text()), "list_recipes")
 
       const refresh = { grant_type: "refresh_token", refresh_token: first.refresh_token }
       const second = yield* tokens(yield* tokenRequest(app, refresh))
@@ -343,6 +371,7 @@ describe("the MCP authorization flow against a test OIDC issuer", () => {
     Effect.gen(function* () {
       const { app, signIn } = yield* signedInApp
       const { session } = yield* signIn("/")
+      yield* createHousehold(app, session)
       const created = yield* app.request("POST", "/mcp-access/tokens", {
         session,
         json: { name: "script", scopes: ["plan:read"], expiresInDays: 1 }

@@ -3,6 +3,8 @@ import { SecureRandom } from "effect/crypto"
 import { HttpRouter, HttpServer } from "effect/http"
 import { AppRoutes } from "../../src/App.ts"
 import { RecipeAccess } from "../../src/http/RecipeHandlers.ts"
+import { UnavailableFeatures } from "../../src/mcp/Unavailable.ts"
+import { HouseholdData } from "@refood/mcp-server"
 import { OidcClient } from "../../src/oidc/OidcClient.ts"
 import { ApiSettings, type ApiSettingsShape } from "../../src/Settings.ts"
 import { fakeFetcher, fakeMcpRepository, type TestDocument } from "./FakeMcp.ts"
@@ -68,6 +70,9 @@ export const makeTestApp = (
       fakeFetcher(documents),
       oidc,
       recipes,
+      // The api's tests reach /mcp's authorization and tool list, never a Household's data.
+      Layer.succeed(HouseholdData, { forScope: () => Effect.die("no Household data in api tests") }),
+      UnavailableFeatures,
       SecureRandom.layerWebCrypto,
       Layer.succeed(ApiSettings, testSettings(issuer)),
       HttpServer.layerServices
