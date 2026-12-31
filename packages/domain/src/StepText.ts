@@ -112,18 +112,18 @@ const amountText = (amount: Amount, locale: Locale): string => {
 }
 
 /**
- * The step's sentence as plain text, with each used ingredient's amount in brackets after its words,
- * the first time the sentence names it: what every reader other than a web screen is shown. `locale`
- * is the language the sentence is written in. For another number of servings, scale the Recipe first
- * (`scaleRecipe`).
- */
-/**
  * What follows an amount in a sentence. An amount that ends in an abbreviation's full stop, such as
  * "2 шт.", takes the sentence's own with it.
  */
 export const afterAmount = (amount: string, rest: string): string =>
   amount.endsWith(".") ? rest.replace(/^\.(?!\.)/u, "") : rest
 
+/**
+ * The step's sentence as plain text, with each used ingredient's amount in brackets after its words,
+ * the first time the sentence names it: what every reader other than a web screen is shown. `locale`
+ * is the language the sentence is written in. For another number of servings, scale the Recipe first
+ * (`scaleRecipe`).
+ */
 export const stepSentence = (step: RecipeStep, locale: Locale): string => {
   const shown = new Set<number>()
   return stepParts(step)

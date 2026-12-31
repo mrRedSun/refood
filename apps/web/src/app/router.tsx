@@ -12,7 +12,9 @@ import { parseCookSearch, parseLibrarySearch } from "../features/search.ts"
 import { Gate } from "./Gate.tsx"
 import { RouteError } from "./RouteError.tsx"
 import { Shell } from "./Shell.tsx"
-import { tabPaths } from "./tabs.ts"
+import { hasOwnDock, isImmersive, tabPaths } from "./tabs.ts"
+import { forgetOrigin, returnTo, travelOrigin } from "./transitions/travel.ts"
+import { viewTransitions } from "./transitions/viewTransitions.ts"
 
 const rootRoute = createRootRoute({
   component: () => (
@@ -88,9 +90,33 @@ const routeTree = rootRoute.addChildren([
   profileRoute
 ])
 
+/** Reads every screen's code ahead, so a move to it starts at once. */
+export const preloadScreens = () => {
+  for (const route of [chatRoute, recipesRoute, recipeRoute, cookRoute, planRoute, profileRoute, suggestionRoute]) {
+    // A chunk that fails to load now is asked for again when its screen opens, which reports it.
+    route.options.component?.preload?.()?.catch(() => undefined)
+  }
+}
+
 /** The app's router over `history`: the browser's in the app, memory in tests. */
-export const createAppRouter = (history: RouterHistory) =>
-  createRouter({ routeTree, history, defaultPreload: "intent", defaultErrorComponent: RouteError })
+export const createAppRouter = (history: RouterHistory) => {
+  const router = createRouter({
+    routeTree,
+    history,
+    defaultPreload: "intent",
+    defaultErrorComponent: RouteError,
+    defaultViewTransition: viewTransitions()
+  })
+  // After the router's own scroll to the top, and before the new screen is captured.
+  router.subscribe("onRendered", ({ fromLocation, toLocation }) => {
+    if (toLocation.href === travelOrigin()?.href) {
+      if (fromLocation !== undefined && hasOwnDock(fromLocation.pathname)) returnTo(toLocation.href)
+    } else if (!hasOwnDock(toLocation.pathname) && !isImmersive(toLocation.pathname)) {
+      forgetOrigin()
+    }
+  })
+  return router
+}
 
 export type AppRouter = ReturnType<typeof createAppRouter>
 

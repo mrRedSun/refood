@@ -1,23 +1,29 @@
 import { type Locale, type RecipeId, type Servings } from "@refood/domain"
-import { ArrowLeft, Button, CloudOff, IconButton, RotateCcw, Skeleton, TopBar } from "@refood/ui"
+import { ArrowLeft, Button, CalendarDays, CloudOff, IconButton, RotateCcw, Skeleton, TopBar } from "@refood/ui"
 import { Equal, Option } from "effect"
-import { useMemo } from "react"
+import { useEffect, useMemo } from "react"
 import { outcomeOf } from "../../../api/remote.ts"
 import { useRun } from "../../../api/Run.tsx"
 import { useLookForPhotos } from "../../../api/useLookForPhotos.ts"
 import { useRemote } from "../../../api/useRemote.ts"
 import { useLayout } from "../../../app/layout.tsx"
+import { useKept, type Preview } from "../../../app/transitions/kept.tsx"
+import { useSettled } from "../../../app/transitions/useSettled.ts"
 import { EmptyState } from "../../../components/EmptyState.tsx"
 import { DesktopScreen, Toolbar } from "../../../components/Toolbar.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { recipeCalls } from "../api/RecipeApi.ts"
+import { RecipePage } from "./RecipePage.tsx"
 import { SavedRecipe } from "./SavedRecipe.tsx"
 import { failureText } from "./shared.tsx"
 import { useDetail, type DetailProps } from "./useDetail.ts"
 
 export interface DetailScreenProps {
   readonly id: RecipeId
+  /** Leaves for the library. */
   readonly onBack: () => void
+  /** Present where a chat card opened this Recipe: the page's way back then leads there instead. */
+  readonly onBackToChat?: () => void
   /** Called when Undo has brought a deleted Recipe back. */
   readonly onRestored: () => void
   readonly onCook: (servings: Servings, language: Locale) => void
@@ -40,14 +46,68 @@ const Loaded = (props: DetailProps) => {
       }
     })
   })
+  const kept = useKept()
+  useEffect(() => {
+    kept?.previews.set(recipe.id, { content: recipe.content, photo: recipe.photo })
+  }, [kept, recipe])
   return <SavedRecipe detail={useDetail(props)} />
 }
 
-export const DetailScreen = ({ id, onBack, onRestored, onCook }: DetailScreenProps) => {
+/** The page as far as it is known before the Recipe is read; nothing on it can be changed yet. */
+const Previewed = ({
+  preview: { content, photo },
+  back,
+  onCook
+}: {
+  readonly preview: Preview
+  readonly back: DetailProps["back"]
+  readonly onCook: DetailScreenProps["onCook"]
+}) => {
+  const { t } = useI18n()
+  const nothing = () => undefined
+  return (
+    <div aria-busy="true" className="h-full">
+      <p role="status" className="sr-only">
+        {t.loading}
+      </p>
+      <RecipePage
+        content={content}
+        writtenServings={content.servings}
+        onServings={nothing}
+        photo={photo}
+        timerKey="preview"
+        back={back}
+        actions={[]}
+        // The place the saved page keeps for its translation status, so nothing moves when it takes over.
+        status={<div />}
+        plan={{ icon: CalendarDays, label: t.kitchen.cards.addToPlan, run: nothing }}
+        cook={
+          content.steps.length === 0
+            ? Option.none()
+            : Option.some(() => {
+                onCook(content.servings, content.locale)
+              })
+        }
+      />
+    </div>
+  )
+}
+
+export const DetailScreen = ({ id, onBack, onBackToChat, onRestored, onCook }: DetailScreenProps) => {
   const { t } = useI18n()
   const desktop = useLayout() === "desktop"
   const query = useMemo(() => recipeCalls.get(id), [id])
   const { state, reload, replace } = useRemote(query)
+  const preview = useKept()?.previews.get(id)
+  const settled = useSettled()
+  const back =
+    onBackToChat === undefined
+      ? { label: desktop ? t.recipes.title : t.kitchen.recipe.back, run: onBack }
+      : { label: t.chat.title, run: onBackToChat }
+  // What is already known stays up while it is being carried onto the screen.
+  if (preview !== undefined && state._tag !== "Failed" && (state._tag === "Loading" || !settled)) {
+    return <Previewed preview={preview} back={back} onCook={onCook} />
+  }
   switch (state._tag) {
     case "Loading":
       return (
@@ -75,8 +135,8 @@ export const DetailScreen = ({ id, onBack, onRestored, onCook }: DetailScreenPro
           toolbar={
             <Toolbar
               leading={
-                <Button variant="ghost" icon={ArrowLeft} onClick={onBack}>
-                  {t.recipes.title}
+                <Button variant="ghost" icon={ArrowLeft} onClick={back.run}>
+                  {back.label}
                 </Button>
               }
             />
@@ -86,7 +146,7 @@ export const DetailScreen = ({ id, onBack, onRestored, onCook }: DetailScreenPro
         </DesktopScreen>
       ) : (
         <div>
-          <TopBar leading={<IconButton icon={ArrowLeft} label={t.kitchen.recipe.back} onClick={onBack} />} />
+          <TopBar leading={<IconButton icon={ArrowLeft} label={back.label} onClick={back.run} />} />
           {empty}
         </div>
       )
@@ -98,6 +158,7 @@ export const DetailScreen = ({ id, onBack, onRestored, onCook }: DetailScreenPro
           onRecipe={replace}
           onReload={reload}
           onBack={onBack}
+          back={back}
           onRestored={onRestored}
           onCook={onCook}
         />

@@ -4,7 +4,6 @@ import {
   Button,
   CalendarDays,
   cx,
-  DishArt,
   Icon,
   IconButton,
   PhotoFoot,
@@ -19,6 +18,7 @@ import { useLayout } from "../../../app/layout.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import type { RecipePhoto } from "../api/RecipeApi.ts"
 import { Facts } from "../parts/Facts.tsx"
+import { HeroPhoto } from "../parts/HeroPhoto.tsx"
 import { IngredientList } from "../parts/IngredientList.tsx"
 import { MethodList, useDurationText, useTimerLabels } from "../parts/Method.tsx"
 import { Notes } from "../parts/Notes.tsx"
@@ -119,7 +119,7 @@ const Method = ({ page, chosen }: { readonly page: RecipePageProps; readonly cho
 
 const Lead = ({ page, className }: { readonly page: RecipePageProps; readonly className: string }) =>
   page.content.description === undefined ? null : (
-    <p lang={page.content.locale} className={cx("max-w-[46ch] break-words", className)}>
+    <p data-hero="lead" lang={page.content.locale} className={cx("max-w-[46ch] break-words", className)}>
       {page.content.description}
     </p>
   )
@@ -162,7 +162,7 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
   const running = useRunningTimer(`${page.timerKey}:`)
   const { content, photo } = page
   return (
-    <article className="pb-32">
+    <article data-recipe-page="" className="pb-32">
       <div
         aria-hidden="true"
         className={cx(
@@ -170,7 +170,10 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
           past ? "opacity-100" : "opacity-0"
         )}
       />
-      <div className="fixed inset-x-0 top-0 z-30 mx-auto flex max-w-lg gap-2.5 px-4 pt-[max(0.875rem,env(safe-area-inset-top))]">
+      <div
+        data-hero="tools"
+        className="fixed inset-x-0 top-0 z-30 mx-auto flex max-w-lg gap-2.5 px-4 pt-[max(0.875rem,env(safe-area-inset-top))]"
+      >
         <RoundButton icon={ArrowLeft} label={page.back.label} onClick={page.back.run} />
         <span className="flex-1" />
         {page.actions.map((action) => (
@@ -185,14 +188,7 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
         ))}
       </div>
       <header className="relative isolate flex min-h-[max(20rem,min(28.25rem,62dvh))] flex-col justify-end overflow-hidden text-on-photo">
-        {/* The colour stays underneath, so a photo that arrives late never leaves a blank. */}
-        <DishArt name={content.title} className="absolute inset-0 -z-20" />
-        {Option.match(photo, {
-          onNone: () => null,
-          onSome: (found) => (
-            <img data-hero="photo" src={found.url} alt="" className="absolute inset-0 -z-20 size-full object-cover" />
-          )
-        })}
+        <HeroPhoto title={content.title} photo={photo} underlay shaded className="-z-20" />
         <PhotoFoot shaded={Option.isSome(photo)} className="px-5 pb-5.5">
           <h1
             data-hero="title"
@@ -262,9 +258,9 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
   const running = useRunningTimer(`${page.timerKey}:`)
   const { content, photo } = page
   return (
-    <div className="h-full overflow-y-auto">
+    <div data-recipe-page="" className="h-full overflow-y-auto">
       <article className="relative min-h-full">
-        <div className="absolute top-5 right-5 left-7 z-20 flex items-center gap-2">
+        <div data-hero="tools" className="absolute top-5 right-5 left-7 z-20 flex items-center gap-2">
           <Button variant="ghost" icon={ArrowLeft} className="-ml-2" onClick={page.back.run}>
             {page.back.label}
           </Button>
@@ -305,13 +301,7 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
             {page.status}
           </div>
           <div className="relative overflow-hidden rounded-bl-sheet [clip-path:inset(0_round_0_0_0_var(--rf-radius-sheet))]">
-            <DishArt name={content.title} className="absolute inset-0" />
-            {Option.match(photo, {
-              onNone: () => null,
-              onSome: (found) => (
-                <img data-hero="photo" src={found.url} alt="" className="absolute inset-0 size-full object-cover" />
-              )
-            })}
+            <HeroPhoto title={content.title} photo={photo} underlay />
           </div>
         </header>
         <div className="px-10 pt-5">
@@ -341,9 +331,6 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
 
 export const RecipePage = (page: RecipePageProps) => {
   const desktop = useLayout() === "desktop"
-  useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [])
   return desktop ? <PageDesktop page={page} /> : <PagePhone page={page} />
 }
 

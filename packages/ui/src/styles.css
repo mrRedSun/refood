@@ -250,6 +250,29 @@
  * a shade. A layer with a backdrop filter ignores its parent's rounded corners in some browsers, so
  * what rounds a photo clips it with `clip-path` too.
  */
+/*
+ * The durations and easing of a move between screens; springs for everything else are in
+ * `motion/springs.ts`. A large move stays under 450ms.
+ */
+:root {
+  --rf-move: 420ms;
+  --rf-fade: 170ms;
+  --rf-move-ease: linear(
+    0,
+    0.012,
+    0.049,
+    0.105 6%,
+    0.38 17%,
+    0.58 25%,
+    0.746 34%,
+    0.86 43%,
+    0.935 53%,
+    0.98 65%,
+    1.002 80%,
+    1
+  );
+}
+
 @utility photo-foot {
   &::before,
   &::after {

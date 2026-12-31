@@ -1,12 +1,15 @@
 import type { ChatCardId, RecipeContent, ToolCard } from "@refood/domain"
-import { ArrowRight, Bookmark, CalendarDays, DishArt, PhotoFoot, RoundButton, Simmer } from "@refood/ui"
-import { useNavigate } from "@tanstack/react-router"
+import { ArrowRight, Bookmark, CalendarDays, PhotoFoot, RoundButton, Simmer } from "@refood/ui"
+import { useNavigate, useRouter } from "@tanstack/react-router"
 import { Option } from "effect"
-import { useId, useState, type ReactNode } from "react"
+import { useId, useRef, useState, type ReactNode } from "react"
+import { useKept } from "../../../app/transitions/kept.tsx"
+import { leaveFrom, travelMark } from "../../../app/transitions/travel.ts"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { AddToPlanSheet, type Planned } from "../../plan/AddToPlanSheet.tsx"
-import { toPhoto } from "../../recipes/api/RecipeApi.ts"
+import { toPhoto, type RecipePhoto } from "../../recipes/api/RecipeApi.ts"
 import { useMinutesText } from "../../recipes/parts/Facts.tsx"
+import { HeroPhoto } from "../../recipes/parts/HeroPhoto.tsx"
 import { UndoableCard } from "../../undo/UndoableCard.tsx"
 import { useChatSession } from "../ChatSession.tsx"
 import type { Recorded } from "../turn.ts"
@@ -37,18 +40,11 @@ const Face = ({
   children
 }: {
   readonly title: string
-  readonly photo: Option.Option<string>
+  readonly photo: Option.Option<RecipePhoto>
   readonly children: ReactNode
 }) => (
   <div className="@container relative isolate flex h-80 flex-col justify-end overflow-hidden rounded-sheet text-on-photo [clip-path:inset(0_round_var(--rf-radius-sheet))] lg:h-93">
-    {/* The colour stays underneath, so a photo that arrives late never leaves a blank. */}
-    <DishArt name={title} className="absolute inset-0 -z-20" />
-    {Option.match(photo, {
-      onNone: () => null,
-      onSome: (url) => (
-        <img data-hero="photo" src={url} alt="" className="absolute inset-0 -z-20 size-full object-cover" />
-      )
-    })}
+    <HeroPhoto title={title} photo={photo} shaded className="-z-20" />
     <PhotoFoot shaded={Option.isSome(photo)} className="flex flex-col gap-3 px-3.5 pb-3.5 @xs:px-4.5 @xs:pb-4.5">
       {children}
     </PhotoFoot>
@@ -107,12 +103,25 @@ export const ChatRecipeCard = ({
   const { recipeId, withRecipe, busy, failed } = useSaveFirst(turnKey, cardId, card)
   const [planned, setPlanned] = useState<Option.Option<Planned>>(Option.none())
   const titleId = useId()
+  const article = useRef<HTMLElement>(null)
+  const router = useRouter()
+  const kept = useKept()
   const { content } = card
   const photo = Option.map(card.photo, toPhoto)
 
   /** A suggestion opens from its chat, so its page survives a reload before it is saved. */
   const open = () => {
-    if (card._tag === "Suggestion" && threadId !== undefined) {
+    const element = article.current
+    const suggestion = card._tag === "Suggestion" && threadId !== undefined
+    if (element !== null) {
+      const saved =
+        !suggestion && threadId !== undefined && Option.isSome(recipeId)
+          ? { recipeId: recipeId.value, threadId }
+          : undefined
+      leaveFrom(cardId, router.state.location.href, element, saved)
+    }
+    Option.map(recipeId, (id) => kept?.previews.set(id, { content, photo }))
+    if (suggestion) {
       void navigate({ to: "/chat/suggestions/$threadId/$cardId", params: { threadId, cardId } })
     } else {
       Option.map(recipeId, (id) => navigate({ to: "/recipes/$recipeId", params: { recipeId: id } }))
@@ -120,16 +129,21 @@ export const ChatRecipeCard = ({
   }
 
   return (
-    <article aria-labelledby={titleId} className="flex min-w-0 flex-col gap-2 self-start">
+    <article
+      ref={article}
+      data-travel={travelMark(cardId)}
+      aria-labelledby={titleId}
+      className="flex min-w-0 flex-col gap-2 self-start"
+    >
       <div className="rounded-sheet shadow-floating transition-transform duration-200 has-[h3_button:active]:scale-[0.98] motion-reduce:has-[h3_button:active]:scale-100">
-        <Face title={content.title} photo={Option.map(photo, (found) => found.url)}>
+        <Face title={content.title} photo={photo}>
           <h3 id={titleId} data-hero="title" lang={content.locale} className={titleStyle}>
             {/* Its touch area is the whole card; the round buttons lie above it. */}
             <button type="button" className="cursor-pointer text-left after:absolute after:inset-0" onClick={open}>
               <span className="line-clamp-3">{content.title}</span>
             </button>
           </h3>
-          <div className="flex items-end justify-between gap-2 @xs:gap-3">
+          <div data-hero="row" className="flex items-end justify-between gap-2 @xs:gap-3">
             <Times content={content} />
             <div className="relative z-10 flex shrink-0 gap-1.5 @xs:gap-2">
               <RoundButton

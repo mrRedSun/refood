@@ -1,8 +1,9 @@
-import { Option } from "effect"
-import { useDeferredValue, useMemo, useState } from "react"
+import { Effect, Option } from "effect"
+import { useDeferredValue, useEffect, useMemo, useState } from "react"
 import { useCall } from "../../../api/useCall.ts"
 import { useRemote } from "../../../api/useRemote.ts"
 import { useNotices } from "../../../app/Notices.tsx"
+import { useKept } from "../../../app/transitions/kept.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { recipeCalls, type RecipeRecord } from "../api/RecipeApi.ts"
 import { toggleFilter, type LibraryFilter } from "../model/library.ts"
@@ -14,8 +15,22 @@ export const useLibrary = ({ search, onSearch, onOpen }: LibraryScreenProps) => 
   // The field holds what is typed and the URL follows, so the cursor never waits for the router.
   const [query, setQuery] = useState(search.q ?? "")
   const deferred = useDeferredValue(query.trim())
-  const request = useMemo(() => recipeCalls.list(deferred), [deferred])
-  const { state, reload } = useRemote(request)
+  // The list carries the search it was read for: while the next one is on its way, `state` still holds
+  // the last one's.
+  const request = useMemo(
+    () => recipeCalls.list(deferred).pipe(Effect.map((records) => ({ query: deferred, records }))),
+    [deferred]
+  )
+  const kept = useKept()
+  const before = kept?.libraries.get(deferred)
+  const { state: read, reload } = useRemote(
+    request,
+    before === undefined ? undefined : { query: deferred, records: before }
+  )
+  useEffect(() => {
+    if (read._tag === "Ready") kept?.libraries.set(read.value.query, read.value.records)
+  }, [kept, read])
+  const state = read._tag === "Ready" ? { _tag: read._tag, value: read.value.records } : read
   const filters = search.filters ?? []
   // A job in the URL, after a reload or from a shared link, opens on its progress.
   const [adding, setAdding] = useState(search.job !== undefined)

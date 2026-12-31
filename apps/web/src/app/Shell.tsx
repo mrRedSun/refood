@@ -1,6 +1,6 @@
-import { BookOpen, CalendarDays, MessageCircle, TabBar, User, useSpring, type IconGlyph } from "@refood/ui"
+import { BookOpen, CalendarDays, MessageCircle, TabBar, User, type IconGlyph } from "@refood/ui"
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
-import { motion } from "motion/react"
+import { useEffect, type ReactNode } from "react"
 import { ChatSessionProvider } from "../features/chat/ChatSession.tsx"
 import { SilpoReturnNotice } from "../features/silpo/SilpoReturnNotice.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
@@ -8,7 +8,9 @@ import { Sidebar } from "./desktop/Sidebar.tsx"
 import { useLayout } from "./layout.tsx"
 import { NoticesProvider } from "./Notices.tsx"
 import { OfflineNotice } from "./OfflineNotice.tsx"
+import { preloadScreens } from "./router.tsx"
 import { hasOwnDock, isImmersive, tabFromPath, tabPaths, tabs, type Tab } from "./tabs.ts"
+import { KeptProvider } from "./transitions/kept.tsx"
 
 const tabIcons: Readonly<Record<Tab, IconGlyph>> = {
   chat: MessageCircle,
@@ -17,78 +19,70 @@ const tabIcons: Readonly<Record<Tab, IconGlyph>> = {
   profile: User
 }
 
+/** What every composition of the signed-in app shares. */
+const Signed = ({ children }: { readonly children: ReactNode }) => (
+  <NoticesProvider>
+    <KeptProvider>
+      <ChatSessionProvider>{children}</ChatSessionProvider>
+    </KeptProvider>
+  </NoticesProvider>
+)
+
 /**
  * The signed-in app: on a phone the active tab above the bottom navigation, on a desktop beside the
- * sidebar. On a phone a tab enters on the gentle spring, or with a short fade under reduced motion; on
- * a desktop it only fades, so a big window does not move.
+ * sidebar. How one screen gives way to another is drawn by `transitions/transitions.css`.
  */
 export const Shell = () => {
   const { t } = useI18n()
   const navigate = useNavigate()
-  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  // The screen that is drawn, not the one asked for: a transition pictures the old one first.
+  const pathname = useRouterState({ select: (state) => state.matches.at(-1)?.pathname ?? state.location.pathname })
   const active = tabFromPath(pathname)
-  const { reduced, transition } = useSpring("gentle")
   const desktop = useLayout() === "desktop"
+  useEffect(preloadScreens, [])
 
   // Guided Cooking Mode takes the whole screen, without the tab bar.
   if (isImmersive(pathname)) {
     return (
-      <NoticesProvider>
-        <ChatSessionProvider>
-          <OfflineNotice />
-          <Outlet />
-        </ChatSessionProvider>
-      </NoticesProvider>
+      <Signed>
+        <OfflineNotice />
+        <Outlet />
+      </Signed>
     )
   }
 
   if (desktop) {
     // The window itself never scrolls: each screen scrolls its own columns under its toolbar.
     return (
-      <NoticesProvider>
-        <ChatSessionProvider>
-          <div className="flex h-dvh overflow-hidden bg-bg">
-            <Sidebar active={active} icons={tabIcons} />
-            {/* The screen is a sheet of its own beside the navigation, which stays on the canvas. */}
-            <div className="my-3 mr-3 flex min-w-0 flex-1 flex-col overflow-clip rounded-sheet bg-surface shadow-floating">
-              <OfflineNotice />
-              <SilpoReturnNotice />
-              <motion.main
-                key={active}
-                className="min-h-0 flex-1"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.12 }}
-              >
-                <Outlet />
-              </motion.main>
-            </div>
+      <Signed>
+        <div className="flex h-dvh overflow-hidden bg-bg">
+          <Sidebar active={active} icons={tabIcons} />
+          {/* The screen is a sheet of its own beside the navigation, which stays on the canvas. */}
+          <div className="my-3 mr-3 flex min-w-0 flex-1 flex-col overflow-clip rounded-sheet bg-surface shadow-floating">
+            <OfflineNotice />
+            <SilpoReturnNotice />
+            <main key={active} className="min-h-0 flex-1">
+              <Outlet />
+            </main>
           </div>
-        </ChatSessionProvider>
-      </NoticesProvider>
+        </div>
+      </Signed>
     )
   }
 
   const page = hasOwnDock(pathname)
   return (
-    <NoticesProvider>
-      <ChatSessionProvider>
-        <div
-          className="mx-auto min-h-dvh max-w-lg bg-bg pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] data-[tabs]:pb-(--nav-bottom)"
-          data-tabs={page ? undefined : ""}
-        >
-          <motion.main
-            key={active}
-            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
-            animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
-            transition={reduced ? transition : { ...transition, opacity: { duration: 0.12 } }}
-          >
-            <OfflineNotice />
-            <SilpoReturnNotice />
-            <Outlet />
-          </motion.main>
-        </div>
-      </ChatSessionProvider>
+    <Signed>
+      <div
+        className="mx-auto min-h-dvh max-w-lg bg-bg pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] data-[tabs]:pb-(--nav-bottom)"
+        data-tabs={page ? undefined : ""}
+      >
+        <main key={active}>
+          <OfflineNotice />
+          <SilpoReturnNotice />
+          <Outlet />
+        </main>
+      </div>
       {page ? null : (
         <TabBar
           className="fixed inset-x-0 bottom-0 z-30"
@@ -100,6 +94,6 @@ export const Shell = () => {
           }}
         />
       )}
-    </NoticesProvider>
+    </Signed>
   )
 }
