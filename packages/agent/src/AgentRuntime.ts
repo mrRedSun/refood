@@ -1,3 +1,4 @@
+import { OpenAiLanguageModel } from "@effect/ai-openai-compat"
 import {
   AgentEvent,
   type AgentFailure,
@@ -12,10 +13,10 @@ import {
 } from "@refood/domain"
 import { type McpTools as McpToolsService, McpTools, type Session, type ToolDefinition } from "@refood/mcp-server"
 import { Context, Data, DateTime, Duration, Effect, Layer, Option, Queue, Schema, Stream } from "effect"
-import { AiError, LanguageModel, Prompt, Tool, Toolkit } from "effect/ai"
+import { AiError, LanguageModel, Prompt, type Response, Tool, Toolkit } from "effect/ai"
 import { cardsOf } from "./Cards.ts"
 import { statesNote } from "./Guard.ts"
-import { ProviderSession, sessionOfThread } from "./LlmProvider.ts"
+import { withModelSession } from "./ModelProvider.ts"
 import { assemblePrompt, quoteImported, type TurnMark } from "./PromptAssembly.ts"
 
 export interface TurnLimits {
@@ -25,6 +26,8 @@ export interface TurnLimits {
   readonly maxToolCalls: number
   /** Tokens, input and output over all steps, after which no further step starts. */
   readonly maxTokens: number
+  /** Output tokens of one model call, reasoning included. */
+  readonly maxOutputTokens: number
   /** The whole turn. It stays well under the 30 minutes after which a checkpoint counts as abandoned. */
   readonly turnTimeout: Duration.Duration
   /** One model call. */
@@ -38,6 +41,7 @@ export const defaultTurnLimits: TurnLimits = {
   maxSteps: 8,
   maxToolCalls: 24,
   maxTokens: 200_000,
+  maxOutputTokens: 4096,
   turnTimeout: Duration.minutes(5),
   stepTimeout: Duration.minutes(2),
   toolTimeout: Duration.seconds(60),
@@ -96,7 +100,7 @@ const maxReply = 20_000
 const clip = (text: string, limit: number): string => clipText(text, limit, { measure: "utf16", ellipsis: "…" })
 
 const notStated =
-  "Refused. A KitchenNote must copy, word for word, a whole clause of the Member's own message in this turn. Nothing was saved."
+  "Refused. A KitchenNote must copy, word for word, a whole sentence of the Member's own message in this turn, without the words that ask you to remember it. Nothing was saved."
 
 const isInput = Schema.is(Schema.Record(Schema.String, Schema.Json))
 
@@ -282,6 +286,7 @@ export class AgentRuntime extends Context.Service<
               let text = ""
               const calls: ModelCall[] = []
               let used: number | undefined
+              let finish: Response.FinishReason | undefined
               yield* model
                 .streamText({
                   prompt,
@@ -301,13 +306,15 @@ export class AgentRuntime extends Context.Service<
                       calls.push({ id: part.id, name: part.name, params: part.params })
                     }
                     if (part.type === "finish") {
+                      finish = part.reason
                       const input = part.usage.inputTokens.total
                       const output = part.usage.outputTokens.total
                       used = input === undefined || output === undefined ? undefined : input + output
                     }
                     return part.type === "error" ? Effect.fail(stop("modelUnavailable")) : Effect.void
                   }),
-                  Effect.provideService(ProviderSession, sessionOfThread(threadId)),
+                  withModelSession(threadId),
+                  OpenAiLanguageModel.withConfigOverride({ max_output_tokens: limits.maxOutputTokens }),
                   Effect.timeoutOrElse({
                     duration: limits.stepTimeout,
                     orElse: () => Effect.fail(stop("modelUnavailable"))
@@ -315,7 +322,15 @@ export class AgentRuntime extends Context.Service<
                 )
               // A provider that reports no usage is counted by length, so the limit still holds.
               tokens += used ?? Math.ceil((JSON.stringify(prompt.content).length + text.length) / 4)
+              // A cut off or blocked answer is not finished, and its tool calls may be incomplete.
+              if (finish === undefined || finish === "length" || finish === "content-filter") {
+                yield* stop("replyIncomplete")
+              }
               if (calls.length === 0) {
+                // Ending on silence would leave the Member with nothing and no reason why.
+                if (text.trim() === "") {
+                  yield* stop("replyIncomplete")
+                }
                 return
               }
               if (step >= limits.maxSteps || toolCalls + calls.length > limits.maxToolCalls) {

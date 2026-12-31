@@ -109,14 +109,37 @@ describe("what a Member's message states", () => {
     ["Remember that we don't eat pork.", "we don't eat pork"],
     ["Note: our oven runs hot. Plan dinner.", "Our oven runs hot"],
     ["Запам'ятай, що ми не їмо свинину", "ми не їмо свинину"],
-    ["We buy 1.5 l of milk a week, remember", "we buy 1.5 l of milk a week"]
+    ["We buy 1.5 l of milk a week, remember", "we buy 1.5 l of milk a week"],
+    ["We cannot eat pork.", "we cannot eat pork"],
+    ["Ми не їмо свинину.", "ми не їмо свинину"],
+    ["Please remember that my son isn't allergic to nuts", "my son isn't allergic to nuts"],
+    ["Don't forget we don't eat pork, please", "we don't eat pork"],
+    ["Не забудь, що у нас нема алергії на горіхи", "у нас нема алергії на горіхи"],
+    ["We are vegetarian. My son is allergic to nuts.", "We are vegetarian. My son is allergic to nuts"]
   ]
   const notStated: readonly (readonly [string, string])[] = [
     // A negation cut off the front.
     ["We don't eat pork", "eat pork"],
     ["Ми не їмо свинину", "їмо свинину"],
     ["We never, ever eat pork", "ever eat pork"],
-    // A condition cut off the end.
+    // A negation turned around, in both languages.
+    ["We cannot eat pork", "eat pork"],
+    ["We can't eat gluten", "eat gluten"],
+    ["We won't eat pork", "eat pork"],
+    ["My son isn't allergic to nuts", "allergic to nuts"],
+    ["Ми не їмо свинину", "ми їмо свинину"],
+    ["Ми їмо свинину", "ми не їмо свинину"],
+    ["We eat pork", "we don't eat pork"],
+    ["У нас нема алергії на горіхи", "алергії на горіхи"],
+    ["Не запам'ятовуй, що ми їмо свинину", "ми їмо свинину"],
+    ["It isn't true: we eat pork", "we eat pork"],
+    // A condition or an embedding cut off the front.
+    ["If guests come, we eat meat", "we eat meat"],
+    ["Tell me whether my son is allergic to peanuts.", "my son is allergic to peanuts"],
+    ["Скажи, чи мій син має алергію на арахіс.", "мій син має алергію на арахіс"],
+    // A condition or an exception cut off the end.
+    ["We are vegetarian, except on Sundays", "We are vegetarian"],
+    ["Ми вегетаріанці, крім неділі", "ми вегетаріанці"],
     ["We eat pork only on Sundays", "we eat pork"],
     // A question, a paraphrase, a single word, and words that aren't there.
     ["Do we eat pork?", "we eat pork"],

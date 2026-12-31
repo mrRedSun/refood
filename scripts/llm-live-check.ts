@@ -1,24 +1,23 @@
 /**
- * Opt-in check of the model provider: that the endpoint accepts refood's headers and answers text,
- * image and video input. It is not part of `pnpm check`, and it spends a little of the allowance.
+ * Opt-in check of the model provider: that the endpoint accepts refood's headers and answers text
+ * and image input. It is not part of `pnpm check`, and it spends a little of the allowance. It reads
+ * the same `MODEL_*` settings as the app (`.env.example`).
  *
- * Run with your own key, kept out of the shell history, and optionally a short MP4 clip:
+ * Run with your own key, kept out of the shell history:
  *
- *   read -rs REFOOD_LLM_API_KEY && export REFOOD_LLM_API_KEY && pnpm llm:live [clip.mp4]
+ *   read -rs MODEL_API_KEY && export MODEL_API_KEY && pnpm llm:live
  *
  * It exits with status 1 when any call fails.
  */
-import { readFileSync } from "node:fs"
 import { Effect, Layer } from "effect"
 import { LanguageModel, type Prompt } from "effect/ai"
+import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
-import { layerFromEnv, ProviderSession, sessionOfThread } from "../packages/agent/src/index.ts"
+import { ModelProviderLive, ModelProviderSettings } from "../packages/agent/src/index.ts"
 
 /** A 16 by 16 red square. */
 const redSquare =
   "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mP4z8BAEiJN9aiGUQ1DSgMAR/n/AeMXNtsAAAAASUVORK5CYII="
-
-const clipPath = process.argv[2]
 
 const questions: readonly (readonly [string, readonly Prompt.UserMessagePartEncoded[]])[] = [
   ["text", [{ type: "text", text: "Відповідай одним словом: якого кольору сметана?" }]],
@@ -28,19 +27,12 @@ const questions: readonly (readonly [string, readonly Prompt.UserMessagePartEnco
       { type: "text", text: "What colour is this square? One word." },
       { type: "file", mediaType: "image/png", data: redSquare }
     ]
-  ],
-  ...(clipPath === undefined
-    ? []
-    : ([
-        [
-          "video",
-          [
-            { type: "text", text: "Describe this clip in one sentence." },
-            { type: "file", mediaType: "video/mp4", data: new Uint8Array(readFileSync(clipPath)) }
-          ]
-        ]
-      ] as const))
+  ]
 ]
+
+const Model = ModelProviderLive.pipe(
+  Layer.provide(Layer.mergeAll(ModelProviderSettings.layer, FetchHttpClient.layer, SecureRandom.layerWebCrypto))
+)
 
 const program = Effect.gen(function* () {
   const model = yield* LanguageModel.LanguageModel
@@ -59,9 +51,6 @@ const program = Effect.gen(function* () {
     )
   }
   return failed === 0 ? 0 : 1
-}).pipe(
-  Effect.provideService(ProviderSession, sessionOfThread("live-check")),
-  Effect.provide(layerFromEnv.pipe(Layer.provide(FetchHttpClient.layer)))
-)
+}).pipe(Effect.provide(Model))
 
 process.exitCode = await Effect.runPromise(program)

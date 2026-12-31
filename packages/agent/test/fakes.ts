@@ -30,7 +30,7 @@ import {
 } from "@refood/mcp-server"
 import { DateTime, Effect, Layer, Option, Result, Schema, Stream } from "effect"
 import { type AiError, LanguageModel, type Response } from "effect/ai"
-import { AgentRuntime, defaultTurnLimits, ProviderSession, type TurnLimits, type TurnRequest } from "../src/index.ts"
+import { AgentRuntime, defaultTurnLimits, ModelSession, type TurnLimits, type TurnRequest } from "../src/index.ts"
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
 
@@ -284,7 +284,7 @@ export const fakeKitchen = (options: { readonly hang?: string } = {}) => {
 
 type Script = Stream.Stream<Response.StreamPartEncoded, AiError.AiError>
 
-const finish = (reason: "stop" | "tool-calls", tokens: number): Response.StreamPartEncoded => ({
+export const finish = (reason: Response.FinishReason, tokens: number): Response.StreamPartEncoded => ({
   type: "finish",
   reason,
   usage: {
@@ -314,14 +314,14 @@ export const callsTools = (...calls: readonly (readonly [string, unknown])[]): S
 
 /** Plays one script per model call, repeating the last, and records what each call was asked. */
 export const scriptedModel = (...scripts: readonly Script[]) => {
-  const asked: { readonly prompt: string; readonly session: string | undefined; readonly tools: number }[] = []
+  const asked: { readonly prompt: string; readonly session: Option.Option<string>; readonly tools: number }[] = []
   const layer = Layer.effect(
     LanguageModel.LanguageModel,
     LanguageModel.make({
       generateText: () => Effect.die(new Error("The loop only streams")),
       streamText: (options) =>
         Stream.unwrap(
-          Effect.map(ProviderSession, (session) => {
+          Effect.map(ModelSession, (session) => {
             asked.push({ prompt: JSON.stringify(options.prompt.content), session, tools: options.tools.length })
             return scripts[asked.length - 1] ?? scripts.at(-1) ?? says("")
           })

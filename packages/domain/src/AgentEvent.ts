@@ -30,6 +30,8 @@ export const AgentFailure = Schema.Literals([
   "threadNotFound",
   "modelUnavailable",
   "quotaExhausted",
+  // The model's answer was cut off, blocked or empty. Whatever text arrived before stays.
+  "replyIncomplete",
   "storageUnavailable",
   "stepLimit",
   "tokenLimit",

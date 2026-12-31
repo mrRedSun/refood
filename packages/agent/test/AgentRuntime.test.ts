@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Duration, Effect, Fiber, Logger, Stream } from "effect"
+import { Duration, Effect, Fiber, Logger, Option, Stream } from "effect"
 import { AiError } from "effect/ai"
 import { TestClock } from "effect/testing"
 import { AgentRuntime } from "../src/index.ts"
@@ -40,7 +40,7 @@ describe("a turn", () => {
 
       assert.deepStrictEqual(tags(events), ["ToolStarted", "Card", "ToolFinished", "TextDelta", "Checkpoint", "Done"])
       assert.include(model.asked[1]?.prompt, "tool-result")
-      assert.strictEqual(model.asked[0]?.session, `ses_${threadId}`)
+      assert.deepStrictEqual(model.asked[0]?.session, Option.some(threadId))
       assert.deepStrictEqual(
         threads.messages.map((message) => [message.author, message.text, message.holdsImported]),
         [

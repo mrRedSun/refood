@@ -1,5 +1,5 @@
 export * from "./AgentRuntime.ts"
-export * from "./LlmProvider.ts"
+export * from "./ModelProvider.ts"
 export { cardsOf } from "./Cards.ts"
 export { statesNote } from "./Guard.ts"
 export {
