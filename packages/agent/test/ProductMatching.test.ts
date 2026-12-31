@@ -16,7 +16,10 @@ const scripted = (replies: readonly Reply[]) => {
     LanguageModel.LanguageModel,
     LanguageModel.make({
       generateText: (options) => {
-        asked.push({ tools: options.tools.length, user: JSON.stringify(options.prompt.content) })
+        asked.push({
+          tools: options.tools.length,
+          user: JSON.stringify(options.prompt.content.filter((message) => message.role === "user"))
+        })
         const reply = replies[asked.length - 1] ?? "{}"
         if (typeof reply === "string") return Effect.succeed([{ type: "text", text: reply }])
         return "silent" in reply ? Effect.never : Effect.fail(reply)
