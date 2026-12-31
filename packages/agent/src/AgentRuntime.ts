@@ -131,8 +131,8 @@ type Emit = (event: AgentEvent) => Effect.Effect<void>
 
 /** What ends an answer for which the model wrote no words at all, only cards. */
 const closingWords: Readonly<Record<Locale, string>> = {
-  en: "Done — it's all above.",
-  uk: "Готово — усе вище."
+  en: "Done.",
+  uk: "Готово."
 }
 
 /** How long a finished answer waits for photos still being looked for. */

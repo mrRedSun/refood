@@ -109,8 +109,8 @@ describe("the thread in a prompt", () => {
 
 describe("an answer of cards alone", () => {
   const closing: readonly (readonly [Locale, string])[] = [
-    ["en", "Done — it's all above."],
-    ["uk", "Готово — усе вище."]
+    ["en", "Done."],
+    ["uk", "Готово."]
   ]
 
   for (const [locale, words] of closing) {

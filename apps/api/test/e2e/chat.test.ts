@@ -303,7 +303,7 @@ describe.skipIf(!hasTestDatabase)("chat end to end", () => {
           Effect.repeat({ until: (messages) => messages.length === 2 }),
           Effect.timeout("5 seconds")
         )
-        assert.deepStrictEqual(kept.at(-1)?.text, "First, boil")
+        assert.deepStrictEqual(kept.at(-1)?.text, "First, boil …")
       })
     )
 
