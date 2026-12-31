@@ -71,13 +71,10 @@ const setup = (limits: TranslationLimits = roomy, translator: FakeTranslator = f
   Effect.gen(function* () {
     const state = emptyState()
     const recipes: FakeRecipeState = new Map()
-    const app = yield* makeTestApp(
-      state,
-      undefined,
-      undefined,
-      fakeRecipeAccess(recipes),
-      fakeTranslations(recipes, translator, limits)
-    )
+    const app = yield* makeTestApp(state, undefined, undefined, {
+      recipes: fakeRecipeAccess(recipes),
+      translations: fakeTranslations(recipes, translator, limits)
+    })
     const home = HouseholdId.make(randomUUID())
     const olena = yield* member(state, "Olena", home)
     const petro = yield* member(state, "Petro", home)
