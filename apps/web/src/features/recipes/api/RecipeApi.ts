@@ -1,18 +1,29 @@
-import type {
-  AggregateVersion,
-  HouseholdRequired,
-  ImageLicense,
-  ImportJobId,
-  ImportStage,
-  Locale,
-  RecipeContent,
-  RecipeId,
-  RecipeRevisionId,
-  RevisionConflict,
-  SignInRequired
+import {
+  RefoodApi,
+  type AggregateVersion,
+  type HouseholdRequired,
+  type ImageLicense,
+  type ImportJobId,
+  type ImportStage,
+  type Locale,
+  type PhotoRef,
+  type PhotoSearchResult,
+  type PhotoSourceName,
+  type RecipeContent,
+  type RecipeId,
+  type RecipeImage,
+  type RecipeRevisionId,
+  type RecipeView,
+  type RevisionConflict,
+  type RevisionEntry,
+  type SignInRequired
 } from "@refood/domain"
-import { Context, Data, Effect, type Option } from "effect"
-import type { ApiUnavailable } from "../../../api/WebApi.ts"
+import { Context, Data, DateTime, Effect, Layer, Option, Stream } from "effect"
+import { FetchHttpClient } from "effect/http"
+import { HttpApiClient } from "effect/http-api"
+import { ApiUnavailable } from "../../../api/WebApi.ts"
+
+export type { PhotoSourceName }
 
 /** A photo with the credit shown beside it. */
 export interface RecipePhoto {
@@ -42,13 +53,10 @@ export interface RevisionRecord {
 
 export interface PhotoOffer {
   /** Names the photo to its source; the server reads the license and author again from this. */
-  readonly ref:
-    { readonly _tag: "Commons"; readonly file: string } | { readonly _tag: "Openverse"; readonly imageId: string }
+  readonly ref: PhotoRef
   readonly title: string
   readonly photo: RecipePhoto
 }
-
-export type PhotoSourceName = "wikipedia" | "wikimediaCommons" | "theMealDb" | "openverse"
 
 export interface PhotoSearch {
   readonly offers: readonly PhotoOffer[]
@@ -129,7 +137,181 @@ export interface RecipeApiShape {
   readonly cancelImport: (id: ImportJobId) => Effect.Effect<void, RecipeFailure>
 }
 
-export class RecipeApi extends Context.Service<RecipeApi, RecipeApiShape>()("@refood/web/RecipeApi") {}
+const unavailable = (cause: unknown) => Effect.fail(new ApiUnavailable({ cause }))
+const transportFailures = { HttpClientError: unavailable, SchemaError: unavailable, TimeoutError: unavailable } as const
+const gone = () => Effect.fail(new RecipeGone())
+const notServed = Effect.suspend(() => Effect.fail(new NotServedYet()))
+const callTimeout = "10 seconds"
+const photoTimeout = "30 seconds"
+
+const toPhoto = (image: RecipeImage): RecipePhoto => ({
+  url: `/media/${encodeURIComponent(image.mediaId)}`,
+  thumbnailUrl: `/media/${encodeURIComponent(image.mediaId)}/thumbnail`,
+  license: image.license,
+  author: typeof image.author === "string" ? Option.some(image.author) : image.author,
+  sourceUrl: typeof image.sourceUrl === "string" ? Option.some(image.sourceUrl) : image.sourceUrl
+})
+
+const toRecord = (view: RecipeView): RecipeRecord => ({
+  id: view.id,
+  revisionId: view.revisionId,
+  version: view.version,
+  content: view.content,
+  photo: Option.map(view.image, toPhoto)
+})
+
+const toRevision = (entry: RevisionEntry): RevisionRecord => ({
+  id: entry.id,
+  number: entry.number,
+  content: entry.content,
+  createdAt: DateTime.toDateUtc(entry.createdAt)
+})
+
+const toPhotoSearch = (result: PhotoSearchResult): PhotoSearch => ({
+  offers: result.candidates.map((candidate) => ({
+    ref: candidate.ref,
+    title: candidate.title,
+    photo: {
+      url: candidate.imageUrl,
+      thumbnailUrl: candidate.thumbnailUrl,
+      license: candidate.credit.license,
+      author:
+        typeof candidate.credit.author === "string" ? Option.some(candidate.credit.author) : candidate.credit.author,
+      sourceUrl: Option.some(candidate.credit.sourceUrl)
+    }
+  })),
+  unavailable: result.unavailable
+})
+
+export class RecipeApi extends Context.Service<RecipeApi, RecipeApiShape>()("@refood/web/RecipeApi") {
+  /**
+   * Connects Recipe, revision and photo operations to `/api/recipes/*` and `/media/*` through the
+   * `RefoodApi` contract. Operations not yet in the contract (`listDeleted`, `translate` and imports)
+   * answer `NotServedYet`.
+   */
+  static readonly layer = (baseUrl: string) =>
+    Layer.effect(
+      RecipeApi,
+      Effect.gen(function* () {
+        const client = yield* HttpApiClient.make(RefoodApi, { baseUrl })
+        return RecipeApi.of({
+          list: (query) =>
+            client.recipes.list({ query: query.trim() === "" ? {} : { q: query.trim() } }).pipe(
+              Effect.map((views) => views.map(toRecord)),
+              Effect.timeout(callTimeout),
+              Effect.catchTags(transportFailures)
+            ),
+          listDeleted: notServed,
+          get: (id) =>
+            client.recipes
+              .get({ params: { id } })
+              .pipe(
+                Effect.map(toRecord),
+                Effect.timeout(callTimeout),
+                Effect.catchTags({ ...transportFailures, RecipeNotFound: gone })
+              ),
+          create: (content) =>
+            client.recipes
+              .create({ payload: content })
+              .pipe(Effect.map(toRecord), Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+          revise: (id, basedOn, content) =>
+            client.recipes
+              .revise({ params: { id }, payload: { basedOn, content } })
+              .pipe(
+                Effect.map(toRecord),
+                Effect.timeout(callTimeout),
+                Effect.catchTags({ ...transportFailures, RecipeNotFound: gone })
+              ),
+          remove: (id, version) =>
+            client.recipes
+              .remove({ params: { id }, query: { version } })
+              .pipe(
+                Effect.asVoid,
+                Effect.timeout(callTimeout),
+                Effect.catchTags({ ...transportFailures, RecipeNotFound: gone })
+              ),
+          undelete: (id, version) =>
+            client.recipes
+              .undelete({ params: { id }, payload: { version } })
+              .pipe(
+                Effect.map(toRecord),
+                Effect.timeout(callTimeout),
+                Effect.catchTags({ ...transportFailures, RecipeNotFound: gone })
+              ),
+          history: (id) =>
+            client.recipes.history({ params: { id } }).pipe(
+              Effect.map((entries) => entries.map(toRevision)),
+              Effect.timeout(callTimeout),
+              Effect.catchTags({ ...transportFailures, RecipeNotFound: gone })
+            ),
+          restore: (id, revisionId, basedOn) =>
+            client.recipes.restore({ params: { id }, payload: { revisionId, basedOn } }).pipe(
+              Effect.map(toRecord),
+              Effect.timeout(callTimeout),
+              Effect.catchTags({
+                ...transportFailures,
+                RecipeNotFound: gone,
+                RevisionNotFound: gone,
+                RevisionPurged: gone
+              })
+            ),
+          translate: () => notServed,
+          findPhotos: (id) =>
+            client.recipes
+              .findPhotos({ params: { id } })
+              .pipe(
+                Effect.map(toPhotoSearch),
+                Effect.timeout(photoTimeout),
+                Effect.catchTags({ ...transportFailures, RecipeNotFound: gone })
+              ),
+          choosePhoto: (id, basedOn, pick) => {
+            if (pick._tag === "Upload") {
+              return Effect.tryPromise({
+                try: () => pick.file.arrayBuffer().then((buffer) => new Uint8Array(buffer)),
+                catch: (cause) => new ApiUnavailable({ cause })
+              }).pipe(
+                Effect.flatMap((bytes) =>
+                  client.recipes.uploadPhoto({ params: { id }, query: { basedOn }, payload: Stream.make(bytes) }).pipe(
+                    Effect.map(toRecord),
+                    Effect.timeout(photoTimeout),
+                    Effect.catchTags({
+                      ...transportFailures,
+                      RecipeNotFound: gone,
+                      ImageUnsupported: () => Effect.fail(new PhotoRejected({ reason: "unsupported" })),
+                      ImageTooLarge: () => Effect.fail(new PhotoRejected({ reason: "tooLarge" }))
+                    })
+                  )
+                )
+              )
+            }
+            const photo =
+              pick._tag === "Found"
+                ? { _tag: "Found" as const, ref: pick.ref }
+                : { _tag: "Link" as const, url: pick.url }
+            return client.recipes.choosePhoto({ params: { id }, payload: { basedOn, photo } }).pipe(
+              Effect.map(toRecord),
+              Effect.timeout(photoTimeout),
+              Effect.catchTags({
+                ...transportFailures,
+                RecipeNotFound: gone,
+                ImageUnsupported: () => Effect.fail(new PhotoRejected({ reason: "unsupported" })),
+                ImageTooLarge: () => Effect.fail(new PhotoRejected({ reason: "tooLarge" })),
+                ImageUnavailable: () => Effect.fail(new PhotoRejected({ reason: "unavailable" })),
+                PhotoNotFound: () => Effect.fail(new PhotoRejected({ reason: "unavailable" })),
+                PhotoSourceUnavailable: () => Effect.fail(new PhotoRejected({ reason: "unavailable" }))
+              })
+            )
+          },
+          startImport: () => notServed,
+          followImport: () => notServed,
+          cancelImport: () => notServed
+        })
+      })
+    )
+
+  /** The client over the browser's `fetch`. */
+  static readonly live = (baseUrl: string) => RecipeApi.layer(baseUrl).pipe(Layer.provide(FetchHttpClient.layer))
+}
 
 const withRecipes = <A, E>(f: (api: RecipeApiShape) => Effect.Effect<A, E>): Effect.Effect<A, E, RecipeApi> =>
   Effect.flatMap(Effect.service(RecipeApi), f)

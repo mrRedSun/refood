@@ -9,6 +9,11 @@ export const uk: Dictionary = {
   close: "Закрити",
   tryAgain: "Спробувати ще раз",
   loading: "Завантаження",
+  routeError: {
+    title: "Не вдалося відкрити сторінку",
+    hint: "Перевірте з'єднання й перезавантажте застосунок.",
+    reload: "Перезавантажити"
+  },
   signIn: {
     tagline: "Плануйте тиждень, зберігайте рецепти й збирайте кошик Сільпо разом зі своїм домогосподарством.",
     button: "Увійти",
@@ -53,8 +58,12 @@ export const uk: Dictionary = {
     you: "Ви",
     invite: "Запросити учасника",
     inviteTitle: (household) => `Запрошення до «${household}»`,
+    // A Ukrainian date ends in "р.", which already closes the sentence.
     inviteHint: (household, expires) =>
-      `За цим посиланням можна один раз приєднатися до «${household}» до ${formatDate("uk", expires)}.`,
+      `За цим посиланням можна один раз приєднатися до «${household}» до ${formatDate("uk", expires)}`.replace(
+        /\.?$/,
+        "."
+      ),
     inviteFailed: "Не вдалося створити запрошення. Спробуйте ще раз.",
     inviteLink: "Посилання-запрошення",
     copyLink: "Скопіювати посилання",

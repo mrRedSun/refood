@@ -32,7 +32,9 @@ export interface WebApiShape {
 }
 
 const unavailable = (cause: unknown) => Effect.fail(new ApiUnavailable({ cause }))
-const transportFailures = { HttpClientError: unavailable, SchemaError: unavailable } as const
+const transportFailures = { HttpClientError: unavailable, SchemaError: unavailable, TimeoutError: unavailable } as const
+/** No call waits longer than this. On expiry the request is aborted and reads as `ApiUnavailable`. */
+const callTimeout = "10 seconds"
 
 export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/WebApi") {
   /**
@@ -45,18 +47,25 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
       Effect.gen(function* () {
         const client = yield* HttpApiClient.make(RefoodApi, { baseUrl })
         return WebApi.of({
-          me: client.auth.me().pipe(Effect.catchTags(transportFailures)),
-          signOut: client.auth.signOut().pipe(Effect.asVoid, Effect.catchTags(transportFailures)),
+          me: client.auth.me().pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+          signOut: client.auth
+            .signOut()
+            .pipe(Effect.asVoid, Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
           currentHousehold: client.households.current().pipe(
             Effect.map(Option.some),
+            Effect.timeout(callTimeout),
             Effect.catchTags({
               ...transportFailures,
               HouseholdRequired: () => Effect.succeed(Option.none<HouseholdView>())
             })
           ),
           createHousehold: (name) =>
-            client.households.create({ payload: { name } }).pipe(Effect.catchTags(transportFailures)),
-          createInvite: client.households.createInvite().pipe(Effect.catchTags(transportFailures))
+            client.households
+              .create({ payload: { name } })
+              .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+          createInvite: client.households
+            .createInvite()
+            .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures))
         })
       })
     )

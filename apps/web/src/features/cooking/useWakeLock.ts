@@ -15,6 +15,10 @@ export const useWakeLock = (): WakeState => {
     let sentinel: WakeLockSentinel | undefined
     let asking = false
 
+    const onRelease = () => {
+      if (!gone) setState("pending")
+    }
+
     const acquire = () => {
       if (asking || document.visibilityState !== "visible") return
       if (sentinel !== undefined && !sentinel.released) return
@@ -27,6 +31,7 @@ export const useWakeLock = (): WakeState => {
             return
           }
           sentinel = lock
+          lock.addEventListener("release", onRelease, { once: true })
           setState("held")
         },
         () => {
@@ -41,6 +46,7 @@ export const useWakeLock = (): WakeState => {
     return () => {
       gone = true
       document.removeEventListener("visibilitychange", acquire)
+      sentinel?.removeEventListener("release", onRelease)
       void sentinel?.release()
     }
   }, [])

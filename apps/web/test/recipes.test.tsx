@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { AggregateVersion, RevisionConflict } from "@refood/domain"
+import { AggregateVersion, OpenverseImageId, RevisionConflict } from "@refood/domain"
 import { screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Effect, Option } from "effect"
@@ -155,7 +155,7 @@ describe("a recipe", () => {
 
   it("picks a found photo, with its credit on show", async () => {
     const offer = {
-      ref: { _tag: "Openverse" as const, imageId: "img" },
+      ref: { _tag: "Openverse" as const, imageId: OpenverseImageId.make("6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c") },
       title: "Fried syrnyky",
       photo: { ...Option.getOrThrow(syrnyky.photo), url: "/offer", author: Option.some("Ivan Test") }
     }

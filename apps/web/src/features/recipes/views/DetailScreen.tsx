@@ -152,6 +152,7 @@ const Detail = ({
   }
   const [panel, setPanel] = useState<Panel>("none")
   const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [editError, setEditError] = useState<Option.Option<{ text: string; conflict: boolean }>>(Option.none())
   const translation = useTranslation(recipe, language)
   const text = translation._tag === "Translated" ? translation.content : recipe.content
@@ -163,6 +164,8 @@ const Detail = ({
   }, [])
 
   const remove = () => {
+    if (deleting) return
+    setDeleting(true)
     void call(recipeCalls.remove(recipe.id, recipe.version)).then((outcome) => {
       if (outcome._tag === "Ok") {
         notify(words.deleted, {
@@ -176,7 +179,10 @@ const Detail = ({
           }
         })
         onBack()
-      } else if (outcome._tag === "Err") notify(failureText(t, outcome.error))
+      } else {
+        setDeleting(false)
+        if (outcome._tag === "Err") notify(failureText(t, outcome.error))
+      }
     })
   }
 
@@ -206,7 +212,7 @@ const Detail = ({
                 setPanel("history")
               }}
             />
-            <IconButton icon={Trash2} label={words.delete} onClick={remove} />
+            <IconButton icon={Trash2} label={words.delete} disabled={deleting} onClick={remove} />
           </>
         }
       />

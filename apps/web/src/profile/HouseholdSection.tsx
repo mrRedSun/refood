@@ -5,7 +5,9 @@ import { useReducer, useState } from "react"
 import { outcomeOf } from "../api/remote.ts"
 import { useRun } from "../api/Run.tsx"
 import { calls } from "../api/WebApi.ts"
+import { useNotices } from "../app/Notices.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
+import { useSession } from "../session/Session.tsx"
 import { InviteSheetView } from "./InviteSheet.tsx"
 import {
   closedInviteSheet,
@@ -18,6 +20,7 @@ import {
 const Members = ({ view, me }: { readonly view: HouseholdView; readonly me: MemberId }) => {
   const { t, locale } = useI18n()
   const run = useRun()
+  const { markSignedOut } = useSession()
   const [sheet, dispatch] = useReducer(inviteReducer, closedInviteSheet)
 
   const requestInvite = () => {
@@ -29,7 +32,9 @@ const Members = ({ view, me }: { readonly view: HouseholdView; readonly me: Memb
           dispatch({ _tag: "Created", created: outcome.value })
           return
         case "Err":
-          dispatch({ _tag: "Failed" })
+          // Trying again cannot work without a session.
+          if (outcome.error._tag === "SignInRequired") markSignedOut()
+          else dispatch({ _tag: "Failed" })
           return
         case "Interrupted":
           return
@@ -62,9 +67,18 @@ const Members = ({ view, me }: { readonly view: HouseholdView; readonly me: Memb
   )
 }
 
-const CreateHousehold = ({ onCreated }: { readonly onCreated: (view: HouseholdView) => void }) => {
+const CreateHousehold = ({
+  onCreated,
+  onOutOfDate
+}: {
+  readonly onCreated: (view: HouseholdView) => void
+  /** The api says the Member has a Household after all, so it has to be loaded again. */
+  readonly onOutOfDate: () => void
+}) => {
   const { t } = useI18n()
   const run = useRun()
+  const { markSignedOut } = useSession()
+  const { notify } = useNotices()
   const [name, setName] = useState("")
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
@@ -83,7 +97,20 @@ const CreateHousehold = ({ onCreated }: { readonly onCreated: (view: HouseholdVi
           onCreated(outcome.value)
           return
         case "Err":
-          setError(outcome.error._tag === "AlreadyInHousehold" ? t.profile.alreadyInHousehold : t.profile.createFailed)
+          switch (outcome.error._tag) {
+            case "AlreadyInHousehold":
+              // Another device or a lost answer created it. A toast outlives this form.
+              notify(t.profile.alreadyInHousehold)
+              onOutOfDate()
+              return
+            case "SignInRequired":
+              markSignedOut()
+              return
+            case "ApiUnavailable":
+            case "UnexpectedFailure":
+              setError(t.profile.createFailed)
+              return
+          }
           return
         case "Interrupted":
           return
@@ -161,7 +188,7 @@ export const HouseholdSection = ({ section, me, onRetry, onCreated }: HouseholdS
         </ListGroup>
       )
     case "None":
-      return <CreateHousehold onCreated={onCreated} />
+      return <CreateHousehold onCreated={onCreated} onOutOfDate={onRetry} />
     case "Ready":
       return <Members view={section.view} me={me} />
   }

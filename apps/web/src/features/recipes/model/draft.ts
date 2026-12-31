@@ -99,7 +99,8 @@ const parseIngredient = (draft: IngredientDraft): Option.Option<Ingredient> | "b
     }
   }
   if (name === "") return Option.none()
-  const kept = Option.filter(draft.original, (original) =>
+  const sameName = Option.filter(draft.original, (original) => original.name === name)
+  const kept = Option.filter(sameName, (original) =>
     Option.match(original.amount, {
       onNone: () => Option.isNone(amount),
       onSome: (before) =>
@@ -111,10 +112,7 @@ const parseIngredient = (draft: IngredientDraft): Option.Option<Ingredient> | "b
     amount,
     confidence: Option.flatMap(kept, (original) => original.confidence),
     grams: Option.flatMap(kept, (original) => original.grams),
-    nutrition: Option.flatMap(
-      Option.filter(draft.original, (original) => original.name === name),
-      (original) => original.nutrition
-    )
+    nutrition: Option.flatMap(sameName, (original) => original.nutrition)
   })
 }
 

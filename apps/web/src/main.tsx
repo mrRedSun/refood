@@ -6,13 +6,15 @@ import type { Run } from "./api/Run.tsx"
 import { WebApi } from "./api/WebApi.ts"
 import { App } from "./app/App.tsx"
 import { createAppRouter } from "./app/router.tsx"
-import { unservedKitchen } from "./features/unserved.ts"
+import { RecipeApi } from "./features/recipes/api/RecipeApi.ts"
+import { unservedChef } from "./features/unserved.ts"
 import { applyTheme, localPreferenceStore } from "./preferences/Preferences.tsx"
 import { parseStoredPreferences, resolveTheme } from "./preferences/preferences.ts"
 import "./styles.css"
 
 // The one runtime of the web app. Every Effect a view starts runs here, through `Run`.
-const runtime = ManagedRuntime.make(Layer.merge(WebApi.live(window.location.origin), unservedKitchen))
+const origin = window.location.origin
+const runtime = ManagedRuntime.make(Layer.mergeAll(WebApi.live(origin), RecipeApi.live(origin), unservedChef))
 const run: Run = (effect, options) => runtime.runPromiseExit(effect, options)
 
 // The stored theme goes on the page before the first render, so it never flashes the default.

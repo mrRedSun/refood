@@ -1,5 +1,6 @@
 import { assert, describe, layer } from "@effect/vitest"
 import {
+  AggregateVersion,
   AgentCheckpointId,
   type CheckpointCart,
   HouseholdId,
@@ -8,7 +9,7 @@ import {
   SilpoConnectionId,
   SilpoProductId
 } from "@refood/domain"
-import { Effect, Layer, Option, Result, Schema } from "effect"
+import { Effect, Exit, Layer, Option, Result, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import {
   ChangeContext,
@@ -142,6 +143,33 @@ describe.skipIf(!hasTestDatabase)("RecipeRepository and CheckpointRepository", (
               "NotFound"
             )
             assert.strictEqual((yield* Effect.flip(checkpoints.undo(turn)))._tag, "NotFound")
+            assert.strictEqual(
+              (yield* Effect.flip(recipes.remove(created.id, created.version).pipe(inApp)))._tag,
+              "NotFound"
+            )
+            assert.strictEqual((yield* Effect.flip(checkpoints.state(turn)))._tag, "NotFound")
+            assert.strictEqual((yield* Effect.flip(checkpoints.close(turn, Option.none())))._tag, "NotFound")
+            // A write recorded into another Household's turn is a broken invariant: it dies, and
+            // the write is rolled back with it.
+            const sql = yield* SqlClient.SqlClient
+            const count = sql<{ n: number }>`SELECT count(*)::int AS n FROM recipes`.pipe(
+              Effect.map((rows) => rows[0]?.n)
+            )
+            const before = yield* count
+            const exit = yield* Effect.exit(recipes.create(content("Чужий")).pipe(inCheckpoint(turn)))
+            assert.isTrue(Exit.hasDies(exit))
+            assert.strictEqual(yield* count, before)
+          })
+        )
+        // The neighbour's attempts left the turn open and the Recipe as it was.
+        yield* as(
+          home,
+          Effect.gen(function* () {
+            const checkpoints = yield* CheckpointRepository
+            const recipes = yield* RecipeRepository
+            assert.strictEqual(yield* checkpoints.state(turn), "Open")
+            assert.strictEqual((yield* recipes.get(created.id)).version, created.version)
+            yield* checkpoints.close(turn, Option.none())
           })
         )
       })
@@ -193,6 +221,38 @@ describe.skipIf(!hasTestDatabase)("RecipeRepository and CheckpointRepository", (
           assert.strictEqual(succeeded.length, 1)
           assert.deepStrictEqual(succeeded[0]?.success.cart, Option.some(cart))
           assert.strictEqual(failed[0]?.failure._tag, "CheckpointNotUndoable")
+        })
+      )
+    )
+
+    it.effect("two concurrent undos of a checkpoint with a Recipe entry: one undo, one restoring revision", () =>
+      as(
+        home,
+        Effect.gen(function* () {
+          const recipes = yield* RecipeRepository
+          const checkpoints = yield* CheckpointRepository
+          const created = yield* recipes.create(content("Вареники")).pipe(inApp)
+          const turn = yield* checkpoints.open
+          yield* recipes
+            .revise(created.id, created.revisionId, content("Вареники з картоплею"))
+            .pipe(inCheckpoint(turn))
+          yield* checkpoints.close(turn, Option.none())
+
+          const results = yield* Effect.all(
+            [Effect.result(checkpoints.undo(turn)), Effect.result(checkpoints.undo(turn))],
+            {
+              concurrency: 2
+            }
+          )
+          assert.strictEqual(results.filter(Result.isSuccess).length, 1)
+          const failed = results.filter(Result.isFailure)
+          assert.strictEqual(failed.length, 1)
+          assert.strictEqual(failed[0]?.failure._tag, "CheckpointNotUndoable")
+          assert.deepStrictEqual(
+            (yield* recipes.history(created.id)).map((revision) => revision.number),
+            [1, 2, 3]
+          )
+          assert.strictEqual((yield* recipes.get(created.id)).content.title, "Вареники")
         })
       )
     )
@@ -266,6 +326,90 @@ describe.skipIf(!hasTestDatabase)("RecipeRepository and CheckpointRepository", (
           assert.strictEqual(AgentCheckpointId.make(turn), turn)
         })
       )
+    )
+
+    it.effect("list the live Recipes, newest first, filtered by title as plain text", () =>
+      Effect.gen(function* () {
+        const ours = yield* as(
+          home,
+          Effect.gen(function* () {
+            const recipes = yield* RecipeRepository
+            yield* inApp(recipes.create(content("Галушки 100%")))
+            const deleted = yield* inApp(recipes.create(content("Галушки з вишнями")))
+            yield* inApp(recipes.remove(deleted.id, deleted.version))
+            const all = yield* recipes.list({ query: Option.none(), limit: 50 })
+            assert.isTrue(all.every((recipe) => recipe.id !== deleted.id))
+            const found = yield* recipes.list({ query: Option.some("галушки"), limit: 50 })
+            assert.deepStrictEqual(
+              found.map((recipe) => recipe.content.title),
+              ["Галушки 100%"]
+            )
+            const wildcard = yield* recipes.list({ query: Option.some("%"), limit: 50 })
+            assert.deepStrictEqual(
+              wildcard.map((recipe) => recipe.content.title),
+              ["Галушки 100%"]
+            )
+            return new Set([...all.map((recipe) => recipe.id), deleted.id])
+          })
+        )
+        // Run apart from the home Member's layer: a nested provide would reuse its memoized repository.
+        assert.isAbove(ours.size, 1)
+        const theirs = yield* as(
+          neighbour,
+          Effect.flatMap(RecipeRepository, (other) =>
+            Effect.all([
+              other.list({ query: Option.none(), limit: 50 }),
+              other.list({ query: Option.some("галушки"), limit: 50 })
+            ])
+          )
+        )
+        for (const listed of theirs) {
+          assert.isTrue(listed.every((recipe) => !ours.has(recipe.id)))
+        }
+      })
+    )
+
+    it.effect("undelete brings a deleted Recipe back as a new revision, once", () =>
+      as(
+        home,
+        Effect.gen(function* () {
+          const recipes = yield* RecipeRepository
+          const recipe = yield* inApp(recipes.create(content("Пампушки")))
+          yield* inApp(recipes.remove(recipe.id, recipe.version))
+          const back = yield* inApp(recipes.undelete(recipe.id, AggregateVersion.make(recipe.version + 1)))
+          assert.strictEqual(back.content.title, "Пампушки")
+          assert.strictEqual(back.revisionNumber, 2)
+          const again = yield* Effect.flip(inApp(recipes.undelete(recipe.id, back.version)))
+          assert.strictEqual(again._tag, "NotFound")
+        })
+      )
+    )
+
+    it.effect("undelete refuses another Household's Recipe and one whose content was purged", () =>
+      Effect.gen(function* () {
+        const recipe = yield* as(
+          home,
+          Effect.gen(function* () {
+            const recipes = yield* RecipeRepository
+            const created = yield* inApp(recipes.create(content("Млинці")))
+            yield* inApp(recipes.remove(created.id, created.version))
+            return created
+          })
+        )
+        const deletedVersion = AggregateVersion.make(recipe.version + 1)
+        const foreign = yield* as(
+          neighbour,
+          Effect.flatMap(RecipeRepository, (other) => Effect.flip(inApp(other.undelete(recipe.id, deletedVersion))))
+        )
+        assert.strictEqual(foreign._tag, "NotFound")
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`UPDATE recipe_revisions SET content = NULL, purged_at = now() WHERE recipe_id = ${recipe.id}`
+        const purged = yield* as(
+          home,
+          Effect.flatMap(RecipeRepository, (recipes) => Effect.flip(inApp(recipes.undelete(recipe.id, deletedVersion))))
+        )
+        assert.strictEqual(purged._tag, "NotFound")
+      })
     )
   })
 })

@@ -128,6 +128,17 @@ describe("the manual editor", () => {
     expect(parsed._tag === "Valid" && parsed.content.ingredients[2]?.confidence).toEqual(Option.none())
   })
 
+  it("drops confidence, grams and nutrition when an ingredient is renamed", () => {
+    const ingredients = draft.ingredients.map((line) => (line.name === "flour" ? { ...line, name: "oatmeal" } : line))
+    const parsed = parseDraft({ ...draft, ingredients })
+    expect(parsed._tag).toBe("Valid")
+    if (parsed._tag === "Valid") {
+      expect(parsed.content.ingredients[1]?.confidence).toEqual(Option.none())
+      expect(parsed.content.ingredients[1]?.grams).toEqual(Option.none())
+      expect(parsed.content.ingredients[1]?.nutrition).toEqual(Option.none())
+    }
+  })
+
   it("names the first field to fix", () => {
     expect(parseDraft({ ...draft, title: " " })).toEqual({ _tag: "Invalid", problem: { _tag: "Title" } })
     expect(parseDraft({ ...draft, servings: "1.5" })).toEqual({ _tag: "Invalid", problem: { _tag: "Servings" } })

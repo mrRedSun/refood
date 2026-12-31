@@ -9,6 +9,11 @@ export const en: Dictionary = {
   close: "Close",
   tryAgain: "Try again",
   loading: "Loading",
+  routeError: {
+    title: "This page didn't open",
+    hint: "Check your connection and reload the app.",
+    reload: "Reload"
+  },
   signIn: {
     tagline: "Plan the week, keep your recipes and fill your Silpo cart, together with your Household.",
     button: "Sign in",

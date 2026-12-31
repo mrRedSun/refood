@@ -39,8 +39,9 @@ const cook = (options: { readonly kitchen?: FakeKitchen; readonly locale?: "en" 
 
 /** The browser's screen lock, as a fake the test can watch. */
 const fakeWakeLock = () => {
+  const target = new EventTarget()
   const release = vi.fn(() => Promise.resolve())
-  const sentinel = { released: false, release }
+  const sentinel = Object.assign(target, { released: false, release })
   const request = vi.fn(() => Promise.resolve(sentinel))
   Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true })
   return { request, release, sentinel }
@@ -142,6 +143,17 @@ describe("Guided Cooking Mode", () => {
       locale: "en",
       question: "Butter instead?"
     })
+  })
+
+  it("clears the wake-on notice when the browser releases the lock", async () => {
+    const lock = fakeWakeLock()
+    cook()
+    expect(await screen.findByText("Screen stays on")).toBeDefined()
+    act(() => {
+      lock.sentinel.released = true
+      lock.sentinel.dispatchEvent(new Event("release"))
+    })
+    expect(screen.queryByText("Screen stays on")).toBeNull()
   })
 
   it("speaks Ukrainian", async () => {

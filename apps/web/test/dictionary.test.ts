@@ -72,3 +72,13 @@ describe("dictionaries", () => {
     expect(en.profile.householdLine("Home", 2)).toBe("Home · 2 members")
   })
 })
+
+describe("the invite hint", () => {
+  it("ends with one full stop, though a Ukrainian date ends with one of its own", () => {
+    for (const dictionary of [en, uk]) {
+      const hint = dictionary.profile.inviteHint("Koval kitchen", new Date("2027-01-07T09:00:00Z"))
+      expect(hint.endsWith(".")).toBe(true)
+      expect(hint.endsWith("..")).toBe(false)
+    }
+  })
+})

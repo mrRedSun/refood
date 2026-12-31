@@ -1,8 +1,10 @@
 import { PgClient } from "@effect/sql-pg"
-import { Config, Layer } from "effect"
+import { Config, Context, Effect, Layer, type Redacted } from "effect"
 import { Migrator } from "effect/sql"
 import initial from "./migrations/0001_initial.ts"
 import signInAndInvites from "./migrations/0002_sign_in_and_invites.ts"
+import rowOrder from "./migrations/0003_row_order.ts"
+import mcpOauth from "./migrations/0004_mcp_oauth.ts"
 
 /**
  * Migrations, in order. They are forward-only and must be safe to run while the previous release
@@ -10,7 +12,9 @@ import signInAndInvites from "./migrations/0002_sign_in_and_invites.ts"
  */
 export const migrations = Migrator.fromRecord({
   "0001_initial": initial,
-  "0002_sign_in_and_invites": signInAndInvites
+  "0002_sign_in_and_invites": signInAndInvites,
+  "0003_row_order": rowOrder,
+  "0004_mcp_oauth": mcpOauth
 })
 
 const runMigrations = Migrator.make({})
@@ -19,14 +23,21 @@ const runMigrations = Migrator.make({})
 export const migrate = runMigrations({ loader: migrations, table: "refood_migrations" })
 
 /**
+ * Where Postgres is, for the few things that need a connection of their own rather than one from
+ * the pool, such as `SilpoRefreshLock`.
+ */
+export class DatabaseUrl extends Context.Service<DatabaseUrl, Redacted.Redacted>()("@refood/db/DatabaseUrl") {}
+
+/**
  * The Postgres client, from `DATABASE_URL`, with migrations applied before anything else uses it.
  * Only an app's entry point provides this layer.
  */
-export const DatabaseLive = Layer.effectDiscard(migrate).pipe(
-  Layer.provideMerge(
-    PgClient.layerConfig({
-      url: Config.Redacted("DATABASE_URL"),
-      maxConnections: Config.succeed(10)
-    })
-  )
+export const DatabaseLive = Layer.unwrap(
+  Effect.gen(function* () {
+    const url = yield* Config.Redacted("DATABASE_URL")
+    return Layer.effectDiscard(migrate).pipe(
+      Layer.provideMerge(PgClient.layer({ url, maxConnections: 10 })),
+      Layer.merge(Layer.succeed(DatabaseUrl, url))
+    )
+  })
 )
