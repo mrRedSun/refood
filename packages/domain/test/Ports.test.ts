@@ -42,7 +42,7 @@ describe("ports", () => {
 })
 
 describe("RefoodApi", () => {
-  it("has a health endpoint, the session, Household and Recipe endpoints", () => {
+  it("has a health endpoint, the session, Household, Recipe and Telegram link endpoints", () => {
     const endpoints: string[] = []
     HttpApi.reflect(RefoodApi, {
       onGroup: () => undefined,
@@ -69,7 +69,9 @@ describe("RefoodApi", () => {
       "GET /recipes/:id/diff",
       "GET /recipes/:id/revisions/:revisionId/translations/:locale",
       "DELETE /recipes/:id/revisions/:revisionId/translations/:locale",
-      "POST /recipes/:id/restore"
+      "POST /recipes/:id/restore",
+      "GET /telegram/links",
+      "DELETE /telegram/links/:userId"
     ])
   })
 })

@@ -12,6 +12,7 @@ import { Household, MemberProfile } from "./Household.ts"
 import { HouseholdId, InviteId, MemberId, RecipeId, RecipeRevisionId } from "./Ids.ts"
 import { CreatedInvite, HouseholdInvite, TokenRefusal } from "./Invite.ts"
 import { Locale } from "./Locale.ts"
+import { TelegramAccount, TelegramLinkNotFound, TelegramUserId } from "./TelegramLink.ts"
 import { Ingredient, RecipeContent, RecipeStep } from "./Recipe.ts"
 import { TextOrigin, TranslatableField } from "./Translation.ts"
 import { AggregateVersion } from "./Version.ts"
@@ -302,6 +303,22 @@ export class RecipesGroup extends HttpApiGroup.make("recipes")
   .prefix("/recipes") {}
 
 /**
+ * The Telegram accounts linked to the signed-in Member, for Profile. Linking itself starts in the
+ * bot and ends on a confirm page, outside this contract.
+ */
+export class TelegramGroup extends HttpApiGroup.make("telegram")
+  .add(
+    HttpApiEndpoint.get("list", "/links", { success: Schema.Array(TelegramAccount) }),
+    HttpApiEndpoint.delete("unlink", "/links/:userId", {
+      params: { userId: Schema.NumberFromString.pipe(Schema.decodeTo(TelegramUserId)) },
+      success: HttpApiSchema.NoContent,
+      error: TelegramLinkNotFound
+    })
+  )
+  .middleware(SessionAuth)
+  .prefix("/telegram") {}
+
+/**
  * The `HttpApi` contract shared by `apps/api`, which serves it, and `apps/web`, which derives its
  * client from it. Later slices add their groups here. Browser pages that `apps/api` renders itself
  * (sign-in redirects and confirm pages) are routes of the app, not part of this contract.
@@ -310,4 +327,5 @@ export class RefoodApi extends HttpApi.make("refood")
   .add(SystemGroup)
   .add(AuthGroup)
   .add(HouseholdsGroup)
-  .add(RecipesGroup) {}
+  .add(RecipesGroup)
+  .add(TelegramGroup) {}
