@@ -197,7 +197,11 @@ export const CheckpointRepositoryLive = Layer.effect(
               }))
             )
             const versions = new Map<string, AggregateVersion>()
-            for (const entry of entries) {
+            // Locked in one global order, not entry order, so two undos that touch the same
+            // aggregates can't deadlock.
+            const keyOf = (entry: (typeof entries)[number]) => `${entry.ref.kind}:${entry.ref.id}`
+            const lockOrder = [...entries].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0))
+            for (const entry of lockOrder) {
               versions.set(`${entry.ref.kind}:${entry.ref.id}`, yield* currentVersion(entry.ref))
             }
             const plan = planUndo(entries, (ref) => versions.get(`${ref.kind}:${ref.id}`) ?? AggregateVersion.make(0))
