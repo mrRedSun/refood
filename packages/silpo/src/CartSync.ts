@@ -7,8 +7,12 @@ import type { SilpoTools, ToolError } from "./Tools.ts"
 /**
  * What a cart change did. `changed` is what took effect, read back from the cart, and is what the
  * AgentCheckpoint records. `notApplied` lists the products whose quantity is not what was asked.
- * `verified` is false when the cart could not be read again: `changed` then holds the writes Silpo
- * accepted, unconfirmed.
+ *
+ * `verified` is false when the cart could not be read again: `changed` then holds only the writes
+ * Silpo acknowledged, unconfirmed. A write whose answer was lost in transit may still have
+ * happened, and it is in `notApplied`, not `changed`, so undo will not reverse it. The message the
+ * Member sees for an unverified change has to say so, and ask them to check those products in their
+ * Silpo cart.
  */
 export interface CartChangeResult {
   readonly changed: CartDiff
