@@ -7,7 +7,7 @@ import { AppRoutes } from "../src/App.ts"
 import { cacheControlFor, isSafePath, isServerPath, webAppContentSecurityPolicy } from "../src/http/WebApp.ts"
 import { ApiSettings } from "../src/Settings.ts"
 import { emptyState, fakeRepositories } from "./support/Fakes.ts"
-import { appOrigin, testSettings, UnusedOidc } from "./support/TestApp.ts"
+import { appOrigin, testSettings, UnusedOidc, UnusedRecipes } from "./support/TestApp.ts"
 
 const indexHtml =
   '<!doctype html><html><head><script type="module" src="/assets/index-a1b2c3.js"></script></head></html>'
@@ -36,6 +36,7 @@ const appServing = (webDir: string) =>
     const services = Layer.mergeAll(
       fakeRepositories(emptyState()),
       UnusedOidc,
+      UnusedRecipes,
       SecureRandom.layerWebCrypto,
       Layer.succeed(ApiSettings, { ...testSettings("https://auth.test"), webDir: Option.some(webDir) }),
       NodeHttpServer.layerHttpServices
@@ -189,6 +190,7 @@ describe("apps/api web app", () => {
               Layer.mergeAll(
                 fakeRepositories(emptyState()),
                 UnusedOidc,
+                UnusedRecipes,
                 SecureRandom.layerWebCrypto,
                 Layer.succeed(ApiSettings, { ...testSettings("https://auth.test"), webDir: Option.some(empty) }),
                 NodeHttpServer.layerHttpServices
