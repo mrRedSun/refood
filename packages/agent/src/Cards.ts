@@ -34,36 +34,72 @@ export const cardSubject = (card: ToolCard): Option.Option<string> => {
   }
 }
 
+/**
+ * A turn's cards. What a read-only tool found is held back until the answer is complete, and dropped
+ * when the turn changed or suggested something, so a card never appears and then vanishes.
+ */
 export const makeTurnCards = () => {
+  /** The cards shown, and those still held back. */
   const cards = new Map<ChatCardId, ChatCard>()
+  const held = new Map<ChatCardId, ChatCard>()
   const subjects = new Map<string, ChatCardId>()
+  let acted = false
+
+  /** The card under its id: the one of the same subject when there is one, else `placeholder`. */
+  const placed = (card: ToolCard, placeholder: Option.Option<ChatCardId>): ChatCard => {
+    const subject = cardSubject(card)
+    const id = Option.getOrElse(
+      Option.flatMap(subject, (key) => Option.fromNullishOr(subjects.get(key))),
+      () => Option.getOrElse(placeholder, () => ChatCardId.make(randomUUID()))
+    )
+    if (Option.isSome(subject)) {
+      subjects.set(subject.value, id)
+    }
+    return ChatCard.make({ id, card })
+  }
+  /** Shows a card now. `placeholder` is an id a client already holds a place under. */
+  const put = (card: ToolCard, placeholder: Option.Option<ChatCardId> = Option.none()): ChatCard => {
+    const next = placed(card, placeholder)
+    held.delete(next.id)
+    cards.set(next.id, next)
+    return next
+  }
+
   return {
-    /**
-     * The card under its id: the one of the same subject when there is one, else `placeholder`, the
-     * id a client already holds a place under.
-     */
-    put: (card: ToolCard, placeholder: Option.Option<ChatCardId> = Option.none()): ChatCard => {
-      const subject = cardSubject(card)
-      const id = Option.getOrElse(
-        Option.flatMap(subject, (key) => Option.fromNullishOr(subjects.get(key))),
-        () => Option.getOrElse(placeholder, () => ChatCardId.make(randomUUID()))
-      )
-      if (Option.isSome(subject)) {
-        subjects.set(subject.value, id)
+    put,
+    /** Holds back what was only looked up. A card already on screen is brought up to date: returned. */
+    lookedUp: (card: ToolCard): Option.Option<ChatCard> => {
+      const next = placed(card, Option.none())
+      if (cards.has(next.id)) {
+        return Option.some(put(card))
       }
-      const placed = ChatCard.make({ id, card })
-      cards.set(id, placed)
-      return placed
+      held.set(next.id, next)
+      return Option.none()
     },
+    /** The turn changed or suggested something, which is what its answer shows. */
+    acted: () => {
+      acted = true
+    },
+    /** The held cards to show now that the answer is complete: none when the turn acted. */
+    release: (): readonly ChatCard[] => {
+      const released = acted ? [] : [...held.values()]
+      held.clear()
+      for (const card of released) {
+        cards.set(card.id, card)
+      }
+      return released
+    },
+    /** Whether the answer has or will have a card. */
+    any: (): boolean => cards.size > 0 || (!acted && held.size > 0),
     /** Adds the photo found for a suggestion. None when the card is no suggestion. */
     photograph: (id: ChatCardId, photo: RecipeImage): Option.Option<ChatCard> => {
       const card = cards.get(id)?.card
       if (card?._tag !== "Suggestion") {
         return Option.none()
       }
-      const placed = ChatCard.make({ id, card: { ...card, photo: Option.some(photo) } })
-      cards.set(id, placed)
-      return Option.some(placed)
+      const next = ChatCard.make({ id, card: { ...card, photo: Option.some(photo) } })
+      cards.set(id, next)
+      return Option.some(next)
     },
     all: (): readonly ChatCard[] => [...cards.values()]
   }

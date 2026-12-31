@@ -3,13 +3,14 @@ import {
   type AgentFailure,
   type ChatCard,
   clipText,
+  drawnCards,
   type Locale,
   type ProposedAction,
   type ChatCardId,
   type RecipeId
 } from "@refood/domain"
 import { Context, Deferred, Effect, Layer, Option, Stream } from "effect"
-import { cardText, photoCaption, renderRecipeMessages } from "./Card.ts"
+import { cardText, photoCaption, renderRecipeMessages, searchesText } from "./Card.ts"
 import { conclude, logFailure, reply, replyText, whileTyping } from "./Delivery.ts"
 import { type Messages, messages } from "./Messages.ts"
 import { type Actor, CardPhotos, ChatAgent } from "./Ports.ts"
@@ -191,9 +192,12 @@ export class Chats extends Context.Service<
           )
           const body = [
             turn.answer,
-            ...turn.cards.flatMap(({ card }) =>
-              card._tag === "Recipe" || card._tag === "Suggestion" ? [] : [cardText(card, locale)]
-            ),
+            ...drawnCards(turn.cards).flatMap((drawn) => {
+              if (drawn._tag === "Searches") return [searchesText(drawn.searches, locale)]
+              return drawn.card._tag === "Recipe" || drawn.card._tag === "Suggestion"
+                ? []
+                : [cardText(drawn.card, locale)]
+            }),
             Option.match(turn.failure, { onNone: () => "", onSome: (reason) => text.agentFailed[reason] })
           ]
             .filter((section) => section !== "")

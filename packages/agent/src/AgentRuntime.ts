@@ -223,14 +223,15 @@ const listCards: ReadonlySet<ToolCard["_tag"]> = new Set([
  * What the model reads after a result that put a list on screen. It stands with the result, which
  * models follow better than a rule at the top of the prompt.
  */
-const cardNote = (cards: readonly ToolCard[]): string => {
+const cardNote = (cards: readonly ToolCard[], lookedUp: boolean): string => {
   if (!cards.some((card) => listCards.has(card._tag))) {
     return ""
   }
   const counts = cards.flatMap((card) =>
     card._tag === "RecipeList" ? [` The card holds ${String(card.recipes.length)} saved Recipes.`] : []
   )
-  return `\n\nThe Member now sees this as a card that shows every item.${counts.join("")} Write one or two sentences and no list: what stands out, what is missing, or what to do next. Do not name the items one by one.`
+  const unless = lookedUp ? ", unless you go on to change something: then they see only the change" : ""
+  return `\n\nThe Member sees this as a card that shows every item${unless}.${counts.join("")} Write one or two sentences and no list: what stands out, what is missing, or what to do next. Do not name the items one by one.`
 }
 
 const isToolError = Schema.is(Schema.Struct({ error: Schema.String }))
@@ -296,7 +297,7 @@ export class AgentRuntime extends Context.Service<
           name: string,
           input: Schema.Json,
           emit: Emit,
-          show: (card: ToolCard) => Effect.Effect<ChatCard>
+          show: (card: ToolCard) => Effect.Effect<unknown>
         ): Effect.Effect<ToolAnswer & { readonly holdsImported: boolean }> =>
           session.call(name, input).pipe(
             Effect.flatMap((result) =>
@@ -319,7 +320,7 @@ export class AgentRuntime extends Context.Service<
                 }
                 return {
                   outcome: "succeeded",
-                  result: `${result.untrusted ? quoteImported(output) : output}${cardNote(result.cards)}`,
+                  result: `${result.untrusted ? quoteImported(output) : output}${cardNote(result.cards, byName.get(name)?.readOnly === true)}`,
                   holdsImported: result.untrusted,
                   ...(result.changes === undefined ? {} : { changes: result.changes })
                 } as const
@@ -407,6 +408,7 @@ export class AgentRuntime extends Context.Service<
                 onSuccess: (content) =>
                   Effect.gen(function* () {
                     shows()
+                    state.cards.acted()
                     const { id } = yield* show(
                       ToolCard.cases.Suggestion.make({ content, photo: Option.none(), savedAs: Option.none() }),
                       placeholders.fill(callId)
@@ -473,110 +475,126 @@ export class AgentRuntime extends Context.Service<
                   return { outcome: "refused", result: notStated }
                 }
                 const answered = yield* callTool(session, tool.name, input, emitOnce, (card) =>
-                  show(card, card._tag === "Recipe" ? placeholders.fill(call.id) : Option.none())
+                  tool.readOnly
+                    ? Option.match(state.cards.lookedUp(card), { onNone: () => Effect.void, onSome: keep })
+                    : show(card, card._tag === "Recipe" ? placeholders.fill(call.id) : Option.none())
                 )
+                if (!tool.readOnly && answered.outcome === "succeeded") {
+                  state.cards.acted()
+                }
                 if (answered.holdsImported) {
                   state.markImported()
                 }
                 return answered
               })
 
-            let prompt = Prompt.make(assembled.messages)
-            let tokens = 0
-            let toolCalls = 0
-            for (let step = 1; ; step++) {
-              const holdText = correcting
-              correcting = false
-              const { calls, early, text } = yield* askModel(
-                {
-                  model,
-                  prompt,
-                  toolkit,
-                  sessionId: threadId,
-                  limits,
-                  voice: {
-                    length: state.length,
-                    rewrite: state.rewrite,
-                    say: (delta) => {
-                      state.say(delta)
-                      return emit(AgentEvent.cases.TextDelta.make({ text: delta }))
+            /** What was only looked up, shown once it is known that the turn acted on nothing. */
+            const release = Effect.suspend(() => Effect.forEach(state.cards.release(), keep, { discard: true }))
+
+            const steps = Effect.gen(function* () {
+              let prompt = Prompt.make(assembled.messages)
+              let tokens = 0
+              let toolCalls = 0
+              for (let step = 1; ; step++) {
+                const holdText = correcting
+                correcting = false
+                const { calls, early, text } = yield* askModel(
+                  {
+                    model,
+                    prompt,
+                    toolkit,
+                    sessionId: threadId,
+                    limits,
+                    voice: {
+                      length: state.length,
+                      rewrite: state.rewrite,
+                      say: (delta) => {
+                        state.say(delta)
+                        return emit(AgentEvent.cases.TextDelta.make({ text: delta }))
+                      }
+                    },
+                    hasCards: state.cards.any,
+                    holdText,
+                    early: { name: suggestToolName, handle: suggest },
+                    drafting: {
+                      begin: placeholders.begin,
+                      read: ({ id, name, text }) =>
+                        Option.match(writtenTitle(name, text), {
+                          onNone: () => Effect.succeed(false),
+                          onSome: (title) =>
+                            Effect.as(
+                              emit(AgentEvent.cases.Writing.make({ id: placeholders.write(id, title), title })),
+                              true
+                            )
+                        })
+                    },
+                    spent: (used) => {
+                      tokens += used
                     }
                   },
-                  hasCards: () => state.cards.all().length > 0,
-                  holdText,
-                  early: { name: suggestToolName, handle: suggest },
-                  drafting: {
-                    begin: placeholders.begin,
-                    read: ({ id, name, text }) =>
-                      Option.match(writtenTitle(name, text), {
-                        onNone: () => Effect.succeed(false),
-                        onSome: (title) =>
-                          Effect.as(
-                            emit(AgentEvent.cases.Writing.make({ id: placeholders.write(id, title), title })),
-                            true
-                          )
-                      })
-                  },
-                  spent: (used) => {
-                    tokens += used
+                  step
+                ).pipe(Effect.mapError(({ detail, reason }) => stop(reason, detail)))
+                if (calls.length === 0) {
+                  if (state.length() === 0) {
+                    const words = closingWords[request.locale]
+                    state.say(words)
+                    yield* emit(AgentEvent.cases.TextDelta.make({ text: words }))
                   }
-                },
-                step
-              ).pipe(Effect.mapError(({ detail, reason }) => stop(reason, detail)))
-              if (calls.length === 0) {
-                if (state.length() === 0) {
-                  const words = closingWords[request.locale]
-                  state.say(words)
-                  yield* emit(AgentEvent.cases.TextDelta.make({ text: words }))
+                  state.finish()
+                  yield* release
+                  yield* FiberSet.awaitEmpty(lookups).pipe(Effect.timeoutOption(photoPatience))
+                  return
                 }
-                state.finish()
-                yield* FiberSet.awaitEmpty(lookups).pipe(Effect.timeoutOption(photoPatience))
-                return
-              }
-              if (step >= limits.maxSteps || toolCalls + calls.length > limits.maxToolCalls) {
-                yield* stop("stepLimit", `step ${step.toString()}, ${(toolCalls + calls.length).toString()} tool calls`)
-              }
-              if (tokens >= limits.maxTokens) {
-                yield* stop("tokenLimit", `${tokens.toString()} tokens after step ${step.toString()}`)
-              }
-              toolCalls += calls.length
+                if (step >= limits.maxSteps || toolCalls + calls.length > limits.maxToolCalls) {
+                  yield* stop(
+                    "stepLimit",
+                    `step ${step.toString()}, ${(toolCalls + calls.length).toString()} tool calls`
+                  )
+                }
+                if (tokens >= limits.maxTokens) {
+                  yield* stop("tokenLimit", `${tokens.toString()} tokens after step ${step.toString()}`)
+                }
+                toolCalls += calls.length
 
-              const results: Prompt.ToolMessagePartEncoded[] = []
-              for (const call of calls) {
-                yield* emit(AgentEvent.cases.ToolStarted.make({ callId: call.id, tool: call.name }))
-                const { changes, outcome, result } = yield* answer(call, early)
-                yield* emit(
-                  AgentEvent.cases.ToolFinished.make({
-                    callId: call.id,
-                    tool: call.name,
-                    outcome,
-                    ...(changes === undefined ? {} : { changes })
+                const results: Prompt.ToolMessagePartEncoded[] = []
+                for (const call of calls) {
+                  yield* emit(AgentEvent.cases.ToolStarted.make({ callId: call.id, tool: call.name }))
+                  const { changes, outcome, result } = yield* answer(call, early)
+                  yield* emit(
+                    AgentEvent.cases.ToolFinished.make({
+                      callId: call.id,
+                      tool: call.name,
+                      outcome,
+                      ...(changes === undefined ? {} : { changes })
+                    })
+                  )
+                  results.push({
+                    type: "tool-result",
+                    id: call.id,
+                    name: call.name,
+                    isFailure: outcome !== "succeeded",
+                    result
                   })
-                )
-                results.push({
-                  type: "tool-result",
-                  id: call.id,
-                  name: call.name,
-                  isFailure: outcome !== "succeeded",
-                  result
-                })
+                }
+                prompt = Prompt.concat(prompt, [
+                  {
+                    role: "assistant",
+                    content: [
+                      ...(text === "" ? [] : [{ type: "text" as const, text }]),
+                      ...calls.map((call) => ({
+                        type: "tool-call" as const,
+                        id: call.id,
+                        name: call.name,
+                        params: call.params
+                      }))
+                    ]
+                  },
+                  { role: "tool", content: results }
+                ])
               }
-              prompt = Prompt.concat(prompt, [
-                {
-                  role: "assistant",
-                  content: [
-                    ...(text === "" ? [] : [{ type: "text" as const, text }]),
-                    ...calls.map((call) => ({
-                      type: "tool-call" as const,
-                      id: call.id,
-                      name: call.name,
-                      params: call.params
-                    }))
-                  ]
-                },
-                { role: "tool", content: results }
-              ])
-            }
+            })
+            // A failed turn still shows what it looked up. A stopped one has nobody to show it to.
+            yield* steps.pipe(Effect.tapError(() => release))
           })
 
         /**

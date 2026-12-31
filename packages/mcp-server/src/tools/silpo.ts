@@ -37,27 +37,24 @@ const slotNote =
 const remembered = 1000
 
 /**
- * The names of products Silpo has answered with, so a cart card can say what changed without asking
- * again. Catalogue names are public, and the oldest is forgotten first.
+ * The names and units of products Silpo has answered with, so a cart card can say what changed
+ * without asking again. Catalogue names are public, and the oldest is forgotten first.
  */
 const makeProductNames = () => {
-  const names = new Map<SilpoProductId, string>()
+  const names = new Map<SilpoProductId, { readonly title: string; readonly unit: "kg" | "pcs" }>()
   return {
-    see: (products: readonly { readonly id: SilpoProductId; readonly title: string }[]) =>
+    see: (products: readonly { readonly id: SilpoProductId; readonly title: string; readonly weighted: boolean }[]) =>
       Effect.sync(() => {
-        for (const { id, title } of products) {
+        for (const { id, title, weighted } of products) {
           names.delete(id)
-          names.set(id, title)
+          // A weighed product's cart quantity is in kilograms, any other's in pieces or packs.
+          names.set(id, { title, unit: weighted ? "kg" : "pcs" })
         }
         for (const id of [...names.keys()].slice(0, Math.max(0, names.size - remembered))) {
           names.delete(id)
         }
       }),
-    named: (changed: CartDiff) =>
-      changed.map((change) => {
-        const title = names.get(change.productId)
-        return title === undefined ? change : { ...change, title }
-      })
+    named: (changed: CartDiff) => changed.map((change) => ({ ...change, ...names.get(change.productId) }))
   }
 }
 
@@ -95,6 +92,7 @@ export const silpoTools = Effect.gen(function* () {
                     ? []
                     : [
                         ToolCard.cases.Products.make({
+                          query,
                           products: products.map(({ id, ...product }) => ({ productId: id, ...product }))
                         })
                       ])

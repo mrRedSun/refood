@@ -357,7 +357,7 @@ describe("an outside client's call", () => {
           items: [{ productId: milk, quantity: 2 }]
         })
         assert.deepStrictEqual(named.cards, [
-          { _tag: "CartChange", diff: [{ productId: milk, from: 1, to: 2, title: "Молоко 2.5%" }] }
+          { _tag: "CartChange", diff: [{ productId: milk, from: 1, to: 2, title: "Молоко 2.5%", unit: "pcs" }] }
         ])
       }),
       {

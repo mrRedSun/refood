@@ -184,6 +184,35 @@ describe("the Silpo cards", () => {
     expect(products.querySelector("img")).toBeNull()
   })
 
+  it("show several searches as one card with a part for each, its start first", async () => {
+    const search = (query: string, count: number) => ({
+      _tag: "Products" as const,
+      query,
+      products: Array.from({ length: count }, (_, index) => ({
+        productId: `${query}-${String(index)}`,
+        title: `${query} ${String(index + 1)}`,
+        price: 40,
+        unit: "pcs",
+        inStock: true
+      }))
+    })
+    open([search("milk", 6), search("eggs", 2)])
+    const products = await card("In Silpo")
+    expect(screen.getAllByRole("region", { name: "In Silpo" })).toHaveLength(1)
+    expect(within(products).getByRole("heading", { name: "milk" })).toBeDefined()
+    expect(within(products).getByRole("heading", { name: "eggs" })).toBeDefined()
+    expect(within(products).getAllByRole("listitem")).toHaveLength(5)
+    await userEvent.click(within(products).getByRole("button", { name: /Show all/ }))
+    expect(within(products).getAllByRole("listitem")).toHaveLength(8)
+  })
+
+  it("give a cart quantity its unit", async () => {
+    open([{ _tag: "CartChange", diff: [{ productId: "sku-1", title: "Apples", unit: "kg", from: 0, to: 0.4 }] }])
+    const cart = await card("Changes in the Silpo cart")
+    const [, apples] = within(cart).getAllByRole("row")
+    expect(apples?.textContent).toBe("Apples0\u00a0kg0.4\u00a0kg")
+  })
+
   it("name the changed products and never show an id", async () => {
     open([
       {

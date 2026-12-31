@@ -5,6 +5,8 @@ import {
   type Heat,
   type Ingredient,
   type Locale,
+  type ProductCandidate,
+  type ProductSearch,
   type RecipeContent,
   type RecipeImage,
   type RecipeStep,
@@ -184,7 +186,30 @@ const dayName = (weekStart: string, day: number, locale: Locale): string =>
   )
 
 /** A card that reads as a few lines of plain text in the reply. A Recipe is sent on its own. */
-export type ShortCard = Exclude<ToolCard, { readonly _tag: "Recipe" | "Suggestion" }>
+export type ShortCard = Exclude<ToolCard, { readonly _tag: "Recipe" | "Suggestion" | "Products" }>
+
+/** How many products of each search are listed when a reply made several. */
+const perSearch = 3
+
+const productLine = (product: ProductCandidate, locale: Locale): string => {
+  const price = new Intl.NumberFormat(locale, { style: "currency", currency: "UAH" }).format(product.price)
+  const stock = product.inStock ? "" : ` (${messages[locale].outOfStock})`
+  return `• ${product.title} — ${price} / ${product.unit}${stock}`
+}
+
+/** A reply's product searches, as one list with a part for each. */
+export const searchesText = (searches: readonly ProductSearch[], locale: Locale): string =>
+  listed(
+    messages[locale].products,
+    searches.flatMap(({ products, query }) =>
+      searches.length === 1
+        ? products.map((product) => productLine(product, locale))
+        : [
+            ...Option.match(query, { onNone: () => [], onSome: (asked) => [`${asked}:`] }),
+            ...products.slice(0, perSearch).map((product) => productLine(product, locale))
+          ]
+    )
+  )
 
 export const cardText = (card: ShortCard, locale: Locale): string => {
   const text = messages[locale]
@@ -219,23 +244,18 @@ export const cardText = (card: ShortCard, locale: Locale): string => {
       })
       return listed(text.shoppingList, items.length === 0 ? [text.emptyShoppingList] : items)
     }
-    case "Products":
-      return listed(
-        text.products,
-        card.products.map((product) => {
-          const price = new Intl.NumberFormat(locale, { style: "currency", currency: "UAH" }).format(product.price)
-          const stock = product.inStock ? "" : ` (${text.outOfStock})`
-          return `• ${product.title} — ${price} / ${product.unit}${stock}`
-        })
-      )
     case "CartChange": {
       const added = card.diff.filter((change) => change.from === 0).length
       const removed = card.diff.filter((change) => change.to === 0).length
       return listed(
         text.cartCard(added, removed, card.diff.length - added - removed),
-        card.diff.map(
-          (change) => `• ${change.title ?? change.productId}: ${change.from.toString()} → ${change.to.toString()}`
-        )
+        card.diff.map(({ from, productId, title, to, unit }) => {
+          const amount = (quantity: number) => {
+            const figure = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(quantity)
+            return unit === undefined ? figure : `${figure} ${text.cartUnits[unit]}`
+          }
+          return `• ${title ?? productId}: ${amount(from)} → ${amount(to)}`
+        })
       )
     }
     case "KitchenNote":

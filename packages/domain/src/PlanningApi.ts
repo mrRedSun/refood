@@ -200,6 +200,8 @@ export const ProductCandidate = Schema.Struct({
   branchId: Schema.optionalKey(Schema.NullOr(Schema.String))
 })
 
+export type ProductCandidate = typeof ProductCandidate.Type
+
 export const ItemMatch = Schema.Struct({
   itemId: ShoppingListItemId,
   candidates: Schema.Array(ProductCandidate),

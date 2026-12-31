@@ -254,6 +254,8 @@ export interface Dictionary {
       readonly title: string
       readonly product: string
       readonly was: string
+      /** What a cart quantity counts. */
+      readonly units: Readonly<Record<"kg" | "pcs", string>>
       readonly now: string
       readonly unnamed: string
       readonly empty: string
