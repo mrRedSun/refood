@@ -146,7 +146,9 @@ const Note = Schema.Struct({
   change: Schema.Struct({ _tag: Schema.String, text: Schema.optional(Schema.String) })
 })
 
-export const fakeKitchen = (options: { readonly hang?: string } = {}) => {
+export const fakeKitchen = (
+  options: { readonly hang?: string; readonly definitions?: readonly ToolDefinition[] } = {}
+) => {
   const rows = new Map<string, Row>()
   const checkpoints = new Map<AgentCheckpointId, Checkpoint>()
   const calls: { readonly name: string; readonly input: unknown }[] = []
@@ -175,7 +177,13 @@ export const fakeKitchen = (options: { readonly hang?: string } = {}) => {
     ToolCard.cases.Recipe.make({
       recipeId,
       revisionId: RecipeRevisionId.make(uuid(500 + revision)),
-      content: Schema.decodeUnknownSync(RecipeContent)({ title, locale: "en", servings: 2, ingredients: [], steps: [] }),
+      content: Schema.decodeUnknownSync(RecipeContent)({
+        title,
+        locale: "en",
+        servings: 2,
+        ingredients: [],
+        steps: []
+      }),
       photo: image
     })
   const error = (tag: string, message: string): ToolResult => ({
@@ -301,7 +309,7 @@ export const fakeKitchen = (options: { readonly hang?: string } = {}) => {
   const layer = Layer.succeed(
     McpTools,
     McpTools.of({
-      definitions,
+      definitions: options.definitions ?? definitions,
       turn: (_member, use) =>
         Effect.acquireUseRelease(
           Effect.sync(openSession),
