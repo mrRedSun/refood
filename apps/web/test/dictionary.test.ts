@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest"
+import { dictionaries } from "../src/i18n/I18n.tsx"
+import { en } from "../src/i18n/en.ts"
+import { uk } from "../src/i18n/uk.ts"
+
+interface Leaf {
+  readonly path: string
+  readonly value: unknown
+}
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null
+
+const leaves = (value: unknown, path = ""): readonly Leaf[] =>
+  isRecord(value)
+    ? Object.keys(value)
+        .sort()
+        .flatMap((key) => leaves(value[key], path === "" ? key : `${path}.${key}`))
+    : [{ path, value }]
+
+/** Calls a dictionary function with sample arguments of the kinds its parameters take. */
+const sample = (fn: (...args: never[]) => unknown, path: string): unknown => {
+  const args: Readonly<Record<string, readonly unknown[]>> = {
+    "profile.householdLine": ["Koval kitchen", 2],
+    "profile.inviteTitle": ["Koval kitchen"],
+    "profile.inviteHint": ["Koval kitchen", new Date("2027-01-07T09:00:00Z")]
+  }
+  return Reflect.apply(fn, undefined, args[path] ?? [])
+}
+
+describe("dictionaries", () => {
+  it("has the same keys in English and Ukrainian", () => {
+    expect(leaves(uk).map((leaf) => leaf.path)).toEqual(leaves(en).map((leaf) => leaf.path))
+    expect(Object.keys(dictionaries).sort()).toEqual(["en", "uk"])
+  })
+
+  it.each(["en", "uk"] as const)("gives every key in %s a non-empty string", (locale) => {
+    for (const { path, value } of leaves(dictionaries[locale])) {
+      const text = typeof value === "function" ? sample(value, path) : value
+      expect(typeof text, path).toBe("string")
+      expect(String(text).trim(), path).not.toBe("")
+    }
+  })
+
+  it("takes the same placeholders in both languages", () => {
+    const arity = (value: unknown) => (typeof value === "function" ? value.length : -1)
+    const ukLeaves = new Map(leaves(uk).map((leaf) => [leaf.path, leaf.value]))
+    for (const { path, value } of leaves(en)) {
+      expect(arity(ukLeaves.get(path)), path).toBe(arity(value))
+    }
+  })
+
+  it("writes Ukrainian in Ukrainian, except names that stay as they are", () => {
+    const sameInBoth = new Set(["appName", "profile.telegram"])
+    const cyrillic = /\p{Script=Cyrillic}/u
+    for (const { path, value } of leaves(uk)) {
+      const text = typeof value === "function" ? sample(value, path) : value
+      if (!sameInBoth.has(path)) expect(String(text), path).toMatch(cyrillic)
+    }
+  })
+
+  it("puts the count into the right Ukrainian form", () => {
+    expect(uk.profile.householdLine("Дім", 1)).toBe("Дім · 1 учасник")
+    expect(uk.profile.householdLine("Дім", 3)).toBe("Дім · 3 учасники")
+    expect(uk.profile.householdLine("Дім", 5)).toBe("Дім · 5 учасників")
+    expect(en.profile.householdLine("Home", 1)).toBe("Home · 1 member")
+    expect(en.profile.householdLine("Home", 2)).toBe("Home · 2 members")
+  })
+})
