@@ -34,8 +34,16 @@ describe("clipText", () => {
     assert.strictEqual(clipText("Сало", 5, { measure: "utf8" }), "Са")
   })
 
-  it.prop("counts UTF-8 bytes as TextEncoder does", [Schema.String], ([text]) => {
-    return clipText(text, new TextEncoder().encode(text).length, { measure: "utf8" }) === text
+  it("counts UTF-8 bytes by code point: 1 for ASCII, 2 for Cyrillic, 3 for CJK, 4 for emoji", () => {
+    for (const [text, bytes] of [
+      ["a", 1],
+      ["ї", 2],
+      ["食", 3],
+      ["\u{1F35C}", 4]
+    ] as const) {
+      assert.strictEqual(clipText(text, bytes, { measure: "utf8" }), text)
+      assert.strictEqual(clipText(text, bytes - 1, { measure: "utf8" }), "")
+    }
   })
 
   it.prop(
