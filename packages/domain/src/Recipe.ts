@@ -65,7 +65,8 @@ export type StepUse = typeof StepUse.Type
 
 /**
  * One step of a method. `timerSeconds` is how long the step takes, which a CookingSession can start
- * inline, and `doneWhen` how to tell it is done.
+ * inline, `doneWhen` how to tell it is done, and `handsOn` whether the cook works through it or
+ * mostly waits. An older step does not say.
  */
 export const RecipeStep = Schema.Struct({
   text: Schema.NonEmptyString.check(Schema.isMaxLength(4000)),
@@ -73,7 +74,13 @@ export const RecipeStep = Schema.Struct({
   title: Schema.optionalKey(ShortText),
   uses: Schema.optionalKey(lines(StepUse, 100)),
   heat: Schema.optionalKey(Heat),
-  doneWhen: Schema.optionalKey(LongText)
+  doneWhen: Schema.optionalKey(LongText),
+  handsOn: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "true when the cook works through the step, false when the dish mostly cooks, bakes or rests by itself; the minutes of the true steps add up to about prepMinutes"
+    })
+  )
 })
 export type RecipeStep = typeof RecipeStep.Type
 

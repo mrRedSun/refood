@@ -15,11 +15,8 @@ export type Pace = "work" | "waiting"
 /** From this many seconds a timed step is taken to need no one at the stove. */
 const longWait = 10 * 60
 
-/**
- * A Recipe says how long a step takes, not who does the work, so this is read from what it says: a
- * timed step waits when it is long, or when it is on low heat or in the oven. Everything else is work.
- */
-export const stepPace = (step: RecipeStep): Pace =>
+/** An older step says how long it takes, not who does the work, so that is read from what it says. */
+const guessedPace = (step: RecipeStep): Pace =>
   Option.match(step.timerSeconds, {
     onNone: () => "work",
     onSome: (seconds) =>
@@ -27,6 +24,15 @@ export const stepPace = (step: RecipeStep): Pace =>
         ? "waiting"
         : "work"
   })
+
+/**
+ * What the step says of itself; else a timed step waits when it is long, or when it is on low heat or
+ * in the oven, and everything else is work.
+ */
+export const stepPace = (step: RecipeStep): Pace => {
+  if (step.handsOn === undefined) return guessedPace(step)
+  return step.handsOn ? "work" : "waiting"
+}
 
 /** The share of the line of time a step takes. Long waits are pressed together, so short work still shows. */
 export const timeWeight = (step: RecipeStep): number =>

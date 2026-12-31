@@ -2,6 +2,7 @@ import {
   AgentEvent,
   type AgentFailure,
   type ChatCard,
+  type ChatCardId,
   ChatMessage,
   type ChatThreadId,
   ChatThreadStore,
@@ -39,6 +40,7 @@ import { cardEvent, makeTurnCards } from "./Cards.ts"
 import { diagnose } from "./Diagnosis.ts"
 import { statesNote } from "./Guard.ts"
 import { askModel, type ModelTools, modelTool, type ToolRequest } from "./ModelStep.ts"
+import { makePlaceholders, writtenTitle } from "./Placeholders.ts"
 import { assemblePrompt, quoteImported, type TurnMark } from "./PromptAssembly.ts"
 import {
   createProblems,
@@ -341,7 +343,9 @@ export class AgentRuntime extends Context.Service<
                 Effect.catch((error) => Effect.logWarning("A card was not kept", { reason: error.reason })),
                 Effect.as(placed)
               )
-            const show = (card: ToolCard) => Effect.suspend(() => keep(state.cards.put(card)))
+            const show = (card: ToolCard, placeholder: Option.Option<ChatCardId> = Option.none()) =>
+              Effect.suspend(() => keep(state.cards.put(card, placeholder)))
+            const placeholders = makePlaceholders()
 
             const lookups = yield* FiberSet.make()
             const saved: SavedPhoto[] = []
@@ -356,7 +360,7 @@ export class AgentRuntime extends Context.Service<
               )
 
             /** Checks a suggestion and shows its card. */
-            const suggest = (input: unknown, shows: () => void): Effect.Effect<SuggestionAnswer> =>
+            const suggest = (callId: string, input: unknown, shows: () => void): Effect.Effect<SuggestionAnswer> =>
               Result.match(readSuggestion(input), {
                 onFailure: (refusal) =>
                   Effect.as(logRefused(suggestToolName, refusal.problems), {
@@ -368,7 +372,8 @@ export class AgentRuntime extends Context.Service<
                   Effect.gen(function* () {
                     shows()
                     const { id } = yield* show(
-                      ToolCard.cases.Suggestion.make({ content, photo: Option.none(), savedAs: Option.none() })
+                      ToolCard.cases.Suggestion.make({ content, photo: Option.none(), savedAs: Option.none() }),
+                      placeholders.fill(callId)
                     )
                     yield* lookUp(
                       dishFrom(content.title, input),
@@ -414,7 +419,7 @@ export class AgentRuntime extends Context.Service<
             ): Effect.Effect<ToolAnswer> =>
               Effect.gen(function* () {
                 if (call.name === suggestToolName) {
-                  const answered = early.get(call.id) ?? (yield* suggest(call.params, alreadyAnswered))
+                  const answered = early.get(call.id) ?? (yield* suggest(call.id, call.params, alreadyAnswered))
                   correcting ||= answered.refusedByChecks
                   return answered
                 }
@@ -444,7 +449,7 @@ export class AgentRuntime extends Context.Service<
                   }
                 }
                 const answered = yield* callTool(session, tool.name, input, emitOnce, (card) =>
-                  Effect.tap(show(card), () =>
+                  Effect.tap(show(card, card._tag === "Recipe" ? placeholders.fill(call.id) : Option.none()), () =>
                     card._tag === "Recipe" && tool.name === "create_recipe" && Option.isNone(card.photo)
                       ? lookUp(
                           dishFrom(card.content.title, input),
@@ -491,6 +496,18 @@ export class AgentRuntime extends Context.Service<
                   hasCards: () => state.cards.all().length > 0,
                   holdText,
                   early: { name: suggestToolName, handle: suggest },
+                  drafting: {
+                    begin: placeholders.begin,
+                    read: ({ id, name, text }) =>
+                      Option.match(writtenTitle(name, text), {
+                        onNone: () => Effect.succeed(false),
+                        onSome: (title) =>
+                          Effect.as(
+                            emit(AgentEvent.cases.Writing.make({ id: placeholders.write(id, title), title })),
+                            true
+                          )
+                      })
+                  },
                   spent: (used) => {
                     tokens += used
                   }

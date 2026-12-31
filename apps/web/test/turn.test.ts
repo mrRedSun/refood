@@ -2,6 +2,7 @@ import { AgentCheckpointId, AgentEvent, ChatCardId, CheckpointNotUndoable, UndoC
 import { DateTime, Option, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import {
+  cardChange,
   cardsWithoutPhoto,
   changedWithoutCard,
   conversationReducer,
@@ -132,5 +133,50 @@ describe("a photo found after the reply", () => {
     })
     expect(cardsWithoutPhoto(read)).toEqual([])
     expect(turnOf(read).text).toBe("Here.")
+  })
+})
+
+describe("a Recipe being written", () => {
+  const id = "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3c02"
+  const writing = (title: string) => ({ _tag: "Writing", id, title })
+
+  it("holds one place, under the title it has now", () => {
+    const state = after(sent, writing("Omelette"), writing("Better omelette"))
+    expect(turnOf(state).writing).toEqual([{ id, title: "Better omelette" }])
+  })
+
+  it("loses its place when the reply ends, fails or is stopped without a card", () => {
+    const waiting = after(sent, writing("Omelette"))
+    for (const state of [
+      after(waiting, { _tag: "Done" }),
+      after(waiting, { _tag: "Failed", reason: "timedOut" }),
+      conversationReducer(waiting, { _tag: "Cut", key: 1, how: "stopped" })
+    ]) {
+      expect(turnOf(state).writing).toEqual([])
+    }
+  })
+})
+
+describe("what an answer changed", () => {
+  const id = "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3c03"
+  const card = { _tag: "Card", id, card: { _tag: "KitchenNote", noteId: planIds.checkpoint, text: "No dill." } }
+  const run = (callId: string, tool: string) => [
+    { _tag: "ToolStarted", callId, tool },
+    card,
+    { _tag: "ToolFinished", callId, tool, outcome: "succeeded" }
+  ]
+  const change = (...events: readonly unknown[]) => cardChange(turnOf(after(sent, ...events)), ChatCardId.make(id))
+
+  it("leaves out what was only read, and names a photo change as one", () => {
+    expect(change(...run("a", "get_recipe"))).toBe("none")
+    expect(change(...run("a", "get_recipe"), ...run("b", "set_recipe_photo"))).toBe("photo")
+    expect(change(...run("a", "update_recipe"), ...run("b", "set_recipe_photo"), ...run("c", "get_recipe"))).toBe(
+      "other"
+    )
+  })
+
+  it("lists no read among the changes that show no card", () => {
+    const turn = turnOf(after(sent, ...run("a", "find_recipe_photos"), ...run("b", "set_recipe_photo")))
+    expect(changedWithoutCard(turn)).toEqual([])
   })
 })

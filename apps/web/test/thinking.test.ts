@@ -2,7 +2,8 @@ import { AgentEvent } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { countedAfterMs, lineMs, quietMs, shuffled, thinkingOf } from "../src/features/chat/thinking.ts"
-import { conversationReducer, type AgentTurn, type Conversation } from "../src/features/chat/turn.ts"
+import { onePerKind } from "../src/features/chat/tools.ts"
+import { conversationReducer, type AgentTurn, type Conversation, type ToolOutcome } from "../src/features/chat/turn.ts"
 import { en } from "../src/i18n/en.ts"
 import { uk } from "../src/i18n/uk.ts"
 
@@ -94,5 +95,28 @@ describe.each([
 
   it("fit one line on a phone", () => {
     expect([...idle, ...Object.values(tools)].filter((line) => line.length > 32)).toEqual([])
+  })
+})
+
+describe("a placeholder", () => {
+  it("stands in for the chef's line until the reply ends", () => {
+    const turn = after([1_000, { _tag: "Writing", id: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3c02", title: "Omelette" }])
+    expect(at(turn, 1_000 + quietMs * 4)._tag).toBe("Away")
+  })
+})
+
+describe("the chips of an answer", () => {
+  it("show each kind of work once, by the run that says most", () => {
+    const run = (callId: string, tool: string, outcome: ToolOutcome) => ({
+      callId,
+      tool,
+      outcome: Option.some(outcome)
+    })
+    const runs = [
+      run("a", "get_recipe", "failed"),
+      run("b", "set_recipe_photo", "succeeded"),
+      run("c", "find_recipe_photos", "succeeded")
+    ]
+    expect(onePerKind(runs).map((kept) => kept.callId)).toEqual(["c", "b"])
   })
 })

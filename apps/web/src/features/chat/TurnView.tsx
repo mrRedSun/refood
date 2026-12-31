@@ -19,9 +19,9 @@ import { UndoableCard } from "../undo/UndoableCard.tsx"
 import { ChefAtWork } from "./ChefAtWork.tsx"
 import { useChatSession } from "./ChatSession.tsx"
 import { ProposalRow } from "./ProposalRow.tsx"
-import { ChatRecipeCard } from "./cards/RecipeCard.tsx"
-import { toolKind } from "./tools.ts"
-import { changedWithoutCard, type AgentTurn, type ToolRun } from "./turn.ts"
+import { ChatRecipeCard, WritingCard } from "./cards/RecipeCard.tsx"
+import { onePerKind, toolKind, writesRecipe } from "./tools.ts"
+import { cardChange, changedWithoutCard, type AgentTurn, type ToolRun } from "./turn.ts"
 
 const stateIcon: Readonly<Record<"running" | "succeeded" | "failed" | "refused", IconGlyph>> = {
   running: Clock,
@@ -58,10 +58,12 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
   const added = turn.cards
     .flatMap(({ card }) => (card._tag === "CartChange" ? card.diff : []))
     .filter((change) => change.to > change.from).length
-  const changes = turn.cards.flatMap(({ card }): readonly Change[] => {
+  const changes = turn.cards.flatMap(({ card, id }): readonly Change[] => {
+    const change = cardChange(turn, id)
+    if (change === "none") return []
     switch (card._tag) {
       case "Recipe":
-        return [{ kind: "changed", text: card.content.title }]
+        return [{ kind: "changed", text: change === "photo" ? t.chat.photoOf(card.content.title) : card.content.title }]
       case "KitchenNote":
         return [{ kind: "added", text: card.text }]
       case "CartChange":
@@ -109,8 +111,13 @@ export const TurnView = ({
   const changes = useTurnChanges(turn)
   // A reply watched as it came keeps the room the chef's line took, so nothing jumps when it ends.
   const [watched] = useState(turn.status._tag === "Streaming")
-  // While the reply streams, the chef's line names the running tool.
-  const tools = turn.status._tag === "Streaming" ? turn.tools.filter((run) => Option.isSome(run.outcome)) : turn.tools
+  // While the reply streams, the chef's line names the running tool. A Recipe being written has its
+  // placeholder and then its card, so no chip repeats it, or the attempts it took.
+  const tools = onePerKind(
+    turn.tools.filter(
+      (run) => !writesRecipe(run.tool) && (turn.status._tag !== "Streaming" || Option.isSome(run.outcome))
+    )
+  )
   return (
     <div className="flex flex-col gap-3">
       {tools.length === 0 ? null : (
@@ -121,7 +128,7 @@ export const TurnView = ({
         </ul>
       )}
       <AssistantMessage text={turn.text} streaming={turn.status._tag === "Streaming"}>
-        {turn.cards.length === 0 ? null : (
+        {turn.cards.length === 0 && turn.writing.length === 0 ? null : (
           // Recipe cards stand side by side where the column is wide enough.
           <div className="@container">
             <div className="grid grid-flow-row-dense gap-4 @lg:grid-cols-2 @4xl:grid-cols-3">
@@ -162,6 +169,9 @@ export const TurnView = ({
                     return null
                 }
               })}
+              {turn.writing.map((place) => (
+                <WritingCard key={place.id} title={place.title} />
+              ))}
             </div>
           </div>
         )}

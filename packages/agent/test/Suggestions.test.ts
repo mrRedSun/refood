@@ -318,7 +318,7 @@ describe("suggesting in a turn", () => {
 
       const events = yield* run("Supper?")
 
-      assert.deepStrictEqual(tags(events).slice(0, 2), ["Card", "TextDelta"])
+      assert.deepStrictEqual(tags(events).slice(0, 3), ["Writing", "Card", "TextDelta"])
       assert.strictEqual(cardsIn(events).length, 1)
     })
   )

@@ -15,6 +15,7 @@ import { PhotoSearch } from "@refood/importer"
 import { Data, DateTime, Duration, Effect, Layer, Option, Schedule } from "effect"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
+import { trimBands } from "./media/Images.ts"
 import { MediaSettings, MediaStore } from "./media/MediaStore.ts"
 
 type Stored<Image> = Image extends RecipeImage ? Omit<Image, "mediaId"> : never
@@ -31,6 +32,9 @@ export const foundAttribution = (ref: PhotoRef, credit: PhotoCandidate["credit"]
       return { source, license: credit.license, sourceUrl: credit.sourceUrl, author: credit.author }
   }
 }
+
+/** How many fitting photos one try downloads at most. */
+const downloadsAtMost = 3
 
 /** How long one try at a photo takes at most. */
 const lookupTimeout = "20 seconds"
@@ -50,8 +54,8 @@ type Attempt = Data.TaggedEnum<{
 const Attempt = Data.taggedEnum<Attempt>()
 
 /**
- * One try at a photo of a dish: the search, and the first fitting file that downloads and decodes,
- * kept for the Household with its credit.
+ * One try at a photo of a dish: the search, and the first fitting file that downloads, decodes and
+ * is not mostly border, kept for the Household with its credit.
  */
 const makeAttempt = Effect.gen(function* () {
   const photos = yield* PhotoSearch
@@ -61,7 +65,7 @@ const makeAttempt = Effect.gen(function* () {
 
   const keep = (viewer: ChatViewer, candidate: PhotoCandidate) =>
     Effect.gen(function* () {
-      const bytes = yield* photos.download(candidate, maxImageBytes)
+      const bytes = yield* trimBands(yield* photos.download(candidate, maxImageBytes))
       const mediaId = MediaId.make(randomUUID())
       const records = yield* makeMediaRepository.pipe(
         Effect.provideService(SqlClient.SqlClient, sql),
@@ -78,13 +82,16 @@ const makeAttempt = Effect.gen(function* () {
     photos.find(dish).pipe(
       Effect.flatMap(({ candidates, retryAfter, unavailable }) => {
         const none = unavailable.length === 0 ? Attempt.Nothing() : Attempt.Busy({ wait: retryAfter })
-        const [first, second] = fittingPhotos(dish, candidates)
+        const [first, ...others] = fittingPhotos(dish, candidates).slice(0, downloadsAtMost)
         if (first === undefined) {
           return Effect.succeed(none)
         }
-        // A file that cannot be fetched or decoded gives way to the next fitting one.
-        return keep(viewer, first).pipe(
-          Effect.catch((error) => (second === undefined ? Effect.fail(error) : keep(viewer, second))),
+        // A file that cannot be fetched, decoded or used gives way to the next fitting one.
+        const kept = others.reduce(
+          (tried, next) => tried.pipe(Effect.catch(() => keep(viewer, next))),
+          keep(viewer, first)
+        )
+        return kept.pipe(
           Effect.map((image) => Attempt.Found({ image })),
           // A media host that did not answer may do so later. A file that cannot be used will not.
           Effect.catch((error) =>

@@ -37,11 +37,11 @@ export const shuffled = (count: number, seed: number): readonly number[] => {
 }
 
 /**
- * What to show of the chef's work at `now`: nothing once the reply is over or while something is
- * arriving, the running tool when one is known, otherwise the next idle line.
+ * What to show of the chef's work at `now`: nothing once the reply is over, while something is
+ * arriving, or while a placeholder shows that a Recipe is being written; else the running tool when one is known, otherwise the next idle line.
  */
 export const thinkingOf = (turn: AgentTurn, now: number, lines: number): Thinking => {
-  if (turn.status._tag !== "Streaming") return { _tag: "Away" }
+  if (turn.status._tag !== "Streaming" || turn.writing.length > 0) return { _tag: "Away" }
   const { sentAt, arrivedAt, seed } = turn.status
   if (Option.isSome(arrivedAt) && now - arrivedAt.value < quietMs) return { _tag: "Away" }
   const waited = Math.max(0, now - sentAt)

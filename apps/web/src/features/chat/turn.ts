@@ -52,10 +52,19 @@ export interface Proposal {
   readonly importJob: Option.Option<ImportJobId>
 }
 
+export interface Writing {
+  readonly id: ChatCardId
+  readonly title: string
+}
+
 export interface AgentTurn {
   readonly text: string
   readonly status: TurnStatus
   readonly tools: readonly ToolRun[]
+  /** The tool that showed each card, by card id, where one was running: a write before a read. */
+  readonly shownBy: Readonly<Record<string, string>>
+  /** The Recipes being written, each holding the place of the card that will take its id. */
+  readonly writing: readonly Writing[]
   /** In the order first shown; a card shown again under its id replaces itself. */
   readonly cards: readonly ChatCard[]
   /** The suggestions saved from this reply's cards, each with its own Undo. */
@@ -78,7 +87,9 @@ export type Conversation = readonly Entry[]
 const emptyReply: Omit<AgentTurn, "status"> = {
   text: "",
   tools: [],
+  writing: [],
   cards: [],
+  shownBy: {},
   saves: [],
   proposals: [],
   recorded: Option.none(),
@@ -142,10 +153,17 @@ const replaced = (old: ChatCard, next: ChatCard): ChatCard =>
     ? { id: next.id, card: { ...next.card, savedAs: old.card.savedAs } }
     : next
 
-const shown = (cards: readonly ChatCard[], next: ChatCard): readonly ChatCard[] =>
-  cards.some((card) => card.id === next.id)
-    ? cards.map((card) => (card.id === next.id ? replaced(card, next) : card))
-    : [...cards, next]
+/** The list with `next` in the place of the item of its id, or added at its end. */
+const shownUnderId = <Item extends { readonly id: ChatCardId }>(
+  items: readonly Item[],
+  next: Item,
+  merged: (old: Item, next: Item) => Item = (_, latest) => latest
+): readonly Item[] =>
+  items.some((item) => item.id === next.id)
+    ? items.map((item) => (item.id === next.id ? merged(item, next) : item))
+    : [...items, next]
+
+const shown = (cards: readonly ChatCard[], next: ChatCard): readonly ChatCard[] => shownUnderId(cards, next, replaced)
 
 /** Marks a suggestion's card saved, or not saved once its save was undone. */
 const savedAs = (cards: readonly ChatCard[], cardId: ChatCardId, recipeId: Option.Option<RecipeId>) =>
@@ -154,6 +172,23 @@ const savedAs = (cards: readonly ChatCard[], cardId: ChatCardId, recipeId: Optio
       ? { ...shownCard, card: { ...shownCard.card, savedAs: recipeId } }
       : shownCard
   )
+
+/** Tools that only read, so they leave nothing to list as changed. */
+const readOnlyTool = /^(get_|list_|search_|find_|translate_|suggest_|silpo_get|silpo_search)/u
+
+/** How much a tool says of what happened to a card it showed: a photo says less than other writes. */
+const weight = (tool: string): number => {
+  if (readOnlyTool.test(tool)) return 0
+  return tool === "set_recipe_photo" ? 1 : 2
+}
+
+const attributed = (turn: AgentTurn, cardId: ChatCardId): AgentTurn["shownBy"] => {
+  const tool = turn.tools.findLast((run) => Option.isNone(run.outcome))?.tool
+  const before = turn.shownBy[cardId]
+  return tool === undefined || (before !== undefined && weight(before) > weight(tool))
+    ? turn.shownBy
+    : { ...turn.shownBy, [cardId]: tool }
+}
 
 const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
   switch (event._tag) {
@@ -168,8 +203,15 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
           run.callId === event.callId ? { ...run, outcome: Option.some(event.outcome) } : run
         )
       }
+    case "Writing":
+      return { ...turn, writing: shownUnderId(turn.writing, { id: event.id, title: event.title }) }
     case "Card":
-      return { ...turn, cards: shown(turn.cards, { id: event.id, card: event.card }) }
+      return {
+        ...turn,
+        writing: turn.writing.filter((place) => place.id !== event.id),
+        shownBy: attributed(turn, event.id),
+        cards: shown(turn.cards, { id: event.id, card: event.card })
+      }
     case "Proposal":
       return {
         ...turn,
@@ -187,15 +229,16 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
     case "Checkpoint":
       return { ...turn, recorded: Option.some({ checkpointId: event.checkpointId, undo: readyToUndo }) }
     case "Done":
-      return { ...turn, status: { _tag: "Done" } }
+      return { ...turn, writing: [], status: { _tag: "Done" } }
     case "Failed":
-      return { ...turn, status: { _tag: "Failed", reason: event.reason } }
+      return { ...turn, writing: [], status: { _tag: "Failed", reason: event.reason } }
   }
 }
 
 /** The events that put something new in front of the Member. */
 const visible: Readonly<Record<AgentEvent["_tag"], boolean>> = {
   TextDelta: true,
+  Writing: true,
   Card: true,
   Proposal: true,
   Checkpoint: true,
@@ -226,6 +269,7 @@ const onProposal = (proposal: Proposal, event: ProposalSignal): Proposal => {
     case "TextDelta":
     case "ToolStarted":
     case "ToolFinished":
+    case "Writing":
     case "Proposal":
       return proposal
   }
@@ -306,6 +350,7 @@ export const conversationReducer = (state: Conversation, action: ConversationAct
           ? turn
           : {
               ...turn,
+              writing: [],
               status: action.how === "stopped" ? { _tag: "Stopped" } : { _tag: "Failed", reason: "connectionLost" }
             }
       )
@@ -356,12 +401,18 @@ export const conversationReducer = (state: Conversation, action: ConversationAct
 export const isStreaming = (state: Conversation): boolean =>
   state.some((entry) => entry._tag === "Agent" && entry.turn.status._tag === "Streaming")
 
-/** Tools that only read, so they leave nothing to list as changed. */
-const readOnlyTool = /^(get_|list_|search_|translate_|suggest_|silpo_get|silpo_search)/u
+/** What happened to a card, for the list of changes: none when it was only read. */
+export const cardChange = (turn: AgentTurn, cardId: ChatCardId): "none" | "photo" | "other" => {
+  const tool = turn.shownBy[cardId]
+  if (tool === undefined) return "other"
+  if (readOnlyTool.test(tool)) return "none"
+  return tool === "set_recipe_photo" ? "photo" : "other"
+}
 
 /** The tools that changed something and show no card of their own. */
 export const changedWithoutCard = (turn: AgentTurn): readonly string[] => {
-  const carded = /^(create_recipe|update_recipe$|restore_recipe|update_kitchen_notes|silpo_sync_cart|import_)/u
+  const carded =
+    /^(create_recipe|update_recipe$|set_recipe_photo|restore_recipe|update_kitchen_notes|silpo_sync_cart|import_)/u
   return turn.tools
     .filter((run) => Option.contains(run.outcome, "succeeded"))
     .map((run) => run.tool)
