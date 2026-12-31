@@ -1,8 +1,8 @@
 import { type AuthorizationRequest, McpAuthRepository } from "@refood/db"
 import { McpScope, mcpScopes, type SignedInMember } from "@refood/domain"
-import { DateTime, Effect, Layer, Option, Result, Schema } from "effect"
+import { ByteSize, DateTime, Duration, Effect, Layer, Option, Result, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { HttpIncomingMessage, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { randomUUID } from "node:crypto"
 import { readCookie, sessionCookieName } from "../http/Cookies.ts"
 import { escapeHtml, htmlPage, page } from "../http/Html.ts"
@@ -26,7 +26,8 @@ import {
   refreshTokenLifetime,
   unusedRegistrationLifetime,
   verifiesPkce,
-  destructiveScope
+  destructiveScope,
+  isPlainText
 } from "./Rules.ts"
 
 /** Paths that other programs call with their own credentials and no cookie, so the origin rule does not apply. */
@@ -55,11 +56,16 @@ const searchParams = (request: HttpServerRequest.HttpServerRequest) =>
 
 const optional = (params: URLSearchParams, name: string) => Option.fromNullishOr(params.get(name))
 
-/** A form body within the size limit; none when it cannot be read. */
-const form = HttpServerRequest.HttpServerRequest.pipe(
+/** The request body; none when it is larger than the limit or cannot be read. */
+const bodyText = HttpServerRequest.HttpServerRequest.pipe(
   Effect.flatMap((request) => request.text),
-  Effect.map((body) => (body.length <= maxBodyBytes ? Option.some(new URLSearchParams(body)) : Option.none())),
-  Effect.orElseSucceed(() => Option.none<URLSearchParams>())
+  Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(maxBodyBytes)),
+  Effect.option
+)
+
+const form = Effect.map(
+  bodyText,
+  Option.map((body) => new URLSearchParams(body))
 )
 
 /** Sends the browser back to the client, with `iss` so it can tell which server answered (RFC 9207). */
@@ -139,10 +145,8 @@ export const McpRoutes = Layer.unwrap(
         if (!(yield* registrationLimit(address(request)))) {
           return tooMany
         }
-        const body = yield* request.text
-        const parsed = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Registration))(
-          body.length <= maxBodyBytes ? body : ""
-        ).pipe(Effect.option)
+        const body = Option.getOrElse(yield* bodyText, () => "")
+        const parsed = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Registration))(body).pipe(Effect.option)
         if (Option.isNone(parsed)) {
           return oauthError("invalid_client_metadata")
         }
@@ -186,6 +190,9 @@ export const McpRoutes = Layer.unwrap(
           return page(locale(request), text.clientRefused, [], 400)
         }
         const state = optional(params, "state")
+        if (Option.exists(state, (value) => value.length > 1000 || !isPlainText(value))) {
+          return page(locale(request), text.clientRefused, [], 400)
+        }
         const checked = checkAuthorizeParams(
           {
             responseType: optional(params, "response_type"),
@@ -242,7 +249,7 @@ ${escapeHtml(text.returnsTo)} <strong>${escapeHtml(redirect.host === "" ? redire
     }
 
     /** The pending request and the signed-in Member, or the response that says why there is none. */
-    const consentContext = Effect.fnUntraced(function* (request: HttpServerRequest.HttpServerRequest) {
+    const consentContext = Effect.gen(function* () {
       const params = yield* HttpRouter.params
       const handle = params["request"] ?? ""
       const session = Option.getOrElse(yield* readCookie(sessionCookieName), () => "")
@@ -256,7 +263,7 @@ ${escapeHtml(text.returnsTo)} <strong>${escapeHtml(redirect.host === "" ? redire
           })
         )
       }
-      return Result.succeed({ handle, session, member: member.value, locale: member.value.locale, request })
+      return Result.succeed({ handle, session, member: member.value })
     })
 
     const expired = (request: HttpServerRequest.HttpServerRequest) =>
@@ -267,7 +274,7 @@ ${escapeHtml(text.returnsTo)} <strong>${escapeHtml(redirect.host === "" ? redire
       "/oauth/consent/:request",
       (request) =>
         Effect.gen(function* () {
-          const context = yield* consentContext(request)
+          const context = yield* consentContext
           if (Result.isFailure(context)) {
             return context.failure
           }
@@ -285,7 +292,7 @@ ${escapeHtml(text.returnsTo)} <strong>${escapeHtml(redirect.host === "" ? redire
       "/oauth/consent/:request",
       (request) =>
         Effect.gen(function* () {
-          const context = yield* consentContext(request)
+          const context = yield* consentContext
           if (Result.isFailure(context)) {
             return context.failure
           }
@@ -338,35 +345,32 @@ ${escapeHtml(text.returnsTo)} <strong>${escapeHtml(redirect.host === "" ? redire
 
         const redeemed =
           grantType === "authorization_code"
-            ? Option.map(yield* repository.redeemCode(hashToken(params.get("code") ?? "")), (code) => ({
-                code,
+            ? Option.map(yield* repository.redeemCode(hashToken(params.get("code") ?? "")), (presented) => ({
+                presented,
                 proven:
-                  params.get("redirect_uri") === code.redirectUri &&
-                  verifiesPkce(params.get("code_verifier") ?? "", code.codeChallenge)
+                  params.get("redirect_uri") === presented.redirectUri &&
+                  verifiesPkce(params.get("code_verifier") ?? "", presented.codeChallenge)
               }))
             : Option.map(
                 yield* repository.redeemRefreshToken(hashToken(params.get("refresh_token") ?? "")),
-                (code) => ({
-                  code,
-                  proven: true
-                })
+                (presented) => ({ presented, proven: true })
               )
         if (Option.isNone(redeemed)) {
           return oauthError("invalid_grant")
         }
-        const { code, proven } = redeemed.value
-        const outcome = redemption(code, expected)
+        const { presented, proven } = redeemed.value
+        const outcome = redemption(presented, expected)
         if (outcome === "RevokeGrant") {
-          yield* repository.revokeGrant(code.grant.id)
+          yield* repository.revokeGrant(presented.grant.id)
           yield* Effect.logWarning("Grant revoked after a code or refresh token was presented again").pipe(
-            Effect.annotateLogs({ grantId: code.grant.id })
+            Effect.annotateLogs({ grantId: presented.grant.id })
           )
         }
         if (outcome !== "Issue" || !proven) {
           return oauthError("invalid_grant")
         }
         const [access, refresh] = yield* Effect.all([token, token])
-        yield* repository.issueTokens(code.grant.id, {
+        yield* repository.issueTokens(presented.grant.id, {
           accessHash: hashToken(access),
           accessExpiresAt: DateTime.addDuration(expected.now, accessTokenLifetime),
           refreshHash: hashToken(refresh),
@@ -375,9 +379,9 @@ ${escapeHtml(text.returnsTo)} <strong>${escapeHtml(redirect.host === "" ? redire
         return json({
           access_token: access,
           token_type: "Bearer",
-          expires_in: 900,
+          expires_in: Duration.toSeconds(accessTokenLifetime),
           refresh_token: refresh,
-          scope: code.grant.scopes.join(" ")
+          scope: presented.grant.scopes.join(" ")
         })
       })
     )

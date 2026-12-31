@@ -1,9 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
+import { McpAuthRepository } from "@refood/db"
+import { MemberId } from "@refood/domain"
 import { DateTime, Effect, Layer, Option, Result, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { TestClock } from "effect/testing"
 import { codeChallenge } from "../src/oidc/Flow.ts"
 import { OidcClient } from "../src/oidc/OidcClient.ts"
+import { McpTokens } from "../src/mcp/McpTokens.ts"
 import {
   checkAuthorizeParams,
   isAllowedRedirectUri,
@@ -14,7 +17,8 @@ import {
 } from "../src/mcp/Rules.ts"
 import { makeRateLimit } from "../src/mcp/RateLimit.ts"
 import { ApiSettings } from "../src/Settings.ts"
-import type { TestDocument } from "./support/FakeMcp.ts"
+import { hashToken } from "../src/Tokens.ts"
+import { fakeMcpRepository, type TestDocument } from "./support/FakeMcp.ts"
 import { emptyState } from "./support/Fakes.ts"
 import { makeIssuer } from "./support/Issuer.ts"
 import { appOrigin, makeTestApp, setCookie, testSettings } from "./support/TestApp.ts"
@@ -89,6 +93,51 @@ describe("MCP authorization rules", () => {
     assert.strictEqual(redemption(presented, { ...expected, resource: "other" }), "Refuse")
     assert.strictEqual(redemption(presented, { ...expected, now: presented.expiresAt }), "Refuse")
   })
+
+  it.effect("accepts only an access token issued for /mcp", () =>
+    Effect.gen(function* () {
+      const repository = yield* McpAuthRepository
+      const tokens = yield* McpTokens
+      const later = DateTime.add(yield* DateTime.now, { hours: 1 })
+      const issue = (audience: string, bearer: string) =>
+        Effect.gen(function* () {
+          yield* repository.createGrant({
+            memberId: MemberId.make("00000000-0000-4000-8000-000000000001"),
+            request: {
+              clientId,
+              clientName: "Claude",
+              redirectUri,
+              state: Option.none(),
+              codeChallenge: codeChallenge(verifier),
+              scopes: ["plan:read"],
+              resource: audience,
+              expiresAt: later
+            },
+            scopes: ["plan:read"],
+            codeHash: bearer,
+            codeExpiresAt: later
+          })
+          const code = yield* Effect.fromOption(yield* repository.redeemCode(bearer))
+          yield* repository.issueTokens(code.grant.id, {
+            accessHash: hashToken(bearer),
+            accessExpiresAt: later,
+            refreshHash: `refresh-${bearer}`,
+            refreshExpiresAt: later
+          })
+          return yield* tokens.verify(bearer)
+        })
+      assert.isTrue(Option.isSome(yield* issue(resource, "a".repeat(43))))
+      assert.isTrue(Option.isNone(yield* issue("https://elsewhere.example/mcp", "b".repeat(43))))
+      assert.isTrue(Option.isNone(yield* tokens.verify("eyJ.an-authelia.jwt")))
+    }).pipe(
+      Effect.provide(
+        McpTokens.layer.pipe(
+          Layer.provideMerge(fakeMcpRepository()),
+          Layer.provide(Layer.succeed(ApiSettings, testSettings("https://auth.test")))
+        )
+      )
+    )
+  )
 
   it.effect("limits each address within a window", () =>
     Effect.gen(function* () {
@@ -229,7 +278,13 @@ describe("the MCP authorization flow against a test OIDC issuer", () => {
   it.live("refuses bad documents, redirect URIs, PKCE, forged consent and a replayed code", () =>
     Effect.gen(function* () {
       const { app, signIn } = yield* signedInApp
+      const oversized = yield* app.request("POST", "/oauth/register", {
+        origin: null,
+        json: { redirect_uris: ["http://127.0.0.1/cb"], padding: "x".repeat(20_000) }
+      })
+      assert.strictEqual(oversized.status, 400)
       for (const patch of [
+        { client_id: "not-a-uuid" },
         { client_id: "https://inside.example/oauth.json" },
         { client_id: "https://other.example/oauth.json" },
         { redirect_uri: "https://evil.example/callback" }

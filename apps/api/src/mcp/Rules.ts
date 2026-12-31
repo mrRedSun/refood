@@ -21,12 +21,15 @@ export const destructiveScope: McpScope = "refood:destructive"
 const loopback = new Set(["127.0.0.1", "[::1]", "localhost"])
 const forbiddenSchemes = new Set(["javascript:", "data:", "file:", "vbscript:", "blob:", "about:", "ws:", "wss:"])
 
+/** Free of control characters and direction overrides, which Postgres or the consent screen would choke on. */
+export const isPlainText = (value: string): boolean => !/[\p{Cc}\p{Bidi_Control}]/u.test(value)
+
 /**
  * A redirect URI a client may register: `https`, `http` to this machine, or a native app's own
  * scheme, with no fragment or credentials.
  */
 export const isAllowedRedirectUri = (value: string): boolean => {
-  if (value.length > 2000 || value.includes("#") || !URL.canParse(value)) {
+  if (value.length > 2000 || value.includes("#") || !isPlainText(value) || !URL.canParse(value)) {
     return false
   }
   const url = new URL(value)

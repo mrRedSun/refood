@@ -1,16 +1,22 @@
 import { McpAuthRepository, type RegisteredClient } from "@refood/db"
 import { GuardedFetch } from "@refood/importer"
 import { Context, DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
-import { isAllowedRedirectUri, isMetadataClientId } from "./Rules.ts"
+import { isAllowedRedirectUri, isMetadataClientId, isPlainText } from "./Rules.ts"
 
 /** How long a fetched metadata document is trusted, and how many are kept. */
 const cacheLifetime = Duration.minutes(10)
 const cacheSize = 100
 
-export const ClientName = Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(100))
+export const ClientName = Schema.Trim.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(100),
+  Schema.makeFilter(isPlainText)
+)
 export const RedirectUris = Schema.NonEmptyArray(Schema.String.check(Schema.makeFilter(isAllowedRedirectUri))).check(
   Schema.isMaxLength(10)
 )
+
+const isUuid = Schema.is(Schema.String.check(Schema.isUUID()))
 
 /** Only public clients: nothing here holds a client secret. */
 const MetadataDocument = Schema.fromJsonString(
@@ -80,9 +86,15 @@ export class McpClients extends Context.Service<
         return found
       })
 
-      return McpClients.of({
-        find: (clientId) => (isMetadataClientId(clientId) ? fromDocument(clientId) : repository.findClient(clientId))
-      })
+      const find = (clientId: string) => {
+        if (isMetadataClientId(clientId)) {
+          return fromDocument(clientId)
+        }
+        // A registered id is a UUID, so anything else never reaches the database.
+        return isUuid(clientId) ? repository.findClient(clientId) : Effect.succeedNone
+      }
+
+      return McpClients.of({ find })
     })
   )
 }
