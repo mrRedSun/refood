@@ -66,7 +66,10 @@ export const WritingCard = ({ title }: { readonly title: string }) => {
       <div className="rounded-sheet shadow-floating">
         <Face title={title} photo={Option.none()}>
           <h3 id={titleId} className={titleStyle}>
-            <span className="line-clamp-3">{title}</span>
+            {/* A box of its own, as the finished card's button is, so the title stands where it will. */}
+            <span className="inline-block">
+              <span className="line-clamp-3">{title}</span>
+            </span>
           </h3>
           {/* As tall as the times and buttons of the finished card, so its title does not move. */}
           <div className="flex h-11 items-center">
