@@ -93,7 +93,7 @@ describe("a repeating answer", () => {
 
       assert.deepStrictEqual(events.at(-1), { _tag: "Failed", reason: "replyIncomplete" })
       assert.strictEqual(model.asked.length, 1)
-      assert.strictEqual(threads.messages.at(-1)?.text, "Here is an idea")
+      assert.strictEqual(threads.messages.at(-1)?.text, "Here is an idea …")
     })
   )
 

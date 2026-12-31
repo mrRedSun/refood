@@ -48,7 +48,7 @@ import { diagnose } from "./Diagnosis.ts"
 import { statesNote } from "./Guard.ts"
 import { askModel, type ModelTools, modelTool, type ToolRequest } from "./ModelStep.ts"
 import { makePlaceholders, writtenTitle } from "./Placeholders.ts"
-import { assemblePrompt, quoteImported, type TurnMark } from "./PromptAssembly.ts"
+import { assemblePrompt, brokenOff, quoteImported, type TurnMark } from "./PromptAssembly.ts"
 import { dishFrom, linkedSave, readSuggestion, type Refusal, suggestTool, suggestToolName } from "./Suggestion.ts"
 
 export interface TurnLimits {
@@ -129,6 +129,12 @@ interface SuggestionAnswer extends ToolAnswer {
 
 type Emit = (event: AgentEvent) => Effect.Effect<void>
 
+/** What ends an answer for which the model wrote no words at all, only cards. */
+const closingWords: Readonly<Record<Locale, string>> = {
+  en: "Done — it's all above.",
+  uk: "Готово — усе вище."
+}
+
 /** How long a finished answer waits for photos still being looked for. */
 const photoPatience = "20 seconds"
 
@@ -155,6 +161,7 @@ const logRefused = (tool: string, problems: readonly { readonly rule: string }[]
 const turnState = () => {
   let reply = ""
   let mark: TurnMark = "unmarked"
+  let finished = false
   return {
     cards: makeTurnCards(),
     mark: (): TurnMark => mark,
@@ -165,6 +172,11 @@ const turnState = () => {
       reply += text
     },
     length: () => reply.length,
+    /** The model has given its whole answer. */
+    finish: () => {
+      finished = true
+    },
+    finished: () => finished,
     /** Keeps `text` as what was said since the reply was `from` long. */
     rewrite: (from: number, text: string) => {
       reply = reply.slice(0, from) + text
@@ -512,6 +524,12 @@ export class AgentRuntime extends Context.Service<
                 step
               ).pipe(Effect.mapError(({ detail, reason }) => stop(reason, detail)))
               if (calls.length === 0) {
+                if (state.length() === 0) {
+                  const words = closingWords[request.locale]
+                  state.say(words)
+                  yield* emit(AgentEvent.cases.TextDelta.make({ text: words }))
+                }
+                state.finish()
                 yield* FiberSet.awaitEmpty(lookups).pipe(Effect.timeoutOption(photoPatience))
                 return
               }
@@ -643,7 +661,7 @@ export class AgentRuntime extends Context.Service<
                     request.threadId,
                     ChatMessage.make({
                       author: "agent",
-                      text: clip(reply, maxReply),
+                      text: state.finished() ? clip(reply, maxReply) : brokenOff(reply, maxReply),
                       at: yield* DateTime.now,
                       holdsImported: state.mark() === "marked",
                       cards

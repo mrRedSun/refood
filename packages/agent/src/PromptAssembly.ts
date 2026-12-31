@@ -109,6 +109,23 @@ Next week, ${week(addDays(mondayOf(today), 7))}.
 Take every weekday and date you write from this table or from a tool's answer. Never work one out.`
 }
 
+/*
+ * A turn that did not finish (stopped, disconnected or failed) is known from what is stored: a
+ * request with no reply, a reply with no words, or words that end in `brokenOffMark`.
+ */
+const brokenOffMark = " …"
+const unanswered = "[No answer was given: this turn was cut short before one.]"
+const cutShort = "[This answer was cut short here.]"
+
+/**
+ * The words of a reply whose turn did not finish, as they are stored, in at most `limit` characters.
+ * A finished turn always has words, so none stay none.
+ */
+export const brokenOff = (words: string, limit: number): string =>
+  words === "" ? "" : `${clipText(words, limit - brokenOffMark.length, { measure: "utf16" })}${brokenOffMark}`
+
+const wasCutShort = ({ text }: ChatMessage): boolean => text === "" || text.endsWith(brokenOffMark)
+
 /** The reply with a note of the Recipes its cards showed, so the chef can talk about them again. */
 const said = (message: ChatMessage): string => {
   const shown = message.cards.flatMap(({ card, id }) =>
@@ -124,8 +141,21 @@ const said = (message: ChatMessage): string => {
 const historyMessage = (message: ChatMessage): Prompt.MessageEncoded => {
   const text = said(message)
   const content = message.holdsImported ? quoteImported(text) : text
-  return message.author === "member" ? { role: "user", content } : { role: "assistant", content }
+  if (message.author === "member") {
+    return { role: "user", content }
+  }
+  // The note is refood's own, so it stands outside any quoting.
+  const note = wasCutShort(message) ? cutShort : ""
+  return { role: "assistant", content: [content, note].filter((part) => part !== "").join("\n\n") }
 }
+
+/** The thread so far, with every request that got no reply closed by a note in the chef's place. */
+const historyMessages = (history: readonly ChatMessage[]): readonly Prompt.MessageEncoded[] =>
+  history.flatMap((message, index) =>
+    message.author === "member" && history[index + 1]?.author !== "agent"
+      ? [historyMessage(message), { role: "assistant", content: unanswered } as const]
+      : [historyMessage(message)]
+  )
 
 /**
  * Builds a turn's prompt, and marks the turn when anything in it came from outside the Household.
@@ -145,7 +175,7 @@ export const assemblePrompt = (input: PromptInput): AssembledPrompt => {
       role: "system",
       content: `${householdBlock(input, ids)}\n\n${calendar(input.today, input.locale)}\n\nThe Member's app is set to ${language}. Answer in the language they write in.`
     },
-    ...input.history.map(historyMessage),
+    ...historyMessages(input.history),
     ...input.imported.map((text): Prompt.MessageEncoded => ({ role: "user", content: quoteImported(text) })),
     { role: "user", content: input.message }
   ]
