@@ -69,6 +69,8 @@ export class ShoppingListRepository extends Context.Service<
     readonly get: (id: ShoppingListId) => Effect.Effect<ShoppingList, NotFound>
     /** The live list made for a plan, if there is one; the newest when there are several. */
     readonly forPlan: (planId: WeeklyPlanId) => Effect.Effect<Option.Option<ShoppingList>>
+    /** The Household's newest live list, whatever it was made for. */
+    readonly latest: Effect.Effect<Option.Option<ShoppingList>>
     readonly create: (
       weeklyPlanId: Option.Option<WeeklyPlanId>,
       items: readonly ShoppingListItem[]
@@ -87,69 +89,81 @@ export class ShoppingListRepository extends Context.Service<
 
 const decodeLists = Schema.decodeUnknownEffect(Schema.Array(ShoppingList))
 
-export const ShoppingListRepositoryLive = Layer.effect(
-  ShoppingListRepository,
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient
-    const scope = yield* HouseholdScope
+/** A `ShoppingListRepository` for the `HouseholdScope` in context, which it captures. */
+export const makeShoppingListRepository = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient
+  const scope = yield* HouseholdScope
 
-    const run = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      effect.pipe(
-        Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die }),
-        Effect.provideService(HouseholdScope, scope),
-        Effect.provideService(SqlClient.SqlClient, sql)
-      )
+  const run = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die }),
+      Effect.provideService(HouseholdScope, scope),
+      Effect.provideService(SqlClient.SqlClient, sql)
+    )
 
-    const columns = sql`id, household_id AS "householdId", weekly_plan_id AS "weeklyPlanId", items, version`
+  const columns = sql`id, household_id AS "householdId", weekly_plan_id AS "weeklyPlanId", items, version`
 
-    const read = (id: string) =>
-      Effect.gen(function* () {
-        const rows = yield* sql`
+  const read = (id: string) =>
+    Effect.gen(function* () {
+      const rows = yield* sql`
           SELECT ${columns} FROM shopping_lists
           WHERE id = ${id} AND household_id = ${scope.householdId} AND deleted_at IS NULL
         `
-        const [list] = yield* decodeLists(rows)
-        return yield* Effect.fromOption(Option.fromNullishOr(list), () => new NotFound({ kind: "ShoppingList" }))
-      })
+      const [list] = yield* decodeLists(rows)
+      return yield* Effect.fromOption(Option.fromNullishOr(list), () => new NotFound({ kind: "ShoppingList" }))
+    })
 
-    const checkPlan = Effect.fnUntraced(function* (planId: Option.Option<WeeklyPlanId>) {
-      if (Option.isNone(planId)) {
-        return
-      }
-      const rows = yield* sql`
+  const checkPlan = Effect.fnUntraced(function* (planId: Option.Option<WeeklyPlanId>) {
+    if (Option.isNone(planId)) {
+      return
+    }
+    const rows = yield* sql`
         SELECT 1 FROM weekly_plans
         WHERE id = ${planId.value} AND household_id = ${scope.householdId} AND deleted_at IS NULL
       `
-      if (rows.length === 0) {
-        yield* Effect.fail(new NotFound({ kind: "WeeklyPlan" }))
-      }
-    })
+    if (rows.length === 0) {
+      yield* Effect.fail(new NotFound({ kind: "WeeklyPlan" }))
+    }
+  })
 
-    const get = Effect.fn("ShoppingListRepository.get")((id: ShoppingListId) => run(read(id)))
+  const get = Effect.fn("ShoppingListRepository.get")((id: ShoppingListId) => run(read(id)))
 
-    const forPlan = Effect.fn("ShoppingListRepository.forPlan")((planId: WeeklyPlanId) =>
-      run(
-        Effect.gen(function* () {
-          const rows = yield* sql`
+  const forPlan = Effect.fn("ShoppingListRepository.forPlan")((planId: WeeklyPlanId) =>
+    run(
+      Effect.gen(function* () {
+        const rows = yield* sql`
             SELECT ${columns} FROM shopping_lists
             WHERE weekly_plan_id = ${planId} AND household_id = ${scope.householdId} AND deleted_at IS NULL
             ORDER BY created_at DESC, id
             LIMIT 1
           `
-          const [list] = yield* decodeLists(rows)
-          return Option.fromNullishOr(list)
-        })
-      )
+        const [list] = yield* decodeLists(rows)
+        return Option.fromNullishOr(list)
+      })
     )
+  )
 
-    const create = Effect.fn("ShoppingListRepository.create")(
-      (weeklyPlanId: Option.Option<WeeklyPlanId>, items: readonly ShoppingListItem[]) =>
-        run(
-          sql.withTransaction(
-            Effect.gen(function* () {
-              yield* checkPlan(weeklyPlanId)
-              const encoded = yield* encodeItems(items)
-              const rows = yield* sql<{ id: string }>`
+  const latest = run(
+    Effect.gen(function* () {
+      const rows = yield* sql`
+          SELECT ${columns} FROM shopping_lists
+          WHERE household_id = ${scope.householdId} AND deleted_at IS NULL
+          ORDER BY created_at DESC, id
+          LIMIT 1
+        `
+      const [list] = yield* decodeLists(rows)
+      return Option.fromNullishOr(list)
+    })
+  ).pipe(Effect.withSpan("ShoppingListRepository.latest"))
+
+  const create = Effect.fn("ShoppingListRepository.create")(
+    (weeklyPlanId: Option.Option<WeeklyPlanId>, items: readonly ShoppingListItem[]) =>
+      run(
+        sql.withTransaction(
+          Effect.gen(function* () {
+            yield* checkPlan(weeklyPlanId)
+            const encoded = yield* encodeItems(items)
+            const rows = yield* sql<{ id: string }>`
                 INSERT INTO shopping_lists (id, household_id, weekly_plan_id, items, version)
                 VALUES (
                   gen_random_uuid(), ${scope.householdId}, ${Option.getOrNull(weeklyPlanId)},
@@ -157,31 +171,32 @@ export const ShoppingListRepositoryLive = Layer.effect(
                 )
                 RETURNING id
               `
-              const id = ShoppingListId.make(rows[0]?.id ?? "")
-              yield* recordCreate(listSql, id, { weeklyPlanId, items })
-              return yield* Effect.orDie(read(id))
-            })
-          )
+            const id = ShoppingListId.make(rows[0]?.id ?? "")
+            yield* recordCreate(listSql, id, { weeklyPlanId, items })
+            return yield* Effect.orDie(read(id))
+          })
         )
-    )
+      )
+  )
 
-    const setItems = Effect.fn("ShoppingListRepository.setItems")(
-      (id: ShoppingListId, expected: AggregateVersion, items: readonly ShoppingListItem[]) =>
-        run(
-          sql.withTransaction(
-            Effect.gen(function* () {
-              const current = yield* read(id)
-              yield* updateState(listSql, id, expected, { weeklyPlanId: current.weeklyPlanId, items })
-              return yield* Effect.orDie(read(id))
-            })
-          )
+  const setItems = Effect.fn("ShoppingListRepository.setItems")(
+    (id: ShoppingListId, expected: AggregateVersion, items: readonly ShoppingListItem[]) =>
+      run(
+        sql.withTransaction(
+          Effect.gen(function* () {
+            const current = yield* read(id)
+            yield* updateState(listSql, id, expected, { weeklyPlanId: current.weeklyPlanId, items })
+            return yield* Effect.orDie(read(id))
+          })
         )
-    )
+      )
+  )
 
-    const remove = Effect.fn("ShoppingListRepository.remove")((id: ShoppingListId, expected: AggregateVersion) =>
-      run(sql.withTransaction(removeRow(listSql, id, expected)))
-    )
+  const remove = Effect.fn("ShoppingListRepository.remove")((id: ShoppingListId, expected: AggregateVersion) =>
+    run(sql.withTransaction(removeRow(listSql, id, expected)))
+  )
 
-    return ShoppingListRepository.of({ get, forPlan, create, setItems, remove })
-  })
-)
+  return ShoppingListRepository.of({ get, forPlan, latest, create, setItems, remove })
+})
+
+export const ShoppingListRepositoryLive = Layer.effect(ShoppingListRepository, makeShoppingListRepository)

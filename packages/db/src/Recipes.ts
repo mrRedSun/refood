@@ -4,6 +4,7 @@ import {
   nextVersion,
   RecipeContent,
   RecipeId,
+  RecipeImage,
   RecipeRevisionId,
   RevisionConflict
 } from "@refood/domain"
@@ -20,6 +21,7 @@ export interface StoredRecipe {
   readonly revisionNumber: number
   readonly version: AggregateVersion
   readonly content: RecipeContent
+  readonly image: Option.Option<RecipeImage>
   readonly authorId: MemberId
   readonly revisedAt: DateTime.Utc
 }
@@ -30,6 +32,7 @@ const CurrentRow = Schema.Struct({
   number: Schema.Int,
   version: AggregateVersion,
   content: RecipeContent,
+  image: Schema.NullOr(RecipeImage),
   author_id: MemberId,
   created_at: Schema.DateTimeUtcFromDate
 })
@@ -39,6 +42,7 @@ export interface RevisionSummary {
   readonly id: RecipeRevisionId
   readonly number: number
   readonly content: Option.Option<RecipeContent>
+  readonly image: Option.Option<RecipeImage>
   readonly createdAt: DateTime.Utc
 }
 
@@ -46,10 +50,23 @@ const HistoryRow = Schema.Struct({
   id: RecipeRevisionId,
   number: Schema.Int,
   content: Schema.NullOr(RecipeContent),
+  image: Schema.NullOr(RecipeImage),
   created_at: Schema.DateTimeUtcFromDate
 })
 
 const encodeContent = Schema.encodeEffect(RecipeContent)
+const encodeImage = Schema.encodeEffect(RecipeImage)
+
+/**
+ * A Recipe's state in an AgentCheckpoint entry: its content, plus its photo when it has one, so
+ * undo puts both back.
+ */
+const SnapshotImage = Schema.Struct({ image: Schema.optionalKey(RecipeImage) })
+
+const snapshot = Effect.fnUntraced(function* (content: RecipeContent, image: Option.Option<RecipeImage>) {
+  const encoded = yield* encodeContent(content)
+  return Option.isNone(image) ? encoded : { ...encoded, image: yield* encodeImage(image.value) }
+})
 
 export class RecipeRepository extends Context.Service<
   RecipeRepository,
@@ -61,12 +78,13 @@ export class RecipeRepository extends Context.Service<
     /**
      * The only way to change a Recipe's content: appends a revision based on `expected`, the
      * revision the writer read. When another write got there first, nothing changes and the
-     * result is a `RevisionConflict`.
+     * result is a `RevisionConflict`. The photo stays unless `image` is given.
      */
     readonly revise: (
       id: RecipeId,
       expected: RecipeRevisionId,
-      content: RecipeContent
+      content: RecipeContent,
+      image?: Option.Option<RecipeImage>
     ) => Effect.Effect<StoredRecipe, NotFound | RevisionConflict, ChangeContext>
     /** Deletes a Recipe as a tombstone, so undo can restore it. */
     readonly remove: (
@@ -100,6 +118,7 @@ const toStored = (row: typeof CurrentRow.Type): StoredRecipe => ({
   revisionNumber: row.number,
   version: row.version,
   content: row.content,
+  image: Option.fromNullOr(row.image),
   authorId: row.author_id,
   revisedAt: row.created_at
 })
@@ -134,7 +153,7 @@ const readCurrent = Effect.fnUntraced(function* (id: RecipeId) {
   const sql = yield* SqlClient.SqlClient
   const scope = yield* HouseholdScope
   const rows = yield* sql`
-    SELECT r.id, v.id AS revision_id, v.number, r.version, v.content, v.author_id, v.created_at
+    SELECT r.id, v.id AS revision_id, v.number, r.version, v.content, v.image, v.author_id, v.created_at
     FROM recipes r JOIN recipe_revisions v ON v.id = r.current_revision_id
     WHERE r.id = ${id} AND r.household_id = ${scope.householdId} AND r.deleted_at IS NULL
   `
@@ -145,28 +164,36 @@ const readCurrent = Effect.fnUntraced(function* (id: RecipeId) {
 })
 
 /**
- * Appends a revision and moves the Recipe to it, returning the new version. Runs inside the
- * caller's transaction.
+ * Appends a revision and moves the Recipe to it, returning the new version and the new state. The
+ * current photo is carried over unless `image` is given. Runs inside the caller's transaction.
  */
 const appendRevision = Effect.fnUntraced(function* (
   id: RecipeId,
   content: RecipeContent,
   version: AggregateVersion,
-  undelete: boolean
+  undelete: boolean,
+  image?: Option.Option<RecipeImage>
 ) {
   const sql = yield* SqlClient.SqlClient
   const scope = yield* HouseholdScope
   const encoded = yield* encodeContent(content)
-  const inserted = yield* sql<{ id: string }>`
-    INSERT INTO recipe_revisions (id, recipe_id, number, content, author_id)
+  const encodedImage = image === undefined ? undefined : yield* Effect.transposeOption(Option.map(image, encodeImage))
+  const replaced = encodedImage === undefined ? Option.none() : Option.some(Option.getOrNull(encodedImage))
+  const inserted = yield* sql<{ id: string; image: unknown }>`
+    INSERT INTO recipe_revisions (id, recipe_id, number, content, image, author_id)
     VALUES (
       gen_random_uuid(),
       ${id},
       (SELECT coalesce(max(number), 0) + 1 FROM recipe_revisions WHERE recipe_id = ${id}),
       ${JSON.stringify(encoded)}::jsonb,
+      ${Option.match(replaced, {
+        onNone: () =>
+          sql`(SELECT v.image FROM recipes r JOIN recipe_revisions v ON v.id = r.current_revision_id WHERE r.id = ${id})`,
+        onSome: (value) => sql`${value === null ? null : JSON.stringify(value)}::jsonb`
+      })},
       ${scope.memberId}
     )
-    RETURNING id
+    RETURNING id, image
   `
   const revisionId = inserted[0]?.id ?? ""
   const after = nextVersion(version)
@@ -175,7 +202,8 @@ const appendRevision = Effect.fnUntraced(function* (
       deleted_at = CASE WHEN ${undelete} THEN NULL ELSE deleted_at END
     WHERE id = ${id} AND household_id = ${scope.householdId}
   `
-  return { after, encoded }
+  const stored = yield* Schema.decodeUnknownEffect(Schema.NullOr(RecipeImage))(inserted[0]?.image)
+  return { after, state: yield* snapshot(content, Option.fromNullOr(stored)) }
 })
 
 /**
@@ -191,19 +219,27 @@ export const restoreRecipe = Effect.fnUntraced(function* (
   const sql = yield* SqlClient.SqlClient
   const scope = yield* HouseholdScope
   const current = yield* readCurrent(id)
-  const currentContent = Option.map(current, (recipe) => recipe.content)
-  const currentEncoded = yield* Effect.transposeOption(Option.map(currentContent, encodeContent))
+  const currentState = yield* Effect.transposeOption(
+    Option.map(current, (recipe) => snapshot(recipe.content, recipe.image))
+  )
   if (Option.isNone(before)) {
     const after = nextVersion(basedOn)
     yield* sql`
       UPDATE recipes SET deleted_at = now(), version = ${after}
       WHERE id = ${id} AND household_id = ${scope.householdId}
     `
-    return { before: currentEncoded, after: Option.none(), versionAfter: after }
+    return { before: currentState, after: Option.none(), versionAfter: after }
   }
   const content = yield* Schema.decodeUnknownEffect(RecipeContent)(before.value)
-  const { after, encoded } = yield* appendRevision(id, content, basedOn, Option.isNone(current))
-  return { before: currentEncoded, after: Option.some(encoded), versionAfter: after }
+  const { image } = yield* Schema.decodeUnknownEffect(SnapshotImage)(before.value)
+  const { after, state } = yield* appendRevision(
+    id,
+    content,
+    basedOn,
+    Option.isNone(current),
+    Option.fromUndefinedOr(image)
+  )
+  return { before: currentState, after: Option.some(state), versionAfter: after }
 })
 
 /**
@@ -266,7 +302,7 @@ export const makeRecipeRepository = Effect.gen(function* () {
   )
 
   const revise = Effect.fn("RecipeRepository.revise")(
-    (id: RecipeId, expected: RecipeRevisionId, content: RecipeContent) =>
+    (id: RecipeId, expected: RecipeRevisionId, content: RecipeContent, image?: Option.Option<RecipeImage>) =>
       run(
         sql.withTransaction(
           Effect.gen(function* () {
@@ -275,14 +311,14 @@ export const makeRecipeRepository = Effect.gen(function* () {
               yield* Effect.fail(new RevisionConflict({ kind: "Recipe", current: locked.version }))
             }
             const before = yield* readCurrent(id)
-            const beforeEncoded = yield* Effect.transposeOption(
-              Option.map(before, (recipe) => encodeContent(recipe.content))
+            const beforeState = yield* Effect.transposeOption(
+              Option.map(before, (recipe) => snapshot(recipe.content, recipe.image))
             )
-            const { after, encoded } = yield* appendRevision(id, content, locked.version, false)
+            const { after, state } = yield* appendRevision(id, content, locked.version, false, image)
             yield* recordChange({
               ref: { kind: "Recipe", id },
-              before: beforeEncoded,
-              after: Option.some(encoded),
+              before: beforeState,
+              after: Option.some(state),
               versionAfter: after
             })
             const stored = yield* readCurrent(id)
@@ -301,8 +337,8 @@ export const makeRecipeRepository = Effect.gen(function* () {
             yield* Effect.fail(new RevisionConflict({ kind: "Recipe", current: locked.version }))
           }
           const before = yield* readCurrent(id)
-          const beforeEncoded = yield* Effect.transposeOption(
-            Option.map(before, (recipe) => encodeContent(recipe.content))
+          const beforeState = yield* Effect.transposeOption(
+            Option.map(before, (recipe) => snapshot(recipe.content, recipe.image))
           )
           const after = nextVersion(locked.version)
           yield* sql`
@@ -311,7 +347,7 @@ export const makeRecipeRepository = Effect.gen(function* () {
             `
           yield* recordChange({
             ref: { kind: "Recipe", id },
-            before: beforeEncoded,
+            before: beforeState,
             after: Option.none(),
             versionAfter: after
           })
@@ -324,7 +360,7 @@ export const makeRecipeRepository = Effect.gen(function* () {
     run(
       Effect.gen(function* () {
         const rows = yield* sql`
-            SELECT v.id, v.number, v.content, v.created_at
+            SELECT v.id, v.number, v.content, v.image, v.created_at
             FROM recipe_revisions v JOIN recipes r ON r.id = v.recipe_id
             WHERE r.id = ${id} AND r.household_id = ${scope.householdId} AND r.deleted_at IS NULL
             ORDER BY v.number
@@ -337,6 +373,7 @@ export const makeRecipeRepository = Effect.gen(function* () {
           id: row.id,
           number: row.number,
           content: Option.fromNullishOr(row.content),
+          image: Option.fromNullOr(row.image),
           createdAt: row.created_at
         }))
       })
@@ -351,7 +388,7 @@ export const makeRecipeRepository = Effect.gen(function* () {
           // The query is matched as text: LIKE's own wildcards in it are escaped.
           const pattern = Option.map(options.query, (query) => `%${query.replace(/[\\%_]/gu, (char) => `\\${char}`)}%`)
           const rows = yield* sql`
-              SELECT r.id, v.id AS revision_id, v.number, r.version, v.content, v.author_id, v.created_at
+              SELECT r.id, v.id AS revision_id, v.number, r.version, v.content, v.image, v.author_id, v.created_at
               FROM recipes r JOIN recipe_revisions v ON v.id = r.current_revision_id
               WHERE r.household_id = ${scope.householdId} AND r.deleted_at IS NULL
                 ${Option.match(pattern, { onNone: () => sql``, onSome: (value) => sql`AND v.content->>'title' ILIKE ${value}` })}
@@ -382,11 +419,11 @@ export const makeRecipeRepository = Effect.gen(function* () {
             yield* Effect.fail(new NotFound({ kind: "RecipeRevision" }))
           }
           const content = yield* Schema.decodeUnknownEffect(RecipeContent)(kept)
-          const { after, encoded } = yield* appendRevision(id, content, locked.version, true)
+          const { after, state } = yield* appendRevision(id, content, locked.version, true)
           yield* recordChange({
             ref: { kind: "Recipe", id },
             before: Option.none(),
-            after: Option.some(encoded),
+            after: Option.some(state),
             versionAfter: after
           })
           const stored = yield* readCurrent(id)

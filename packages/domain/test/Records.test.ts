@@ -62,12 +62,14 @@ describe("ImageLicense", () => {
 describe("RecipeImage", () => {
   it("requires an author and a source for CC-BY and CC-BY-SA photos", () => {
     const decode = Schema.decodeUnknownExit(RecipeImage)
-    assert.strictEqual(decode({ path: "a.webp", license: "uploaded", sourceUrl: null, author: null })._tag, "Success")
-    assert.strictEqual(decode({ path: "a.webp", license: "CC-BY", sourceUrl: null, author: null })._tag, "Failure")
+    const image = { mediaId: ids.recipe, source: "upload", sourceUrl: null, author: null }
+    assert.strictEqual(decode({ ...image, license: "uploaded" })._tag, "Success")
+    assert.strictEqual(decode({ ...image, license: "CC-BY" })._tag, "Failure")
     assert.strictEqual(
-      decode({ path: "a.webp", license: "CC-BY-SA", sourceUrl: "https://commons.wikimedia.org/x", author: "Оля" })._tag,
+      decode({ ...image, license: "CC-BY-SA", sourceUrl: "https://commons.wikimedia.org/x", author: "Оля" })._tag,
       "Success"
     )
+    assert.strictEqual(decode({ ...image, mediaId: "../etc/passwd", license: "uploaded" })._tag, "Failure")
   })
 })
 

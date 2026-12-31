@@ -6,6 +6,7 @@ export {
   type DeniedRange,
   parseDenyList
 } from "./Address.ts"
+export { commonsFileName } from "./CommonsFile.ts"
 export * from "./Draft.ts"
 export {
   BodyTooLarge,
@@ -33,6 +34,18 @@ export {
   ImportJobsBusy,
   type ImportJobsLimits
 } from "./ImportJobs.ts"
+export { commonsLicense, type FoundLicense, openverseLicense } from "./License.ts"
+export {
+  ForeignMediaHost,
+  imageContentTypes,
+  imageFetchLimits,
+  photoMediaHosts,
+  PhotoSearch,
+  PhotoSearchSettings,
+  type PhotoSearchSettingsShape,
+  photoSourceTimeout,
+  SourceUnavailable
+} from "./PhotoSearch.ts"
 export { checkUrl, type CheckedUrl, type UrlCheck, type UrlRefusal } from "./Url.ts"
 export { type CollectStep, VideoCollector, type VideoEvidence, VideoRejected } from "./VideoCollector.ts"
 export { defaultVideoSettings, VideoBudgetExceeded, videoConfig, type VideoSettings } from "./VideoSettings.ts"

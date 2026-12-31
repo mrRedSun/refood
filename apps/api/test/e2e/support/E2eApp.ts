@@ -1,4 +1,4 @@
-import { ConfigProvider, Context, Duration, Effect, Layer, Redacted, References } from "effect"
+import { ConfigProvider, Context, Duration, Effect, Layer, Option, Redacted, References } from "effect"
 import { HttpServer } from "effect/http"
 import { makeServer } from "../../../src/App.ts"
 import { ApiSettings, type ApiSettingsShape } from "../../../src/Settings.ts"
@@ -31,7 +31,18 @@ const settingsFor = (issuer: string): ApiSettingsShape => ({
     redirectUrl: `${appOrigin}/auth/callback`
   },
   sessionLifetime: Duration.days(14),
-  inviteLifetime: Duration.days(7)
+  inviteLifetime: Duration.days(7),
+  media: {
+    root: "/nonexistent",
+    maxImageBytes: 64 * 1024,
+    userAgent: "refood-e2e",
+    theMealDbKey: Option.none()
+  },
+  trustProxy: false,
+  legal: {
+    operatorName: "refood host",
+    contactEmail: Option.none()
+  }
 })
 
 /**

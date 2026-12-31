@@ -1,13 +1,23 @@
-import { HouseholdRepository, HouseholdScope, InviteRepository } from "@refood/db"
-import { CurrentMember, RefoodApi, SessionAuth, SignInRequired } from "@refood/domain"
-import { DateTime, Effect, Layer, Option, Redacted } from "effect"
+import { HouseholdRepository, HouseholdScope, InviteRepository, McpAuthRepository } from "@refood/db"
+import {
+  CurrentMember,
+  McpAccessNotFound,
+  RefoodApi,
+  SessionAuth,
+  SignInRequired,
+  type SignedInMember
+} from "@refood/domain"
+import { DateTime, Duration, Effect, Layer, Option, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
+import { personalTokenPrefix } from "../mcp/Rules.ts"
 import { ApiSettings } from "../Settings.ts"
 import { hashToken, newToken } from "../Tokens.ts"
 import { WebSessions } from "../WebSessions.ts"
 import { householdScope } from "./HouseholdScope.ts"
+import { MediaHandlers } from "./MediaHandlers.ts"
+import { PlanningHandlers } from "./PlanningHandlers.ts"
 import { RecipeHandlers } from "./RecipeHandlers.ts"
 import { clearCookie, readCookie, sessionCookieName } from "./Cookies.ts"
 
@@ -89,8 +99,53 @@ export const HouseholdHandlers = HttpApiBuilder.group(
   })
 )
 
+export const McpAccessHandlers = HttpApiBuilder.group(
+  RefoodApi,
+  "mcpAccess",
+  Effect.fn(function* (handlers) {
+    const repository = yield* McpAuthRepository
+    const random = yield* Effect.context<SecureRandom.SecureRandom>()
+    const found = (existed: boolean) => (existed ? Effect.void : Effect.fail(new McpAccessNotFound()))
+    const asMember = <A, E, R>(use: (member: SignedInMember) => Effect.Effect<A, E, R>) =>
+      Effect.flatMap(Effect.service(CurrentMember), use)
+
+    return handlers
+      .handle("listClients", () => asMember((member) => repository.listGrants(member.id)))
+      .handle("revokeClient", ({ params }) =>
+        asMember((member) => Effect.flatMap(repository.revokeMemberGrant(member.id, params.id), found))
+      )
+      .handle("listTokens", () => asMember((member) => repository.listPersonalTokens(member.id)))
+      .handle("createToken", ({ payload }) =>
+        asMember((member) =>
+          Effect.gen(function* () {
+            const secret = `${personalTokenPrefix}${yield* Effect.provideContext(newToken, random)}`
+            const token = yield* repository.createPersonalToken({
+              memberId: member.id,
+              tokenHash: hashToken(secret),
+              name: payload.name,
+              scopes: [...new Set(payload.scopes)],
+              expiresAt: DateTime.addDuration(yield* DateTime.now, Duration.days(payload.expiresInDays))
+            })
+            return { token, secret }
+          })
+        )
+      )
+      .handle("revokeToken", ({ params }) =>
+        asMember((member) => Effect.flatMap(repository.revokePersonalToken(member.id, params.id), found))
+      )
+  })
+)
+
 /** The `HttpApi` routes, with their handlers and the session middleware. */
 export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
-  Layer.provide([SystemHandlers, AuthHandlers, HouseholdHandlers, RecipeHandlers]),
+  Layer.provide([
+    SystemHandlers,
+    AuthHandlers,
+    HouseholdHandlers,
+    McpAccessHandlers,
+    RecipeHandlers,
+    PlanningHandlers,
+    MediaHandlers
+  ]),
   Layer.provide(SessionAuthLive)
 )

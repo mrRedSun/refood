@@ -1,14 +1,17 @@
-import { NodeHttpServer } from "@effect/platform-node"
+import { NodeFileSystem, NodeHttpServer } from "@effect/platform-node"
 import { ModelProviderLive, ModelProviderSettings, RecipeTranslatorLive } from "@refood/agent"
 import {
   DatabaseLive,
   HouseholdRepositoryLive,
   InviteRepositoryLive,
+  McpAuthRepositoryLive,
   MemberRepositoryLive,
   SessionRepositoryLive,
   SignInAttemptRepositoryLive
 } from "@refood/db"
-import { Effect, Layer } from "effect"
+import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
+import { PlanningAccess } from "@refood/mcp-server"
+import { Effect, Layer, Path } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, type HttpClient, HttpRouter, HttpServer } from "effect/http"
@@ -19,16 +22,23 @@ import { RecipeTranslations, TranslationCacheAccess } from "./RecipeTranslations
 import { TranslationLimiter } from "./TranslationLimiter.ts"
 import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
+import { McpClients } from "./mcp/Clients.ts"
+import { McpTokens } from "./mcp/McpTokens.ts"
+import { McpRoutes } from "./mcp/Routes.ts"
+import { MediaAccess } from "./media/MediaAccess.ts"
+import { MediaStore } from "./media/MediaStore.ts"
 import { OidcClient } from "./oidc/OidcClient.ts"
+import { SilpoLive } from "./Silpo.ts"
 import { ApiSettings } from "./Settings.ts"
 import { WebSessions } from "./WebSessions.ts"
 
 /**
  * Every route the api serves, with the origin check and security headers around them. It needs
- * the repositories, the OIDC client and the settings, so tests can give it fakes.
+ * the repositories, the media store, the photo finder and fetcher, the OIDC client and the settings,
+ * so tests can give it fakes.
  */
-export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, SecurityMiddleware).pipe(
-  Layer.provide(WebSessions.layer)
+export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, McpRoutes, SecurityMiddleware).pipe(
+  Layer.provide([WebSessions.layer, McpClients.layer, McpTokens.layer])
 )
 
 /** The repositories on Postgres, migrated before the first request. */
@@ -38,8 +48,12 @@ export const RepositoriesLive = Layer.mergeAll(
   SignInAttemptRepositoryLive,
   HouseholdRepositoryLive,
   InviteRepositoryLive,
+  McpAuthRepositoryLive,
   RecipeAccess.layer,
-  TranslationCacheAccess.layer
+  TranslationCacheAccess.layer,
+  SilpoLive,
+  PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
+  MediaAccess.layer
 ).pipe(Layer.provide(DatabaseLive))
 
 /** The model behind translations, given its settings, an `HttpClient` and secure randomness. */
@@ -60,6 +74,24 @@ export const translationsWith = (model: ModelLayer) =>
     Layer.provide(ModelProviderSettings.layer)
   )
 
+/**
+ * Reading Recipes in the other language: the translator on the configured model, the cache and
+ * the rate limit. It needs an `HttpClient`, the cache access and secure randomness.
+ */
+export const TranslationsLive = translationsWith(ModelProviderLive)
+
+const PhotoSettingsLive = Layer.effect(
+  PhotoSearchSettings,
+  Effect.map(Effect.service(ApiSettings), (settings) => settings.media)
+)
+
+/** Stored images, the dish photo finder, and the fetcher every supplied link goes through. */
+const MediaLive = Layer.mergeAll(
+  MediaStore.layer.pipe(Layer.provide([NodeFileSystem.layer, Path.layer])),
+  PhotoSearch.layer.pipe(Layer.provide([FetchHttpClient.layer, GuardedFetch.layerLive, PhotoSettingsLive])),
+  GuardedFetch.layerLive
+)
+
 /** What `servicesWith` swaps: the settings and the model. main.ts uses the live ones. */
 export interface ServiceParts<E> {
   /** The api's settings. `ApiSettings.layer` reads them from the environment. */
@@ -70,8 +102,9 @@ export interface ServiceParts<E> {
 
 /**
  * The services behind `AppRoutes`: Postgres from `DATABASE_URL` (migrated first), the OIDC
- * client, secure randomness, translations on `parts.model`, and `parts.settings`. The rest of the
- * configuration (`DATABASE_URL`, `MODEL_*`) comes from the current `ConfigProvider`.
+ * client, media storage and photo search, secure randomness, translations on `parts.model`, and
+ * `parts.settings`. The rest of the configuration (`DATABASE_URL`, `MODEL_*`) comes from the
+ * current `ConfigProvider`.
  */
 export const servicesWith = <E>(parts: ServiceParts<E>) =>
   translationsWith(parts.model).pipe(
@@ -80,6 +113,7 @@ export const servicesWith = <E>(parts: ServiceParts<E>) =>
       Layer.mergeAll(
         OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
         RepositoriesLive,
+        MediaLive,
         SecureRandom.layerWebCrypto
       )
     ),

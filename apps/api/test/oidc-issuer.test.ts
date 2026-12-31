@@ -3,8 +3,8 @@ import { Effect, Layer, Option } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { OidcClient } from "../src/oidc/OidcClient.ts"
 import { ApiSettings } from "../src/Settings.ts"
+import { makeIssuer } from "./support/Issuer.ts"
 import { emptyState, type FakeState } from "./support/Fakes.ts"
-import { makeIssuer } from "./support/FakeIssuer.ts"
 import { appOrigin, makeTestApp, setCookie, testSettings } from "./support/TestApp.ts"
 
 const withIssuer = <A, E>(
