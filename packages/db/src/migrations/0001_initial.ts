@@ -259,7 +259,7 @@ export default Effect.gen(function* () {
       household_id uuid NOT NULL REFERENCES households (id),
       requested_by uuid NOT NULL REFERENCES members (id),
       source jsonb NOT NULL CHECK (source ? '_tag'),
-      stage text NOT NULL CHECK (stage IN (
+      stage jsonb NOT NULL CHECK (stage->>'_tag' IN (
         'Validating', 'ReadingSource', 'Downloading', 'SamplingFrames', 'Extracting', 'Grounding',
         'Completed', 'NeedsInput', 'Failed'
       )),
