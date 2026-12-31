@@ -1,4 +1,4 @@
-// Steps 2 to 7 of the video pipeline (docs/media-sandbox.md): from a VideoSource to the evidence
+// Steps 2 to 7 of the video pipeline (docs/ARCHITECTURE.md, "packages/importer"): from a VideoSource to the evidence
 // the model reads, in a job directory that is gone by the time the evidence is returned.
 import { clipText, type ImportFailure } from "@refood/domain"
 import { Clock, Context, Data, Effect, FileSystem, Layer, Option, Schema, Semaphore } from "effect"

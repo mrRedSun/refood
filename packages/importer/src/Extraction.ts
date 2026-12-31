@@ -258,11 +258,11 @@ const videoConfidenceOf = (
   extracted: VideoIngredient,
   name: string,
   amount: ReadAmount,
-  material: VideoMaterial
+  material: VideoMaterial,
+  collected: ReturnType<typeof videoText>
 ): Confidence => {
   const quote = extracted.quote?.trim() ?? ""
   if (quote !== "") {
-    const collected = videoText(material)
     const named = extracted.from ?? "caption"
     const sources = [named, ...(["caption", "transcript", "comment"] as const).filter((source) => source !== named)]
     const check = (source: (typeof sources)[number]) =>
@@ -335,8 +335,12 @@ const draftOf = <I extends ExtractedIngredient>(
 export const fromExtraction = (extraction: Extraction, material: Material): ExtractedDraft =>
   draftOf(extraction, (extracted, name, amount) => confidenceOf(extracted, name, amount, material))
 
-export const fromVideoExtraction = (extraction: VideoExtraction, material: VideoMaterial): ExtractedDraft =>
-  draftOf(extraction, (extracted, name, amount) => videoConfidenceOf(extracted, name, amount, material))
+export const fromVideoExtraction = (extraction: VideoExtraction, material: VideoMaterial): ExtractedDraft => {
+  const collected = videoText(material)
+  return draftOf(extraction, (extracted, name, amount) =>
+    videoConfidenceOf(extracted, name, amount, material, collected)
+  )
+}
 
 /** The language a text is most likely in: Ukrainian when it has more Cyrillic letters than Latin ones. */
 export const localeOfText = (text: string): Locale => {
