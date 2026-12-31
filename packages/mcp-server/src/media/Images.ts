@@ -1,6 +1,7 @@
 import { ImageTooLarge, ImageUnsupported } from "@refood/domain"
-import { Effect } from "effect"
+import { Data, Effect } from "effect"
 import sharp from "sharp"
+import { insideBands } from "./Bands.ts"
 
 /** The most pixels decoded, so a small file cannot unpack into gigabytes of memory. */
 export const maxImagePixels = 40_000_000
@@ -66,4 +67,55 @@ export const toWebp = Effect.fn("Images.toWebp")(function* (bytes: Uint8Array) {
 export const toPreview = Effect.fn("Images.toPreview")(function* (bytes: Uint8Array) {
   yield* checkImage(bytes)
   return yield* render(bytes, thumbnailEdge)
+})
+
+/** A photo whose bands are too much of it to be cut away. */
+export class PhotoBordered extends Data.TaggedError("PhotoBordered") {}
+
+/** The most of a photo's area that is cut away with its bands. */
+const mostCut = 0.25
+
+/** The edge of the copy the bands are read on. */
+const readEdge = 400
+
+/**
+ * A found photo without the plain white or black bands along its edges, ready to be stored; the bytes
+ * as they are when it has none. A Member's own picture is never cut.
+ */
+export const trimBands = Effect.fn("Images.trimBands")(function* (bytes: Uint8Array) {
+  yield* checkImage(bytes)
+  const upright = () => sharp(bytes, { limitInputPixels: maxImagePixels, failOn: "error" }).autoOrient()
+  const { data, info } = yield* decode(() =>
+    upright()
+      .flatten({ background: "white" })
+      .toColourspace("srgb")
+      .resize({ width: readEdge, height: readEdge, fit: "inside", withoutEnlargement: true })
+      .raw()
+      .timeout({ seconds: 20 })
+      .toBuffer({ resolveWithObject: true })
+  )
+  const { bottom, left, right, top } = insideBands({ data, width: info.width, height: info.height })
+  const kept = ((right - left) / info.width) * ((bottom - top) / info.height)
+  if (kept === 1) {
+    return bytes
+  }
+  if (kept < 1 - mostCut) {
+    yield* Effect.fail(new PhotoBordered())
+  }
+  const { autoOrient: size } = yield* decode(() => sharp(bytes, { limitInputPixels: false }).metadata())
+  const x = Math.ceil((left * size.width) / info.width)
+  const y = Math.ceil((top * size.height) / info.height)
+  return yield* decode(() =>
+    upright()
+      .extract({
+        left: x,
+        top: y,
+        width: Math.floor((right * size.width) / info.width) - x,
+        height: Math.floor((bottom * size.height) / info.height) - y
+      })
+      .resize({ width: imageEdge, height: imageEdge, fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 92 })
+      .timeout({ seconds: 20 })
+      .toBuffer()
+  )
 })

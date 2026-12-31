@@ -79,6 +79,8 @@ export class Chats extends Context.Service<
           }),
           ToolStarted: () => turn,
           ToolFinished: () => turn,
+          // Telegram holds no place for a card still being written.
+          Writing: () => turn,
           Card: ({ card, id }): Turn => ({ ...turn, cards: shown(turn.cards, { id, card }) }),
           Proposal: ({ action }): Turn => ({
             ...turn,

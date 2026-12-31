@@ -90,6 +90,8 @@ export interface Dictionary {
     readonly retry: string
     readonly conversation: string
     readonly tools: Readonly<Record<ToolKind, string>>
+    /** A change of a Recipe's photo, in the list of what an answer changed. */
+    readonly photoOf: (title: string) => string
     readonly toolStates: Readonly<Record<"running" | ToolOutcome, string>>
     /** What the chat shows while the chef works. Lines are short enough for one line on a phone. */
     readonly thinking: {

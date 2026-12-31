@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { RecipeContent, type RecipeStep } from "@refood/domain"
+import { RecipeContent, RecipeStep } from "@refood/domain"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Option, Schema } from "effect"
@@ -69,6 +69,9 @@ describe("linking an ingredient with its steps", () => {
     expect(stepPace(step(180))).toBe("work")
     expect(stepPace(step(1200))).toBe("waiting")
     expect(stepPace({ ...step(180), heat: { _tag: "Hob", level: "low" } })).toBe("waiting")
+    // What the chef says of the step goes before what its length and heat suggest.
+    expect(stepPace({ ...step(1200), handsOn: true })).toBe("work")
+    expect(stepPace({ ...step(180), handsOn: false })).toBe("waiting")
   })
 })
 
@@ -117,6 +120,20 @@ describe("the ingredients and method of a Recipe", () => {
     expect(screen.getByRole("paragraph").textContent).toBe(
       "Melt butter\u00a010\u00a0g, then add the rest of the butter."
     )
+  })
+
+  it("ends a sentence with one full stop after an abbreviated unit", () => {
+    const step = Schema.decodeUnknownSync(RecipeStep)({
+      text: "Додати {{0|яйця}}.",
+      timerSeconds: null,
+      uses: [{ ingredient: 0, amount: { quantity: 2, unit: "piece" } }]
+    })
+    render(
+      <I18nProvider locale="uk">
+        <Sentence step={step} />
+      </I18nProvider>
+    )
+    expect(screen.getByRole("paragraph").textContent).toBe("Додати яйця\u00a02\u00a0шт.")
   })
 
   it("pin by keyboard or touch, show only what is known, and let go on Escape", async () => {

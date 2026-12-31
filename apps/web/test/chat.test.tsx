@@ -506,3 +506,41 @@ describe("while the chef works", () => {
     expect(document.querySelector("[data-thinking]")).toBeNull()
   })
 })
+
+describe("a recipe while the chef writes it", () => {
+  const card = {
+    _tag: "Suggestion",
+    content: { title: "Green borshch", locale: "en", servings: 2, ingredients: [], steps: [] },
+    photo: null,
+    savedAs: null
+  }
+  const id = "5b0e2c9a-4f1d-4f7a-8b2e-6c9d1a3e5f71"
+
+  it("stands as a card with its title until the card takes its place, and leaves no chip", async () => {
+    const events = await Effect.runPromise(Queue.unbounded<AgentEvent>())
+    const offer = (next: unknown) => Effect.runPromise(Queue.offer(events, event(next)))
+    const call = (callId: string, outcome: "failed" | "succeeded") => [
+      { _tag: "ToolStarted", callId, tool: "suggest_recipe" },
+      { _tag: "ToolFinished", callId, tool: "suggest_recipe", outcome }
+    ]
+    renderApp("/chat", { api: fakeApi({ turn: () => Stream.fromQueue(events) }) })
+    await send("Dinner?")
+
+    await offer({ _tag: "Writing", id, title: "Green borshch" })
+    const placeholder = await screen.findByRole("article", { name: "Green borshch" })
+    expect(placeholder.getAttribute("aria-busy")).toBe("true")
+    expect(placeholder.querySelector("[data-simmer]")).not.toBeNull()
+    expect(document.querySelector("[data-thinking]")).toBeNull()
+
+    for (const next of call("a", "failed")) await offer(next)
+    for (const next of call("b", "succeeded")) await offer(next)
+    await offer({ _tag: "Card", id, card })
+    await offer({ _tag: "Done" })
+
+    await waitFor(() => {
+      expect(document.querySelector("[data-writing]")).toBeNull()
+    })
+    expect(screen.getAllByRole("article", { name: "Green borshch" })).toHaveLength(1)
+    expect(screen.queryByText("Writing a recipe")).toBeNull()
+  })
+})

@@ -87,6 +87,7 @@ export const uk: Dictionary = {
       notes: "Зміна кухонної нотатки",
       other: "Внесення зміни"
     },
+    photoOf: (title) => `Фото: ${title}`,
     toolStates: { running: "триває", succeeded: "готово", failed: "не вдалося", refused: "чекає на вас" },
     thinking: {
       announce: "Шеф уже взявся до справи",

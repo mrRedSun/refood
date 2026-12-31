@@ -51,28 +51,34 @@ const soup = Schema.decodeUnknownSync(RecipeContent)({
 /** How the fake sources behave, changed by each test. */
 let sources: "busy" | "answering" | "empty" = "busy"
 let requests = 0
+/** Whether the sources know a second file, and the first one is mostly a white border. */
+let firstIsBordered = false
+
+const files = () => (firstIsBordered ? ["Borscht.jpg", "Borscht again.jpg"] : ["Borscht.jpg"])
 
 const found = (url: URL): unknown => {
   if (sources === "empty") return {}
   if (url.hostname === "uk.wikipedia.org") {
-    return { query: { pages: [{ title: "Борщ", index: 1, pageimage: "Borscht.jpg" }] } }
+    return {
+      query: {
+        pages: files().map((file, index) => ({ title: "Борщ", index: index + 1, pageimage: file }))
+      }
+    }
   }
   if (url.hostname !== "commons.wikimedia.org" || !url.searchParams.has("titles")) return {}
   return {
     query: {
-      pages: [
-        {
-          title: "File:Borscht.jpg",
-          imageinfo: [
-            {
-              url: "https://upload.wikimedia.org/wikipedia/commons/a/a7/Borscht.jpg",
-              descriptionurl: "https://commons.wikimedia.org/wiki/File:Borscht.jpg",
-              mime: "image/jpeg",
-              extmetadata: { License: { value: "cc0" } }
-            }
-          ]
-        }
-      ]
+      pages: files().map((file) => ({
+        title: `File:${file}`,
+        imageinfo: [
+          {
+            url: `https://upload.wikimedia.org/wikipedia/commons/a/a7/${file}`,
+            descriptionurl: `https://commons.wikimedia.org/wiki/File:${file}`,
+            mime: "image/jpeg",
+            extmetadata: { License: { value: "cc0" } }
+          }
+        ]
+      }))
     }
   }
 }
@@ -92,22 +98,23 @@ const FakeSources = Layer.succeed(
   )
 )
 
+const red = { create: { width: 8, height: 8, channels: 3 as const, background: "red" } }
+
 const FakeFetcher = Layer.effect(
   GuardedFetch,
   Effect.map(
-    Effect.promise(() =>
-      sharp({ create: { width: 8, height: 8, channels: 3, background: "red" } })
-        .jpeg()
-        .toBuffer()
-    ),
-    (bytes) =>
+    Effect.promise(async () => ({
+      plain: await sharp(red).jpeg().toBuffer(),
+      bordered: await sharp(red).extend({ top: 8, background: "white" }).jpeg().toBuffer()
+    })),
+    (images) =>
       GuardedFetch.of({
         get: (url) =>
           Effect.succeed({
             url: new URL(url),
             contentType: "image/jpeg",
             charset: undefined,
-            body: new Uint8Array(bytes)
+            body: new Uint8Array(firstIsBordered && url.endsWith("/Borscht.jpg") ? images.bordered : images.plain)
           })
       })
   )
@@ -241,6 +248,18 @@ describe.skipIf(!hasTestDatabase)("dish photos that are tried again", () => {
         assert.strictEqual(after.revisionNumber, 2)
         assert.isTrue(Option.isSome(after.image))
         assert.strictEqual(yield* waiting, 0)
+      })
+    )
+
+    it.effect("pass over a photo that is mostly border for the next one", () =>
+      Effect.gen(function* () {
+        const { target } = yield* suggestion
+        sources = "answering"
+        firstIsBordered = true
+
+        const image = yield* find(target).pipe(Effect.ensuring(Effect.sync(() => (firstIsBordered = false))))
+
+        assert.include(JSON.stringify(Option.getOrNull(image)), "again.jpg")
       })
     )
 

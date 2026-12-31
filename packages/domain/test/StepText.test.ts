@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Schema } from "effect"
-import { RecipeStep, type StepPart, stepParts } from "../src/index.ts"
+import { afterAmount, RecipeStep, type StepPart, stepParts, stepSentence } from "../src/index.ts"
 
 const step = (text: string, uses = 2): RecipeStep =>
   Schema.decodeUnknownSync(RecipeStep)({
@@ -109,5 +109,23 @@ describe("stepParts", () => {
         assert.isBelow(part.use, 2)
       }
     }
+  })
+})
+
+describe("a sentence that ends on pieces", () => {
+  it("takes one full stop after the unit's own", () => {
+    assert.strictEqual(afterAmount("2 шт.", ". Далі"), " Далі")
+    assert.strictEqual(afterAmount("2 шт.", ", потім"), ", потім")
+    assert.strictEqual(afterAmount("2 шт.", "... і все"), "... і все")
+    assert.strictEqual(afterAmount("10 г", "."), ".")
+  })
+
+  it("reads right in the plain text, where the amount stands in brackets", () => {
+    const step = Schema.decodeUnknownSync(RecipeStep)({
+      text: "Додати {{0|яйця}}.",
+      timerSeconds: null,
+      uses: [{ ingredient: 0, amount: { quantity: 2, unit: "piece" } }]
+    })
+    assert.strictEqual(stepSentence(step, "uk"), "Додати яйця (2 шт.).")
   })
 })

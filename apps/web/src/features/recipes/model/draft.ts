@@ -180,12 +180,12 @@ const useAmount = (use: StepUse, { before, after }: Moved, named: boolean): Opti
 }
 
 /**
- * The saved step's title, heat, doneness sign and uses, with its sentence as typed. A use follows its
+ * The saved step's title, heat, doneness sign, hands-on mark and uses, with its sentence as typed. A use follows its
  * ingredient to the line's new place and goes with a removed line, and the sentence's references
  * follow their uses.
  */
 const carried = (original: RecipeStep, text: string, moves: ReadonlyMap<number, Moved>) => {
-  const { doneWhen, heat, title } = original
+  const { doneWhen, handsOn, heat, title } = original
   const places = new Map<number, number>()
   const named = new Set(stepParts(original).flatMap((part) => (part._tag === "Use" ? [part.use] : [])))
   const uses = original.uses?.flatMap((use, order) => {
@@ -199,6 +199,7 @@ const carried = (original: RecipeStep, text: string, moves: ReadonlyMap<number, 
     ...(title === undefined ? {} : { title }),
     ...(heat === undefined ? {} : { heat }),
     ...(doneWhen === undefined ? {} : { doneWhen }),
+    ...(handsOn === undefined ? {} : { handsOn }),
     ...(uses === undefined ? {} : { uses }),
     text: rewrittenStep(original, text, (use) => Option.fromUndefinedOr(places.get(use)))
   }

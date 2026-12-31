@@ -11,7 +11,7 @@ import {
 } from "./Ids.ts"
 import { RecipeImage } from "./Photo.ts"
 import { ProductCandidate } from "./PlanningApi.ts"
-import { RecipeContent, Servings } from "./Recipe.ts"
+import { RecipeContent, Servings, ShortText } from "./Recipe.ts"
 import { Meal, MealSlot, MondayDate } from "./Records.ts"
 import { ShoppingListItem } from "./Shopping.ts"
 
@@ -117,6 +117,9 @@ export const AgentEvent = Schema.TaggedUnion({
     tool: Schema.String,
     outcome: Schema.Literals(["succeeded", "failed", "refused"])
   },
+  // A Recipe is being written: a client holds the place of its card until the card with this id, or the
+  // end of the turn. Sent again under the id when the Recipe is written again. It is not stored.
+  Writing: { id: ChatCardId, title: ShortText },
   // A card under an id already shown replaces it, as when its photo arrives after it.
   Card: { ...ChatCard.fields },
   Proposal: { action: ProposedAction },

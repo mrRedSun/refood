@@ -169,6 +169,7 @@ describe("the manual editor", () => {
         text: "Cook it all.",
         timerSeconds: Option.some(1200),
         doneWhen: "Tender.",
+        handsOn: false,
         heat: { _tag: "Hob", level: "low" },
         uses: [
           { ingredient: 0, amount: { quantity: 100, unit: "g" } },

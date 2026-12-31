@@ -87,6 +87,7 @@ export const en: Dictionary = {
       notes: "Change a kitchen note",
       other: "Make a change"
     },
+    photoOf: (title) => `Photo: ${title}`,
     toolStates: { running: "in progress", succeeded: "done", failed: "failed", refused: "waiting for you" },
     thinking: {
       announce: "The chef is working on it",

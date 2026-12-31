@@ -1,3 +1,6 @@
+import { Option } from "effect"
+import type { ToolOutcome, ToolRun } from "./turn.ts"
+
 /** What a tool call does, as the chat names it. New tools fall into `other`. */
 export type ToolKind =
   | "recipeRead"
@@ -46,4 +49,24 @@ const kinds: Readonly<Record<string, ToolKind>> = {
   update_kitchen_notes: "notes"
 }
 
+/** Whether a tool writes a new Recipe, which the chat shows as its card and not as a chip. */
+export const writesRecipe = (tool: string): boolean => tool === "suggest_recipe" || tool === "create_recipe"
+
 export const toolKind = (tool: string): ToolKind => kinds[tool] ?? "other"
+
+/** Which of two runs of one kind speaks for both: one that waits for the Member, then one that worked. */
+const telling: Readonly<Record<ToolOutcome, number>> = { refused: 2, succeeded: 1, failed: 0 }
+
+const told = (run: ToolRun): number => Option.match(run.outcome, { onNone: () => -1, onSome: (o) => telling[o] })
+
+/** One run for each kind of work, in the order the kinds were first done. */
+export const onePerKind = (runs: readonly ToolRun[]): readonly ToolRun[] => {
+  const kept = new Map<ToolKind, ToolRun>()
+  for (const run of runs) {
+    const before = kept.get(toolKind(run.tool))
+    if (before === undefined || told(run) > told(before)) {
+      kept.set(toolKind(run.tool), run)
+    }
+  }
+  return [...kept.values()]
+}

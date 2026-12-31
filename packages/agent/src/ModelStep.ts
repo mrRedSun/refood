@@ -58,7 +58,15 @@ export interface Voice {
 export interface EarlyTool<A> {
   readonly name: string
   /** `shows` is called before anything reaches the Member. */
-  readonly handle: (params: unknown, shows: () => void) => Effect.Effect<A>
+  readonly handle: (callId: string, params: unknown, shows: () => void) => Effect.Effect<A>
+}
+
+/** What is told of the calls while their arguments are still being written. */
+export interface Drafting {
+  /** A model call starts, the second attempt included. */
+  readonly begin: () => void
+  /** The arguments so far. True once nothing more is wanted of them. */
+  readonly read: (call: { readonly id: string; readonly name: string; readonly text: string }) => Effect.Effect<boolean>
 }
 
 export interface StepRequest<A> {
@@ -76,6 +84,7 @@ export interface StepRequest<A> {
    */
   readonly holdText: boolean
   readonly early: EarlyTool<A>
+  readonly drafting: Drafting
   /** Takes every attempt's tokens, so the turn's limit counts the ones that came to nothing too. */
   readonly spent: (tokens: number) => void
 }
@@ -145,7 +154,14 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
   /** Calls still being written, by id. One has `params` once its arguments are whole. */
   const arriving = new Map<
     string,
-    { name: string; text: string; params: Option.Option<unknown>; watch: ReturnType<typeof watchRepetition> }
+    {
+      name: string
+      text: string
+      params: Option.Option<unknown>
+      /** Whether `drafting` has had what it wanted. */
+      drafted: boolean
+      watch: ReturnType<typeof watchRepetition>
+    }
   >()
   const textWatch = watchRepetition()
   const reasoningWatch = watchRepetition()
@@ -184,17 +200,28 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
       return Effect.fail(new Repeating({ where: "arguments", from: seen.text.length }))
     }
     call.text += delta
+    const drafted = call.drafted
+      ? Effect.void
+      : Effect.map(request.drafting.read({ id, name: call.name, text: call.text }), (done) => {
+          call.drafted = done
+        })
     const before = call.params
     call.params = completeArguments(call.text)
     // Each one is handled as soon as its own arguments are whole, not when the answer ends.
     if (call.name !== request.early.name || Option.isSome(before) || Option.isNone(call.params)) {
-      return Effect.void
+      return drafted
     }
-    return request.early
-      .handle(call.params.value, () => {
-        seen.shown = true
-      })
-      .pipe(Effect.map((answer) => void early.set(id, answer)))
+    const params = call.params.value
+    return drafted.pipe(
+      Effect.andThen(
+        Effect.suspend(() =>
+          request.early.handle(id, params, () => {
+            seen.shown = true
+          })
+        )
+      ),
+      Effect.map((answer) => void early.set(id, answer))
+    )
   }
 
   const read = (part: Response.StreamPart<ModelTools, "deferred">): Effect.Effect<void, Fault | Repeating> => {
@@ -211,7 +238,13 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
       return readArguments(part.id, part.delta)
     }
     if (part.type === "tool-params-start") {
-      arriving.set(part.id, { name: part.name, text: "", params: Option.none(), watch: watchRepetition() })
+      arriving.set(part.id, {
+        name: part.name,
+        text: "",
+        params: Option.none(),
+        drafted: false,
+        watch: watchRepetition()
+      })
     }
     if (part.type === "tool-call") {
       arriving.delete(part.id)
@@ -373,7 +406,13 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
       )
     )
 
-  const run = Effect.andThen(Effect.logDebug("A model call starts"), answered)
+  const run = Effect.andThen(
+    Effect.suspend(() => {
+      request.drafting.begin()
+      return Effect.logDebug("A model call starts")
+    }),
+    answered
+  )
 
   return { run, shown: () => seen.shown }
 }

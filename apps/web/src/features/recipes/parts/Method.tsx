@@ -1,4 +1,4 @@
-import { stepParts, type RecipeContent, type RecipeStep, type StepUse } from "@refood/domain"
+import { afterAmount, stepParts, type RecipeContent, type RecipeStep, type StepUse } from "@refood/domain"
 import { Check, cx, Icon, TimerRing } from "@refood/ui"
 import { Option } from "effect"
 import { Fragment, type ReactNode } from "react"
@@ -124,6 +124,7 @@ export const StepSentence = ({
   readonly onDuration?: (index: number) => void
   readonly className?: string
 }) => {
+  const { t, locale } = useI18n()
   const parts = stepParts(step)
   const rest = unnamedUses(step)
   return (
@@ -133,20 +134,17 @@ export const StepSentence = ({
           if (part._tag === "Use") {
             const use = step.uses?.[part.use]
             const next = parts[index + 1]
-            const mark = next?._tag === "Text" ? (leadingMark.exec(next.text)?.[0] ?? "") : ""
+            const again = parts.slice(0, index).some((other) => other._tag === "Use" && other.use === part.use)
+            const written = next?._tag === "Text" ? (leadingMark.exec(next.text)?.[0] ?? "") : ""
+            const mark =
+              use?.amount === undefined || again ? written : afterAmount(formatAmount(t, locale, use.amount), written)
             return (
               // A button is a box of its own, so the mark after it is held on its line.
               <span key={index} className="whitespace-nowrap">
                 {use === undefined ? (
                   part.words
                 ) : (
-                  <Named
-                    content={content}
-                    use={use}
-                    words={part.words}
-                    chosen={chosen}
-                    again={parts.slice(0, index).some((other) => other._tag === "Use" && other.use === part.use)}
-                  />
+                  <Named content={content} use={use} words={part.words} chosen={chosen} again={again} />
                 )}
                 {mark}
               </span>

@@ -37,12 +37,15 @@ export const makeTurnCards = () => {
   const cards = new Map<ChatCardId, ChatCard>()
   const subjects = new Map<string, ChatCardId>()
   return {
-    /** The card under its id: the one of the same subject when there is one. */
-    put: (card: ToolCard): ChatCard => {
+    /**
+     * The card under its id: the one of the same subject when there is one, else `placeholder`, the
+     * id a client already holds a place under.
+     */
+    put: (card: ToolCard, placeholder: Option.Option<ChatCardId> = Option.none()): ChatCard => {
       const subject = cardSubject(card)
       const id = Option.getOrElse(
         Option.flatMap(subject, (key) => Option.fromNullishOr(subjects.get(key))),
-        () => ChatCardId.make(randomUUID())
+        () => Option.getOrElse(placeholder, () => ChatCardId.make(randomUUID()))
       )
       if (Option.isSome(subject)) {
         subjects.set(subject.value, id)

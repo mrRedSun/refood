@@ -14,6 +14,7 @@ import {
   LongText,
   Minutes,
   RecipeContent,
+  RecipeStep,
   Servings,
   ShortText
 } from "@refood/domain"
@@ -83,6 +84,7 @@ export const SuggestedRecipe = Schema.Struct({
       ...stepFields,
       text: stepFields.text.annotate({ description: stepTextRule }),
       minutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })),
+      handsOn: RecipeStep.fields.handsOn.schema,
       heat: Schema.optionalKey(Heat),
       uses: Schema.Array(Schema.Struct({ ingredient: Name, quantity: Quantity })).annotate({
         description:
@@ -109,6 +111,8 @@ const DraftRecipe = Schema.Struct({
     Schema.Struct({
       ...stepFields,
       minutes: Time,
+      // Only says how the line of time is drawn, so what is no answer is dropped and refuses nothing.
+      handsOn: Schema.optionalKey(Schema.Unknown),
       heat: Schema.optionalKey(Schema.Unknown),
       uses: Schema.optionalKey(
         Schema.Array(
@@ -279,7 +283,7 @@ const assembled = (draft: Draft): Result.Result<RecipeContent, readonly Problem[
     }),
     steps: steps.map((written, stepIndex) => {
       const step = {
-        ...Struct.omit(written, ["minutes", "heat", "uses"]),
+        ...Struct.omit(written, ["minutes", "handsOn", "heat", "uses"]),
         // A reference by position counts the uses as written, which may not all be kept.
         text: written.text.replace(
           /\{\{\s*(\d+)\s*(?=(?:\|[^{}]*)?\}\})/gu,
@@ -291,6 +295,7 @@ const assembled = (draft: Draft): Result.Result<RecipeContent, readonly Problem[
       return {
         ...step,
         ...(Option.isSome(cooked) ? { heat: cooked.value } : {}),
+        ...(typeof written.handsOn === "boolean" ? { handsOn: written.handsOn } : {}),
         // A step takes at least a minute.
         timerSeconds: Option.some(Math.max(1, Math.round(written.minutes)) * 60),
         uses: (uses[stepIndex] ?? []).flatMap(({ ingredient }) => {

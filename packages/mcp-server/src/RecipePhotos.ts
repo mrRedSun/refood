@@ -15,6 +15,7 @@ import { Context, Effect, Layer, Match } from "effect"
 import { SqlClient } from "effect/sql"
 import { foundAttribution } from "./DishPhotos.ts"
 import { attachPhoto, type Attribution } from "./media/Attach.ts"
+import { trimBands } from "./media/Images.ts"
 import { MediaSettings, MediaStore } from "./media/MediaStore.ts"
 
 // Choosing a Recipe's photo among the finder's offers, for the api's endpoints and the chef's tools.
@@ -31,13 +32,15 @@ export const fetchFailure = (error: FetchError) =>
 
 /**
  * The bytes and credit of an offered photo. Its licence and author are read from the source again,
- * never taken from the caller, so a photo that is gone or not openly licensed is `PhotoNotFound`.
+ * never taken from the caller, so a photo that is gone or not openly licensed is `PhotoNotFound`. Its
+ * plain bands are cut away; one that is mostly border was chosen as it is, and is kept whole.
  */
 export const foundPhoto = (photos: PhotoSearch["Service"], ref: PhotoRef, maxBytes: number) =>
   Effect.gen(function* () {
     const found = yield* photos.resolve(ref)
     const candidate = yield* Effect.fromOption(found, () => new PhotoNotFound())
-    const bytes = yield* photos.download(candidate, maxBytes).pipe(Effect.mapError(fetchFailure))
+    const downloaded = yield* photos.download(candidate, maxBytes).pipe(Effect.mapError(fetchFailure))
+    const bytes = yield* trimBands(downloaded).pipe(Effect.catchTag("PhotoBordered", () => Effect.succeed(downloaded)))
     const attribution: Attribution = foundAttribution(ref, candidate.credit)
     return { bytes, attribution }
   }).pipe(Effect.catchTag("SourceUnavailable", () => Effect.fail(new PhotoSourceUnavailable())))

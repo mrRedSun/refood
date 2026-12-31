@@ -246,7 +246,7 @@ describe("a provider that stops sending before the end", () => {
       const model = scriptedModel(stalls(...written("Omelette")), says("Enjoy."))
       const { events } = yield* overTime({ model })
 
-      assert.deepStrictEqual(tags(events), ["Card", "ToolStarted", "ToolFinished", "TextDelta", "Done"])
+      assert.deepStrictEqual(tags(events), ["Writing", "Card", "ToolStarted", "ToolFinished", "TextDelta", "Done"])
       assert.deepStrictEqual(outcomes(events), ["suggest_recipe:succeeded"])
       assert.strictEqual(model.asked.length, 2)
     })
