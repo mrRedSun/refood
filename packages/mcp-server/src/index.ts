@@ -7,7 +7,7 @@ export * from "./McpTools.ts"
 export { sniffImage } from "./media/Images.ts"
 export * from "./media/MediaStore.ts"
 export * from "./Policy.ts"
-export type { ToolDefinition } from "./Tool.ts"
+export { jsonSchemaOf, type ToolDefinition } from "./Tool.ts"
 export { sourceOfUrl } from "./tools/imports.ts"
 export { dropsItems } from "./tools/planning.ts"
 

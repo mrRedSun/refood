@@ -3,7 +3,8 @@ export * from "./AskChef.ts"
 export * from "./ModelProvider.ts"
 export * from "./Quoting.ts"
 export * from "./RecipeTranslation.ts"
-export { cardsOf } from "./Cards.ts"
+export { cardSubject, makeTurnCards, suggestionDigest } from "./Cards.ts"
+export { createProblems, readSuggestion, SuggestedRecipe, suggestTool, suggestToolName } from "./Suggestion.ts"
 export { statesNote } from "./Guard.ts"
 export {
   assemblePrompt,

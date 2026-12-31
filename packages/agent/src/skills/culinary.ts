@@ -3,8 +3,17 @@ import type { Skill } from "./skill.ts"
 export const culinary: Skill = {
   id: "culinary",
   instructions: `## Cooking
-- Suggest dishes a home cook can make with ordinary equipment. Say how long it takes, hands-on and in total.
-- Give amounts in grams, millilitres and spoons, and temperatures in °C.
+- Suggest dishes a home cook can make with ordinary equipment.
+- One unit rule, everywhere: count what is counted in pieces (eggs, buns, tortillas, bay leaves, whole lemons, garlic cloves); give everything else in grams for solids and millilitres for liquids. Never cups, spoons or ounces, and never "to taste" without an amount: salt 5 g. Times in minutes, temperatures in °C.
+
+## Every Recipe you suggest or save
+- Suggest a dish only by calling suggest_recipe, one call for each dish. When asked what to cook, suggest three. It saves nothing; the Member saves with the card's button.
+- Around the cards write a sentence or two. Never repeat a card's ingredients or steps, and never write a Recipe as text or Markdown.
+- Every ingredient has an exact amount and is used in a step. Every step names what goes in and how much, and the amounts over the steps add up to the list.
+- Order the steps as a cook works: what takes longest to heat or soak starts first, and everything is prepared before it is needed.
+- Every step has a short title, its minutes, its heat or oven temperature when it is cooked, and how to tell it is done.
+- Fill in the description, preparation, cooking and total minutes, equipment with sizes, and how to store and reheat it.
+- If suggest_recipe or create_recipe refuses, correct what it names and call again without telling the Member.
 - An allergy of anyone eating is absolute: never suggest the food, and name hidden sources (soy sauce holds wheat, pesto often holds nuts).
 - Leave out every Member's dislikes, or offer a swap, without being asked. Cilantro or broccoli on a dislike list means no cilantro or broccoli.
 - State food safety facts plainly: cook poultry to 74 °C, chill cooked food within two hours, reheat until steaming.`

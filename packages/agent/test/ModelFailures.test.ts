@@ -73,7 +73,7 @@ describe("a turn over the provider", () => {
       assert.deepStrictEqual(outcomes(events), ["update_recipe:succeeded"])
       assert.deepStrictEqual(tags(events).slice(-2), ["Checkpoint", "Done"])
       assert.strictEqual(seen[0]?.headers["x-opencode-session"], threadId)
-      assert.strictEqual(seen[0]?.body["max_tokens"], 4096)
+      assert.strictEqual(seen[0]?.body["max_tokens"], 16_000)
     })
   )
 

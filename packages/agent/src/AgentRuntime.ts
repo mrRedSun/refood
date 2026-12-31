@@ -2,23 +2,44 @@ import { OpenAiLanguageModel } from "@effect/ai-openai-compat"
 import {
   AgentEvent,
   type AgentFailure,
+  type ChatCard,
   ChatMessage,
   type ChatThreadId,
   ChatThreadStore,
   type ChatViewer,
   clipText,
+  DishPhotos,
   HouseholdContextSource,
   type Locale,
-  type ProposedAction
+  type ProposedAction,
+  type RecipeId,
+  type RecipeImage,
+  type RecipeRevisionId,
+  ToolCard
 } from "@refood/domain"
 import { type McpTools as McpToolsService, McpTools, type Session, type ToolDefinition } from "@refood/mcp-server"
-import { Context, Data, DateTime, Duration, Effect, Layer, Option, Queue, Schema, Stream } from "effect"
+import {
+  Context,
+  Data,
+  DateTime,
+  Duration,
+  Effect,
+  FiberSet,
+  Layer,
+  Option,
+  Queue,
+  Result,
+  Schema,
+  type Scope,
+  Stream
+} from "effect"
 import { AiError, LanguageModel, Prompt, type Response, Tool, Toolkit } from "effect/ai"
-import { cardsOf } from "./Cards.ts"
+import { cardEvent, makeTurnCards } from "./Cards.ts"
 import { diagnose } from "./Diagnosis.ts"
 import { statesNote } from "./Guard.ts"
 import { withModelSession } from "./ModelProvider.ts"
 import { assemblePrompt, quoteImported, type TurnMark } from "./PromptAssembly.ts"
+import { createProblems, readSuggestion, suggestTool, suggestToolName } from "./Suggestion.ts"
 
 export interface TurnLimits {
   /** The most model calls in one turn. */
@@ -42,9 +63,10 @@ export const defaultTurnLimits: TurnLimits = {
   maxSteps: 8,
   maxToolCalls: 24,
   maxTokens: 200_000,
-  maxOutputTokens: 4096,
+  // Three complete Recipes in one answer, and the model's reasoning.
+  maxOutputTokens: 16_000,
   turnTimeout: Duration.minutes(5),
-  stepTimeout: Duration.minutes(2),
+  stepTimeout: Duration.minutes(3),
   toolTimeout: Duration.seconds(60),
   historyMessages: 20
 }
@@ -77,11 +99,29 @@ interface ToolAnswer {
 
 type Emit = (event: AgentEvent) => Effect.Effect<void>
 
-/** What a turn has said, and whether it has held imported content. A mark is never removed. */
+/** How long a finished answer waits for photos still being looked for. */
+const photoPatience = "20 seconds"
+
+/** A Recipe the chef saved, whose photo is added once the turn's writes are done. */
+interface SavedPhoto {
+  readonly recipeId: RecipeId
+  readonly revisionId: RecipeRevisionId
+  readonly photo: Option.Option<RecipeImage>
+}
+
+const notShown = (problems: readonly string[]) =>
+  clip(`Not shown. Correct these and call again: ${problems.join(" ")}`, maxToolResult)
+
+/** The arguments of a suggestion once they have all arrived: an object that parses is complete. */
+const completeArguments = (text: string): Option.Option<unknown> =>
+  text.trimEnd().endsWith("}") ? Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))(text) : Option.none()
+
+/** What a turn has said and shown, and whether it has held imported content. A mark is never removed. */
 const turnState = () => {
   let reply = ""
   let mark: TurnMark = "unmarked"
   return {
+    cards: makeTurnCards(),
     mark: (): TurnMark => mark,
     markImported: () => {
       mark = "marked"
@@ -138,7 +178,10 @@ type ModelTools = Record<string, ReturnType<typeof modelTool>>
 
 /** The tools as the model sees them. The loop runs the calls itself, so the toolkit never does. */
 const toolkitOf = (definitions: readonly ToolDefinition[]): Toolkit.WithHandler<ModelTools> => ({
-  tools: Object.fromEntries(definitions.map((tool) => [tool.name, modelTool(tool)])),
+  tools: {
+    ...Object.fromEntries(definitions.map((tool) => [tool.name, modelTool(tool)])),
+    [suggestToolName]: suggestTool
+  },
   handle: () => Effect.die(new Error("The agent loop resolves tool calls itself"))
 })
 
@@ -171,6 +214,7 @@ export class AgentRuntime extends Context.Service<
         const tools: McpToolsService["Service"] = yield* McpTools
         const threads = yield* ChatThreadStore
         const context = yield* HouseholdContextSource
+        const photos = yield* DishPhotos
         const byName = new Map(tools.definitions.map((tool) => [tool.name, tool]))
         const toolkit = toolkitOf(tools.definitions)
 
@@ -190,7 +234,8 @@ export class AgentRuntime extends Context.Service<
           session: Session,
           name: string,
           input: Schema.Json,
-          emit: Emit
+          emit: Emit,
+          show: (card: ToolCard) => Effect.Effect<ChatCard>
         ): Effect.Effect<ToolAnswer & { readonly holdsImported: boolean }> =>
           session.call(name, input).pipe(
             Effect.flatMap((result) =>
@@ -205,10 +250,7 @@ export class AgentRuntime extends Context.Service<
                   }
                   return { outcome: refused ? "refused" : "failed", result: output, holdsImported: false } as const
                 }
-                yield* Effect.forEach(cardsOf(name, result), (card) => emit(AgentEvent.cases.Card.make({ card })), {
-                  concurrency: 1,
-                  discard: true
-                })
+                yield* Effect.forEach(result.cards, show, { concurrency: 1, discard: true })
                 return {
                   outcome: "succeeded",
                   result: result.untrusted ? quoteImported(output) : output,
@@ -239,7 +281,13 @@ export class AgentRuntime extends Context.Service<
               threads.append(
                 viewer,
                 threadId,
-                ChatMessage.make({ author: "member", text: message, at: yield* DateTime.now, holdsImported: false })
+                ChatMessage.make({
+                  author: "member",
+                  text: message,
+                  at: yield* DateTime.now,
+                  holdsImported: false,
+                  cards: []
+                })
               )
             )
             const household = yield* stored(context.load(viewer))
@@ -258,6 +306,51 @@ export class AgentRuntime extends Context.Service<
               yield* session.markUntrusted
             }
 
+            /** Shows a card and keeps it, so it can be saved and reloaded before the reply ends. */
+            const keep = (placed: ChatCard) =>
+              emit(cardEvent(placed)).pipe(
+                Effect.andThen(stored(threads.showCard(viewer, threadId, placed))),
+                Effect.catch((error) => Effect.logWarning("A card was not kept", { reason: error.reason })),
+                Effect.as(placed)
+              )
+            const show = (card: ToolCard) => Effect.suspend(() => keep(state.cards.put(card)))
+
+            const lookups = yield* FiberSet.make<void>()
+            const saved: SavedPhoto[] = []
+            /** Looks for a dish's photo beside the turn, which never waits for it to show a card. */
+            const lookUp = (dish: string, found: (photo: RecipeImage) => Effect.Effect<void>) =>
+              FiberSet.run(
+                lookups,
+                Effect.flatMap(photos.find(viewer, dish), Option.match({ onNone: () => Effect.void, onSome: found }))
+              )
+
+            /** Checks a suggestion and shows its card. */
+            const suggest = (input: unknown): Effect.Effect<ToolAnswer> =>
+              Result.match(readSuggestion(input), {
+                onFailure: (problems) => Effect.succeed({ outcome: "failed", result: notShown(problems) } as const),
+                onSuccess: (content) =>
+                  Effect.gen(function* () {
+                    const { id } = yield* show(
+                      ToolCard.cases.Suggestion.make({ content, photo: Option.none(), savedAs: Option.none() })
+                    )
+                    yield* lookUp(content.title, (photo) =>
+                      Effect.suspend(() =>
+                        Option.match(state.cards.photograph(id, photo), {
+                          onNone: () => Effect.void,
+                          onSome: (placed) => Effect.asVoid(keep(placed))
+                        })
+                      )
+                    )
+                    return {
+                      outcome: "succeeded",
+                      result: "Shown to the Member as a card, not saved. Do not repeat the Recipe in your text."
+                    } as const
+                  })
+              })
+
+            /** Suggestions already answered while the model was still writing, by call id. */
+            const answeredEarly = new Map<string, ToolAnswer>()
+
             const proposed = new Set<string>()
             /** A change proposed twice in one turn gets one button. */
             const emitOnce: Emit = (event) => {
@@ -275,6 +368,10 @@ export class AgentRuntime extends Context.Service<
             /** Checks one call against the turn's rules, and runs it when they allow. */
             const answer = (call: ModelCall): Effect.Effect<ToolAnswer> =>
               Effect.gen(function* () {
+                if (call.name === suggestToolName) {
+                  const early = answeredEarly.get(call.id)
+                  return early === undefined ? yield* suggest(call.params) : early
+                }
                 const tool = byName.get(call.name)
                 if (tool === undefined) {
                   return { outcome: "failed", result: "There is no such tool." }
@@ -287,7 +384,21 @@ export class AgentRuntime extends Context.Service<
                 if (tool.risk === "memory" && state.mark() === "unmarked" && !noteAllowed(input, message)) {
                   return { outcome: "refused", result: notStated }
                 }
-                const answered = yield* callTool(session, tool.name, input, emitOnce)
+                const problems = tool.name === "create_recipe" ? createProblems(input) : []
+                if (problems.length > 0) {
+                  return { outcome: "failed", result: clip(`Not saved. Correct these: ${problems.join(" ")}`, maxToolResult) }
+                }
+                const answered = yield* callTool(session, tool.name, input, emitOnce, (card) =>
+                  Effect.tap(show(card), () =>
+                    card._tag === "Recipe" && tool.name === "create_recipe" && Option.isNone(card.photo)
+                      ? lookUp(card.content.title, (photo) =>
+                          Effect.sync(() => {
+                            saved.push({ recipeId: card.recipeId, revisionId: card.revisionId, photo: Option.some(photo) })
+                          })
+                        )
+                      : Effect.void
+                  )
+                )
                 if (answered.holdsImported) {
                   state.markImported()
                 }
@@ -302,6 +413,7 @@ export class AgentRuntime extends Context.Service<
               const calls: ModelCall[] = []
               let used: number | undefined
               let finish: Response.FinishReason | undefined
+              const arriving = new Map<string, string>()
               yield* model
                 .streamText({
                   prompt,
@@ -316,6 +428,26 @@ export class AgentRuntime extends Context.Service<
                       text += part.delta
                       state.say(part.delta)
                       return emit(AgentEvent.cases.TextDelta.make({ text: part.delta }))
+                    }
+                    // Each dish is shown as soon as its own arguments are whole, not when the answer ends.
+                    if (part.type === "tool-params-start" && part.name === suggestToolName) {
+                      arriving.set(part.id, "")
+                    }
+                    if (part.type === "tool-params-delta") {
+                      const before = arriving.get(part.id)
+                      if (before !== undefined) {
+                        const text = before + part.delta
+                        arriving.set(part.id, text)
+                        const whole = completeArguments(text)
+                        if (Option.isSome(whole)) {
+                          arriving.delete(part.id)
+                          return Effect.flatMap(suggest(whole.value), (answer) =>
+                            Effect.sync(() => {
+                              answeredEarly.set(part.id, answer)
+                            })
+                          )
+                        }
+                      }
                     }
                     if (part.type === "tool-call") {
                       calls.push({ id: part.id, name: part.name, params: part.params })
@@ -345,8 +477,18 @@ export class AgentRuntime extends Context.Service<
               }
               if (calls.length === 0) {
                 // Ending on silence would leave the Member with nothing and no reason why.
-                if (text.trim() === "") {
+                if (text.trim() === "" && state.cards.all().length === 0) {
                   yield* stop("replyIncomplete", `step ${step.toString()} said nothing`)
+                }
+                yield* FiberSet.awaitEmpty(lookups).pipe(Effect.timeoutOption(photoPatience))
+                // Added only now, so a new revision never gets in the way of the model's own edits.
+                for (const { photo, recipeId, revisionId } of saved) {
+                  if (Option.isSome(photo)) {
+                    const card = yield* session.attachPhoto(recipeId, revisionId, photo.value)
+                    if (Option.isSome(card)) {
+                      yield* show(card.value)
+                    }
+                  }
                 }
                 return
               }
@@ -397,7 +539,7 @@ export class AgentRuntime extends Context.Service<
         const events = (
           viewer: ChatViewer,
           about: Readonly<Record<string, string>>,
-          body: (emit: Emit, session: Session) => Effect.Effect<void, TurnStopped>,
+          body: (emit: Emit, session: Session) => Effect.Effect<void, TurnStopped, Scope.Scope>,
           persist: Effect.Effect<void>
         ): Stream.Stream<AgentEvent> =>
           Stream.callback<AgentEvent>(
@@ -412,6 +554,7 @@ export class AgentRuntime extends Context.Service<
                 return tools
                   .turn(viewer, (session) =>
                     body(emit, session).pipe(
+                      Effect.scoped,
                       Effect.timeoutOrElse({
                         duration: limits.turnTimeout,
                         orElse: () => Effect.fail(stop("timedOut", "the turn reached its time limit"))
@@ -454,11 +597,15 @@ export class AgentRuntime extends Context.Service<
         const run = (request: TurnRequest): Stream.Stream<AgentEvent> =>
           Stream.suspend(() => {
             const state = turnState()
+            // Cards stay after the reply is taken, so this keeps a turn of cards alone from being saved twice.
+            let kept = false
             const persist = Effect.suspend(() => {
               const reply = state.takeReply()
-              if (reply === "") {
+              const cards = state.cards.all()
+              if (reply === "" && (cards.length === 0 || kept)) {
                 return Effect.void
               }
+              kept = true
               return Effect.gen(function* () {
                 yield* stored(
                   threads.append(
@@ -468,7 +615,8 @@ export class AgentRuntime extends Context.Service<
                       author: "agent",
                       text: clip(reply, maxReply),
                       at: yield* DateTime.now,
-                      holdsImported: state.mark() === "marked"
+                      holdsImported: state.mark() === "marked",
+                      cards
                     })
                   )
                 )
@@ -498,7 +646,11 @@ export class AgentRuntime extends Context.Service<
                   yield* stop("actionFailed", "not an action a Member can apply")
                 } else {
                   // A session of its own, so it is unmarked: the Member's tap is the authority.
-                  const { outcome } = yield* callTool(session, tool.name, input, emit)
+                  const cards = makeTurnCards()
+                  const { outcome } = yield* callTool(session, tool.name, input, emit, (card) => {
+                    const placed = cards.put(card)
+                    return Effect.as(emit(cardEvent(placed)), placed)
+                  })
                   if (outcome !== "succeeded") {
                     yield* stop("actionFailed", `${tool.name} ${outcome}`)
                   }

@@ -46,7 +46,7 @@ export interface ToolDefinition {
   readonly execute: (input: unknown, context: CallContext) => Effect.Effect<ToolOutput, ToolFailure>
 }
 
-const jsonSchemaOf = (schema: Schema.Constraint): Readonly<Record<string, unknown>> => {
+export const jsonSchemaOf = (schema: Schema.Constraint): Readonly<Record<string, unknown>> => {
   const document = Schema.toJsonSchemaDocument(schema)
   // A struct with no fields encodes without a `type`, which MCP requires at the root.
   if (document.schema["type"] !== "object") {
