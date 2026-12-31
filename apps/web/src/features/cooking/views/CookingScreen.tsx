@@ -254,51 +254,55 @@ const Cooking = ({
         {current === undefined ? (
           <EmptyState icon={ChefHat} title={words.noSteps} hint="" />
         ) : (
-          <AnimatePresence mode="popLayout" initial={false}>
-            <motion.div
-              key={session.step}
-              initial={reduced ? { opacity: 0 } : { opacity: 0, x: 48 }}
-              animate={reduced ? { opacity: 1 } : { opacity: 1, x: 0 }}
-              exit={{ opacity: 0 }}
-              transition={transition}
-              onPanEnd={swipe}
-              className="touch-pan-y"
-            >
-              <CookingStep
-                large
-                current
-                stepLabel={words.stepOf(session.step + 1, scaled.steps.length)}
-                text={
-                  <StepText
-                    step={current}
-                    onStart={(index) => {
-                      const seconds = stepDurations(current)[index] ?? 0
-                      const id = timerId(session.step, index)
-                      const state = timerState(session, id, seconds)
-                      // A timer that is running, or has rung, is left alone.
-                      if (state._tag !== "Running") change(session.step, id, start(state, now()))
-                    }}
-                  />
-                }
+          /* Both steps share one grid cell while they cross over. Motion's `popLayout` would do this with
+             an injected <style> element, which the server's content security policy blocks. */
+          <div className="grid grid-cols-1">
+            <AnimatePresence initial={false}>
+              <motion.div
+                key={session.step}
+                initial={reduced ? { opacity: 0 } : { opacity: 0, x: 48 }}
+                animate={reduced ? { opacity: 1 } : { opacity: 1, x: 0 }}
+                exit={{ opacity: 0 }}
+                transition={transition}
+                onPanEnd={swipe}
+                className="touch-pan-y [grid-area:1/1]"
               >
-                {stepDurations(current).map((seconds, index) => {
-                  const id = timerId(session.step, index)
-                  return (
-                    <StepTimer
-                      key={id}
-                      durationMs={seconds * 1000}
-                      labels={timerLabels}
-                      now={now}
-                      value={timerState(session, id, seconds)}
-                      onValueChange={(state) => {
-                        change(session.step, id, state)
+                <CookingStep
+                  large
+                  current
+                  stepLabel={words.stepOf(session.step + 1, scaled.steps.length)}
+                  text={
+                    <StepText
+                      step={current}
+                      onStart={(index) => {
+                        const seconds = stepDurations(current)[index] ?? 0
+                        const id = timerId(session.step, index)
+                        const state = timerState(session, id, seconds)
+                        // A timer that is running, or has rung, is left alone.
+                        if (state._tag !== "Running") change(session.step, id, start(state, now()))
                       }}
                     />
-                  )
-                })}
-              </CookingStep>
-            </motion.div>
-          </AnimatePresence>
+                  }
+                >
+                  {stepDurations(current).map((seconds, index) => {
+                    const id = timerId(session.step, index)
+                    return (
+                      <StepTimer
+                        key={id}
+                        durationMs={seconds * 1000}
+                        labels={timerLabels}
+                        now={now}
+                        value={timerState(session, id, seconds)}
+                        onValueChange={(state) => {
+                          change(session.step, id, state)
+                        }}
+                      />
+                    )
+                  })}
+                </CookingStep>
+              </motion.div>
+            </AnimatePresence>
+          </div>
         )}
       </main>
 
