@@ -12,7 +12,7 @@ import {
 import { RecipeImage } from "./Photo.ts"
 import { ProductCandidate } from "./PlanningApi.ts"
 import { RecipeContent, Servings, ShortText } from "./Recipe.ts"
-import { Meal, MealSlot, MondayDate } from "./Records.ts"
+import { Meal, MealSlot, MondayDate, IsoDate } from "./Records.ts"
 import { ShoppingListItem } from "./Shopping.ts"
 
 // What one agent turn tells the client, shared by the agent, apps/api (over SSE), apps/bot and
@@ -109,24 +109,34 @@ export type AgentFailure = typeof AgentFailure.Type
  * exactly one of them. `Checkpoint` names the turn's AgentCheckpoint, for Undo; it comes before the
  * terminal element of a turn that changed something, also when that turn failed.
  */
+/** One dish a change added, changed or removed, with its day when it is on the plan. */
+export const DishChange = Schema.Struct({
+  kind: Schema.Literals(["added", "changed", "removed"]),
+  dish: Schema.String,
+  date: Schema.OptionFromNullOr(IsoDate)
+})
+export type DishChange = typeof DishChange.Type
+
 export const AgentEvent = Schema.TaggedUnion({
   TextDelta: { text: Schema.String },
   ToolStarted: { callId: Schema.String, tool: Schema.String },
   ToolFinished: {
     callId: Schema.String,
     tool: Schema.String,
-    outcome: Schema.Literals(["succeeded", "failed", "refused"])
+    outcome: Schema.Literals(["succeeded", "failed", "refused"]),
+    /** The dishes the call changed, for the list beside Undo. */
+    changes: Schema.optionalKey(Schema.Array(DishChange))
   },
   // A Recipe is being written: a client holds the place of its card until the card with this id, or the
   // end of the turn. Sent again under the id when the Recipe is written again. It is not stored.
   Writing: { id: ChatCardId, title: ShortText },
   // A card under an id already shown replaces it, as when its photo arrives after it.
+  Card: { ...ChatCard.fields },
   /**
    * A suggestion's card was saved as this Recipe. The card may be in an earlier reply, so it is
    * marked where it stands instead of being sent again.
    */
   SuggestionSaved: { cardId: ChatCardId, recipeId: RecipeId },
-  Card: { ...ChatCard.fields },
   Proposal: { action: ProposedAction },
   Checkpoint: { checkpointId: AgentCheckpointId },
   Done: {},
