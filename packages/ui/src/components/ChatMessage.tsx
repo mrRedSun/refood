@@ -4,6 +4,7 @@ import { cx } from "../cx.ts"
 import { ChevronRight, Icon, Minus, PenLine, Plus, Undo2, type IconGlyph } from "../icons.tsx"
 import { useSpring } from "../motion/reducedMotion.ts"
 import { Button } from "./Button.tsx"
+import { Markdown } from "./Markdown.tsx"
 
 const Enter = ({ children, className }: { readonly children: ReactNode; readonly className?: string }) => {
   const { reduced, transition } = useSpring("gentle")
@@ -39,18 +40,19 @@ export interface AssistantMessageProps {
   readonly children?: ReactNode
 }
 
-/** The agent's reply: plain text on the page, no bubble, announced as it streams. */
+const Caret = () => (
+  <span
+    aria-hidden="true"
+    data-caret=""
+    className="ml-0.5 inline-block h-[1.1em] w-0.5 translate-y-[0.2em] animate-caret bg-text"
+  />
+)
+
+/** The agent's reply: formatted text on the page, no bubble, announced as it streams. */
 export const AssistantMessage = ({ text, streaming = false, children }: AssistantMessageProps) => (
   <Enter className="flex flex-col gap-3">
-    <div aria-live="polite" aria-busy={streaming} className="whitespace-pre-wrap text-body text-text">
-      {text}
-      {streaming ? (
-        <span
-          aria-hidden="true"
-          data-caret=""
-          className="ml-0.5 inline-block h-[1.1em] w-0.5 translate-y-[0.2em] animate-caret bg-text"
-        />
-      ) : null}
+    <div aria-live="polite" aria-busy={streaming} className="text-body text-text">
+      <Markdown text={text} streaming={streaming} trailing={streaming ? <Caret /> : undefined} />
     </div>
     {children}
   </Enter>

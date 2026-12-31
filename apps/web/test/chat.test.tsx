@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { screen, waitFor } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
-import { AgentEvent, UndoConflict } from "@refood/domain"
+import { AgentEvent, ChatMessage, UndoConflict } from "@refood/domain"
 import { Deferred, Effect, Queue, Schema, Stream } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { ApiUnavailable } from "../src/api/WebApi.ts"
@@ -15,6 +15,7 @@ import { setupViewTests } from "./setup.ts"
 setupViewTests()
 
 const event = Schema.decodeUnknownSync(AgentEvent)
+const chatMessage = Schema.decodeUnknownSync(ChatMessage)
 
 const send = async (text: string) => {
   const user = userEvent.setup()
@@ -33,6 +34,32 @@ describe("a thread's history", () => {
     await waitFor(() => {
       expect(messages).toHaveBeenCalledTimes(2)
     })
+  })
+
+  it("renders loaded assistant history as Markdown while keeping member history plain text", async () => {
+    const history = [
+      chatMessage({
+        author: "member",
+        text: "**Member** - raw",
+        at: "2027-01-04T09:01:00.000Z",
+        holdsImported: false
+      }),
+      chatMessage({
+        author: "agent",
+        text: "### Plan\n\n1. Cook **Syrnyky**\n2. Keep `foo_bar_baz` intact",
+        at: "2027-01-04T09:02:00.000Z",
+        holdsImported: false
+      })
+    ]
+    renderApp(`/chat?thread=${planIds.thread}`, {
+      api: fakeApi({ messages: () => Effect.succeed(history) })
+    })
+    expect(await screen.findByRole("heading", { name: "Plan" })).toBeDefined()
+    expect(screen.getByText("Syrnyky").tagName).toBe("STRONG")
+    expect(screen.getByText("foo_bar_baz").tagName).toBe("CODE")
+    const memberLine = screen.getByText("**Member** - raw")
+    expect(memberLine.tagName).toBe("P")
+    expect(memberLine.querySelector("strong")).toBeNull()
   })
 })
 
@@ -164,16 +191,16 @@ describe("a chat turn", () => {
     const scrolls = scroll.mock.calls.length
     push({ _tag: "ToolStarted", callId: "a", tool: "set_meal_slot" })
     push({ _tag: "TextDelta", text: "on Monday." })
-    const reply = await screen.findByText("Borshch on Monday.")
-    expect(reply.getAttribute("aria-live")).toBe("polite")
-    expect(reply.getAttribute("aria-busy")).toBe("true")
+    const reply = (await screen.findByText("Borshch on Monday.")).closest("[aria-live]")
+    expect(reply?.getAttribute("aria-live")).toBe("polite")
+    expect(reply?.getAttribute("aria-busy")).toBe("true")
     expect(scroll.mock.calls.length).toBe(scrolls)
 
     push({ _tag: "ToolFinished", callId: "a", tool: "set_meal_slot", outcome: "succeeded" })
     push({ _tag: "Checkpoint", checkpointId: planIds.checkpoint })
     push({ _tag: "Done" })
     expect(await screen.findByRole("button", { name: "Undo" })).toBeDefined()
-    expect(reply.getAttribute("aria-busy")).toBe("false")
+    expect(reply?.getAttribute("aria-busy")).toBe("false")
   })
 
   it("applies a proposed change only when the Member taps it", async () => {
@@ -290,5 +317,28 @@ describe("a chat turn", () => {
     })
     await userEvent.click(await screen.findByRole("button", { name: "Що приготувати за 30 хвилин?" }))
     expect(await screen.findByText("Шеф вичерпав ліміт. Спробуйте пізніше.")).toBeDefined()
+  })
+
+  it("renders assistant replies as formatted Markdown while keeping member messages plain text", async () => {
+    const turn = () =>
+      Stream.fromIterable([
+        event({ _tag: "TextDelta", text: "## Dinner\n\n- **Borshch** with " }),
+        event({ _tag: "TextDelta", text: "[recipe](https://example.org/borshch)\n- Use `silpo_add_cart_products`" }),
+        event({ _tag: "Done" })
+      ])
+    renderApp("/chat", { api: fakeApi({ turn }) })
+    await send("**raw** - not a list")
+
+    expect(await screen.findByRole("heading", { name: "Dinner" })).toBeDefined()
+    const strong = await screen.findByText("Borshch")
+    expect(strong.tagName).toBe("STRONG")
+    const link = screen.getByRole("link", { name: "recipe" })
+    expect(link.getAttribute("href")).toBe("https://example.org/borshch")
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer")
+    expect(screen.getByText("silpo_add_cart_products").tagName).toBe("CODE")
+
+    const sent = screen.getByText("**raw** - not a list")
+    expect(sent.tagName).toBe("P")
+    expect(sent.querySelector("strong")).toBeNull()
   })
 })
