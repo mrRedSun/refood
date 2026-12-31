@@ -5,7 +5,7 @@ import { PositiveQuantity } from "./Quantity.ts"
 import type { Ingredient, RecipeContent } from "./Recipe.ts"
 import type { Meal, MealSlot } from "./Records.ts"
 import { scaleRecipe } from "./Scaling.ts"
-import { aggregateShoppingList, type ShoppingListItem } from "./Shopping.ts"
+import { aggregateShoppingList, type ShoppingNeed } from "./Shopping.ts"
 
 /** What planning needs of a Recipe: its current content and a Member's macro override, if any. */
 export interface PlannedRecipe {
@@ -24,7 +24,7 @@ const inOrder = (slots: readonly MealSlot[]): readonly MealSlot[] =>
 
 /** The ShoppingList a WeeklyPlan needs, with the slots whose Recipe could not be found. */
 export interface PlanShopping {
-  readonly items: readonly ShoppingListItem[]
+  readonly items: readonly ShoppingNeed[]
   /** Slots that name a Recipe the lookup did not find, so their ingredients are missing. */
   readonly missingRecipes: readonly MealSlot[]
 }

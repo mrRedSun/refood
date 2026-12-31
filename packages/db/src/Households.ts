@@ -4,6 +4,7 @@ import {
   FoodConstraints,
   Household,
   HouseholdId,
+  HouseholdTarget,
   type HouseholdView,
   Locale,
   MemberId,
@@ -93,6 +94,8 @@ export class HouseholdRepository extends Context.Service<
       expected: AggregateVersion,
       name: string
     ) => Effect.Effect<Household, NotFound | RevisionConflict, HouseholdScope | ChangeContext>
+    /** The goals the Household set for its meals. */
+    readonly targets: Effect.Effect<readonly HouseholdTarget[], never, HouseholdScope>
   }
 >()("@refood/db/HouseholdRepository") {}
 
@@ -176,6 +179,19 @@ export const HouseholdRepositoryLive = Layer.effect(
         )
     )
 
-    return HouseholdRepository.of({ create, current, rename })
+    const targets = Effect.gen(function* () {
+      const scope = yield* HouseholdScope
+      const rows = yield* sql<{ target: unknown }>`
+        SELECT target FROM household_targets
+        WHERE household_id = ${scope.householdId} AND deleted_at IS NULL
+        ORDER BY id
+      `
+      return yield* Schema.decodeUnknownEffect(Schema.Array(HouseholdTarget))(rows.map((row) => row.target))
+    }).pipe(
+      Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die }),
+      Effect.withSpan("HouseholdRepository.targets")
+    )
+
+    return HouseholdRepository.of({ create, current, rename, targets })
   })
 )
