@@ -157,6 +157,39 @@ describe("refreshing tokens", () => {
     }).pipe(Effect.provide(layer))
   })
 
+  it.effect("finishes a refresh whose caller is cancelled, leaving the connection connected", () => {
+    const { state, stores, layer } = setup({ expiresIn: 30 })
+    return Effect.gen(function* () {
+      const connection = yield* connect(OKSANA)
+      state.expiresIn = 3600
+      state.tokenMode = "slow"
+      const caller = yield* Effect.forkChild(readCart(OKSANA))
+      yield* TestClock.adjust("500 millis")
+      const cancel = yield* Effect.forkChild(Fiber.interrupt(caller))
+      yield* TestClock.adjust("2 seconds")
+      yield* Fiber.join(cancel)
+      assert.strictEqual(stores.refreshing.size, 0)
+      yield* readCart(OKSANA)
+      assert.strictEqual(stores.connections.get(connection.id)?.connection.status, "Connected")
+      assert.strictEqual(count(state, "token:refresh_token"), 1)
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("still times out the token endpoint for a cancelled caller", () => {
+    const { state, stores, layer } = setup({ expiresIn: 30 })
+    return Effect.gen(function* () {
+      const connection = yield* connect(OKSANA)
+      state.tokenMode = "hang"
+      const caller = yield* Effect.forkChild(readCart(OKSANA))
+      yield* TestClock.adjust("500 millis")
+      const cancel = yield* Effect.forkChild(Fiber.interrupt(caller))
+      yield* TestClock.adjust("11 seconds")
+      yield* Fiber.join(cancel)
+      assert.strictEqual(stores.refreshing.size, 0)
+      assert.strictEqual(stores.connections.get(connection.id)?.connection.status, "Connected")
+    }).pipe(Effect.provide(layer))
+  })
+
   it.effect("refreshes once and goes on when Silpo answers 401 to a token it had issued", () => {
     const { state, layer } = setup()
     return Effect.gen(function* () {
@@ -463,6 +496,17 @@ describe("who may use a cart", () => {
       assert.strictEqual((yield* Effect.flip(readCart(OKSANA)))._tag, "SilpoNotConnected")
       // Its tokens are bound to the Household they were issued in, so the moved row does not decrypt.
       assert.strictEqual((yield* Effect.flip(readCart(MYKOLA, connection.id)))._tag, "SilpoReauthorizationRequired")
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("revokes the replaced tokens when a Member connects again", () => {
+    const { state, stores, layer } = setup()
+    return Effect.gen(function* () {
+      yield* connect(OKSANA)
+      assert.strictEqual(count(state, "revoke"), 0)
+      yield* connect(OKSANA)
+      assert.strictEqual(count(state, "revoke"), 1)
+      assert.strictEqual(stores.connections.size, 1)
     }).pipe(Effect.provide(layer))
   })
 

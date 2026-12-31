@@ -250,6 +250,53 @@ describe("MCP over Streamable HTTP", () => {
     })
   )
 
+  /** The legacy recording with every JSON answer to a request sent as SSE, after `before`. */
+  const legacyAsSse = (before: (id: unknown) => string): Exchange[] =>
+    legacy.map((exchange) => {
+      if (exchange.method === "server/discover" || exchange.headers["content-type"] !== "application/json") {
+        return exchange
+      }
+      const id = field(JSON.parse(exchange.body), "id")
+      return {
+        ...exchange,
+        headers: { ...exchange.headers, "content-type": "text/event-stream" },
+        body: `${before(id)}event: message\ndata: ${exchange.body}\n\n`
+      }
+    })
+
+  it.effect("skips the empty event a 2025-11-25 server sends first, and keep-alives", () =>
+    Effect.gen(function* () {
+      const primed = legacyAsSse(() => "id: 1\ndata: \n\n: keep-alive\n\ndata:\n\nevent: ping\ndata:  \n\n")
+      assert.deepStrictEqual((yield* searchOnce(replay([], primed))).titles, ["Сметана 20%"])
+    })
+  )
+
+  it.effect("ignores a server request whose id equals ours, and a message with no result or error", () =>
+    Effect.gen(function* () {
+      const event = (message: unknown) => `data: ${JSON.stringify(message)}\n\n`
+      const asking = legacyAsSse(
+        (id) =>
+          event({ jsonrpc: "2.0", id, method: "ping" }) +
+          event({ jsonrpc: "2.0", id, method: "sampling/createMessage", params: {}, result: {} }) +
+          event({ jsonrpc: "2.0", id })
+      )
+      assert.deepStrictEqual((yield* searchOnce(replay([], asking))).titles, ["Сметана 20%"])
+    })
+  )
+
+  it.effect("ends the session when the initialized notification fails", () =>
+    Effect.gen(function* () {
+      const seen: Seen[] = []
+      const failing = legacy.map((exchange) =>
+        exchange.method === "notifications/initialized" ? { ...exchange, status: 500 } : exchange
+      )
+      const error = yield* Effect.flip(Effect.scoped(openMcpSession(replay(seen, failing), SILPO_MCP_URL, token)))
+      assert.strictEqual(reasonOf(error), "HttpStatus")
+      assert.strictEqual(seen.at(-1)?.method, "DELETE")
+      assert.strictEqual(seen.at(-1)?.headers["mcp-session-id"], "session-invented-1")
+    })
+  )
+
   it.effect("stops reading a response larger than the limit", () =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(

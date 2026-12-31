@@ -2,11 +2,13 @@ import { Effect, Option, type Redacted } from "effect"
 import type { HttpClient } from "effect/http"
 import { SILPO_TOOL_ALLOWLIST, TOOL_METHODS, type ToolAllowlist, type ToolMethod, toolHash } from "./Allowlist.ts"
 import type { SilpoUnavailable } from "./Errors.ts"
-import { type McpProtocolVersion, type McpUnauthorized, openMcpSession } from "./Mcp.ts"
+import { type McpProtocolVersion, type McpUnauthorized, openMcpSession, type RemoteTool } from "./Mcp.ts"
 
 /** One tool Silpo lists, with its hash and how it stands against the allowlist. */
 export interface LiveTool {
   readonly name: string
+  /** The tool as Silpo describes it, for a reviewer to check and to write its schema from. */
+  readonly definition: RemoteTool
   readonly hash: string
   readonly method: Option.Option<ToolMethod>
   readonly matchesPin: boolean
@@ -21,7 +23,7 @@ export interface LiveToolList {
 /**
  * Reads Silpo's live `tools/list` and hashes every tool, for the opt-in check in
  * scripts/silpo-live-tools.ts. It only lists: no tool is called. The runtime pin is the guard;
- * this warns early and gives a reviewer the names and hashes to pin.
+ * this warns early and gives a reviewer each tool's description, schemas and hash to pin.
  */
 export const inspectLiveTools = (
   http: HttpClient.HttpClient,
@@ -40,6 +42,7 @@ export const inspectLiveTools = (
         )
         return {
           name: tool.name,
+          definition: tool,
           hash,
           method,
           matchesPin: Option.exists(method, (candidate) => allowlist[candidate]?.pin === hash)

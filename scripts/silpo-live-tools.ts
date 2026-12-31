@@ -7,8 +7,8 @@
  *   read -rs SILPO_LIVE_ACCESS_TOKEN && export SILPO_LIVE_ACCESS_TOKEN && pnpm silpo:live-tools
  *
  * It prints the MCP protocol version it negotiated with Silpo, then every listed tool with its
- * hash, marks the allowlisted ones whose pin no longer matches, and exits with status 1 when any
- * allowlisted tool is missing or changed.
+ * hash and its definition as JSON (name, description and schemas), marks the allowlisted ones whose
+ * pin no longer matches, and exits with status 1 when any allowlisted tool is missing or changed.
  */
 import { Effect, Option, Redacted } from "effect"
 import { FetchHttpClient, HttpClient } from "effect/http"
@@ -29,7 +29,7 @@ const program = Effect.gen(function* () {
       onNone: () => "not allowlisted",
       onSome: (method) => `${method}: ${tool.matchesPin ? "matches its pin" : "CHANGED"}`
     })
-    yield* Effect.log(`${tool.name}  ${tool.hash}  ${status}`)
+    yield* Effect.log(`${tool.name}  ${tool.hash}  ${status}\n${JSON.stringify(tool.definition, null, 2)}`)
   }
   const listed = new Set(tools.filter((tool) => tool.matchesPin).map((tool) => tool.name))
   const failing = Object.entries(SILPO_TOOL_ALLOWLIST).flatMap(([method, allowed]) =>

@@ -45,13 +45,19 @@ const RpcErrorObject = Schema.Struct({
   data: Schema.optionalKey(Schema.Unknown)
 })
 
-const JsonRpcResponse = Schema.Struct({
+const responseFields = {
   jsonrpc: Schema.Literal("2.0"),
   // A server that cannot tell which request failed answers with a null id.
   id: Schema.NullOr(RequestId),
-  result: Schema.optionalKey(Schema.Unknown),
-  error: Schema.optionalKey(RpcErrorObject)
-})
+  // A message that names a method is the server's own request or notification, whatever its id.
+  method: Schema.optionalKey(Schema.Never)
+}
+
+/** A response has a `result` or an `error`, and no `method`. */
+const JsonRpcResponse = Schema.Union([
+  Schema.Struct({ ...responseFields, error: RpcErrorObject }),
+  Schema.Struct({ ...responseFields, result: Schema.Unknown })
+])
 type JsonRpcResponse = typeof JsonRpcResponse.Type
 
 const InitializeResult = Schema.Struct({ protocolVersion: Schema.String })
@@ -109,9 +115,14 @@ const contentType = (response: HttpClientResponse.HttpClientResponse): string =>
 
 /** The response to request `id`, or an error the server could not tie to a request. */
 const answers = (message: JsonRpcResponse, id: number): boolean =>
-  message.id === id || (message.id === null && message.error !== undefined)
+  message.id === id || (message.id === null && "error" in message)
 
-/** The response to request `id` from an SSE stream, read until it arrives, whatever its event name. */
+/**
+ * The response to request `id` from an SSE stream, read until it arrives, whatever its event name.
+ * Events with no data are skipped: 2025-11-25 servers send one first, and others as keep-alives.
+ * A server that closes the stream before responding and expects a `GET` with `Last-Event-ID` is not
+ * supported; the call ends as `MalformedResponse`.
+ */
 const readSseResponse = (
   response: HttpClientResponse.HttpClientResponse,
   id: number
@@ -120,7 +131,7 @@ const readSseResponse = (
   let broken = false
   const parser = Sse.makeParser(
     (event) => {
-      if (event._tag !== "Event" || Option.isSome(found)) return
+      if (event._tag !== "Event" || Option.isSome(found) || event.data.trim() === "") return
       try {
         const message: unknown = JSON.parse(event.data)
         if (Schema.is(JsonRpcResponse)(message) && answers(message, id)) found = Option.some(message)
@@ -161,9 +172,9 @@ type Reply =
 const refused: Reply = { kind: "refused" }
 
 const replyOf = (message: JsonRpcResponse): Reply =>
-  message.error === undefined
-    ? { kind: "result", result: message.result }
-    : { kind: "error", code: message.error.code, data: message.error.data }
+  "error" in message
+    ? { kind: "error", code: message.error.code, data: message.error.data }
+    : { kind: "result", result: message.result }
 
 const refusalStatuses: ReadonlySet<number> = new Set([400, 404, 405])
 
@@ -173,7 +184,7 @@ const readReply = (response: HttpClientResponse.HttpClientResponse, id: number):
     // A 2026-07-28 server explains a refusal with a JSON-RPC error; anything else is a plain refusal.
     if (contentType(response) !== "application/json") return Effect.succeed(refused)
     return readJsonResponse(response, id).pipe(
-      Effect.map((message) => (message.error === undefined ? refused : replyOf(message))),
+      Effect.map((message) => ("error" in message ? replyOf(message) : refused)),
       Effect.catchTag("SilpoUnavailable", (error) =>
         error.reason === "MalformedResponse" ? Effect.succeed(refused) : Effect.fail(error)
       )
@@ -458,6 +469,23 @@ const legacySession = (
     })
     const request: Request = (method, params) => post(method, params, sessionHeaders()).pipe(Effect.flatMap(resultOf))
 
+    const withSession = (request: HttpClientRequest.HttpClientRequest) =>
+      HttpClientRequest.setHeaders(
+        HttpClientRequest.bearerToken(request, Redacted.value(accessToken)),
+        sessionHeaders()
+      )
+    // Registered first, so a failure after the server assigned a session still ends it.
+    yield* Effect.addFinalizer(() =>
+      Option.isNone(sessionId)
+        ? Effect.void
+        : exchange(
+            http,
+            withSession(HttpClientRequest.delete(url)),
+            { timeout: "2 seconds", maxBytes: 0 },
+            () => Effect.void
+          ).pipe(Effect.ignore)
+    )
+
     const initialized = yield* decode(InitializeResult)(
       yield* request("initialize", { protocolVersion: LEGACY_PROTOCOL_VERSION, capabilities: {}, clientInfo })
     )
@@ -465,11 +493,6 @@ const legacySession = (
     if (initialized.protocolVersion !== LEGACY_PROTOCOL_VERSION) yield* versionRefused()
     negotiated = true
 
-    const withSession = (request: HttpClientRequest.HttpClientRequest) =>
-      HttpClientRequest.setHeaders(
-        HttpClientRequest.bearerToken(request, Redacted.value(accessToken)),
-        sessionHeaders()
-      )
     yield* exchange(
       http,
       withSession(HttpClientRequest.post(url)).pipe(
@@ -483,17 +506,6 @@ const legacySession = (
           : response.status >= 200 && response.status < 300
             ? Effect.void
             : Effect.fail(new SilpoUnavailable({ reason: "HttpStatus" }))
-    )
-
-    yield* Effect.addFinalizer(() =>
-      Option.isNone(sessionId)
-        ? Effect.void
-        : exchange(
-            http,
-            withSession(HttpClientRequest.delete(url)),
-            { timeout: "2 seconds", maxBytes: 0 },
-            () => Effect.void
-          ).pipe(Effect.ignore)
     )
 
     const session: McpSession = {
