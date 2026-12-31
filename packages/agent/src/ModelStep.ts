@@ -273,7 +273,7 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
     )
   )
 
-  const run = request.model
+  const answered = request.model
     .streamText({
       prompt: request.prompt,
       toolkit: request.toolkit,
@@ -303,6 +303,8 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
         })
       )
     )
+
+  const run = Effect.andThen(Effect.logDebug("A model call starts"), answered)
 
   return { run, shown: () => seen.shown }
 }

@@ -15,7 +15,8 @@
     "typecheck": "tsc --build",
     "test": "vitest run",
     "silpo:live-tools": "node scripts/silpo-live-tools.ts",
-    "llm:live": "node scripts/llm-live-check.ts"
+    "llm:live": "node scripts/llm-live-check.ts",
+    "chef:eval": "node packages/agent/test/evaluate-chef.ts"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
