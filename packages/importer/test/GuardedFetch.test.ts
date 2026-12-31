@@ -270,6 +270,33 @@ describe("GuardedFetch", () => {
     }).pipe(Effect.provide(net.layer))
   })
 
+  it.effect.each([["gzip, br"], ["zstd"], ["compress"]] as const)(
+    "refuses a %s content encoding as a content type it cannot read",
+    ([encoding]) => {
+      const net = network(publicDns, () => ({
+        status: 200,
+        headers: { "content-type": "text/html", "content-encoding": encoding },
+        body: "x"
+      }))
+      return Effect.gen(function* () {
+        const error = yield* failureOf((yield* GuardedFetch).get("https://recipes.example/", limits))
+        assert.strictEqual(error._tag === "FetchRefused" ? error.reason : error._tag, "contentType")
+      }).pipe(Effect.provide(net.layer))
+    }
+  )
+
+  it.effect.each([["gzip"], ["BR"], ["identity"], [""]] as const)("accepts a %s content encoding", ([encoding]) => {
+    const net = network(publicDns, () => ({
+      status: 200,
+      headers: { "content-type": "text/html", "content-encoding": encoding },
+      body: "x"
+    }))
+    return Effect.gen(function* () {
+      const page = yield* (yield* GuardedFetch).get("https://recipes.example/", limits)
+      assert.strictEqual(page.contentType, "text/html")
+    }).pipe(Effect.provide(net.layer))
+  })
+
   it.effect("refuses a body over the limit, whether declared or delivered", () => {
     const declared = network(publicDns, () => ({
       status: 200,

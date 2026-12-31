@@ -117,9 +117,19 @@ export const pinnedLookup =
 
 const networkFailure = (cause: unknown) => new FetchFailed({ reason: "network", cause })
 
+/** Content encodings the fetcher decodes. A stacked one ("gzip, br") or any other is refused. */
+const decodableEncodings = new Set(["identity", "gzip", "x-gzip", "deflate", "br"])
+
+/** The content encoding of a response, in lower case; `identity` when none is declared. */
+const encodingOf = (header: string | undefined): string => {
+  const encoding = (header ?? "").trim().toLowerCase()
+  return encoding === "" ? "identity" : encoding
+}
+
+/** Decodes the body; `interpret` has already refused any encoding outside `decodableEncodings`. */
 const decoded = (response: IncomingMessage): Readable => {
-  const encoding = (response.headers["content-encoding"] ?? "identity").trim().toLowerCase()
-  switch (encoding) {
+  const header = response.headers["content-encoding"]
+  switch (encodingOf(Array.isArray(header) ? header.join(",") : header)) {
     case "gzip":
     case "x-gzip":
       return response.pipe(createGunzip())
@@ -137,21 +147,32 @@ const readLimited = (response: IncomingMessage, maxBytes: number) =>
     const body = decoded(response)
     const chunks: Buffer[] = []
     let size = 0
+    // Resumed once: an `end` or `error` that follows the size limit is ignored.
+    let done = false
+    const finish = (result: Effect.Effect<Uint8Array, BodyTooLarge | FetchFailed>) => {
+      if (!done) {
+        done = true
+        resume(result)
+      }
+    }
     body.on("data", (chunk: Buffer) => {
+      if (done) {
+        return
+      }
       size += chunk.length
       if (size > maxBytes) {
+        finish(Effect.fail(new BodyTooLarge()))
         body.destroy()
         response.destroy()
-        resume(Effect.fail(new BodyTooLarge()))
         return
       }
       chunks.push(chunk)
     })
     body.on("end", () => {
-      resume(Effect.succeed(new Uint8Array(Buffer.concat(chunks))))
+      finish(Effect.succeed(new Uint8Array(Buffer.concat(chunks))))
     })
     const failed = (cause: unknown) => {
-      resume(Effect.fail(networkFailure(cause)))
+      finish(Effect.fail(networkFailure(cause)))
     }
     body.on("error", failed)
     if (body !== response) {
@@ -270,7 +291,11 @@ const interpret = (response: TransportResponse, url: URL, limits: FetchLimits): 
     return Effect.fail(new FetchFailed({ reason: "status", status: response.status }))
   }
   const contentType = mediaTypeOf(response.header("content-type"))
-  if (contentType === undefined || !limits.contentTypes.includes(contentType)) {
+  if (
+    contentType === undefined ||
+    !limits.contentTypes.includes(contentType) ||
+    !decodableEncodings.has(encodingOf(response.header("content-encoding")))
+  ) {
     return Effect.fail(new FetchRefused({ reason: "contentType" }))
   }
   const declared = Number(response.header("content-length") ?? "0")
