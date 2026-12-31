@@ -121,7 +121,8 @@ ENV REFOOD_WEB_DIR=/app/web
 # Root-owned, so the runtime user cannot change the app, its dependencies or the web app.
 COPY --from=prune /app /app
 COPY --from=web /web /app/web
-# The api keeps images here (REFOOD_MEDIA_DIR). Mount a volume on it; a new volume takes this ownership.
+# The api and the bot keep images here (REFOOD_MEDIA_DIR). Mount one volume on it for both; a new volume
+# takes this ownership.
 RUN install --directory --owner=node --group=node /data/media
 WORKDIR /app/apps/$APP
 USER node
