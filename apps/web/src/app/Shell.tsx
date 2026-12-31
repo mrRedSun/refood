@@ -1,0 +1,48 @@
+import { BookOpen, CalendarDays, MessageCircle, TabBar, User, useSpring, type IconGlyph } from "@refood/ui"
+import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
+import { motion } from "motion/react"
+import { useI18n } from "../i18n/I18n.tsx"
+import { NoticesProvider } from "./Notices.tsx"
+import { tabFromPath, tabPaths, tabs, type Tab } from "./tabs.ts"
+
+const tabIcons: Readonly<Record<Tab, IconGlyph>> = {
+  chat: MessageCircle,
+  recipes: BookOpen,
+  plan: CalendarDays,
+  profile: User
+}
+
+/**
+ * The signed-in app: the active tab above the bottom navigation. A tab enters on the gentle spring,
+ * or with a short fade under reduced motion; the tab bar itself stays put.
+ */
+export const Shell = () => {
+  const { t } = useI18n()
+  const navigate = useNavigate()
+  const active = tabFromPath(useRouterState({ select: (state) => state.location.pathname }))
+  const { reduced, transition } = useSpring("gentle")
+
+  return (
+    <NoticesProvider>
+      <div className="mx-auto min-h-dvh max-w-lg bg-bg pr-[env(safe-area-inset-right)] pb-[calc(3.5rem+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)]">
+        <motion.main
+          key={active}
+          initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+          animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
+          transition={reduced ? transition : { ...transition, opacity: { duration: 0.12 } }}
+        >
+          <Outlet />
+        </motion.main>
+      </div>
+      <TabBar
+        className="fixed inset-x-0 bottom-0 z-30"
+        label={t.tabBarLabel}
+        active={active}
+        items={tabs.map((id) => ({ id, label: t.tabs[id], icon: tabIcons[id] }))}
+        onSelect={(tab) => {
+          void navigate({ to: tabPaths[tab] })
+        }}
+      />
+    </NoticesProvider>
+  )
+}

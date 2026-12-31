@@ -71,24 +71,24 @@ describe("RefoodApi", () => {
     })
     assert.deepStrictEqual(endpoints, [
       "GET /health",
-      "GET /auth/me",
-      "POST /auth/sign-out",
-      "POST /households",
-      "GET /households/current",
-      "POST /households/current/invites",
-      "GET /households/current/invites",
-      "DELETE /households/current/invites/:id",
-      "GET /recipes",
-      "POST /recipes",
-      "GET /recipes/:id",
-      "PUT /recipes/:id",
-      "DELETE /recipes/:id",
-      "POST /recipes/:id/undelete",
-      "GET /recipes/:id/revisions",
-      "GET /recipes/:id/diff",
-      "GET /recipes/:id/revisions/:revisionId/translations/:locale",
-      "DELETE /recipes/:id/revisions/:revisionId/translations/:locale",
-      "POST /recipes/:id/restore"
+      "GET /api/auth/me",
+      "POST /api/auth/sign-out",
+      "POST /api/households",
+      "GET /api/households/current",
+      "POST /api/households/current/invites",
+      "GET /api/households/current/invites",
+      "DELETE /api/households/current/invites/:id",
+      "GET /api/recipes",
+      "POST /api/recipes",
+      "GET /api/recipes/:id",
+      "PUT /api/recipes/:id",
+      "DELETE /api/recipes/:id",
+      "POST /api/recipes/:id/undelete",
+      "GET /api/recipes/:id/revisions",
+      "GET /api/recipes/:id/diff",
+      "GET /api/recipes/:id/revisions/:revisionId/translations/:locale",
+      "DELETE /api/recipes/:id/revisions/:revisionId/translations/:locale",
+      "POST /api/recipes/:id/restore"
     ])
   })
 })
