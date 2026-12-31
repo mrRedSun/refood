@@ -5,17 +5,44 @@ import { HttpClient, type HttpClientRequest, HttpClientResponse } from "effect/h
 import { SILPO_MCP_URL } from "../../src/index.ts"
 
 // An invented Silpo: protected resource metadata, an authorization server and the MCP endpoint,
-// served from memory through a fake HttpClient. Nothing here is real Silpo data.
+// served from memory through a fake HttpClient. Nothing here is real Silpo user data.
 
 export const ISSUER = "https://auth.silpo.example"
+
+export const CART_ID = "00000000-0000-4000-8000-00000000c001"
+export const COMPANY_ID = "00000000-0000-4000-8000-00000000c010"
+export const BRANCH_ID = "00000000-0000-4000-8000-00000000b001"
+export const TIMESLOT_START = "2026-12-31T10:00:00Z"
+export const TIMESLOT_END = "2026-12-31T12:00:00Z"
+
+export const PRODUCT_BEET = "00000000-0000-4000-8000-00000000p001".replace("p", "1")
+export const PRODUCT_MILK = "00000000-0000-4000-8000-000000001002"
+export const PRODUCT_BREAD = "00000000-0000-4000-8000-000000001003"
+export const PRODUCT_DILL = "00000000-0000-4000-8000-000000001004"
+export const PRODUCT_SOUR_CREAM = "00000000-0000-4000-8000-000000001005"
+export const PRODUCT_GHOST = "00000000-0000-4000-8000-000000001099"
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(join(import.meta.dirname, "..", "fixtures", name), "utf8"))
 
-/** The invented `tools/list` answer, as a fresh copy each time. */
+/** The reviewed `tools/list` fixture (plus synthetic excluded tools), as a fresh copy each time. */
 export const fixtureTools = (): unknown[] => {
   const tools: unknown = Reflect.get(record(fixture("tools-list.json")), "tools")
   return Array.isArray(tools) ? tools.map((tool: unknown) => tool) : []
+}
+
+export interface FakeCartLine {
+  readonly id: string
+  readonly productId: string
+  readonly companyId: string
+  readonly branchId: string
+  quantity: number
+  comment: string | null
+}
+
+export interface FakeWrite {
+  readonly tool: string
+  readonly products: readonly Record<string, unknown>[]
 }
 
 export interface FakeSilpoState {
@@ -29,14 +56,31 @@ export interface FakeSilpoState {
   tokenMode: "ok" | "invalidGrant" | "slow" | "hang"
   cimd: boolean
   issParameter: boolean
-  cart: Map<string, number>
+  /** Whether `silpo_get_my_shopping_cart` reports an active cart. */
+  cartExists: boolean
+  deliveryType: string
+  timeslotStart: string | null
+  timeslotEnd: string | null
+  branchId: string | null
+  /** Lines in the fake cart, keyed by `productId`. */
+  cartLines: Map<string, FakeCartLine>
+  /** Monotonic ids allocated for newly added lines. */
+  readonly allocatedLineIds: string[]
+  /** Whether `silpo_get_product_details` reports `hasOfferAtBranch: true`. */
+  hasOfferAtBranch: boolean
   tools: unknown[]
   /** Cart writes Silpo received, in order. */
-  writes: { tool: string; productId: string; quantity?: number }[]
-  /** A write for this product fails with `isError` and changes nothing. */
+  writes: FakeWrite[]
+  /** Recorded `silpo_find_products_batch` arguments, in order. */
+  searchCalls: Record<string, unknown>[]
+  /** Recorded `silpo_get_product_details` arguments, in order. */
+  detailsCalls: Record<string, unknown>[]
+  /** A write batch touching any of these productIds or line ids fails with `isError` and changes nothing. */
   rejectWriteFor: Set<string>
-  /** A write for this product happens, then the answer is lost (HTTP 502). */
+  /** A write batch touching any of these productIds or line ids applies, then loses the HTTP response (502). */
   loseAnswerFor: Set<string>
+  /** Adding any of these productIds returns `success: true` but silently drops it (real Silpo behavior). */
+  silentlyDropFor: Set<string>
   /** Answer `tools/call` as an SSE stream. */
   sse: boolean
   /**
@@ -51,25 +95,63 @@ export interface FakeSilpoState {
   mcpHeaders: Readonly<Record<string, string>>[]
 }
 
-export const makeState = (overrides: Partial<FakeSilpoState> = {}): FakeSilpoState => ({
-  calls: [],
-  liveRefreshTokens: new Set(),
-  liveAccessTokens: new Set(),
-  expiresIn: 3600,
-  tokenMode: "ok",
-  cimd: false,
-  issParameter: true,
-  cart: new Map(),
-  tools: fixtureTools(),
-  writes: [],
-  rejectWriteFor: new Set(),
-  loseAnswerFor: new Set(),
-  sse: false,
-  era: "modern",
-  mcpRequests: [],
-  mcpHeaders: [],
-  ...overrides
-})
+export const lineIdOf = (serial: number): string => `00000000-0000-4000-8000-${String(serial).padStart(12, "0")}`
+
+export const makeCartLines = (
+  entries: Readonly<Record<string, number | { readonly quantity: number; readonly comment?: string | null }>>
+): Map<string, FakeCartLine> => {
+  const lines = new Map<string, FakeCartLine>()
+  let serial = 1
+  for (const [productId, value] of Object.entries(entries)) {
+    const quantity = typeof value === "number" ? value : value.quantity
+    const comment = typeof value === "number" ? null : (value.comment ?? null)
+    lines.set(productId, {
+      id: lineIdOf(serial++),
+      productId,
+      companyId: COMPANY_ID,
+      branchId: BRANCH_ID,
+      quantity,
+      comment
+    })
+  }
+  return lines
+}
+
+export const cartQuantities = (state: FakeSilpoState): Record<string, number> =>
+  Object.fromEntries([...state.cartLines.values()].map((line) => [line.productId, line.quantity]))
+
+export const makeState = (overrides: Partial<FakeSilpoState> = {}): FakeSilpoState => {
+  const cartLines = overrides.cartLines ?? new Map<string, FakeCartLine>()
+  return {
+    calls: [],
+    liveRefreshTokens: new Set(),
+    liveAccessTokens: new Set(),
+    expiresIn: 3600,
+    tokenMode: "ok",
+    cimd: false,
+    issParameter: true,
+    cartExists: true,
+    deliveryType: "DeliveryHome",
+    timeslotStart: TIMESLOT_START,
+    timeslotEnd: TIMESLOT_END,
+    branchId: BRANCH_ID,
+    cartLines,
+    allocatedLineIds: [],
+    hasOfferAtBranch: true,
+    tools: fixtureTools(),
+    writes: [],
+    searchCalls: [],
+    detailsCalls: [],
+    rejectWriteFor: new Set(),
+    loseAnswerFor: new Set(),
+    silentlyDropFor: new Set(),
+    sse: false,
+    era: "modern",
+    mcpRequests: [],
+    mcpHeaders: [],
+    ...overrides
+  }
+}
 
 const json = (request: HttpClientRequest.HttpClientRequest, status: number, body: unknown, headers = {}) =>
   HttpClientResponse.fromWeb(
@@ -82,6 +164,13 @@ const bodyText = (request: HttpClientRequest.HttpClientRequest): string =>
 
 const record = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null ? Object.fromEntries(Object.entries(value)) : {}
+
+const records = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value) ? value.map((item) => record(item)) : []
+
+const str = (value: unknown, fallback = ""): string => (typeof value === "string" ? value : fallback)
+
+const num = (value: unknown, fallback = 0): number => (typeof value === "number" ? value : fallback)
 
 /** How many times the authorization server was asked `what`. */
 export const count = (state: FakeSilpoState, what: string): number => state.calls.filter((call) => call === what).length
@@ -115,53 +204,225 @@ const token = (
 
 const result = (id: unknown, value: unknown) => ({ jsonrpc: "2.0", id, result: value })
 
-const cartItems = (state: FakeSilpoState) => ({
-  items: [...state.cart].map(([productId, quantity]) => ({ productId, quantity }))
+const findLineById = (state: FakeSilpoState, lineId: string): FakeCartLine | undefined =>
+  [...state.cartLines.values()].find((line) => line.id === lineId)
+
+const cartPayload = (state: FakeSilpoState) => ({
+  success: true,
+  cart: {
+    deliveryType: state.deliveryType,
+    timeslot:
+      state.timeslotStart === null || state.timeslotEnd === null
+        ? null
+        : { start: state.timeslotStart, end: state.timeslotEnd },
+    shipments:
+      state.branchId === null
+        ? []
+        : [
+            {
+              branchId: state.branchId,
+              products: [...state.cartLines.values()].map((line) => ({
+                id: line.id,
+                productId: line.productId,
+                companyId: line.companyId,
+                branchId: line.branchId,
+                quantity: line.quantity,
+                comment: line.comment
+              }))
+            }
+          ],
+    calculation: { total: 100, totalAfterDiscounts: 95 }
+  },
+  loyalty: { bonusAvailable: 50, bonusTotal: 120, bonusRequested: null, isEnabled: true },
+  checkoutWebLink: "https://silpo.ua/checkout/example"
 })
 
-type ToolAnswer = { readonly write: true } | { readonly write: false; readonly answer: unknown }
+type ToolAnswer = { readonly lost: true } | { readonly lost: false; readonly answer: unknown }
 
 const callTool = (state: FakeSilpoState, name: string, args: Record<string, unknown>): ToolAnswer => {
-  const productId = typeof args["productId"] === "string" ? args["productId"] : ""
-  const quantity = typeof args["quantity"] === "number" ? args["quantity"] : 0
   const structured = (value: unknown): ToolAnswer => ({
-    write: false,
+    lost: false,
     answer: { content: [], structuredContent: value }
   })
+
   switch (name) {
-    case "PLACEHOLDER_search_products":
+    case "silpo_get_my_shopping_cart":
+      return structured(
+        state.cartExists
+          ? { success: true, shoppingCartId: CART_ID, exists: true }
+          : { success: true, shoppingCartId: null, exists: false }
+      )
+
+    case "silpo_get_shopping_cart_by_id":
+      return structured(cartPayload(state))
+
+    case "silpo_find_products_batch": {
+      state.searchCalls.push(args)
+      const queries = Array.isArray(args["products"]) ? args["products"].map((item) => String(item)) : []
       return structured({
-        products: [{ id: "p-beet", title: "Буряк столовий", price: 18.5, unit: "kg", inStock: true }]
+        success: true,
+        summary: `Found products for ${String(queries.length)} queries`,
+        queries: queries.map((query) => ({
+          query,
+          totalFound: 1,
+          products: [
+            {
+              id: PRODUCT_BEET,
+              name: "Буряк столовий",
+              slug: "buriak-stolovyi-1001",
+              price: 24.5,
+              displayPrice: 2.45,
+              oldPrice: null,
+              stock: 15,
+              available: true,
+              image: "https://images.silpo.example/beet.jpg",
+              weighted: true,
+              step: 0.35,
+              displayRatio: "100г",
+              specialPrices: null,
+              companyId: COMPANY_ID,
+              branchId: BRANCH_ID,
+              externalProductId: 1001
+            }
+          ]
+        })),
+        meta: { totalQueries: queries.length, totalProducts: queries.length, droppedCount: 0 }
       })
-    case "PLACEHOLDER_get_product":
+    }
+
+    case "silpo_get_product_details": {
+      state.detailsCalls.push(args)
+      const slug = typeof args["slug"] === "string" ? args["slug"] : ""
       return {
-        write: false,
+        lost: false,
         answer: {
           content: [
             {
               type: "text",
               text: JSON.stringify({
-                product: { id: productId, title: "Сметана 15%", price: 42, unit: "pcs", inStock: false }
+                success: true,
+                product: {
+                  id: PRODUCT_SOUR_CREAM,
+                  name: "Сметана 15%",
+                  slug,
+                  price: 42,
+                  displayPrice: 42,
+                  oldPrice: 48,
+                  stock: state.hasOfferAtBranch ? 8 : 5,
+                  available: state.hasOfferAtBranch,
+                  image: "https://images.silpo.example/sour-cream.jpg",
+                  weighted: false,
+                  step: 1,
+                  displayRatio: "350г",
+                  specialPrices: null,
+                  companyId: COMPANY_ID,
+                  branchId: BRANCH_ID,
+                  externalProductId: 2002,
+                  hasOfferAtBranch: state.hasOfferAtBranch,
+                  ratio: "шт",
+                  url: `https://silpo.ua/product/${slug}`,
+                  images: ["https://images.silpo.example/sour-cream.jpg"],
+                  attributes: { Жирність: "15%", Вага: 350 }
+                }
               })
             }
           ]
         }
       }
-    case "PLACEHOLDER_get_cart":
-      return structured(cartItems(state))
-    case "PLACEHOLDER_add_cart_item":
-    case "PLACEHOLDER_update_cart_item":
-    case "PLACEHOLDER_remove_cart_item": {
-      state.writes.push(
-        name === "PLACEHOLDER_remove_cart_item" ? { tool: name, productId } : { tool: name, productId, quantity }
-      )
-      if (state.rejectWriteFor.has(productId)) return { write: false, answer: { content: [], isError: true } }
-      if (name === "PLACEHOLDER_remove_cart_item") state.cart.delete(productId)
-      else state.cart.set(productId, quantity)
-      return { write: true }
     }
+
+    case "silpo_add_cart_products": {
+      const items = records(args["products"])
+      state.writes.push({ tool: name, products: items })
+      const ids = items.map((item) => str(item["productId"]))
+      if (ids.some((id) => state.rejectWriteFor.has(id) || state.cartLines.has(id))) {
+        return { lost: false, answer: { content: [], isError: true } }
+      }
+      for (const item of items) {
+        const productId = str(item["productId"])
+        if (state.silentlyDropFor.has(productId)) continue
+        const nextId = lineIdOf(state.cartLines.size + state.allocatedLineIds.length + 10)
+        state.allocatedLineIds.push(nextId)
+        state.cartLines.set(productId, {
+          id: nextId,
+          productId,
+          companyId: str(item["companyId"], COMPANY_ID),
+          branchId: str(item["branchId"], BRANCH_ID),
+          quantity: num(item["quantity"]),
+          comment: typeof item["comment"] === "string" ? item["comment"] : null
+        })
+      }
+      if (ids.some((id) => state.loseAnswerFor.has(id))) return { lost: true }
+      return structured({
+        success: true,
+        summary: "Added",
+        products: items.map((item) => ({
+          productId: str(item["productId"]),
+          quantity: num(item["quantity"])
+        }))
+      })
+    }
+
+    case "silpo_update_cart_products": {
+      const items = records(args["products"])
+      state.writes.push({ tool: name, products: items })
+      const touched = items.map((item) => {
+        const lineId = str(item["id"])
+        return { lineId, productId: findLineById(state, lineId)?.productId ?? "" }
+      })
+      if (
+        touched.some(({ lineId, productId }) => state.rejectWriteFor.has(lineId) || state.rejectWriteFor.has(productId))
+      ) {
+        return { lost: false, answer: { content: [], isError: true } }
+      }
+      for (const item of items) {
+        const line = findLineById(state, str(item["id"]))
+        if (line === undefined) continue
+        line.quantity = num(item["quantity"])
+        // Mirrors real Silpo behavior: omitting comment erases it.
+        line.comment = typeof item["comment"] === "string" ? item["comment"] : null
+      }
+      if (
+        touched.some(({ lineId, productId }) => state.loseAnswerFor.has(lineId) || state.loseAnswerFor.has(productId))
+      ) {
+        return { lost: true }
+      }
+      return structured({
+        success: true,
+        summary: "Updated",
+        products: items.map((item) => ({ id: str(item["id"]), quantity: num(item["quantity"]) }))
+      })
+    }
+
+    case "silpo_remove_cart_products": {
+      const items = records(args["products"])
+      state.writes.push({ tool: name, products: items })
+      const touched = items.map((item) => {
+        const lineId = str(item["id"])
+        return { lineId, productId: findLineById(state, lineId)?.productId ?? "" }
+      })
+      if (
+        touched.some(({ lineId, productId }) => state.rejectWriteFor.has(lineId) || state.rejectWriteFor.has(productId))
+      ) {
+        return { lost: false, answer: { content: [], isError: true } }
+      }
+      for (const { productId } of touched) {
+        if (productId !== "") state.cartLines.delete(productId)
+      }
+      if (
+        touched.some(({ lineId, productId }) => state.loseAnswerFor.has(lineId) || state.loseAnswerFor.has(productId))
+      ) {
+        return { lost: true }
+      }
+      return structured({
+        success: true,
+        summary: "Removed",
+        products: items.map((item) => ({ id: str(item["id"]) }))
+      })
+    }
+
     default:
-      return { write: false, answer: { content: [{ type: "text", text: "unknown tool" }], isError: true } }
+      return { lost: false, answer: { content: [{ type: "text", text: "unknown tool" }], isError: true } }
   }
 }
 
@@ -215,12 +476,7 @@ const serve = (
       const name = typeof params["name"] === "string" ? params["name"] : ""
       const args = record(params["arguments"])
       const outcome = callTool(state, name, args)
-      if (outcome.write) {
-        const productId = typeof args["productId"] === "string" ? args["productId"] : ""
-        if (state.loseAnswerFor.has(productId)) return json(request, 502, {})
-        return json(request, 200, result(id, { content: [{ type: "text", text: "ok" }] }))
-      }
-      // A 2026-07-28 tools/call result here omits `resultType`, which a client reads as complete.
+      if (outcome.lost) return json(request, 502, {})
       const answer = outcome.answer
       if (state.sse) {
         const stream =

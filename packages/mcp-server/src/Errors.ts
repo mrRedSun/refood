@@ -10,6 +10,7 @@ import {
 import type { ImportJobsBusy } from "@refood/importer"
 import type {
   SilpoInvalidInput,
+  SilpoNoActiveCart,
   SilpoNotConnected,
   SilpoReauthorizationRequired,
   SilpoToolChanged,
@@ -62,6 +63,7 @@ export type ToolFailure =
   | CatalogueUnavailable
   | SilpoUnavailable
   | SilpoNotConnected
+  | SilpoNoActiveCart
   | SilpoReauthorizationRequired
   | SilpoToolChanged
   | SilpoInvalidInput
@@ -103,6 +105,8 @@ export const describeFailure = (failure: ToolFailure): string => {
       return "Silpo is unavailable right now. Try again later."
     case "SilpoNotConnected":
       return "No Silpo account is connected or shared. Ask the Member to connect one in Profile."
+    case "SilpoNoActiveCart":
+      return "This Silpo account has no active shopping cart yet. Ask the Member to open Silpo, pick a store or delivery slot to start a cart, and try again."
     case "SilpoReauthorizationRequired":
       return "The Silpo connection expired. Ask its owner to connect again in Profile."
     case "SilpoToolChanged":

@@ -50,15 +50,55 @@ const replaceCart = (next: Cart) => {
   silpo.cart = new Map(next)
 }
 
+const fakeProducts = [
+  {
+    id: SilpoProductId.make("sold-out"),
+    title: "Буряк А",
+    slug: "buriak-a",
+    price: 20,
+    displayPrice: 20,
+    oldPrice: null,
+    unit: "kg",
+    displayRatio: "100г",
+    weighted: true,
+    step: 0.5,
+    stock: 0,
+    inStock: false,
+    companyId: "00000000-0000-4000-8000-000000000001",
+    branchId: "00000000-0000-4000-8000-000000000002",
+    image: null,
+    specialPrices: null,
+    externalProductId: null
+  },
+  {
+    id: beet,
+    title: "Буряк Б",
+    slug: "buriak-b",
+    price: 25,
+    displayPrice: 25,
+    oldPrice: null,
+    unit: "kg",
+    displayRatio: "100г",
+    weighted: true,
+    step: 0.5,
+    stock: 10,
+    inStock: true,
+    companyId: "00000000-0000-4000-8000-000000000001",
+    branchId: "00000000-0000-4000-8000-000000000002",
+    image: null,
+    specialPrices: null,
+    externalProductId: null
+  }
+] as const
+
 const session: SilpoSession = {
   connectionId,
   searchProducts: () =>
+    silpo.broken ? Effect.fail(new SilpoToolChanged({ tool: "searchProducts" })) : Effect.succeed(fakeProducts),
+  searchProductsBatch: (queries) =>
     silpo.broken
       ? Effect.fail(new SilpoToolChanged({ tool: "searchProducts" }))
-      : Effect.succeed([
-          { id: SilpoProductId.make("sold-out"), title: "Буряк А", price: 20, unit: "кг", inStock: false },
-          { id: beet, title: "Буряк Б", price: 25, unit: "кг", inStock: true }
-        ]),
+      : Effect.succeed(queries.map(() => fakeProducts)),
   productDetails: () => Effect.die(new Error("Not used")),
   readCart: Effect.sync(() => silpo.cart),
   applyCartChanges: (wanted) =>

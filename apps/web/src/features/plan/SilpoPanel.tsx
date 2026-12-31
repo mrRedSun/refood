@@ -18,12 +18,16 @@ import { UndoableCard } from "../undo/UndoableCard.tsx"
 import { useUndo } from "../undo/useUndo.ts"
 import { cartLines, diffLines, estimatedTotal, matchedItems, type Choices, type Matched } from "./shopping.ts"
 
-export type SilpoProblem = "notConnected" | "reauthorize" | "toolChanged" | "unreachable" | "failed"
+export type SilpoProblem = "notConnected" | "reauthorize" | "noActiveCart" | "toolChanged" | "unreachable" | "failed"
 
 export const silpoProblem = (error: CartError | { readonly _tag: "UnexpectedFailure" }): SilpoProblem => {
   switch (error._tag) {
     case "SilpoCartRefused":
-      return error.reason === "NotConnected" ? "notConnected" : "reauthorize"
+      return error.reason === "NotConnected"
+        ? "notConnected"
+        : error.reason === "ReauthorizationRequired"
+          ? "reauthorize"
+          : "noActiveCart"
     case "SilpoCartDown":
       return error.reason === "ToolUnavailable" ? "toolChanged" : "unreachable"
     case "SignInRequired":
@@ -67,6 +71,12 @@ const Problem = ({ problem }: { readonly problem: SilpoProblem }) => {
     case "notConnected":
     case "reauthorize":
       return <Connect again={problem === "reauthorize"} />
+    case "noActiveCart":
+      return (
+        <p role="status" className="text-callout text-text-muted">
+          {t.shopping.noActiveCart}
+        </p>
+      )
     case "toolChanged":
     case "unreachable":
     case "failed":

@@ -57,16 +57,16 @@ export class ShoppingListFull extends Schema.TaggedError<ShoppingListFull>()(
 /** The checkpoint closed more than the undo window ago. */
 export class UndoExpired extends Schema.TaggedError<UndoExpired>()("UndoExpired", {}, { httpApiStatus: 410 }) {}
 
-/** The Member has no cart they may use: none connected or shared, or it must be connected again. */
+/** The Member has no cart they may use: none connected or shared, it must be connected again, or none is started in Silpo. */
 export class SilpoCartRefused extends Schema.TaggedError<SilpoCartRefused>()(
   "SilpoCartRefused",
-  { reason: Schema.Literals(["NotConnected", "ReauthorizationRequired"]) },
+  { reason: Schema.Literals(["NotConnected", "ReauthorizationRequired", "NoActiveCart"]) },
   { httpApiStatus: 409 }
 ) {}
 
 /**
- * Silpo cannot serve the call now. `ToolUnavailable` means a tool does not match its reviewed pin,
- * which is every tool until Silpo's live tool list has been recorded.
+ * Silpo cannot serve the call now. `ToolUnavailable` means a tool does not match its reviewed pin
+ * (ADR 0004).
  */
 export class SilpoCartDown extends Schema.TaggedError<SilpoCartDown>()(
   "SilpoCartDown",
@@ -189,7 +189,15 @@ export const ProductCandidate = Schema.Struct({
   title: Schema.String,
   price: Schema.Finite,
   unit: Schema.String,
-  inStock: Schema.Boolean
+  inStock: Schema.Boolean,
+  slug: Schema.optionalKey(Schema.NonEmptyString),
+  displayPrice: Schema.optionalKey(Schema.Finite),
+  displayRatio: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  weighted: Schema.optionalKey(Schema.Boolean),
+  step: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThan(0))),
+  stock: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
+  companyId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  branchId: Schema.optionalKey(Schema.NullOr(Schema.String))
 })
 
 export const ItemMatch = Schema.Struct({
@@ -197,7 +205,11 @@ export const ItemMatch = Schema.Struct({
   candidates: Schema.Array(ProductCandidate),
   /** The product to add: the first in stock. `substituted` when that is not Silpo's first result. */
   suggestion: Schema.OptionFromNullOr(
-    Schema.Struct({ productId: SilpoProductId, quantity: Schema.Int, substituted: Schema.Boolean })
+    Schema.Struct({
+      productId: SilpoProductId,
+      quantity: Schema.Finite.check(Schema.isGreaterThan(0)),
+      substituted: Schema.Boolean
+    })
   )
 })
 export type ItemMatch = typeof ItemMatch.Type
@@ -205,8 +217,10 @@ export type ItemMatch = typeof ItemMatch.Type
 export const CartLine = Schema.Struct({
   itemId: ShoppingListItemId,
   productId: SilpoProductId,
-  /** The quantity the cart should hold of the product. */
-  quantity: Schema.Finite.check(Schema.isBetween({ minimum: 0.001, maximum: 1000 }))
+  /** The quantity the cart should hold of the product (in kg when weighted, in units otherwise). */
+  quantity: Schema.Finite.check(Schema.isBetween({ minimum: 0.001, maximum: 1000 })),
+  companyId: Schema.optionalKey(Schema.NonEmptyString),
+  branchId: Schema.optionalKey(Schema.NonEmptyString)
 })
 export type CartLine = typeof CartLine.Type
 

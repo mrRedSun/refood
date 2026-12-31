@@ -1,5 +1,5 @@
 import { type Cart, type CartDiff, diffCart, SilpoProductId } from "@refood/domain"
-import { SilpoClient, SilpoProduct, type SilpoSession } from "@refood/silpo"
+import { type CartProductMeta, SilpoClient, SilpoProduct, SilpoProductDetails, type SilpoSession } from "@refood/silpo"
 import { Effect, Schema } from "effect"
 import { type CallContext, defineTool, encoded, untrusted } from "../Tool.ts"
 
@@ -40,7 +40,8 @@ export const silpoTools = Effect.gen(function* () {
   return [
     defineTool({
       name: "silpo_search_products",
-      description: "Searches Silpo's products.",
+      description:
+        "Searches Silpo's products at the active cart's branch. Returns id, title, slug, price, displayPrice, displayRatio, weighted, step, stock, inStock, companyId and branchId. When weighted=true, step and cart quantity are ALWAYS in kilograms (even if displayRatio says 100г).",
       input: Schema.Struct({
         query: Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
         limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 30 })))
@@ -56,8 +57,25 @@ export const silpoTools = Effect.gen(function* () {
           )
     }),
     defineTool({
+      name: "silpo_get_product_details",
+      description:
+        "Reads detailed attributes and nutrition for a Silpo product by its slug from silpo_search_products. Never guess a slug. When hasOfferAtBranch=false, the product is unavailable at the active branch and must not be added to the cart.",
+      input: Schema.Struct({
+        slug: Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(500))
+      }),
+      scopes: ["silpo:cart"],
+      readOnly: true,
+      run: ({ slug }, context) =>
+        silpo
+          .withSession(actor(context), (session) => session.productDetails(slug))
+          .pipe(
+            Effect.flatMap((details) => encoded(SilpoProductDetails, details)),
+            Effect.map(untrusted)
+          )
+    }),
+    defineTool({
       name: "silpo_get_cart",
-      description: "The products and quantities in the Silpo cart.",
+      description: "The products and quantities in the active Silpo cart.",
       input: Schema.Struct({}),
       scopes: ["silpo:cart"],
       readOnly: true,
@@ -68,11 +86,17 @@ export const silpoTools = Effect.gen(function* () {
     }),
     defineTool({
       name: "silpo_sync_cart",
-      description: "Sets quantities of products in the Silpo cart (0 removes one). Nothing is ever ordered.",
+      description:
+        "Sets quantities of products in the Silpo cart (0 removes one). For weighted=true products, quantity MUST be in kilograms in multiples of step (e.g. 0.5 for 500 g). Pass companyId and branchId from silpo_search_products when adding new products. Never exceed stock. Nothing is ever ordered.",
       input: Schema.Struct({
-        items: Schema.NonEmptyArray(Schema.Struct({ productId: SilpoProductId, quantity: Quantity })).check(
-          Schema.isMaxLength(100)
-        )
+        items: Schema.NonEmptyArray(
+          Schema.Struct({
+            productId: SilpoProductId,
+            quantity: Quantity,
+            companyId: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(100))),
+            branchId: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(100)))
+          })
+        ).check(Schema.isMaxLength(100))
       }),
       scopes: ["silpo:cart"],
       readOnly: false,
@@ -81,6 +105,15 @@ export const silpoTools = Effect.gen(function* () {
         silpo.withSession(actor(context), (session) =>
           Effect.gen(function* () {
             const wanted = new Map(items.map((item) => [item.productId, item.quantity]))
+            const meta = new Map<SilpoProductId, CartProductMeta>()
+            for (const item of items) {
+              if (item.companyId !== undefined || item.branchId !== undefined) {
+                meta.set(item.productId, {
+                  ...(item.companyId === undefined ? {} : { companyId: item.companyId }),
+                  ...(item.branchId === undefined ? {} : { branchId: item.branchId })
+                })
+              }
+            }
             const cart = yield* session.readCart
             if ([...wanted].some(([productId, quantity]) => quantity < (cart.get(productId) ?? 0))) {
               yield* context.authorize([], "destructive")
@@ -90,7 +123,7 @@ export const silpoTools = Effect.gen(function* () {
             const record = (changed: CartDiff) => context.recordCart(session.connectionId, changed)
             const result = yield* context.change(
               Effect.uninterruptibleMask((restore) =>
-                restore(session.applyCartChanges(wanted)).pipe(
+                restore(session.applyCartChanges(wanted, meta)).pipe(
                   Effect.onInterrupt(() => Effect.flatMap(landedChanges(session, cart, wanted), record)),
                   Effect.tap((applied) => record(applied.changed))
                 )

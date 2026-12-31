@@ -26,5 +26,12 @@ export {
   type SilpoSessionError
 } from "./SilpoClient.ts"
 export { SILPO_MCP_URL, SilpoSettings, SilpoSettingsInvalid, type SilpoSettingsShape } from "./Settings.ts"
-export { SilpoProduct, SilpoProductDetails } from "./Tools.ts"
+export {
+  type CartProductMeta,
+  DELIVERY_TYPES,
+  type DeliveryType,
+  SilpoProduct,
+  SilpoProductDetails,
+  SilpoSpecialPrice
+} from "./Tools.ts"
 export { inspectLiveTools, type LiveTool, type LiveToolList } from "./LiveCheck.ts"

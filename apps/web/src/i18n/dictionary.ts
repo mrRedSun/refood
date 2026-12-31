@@ -252,6 +252,7 @@ export interface Dictionary {
     readonly connectTitle: string
     readonly connectHint: string
     readonly reconnectHint: string
+    readonly noActiveCart: string
     readonly toolChanged: string
     readonly unreachable: string
     readonly openSilpo: string

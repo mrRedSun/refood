@@ -20,6 +20,7 @@ import { applyCartChanges, type CartChangeResult, type CartUndoResult, undoCartC
 import {
   SilpoAuthorizationRejected,
   type SilpoInvalidInput,
+  type SilpoNoActiveCart,
   SilpoNotConnected,
   SilpoReauthorizationRequired,
   SilpoToolChanged,
@@ -41,7 +42,13 @@ import {
 import { required } from "./Require.ts"
 import { SilpoSettings } from "./Settings.ts"
 import { decryptTokens, encryptTokens, type SilpoTokens, type TokenBinding } from "./Tokens.ts"
-import { makeTools, type SilpoProduct, type SilpoProductDetails, type SilpoTools } from "./Tools.ts"
+import {
+  type CartProductMeta,
+  makeTools,
+  type SilpoProduct,
+  type SilpoProductDetails,
+  type SilpoTools
+} from "./Tools.ts"
 
 /** The signed-in Member acting, with the Household they act in. */
 export interface SilpoActor {
@@ -73,13 +80,17 @@ export const SilpoAuthorizationCallback = Schema.Struct({
 export type SilpoAuthorizationCallback = typeof SilpoAuthorizationCallback.Type
 
 /** Failures of a session's methods. */
-export type SilpoSessionError = SilpoUnavailable | SilpoToolChanged | SilpoInvalidInput
+export type SilpoSessionError = SilpoUnavailable | SilpoToolChanged | SilpoInvalidInput | SilpoNoActiveCart
 
 /** What one MCP session against one SilpoConnection's cart can do; nothing else is reachable. */
 export interface SilpoSession {
   readonly connectionId: SilpoConnectionId
   readonly searchProducts: (query: string, limit: number) => Effect.Effect<readonly SilpoProduct[], SilpoSessionError>
-  readonly productDetails: (productId: SilpoProductId) => Effect.Effect<SilpoProductDetails, SilpoSessionError>
+  readonly searchProductsBatch: (
+    queries: readonly string[],
+    limit: number
+  ) => Effect.Effect<readonly (readonly SilpoProduct[])[], SilpoSessionError>
+  readonly productDetails: (slug: string) => Effect.Effect<SilpoProductDetails, SilpoSessionError>
   readonly readCart: Effect.Effect<ReadonlyMap<SilpoProductId, number>, SilpoSessionError>
   /**
    * Sets each product to its quantity (0 removes it) and returns what changed, for the checkpoint.
@@ -87,7 +98,8 @@ export interface SilpoSession {
    * receives the result, so run this and the checkpoint write together in `Effect.uninterruptible`.
    */
   readonly applyCartChanges: (
-    wanted: ReadonlyMap<SilpoProductId, number>
+    wanted: ReadonlyMap<SilpoProductId, number>,
+    meta?: ReadonlyMap<SilpoProductId, CartProductMeta>
   ) => Effect.Effect<CartChangeResult, SilpoSessionError>
   /**
    * Reverses a recorded diff against the cart as it is now, reporting what it could not restore.
@@ -466,9 +478,10 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
       const sessionOf = (connectionId: SilpoConnectionId, tools: SilpoTools): SilpoSession => ({
         connectionId,
         searchProducts: (query, limit) => sessionCall(tools.searchProducts(query, limit)),
-        productDetails: (productId) => sessionCall(tools.productDetails(productId)),
+        searchProductsBatch: (queries, limit) => sessionCall(tools.searchProductsBatch(queries, limit)),
+        productDetails: (slug) => sessionCall(tools.productDetails(slug)),
         readCart: sessionCall(tools.readCart),
-        applyCartChanges: (wanted) => sessionCall(applyCartChanges(tools, wanted)),
+        applyCartChanges: (wanted, meta) => sessionCall(applyCartChanges(tools, wanted, meta)),
         undoCartChanges: (recorded) => sessionCall(undoCartChanges(tools, recorded))
       })
 

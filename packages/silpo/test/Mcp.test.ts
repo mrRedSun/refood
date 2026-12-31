@@ -3,10 +3,10 @@ import { join } from "node:path"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Option, Redacted, Schema } from "effect"
 import { HttpClient, type HttpClientRequest, HttpClientResponse } from "effect/http"
-import { SILPO_MCP_URL } from "../src/index.ts"
+import { SILPO_MCP_URL, SILPO_TOOL_ALLOWLIST } from "../src/index.ts"
 import { encodeHeaderValue, openMcpSession, paramHeaders } from "../src/Mcp.ts"
 import { makeTools } from "../src/Tools.ts"
-import { TEST_ALLOWLIST } from "./support/TestAllowlist.ts"
+import { CART_ID } from "./support/FakeSilpo.ts"
 
 const Exchange = Schema.Struct({
   method: Schema.String,
@@ -64,19 +64,19 @@ const replay = (seen: Seen[], exchanges: readonly Exchange[], prefix = "") =>
 
 const token = Redacted.make("access-invented")
 
-/** Lists tools, searches once, and returns the titles and the negotiated version. */
-const searchOnce = (http: HttpClient.HttpClient) =>
+/** Lists tools, reads one cart by id, and returns its line count and negotiated version. */
+const readOnce = (http: HttpClient.HttpClient) =>
   Effect.scoped(
     Effect.gen(function* () {
       const session = yield* openMcpSession(http, SILPO_MCP_URL, token)
       const listed = yield* session.listTools
       assert.deepStrictEqual(
         listed.map((tool) => tool.name),
-        ["PLACEHOLDER_search_products"]
+        ["silpo_get_shopping_cart_by_id"]
       )
-      const tools = makeTools(session, new Set(["searchProducts"]), TEST_ALLOWLIST)
-      const products = yield* tools.searchProducts("сметана", 5)
-      return { version: session.protocolVersion, titles: products.map((product) => product.title) }
+      const tools = makeTools(session, new Set(["readCart"]), SILPO_TOOL_ALLOWLIST)
+      const snapshot = yield* tools.readCartById(CART_ID)
+      return { version: session.protocolVersion, count: snapshot.lines.size }
     })
   )
 
@@ -98,9 +98,9 @@ describe("MCP version negotiation", () => {
   it.effect("speaks 2026-07-28 statelessly when server/discover lists it", () =>
     Effect.gen(function* () {
       const seen: Seen[] = []
-      const { version, titles } = yield* searchOnce(replay(seen, modern))
+      const { version, count } = yield* readOnce(replay(seen, modern))
       assert.strictEqual(version, "2026-07-28")
-      assert.deepStrictEqual(titles, ["Сметана 20%"])
+      assert.strictEqual(count, 1)
       assert.deepStrictEqual(
         seen.map((entry) => entry.method),
         ["server/discover", "tools/list", "tools/call"]
@@ -116,16 +116,16 @@ describe("MCP version negotiation", () => {
         assert.deepStrictEqual(field(meta, "io.modelcontextprotocol/clientInfo"), { name: "refood", version: "1.0.0" })
       }
       assert.isUndefined(seen[1]?.headers["mcp-name"])
-      assert.strictEqual(seen[2]?.headers["mcp-name"], "PLACEHOLDER_search_products")
+      assert.strictEqual(seen[2]?.headers["mcp-name"], "silpo_get_shopping_cart_by_id")
     })
   )
 
   it.effect("falls back to initialize at 2025-11-25 when server/discover is turned away", () =>
     Effect.gen(function* () {
       const seen: Seen[] = []
-      const { version, titles } = yield* searchOnce(replay(seen, legacy))
+      const { version, count } = yield* readOnce(replay(seen, legacy))
       assert.strictEqual(version, "2025-11-25")
-      assert.deepStrictEqual(titles, ["Сметана 20%"])
+      assert.strictEqual(count, 1)
       assert.deepStrictEqual(
         seen.map((entry) => entry.method),
         ["server/discover", "initialize", "notifications/initialized", "tools/list", "tools/call", "DELETE"]
@@ -143,13 +143,13 @@ describe("MCP version negotiation", () => {
   it.effect("falls back on a plain 404, and on a method-not-found error", () =>
     Effect.gen(function* () {
       const plain: Exchange[] = [{ method: "server/discover", status: 404, headers: {}, body: "" }, ...afterDiscover]
-      assert.strictEqual((yield* searchOnce(replay([], plain))).version, "2025-11-25")
+      assert.strictEqual((yield* readOnce(replay([], plain))).version, "2025-11-25")
       const notFound = withDiscover(
         200,
         { jsonrpc: "2.0", id: 1, error: { code: -32601, message: "Method not found" } },
         afterDiscover
       )
-      assert.strictEqual((yield* searchOnce(replay([], notFound))).version, "2025-11-25")
+      assert.strictEqual((yield* readOnce(replay([], notFound))).version, "2025-11-25")
     })
   )
 
@@ -160,7 +160,7 @@ describe("MCP version negotiation", () => {
         { jsonrpc: "2.0", id: 1, result: { supportedVersions: ["2025-11-25"], capabilities: {} } },
         afterDiscover
       )
-      assert.strictEqual((yield* searchOnce(replay([], listsOlder))).version, "2025-11-25")
+      assert.strictEqual((yield* readOnce(replay([], listsOlder))).version, "2025-11-25")
       const unsupported = withDiscover(
         400,
         {
@@ -170,7 +170,7 @@ describe("MCP version negotiation", () => {
         },
         afterDiscover
       )
-      assert.strictEqual((yield* searchOnce(replay([], unsupported))).version, "2025-11-25")
+      assert.strictEqual((yield* readOnce(replay([], unsupported))).version, "2025-11-25")
     })
   )
 
@@ -227,7 +227,7 @@ describe("MCP over Streamable HTTP", () => {
         headers: { "content-type": "text/event-stream" },
         body: `event: error\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: 3, error: { code: -32602, message: "Invalid params" } })}\n\n`
       }
-      const error = yield* Effect.flip(searchOnce(replay([], [discover, list, failing])))
+      const error = yield* Effect.flip(readOnce(replay([], [discover, list, failing])))
       assert.strictEqual(reasonOf(error), "RpcError")
       assert.strictEqual(codeOf(error), -32602)
     })
@@ -243,10 +243,7 @@ describe("MCP over Streamable HTTP", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 3, result: { resultType: "input_required", inputRequests: {} } })
       }
-      assert.strictEqual(
-        reasonOf(yield* Effect.flip(searchOnce(replay([], [discover, list, asking])))),
-        "InputRequired"
-      )
+      assert.strictEqual(reasonOf(yield* Effect.flip(readOnce(replay([], [discover, list, asking])))), "InputRequired")
     })
   )
 
@@ -267,7 +264,7 @@ describe("MCP over Streamable HTTP", () => {
   it.effect("skips the empty event a 2025-11-25 server sends first, and keep-alives", () =>
     Effect.gen(function* () {
       const primed = legacyAsSse(() => "id: 1\ndata: \n\n: keep-alive\n\ndata:\n\nevent: ping\ndata:  \n\n")
-      assert.deepStrictEqual((yield* searchOnce(replay([], primed))).titles, ["Сметана 20%"])
+      assert.strictEqual((yield* readOnce(replay([], primed))).count, 1)
     })
   )
 
@@ -280,7 +277,7 @@ describe("MCP over Streamable HTTP", () => {
           event({ jsonrpc: "2.0", id, method: "sampling/createMessage", params: {}, result: {} }) +
           event({ jsonrpc: "2.0", id })
       )
-      assert.deepStrictEqual((yield* searchOnce(replay([], asking))).titles, ["Сметана 20%"])
+      assert.strictEqual((yield* readOnce(replay([], asking))).count, 1)
     })
   )
 
@@ -323,7 +320,10 @@ describe("MCP over Streamable HTTP", () => {
       assert.isDefined(call)
       const annotated: Exchange = {
         ...list,
-        body: list.body.replace('"query": {"type": "string",', '"query": {"type": "string", "x-mcp-header": "Query",')
+        body: list.body.replace(
+          '"shoppingCartId":{"type":"string",',
+          '"shoppingCartId":{"type":"string","x-mcp-header":"CartId",'
+        )
       }
       assert.notStrictEqual(annotated.body, list.body)
       const seen: Seen[] = []
@@ -331,10 +331,10 @@ describe("MCP over Streamable HTTP", () => {
         Effect.gen(function* () {
           const session = yield* openMcpSession(replay(seen, [discover, annotated, call]), SILPO_MCP_URL, token)
           yield* session.listTools
-          yield* session.callTool("PLACEHOLDER_search_products", { query: "сметана", limit: 5 })
+          yield* session.callTool("silpo_get_shopping_cart_by_id", { shoppingCartId: CART_ID })
         })
       )
-      assert.strictEqual(seen[2]?.headers["mcp-param-query"], encodeHeaderValue("сметана"))
+      assert.strictEqual(seen[2]?.headers["mcp-param-cartid"], encodeHeaderValue(CART_ID))
     })
   )
 })

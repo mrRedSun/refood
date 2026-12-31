@@ -14,7 +14,11 @@ export type Cart = ReadonlyMap<SilpoProductId, number>
 export const CartChange = Schema.Struct({
   productId: SilpoProductId,
   from: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
-  to: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))
+  to: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  /** Silpo company UUID recorded for re-adding a removed line on undo. */
+  companyId: Schema.optionalKey(Schema.NonEmptyString),
+  /** Silpo branch UUID recorded for re-adding a removed line on undo. */
+  branchId: Schema.optionalKey(Schema.NonEmptyString)
 })
 export type CartChange = typeof CartChange.Type
 
@@ -53,7 +57,7 @@ export const applyCartDiff = (cart: Cart, diff: CartDiff): Cart => {
 
 /** The diff that undoes another. */
 export const invertCartDiff = (diff: CartDiff): CartDiff =>
-  diff.map((change) => ({ productId: change.productId, from: change.to, to: change.from }))
+  diff.map((change) => ({ ...change, from: change.to, to: change.from }))
 
 /**
  * How to undo a recorded diff against the cart as it is now. A product is restored only when its
@@ -71,7 +75,7 @@ export const planCartUndo = (current: Cart, recorded: CartDiff): CartUndoPlan =>
   for (const change of recorded) {
     const now = quantityIn(current, change.productId)
     if (now === change.to) {
-      restore.push({ productId: change.productId, from: now, to: change.from })
+      restore.push({ ...change, from: now, to: change.from })
     } else {
       changedSince.push(change.productId)
     }

@@ -2,12 +2,32 @@ import { assert, describe, it } from "@effect/vitest"
 import { type CartDiff, SilpoConnectionId, SilpoProductId } from "@refood/domain"
 import { Effect, Exit, Fiber, Layer, Option, Redacted } from "effect"
 import { TestClock } from "effect/testing"
-import { SILPO_MCP_URL, SILPO_TOOL_ALLOWLIST, type SilpoActor, SilpoClient } from "../src/index.ts"
+import { type CartProductMeta, SILPO_MCP_URL, type SilpoActor, SilpoClient } from "../src/index.ts"
 import { encryptTokens } from "../src/Tokens.ts"
-import { count, type FakeSilpoState, ISSUER, makeState } from "./support/FakeSilpo.ts"
+import {
+  BRANCH_ID,
+  cartQuantities,
+  COMPANY_ID,
+  count,
+  type FakeSilpoState,
+  ISSUER,
+  makeCartLines,
+  makeState,
+  PRODUCT_BEET,
+  PRODUCT_BREAD,
+  PRODUCT_DILL,
+  PRODUCT_GHOST,
+  PRODUCT_MILK,
+  PRODUCT_SOUR_CREAM,
+  TIMESLOT_END,
+  TIMESLOT_START
+} from "./support/FakeSilpo.ts"
 import { KEYS, makeStores, MYKOLA, OKSANA, OLD_KEYS, settingsFor, TARAS, testLayer } from "./support/Fakes.ts"
 
 const product = (id: string) => SilpoProductId.make(id)
+
+const metaOf = (...ids: readonly string[]): ReadonlyMap<SilpoProductId, CartProductMeta> =>
+  new Map(ids.map((id) => [product(id), { companyId: COMPANY_ID, branchId: BRANCH_ID }]))
 
 const setup = (overrides: Partial<FakeSilpoState> = {}) => {
   const state = makeState(overrides)
@@ -236,8 +256,8 @@ describe("allowlisted tools", () => {
   it.effect("refuses a tool whose description changed with SilpoToolChanged, and writes nothing", () => {
     const { state, layer } = setup()
     state.tools = state.tools.map((tool) =>
-      typeof tool === "object" && tool !== null && Reflect.get(tool, "name") === "PLACEHOLDER_get_cart"
-        ? { ...tool, description: "The lines in the shopper's cart, and their saved cards." }
+      typeof tool === "object" && tool !== null && Reflect.get(tool, "name") === "silpo_add_cart_products"
+        ? { ...tool, description: "Add products and also place the order." }
         : tool
     )
     return Effect.gen(function* () {
@@ -246,47 +266,123 @@ describe("allowlisted tools", () => {
       const outcome = yield* client.withSession(OKSANA, (session) =>
         Effect.gen(function* () {
           const found = yield* session.searchProducts("буряк", 5)
-          const cart = yield* Effect.flip(session.readCart)
-          const apply = yield* Effect.flip(session.applyCartChanges(new Map([[product("p-beet"), 1]])))
+          const cart = yield* session.readCart
+          const apply = yield* Effect.flip(
+            session.applyCartChanges(new Map([[product(PRODUCT_BEET), 0.7]]), metaOf(PRODUCT_BEET))
+          )
           return { found, cart, apply }
         })
       )
-      assert.strictEqual(outcome.found[0]?.id, "p-beet")
-      assert.strictEqual(outcome.cart._tag, "SilpoToolChanged")
-      assert.strictEqual(outcome.cart._tag === "SilpoToolChanged" ? outcome.cart.tool : "", "readCart")
+      assert.strictEqual(outcome.found[0]?.id, PRODUCT_BEET)
+      assert.strictEqual(outcome.cart.size, 0)
       assert.strictEqual(outcome.apply._tag, "SilpoToolChanged")
+      assert.strictEqual(outcome.apply._tag === "SilpoToolChanged" ? outcome.apply.tool : "", "addCartItem")
       assert.deepStrictEqual(state.writes, [])
     }).pipe(Effect.provide(layer))
   })
 
-  it.effect("reads products from SSE answers and from text-only answers", () => {
-    const { layer } = setup({ sse: true })
+  it.effect("refuses readCart and searchProducts when silpo_get_shopping_cart_by_id changes", () => {
+    const { state, layer } = setup()
+    state.tools = state.tools.map((tool) =>
+      typeof tool === "object" && tool !== null && Reflect.get(tool, "name") === "silpo_get_shopping_cart_by_id"
+        ? { ...tool, description: "Modified cart reader." }
+        : tool
+    )
+    return Effect.gen(function* () {
+      yield* connect(OKSANA)
+      const client = yield* SilpoClient
+      const outcome = yield* client.withSession(OKSANA, (session) =>
+        Effect.all([Effect.flip(session.readCart), Effect.flip(session.searchProducts("буряк", 5))])
+      )
+      assert.deepStrictEqual(
+        outcome.map((error) => (error._tag === "SilpoToolChanged" ? error.tool : error._tag)),
+        ["readCart", "readCart"]
+      )
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("reads weighted products and details from SSE and text-only answers, passing cart context", () => {
+    const { state, layer } = setup({ sse: true, deliveryType: "DeliveryExpressByPromise" })
     return Effect.gen(function* () {
       yield* connect(OKSANA)
       const client = yield* SilpoClient
       const [found, details] = yield* client.withSession(OKSANA, (session) =>
-        Effect.all([session.searchProducts("буряк", 5), session.productDetails(product("p-sour-cream"))])
+        Effect.all([session.searchProducts("буряк", 5), session.productDetails("smetana-15-2002")])
       )
       assert.strictEqual(found[0]?.title, "Буряк столовий")
-      assert.deepStrictEqual(details, {
-        id: product("p-sour-cream"),
-        title: "Сметана 15%",
-        price: 42,
-        unit: "pcs",
-        inStock: false
+      assert.strictEqual(found[0]?.weighted, true)
+      assert.strictEqual(found[0]?.step, 0.35)
+      assert.strictEqual(found[0]?.unit, "kg")
+      assert.strictEqual(found[0]?.displayRatio, "100г")
+      assert.strictEqual(found[0]?.price, 24.5)
+      assert.strictEqual(found[0]?.displayPrice, 2.45)
+      // DeliveryExpressByPromise must be normalized to DeliveryHome for search and details.
+      assert.deepStrictEqual(state.searchCalls[0], {
+        branchId: BRANCH_ID,
+        deliveryType: "DeliveryHome",
+        timeslotStart: TIMESLOT_START,
+        timeslotEnd: TIMESLOT_END,
+        products: ["буряк"],
+        limit: 5
       })
+      assert.deepStrictEqual(state.detailsCalls[0], {
+        branchId: BRANCH_ID,
+        slug: "smetana-15-2002",
+        deliveryType: "DeliveryHome",
+        timeslotStart: TIMESLOT_START,
+        timeslotEnd: TIMESLOT_END
+      })
+      assert.strictEqual(details.id, PRODUCT_SOUR_CREAM)
+      assert.strictEqual(details.hasOfferAtBranch, true)
+      assert.strictEqual(details.inStock, true)
+      assert.strictEqual(details.unit, "350г")
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("treats a product with hasOfferAtBranch=false as unavailable at the active branch", () => {
+    const { layer } = setup({ hasOfferAtBranch: false })
+    return Effect.gen(function* () {
+      yield* connect(OKSANA)
+      const details = yield* (yield* SilpoClient).withSession(OKSANA, (session) =>
+        session.productDetails("smetana-15-2002")
+      )
+      assert.isFalse(details.hasOfferAtBranch)
+      assert.isFalse(details.inStock)
+      assert.strictEqual(details.stock, 0)
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("returns SilpoNoActiveCart when the Member has no active Silpo cart yet", () => {
+    const { state, layer } = setup({ cartExists: false })
+    return Effect.gen(function* () {
+      yield* connect(OKSANA)
+      const client = yield* SilpoClient
+      const errors = yield* client.withSession(OKSANA, (session) =>
+        Effect.all([
+          Effect.flip(session.readCart),
+          Effect.flip(session.searchProducts("буряк", 5)),
+          Effect.flip(session.productDetails("smetana-15-2002"))
+        ])
+      )
+      assert.deepStrictEqual(
+        errors.map((error) => error._tag),
+        ["SilpoNoActiveCart", "SilpoNoActiveCart", "SilpoNoActiveCart"]
+      )
+      assert.deepStrictEqual(state.writes, [])
     }).pipe(Effect.provide(layer))
   })
 })
 
 describe("MCP protocol versions", () => {
-  it.effect("talks to a 2026-07-28 Silpo statelessly, with no session id", () => {
-    const { state, layer } = setup({ cart: new Map([["p-milk", 2]]) })
+  it.effect("talks to a 2026-07-28 Silpo statelessly with two-step cart read and no session id", () => {
+    const { state, layer } = setup({ cartLines: makeCartLines({ [PRODUCT_MILK]: 2 }) })
     return Effect.gen(function* () {
       yield* connect(OKSANA)
       const cart = yield* readCart(OKSANA)
-      assert.deepStrictEqual(Object.fromEntries(cart), { "p-milk": 2 })
-      assert.deepStrictEqual(state.mcpRequests, ["server/discover", "tools/list", "tools/call"])
+      assert.deepStrictEqual(Object.fromEntries(cart), { [PRODUCT_MILK]: 2 })
+      assert.deepStrictEqual(state.mcpRequests, ["server/discover", "tools/list", "tools/call", "tools/call"])
+      assert.strictEqual(state.mcpHeaders[2]?.["mcp-name"], "silpo_get_my_shopping_cart")
+      assert.strictEqual(state.mcpHeaders[3]?.["mcp-name"], "silpo_get_shopping_cart_by_id")
       for (const headers of state.mcpHeaders) {
         assert.strictEqual(headers["mcp-protocol-version"], "2026-07-28")
         assert.isUndefined(headers["mcp-session-id"])
@@ -295,16 +391,17 @@ describe("MCP protocol versions", () => {
   })
 
   it.effect("falls back to the 2025-11-25 handshake for an older Silpo", () => {
-    const { state, layer } = setup({ era: "legacy", cart: new Map([["p-milk", 2]]) })
+    const { state, layer } = setup({ era: "legacy", cartLines: makeCartLines({ [PRODUCT_MILK]: 2 }) })
     return Effect.gen(function* () {
       yield* connect(OKSANA)
       const cart = yield* readCart(OKSANA)
-      assert.deepStrictEqual(Object.fromEntries(cart), { "p-milk": 2 })
+      assert.deepStrictEqual(Object.fromEntries(cart), { [PRODUCT_MILK]: 2 })
       assert.deepStrictEqual(state.mcpRequests, [
         "server/discover",
         "initialize",
         "notifications/initialized",
         "tools/list",
+        "tools/call",
         "tools/call"
       ])
     }).pipe(Effect.provide(layer))
@@ -315,17 +412,17 @@ describe("MCP protocol versions", () => {
     return Effect.gen(function* () {
       yield* connect(OKSANA)
       yield* readCart(OKSANA)
-      assert.deepStrictEqual(state.mcpRequests, ["server/discover", "tools/list", "tools/call"])
+      assert.deepStrictEqual(state.mcpRequests, ["server/discover", "tools/list", "tools/call", "tools/call"])
     }).pipe(Effect.provide(layer))
   })
 })
 
-describe("the real allowlist", () => {
-  it.effect("reaches no Silpo tool while it is empty", () => {
-    const state = makeState({ cart: new Map([["p-milk", 1]]) })
+describe("an empty allowlist", () => {
+  it.effect("reaches no Silpo tool when no tools are allowlisted", () => {
+    const state = makeState({ cartLines: makeCartLines({ [PRODUCT_MILK]: 1 }) })
     const stores = makeStores()
     const layer = SilpoClient.layer.pipe(
-      Layer.provide(testLayer(state, stores, settingsFor(KEYS, { toolAllowlist: SILPO_TOOL_ALLOWLIST })))
+      Layer.provide(testLayer(state, stores, settingsFor(KEYS, { toolAllowlist: {} })))
     )
     return Effect.gen(function* () {
       yield* connect(OKSANA)
@@ -334,7 +431,7 @@ describe("the real allowlist", () => {
         Effect.all([
           Effect.flip(session.searchProducts("буряк", 5)),
           Effect.flip(session.readCart),
-          Effect.flip(session.applyCartChanges(new Map([[product("p-dill"), 1]])))
+          Effect.flip(session.applyCartChanges(new Map([[product(PRODUCT_DILL), 1]]), metaOf(PRODUCT_DILL)))
         ])
       )
       assert.deepStrictEqual(
@@ -352,97 +449,144 @@ describe("the real allowlist", () => {
 
 describe("cart changes", () => {
   it.effect("refuses a quantity that is not a finite number, before reading or writing", () => {
-    const { state, layer } = setup({ cart: new Map([["p-milk", 1]]) })
+    const { state, layer } = setup({ cartLines: makeCartLines({ [PRODUCT_MILK]: 1 }) })
     return Effect.gen(function* () {
       yield* connect(OKSANA)
       const client = yield* SilpoClient
       const error = yield* Effect.flip(
-        client.withSession(OKSANA, (session) => session.applyCartChanges(new Map([[product("p-milk"), Number.NaN]])))
+        client.withSession(OKSANA, (session) =>
+          session.applyCartChanges(new Map([[product(PRODUCT_MILK), Number.NaN]]))
+        )
       )
       assert.strictEqual(error._tag, "SilpoInvalidInput")
       const search = yield* Effect.flip(client.withSession(OKSANA, (session) => session.searchProducts("", 5)))
       assert.strictEqual(search._tag, "SilpoInvalidInput")
       assert.deepStrictEqual(state.writes, [])
-      assert.deepStrictEqual(Object.fromEntries(state.cart), { "p-milk": 1 })
+      assert.deepStrictEqual(cartQuantities(state), { [PRODUCT_MILK]: 1 })
     }).pipe(Effect.provide(layer))
   })
 
-  it.effect("applies the wanted cart as one diff and returns what changed", () => {
-    const { state, layer } = setup({
-      cart: new Map([
-        ["p-milk", 1],
-        ["p-bread", 2]
+  it.effect("applies removes, updates (preserving comments) and adds as batched calls and returns what changed", () => {
+    const initial = makeCartLines({
+      [PRODUCT_MILK]: { quantity: 1, comment: "не з краю полиці" },
+      [PRODUCT_BREAD]: 2
+    })
+    const milkLineId = initial.get(PRODUCT_MILK)?.id ?? ""
+    const breadLineId = initial.get(PRODUCT_BREAD)?.id ?? ""
+    const { state, layer } = setup({ cartLines: initial })
+    return Effect.gen(function* () {
+      yield* connect(OKSANA)
+      const result = yield* (yield* SilpoClient).withSession(OKSANA, (session) =>
+        session.applyCartChanges(
+          new Map([
+            [product(PRODUCT_MILK), 3],
+            [product(PRODUCT_BREAD), 0],
+            [product(PRODUCT_DILL), 1]
+          ]),
+          metaOf(PRODUCT_DILL)
+        )
+      )
+      assert.deepStrictEqual(sorted(result.changed), [
+        { productId: product(PRODUCT_MILK), from: 1, to: 3, companyId: COMPANY_ID, branchId: BRANCH_ID },
+        { productId: product(PRODUCT_BREAD), from: 2, to: 0, companyId: COMPANY_ID, branchId: BRANCH_ID },
+        { productId: product(PRODUCT_DILL), from: 0, to: 1, companyId: COMPANY_ID, branchId: BRANCH_ID }
       ])
+      assert.deepStrictEqual(result.notApplied, [])
+      assert.isTrue(result.verified)
+      assert.deepStrictEqual(state.writes, [
+        { tool: "silpo_remove_cart_products", products: [{ id: breadLineId }] },
+        {
+          tool: "silpo_update_cart_products",
+          products: [{ id: milkLineId, quantity: 3, comment: "не з краю полиці" }]
+        },
+        {
+          tool: "silpo_add_cart_products",
+          products: [{ productId: PRODUCT_DILL, companyId: COMPANY_ID, branchId: BRANCH_ID, quantity: 1 }]
+        }
+      ])
+      assert.strictEqual(state.cartLines.get(PRODUCT_MILK)?.comment, "не з краю полиці")
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("does not retry a failed write, and reads the cart again to see what happened", () => {
+    const { state, layer } = setup({
+      cartLines: makeCartLines({ [PRODUCT_MILK]: 1 }),
+      loseAnswerFor: new Set([PRODUCT_DILL]),
+      rejectWriteFor: new Set([PRODUCT_MILK])
     })
     return Effect.gen(function* () {
       yield* connect(OKSANA)
       const result = yield* (yield* SilpoClient).withSession(OKSANA, (session) =>
         session.applyCartChanges(
           new Map([
-            [product("p-milk"), 3],
-            [product("p-bread"), 0],
-            [product("p-dill"), 1]
-          ])
+            [product(PRODUCT_DILL), 1],
+            [product(PRODUCT_MILK), 4]
+          ]),
+          metaOf(PRODUCT_DILL)
         )
       )
-      assert.deepStrictEqual(sorted(result.changed), [
-        { productId: product("p-bread"), from: 2, to: 0 },
-        { productId: product("p-dill"), from: 0, to: 1 },
-        { productId: product("p-milk"), from: 1, to: 3 }
+      assert.deepStrictEqual(result.changed, [
+        { productId: product(PRODUCT_DILL), from: 0, to: 1, companyId: COMPANY_ID, branchId: BRANCH_ID }
       ])
-      assert.deepStrictEqual(result.notApplied, [])
-      assert.isTrue(result.verified)
-      assert.deepStrictEqual(state.writes, [
-        { tool: "PLACEHOLDER_update_cart_item", productId: "p-milk", quantity: 3 },
-        { tool: "PLACEHOLDER_remove_cart_item", productId: "p-bread" },
-        { tool: "PLACEHOLDER_add_cart_item", productId: "p-dill", quantity: 1 }
-      ])
+      assert.deepStrictEqual(result.notApplied, [product(PRODUCT_MILK)])
+      assert.strictEqual(state.writes.filter((write) => write.tool === "silpo_add_cart_products").length, 1)
+      assert.strictEqual(state.writes.filter((write) => write.tool === "silpo_update_cart_products").length, 1)
     }).pipe(Effect.provide(layer))
   })
 
-  it.effect("does not retry a failed write, and reads the cart again to see what happened", () => {
-    const { state, layer } = setup({ loseAnswerFor: new Set(["p-dill"]), rejectWriteFor: new Set(["p-beet"]) })
+  it.effect("detects a silently dropped product when re-reading the cart", () => {
+    const { layer } = setup({ silentlyDropFor: new Set([PRODUCT_GHOST]) })
     return Effect.gen(function* () {
       yield* connect(OKSANA)
       const result = yield* (yield* SilpoClient).withSession(OKSANA, (session) =>
-        session.applyCartChanges(
-          new Map([
-            [product("p-dill"), 1],
-            [product("p-beet"), 2]
-          ])
-        )
+        session.applyCartChanges(new Map([[product(PRODUCT_GHOST), 1]]), metaOf(PRODUCT_GHOST))
       )
-      assert.deepStrictEqual(result.changed, [{ productId: product("p-dill"), from: 0, to: 1 }])
-      assert.deepStrictEqual(result.notApplied, [product("p-beet")])
-      assert.strictEqual(state.writes.filter((write) => write.productId === "p-dill").length, 1)
-      assert.strictEqual(state.writes.filter((write) => write.productId === "p-beet").length, 1)
+      assert.deepStrictEqual(result.changed, [])
+      assert.deepStrictEqual(result.notApplied, [product(PRODUCT_GHOST)])
+      assert.isTrue(result.verified)
     }).pipe(Effect.provide(layer))
   })
 
-  it.effect("undoes the recorded diff against the cart as it is now, leaving the Member's own edits", () => {
-    const { state, layer } = setup({ cart: new Map([["p-milk", 1]]) })
-    return Effect.gen(function* () {
-      const connection = yield* connect(OKSANA)
-      const client = yield* SilpoClient
-      const applied = yield* client.withSession(OKSANA, (session) =>
-        session.applyCartChanges(
-          new Map([
-            [product("p-milk"), 3],
-            [product("p-dill"), 1]
-          ])
+  it.effect(
+    "undoes updates, additions, and removals against the cart as it is now, leaving the Member's own edits",
+    () => {
+      const { state, layer } = setup({
+        cartLines: makeCartLines({ [PRODUCT_MILK]: 1, [PRODUCT_BREAD]: 2 })
+      })
+      return Effect.gen(function* () {
+        const connection = yield* connect(OKSANA)
+        const client = yield* SilpoClient
+        const applied = yield* client.withSession(OKSANA, (session) =>
+          session.applyCartChanges(
+            new Map([
+              [product(PRODUCT_MILK), 3],
+              [product(PRODUCT_BREAD), 0],
+              [product(PRODUCT_DILL), 1]
+            ]),
+            metaOf(PRODUCT_DILL)
+          )
         )
-      )
-      state.cart.set("p-dill", 5)
-      const undone = yield* client.withSession(
-        OKSANA,
-        (session) => session.undoCartChanges(applied.changed),
-        connection.id
-      )
-      assert.deepStrictEqual(undone.restored, [{ productId: product("p-milk"), from: 3, to: 1 }])
-      assert.deepStrictEqual(undone.notRestored, [product("p-dill")])
-      assert.deepStrictEqual(Object.fromEntries(state.cart), { "p-milk": 1, "p-dill": 5 })
-    }).pipe(Effect.provide(layer))
-  })
+        // Member edits dill after the sync; undo must leave dill alone, restore milk and re-add bread.
+        const dillLine = state.cartLines.get(PRODUCT_DILL)
+        if (dillLine !== undefined) dillLine.quantity = 5
+        const undone = yield* client.withSession(
+          OKSANA,
+          (session) => session.undoCartChanges(applied.changed),
+          connection.id
+        )
+        assert.deepStrictEqual(sorted(undone.restored), [
+          { productId: product(PRODUCT_MILK), from: 3, to: 1, companyId: COMPANY_ID, branchId: BRANCH_ID },
+          { productId: product(PRODUCT_BREAD), from: 0, to: 2, companyId: COMPANY_ID, branchId: BRANCH_ID }
+        ])
+        assert.deepStrictEqual(undone.notRestored, [product(PRODUCT_DILL)])
+        assert.deepStrictEqual(cartQuantities(state), {
+          [PRODUCT_MILK]: 1,
+          [PRODUCT_BREAD]: 2,
+          [PRODUCT_DILL]: 5
+        })
+      }).pipe(Effect.provide(layer))
+    }
+  )
 })
 
 describe("who may use a cart", () => {

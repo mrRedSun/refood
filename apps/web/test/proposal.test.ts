@@ -56,7 +56,11 @@ describe("a proposed change", () => {
     ],
     ["update_shopping_list_items", { ...list, items: [] }, "Remove from the list: Milk"],
     ["silpo_sync_cart", { items: [{ productId: "plain", quantity: 0 }] }, "Silpo cart: remove “Plain milk”"],
-    ["silpo_sync_cart", { items: [{ productId: "plain", quantity: 3 }] }, "Silpo cart: “Plain milk” × 3"],
+    [
+      "silpo_sync_cart",
+      { items: [{ productId: "plain", quantity: 3, companyId: "co-1", branchId: "br-1" }] },
+      "Silpo cart: “Plain milk” × 3"
+    ],
     ["update_kitchen_notes", { change: { _tag: "Add", text: "No nuts" } }, "Save the note “No nuts”"],
     ["update_kitchen_notes", { change: { _tag: "Remove", id: noteId, version: 1 } }, "Delete the note “No pork”"],
     ["import_recipe_from_url", { url: "https://example.org/soup" }, "Import the recipe from https://example.org/soup"]

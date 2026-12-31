@@ -12,10 +12,9 @@ import {
   type StoredSilpoConnection
 } from "@refood/domain"
 import { Effect, Layer, Option, Redacted, Semaphore } from "effect"
-import { SilpoSettings, type SilpoSettingsShape } from "../../src/index.ts"
+import { SILPO_TOOL_ALLOWLIST, SilpoSettings, type SilpoSettingsShape } from "../../src/index.ts"
 import { parseTokenKeys } from "../../src/Settings.ts"
 import { fakeSilpoHttp, type FakeSilpoState } from "./FakeSilpo.ts"
-import { TEST_ALLOWLIST } from "./TestAllowlist.ts"
 
 // In-memory ports with the semantics packages/db promises, for tests.
 
@@ -48,7 +47,7 @@ export const settingsFor = (
       clientMetadataUrl: Option.some("https://refood.example/oauth/silpo-client.json"),
       scope: Option.none(),
       ...parsed,
-      toolAllowlist: TEST_ALLOWLIST,
+      toolAllowlist: SILPO_TOOL_ALLOWLIST,
       ...overrides
     }))
   )

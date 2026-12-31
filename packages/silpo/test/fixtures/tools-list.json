@@ -1,124 +1,1074 @@
 {
+  "protocolVersion": "2026-07-28",
   "tools": [
     {
-      "name": "PLACEHOLDER_search_products",
-      "description": "Search the catalogue for products matching a query.",
+      "name": "silpo_find_products_batch",
+      "description": "Search for multiple products at once (semicolon-separated, max 30). Prefer getting branchId/deliveryType/timeslot from silpo_get_shopping_cart_by_id (existing cart).\n\nEMPTY ENTRIES: Empty strings and whitespace-only entries in `products` are silently skipped rather than searched — check meta.droppedCount to see how many were skipped, and summary will note it too. This never causes an error; querying with all-empty/whitespace entries still returns success:true with an empty queries array.\n\nSEARCH BY ARTICLE CODE OR BARCODE: The `products` search terms accept exact numeric article codes (externalProductId) and barcodes (e.g. a scanned EAN-13 like \"4820012683178\") in addition to free-text names — pass the digit string as-is, no special formatting needed. Numeric codes are the most reliable match: prefer them over fuzzy name matching whenever already known (e.g. from a silpo_get_my_offline_orders receipt line's lagerId, a silpo_get_my_online_orders result, or a cart/favorites entry) — it eliminates ambiguity from product names. NOTE: products with zero stock at this branch may not appear in results even when searched by their exact code — a missing result does NOT confirm the product doesn't exist, it may just be temporarily out of stock here.\n\nRESULT COUNT: queries[].totalFound is the real number of matches for that query — it can be larger than queries[].products.length if limit was smaller than the match count. If totalFound > products.length, more matches exist; increase limit or re-query to see them.\n\nPACKAGE SIZE: displayRatio shows the actual content of one unit (e.g. \"400г\", \"10 шт\") — use it together with step to compute how many units to add for a requested weight/volume/count. step alone only tells you the minimum increment (e.g. step=1 unit), not what one unit contains.\n\nWEIGHTED PRODUCT UNITS: For weighted=true products, step and quantity (in silpo_add_cart_products and silpo_update_cart_products) are ALWAYS expressed in KILOGRAMS — regardless of what unit displayRatio shows (e.g. displayRatio=\"100г\" does NOT mean step is in units of 100g; step=0.35 always means 0.35 kg = 350g). Convert any requested weight to kilograms before computing quantity for weighted products. displayRatio is only for describing/pricing context to the user, never for unit conversion of step/quantity.\n\nBUDGET: If user mentions a budget, ALWAYS fill the cart as close to the budget limit as possible. Maximize the total spend without exceeding it — add more items or increase quantities to use the full budget.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "query": { "type": "string", "minLength": 1, "maxLength": 200 },
-          "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
+          "branchId": {
+            "type": "string",
+            "description": "Branch ID from silpo_get_shopping_cart_by_id or silpo_get_available_delivery_types"
+          },
+          "deliveryType": {
+            "type": "string",
+            "enum": [
+              "Unknown",
+              "SelfPickup",
+              "DeliveryHome",
+              "DeliveryFlat",
+              "DeliveryOffice",
+              "DeliveryGlovo",
+              "DeliveryExpress",
+              "DeliveryExpressFood",
+              "JustIn",
+              "LongDelivery",
+              "JustInPost",
+              "NovaPoshta",
+              "DeliveryExpressByPromise",
+              "WideAssortDelivery",
+              "B2B",
+              "PreOrder"
+            ],
+            "description": "Delivery type"
+          },
+          "timeslotStart": {
+            "type": "string",
+            "description": "Timeslot start"
+          },
+          "timeslotEnd": {
+            "type": "string",
+            "description": "Timeslot end"
+          },
+          "products": {
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Array of product names to search for (max 30)"
+          },
+          "limit": {
+            "description": "Results per search (default: 30)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
         },
-        "required": ["query", "limit"]
+        "required": ["branchId", "deliveryType", "timeslotStart", "timeslotEnd", "products"]
       },
       "outputSchema": {
         "type": "object",
         "properties": {
-          "products": { "type": "array", "items": { "$ref": "#/$defs/product" } }
-        },
-        "required": ["products"],
-        "$defs": {
-          "product": {
-            "type": "object",
-            "properties": {
-              "id": { "type": "string" },
-              "title": { "type": "string" },
-              "price": { "type": "number" },
-              "unit": { "type": "string" },
-              "inStock": { "type": "boolean" }
-            },
-            "required": ["id", "title", "price", "unit", "inStock"]
-          }
-        }
-      }
-    },
-    {
-      "name": "PLACEHOLDER_get_product",
-      "description": "Details and availability of one product.",
-      "inputSchema": {
-        "type": "object",
-        "properties": { "productId": { "type": "string" } },
-        "required": ["productId"]
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "product": {
-            "type": "object",
-            "properties": {
-              "id": { "type": "string" },
-              "title": { "type": "string" },
-              "price": { "type": "number" },
-              "unit": { "type": "string" },
-              "inStock": { "type": "boolean" },
-              "description": { "type": "string" }
-            },
-            "required": ["id", "title", "price", "unit", "inStock"]
-          }
-        },
-        "required": ["product"]
-      }
-    },
-    {
-      "name": "PLACEHOLDER_get_cart",
-      "description": "The lines in the shopper's cart.",
-      "inputSchema": { "type": "object", "properties": {} },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "items": {
+          "success": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "queries": {
             "type": "array",
             "items": {
               "type": "object",
-              "properties": { "productId": { "type": "string" }, "quantity": { "type": "number" } },
-              "required": ["productId", "quantity"]
+              "properties": {
+                "query": {
+                  "type": "string"
+                },
+                "totalFound": {
+                  "type": "number"
+                },
+                "products": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "slug": {
+                        "type": "string"
+                      },
+                      "price": {
+                        "type": "number"
+                      },
+                      "displayPrice": {
+                        "type": "number"
+                      },
+                      "oldPrice": {
+                        "type": ["number", "null"]
+                      },
+                      "stock": {
+                        "type": "number"
+                      },
+                      "available": {
+                        "type": "boolean"
+                      },
+                      "image": {
+                        "type": ["string", "null"]
+                      },
+                      "weighted": {
+                        "type": "boolean"
+                      },
+                      "step": {
+                        "type": "number"
+                      },
+                      "displayRatio": {
+                        "type": ["string", "null"]
+                      },
+                      "specialPrices": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "price": {
+                                  "type": "number"
+                                },
+                                "count": {
+                                  "type": "number"
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "description": "\"every\" — 1 unit per `count` costs `price`. \"from\" — at qty >= `count`, ALL units cost `price`."
+                                }
+                              },
+                              "required": ["price", "count", "type"],
+                              "additionalProperties": false
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Bundle pricing, not a percentage or flat discount — see the `type` field for how `price`/`count` combine."
+                      },
+                      "companyId": {
+                        "type": ["string", "null"]
+                      },
+                      "branchId": {
+                        "type": ["string", "null"]
+                      },
+                      "externalProductId": {
+                        "type": ["number", "null"]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "slug",
+                      "price",
+                      "displayPrice",
+                      "oldPrice",
+                      "stock",
+                      "available",
+                      "image",
+                      "weighted",
+                      "step",
+                      "displayRatio",
+                      "specialPrices",
+                      "companyId",
+                      "branchId",
+                      "externalProductId"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["query", "totalFound", "products"],
+              "additionalProperties": false
+            }
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "totalQueries": {
+                "type": "number"
+              },
+              "totalProducts": {
+                "type": "number"
+              },
+              "droppedCount": {
+                "type": "number",
+                "description": "Number of empty/whitespace-only entries in the input that were skipped rather than searched"
+              }
+            },
+            "required": ["totalQueries", "totalProducts", "droppedCount"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["success", "summary", "queries", "meta"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "silpo_get_products",
+      "description": "Browse products at a Silpo branch with filters. At least one filter required: category, mustHavePromotion, promotionCode, or set. Prefer getting branchId/deliveryType/timeslot from silpo_get_shopping_cart_by_id (existing cart). NOTE: promotionCode automatically enables mustHavePromotion.\n\nTIMESLOT: timeslotStart/timeslotEnd are not validated against real delivery windows. A nonexistent or unavailable window returns the full catalog with the same meta.total as a real window; every item's stock is 0, but zero-stock items stay in the results and count unless inStock: true is also set. Always source timeslotStart/timeslotEnd from silpo_get_time_slots. Set inStock: true to exclude zero-stock results — note a real window with no current stock also returns 0 with inStock: true, so 0 results does not by itself distinguish an invalid window from a genuinely empty one.\n\nPRICE FILTERS: fromPrice/toPrice filter by displayPrice, NOT price — for weighted products (weighted: true) these can differ significantly (displayPrice is a per-display-unit price, e.g. price=88.11/displayPrice=8.81 for a weighted item priced per ~100g-equivalent; they are always equal for unit-counted products). If the user gives a budget in terms of the actual amount they will pay, prefer filtering the returned products array yourself by price after fetching, rather than relying on fromPrice/toPrice, to avoid excluding/including weighted items incorrectly.\n\nSORT ORDER: sortBy/sortDirection are NOT applied across the full result set. The API splits results into up to 4 fixed-order groups — (1) in-stock + weighted, (2) in-stock + unit-counted, (3) out-of-stock + weighted, (4) out-of-stock + unit-counted — sorting correctly WITHIN each group, but the groups themselves are concatenated in that fixed order regardless of sortDirection. Set inStock: true to drop groups 3-4 entirely (still leaves the weighted/unit split within the remaining in-stock results). There is no filter to eliminate the weighted/unit split.\nBecause of this, results can visibly \"jump\" or dip at every group boundary (e.g. a single weighted item priced higher than the whole in-stock unit-counted block that follows it) — this is expected upstream behavior, not a bug. Never assume the first or last item in a page is the true min/max price, and never assume a lower price appearing later in the list means sorting is broken — only trust min/max within a single unbroken run of the same stock-status AND weighted-status.\n\nPACKAGE SIZE: displayRatio shows the actual content of one unit (e.g. \"400г\", \"10 шт\") — use it together with step to compute quantities for a requested weight/volume/count.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "branchId": {
+            "type": "string",
+            "description": "Branch ID from silpo_get_shopping_cart_by_id or silpo_get_available_delivery_types"
+          },
+          "deliveryType": {
+            "type": "string",
+            "enum": [
+              "Unknown",
+              "SelfPickup",
+              "DeliveryHome",
+              "DeliveryFlat",
+              "DeliveryOffice",
+              "DeliveryGlovo",
+              "DeliveryExpress",
+              "DeliveryExpressFood",
+              "JustIn",
+              "LongDelivery",
+              "JustInPost",
+              "NovaPoshta",
+              "DeliveryExpressByPromise",
+              "WideAssortDelivery",
+              "B2B",
+              "PreOrder"
+            ],
+            "description": "Delivery type"
+          },
+          "timeslotStart": {
+            "type": "string",
+            "description": "Timeslot start — source from silpo_get_time_slots. Not validated; a nonexistent window returns unfiltered results — see tool description."
+          },
+          "timeslotEnd": {
+            "type": "string",
+            "description": "Timeslot end — source from silpo_get_time_slots. Not validated; a nonexistent window returns unfiltered results — see tool description."
+          },
+          "mustHavePromotion": {
+            "description": "Only show promotional products",
+            "type": "boolean"
+          },
+          "category": {
+            "description": "Category filter",
+            "type": "string"
+          },
+          "promotionCode": {
+            "description": "Promotion code from silpo_get_promotions",
+            "type": "string"
+          },
+          "inStock": {
+            "description": "Only show in-stock products. Excludes zero-stock results from an invalid timeslot too, but 0 results does not by itself confirm the timeslot was invalid — see tool description. Removes ONE of two sort-order groupings — see tool description (does NOT fix the separate unit/weighted grouping)",
+            "type": "boolean"
+          },
+          "set": {
+            "description": "Set slug from silpo_get_product_sets to browse products in that set",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Max results (default: 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "description": "Skip items for pagination",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sortBy": {
+            "description": "Sort field (default: popularity) — see tool description for sort order caveats",
+            "type": "string",
+            "enum": [
+              "popularity",
+              "score",
+              "title",
+              "price",
+              "promotion",
+              "productsList",
+              "slugsList",
+              "guestRating",
+              "carouselList"
+            ]
+          },
+          "sortDirection": {
+            "description": "Sort direction — see tool description for sort order caveats",
+            "type": "string",
+            "enum": ["asc", "desc"]
+          },
+          "fromPrice": {
+            "description": "Min price — filters by displayPrice, not price. See tool description for the difference (matters for weighted products)",
+            "type": "number"
+          },
+          "toPrice": {
+            "description": "Max price — filters by displayPrice, not price. See tool description for the difference (matters for weighted products)",
+            "type": "number"
+          }
+        },
+        "required": ["branchId", "deliveryType", "timeslotStart", "timeslotEnd"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "price": {
+                  "type": "number"
+                },
+                "displayPrice": {
+                  "type": "number"
+                },
+                "oldPrice": {
+                  "type": ["number", "null"]
+                },
+                "stock": {
+                  "type": "number"
+                },
+                "available": {
+                  "type": "boolean"
+                },
+                "image": {
+                  "type": ["string", "null"]
+                },
+                "weighted": {
+                  "type": "boolean"
+                },
+                "step": {
+                  "type": "number"
+                },
+                "displayRatio": {
+                  "type": ["string", "null"]
+                },
+                "specialPrices": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "price": {
+                            "type": "number"
+                          },
+                          "count": {
+                            "type": "number"
+                          },
+                          "type": {
+                            "type": "string",
+                            "description": "\"every\" — 1 unit per `count` costs `price`. \"from\" — at qty >= `count`, ALL units cost `price`."
+                          }
+                        },
+                        "required": ["price", "count", "type"],
+                        "additionalProperties": false
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Bundle pricing, not a percentage or flat discount — see the `type` field for how `price`/`count` combine."
+                },
+                "companyId": {
+                  "type": ["string", "null"]
+                },
+                "branchId": {
+                  "type": ["string", "null"]
+                },
+                "externalProductId": {
+                  "type": ["number", "null"]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "slug",
+                "price",
+                "displayPrice",
+                "oldPrice",
+                "stock",
+                "available",
+                "image",
+                "weighted",
+                "step",
+                "displayRatio",
+                "specialPrices",
+                "companyId",
+                "branchId",
+                "externalProductId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "limit": {
+                "type": "number"
+              },
+              "offset": {
+                "type": "number"
+              },
+              "total": {
+                "type": "number"
+              }
+            },
+            "required": ["limit", "offset", "total"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["success", "summary", "products", "meta"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "silpo_get_my_shopping_cart",
+      "description": "Get the authenticated user's shopping cart ID. START HERE — use this first, then silpo_get_shopping_cart_by_id to get branchId, deliveryType, and timeslot for product searches.\n\nIf exists=false (no cart found yet for this user), you MUST call silpo_create_shopping_cart to create one before doing anything else with the cart — do NOT call silpo_get_shopping_cart_by_id or any cart-modifying tool with a null shoppingCartId.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "shoppingCartId": {
+            "type": ["string", "null"]
+          },
+          "exists": {
+            "type": "boolean",
+            "description": "false if the user has no shopping cart yet — call silpo_create_shopping_cart in that case"
+          }
+        },
+        "required": ["success", "shoppingCartId", "exists"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "silpo_create_shopping_cart",
+      "description": "Create a shopping cart for the authenticated user.\n\nONLY call this tool if silpo_get_my_shopping_cart returned exists=false. Do NOT call this tool if a cart already exists — use the shoppingCartId from silpo_get_my_shopping_cart instead. This endpoint is idempotent per user: if a cart already exists, it returns that same existing shoppingCartId instead of creating a duplicate, so calling it when a cart already exists is safe but unnecessary.\n\nREQUIRED WORKFLOW BEFORE CALLING THIS TOOL:\n1. Call silpo_find_address to get latitude/longitude/city/street/houseNumber/district for the user's address — map houseNumber to the \"house\" param here.\n2. Call silpo_get_available_delivery_types with that latitude/longitude to get deliveryType + branchId. If branchId is null (SelfPickup or NovaPoshta), call silpo_list_branches (hasPickup=true or hasNP=true) to resolve branchId.\n3. Call silpo_get_time_slots with the resolved branchId + deliveryType to get an available timeslot.\n\nFIELD GUIDE:\n- addressType/latitude/longitude/city/street/house/district — from silpo_find_address (latitude/longitude as numbers; houseNumber → house)\n- deliveryType/branchId — from silpo_get_available_delivery_types (or silpo_list_branches for SelfPickup/NovaPoshta)\n- timeslot — from silpo_get_time_slots\n\nAFTER THIS TOOL: use the returned shoppingCartId with silpo_get_shopping_cart_by_id to view the created cart and confirm delivery settings.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "addressType": {
+            "type": "string",
+            "enum": ["self-pickup", "house", "flat", "office", "point", "nova-poshta"],
+            "description": "Address type"
+          },
+          "latitude": {
+            "type": "number",
+            "description": "From silpo_find_address addresses[].latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "description": "From silpo_find_address addresses[].longitude"
+          },
+          "city": {
+            "description": "From silpo_find_address addresses[].city",
+            "type": "string"
+          },
+          "street": {
+            "description": "From silpo_find_address addresses[].street",
+            "type": "string"
+          },
+          "house": {
+            "description": "From silpo_find_address addresses[].houseNumber",
+            "type": "string"
+          },
+          "district": {
+            "description": "From silpo_find_address addresses[].district",
+            "type": "string"
+          },
+          "deliveryType": {
+            "type": "string",
+            "enum": [
+              "SelfPickup",
+              "DeliveryHome",
+              "LongDelivery",
+              "DeliveryExpressByPromise",
+              "WideAssortDelivery",
+              "B2B",
+              "PreOrder",
+              "NovaPoshta"
+            ],
+            "description": "Delivery type from silpo_get_available_delivery_types"
+          },
+          "timeslot": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "description": "Start time ISO format"
+              },
+              "end": {
+                "type": "string",
+                "description": "End time ISO format"
+              }
+            },
+            "required": ["start", "end"],
+            "description": "Delivery timeslot from silpo_get_time_slots"
+          },
+          "branchId": {
+            "type": "string",
+            "description": "Branch ID from silpo_get_available_delivery_types or silpo_list_branches"
+          }
+        },
+        "required": ["addressType", "latitude", "longitude", "deliveryType", "timeslot", "branchId"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "shoppingCartId": {
+            "type": "string"
+          }
+        },
+        "required": ["success", "summary", "shoppingCartId"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "silpo_get_shopping_cart_by_id",
+      "description": "View detailed shopping cart contents including products, delivery settings, totals, and errors/warnings.\n\nRESPONSE FIELDS GUIDE:\n- cart.shipments[0].branchId — use as branchId for product searches\n- cart.deliveryType — use as deliveryType for product searches\n- cart.timeslot.start / cart.timeslot.end — use as timeslotStart/timeslotEnd for product searches\n- cart.shipments[].products[].productId — the products that are ALREADY in the cart. Use it to check whether a product you want is in the cart before you add it: if it is, change its quantity with silpo_update_cart_products, never send it to silpo_add_cart_products (Silpo rejects the whole add call). productId + companyId go to silpo_add_cart_products only to put back a product that was removed or to fill another cart.\n- cart.shipments[].products[].id — the cart's own line-item id, distinct from productId — use for silpo_update_cart_products (changing quantity) and silpo_remove_cart_products (removing a product)\n- cart.shipments[].products[].quantity and .comment — the current values. silpo_update_cart_products sets the quantity to an absolute value and ERASES the comment if you do not send it back, so read both here right before you update a line.\n- cart.calculation.validations[] — errors/warnings that block checkout. validations[].message is a STABLE, dot-namespaced identifier (e.g. \"order.payment_types.disabled\", \"product.offer.stock.max\") — NOT a human-readable sentence. Match against these known identifiers rather than trying to parse or translate the string directly; validations[].context carries the structured data (amounts, reasons, etc.) needed to build a user-facing message yourself.\n- STOCK ERRORS: a validations[] entry with message \"product.offer.stock.max\" and context {productId, markdownGroup, stock} means the quantity of that product in the cart is above what Silpo has (context.stock). Silpo keeps the quantity as it was sent and does not reject or cut it, so this entry is the only sign, and it blocks checkout. Find the line by context.productId, lower its quantity to at most context.stock with silpo_update_cart_products (or remove the line), and tell the user the available amount. Do NOT report the cart as ready while such an entry is present.\n- cart.calculation.total — full order total before discounts\n- cart.calculation.totalAfterDiscounts — the actual amount the user will PAY (always show this to the user, not total)\n- SELFPICKUP FEE: cart.calculation.serviceFee.total is a flat fee for SelfPickup carts (shown to the user at checkout as \"Сервісний збір\" / \"Service fee\"), included in cart.calculation.total but with no line item of its own elsewhere — total = productsTotal + delivery.total + serviceFee.total. It is 0 for other delivery types.\n- BUDGET CHECK: If the user stated a budget for this cart, compare it against cart.calculation.totalAfterDiscounts. If it exceeds the budget, you MUST go back to silpo_update_cart_products / silpo_remove_cart_products to reduce the cart, then call this tool again to re-verify — do NOT report the cart as complete while over budget.\n- cart.calculation.certificatesTotal — total discount applied from gift certificates\n- cart.calculation.delivery.totalWeight — total weight\n- DELIVERY DISCOUNT: cart.calculation.delivery.subTotal is the flat/undiscounted delivery cost; cart.calculation.delivery.subDiscount is how much of it was discounted (subTotal - subDiscount = delivery.total). subDiscount does NOT tell you WHY the discount was applied — order-total tiers (silpo_get_time_slots slots[].deliveryCostMap) are one cause, but not the only one (e.g. premium subscription perks can also override delivery cost independently of order total). Don't assume tier-based logic explains every subDiscount.\n- PAYMENT METHODS: cart.calculation.payment.types[] lists every payment method with its availability (types[].available) — use this, NOT cart.paymentType (which only reflects the currently-selected type, defaulting to \"Unknown\" until the user picks one at checkout). cart.calculation.payment.type is the currently-selected/effective type for the total shown. If a method has available:false, check cart.calculation.payment.loan (for BNPL) or cart.calculation.validations[] (message \"order.payment_types.disabled\") for why — e.g. BNPL commonly requires a minimum order total.\n\nEXPRESS DELIVERY:\n- If cart.deliveryType = \"DeliveryExpressByPromise\": order will be delivered in ~cart.calculation.delivery.deliveryExpressByPromise.promiseTime seconds (convert to minutes for user). Use \"DeliveryHome\" as deliveryType for all other tools (product searches, time slots, etc.).\n- If cart.deliveryType != \"DeliveryExpressByPromise\": check cart.calculation.delivery.deliveryExpressByPromise. If isAvailable=true AND isTemporarilyUnavailable=false — HIGHLIGHT to user: \"Express delivery available! Delivery in ~{promiseTime/60} minutes for ₴{price}\". If user wants express, update cart deliveryType to \"DeliveryExpressByPromise\" via silpo_update_shopping_cart.\n\nTIMESLOT VALIDATION (MANDATORY — DO THIS IMMEDIATELY):\nYou MUST call silpo_get_time_slots IMMEDIATELY after this tool (branchId=cart.shipments[0].branchId, deliveryTypes=[cart.deliveryType], start=now, limit=10). Then check if cart.timeslot (start + end) exists in the returned slots where available=true. If not found or not available — ask user to pick a new timeslot and update via silpo_update_shopping_cart. Do NOT proceed with any other operations until timeslot is confirmed valid.\n\nVALIDATION HANDLING:\n- ERRORS in cart.calculation.validations[] MUST be highlighted to the user — they block checkout\n- WARNINGS MUST be communicated clearly\n- Timeslot times are UTC — always convert to user's local timezone\n\nPLASTIC BAGS: ALWAYS ignore plastic bags (пакет, пакет з пакетів, пакет-майка) when reordering products from this cart — never add them.\n\nCHECKOUT LINK: If checkoutWebLink/checkoutMobileLink are present in the response, ALWAYS show BOTH links to the user — checkoutWebLink labeled \"Оформити на сайті\" and checkoutMobileLink labeled \"Оформити в застосунку\".\n\nNO CHECKOUT LINK MEANS THE CART IS NOT READY: the links are returned only when the cart has products AND cart.calculation.validations[] has no entry with level \"error\". If they are missing, do NOT tell the user the cart is ready, and do NOT invent, guess or reuse a link from earlier: the site's checkout page sends a cart that has errors back to the home page (confirmed for order.cost.min). Tell the user which errors block the checkout, fix what you can, then call this tool again; the links appear as soon as no error is left. The usual blockers:\n- \"timeslot.not_found\": the cart's timeslot is no longer offered. Follow TIMESLOT VALIDATION above: get the slots with silpo_get_time_slots, let the user choose one, set it with silpo_update_shopping_cart, then read the cart again.\n- \"order.cost.min\": the order is below the minimum order amount (the minimum is in the entry's context). Tell the user how much is missing and offer to add products; do not give a link.\n- \"product.offer.stock.max\": see STOCK ERRORS above.\nAn empty cart has no link either.\n\nБАЛАБОНУСИ (BONUS PAY):\nCheck cart.calculation.loyalty after this tool:\n- If bonusRequested is null AND bonusAvailable > 0 AND bonusTotal >= bonusAvailable AND isEnabled is true — ALWAYS propose to user: \"У вас є {bonusAvailable} балабонусів. Бажаєте їх застосувати для оплати замовлення?\"\n- If user agrees — call silpo_update_shopping_cart with bonusRequested = bonusAvailable (or user-specified amount ≤ bonusAvailable)\n- If user declines — proceed without bonuses\n- bonusTotal — total balance the user has; bonusAvailable — amount applicable to this cart",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shoppingCartId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "Cart ID from silpo_get_my_shopping_cart"
+          }
+        },
+        "required": ["shoppingCartId"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "cart": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {},
+            "description": "Full shopping cart object from API"
+          },
+          "loyalty": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "bonusAvailable": {
+                    "type": "number"
+                  },
+                  "bonusTotal": {
+                    "type": "number"
+                  },
+                  "bonusRequested": {
+                    "type": ["number", "null"]
+                  },
+                  "isEnabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["bonusAvailable", "bonusTotal", "bonusRequested", "isEnabled"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Балабонуси loyalty bonus info (null if not available)"
+          },
+          "checkoutWebLink": {
+            "description": "Checkout link for web/desktop. Present only when the cart is non-empty and has no error-level validation; absent means the cart is not ready — fix the blocking errors and read the cart again",
+            "type": "string"
+          },
+          "checkoutMobileLink": {
+            "description": "Checkout link for mobile apps. Present only when the cart is non-empty and has no error-level validation; absent means the cart is not ready",
+            "type": "string"
+          }
+        },
+        "required": ["success", "cart", "loyalty"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "silpo_add_cart_products",
+      "description": "Add products that are NOT yet in the shopping cart. Requires productId, companyId, and branchId from product search results.\n\nBEFORE EVERY CALL — CHECK THE CART (MANDATORY):\n1. Read the cart with silpo_get_shopping_cart_by_id. Reuse a read from earlier in this conversation only if nothing has changed the cart since (a change by the user counts too).\n2. For each product you want, look for its productId in cart.shipments[].products[].productId:\n   - NOT in the cart → put it in THIS call.\n   - ALREADY in the cart → do NOT put it in this call. To add more of it, call silpo_update_cart_products with that line's id (cart.shipments[].products[].id, not productId) and quantity = the quantity now in the cart + the amount to add, and send the line's current comment back too. If the user did not ask for more of it, leave it alone.\n3. List each productId only once per call. To add 3 of a product, send it once with quantity 3.\n4. Put ALL new products into ONE call. Never call this tool once per product and never run several calls in parallel: Silpo limits requests per IP address (the address is shared by all users of this server) and answers an excess with \"Rate limit exceeded\".\n\nIF THE CALL FAILS:\n- \"One or more products are already in the cart\": Silpo rejects the WHOLE call and adds NOTHING when even one productId is already in the cart or is listed twice, and it does not say which one. Do not repeat the same call. Read the cart, split the products as described above, add the new ones here and change the existing ones with silpo_update_cart_products.\n- \"Rate limit exceeded\": Silpo asks to wait several minutes. Tell the user and wait; do not retry in a loop.\n- \"API returned 400 ... Silpo reason: <code>\" and/or \"Field errors: <path>: <code>\": read the code. shopping_cart.products.count.max means the cart is full (Silpo caps the number of lines in a cart): tell the user and do not retry. A field error such as products[2].comment: validation.length.max or products[0].branchId: validation.uuid names the exact value that is wrong: correct that value (shorten the comment, use the real branchId from the search result) and send the call again. Never guess a different cause.\n\nsuccess:true only means the write request was accepted — it does NOT mean the product was actually added. A quantity exceeding stock is kept as you sent it (not rejected, not cut) and surfaces only as an error in cart.calculation.validations[] of silpo_get_shopping_cart_by_id: message \"product.offer.stock.max\", context {productId, markdownGroup, stock}; that error blocks checkout until the quantity is at most context.stock, so lower it with silpo_update_cart_products. This tool's own answer does not mention it. But a nonexistent productId is silently dropped with NO validations[] entry at all and NO error anywhere; the cart is simply unchanged for that product. This is why the verification step below checks product presence directly, not just validations[].\n\nVERIFICATION (MANDATORY — DO THIS IMMEDIATELY):\nYou MUST call silpo_get_shopping_cart_by_id IMMEDIATELY after this tool, using the same shoppingCartId. For EACH productId you just sent, confirm it actually appears in cart.shipments[].products[] — do not rely on validations[] alone, since a nonexistent product produces no validations[] entry. Do NOT tell the user the cart is ready until every productId is confirmed present with no error-level validations[] entries.\n\nSTOCK LIMIT: NEVER add quantity exceeding the product's stock value. Before calling this tool, always check the stock field and inform the user of the maximum available quantity. If user requests more than stock — warn them and cap at stock value.\n\nPLASTIC BAGS: ALWAYS ignore plastic bags (пакет, пакет з пакетів, пакет-майка) — never add them to cart. Skip them silently without asking the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shoppingCartId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "Cart ID from silpo_get_my_shopping_cart"
+          },
+          "products": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "description": "Product ID from find-products or get-products"
+                },
+                "companyId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "description": "Company ID from product search response"
+                },
+                "branchId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "description": "Branch ID from product search response"
+                },
+                "quantity": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Quantity to add. For weight goods, use multiples of addToBasketStep from product data (e.g. 0.5 for 500g step)"
+                },
+                "comment": {
+                  "description": "Special instructions",
+                  "type": "string"
+                }
+              },
+              "required": ["productId", "companyId", "branchId", "quantity"]
+            },
+            "description": "Products to add"
+          }
+        },
+        "required": ["shoppingCartId", "products"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "number"
+                }
+              },
+              "required": ["productId", "quantity"],
+              "additionalProperties": false
             }
           }
         },
-        "required": ["items"]
+        "required": ["success", "summary", "products"],
+        "additionalProperties": false
       }
     },
     {
-      "name": "PLACEHOLDER_add_cart_item",
-      "description": "Put a product that is not in the cart into it.",
+      "name": "silpo_update_cart_products",
+      "description": "Change the quantity of a product already in the shopping cart. Requires the cart line-item id (NOT productId) — call silpo_get_shopping_cart_by_id first and read cart.shipments[].products[].id for the product you want to update.\n\nQUANTITY IS ABSOLUTE: quantity is the new total, not a delta — there is no \"add N more\" mode. To increase an existing quantity, read the product's current quantity from silpo_get_shopping_cart_by_id and send current+N as the new quantity.\n\nONLY FOR PRODUCTS ALREADY IN THE CART: If the product is not yet in the cart, use silpo_add_cart_products instead (it takes productId/companyId/branchId, not id).\n\nCOMMENT IS REPLACED, NOT KEPT: an update replaces the whole line. If you leave comment out, the comment the line has now is deleted (confirmed live: a line with a comment lost it after a quantity-only update). Always send the line's current comment (cart.shipments[].products[].comment) back unchanged, unless the user asked to change or remove it.\n\nONE CALL FOR ALL LINES: put every line you change into a single call (several ids at once are fine). Never call this tool once per line and never run several calls in parallel: Silpo limits requests per IP address (the address is shared by all users of this server) and answers an excess with \"Rate limit exceeded\" — tell the user and wait, do not retry in a loop.\n\nsuccess:true only means the write request was accepted — it does NOT mean the update actually applied.\n\nQUANTITY ABOVE STOCK IS KEPT AND FLAGGED, NOT REJECTED OR CUT: Silpo stores the quantity you asked for (confirmed live: 45 of a product with stock 39 stays 45, also when you raise it again, and for weighed goods too) and adds an ERROR to cart.calculation.validations[]: message \"product.offer.stock.max\", context {productId, markdownGroup, stock}. That error blocks checkout until the quantity is at most context.stock. The answer of this tool says nothing about it, so after the call read cart.calculation.validations[]: for every product.offer.stock.max entry, lower that line to context.stock with this tool (or tell the user what is available) before you call the cart ready.\n\nA well-formed but nonexistent id is silently dropped with NO validations[] entry at all and NO error anywhere; the cart is simply unchanged for that line item. This is why the verification step below checks the actual quantity, not just validations[].\n\nVERIFICATION (MANDATORY — DO THIS IMMEDIATELY):\nYou MUST call silpo_get_shopping_cart_by_id IMMEDIATELY after this tool, using the same shoppingCartId. For EACH id you just sent, confirm its quantity actually changed to what you requested — do not rely on validations[] alone, since a nonexistent id produces no validations[] entry. Do NOT tell the user the cart is ready until every update is confirmed applied.\n\nSTOCK LIMIT: NEVER set quantity above the product's stock value. Before calling this tool, always check the stock field and inform the user of the maximum available quantity. If user requests more than stock — warn them and cap at stock value.",
       "inputSchema": {
         "type": "object",
-        "properties": { "productId": { "type": "string" }, "quantity": { "type": "number", "exclusiveMinimum": 0 } },
-        "required": ["productId", "quantity"]
+        "properties": {
+          "shoppingCartId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "Cart ID from silpo_get_my_shopping_cart"
+          },
+          "products": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "description": "Cart line-item ID from silpo_get_shopping_cart_by_id (cart.shipments[].products[].id) — NOT productId. Each cart line item has both; this tool needs the former."
+                },
+                "quantity": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "The NEW TOTAL quantity — this replaces the current quantity, it does NOT add to it (there is no increment mode). To \"add 2 more\", read the current quantity from silpo_get_shopping_cart_by_id first and send current+2. For weight goods, use multiples of addToBasketStep from product data (e.g. 0.5 for 500g step)"
+                },
+                "comment": {
+                  "description": "Special instructions. Leaving it out ERASES the comment the line has now: send cart.shipments[].products[].comment back unchanged unless the user asked to change it",
+                  "type": "string"
+                }
+              },
+              "required": ["id", "quantity"]
+            },
+            "description": "Products to update"
+          }
+        },
+        "required": ["shoppingCartId", "products"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "number"
+                }
+              },
+              "required": ["id", "quantity"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["success", "summary", "products"],
+        "additionalProperties": false
       }
     },
     {
-      "name": "PLACEHOLDER_update_cart_item",
-      "description": "Set the quantity of a product already in the cart.",
+      "name": "silpo_remove_cart_products",
+      "description": "Remove products from the shopping cart. Requires the cart line-item id (NOT productId) — call silpo_get_shopping_cart_by_id first and read cart.shipments[].products[].id for each product you want to remove.\n\nIMPORTANT: After this action, ALWAYS call silpo_get_shopping_cart_by_id to verify the product(s) are actually gone and report any errors/warnings to the user — success:true only means the request was accepted, not that the removal necessarily applied.",
       "inputSchema": {
         "type": "object",
-        "properties": { "productId": { "type": "string" }, "quantity": { "type": "number", "exclusiveMinimum": 0 } },
-        "required": ["productId", "quantity"]
+        "properties": {
+          "shoppingCartId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "Cart ID from silpo_get_my_shopping_cart"
+          },
+          "products": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "description": "Cart line-item ID from silpo_get_shopping_cart_by_id (cart.shipments[].products[].id) — NOT productId"
+                }
+              },
+              "required": ["id"]
+            },
+            "description": "Products to remove"
+          }
+        },
+        "required": ["shoppingCartId", "products"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": ["id"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["success", "summary", "products"],
+        "additionalProperties": false
       }
     },
     {
-      "name": "PLACEHOLDER_remove_cart_item",
-      "description": "Remove a product from the cart.",
+      "name": "silpo_get_product_details",
+      "description": "Get detailed information about a specific product by branch and slug. Returns product attributes, nutrition info, and image URLs.\n\nCRITICAL: The slug parameter MUST come from the slug field in silpo_find_products_batch or silpo_get_products results. NEVER construct or guess a slug from a product name — slugs are generated by Silpo and cannot be derived from names. If you don't have a slug from a previous search, call silpo_find_products_batch first.\n\nFOR ORDERING, USE OTHER TOOLS: price/stock/available here are branch-specific when hasOfferAtBranch=true (see below), but this tool is for product info/attributes, not for final order decisions — always confirm price and availability via silpo_find_products_batch or the shopping cart itself before telling the user what they will actually pay or adding anything to their cart.\n\nNO OFFER AT BRANCH: Check hasOfferAtBranch — if false, this product has NO real offer at the requested branchId at all (confirmed live: the upstream API silently returns catalog-wide fallback data with a mismatched branchId instead of erroring). When false: price/displayPrice/oldPrice reflect catalog-wide values (NOT what this branch would charge), stock is forced to 0, and available is forced to false — do NOT add this product to the cart or quote this price to the user for this branch; tell them it is not available here. Try silpo_find_products_batch on a different branch/deliveryType if the user needs it elsewhere.\n\nIMAGES: image is a single thumbnail; images is the full gallery (may include the same picture as image plus additional ones). Prefer images for a product detail view.\n\nWEIGHTED: weighted is derived from ratio (\"кг\" = weighted, \"шт\" = unit-counted) when the underlying API omits the weighted flag itself — this keeps it consistent with silpo_find_products_batch/silpo_get_products for the same product.\n\nPACKAGE SIZE: displayRatio shows the actual content of one unit (e.g. \"400г\", \"10 шт\") — use it together with step to compute how many units to add for a requested weight/volume/count. step alone only tells you the minimum increment, not what one unit contains.\n\nWEIGHTED PRODUCT UNITS: For weighted=true products, step is ALWAYS expressed in KILOGRAMS regardless of what unit displayRatio shows (e.g. displayRatio=\"100г\" does NOT mean step is in units of 100g). Convert any requested weight to kilograms before computing quantity for weighted products.",
       "inputSchema": {
         "type": "object",
-        "properties": { "productId": { "type": "string" } },
-        "required": ["productId"]
+        "properties": {
+          "branchId": {
+            "type": "string",
+            "description": "Branch ID from silpo_get_shopping_cart_by_id"
+          },
+          "slug": {
+            "type": "string",
+            "description": "Product slug — MUST be taken from slug field in silpo_find_products_batch or silpo_get_products results. Never construct from name."
+          },
+          "deliveryType": {
+            "type": "string",
+            "description": "Delivery type from silpo_get_shopping_cart_by_id"
+          },
+          "timeslotStart": {
+            "type": "string",
+            "description": "Timeslot start from silpo_get_shopping_cart_by_id"
+          },
+          "timeslotEnd": {
+            "type": "string",
+            "description": "Timeslot end from silpo_get_shopping_cart_by_id"
+          }
+        },
+        "required": ["branchId", "slug", "deliveryType", "timeslotStart", "timeslotEnd"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "product": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "slug": {
+                "type": "string"
+              },
+              "price": {
+                "type": "number"
+              },
+              "displayPrice": {
+                "type": "number"
+              },
+              "oldPrice": {
+                "type": ["number", "null"]
+              },
+              "stock": {
+                "type": "number"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "image": {
+                "type": ["string", "null"]
+              },
+              "weighted": {
+                "type": "boolean"
+              },
+              "step": {
+                "type": "number"
+              },
+              "displayRatio": {
+                "type": ["string", "null"]
+              },
+              "specialPrices": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "price": {
+                          "type": "number"
+                        },
+                        "count": {
+                          "type": "number"
+                        },
+                        "type": {
+                          "type": "string",
+                          "description": "\"every\" — 1 unit per `count` costs `price`. \"from\" — at qty >= `count`, ALL units cost `price`."
+                        }
+                      },
+                      "required": ["price", "count", "type"],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Bundle pricing, not a percentage or flat discount — see the `type` field for how `price`/`count` combine."
+              },
+              "companyId": {
+                "type": ["string", "null"]
+              },
+              "branchId": {
+                "type": ["string", "null"]
+              },
+              "externalProductId": {
+                "type": ["number", "null"]
+              },
+              "hasOfferAtBranch": {
+                "type": "boolean",
+                "description": "False means EITHER this product has no real offer at the requested branchId, OR that could not be verified (branch-specific lookup failed) — in both cases price/displayPrice/oldPrice reflect catalog-wide values, not this branch, and stock/available are forced to 0/false. See tool description."
+              },
+              "ratio": {
+                "type": ["string", "null"]
+              },
+              "url": {
+                "type": "string"
+              },
+              "images": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "attributes": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": ["string", "number"]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "slug",
+              "price",
+              "displayPrice",
+              "oldPrice",
+              "stock",
+              "available",
+              "image",
+              "weighted",
+              "step",
+              "displayRatio",
+              "specialPrices",
+              "companyId",
+              "branchId",
+              "externalProductId",
+              "hasOfferAtBranch",
+              "ratio",
+              "url",
+              "images",
+              "attributes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": ["success", "product"],
+        "additionalProperties": false
       }
     },
     {
-      "name": "PLACEHOLDER_checkout",
-      "description": "Place the order for the cart.",
-      "inputSchema": { "type": "object", "properties": {} }
+      "name": "silpo_checkout",
+      "description": "Place an order for the shopping cart.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shoppingCartId": {
+            "type": "string"
+          }
+        },
+        "required": ["shoppingCartId"]
+      }
     },
     {
-      "name": "PLACEHOLDER_apply_bonus_points",
-      "description": "Spend loyalty points on the cart.",
-      "inputSchema": { "type": "object", "properties": { "points": { "type": "integer" } } }
+      "name": "silpo_apply_bonus_points",
+      "description": "Apply loyalty bonus points to the shopping cart.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "integer"
+          }
+        },
+        "required": ["points"]
+      }
     },
     {
-      "name": "PLACEHOLDER_set_delivery_address",
-      "description": "Choose the delivery address.",
-      "inputSchema": { "type": "object", "properties": { "addressId": { "type": "string" } } }
+      "name": "silpo_find_address",
+      "description": "Look up a delivery address.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "silpo_get_time_slots",
+      "description": "List available delivery time slots.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "branchId": {
+            "type": "string"
+          }
+        },
+        "required": ["branchId"]
+      }
+    },
+    {
+      "name": "silpo_clear_shopping_cart",
+      "description": "Clear every product from the shopping cart.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shoppingCartId": {
+            "type": "string"
+          }
+        },
+        "required": ["shoppingCartId"]
+      }
     }
   ]
 }

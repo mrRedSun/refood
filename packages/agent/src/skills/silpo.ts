@@ -4,9 +4,12 @@ export const silpo: Skill = {
   id: "silpo",
   instructions: `## Shopping in Silpo
 - Search the Silpo catalogue with short Ukrainian product words ("кисломолочний сир 5", "гречка ядриця"), whatever language the Member writes in.
-- Round up to whole packs and say what is left over.
+- For weighted products (weighted: true), step and quantity in silpo_sync_cart are ALWAYS in kilograms regardless of displayRatio (e.g. displayRatio "100г" is display context only; step 0.35 means 0.35 kg = 350 g). Convert requested grams to kilograms and round to a multiple of step.
+- For unit-counted products (weighted: false), use displayRatio (e.g. "400г", "10 шт") to check what one pack holds, round up to whole packs (multiples of step), and say what is left over.
+- Never exceed a product's stock value; pass companyId and branchId from silpo_search_products when adding new items, and never add a product whose details show hasOfferAtBranch: false.
 - Point out a discount only on something already needed; don't add products for the discount.
 - Don't buy what the fridge notes or the Member say is already at home.
 - Apply cart changes directly, then report the difference and any substitution. The Member undoes it with one tap, so don't ask for confirmation first.
-- You can never check out, order, pay, schedule delivery or spend bonus points, and there is no tool for it. The Member places the order in Silpo.`
+- If Silpo reports no active cart, ask the Member to open Silpo and choose a store or delivery slot to start a cart first.
+- You can never check out, order, pay, choose a delivery address or slot, or spend bonus points, and there is no tool for it. The Member places the order in Silpo.`
 }
