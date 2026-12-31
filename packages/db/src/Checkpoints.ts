@@ -13,11 +13,12 @@ import {
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { appendEntry, type Change } from "./Entries.ts"
-import { NotFound } from "./Errors.ts"
+import { NotFound, UndoWindowPassed } from "./Errors.ts"
 import { restoreHousehold } from "./Households.ts"
 import { restoreKitchenNote } from "./KitchenNotes.ts"
 import { restoreMealSlot, restoreWeeklyPlan } from "./Plans.ts"
 import { restoreRecipe } from "./Recipes.ts"
+import { undoWindowDays } from "./Retention.ts"
 import { restoreShoppingList } from "./ShoppingLists.ts"
 import { HouseholdScope } from "./Scope.ts"
 
@@ -42,9 +43,12 @@ export class CheckpointRepository extends Context.Service<
      * Undoes a closed checkpoint, all or nothing, in one transaction: a compare-and-set from
      * `Closed` to `Undone`, a version check of every entry, the restoring writes, and a checkpoint
      * that records the undo itself. Undo runs at most once; a second one is `CheckpointNotUndoable`.
-     * When anything changed since, nothing is undone and the result is `UndoConflict`.
+     * When anything changed since, nothing is undone and the result is `UndoConflict`. A checkpoint
+     * that closed more than the undo window ago is `UndoWindowPassed`.
      */
-    readonly undo: (id: AgentCheckpointId) => Effect.Effect<UndoResult, NotFound | CheckpointNotUndoable | UndoConflict>
+    readonly undo: (
+      id: AgentCheckpointId
+    ) => Effect.Effect<UndoResult, NotFound | CheckpointNotUndoable | UndoConflict | UndoWindowPassed>
   }
 >()("@refood/db/CheckpointRepository") {}
 
@@ -159,12 +163,17 @@ export const CheckpointRepositoryLive = Layer.effect(
             const claimed = yield* sql<{ cart_diff: unknown; cart_connection_id: unknown }>`
               UPDATE agent_checkpoints SET state = 'Undone', undone_at = now()
               WHERE id = ${id} AND household_id = ${scope.householdId} AND state = 'Closed'
+                AND purged_at IS NULL AND closed_at > now() - ${undoWindowDays} * interval '1 day'
               RETURNING cart_diff, cart_connection_id
             `
             const claim = yield* Effect.fromOption(Option.fromNullishOr(claimed[0]), () => undefined).pipe(
               Effect.catch(() =>
-                Effect.flatMap(readState(id), (current) =>
-                  Effect.fail(new CheckpointNotUndoable({ state: current === "Open" ? "Open" : "Undone" }))
+                Effect.flatMap(
+                  readState(id),
+                  (current): Effect.Effect<never, UndoWindowPassed | CheckpointNotUndoable> =>
+                    current === "Closed"
+                      ? Effect.fail(new UndoWindowPassed())
+                      : Effect.fail(new CheckpointNotUndoable({ state: current }))
                 )
               )
             )
