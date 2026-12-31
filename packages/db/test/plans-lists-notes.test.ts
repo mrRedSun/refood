@@ -42,7 +42,13 @@ const v = (version: number) => AggregateVersion.make(version)
 const monday = Schema.decodeUnknownSync(MondayDate)("2026-12-28")
 const items = (...lines: (readonly [string, number])[]) =>
   Schema.decodeUnknownSync(Schema.Array(ShoppingListItem))(
-    lines.map(([name, quantity]) => ({ name, amount: { quantity, unit: "g" } }))
+    lines.map(([name, quantity], index) => ({
+      id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      name,
+      amount: { quantity, unit: "g" },
+      checked: false,
+      source: "plan"
+    }))
   )
 const borshch = Schema.decodeUnknownSync(RecipeContent)({
   title: "Борщ",
@@ -341,11 +347,15 @@ describe.skipIf(!hasTestDatabase)("KitchenNote, WeeklyPlan, MealSlot, ShoppingLi
             readonly change: Effect.Effect<
               { readonly version: AggregateVersion },
               NotFound | RevisionConflict,
-              ChangeContext
+              ChangeContext | HouseholdScope
             >
             readonly later: (
               version: AggregateVersion
-            ) => Effect.Effect<{ readonly version: AggregateVersion }, NotFound | RevisionConflict, ChangeContext>
+            ) => Effect.Effect<
+              { readonly version: AggregateVersion },
+              NotFound | RevisionConflict,
+              ChangeContext | HouseholdScope
+            >
           }
           const cases: readonly Case[] = [
             {

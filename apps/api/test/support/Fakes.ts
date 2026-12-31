@@ -161,7 +161,10 @@ export const fakeRepositories = (state: FakeState) => {
         member.householdId = Option.some(id)
         return view(id)
       }),
-    current: Effect.map(Effect.service(HouseholdScope), (scope) => view(scope.householdId))
+    current: Effect.map(Effect.service(HouseholdScope), (scope) => view(scope.householdId)),
+    get: Effect.die(new Error("Not used by these tests")),
+    rename: () => Effect.die(new Error("Not used by these tests")),
+    targets: Effect.succeed([])
   })
 
   const toInvite = (invite: StoredInvite, now: DateTime.Utc): HouseholdInvite => ({
