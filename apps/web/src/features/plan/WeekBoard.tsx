@@ -58,7 +58,7 @@ const Summary = ({
   const { t } = useI18n()
   const lines = useTargetLines(view.targets)
   return (
-    <div className="mx-4 mt-3 grid shrink-0 grid-cols-[minmax(0,4fr)_minmax(0,2fr)_minmax(0,6fr)] gap-4 rounded-xl border border-border bg-surface px-4 py-3 shadow-card">
+    <div className="mx-4 mt-3 grid shrink-0 grid-cols-[minmax(0,4fr)_minmax(0,3fr)_minmax(0,5fr)] gap-4 rounded-xl border border-border bg-surface px-4 py-3 shadow-card">
       <section aria-label={t.plan.weekTotal}>
         <h2 className="text-caption text-text-muted">{t.plan.weekTotal}</h2>
         {view.slots.length === 0 ? (
