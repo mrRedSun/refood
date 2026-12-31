@@ -128,7 +128,7 @@ Each job works in its own scoped directory on tmpfs, removed on success, failure
 | `REFOOD_IMPORT_NATIVE_VIDEO_BYTES` | 0 | An MP4 up to this size is sent to the model itself; 0 sends sampled frames. |
 | `REFOOD_YTDLP_PATH`, `REFOOD_FFMPEG_PATH`, `REFOOD_FFPROBE_PATH` | the tool's name | Executables, or sandbox wrappers. |
 
-`ImportJobs` starts a job in a fiber it owns and returns its id. Readers subscribe by id, get the latest update first, and can leave without stopping the job; cancel interrupts it. Both check the Household. Jobs are kept in memory, at most 20 running or waiting, until `packages/db` stores them.
+`ImportJobs` starts a job in a fiber it owns and returns its id. Readers subscribe by id, get the latest update first, and can leave without stopping the job; cancel interrupts it. Both check the Household. At most 20 jobs run or wait at once. A job tells an `ImportRecorder` of each update before it publishes it, so what a reader saw is already stored; `packages/mcp-server` supplies the recorder.
 
 `node packages/importer/src/probe.ts <URL>` is an opt-in check against one public video: it runs steps 1 to 7 with the real tools and prints counts and sizes only. It needs `yt-dlp`, `deno`, `ffmpeg` and `ffprobe` on `PATH`.
 
@@ -170,7 +170,14 @@ The one tool surface, over Streamable HTTP, targeting the MCP specification date
 - A `silpo_sync_cart` cut off part way (the client disconnects) still reads the cart and records what landed. If that read fails, it records every planned change, which undo applies only to products still holding the planned quantity.
 - `/mcp` also answers clients that still `initialize` a 2025-11-25 session. Every request is authenticated on its own, whichever version it speaks. A Member without a Household gets 403, not 401.
 - A Recipe does not yet record whether it was imported, so every result carrying stored Recipe text marks the turn.
-- The app supplies `McpAuthenticator` (its tokens), and `ImportJobs` is a view of `packages/importer`'s in-memory `ImportJobs`, two imports running at a time, until ImportJobs are stored (issue #15).
+- The app supplies `McpAuthenticator` (its tokens), and one process holds `ImportJobs`, described next.
+
+`ImportJobs` runs the jobs of `packages/importer` and stores each stage, the draft and the finished Recipe's id in Postgres:
+
+- An import a Member starts in the app saves its Recipe itself when it completes. That is the Member's own act, so it records no AgentCheckpoint. An import started by a tool keeps its draft, which the agent or client reads and saves with `create_recipe`.
+- A job saves one Recipe at most, however often its end is reported: the Recipe and the job's `Completed` stage commit in one transaction.
+- A source without servings ends in `NeedsInput`. The Member supplies the number, and the kept draft becomes the Recipe without reading the source again.
+- Jobs live in the process that started them. When the service starts, it ends every job an earlier process left unfinished as `Failed` with `cancelled`, so none looks as if it were still running. This is why only one process may hold it.
 
 ### `packages/agent`
 
@@ -203,7 +210,11 @@ A thin Effect `HttpApi` server and the main entry point for composition.
 
 - Web sessions through Authelia OIDC, and Household invites. An invite is single use, expires after 7 days, and can be revoked. After signing in, the invitee sees a confirm page that names the Household and the Member who invited them, and joins only by confirming there.
 - The OAuth 2.1 authorization server for MCP, `/mcp` itself, and personal tokens.
-- Chat and import progress over SSE.
+- Chat, Ask Chef and import progress over SSE. The streams are part of the `HttpApi` contract, carry one JSON element per event, send a comment every 15 seconds, and end with a terminal element. A turn lives as long as its response: when the browser goes away, the turn is interrupted, what was said is kept, and its AgentCheckpoint is closed.
+- Ask Chef answers from the RecipeRevision and step on screen, scaled to the chosen servings, and the allergies and dislikes of the Household. It is one model call without tools, stores nothing, and gets no body measurements.
+- A Member's SilpoConnection: status, connecting, sharing and disconnecting, with the callback at `/silpo/callback` and, when `SILPO_CLIENT_METADATA_URL` is on this origin, the client metadata document.
+- The purge job, as the api starts and every 6 hours after.
+- Two parts are optional. Without `SILPO_TOKEN_KEYS` Silpo is off, and without `REFOOD_CATALOGUE_PATH` imports go ungrounded. Once set, they must be valid, or the api does not start.
 - Uploaded and imported images, re-encoded to WebP, stripped of metadata, stored on a local volume, and served with an access check.
 
 ### `apps/bot`
@@ -230,13 +241,13 @@ How it is put together:
 
 - **One runtime.** `src/main.tsx` builds the only `ManagedRuntime`, over `WebApi`: the client `HttpApiClient` derives from the `RefoodApi` contract, with transport and decoding failures mapped to `ApiUnavailable`. Views receive a `Run` function through context and use hooks (`useRemote`) over the Effect values in `calls`; nothing fetches directly, and tests hand the same views a runtime over a fake `WebApi`.
 - **Session.** `GET /api/auth/me` decides between the sign-in screen and the app. Signing in is a plain `GET` form to the api's `/auth/sign-in?returnTo=…`, which redirects to Authelia and back. Writes are same-origin `fetch` calls, so the session cookie and the `Origin` header the api checks go with them.
-- **URL.** Each tab is a path (`/chat`, `/recipes`, `/plan`, `/profile`) and its own lazily loaded chunk. The HttpApi contract lives under `/api`, apart from `/health` and `/media`, and the api renders its own pages under `/auth`, `/invite`, `/oauth`, `/privacy` and `/terms`; anything else is the web app, so a tab and an endpoint never share a path.
+- **URL.** Each tab is a path (`/chat`, `/recipes`, `/plan`, `/profile`) and its own lazily loaded chunk. The HttpApi contract lives under `/api`, apart from `/health` and `/media`, the api renders its own pages under `/auth`, `/invite`, `/oauth`, `/privacy` and `/terms`, and Silpo returns the browser to `/silpo/callback`; anything else is the web app, so a tab and an endpoint never share a path.
 - **Chat, plan and shopping.** `src/features/chat`, `plan` and `undo` hold each feature's pure reducers and selectors beside its views. The open conversation lives above the tabs, so a reply keeps streaming and keeps its Undo while another tab is shown. A turn is a `POST` answered with server-sent `AgentEvent`s, read through `WebApi` as a `Stream`; interrupting it closes the request. Weekly Plan, Shopping List, Silpo match/sync and Checkpoint undo calls derive directly from `RefoodApi` (`/api/plans/*`, `/api/shopping-lists/*`, `/api/checkpoints/*`), while `src/api/agentContract.ts` holds the pending chat contract (`/api/chat/threads`, `/api/chat/threads/:id/turns`, `/api/chat/actions`) until the api serves it. The open thread, the week and the shopping view are in the URL.
 - **Recipes and cooking.** `src/features/recipes` and `src/features/cooking` hold the pure models (filters, the editor's parser, revision diff lines, import progress, duration parsing, the CookingSession reducer) and the views. They reach the server through two client ports, `RecipeApi` and `ChefApi`, shaped by what the views need. `RecipeApi.live` derives its client from `RefoodApi` for `/api/recipes/*` and `/media/*` (list, get, create, revise, delete, undelete, revision history, restore, photo search, photo pick and upload), while operations not yet in `RefoodApi` (`listDeleted`, `translate`, imports and `ChefApi`) answer `NotServedYet` / `ChefUnavailable`, and the screens say so.
 - **Cooking mode.** `/recipes/$recipeId/cook` fills the screen, without the tab bar. It asks for a Wake Lock and asks again each time the page becomes visible. Durations written in a step, and the step's stored timer, are offered as timers that keep their end time, and one clock rings them whichever step is showing. A CookingSession lives in the page: reloading it starts over.
 - **Timers on a locked screen.** A locked phone does not run the page's scripts, so nothing rings when a timer ends while it is locked. The cooking screen's help says so, and on return it shows which timers finished and when. A notification is a possible follow-up.
 - **Appearance and language.** Theme and language picked in Profile are kept on the device (`localStorage`) until the contract has an endpoint for the Member's settings. The language is the device's choice, else the Member's `locale`, else the browser's first language (the rule the api applies to `Accept-Language`). The theme follows the system's light or dark until one is picked.
-- **Serving.** `vite build` writes static files to `apps/web/dist`. In development Vite proxies the api's paths to `apps/api`. In production `apps/api` serves the bundle itself from `REFOOD_WEB_DIR`, which its image sets: files by name, hashed `/assets/` cached for a year and everything else revalidated, and `index.html` for any other `GET` outside the server's paths (`/api`, `/health`, `/auth`, `/invite`, `/mcp`, `/oauth`, `/media`, `/.well-known`, `/privacy`, `/terms`). [`docs/deploy.md`](deploy.md) is the runbook.
+- **Serving.** `vite build` writes static files to `apps/web/dist`. In development Vite proxies the api's paths to `apps/api`. In production `apps/api` serves the bundle itself from `REFOOD_WEB_DIR`, which its image sets: files by name, hashed `/assets/` cached for a year and everything else revalidated, and `index.html` for any other `GET` outside the server's paths (`/api`, `/health`, `/auth`, `/invite`, `/silpo`, `/mcp`, `/oauth`, `/media`, `/.well-known`, `/privacy`, `/terms`). [`docs/deploy.md`](deploy.md) is the runbook.
 
 ## Runtime flows
 
@@ -268,7 +279,7 @@ sequenceDiagram
 
 ### Silpo
 
-1. A Member connects their own Silpo account through Silpo's own OAuth page, then chooses whether to share its cart with the Household. The callback is bound to the Member's session.
+1. A Member connects their own Silpo account through Silpo's own OAuth page, then chooses whether to share its cart with the Household. The callback is bound to the Member's session: the `state` is stored only as a hash, beside a hash of the session, works once and for 10 minutes, and any other session finds nothing to finish. The browser then returns to a path of this app, with the outcome in its `silpo` parameter.
 2. "Fill the cart" uses the acting Member's own SilpoConnection when they have one, and otherwise the Household's shared cart. It matches the ShoppingList to products and shows any substitution.
 3. `packages/silpo` reads the cart, applies the diff at once, reads it again, and records the difference that took effect in the AgentCheckpoint, together with the SilpoConnection id, so undo goes to the same cart. The Member sees that difference with Undo.
 4. The Member opens Silpo and places the order there.
@@ -289,7 +300,7 @@ The guardrail is the allowlist inside `packages/silpo`: neither the agent nor an
 
 History exists so a Member can undo, not to keep what they deleted.
 
-- The undo window is 7 days. After it, a checkpoint can no longer be undone, and its before and after states are purged, leaving only what changed, who changed it and when. A purge job runs these rules on a schedule; each step is idempotent, so a run that stops halfway is finished by the next.
+- The undo window is 7 days. After it, a checkpoint can no longer be undone, and its before and after states are purged, leaving only what changed, who changed it and when. ImportJobs, whose drafts can hold pasted text, are deleted 7 days after they started, and Silpo authorizations nobody finished once they expire. A purge job in `apps/api` runs these rules every 6 hours; each step is idempotent, so a run that stops halfway is finished by the next.
 - When a Member deletes a KitchenNote or a chat thread, or stops sharing a thread, its content is purged from checkpoint states once the undo window ends, and tombstones keep no content.
 - RecipeRevisions stay append-only while the Recipe exists. Deleting a Recipe and letting the undo window pass purges its revisions.
 - When a Member leaves a Household, their private data (body measurements, private threads, their SilpoConnection) leaves with them, and so do their targets, which the Household could see only while they belonged to it. Recipes, plans and KitchenNotes they wrote for the Household stay, with only their author id.
@@ -311,7 +322,7 @@ stateDiagram-v2
   NeedsInput --> [*]
 ```
 
-Every state can also end in `Failed`, with a typed reason. The web app receives the stages over SSE and the bot turns them into message edits. The latest stage is saved with the ImportJob, so a client that reconnects resumes from it. Cancelling interrupts the fiber, which ends its subprocesses and removes its directory.
+Every state can also end in `Failed`, with a typed reason. The web app receives the stages over SSE and the bot turns them into message edits. The latest stage is saved with the ImportJob, so a client that reconnects starts from it. Cancelling interrupts the fiber, which ends its subprocesses and removes its directory.
 
 ### Two languages
 
