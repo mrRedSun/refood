@@ -2,6 +2,7 @@ import type { McpScope } from "@refood/domain"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { McpProtocol, McpSchema, McpServer } from "effect/ai"
 import { type Member, McpTools, type ToolResult } from "./McpTools.ts"
+import { needsDestructiveScope } from "./Policy.ts"
 import type { ToolDefinition } from "./Tool.ts"
 
 /** An outside client, as its token identifies it. */
@@ -57,7 +58,7 @@ const toMcpTool = (tool: ToolDefinition) =>
     inputSchema: Schema.decodeUnknownSync(McpSchema.ToolJson)(tool.inputSchema),
     annotations: {
       readOnlyHint: tool.readOnly,
-      destructiveHint: tool.risk !== "none",
+      destructiveHint: tool.risk === "mayDestroy" || needsDestructiveScope[tool.risk],
       idempotentHint: tool.readOnly,
       openWorldHint: false
     }

@@ -29,6 +29,13 @@ describe("scope and taint rules", () => {
     assert.isTrue(Option.isNone(refusal(marked, "create_recipe", ["recipes:write"], "none")))
   })
 
+  it("refuses an outbound request in a marked turn, without asking outside clients for more", () => {
+    const marked = { _tag: "Agent", tainted: true } as const
+    const client = { _tag: "External", scopes: ["import"] } as const
+    assert.strictEqual(tagOf(refusal(marked, "import_recipe_from_url", ["import"], "egress")), "TaintedTurnToolRefused")
+    assert.isTrue(Option.isNone(refusal(client, "import_recipe_from_url", ["import"], "egress")))
+  })
+
   it("keeps the first and last quantity across a turn's cart changes", () => {
     const productId = SilpoProductId.make("milk")
     assert.deepStrictEqual(mergeCartChanges([{ productId, from: 0, to: 1 }], [{ productId, from: 1, to: 3 }]), [

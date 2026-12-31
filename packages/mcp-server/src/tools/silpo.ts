@@ -1,5 +1,5 @@
-import { SilpoProductId } from "@refood/domain"
-import { SilpoClient, SilpoProduct } from "@refood/silpo"
+import { type Cart, type CartDiff, diffCart, SilpoProductId } from "@refood/domain"
+import { SilpoClient, SilpoProduct, type SilpoSession } from "@refood/silpo"
 import { Effect, Schema } from "effect"
 import { type CallContext, defineTool, encoded, untrusted } from "../Tool.ts"
 
@@ -7,6 +7,27 @@ const Quantity = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 100
 
 const cartLines = (cart: ReadonlyMap<SilpoProductId, number>) =>
   Array.from(cart, ([productId, quantity]) => ({ productId, quantity }))
+
+/**
+ * What an interrupted sync changed, read from the cart. If the cart cannot be read, every planned
+ * change is recorded instead: undo only restores a product that still holds the recorded quantity,
+ * so a write that never landed is left alone.
+ */
+const landedChanges = (
+  session: SilpoSession,
+  before: Cart,
+  wanted: ReadonlyMap<SilpoProductId, number>
+): Effect.Effect<CartDiff> =>
+  session.readCart.pipe(
+    Effect.timeout("10 seconds"),
+    Effect.map((after) => diffCart(before, after).filter((change) => wanted.has(change.productId))),
+    Effect.catch((error) =>
+      Effect.logWarning("interrupted cart sync not verified").pipe(
+        Effect.annotateLogs({ errorTag: error._tag }),
+        Effect.as(diffCart(before, new Map([...before, ...wanted])))
+      )
+    )
+  )
 
 /**
  * The safe part of Silpo. Everything goes through `packages/silpo`'s default-deny allowlist, which
@@ -64,11 +85,14 @@ export const silpoTools = Effect.gen(function* () {
             if ([...wanted].some(([productId, quantity]) => quantity < (cart.get(productId) ?? 0))) {
               yield* context.authorize([], "destructive")
             }
-            // The write stays interruptible, so its timeouts fire. Recording what took effect does not.
+            // The write stays interruptible, so its timeouts fire. Recording what took effect does not,
+            // and a sync cut off part way (the client went away) reads the cart to find out.
+            const record = (changed: CartDiff) => context.recordCart(session.connectionId, changed)
             const result = yield* context.change(
               Effect.uninterruptibleMask((restore) =>
-                Effect.tap(restore(session.applyCartChanges(wanted)), (applied) =>
-                  context.recordCart(session.connectionId, applied.changed)
+                restore(session.applyCartChanges(wanted)).pipe(
+                  Effect.onInterrupt(() => Effect.flatMap(landedChanges(session, cart, wanted), record)),
+                  Effect.tap((applied) => record(applied.changed))
                 )
               )
             )

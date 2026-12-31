@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
-import type { McpScope } from "@refood/domain"
-import { Effect, Option, Schema } from "effect"
+import { type McpScope, SilpoProductId } from "@refood/domain"
+import { type SilpoSession, SilpoUnavailable } from "@refood/silpo"
+import { Deferred, Effect, Fiber, Option, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { McpTools, type ToolResult } from "../src/index.ts"
 import { fakeTools, home, makeWorld, milk, neighbour, soup, type World } from "./support/Fakes.ts"
 
@@ -23,8 +25,19 @@ const everyScope: readonly McpScope[] = [
 
 const note = { change: { _tag: "Add", text: "Без кропу" } }
 
-const inTools = <A, E>(world: World, effect: Effect.Effect<A, E, McpTools>) =>
-  effect.pipe(Effect.provide(fakeTools(world)))
+const inTools = <A, E>(world: World, effect: Effect.Effect<A, E, McpTools>, cartSession?: Partial<SilpoSession>) =>
+  effect.pipe(Effect.provide(fakeTools(world, cartSession)))
+
+const weekStart = "2027-01-04"
+const dinner = (recipeId: string | null, servings = 2) => ({
+  weekStart,
+  day: 0,
+  meal: "dinner",
+  recipeId,
+  servings
+})
+const plannedRecipes = (world: World) => [...world.slots.values()].map((slot) => Option.getOrNull(slot.recipeId))
+const recipeIds = (world: World) => [...world.recipes.keys()]
 
 describe("the agent's turn", () => {
   it.effect("shares one checkpoint across writes and closes it", () => {
@@ -115,6 +128,59 @@ describe("the agent's turn", () => {
     )
   })
 
+  it.effect("cannot empty or replace a planned meal once marked, and can still plan an empty one", () => {
+    const world = makeWorld()
+    return inTools(
+      world,
+      Effect.gen(function* () {
+        const tools = yield* McpTools
+        yield* tools.turn(home, (session) =>
+          Effect.gen(function* () {
+            yield* session.call("create_recipe", { content })
+            yield* session.call("create_recipe", { content })
+            const [first, second] = recipeIds(world)
+            yield* session.call("set_meal_slot", dinner(first ?? null))
+            yield* session.markUntrusted
+            for (const recipeId of [null, second ?? null]) {
+              const result = yield* session.call("set_meal_slot", dinner(recipeId))
+              assert.strictEqual(errorOf(result), "TaintedTurnToolRefused")
+            }
+            assert.deepStrictEqual(plannedRecipes(world), [first ?? null])
+            assert.strictEqual(errorOf(yield* session.call("set_meal_slot", dinner(first ?? null, 4))), "none")
+            const elsewhere = { ...dinner(second ?? null), meal: "lunch" }
+            assert.strictEqual(errorOf(yield* session.call("set_meal_slot", elsewhere)), "none")
+          })
+        )
+      })
+    )
+  })
+
+  it.effect("refuses to import a link once marked, so outside text cannot choose a URL to send data to", () => {
+    const world = makeWorld()
+    return inTools(
+      world,
+      Effect.gen(function* () {
+        const tools = yield* McpTools
+        yield* tools.turn(home, (session) =>
+          Effect.gen(function* () {
+            yield* session.markUntrusted
+            const url = "https://example.com/?allergies=dill"
+            const result = yield* session.call("import_recipe_from_url", { url })
+            assert.strictEqual(errorOf(result), "TaintedTurnToolRefused")
+            // Pasted text makes no request to an address the text chose.
+            assert.strictEqual(errorOf(yield* session.call("import_recipe_from_text", { text: "Борщ" })), "none")
+          })
+        )
+        assert.deepStrictEqual(
+          world.imports.map((source) => source._tag),
+          ["Text"]
+        )
+        const outside = yield* tools.call(home, ["import"], "import_recipe_from_url", { url: "https://example.com/a" })
+        assert.strictEqual(errorOf(outside), "none")
+      })
+    )
+  })
+
   it.effect("starts marked when the prompt already held imported content", () => {
     const world = makeWorld()
     return inTools(
@@ -201,6 +267,28 @@ describe("an outside client's call", () => {
     )
   })
 
+  it.effect("needs refood:destructive to empty or replace a planned meal", () => {
+    const world = makeWorld()
+    return inTools(
+      world,
+      Effect.gen(function* () {
+        const tools = yield* McpTools
+        yield* tools.call(home, everyScope, "create_recipe", { content })
+        yield* tools.call(home, everyScope, "create_recipe", { content })
+        const [first, second] = recipeIds(world)
+        const plan = ["plan:write"] as const
+        yield* tools.call(home, plan, "set_meal_slot", dinner(first ?? null))
+        for (const recipeId of [null, second ?? null]) {
+          const result = yield* tools.call(home, plan, "set_meal_slot", dinner(recipeId))
+          assert.strictEqual(errorOf(result), "MissingScope")
+        }
+        assert.deepStrictEqual(plannedRecipes(world), [first ?? null])
+        yield* tools.call(home, everyScope, "set_meal_slot", dinner(null))
+        assert.deepStrictEqual(plannedRecipes(world), [null])
+      })
+    )
+  })
+
   it.effect("gets an ImportJob handle without waiting for a video", () =>
     inTools(
       makeWorld(),
@@ -215,4 +303,79 @@ describe("an outside client's call", () => {
       })
     )
   )
+})
+
+const bread = SilpoProductId.make("bread")
+const wanted = {
+  items: [
+    { productId: milk, quantity: 3 },
+    { productId: bread, quantity: 1 }
+  ]
+}
+const unavailable = Effect.fail(new SilpoUnavailable({ reason: "Network" }))
+
+describe("an interrupted cart sync", () => {
+  /** Writes the milk, then stops answering before the bread is written. `later` answers later reads. */
+  const interrupted = (later: Option.Option<SilpoSession["readCart"]>) => {
+    const world = makeWorld()
+    return Effect.gen(function* () {
+      const written = yield* Deferred.make<boolean>()
+      let reads = 0
+      const cartSession: Partial<SilpoSession> = {
+        readCart: Effect.suspend(() => {
+          reads += 1
+          return reads > 1 && Option.isSome(later) ? later.value : Effect.sync(() => new Map(world.cart))
+        }),
+        applyCartChanges: () =>
+          Effect.sync(() => world.cart.set(milk, 3)).pipe(
+            Effect.andThen(Deferred.succeed(written, true)),
+            Effect.andThen(Effect.never)
+          )
+      }
+      yield* inTools(
+        world,
+        Effect.gen(function* () {
+          const tools = yield* McpTools
+          const call = yield* Effect.forkChild(tools.call(home, everyScope, "silpo_sync_cart", wanted))
+          yield* Deferred.await(written)
+          const stop = yield* Effect.forkChild(Fiber.interrupt(call))
+          yield* TestClock.adjust("1 minute")
+          yield* Fiber.join(stop)
+        }),
+        cartSession
+      )
+      return [...world.checkpoints.values()].map((row) => ({
+        closed: row.closed,
+        diff: Option.getOrThrow(row.cart).diff
+      }))
+    })
+  }
+
+  it.effect("records the writes that landed, so undo can reverse them", () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* interrupted(Option.none()), [
+        { closed: true, diff: [{ productId: milk, from: 0, to: 3 }] }
+      ])
+    })
+  )
+
+  // Undo restores only a product that still holds the recorded quantity, so the unwritten one is safe.
+  for (const [name, later] of [
+    ["fails", unavailable],
+    ["never answers", Effect.never]
+  ] as const) {
+    it.effect(`records every planned change when the cart read ${name}`, () =>
+      Effect.gen(function* () {
+        assert.deepStrictEqual(yield* interrupted(Option.some(later)), [
+          {
+            closed: true,
+            diff: [
+              { productId: milk, from: 0, to: 3 },
+              { productId: bread, from: 0, to: 1 }
+            ]
+          }
+        ])
+      })
+    )
+  }
 })
