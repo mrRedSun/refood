@@ -49,6 +49,7 @@ services:
       PORT: "8080"
       TRUST_PROXY: "true"
       REFOOD_CATALOGUE_PATH: /data/catalogue/foodcom.sqlite
+      REFOOD_IMPORT_TMP_DIR: /tmp
     ports:
       - ${REFOOD_BIND:-0.0.0.0}:${REFOOD_PORT:-8080}:8080
     volumes:
@@ -60,7 +61,8 @@ services:
         bind:
           create_host_path: false
     tmpfs:
-      # Video import jobs and tool caches. The largest file times the concurrent jobs must fit.
+      # Video import jobs. Keep REFOOD_IMPORT_TMPFS_BYTES at this size: the importer refuses settings
+      # when REFOOD_IMPORT_MAX_VIDEO_BYTES times REFOOD_IMPORT_CONCURRENCY does not fit.
       - /tmp:size=512m,mode=0700,uid=1000,gid=1000
     networks:
       - database
@@ -91,6 +93,7 @@ services:
     environment:
       DATABASE_URL: postgres://refood:${POSTGRES_PASSWORD}@postgres:5432/refood
       REFOOD_CATALOGUE_PATH: /data/catalogue/foodcom.sqlite
+      REFOOD_IMPORT_TMP_DIR: /tmp
     volumes:
       - media:/data/media
       - type: bind

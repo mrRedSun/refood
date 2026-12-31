@@ -109,20 +109,16 @@ RUN apt-get update \
 COPY --from=media-tools /tools/bin/deno /usr/local/bin/deno
 COPY --from=media-tools /tools/yt-dlp /opt/yt-dlp
 # Compiled now, since the root filesystem is read-only at runtime. `-P` keeps the working directory,
-# which holds downloaded files, off Python's import path.
+# the import job's, which holds downloaded files, off Python's import path.
 RUN python3 -m compileall -q /opt/yt-dlp \
   && printf '#!/bin/sh\nPYTHONPATH=/opt/yt-dlp exec python3 -P -m yt_dlp "$@"\n' > /usr/local/bin/yt-dlp \
   && chmod 0755 /usr/local/bin/yt-dlp \
   && mkdir -p /data/media \
   && chown node:node /data/media
+# The importer runs the tools with a bare environment (PATH, and its job directory as HOME, TMPDIR
+# and cache), so the wrapper above sets its own PYTHONPATH and nothing else is configured here.
 ENV NODE_ENV=production
-# Caches go to /tmp, a tmpfs in deploy/compose.yaml, so the root filesystem can stay read-only.
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    DENO_DIR=/tmp/deno \
-    DENO_NO_UPDATE_CHECK=1 \
-    DENO_NO_PROMPT=1 \
-    XDG_CACHE_HOME=/tmp/cache \
-    REFOOD_WEB_DIR=/app/web
+ENV REFOOD_WEB_DIR=/app/web
 # Root-owned, so the runtime user cannot change the app, its dependencies or the web app.
 COPY --from=prune /app /app
 COPY --from=web /web /app/web
