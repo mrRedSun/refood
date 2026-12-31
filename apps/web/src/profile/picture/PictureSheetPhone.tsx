@@ -82,7 +82,7 @@ export const PictureSheetPhone = ({ model }: { readonly model: PictureEditor }) 
       {editor._tag === "Cropping" ? (
         <div className="flex flex-col gap-3 py-2">
           {/* On a short screen the stage gives up width, so the slider and Save stay in view. */}
-          <div className="w-full max-w-[52dvh]">
+          <div className="w-full max-w-[46dvh]">
             <CropStage photo={editor.photo} crop={editor.crop} busy={saving} onCrop={model.move} />
           </div>
           <ZoomSlider photo={editor.photo} crop={editor.crop} busy={saving} onCrop={model.move} />

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { AvatarId, type MemberPicture } from "@refood/domain"
 import { fireEvent, screen, waitFor } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
+import { userEvent } from "@testing-library/user-event"
 import { Effect } from "effect"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { PictureRefused } from "../src/api/avatarApi.ts"
@@ -9,9 +9,10 @@ import { ApiUnavailable } from "../src/api/WebApi.ts"
 import { centredCrop, clampCrop, maxZoom, panCrop, sourceSquare, zoomCrop } from "../src/profile/picture/crop.ts"
 import { closedEditor, editorReducer } from "../src/profile/picture/editor.ts"
 import { isHeic } from "../src/profile/picture/photo.ts"
+import { wholeBodyFetch } from "../src/api/wholeBodyFetch.ts"
 import { marta } from "./fixtures.ts"
 import { fakeApi, renderApp } from "./harness.tsx"
-import { setupViewTests } from "./setup.ts"
+import { mediaQueries, setupViewTests } from "./setup.ts"
 
 setupViewTests()
 
@@ -210,5 +211,32 @@ describe("changing the picture on Profile", () => {
     await screen.findByRole("button", { name: "Change profile picture" })
     for (const image of avatars()) fireEvent.error(image)
     expect(avatars()).toHaveLength(0)
+  })
+
+  it("takes a dropped file in the desktop's dialog", async () => {
+    mediaQueries({ desktop: true })
+    fakeBrowserImaging()
+    renderApp("/profile")
+    const dialog = await openSheet("Add a profile picture")
+    expect(dialog.dataset["presentation"]).toBe("dialog")
+    expect(screen.getByRole("button", { name: "Choose a file" })).toBeDefined()
+    fireEvent.drop(screen.getByText("Or drop a photo here"), {
+      dataTransfer: { files: [new File(["x"], "me.png", { type: "image/png" })] }
+    })
+    expect(await screen.findByRole("application")).toBeDefined()
+    expect(screen.getByRole("slider")).toBeDefined()
+  })
+})
+
+describe("uploading", () => {
+  it("sends a streamed body whole, which plain HTTP can carry", async () => {
+    const sent = vi.fn<typeof fetch>(() => Promise.resolve(new Response()))
+    vi.stubGlobal("fetch", sent)
+    const body = new Blob(["jpeg bytes"]).stream()
+    await wholeBodyFetch("/api/avatar", { method: "PUT", body })
+    const given = sent.mock.calls[0]?.[1]?.body
+    expect(given).toBeInstanceOf(ArrayBuffer)
+    await expect(new Response(given).text()).resolves.toBe("jpeg bytes")
+    vi.unstubAllGlobals()
   })
 })
