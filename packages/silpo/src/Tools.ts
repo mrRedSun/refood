@@ -1,6 +1,6 @@
 import { type Cart, SilpoProductId } from "@refood/domain"
 import { Effect, Option, Schema } from "effect"
-import { SILPO_TOOL_ALLOWLIST, type ToolMethod } from "./Allowlist.ts"
+import type { ToolAllowlist, ToolMethod } from "./Allowlist.ts"
 import { SilpoInvalidInput, SilpoToolChanged, SilpoUnavailable } from "./Errors.ts"
 import type { CallToolResult, McpSession, McpUnauthorized } from "./Mcp.ts"
 import { required } from "./Require.ts"
@@ -95,8 +95,15 @@ export const parseToolResult = <S extends Schema.Decoder<unknown>>(
     : Schema.decodeUnknownEffect(schema)(payload.value).pipe(Effect.mapError(() => malformed))
 }
 
-/** Builds the typed tools over a session whose `tools/list` was checked; `usable` is what passed. */
-export const makeTools = (session: McpSession, usable: ReadonlySet<ToolMethod>): SilpoTools => {
+/**
+ * Builds the typed tools over a session whose `tools/list` was checked against `allowlist`;
+ * `usable` is what passed.
+ */
+export const makeTools = (
+  session: McpSession,
+  usable: ReadonlySet<ToolMethod>,
+  allowlist: ToolAllowlist
+): SilpoTools => {
   const call = <I extends Schema.Codec<unknown, unknown>, O extends Schema.Decoder<unknown>>(
     method: ToolMethod,
     input: I,
@@ -104,7 +111,10 @@ export const makeTools = (session: McpSession, usable: ReadonlySet<ToolMethod>):
     args: I["Type"]
   ): Effect.Effect<O["Type"], ToolError> =>
     Effect.gen(function* () {
-      if (!usable.has(method)) yield* Effect.fail(new SilpoToolChanged({ tool: method }))
+      const allowed = yield* required(
+        Option.filter(Option.fromUndefinedOr(allowlist[method]), () => usable.has(method)),
+        new SilpoToolChanged({ tool: method })
+      )
       const encoded = yield* Schema.encodeUnknownEffect(input)(args).pipe(
         Effect.mapError(() => new SilpoInvalidInput({ tool: method }))
       )
@@ -112,7 +122,7 @@ export const makeTools = (session: McpSession, usable: ReadonlySet<ToolMethod>):
         Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))(encoded),
         malformed
       )
-      const result = yield* session.callTool(SILPO_TOOL_ALLOWLIST[method].name, record)
+      const result = yield* session.callTool(allowed.name, record)
       return yield* parseToolResult(output, result)
     })
 

@@ -140,8 +140,11 @@ export const discoverAuthorizationServer = (
   })
 
 /**
- * Registers refood as a public client (no secret; PKCE authenticates it). A registration that comes
- * back with a secret or another authentication method is refused, since refood stores none.
+ * Registers refood as a public client (no secret; PKCE authenticates it), with Dynamic Client
+ * Registration, which MCP 2026-07-28 keeps only for servers without Client ID Metadata Documents.
+ * It names the `application_type` as that revision requires: `web`, since the callback is
+ * refood's server. A registration that comes back with a secret or another authentication method
+ * is refused, since refood stores none.
  */
 export const registerClient = (
   http: HttpClient.HttpClient,
@@ -157,6 +160,7 @@ export const registerClient = (
         HttpClientRequest.acceptJson,
         HttpClientRequest.bodyJsonUnsafe({
           client_name: "refood",
+          application_type: "web",
           redirect_uris: [redirectUri],
           grant_types: ["authorization_code", "refresh_token"],
           response_types: ["code"],

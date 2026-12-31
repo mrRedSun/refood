@@ -92,6 +92,36 @@ describe("metadata discovery", () => {
 })
 
 describe("client registration", () => {
+  it.effect("registers a public web client for the callback, with PKCE and refresh", () =>
+    Effect.gen(function* () {
+      const sent: unknown[] = []
+      const registering = HttpClient.make((request) =>
+        Effect.sync(() => {
+          sent.push(request.body._tag === "Uint8Array" ? JSON.parse(new TextDecoder().decode(request.body.body)) : null)
+          return HttpClientResponse.fromWeb(
+            request,
+            new Response(JSON.stringify({ client_id: "c-1", token_endpoint_auth_method: "none" }), {
+              status: 201,
+              headers: { "content-type": "application/json" }
+            })
+          )
+        })
+      )
+      const clientId = yield* registerClient(registering, serverMetadata, "https://refood.example/silpo/callback")
+      assert.strictEqual(clientId, "c-1")
+      assert.deepStrictEqual(sent, [
+        {
+          client_name: "refood",
+          application_type: "web",
+          redirect_uris: ["https://refood.example/silpo/callback"],
+          grant_types: ["authorization_code", "refresh_token"],
+          response_types: ["code"],
+          token_endpoint_auth_method: "none"
+        }
+      ])
+    })
+  )
+
   it.effect("refuses a registration that comes back with a client secret", () =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(

@@ -1,4 +1,5 @@
 import { Config, Context, Data, Effect, Layer, Option, Redacted } from "effect"
+import { SILPO_TOOL_ALLOWLIST, type ToolAllowlist } from "./Allowlist.ts"
 
 /** The MCP server refood talks to. Only an opt-in check points elsewhere. */
 export const SILPO_MCP_URL = "https://mcp.silpo.ua/mcp"
@@ -21,6 +22,11 @@ export interface SilpoSettingsShape {
   readonly currentKey: TokenKey
   /** Every key that may decrypt, the current one included. */
   readonly keys: ReadonlyMap<string, TokenKey>
+  /**
+   * The tools a session may call. `layerConfig` always uses the reviewed `SILPO_TOOL_ALLOWLIST`;
+   * only tests pass another, over invented tools.
+   */
+  readonly toolAllowlist: ToolAllowlist
 }
 
 export class SilpoSettingsInvalid extends Data.TaggedError("SilpoSettingsInvalid")<{ readonly message: string }> {}
@@ -77,7 +83,8 @@ export class SilpoSettings extends Context.Service<SilpoSettings, SilpoSettingsS
         redirectUri: redirectUri.href,
         clientMetadataUrl: Option.map(clientMetadataUrl, (url) => url.href),
         scope,
-        ...keys
+        ...keys,
+        toolAllowlist: SILPO_TOOL_ALLOWLIST
       })
     })
   )
