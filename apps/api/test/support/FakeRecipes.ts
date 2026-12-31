@@ -6,6 +6,7 @@ import {
   nextVersion,
   type RecipeContent,
   RecipeId,
+  type RecipeImage,
   RecipeRevisionId,
   RevisionConflict
 } from "@refood/domain"
@@ -17,6 +18,7 @@ interface Revision {
   readonly id: RecipeRevisionId
   readonly number: number
   readonly content: RecipeContent
+  readonly image: Option.Option<RecipeImage>
   readonly authorId: MemberId
   readonly createdAt: DateTime.Utc
 }
@@ -44,6 +46,7 @@ const current = (id: RecipeId, row: StoredRow): StoredRecipe => {
     revisionNumber: revision.number,
     version: row.version,
     content: revision.content,
+    image: revision.image,
     authorId: revision.authorId,
     revisedAt: revision.createdAt
   }
@@ -61,12 +64,13 @@ export const fakeRecipeAccess = (state: FakeRecipeState) =>
               (row) => row.householdId === scope.householdId && row.deleted === deleted
             )
           const live = (id: RecipeId) => Effect.fromOption(find(id, false), () => new NotFound({ kind: "Recipe" }))
-          const append = (row: StoredRow, content: RecipeContent) =>
+          const append = (row: StoredRow, content: RecipeContent, image?: Option.Option<RecipeImage>) =>
             Effect.map(DateTime.now, (createdAt) => {
               row.revisions.push({
                 id: RecipeRevisionId.make(randomUUID()),
                 number: row.revisions.length + 1,
                 content,
+                image: image ?? row.revisions.at(-1)?.image ?? Option.none(),
                 authorId: scope.memberId,
                 createdAt
               })
@@ -86,13 +90,13 @@ export const fakeRecipeAccess = (state: FakeRecipeState) =>
                 return current(id, row)
               }),
             get: (id) => Effect.map(live(id), (row) => current(id, row)),
-            revise: (id, expected, content) =>
+            revise: (id, expected, content, image) =>
               Effect.gen(function* () {
                 const row = yield* live(id)
                 if (current(id, row).revisionId !== expected) {
                   yield* Effect.fail(new RevisionConflict({ kind: "Recipe", current: row.version }))
                 }
-                yield* append(row, content)
+                yield* append(row, content, image)
                 row.version = nextVersion(row.version)
                 return current(id, row)
               }),
@@ -125,6 +129,7 @@ export const fakeRecipeAccess = (state: FakeRecipeState) =>
                   id: revision.id,
                   number: revision.number,
                   content: Option.some(revision.content),
+                  image: revision.image,
                   createdAt: revision.createdAt
                 }))
               ),

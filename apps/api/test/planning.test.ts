@@ -2,6 +2,7 @@ import { assert, describe, layer } from "@effect/vitest"
 import {
   HouseholdRepositoryLive,
   InviteRepositoryLive,
+  McpAuthRepositoryLive,
   MemberRepositoryLive,
   SessionRepository,
   SessionRepositoryLive,
@@ -27,7 +28,8 @@ import { RecipeAccess } from "../src/http/RecipeHandlers.ts"
 import { ApiSettings } from "../src/Settings.ts"
 import { SilpoDisabled } from "../src/Silpo.ts"
 import { hashToken } from "../src/Tokens.ts"
-import { serve, testSettings, UnusedOidc } from "./support/TestApp.ts"
+import { fakeFetcher } from "./support/FakeMcp.ts"
+import { serve, testSettings, UnusedMedia, UnusedOidc, UnusedTranslations } from "./support/TestApp.ts"
 import { hasTestDatabase, TestDatabase } from "./support/TestDatabase.ts"
 
 const connectionId = SilpoConnectionId.make(randomUUID())
@@ -98,10 +100,14 @@ const services = (silpoLayer: Layer.Layer<SilpoClient>) =>
     SignInAttemptRepositoryLive,
     HouseholdRepositoryLive,
     InviteRepositoryLive,
+    McpAuthRepositoryLive,
+    fakeFetcher(new Map()),
     RecipeAccess.layer,
     PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
     silpoLayer,
+    UnusedMedia,
     UnusedOidc,
+    UnusedTranslations,
     SecureRandom.layerWebCrypto,
     Layer.succeed(ApiSettings, testSettings("https://auth.test")),
     HttpServer.layerServices
@@ -180,7 +186,7 @@ const setup = (silpoLayer: Layer.Layer<SilpoClient> = FakeSilpo) =>
       app.request(method, path, { session: who.session, ...(json === undefined ? {} : { json }) })
     const recipe = yield* read(
       Id,
-      yield* call("POST", "/recipes", {
+      yield* call("POST", "/api/recipes", {
         title: "Борщ",
         locale: "uk",
         servings: 4,

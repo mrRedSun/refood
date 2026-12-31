@@ -41,7 +41,11 @@ pnpm check       # format, workspace layout, lint, typecheck and tests: the same
 pnpm format      # rewrite formatting
 pnpm --filter @refood/api start   # needs Postgres and the settings in .env.example
 pnpm --filter @refood/ui dev   # the design prototype: four tabs, three themes, uk/en
+pnpm --filter @refood/web dev   # the web app on Vite, proxying api routes to localhost:3000
+pnpm --filter @refood/web build # static files in apps/web/dist
 ```
+
+For the web app in development, start the api with `PUBLIC_URL=http://localhost:5173` (Vite's address), so its `Origin` check accepts the app's writes and Authelia's redirect comes back through the proxy. `REFOOD_API_URL` points the proxy at an api elsewhere.
 
 Packages export their TypeScript sources directly, and Node runs the apps without a build step. `pnpm typecheck` is `tsc --build` over every package (declarations go to gitignored `.tsbuild/` folders).
 
@@ -50,6 +54,15 @@ The import matrix in `scripts/import-matrix.ts` says which workspace packages ea
 Container images hold one app and the packages it imports: `docker build --build-arg APP=api .` (or `APP=bot`).
 
 The gate files (CI, checks, workspace config, `Dockerfile`, `scripts/`, agent rules) have the owner as code owner (`.github/CODEOWNERS`).
+
+## Images
+
+The api keeps uploaded and found photos under `MEDIA_ROOT` (default `/data/media`), one directory per Household. Each is re-encoded to WebP without metadata, and served only to Members of the Household that owns it. In a container, mount a persistent volume there (`-v refood-media:/data/media`), or the images are lost when the container is replaced. Back it up together with the database, which records who owns each file.
+
+A new photo can be uploaded, fetched from a pasted link, or found on Wikimedia Commons and Openverse (CC0, public domain, CC BY and CC BY-SA only). Wikipedia and TheMealDB are asked too, but only lead to Commons files. TheMealDB is skipped without `THEMEALDB_API_KEY`.
+## MCP access
+
+`apps/api` is the OAuth 2.1 authorization server for `/mcp` and signs Members in through Authelia ([ADR 0003](docs/adr/0003-authelia-backed-mcp-oauth-broker.md)). A client starts from `/.well-known/oauth-protected-resource/mcp`, identifies itself with a metadata document URL or registers at `/oauth/register`, and uses PKCE S256. Members manage personal tokens and connected clients under `/mcp-access`. `/mcp` itself only echoes the caller until the tools are added. Set `TRUST_PROXY=true` behind Traefik so rate limits apply per caller.
 
 ## Documentation
 

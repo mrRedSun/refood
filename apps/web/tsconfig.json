@@ -3,9 +3,10 @@
   "compilerOptions": {
     "rootDir": ".",
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
-    "types": []
+    "types": ["vite/client"],
+    "jsx": "react-jsx"
   },
-  "include": ["src", "test"],
+  "include": ["src", "test", "vite.config.ts"],
   "references": [
     {
       "path": "../../packages/domain"

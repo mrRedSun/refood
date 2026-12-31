@@ -59,21 +59,21 @@ describe("recipe endpoints", () => {
   it.live("create, read, revise, list, history, diff and restore append revisions", () =>
     Effect.gen(function* () {
       const { app, olena } = yield* setup
-      const created = yield* app.request("POST", "/recipes", { session: olena.session, json: borshch() })
+      const created = yield* app.request("POST", "/api/recipes", { session: olena.session, json: borshch() })
       assert.strictEqual(created.status, 201)
       const first = yield* body(View, created)
       assert.strictEqual(first.revisionNumber, 1)
 
       const revised = yield* body(
         View,
-        yield* app.request("PUT", `/recipes/${first.id}`, {
+        yield* app.request("PUT", `/api/recipes/${first.id}`, {
           session: olena.session,
           json: { basedOn: first.revisionId, content: borshch("Борщ зелений", 6) }
         })
       )
       assert.strictEqual(revised.revisionNumber, 2)
 
-      const stale = yield* app.request("PUT", `/recipes/${first.id}`, {
+      const stale = yield* app.request("PUT", `/api/recipes/${first.id}`, {
         session: olena.session,
         json: { basedOn: first.revisionId, content: borshch("Інший") }
       })
@@ -82,7 +82,7 @@ describe("recipe endpoints", () => {
 
       const listed = yield* body(
         Schema.Array(View),
-        yield* app.request("GET", `/recipes?q=${encodeURIComponent("зелений")}`, { session: olena.session })
+        yield* app.request("GET", `/api/recipes?q=${encodeURIComponent("зелений")}`, { session: olena.session })
       )
       assert.deepStrictEqual(
         listed.map((recipe) => recipe.content.title),
@@ -91,7 +91,7 @@ describe("recipe endpoints", () => {
 
       const history = yield* body(
         Entries,
-        yield* app.request("GET", `/recipes/${first.id}/revisions`, { session: olena.session })
+        yield* app.request("GET", `/api/recipes/${first.id}/revisions`, { session: olena.session })
       )
       assert.deepStrictEqual(
         history.map((entry) => entry.number),
@@ -100,7 +100,7 @@ describe("recipe endpoints", () => {
 
       const diff = yield* body(
         Changes,
-        yield* app.request("GET", `/recipes/${first.id}/diff?from=${first.revisionId}&to=${revised.revisionId}`, {
+        yield* app.request("GET", `/api/recipes/${first.id}/diff?from=${first.revisionId}&to=${revised.revisionId}`, {
           session: olena.session
         })
       )
@@ -111,7 +111,7 @@ describe("recipe endpoints", () => {
 
       const restored = yield* body(
         View,
-        yield* app.request("POST", `/recipes/${first.id}/restore`, {
+        yield* app.request("POST", `/api/recipes/${first.id}/restore`, {
           session: olena.session,
           json: { revisionId: first.revisionId, basedOn: revised.revisionId }
         })
@@ -126,26 +126,32 @@ describe("recipe endpoints", () => {
       const { app, olena } = yield* setup
       const recipe = yield* body(
         View,
-        yield* app.request("POST", "/recipes", { session: olena.session, json: borshch() })
+        yield* app.request("POST", "/api/recipes", { session: olena.session, json: borshch() })
       )
-      const stale = yield* app.request("DELETE", `/recipes/${recipe.id}?version=${String(recipe.version + 1)}`, {
+      const stale = yield* app.request("DELETE", `/api/recipes/${recipe.id}?version=${String(recipe.version + 1)}`, {
         session: olena.session
       })
       assert.strictEqual(stale.status, 409)
-      const removed = yield* app.request("DELETE", `/recipes/${recipe.id}?version=${String(recipe.version)}`, {
+      const removed = yield* app.request("DELETE", `/api/recipes/${recipe.id}?version=${String(recipe.version)}`, {
         session: olena.session
       })
       assert.strictEqual(removed.status, 204)
-      assert.strictEqual((yield* app.request("GET", `/recipes/${recipe.id}`, { session: olena.session })).status, 404)
+      assert.strictEqual(
+        (yield* app.request("GET", `/api/recipes/${recipe.id}`, { session: olena.session })).status,
+        404
+      )
       const back = yield* body(
         View,
-        yield* app.request("POST", `/recipes/${recipe.id}/undelete`, {
+        yield* app.request("POST", `/api/recipes/${recipe.id}/undelete`, {
           session: olena.session,
           json: { version: recipe.version + 1 }
         })
       )
       assert.strictEqual(back.revisionNumber, 2)
-      assert.strictEqual((yield* app.request("GET", `/recipes/${recipe.id}`, { session: olena.session })).status, 200)
+      assert.strictEqual(
+        (yield* app.request("GET", `/api/recipes/${recipe.id}`, { session: olena.session })).status,
+        200
+      )
     })
   )
 
@@ -154,15 +160,15 @@ describe("recipe endpoints", () => {
       const { app, olena, recipes } = yield* setup
       const recipe = yield* body(
         View,
-        yield* app.request("POST", "/recipes", { session: olena.session, json: borshch() })
+        yield* app.request("POST", "/api/recipes", { session: olena.session, json: borshch() })
       )
-      yield* app.request("DELETE", `/recipes/${recipe.id}?version=${String(recipe.version)}`, {
+      yield* app.request("DELETE", `/api/recipes/${recipe.id}?version=${String(recipe.version)}`, {
         session: olena.session
       })
       for (const row of recipes.values()) {
         row.purged = true
       }
-      const response = yield* app.request("POST", `/recipes/${recipe.id}/undelete`, {
+      const response = yield* app.request("POST", `/api/recipes/${recipe.id}/undelete`, {
         session: olena.session,
         json: { version: recipe.version + 1 }
       })
@@ -176,16 +182,16 @@ describe("recipe endpoints", () => {
       const { app, olena, stranger, newcomer } = yield* setup
       const recipe = yield* body(
         View,
-        yield* app.request("POST", "/recipes", { session: olena.session, json: borshch() })
+        yield* app.request("POST", "/api/recipes", { session: olena.session, json: borshch() })
       )
       const calls: readonly (readonly [string, string, unknown])[] = [
-        ["GET", `/recipes/${recipe.id}`, undefined],
-        ["PUT", `/recipes/${recipe.id}`, { basedOn: recipe.revisionId, content: borshch("Чужий") }],
-        ["DELETE", `/recipes/${recipe.id}?version=0`, undefined],
-        ["POST", `/recipes/${recipe.id}/undelete`, { version: 1 }],
-        ["GET", `/recipes/${recipe.id}/revisions`, undefined],
-        ["GET", `/recipes/${recipe.id}/diff?from=${recipe.revisionId}&to=${recipe.revisionId}`, undefined],
-        ["POST", `/recipes/${recipe.id}/restore`, { revisionId: recipe.revisionId, basedOn: recipe.revisionId }]
+        ["GET", `/api/recipes/${recipe.id}`, undefined],
+        ["PUT", `/api/recipes/${recipe.id}`, { basedOn: recipe.revisionId, content: borshch("Чужий") }],
+        ["DELETE", `/api/recipes/${recipe.id}?version=0`, undefined],
+        ["POST", `/api/recipes/${recipe.id}/undelete`, { version: 1 }],
+        ["GET", `/api/recipes/${recipe.id}/revisions`, undefined],
+        ["GET", `/api/recipes/${recipe.id}/diff?from=${recipe.revisionId}&to=${recipe.revisionId}`, undefined],
+        ["POST", `/api/recipes/${recipe.id}/restore`, { revisionId: recipe.revisionId, basedOn: recipe.revisionId }]
       ]
       for (const [method, path, json] of calls) {
         const response = yield* app.request(method, path, { session: stranger.session, json })
@@ -193,12 +199,12 @@ describe("recipe endpoints", () => {
       }
       const theirs = yield* body(
         Schema.Array(View),
-        yield* app.request("GET", "/recipes", { session: stranger.session })
+        yield* app.request("GET", "/api/recipes", { session: stranger.session })
       )
       assert.strictEqual(theirs.length, 0)
-      assert.strictEqual((yield* app.request("GET", "/recipes", { session: newcomer.session })).status, 409)
-      assert.strictEqual((yield* app.request("GET", "/recipes")).status, 401)
-      const foreign = yield* app.request("POST", "/recipes", {
+      assert.strictEqual((yield* app.request("GET", "/api/recipes", { session: newcomer.session })).status, 409)
+      assert.strictEqual((yield* app.request("GET", "/api/recipes")).status, 401)
+      const foreign = yield* app.request("POST", "/api/recipes", {
         session: olena.session,
         json: borshch(),
         origin: "https://evil.example"
@@ -210,7 +216,7 @@ describe("recipe endpoints", () => {
   it.live("refuses content the domain could not hold", () =>
     Effect.gen(function* () {
       const { app, olena } = yield* setup
-      const response = yield* app.request("POST", "/recipes", { session: olena.session, json: borshch("", 0) })
+      const response = yield* app.request("POST", "/api/recipes", { session: olena.session, json: borshch("", 0) })
       assert.strictEqual(response.status, 400)
     })
   )

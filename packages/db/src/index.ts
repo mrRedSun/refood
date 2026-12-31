@@ -7,6 +7,8 @@ export * from "./Errors.ts"
 export * from "./Households.ts"
 export * from "./Invites.ts"
 export * from "./KitchenNotes.ts"
+export * from "./McpAuth.ts"
+export * from "./Media.ts"
 export * from "./Members.ts"
 export * from "./Plans.ts"
 export * from "./Recipes.ts"
@@ -16,6 +18,7 @@ export * from "./Sessions.ts"
 export * from "./PrivateData.ts"
 export * from "./ShoppingLists.ts"
 export * from "./SilpoStore.ts"
+export * from "./Translations.ts"
 export {
   type FoodComCatalogue,
   type FoodComCatalogueOptions,
