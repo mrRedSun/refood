@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type Ref
 import { cx } from "../cx.ts"
 import { useLatest } from "../hooks/useLatest.ts"
 import { Icon, type IconGlyph } from "../icons.tsx"
+import { setNoticeRoom } from "../motion/noticeRoom.ts"
 import { useSpring } from "../motion/reducedMotion.ts"
 
 export interface ToastProps {
@@ -28,56 +29,50 @@ export interface ToastProps {
   readonly className?: string
 }
 
-/** The space between the notice and what makes room for it. */
-const noticeGap = 8
-
 /**
- * Says on the root, as `--notice-room`, how much height the notice takes, so that a layout can leave
- * that much free and nothing lies under it. Set through the CSSOM, which the content policy allows.
+ * Takes room for the card while it is here to stay, and gives it back as the card starts to leave, so
+ * the two move together.
  */
-const useNoticeRoom = (region: RefObject<HTMLDivElement | null>) => {
+const useNoticeRoom = (card: RefObject<HTMLDivElement | null>, present: boolean) => {
   useLayoutEffect(() => {
-    const element = region.current
-    if (element === null || typeof ResizeObserver === "undefined") return
-    const { style } = document.documentElement
-    const observer = new ResizeObserver(() => {
-      const height = element.offsetHeight
-      if (height === 0) style.removeProperty("--notice-room")
-      else style.setProperty("--notice-room", `${String(height + noticeGap)}px`)
-    })
-    observer.observe(element)
-    return () => {
-      observer.disconnect()
-      style.removeProperty("--notice-room")
+    const element = card.current
+    if (!present || element === null) return
+    const take = () => {
+      setNoticeRoom(element.offsetHeight)
     }
-  }, [region])
+    take()
+    // A narrower window wraps the message onto more lines.
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(take)
+    observer?.observe(element)
+    return () => {
+      observer?.disconnect()
+      setNoticeRoom(0)
+    }
+  }, [card, present])
 }
 
 /**
  * A short notice, placed by `className` and announced politely. Its timer pauses while the pointer rests on it
  * or focus is inside it, so a keyboard or screen-reader user who reaches its action keeps it.
  */
-export const Toast = ({ open, id, className, ...card }: ToastProps) => {
-  const region = useRef<HTMLDivElement>(null)
-  useNoticeRoom(region)
-  return (
-    <div
-      ref={region}
-      role="status"
-      aria-live="polite"
-      // One cell, so that a notice and the one replacing it lie on each other and take one height.
-      className={cx("pointer-events-none fixed inset-x-0 z-50 grid items-end justify-items-center px-4", className)}
-    >
-      <AnimatePresence>{open ? <ToastCard key={id} {...card} /> : null}</AnimatePresence>
-    </div>
-  )
-}
+export const Toast = ({ open, id, className, ...card }: ToastProps) => (
+  <div
+    role="status"
+    aria-live="polite"
+    // One cell, so that a notice and the one replacing it lie on each other.
+    className={cx("pointer-events-none fixed inset-x-0 z-50 grid items-end justify-items-center px-4", className)}
+  >
+    <AnimatePresence>{open ? <ToastCard key={id} {...card} /> : null}</AnimatePresence>
+  </div>
+)
 
 type ToastCardProps = Omit<ToastProps, "open" | "id" | "className">
 
 const ToastCard = ({ message, actionLabel, onAction, actionIcon, onDismiss, duration = 5000 }: ToastCardProps) => {
   const { reduced, transition } = useSpring("gentle")
   const present = useIsPresent()
+  const element = useRef<HTMLDivElement>(null)
+  useNoticeRoom(element, present)
   const latestOnDismiss = useLatest(onDismiss)
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -106,6 +101,7 @@ const ToastCard = ({ message, actionLabel, onAction, actionIcon, onDismiss, dura
 
   return (
     <motion.div
+      ref={element}
       initial={reduced ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.98 }}
       animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
       exit={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}

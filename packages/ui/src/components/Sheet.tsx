@@ -142,7 +142,7 @@ const SheetPanel = ({ onClose, title, closeLabel, children, footer, desktop = "d
   return (
     <div
       ref={overlay}
-      className={cx("fixed inset-0 z-40 flex pb-[var(--notice-room,0px)]", overlayClass[presentation])}
+      className={cx("notice-motion fixed inset-0 z-40 flex pb-[var(--notice-room,0px)]", overlayClass[presentation])}
     >
       <motion.div
         aria-hidden="true"

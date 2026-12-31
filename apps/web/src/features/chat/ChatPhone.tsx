@@ -15,7 +15,7 @@ export const ChatPhone = ({ view }: { readonly view: ChatView }) => {
   if (member === undefined) return null
 
   return (
-    <div className="flex min-h-[calc(100dvh-var(--nav-bottom))] flex-col">
+    <div className="notice-motion flex min-h-[calc(100dvh-var(--nav-bottom))] flex-col">
       <TopBar
         large
         title={t.chat.title}
@@ -30,7 +30,13 @@ export const ChatPhone = ({ view }: { readonly view: ChatView }) => {
           />
         }
       />
-      <div role="log" aria-label={t.chat.conversation} aria-live="off" className="flex flex-1 flex-col gap-5 px-4 py-4">
+      <div
+        role="log"
+        aria-label={t.chat.conversation}
+        aria-live="off"
+        data-holds-end=""
+        className="flex flex-1 flex-col gap-5 px-4 py-4"
+      >
         <Transcript view={view} />
         {view.empty ? (
           <div className="flex flex-1 flex-col justify-end gap-2">
@@ -52,7 +58,7 @@ export const ChatPhone = ({ view }: { readonly view: ChatView }) => {
           </div>
         ) : null}
       </div>
-      <div data-dock="" className="sticky bottom-(--nav-bottom) z-10 w-full px-3 pt-1 pb-2">
+      <div data-dock="" className="notice-motion sticky bottom-(--nav-bottom) z-10 w-full px-3 pt-1 pb-2">
         <ChatInput view={view} />
       </div>
       <ThreadsSheet

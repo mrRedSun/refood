@@ -183,51 +183,53 @@ describe("Toast", () => {
     expect(onDismiss.mock.invocationCallOrder[0] ?? 0).toBeLessThan(onAction.mock.invocationCallOrder[0] ?? 0)
   })
 
-  it("reports the room it takes, and gives it back", () => {
-    const observed: { resize: () => void; target: Element | undefined; disconnected: boolean } = {
-      resize: () => undefined,
-      target: undefined,
-      disconnected: false
-    }
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(callback: () => void) {
-          observed.resize = callback
-        }
-        observe(target: Element) {
-          observed.target = target
-        }
-        disconnect() {
-          observed.disconnected = true
-        }
-      }
-    )
-    const room = () => document.documentElement.style.getPropertyValue("--notice-room")
-    const { unmount } = render(<Toast open id={1} message="Готово" onDismiss={() => undefined} />)
-    expect(observed.target).toBe(screen.getByRole("status"))
-    const height = vi.spyOn(screen.getByRole("status"), "offsetHeight", "get")
+  const room = () => document.documentElement.style.getPropertyValue("--notice-room")
+  const cardHeight = (height: number) => vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(height)
 
-    height.mockReturnValue(52)
-    act(() => {
-      observed.resize()
-    })
+  it("takes room for its height, moving as it does, and gives it back as it starts to leave", () => {
+    cardHeight(52)
+    const { rerender } = render(<Toast open id={1} message="Готово" onDismiss={() => undefined} />)
     expect(room()).toBe("60px")
+    expect(document.documentElement.style.getPropertyValue("--notice-motion")).toMatch(/^\d+ms linear\(0, .+\)$/u)
 
-    height.mockReturnValue(0)
-    act(() => {
-      observed.resize()
-    })
+    rerender(<Toast open={false} id={1} message="Готово" onDismiss={() => undefined} />)
+    // The card is still on its way out, and what made room for it moves with it.
+    expect(screen.getByText("Готово")).toBeDefined()
     expect(room()).toBe("")
+  })
 
+  it("keeps the room for the notice that replaces another", () => {
+    const height = cardHeight(52)
+    const { rerender, unmount } = render(<Toast open id={1} message="Готово" onDismiss={() => undefined} />)
     height.mockReturnValue(72)
-    act(() => {
-      observed.resize()
-    })
+    rerender(<Toast open id={2} message="Скасовано" onDismiss={() => undefined} />)
+    expect(room()).toBe("80px")
     unmount()
-    expect(observed.disconnected).toBe(true)
     expect(room()).toBe("")
-    vi.unstubAllGlobals()
+  })
+
+  it("keeps a scroll that was at its end there, and leaves any other alone", () => {
+    cardHeight(52)
+    // A box that grows by the room taken, as a page with that much more padding does.
+    const scrolled = (top: number) => {
+      const box = document.createElement("div")
+      box.style.overflowY = "auto"
+      box.innerHTML = "<div data-holds-end></div>"
+      Object.defineProperty(box, "clientHeight", { get: () => 400 })
+      Object.defineProperty(box, "scrollHeight", { get: () => 1000 + Number.parseFloat(room() || "0") })
+      box.scrollTop = top
+      document.body.append(box)
+      return box
+    }
+    const atEnd = scrolled(600)
+    const reading = scrolled(100)
+
+    render(<Toast open id={1} message="Готово" onDismiss={() => undefined} />)
+
+    expect(atEnd.scrollTop).toBe(1060)
+    expect(reading.scrollTop).toBe(100)
+    atEnd.remove()
+    reading.remove()
   })
 
   it("dismisses itself after its duration", () => {

@@ -32,7 +32,7 @@ export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls })
   const { scaled, session, current, last, others, go, setSheet, sheet } = cooking
   const chosen = useChosen()
   return (
-    <div className="mx-auto flex h-[calc(100dvh-var(--notice-room,0px))] max-w-lg flex-col bg-bg pt-[env(safe-area-inset-top)]">
+    <div className="notice-motion mx-auto flex h-dvh max-w-lg flex-col bg-bg pt-[env(safe-area-inset-top)] pb-[var(--notice-room,0px)]">
       <header className="flex items-center gap-2 px-4 pt-3.5">
         <RoundButton icon={X} label={words.exit} onClick={cooking.onExit} />
         <span className="flex-1" />
