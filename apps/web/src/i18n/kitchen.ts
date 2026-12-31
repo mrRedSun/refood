@@ -79,6 +79,8 @@ export interface KitchenStrings {
     readonly translated: string
     readonly translating: string
     readonly translationFailed: string
+    /** `minutes` is how long to wait, at least one. */
+    readonly translationLimited: (minutes: number) => string
     readonly showOriginal: string
     readonly language: string
     readonly photoCredit: (author: string, license: string) => string

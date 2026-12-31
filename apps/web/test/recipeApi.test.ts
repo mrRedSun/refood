@@ -176,14 +176,43 @@ describe("RecipeApi over /api/recipes/*", () => {
     }).pipe(Effect.provide(api.layer))
   })
 
+  const translationPath = `GET /api/recipes/${recipeIds.syrnyky}/revisions/${recipeIds.second}/translations/uk`
+  const translated = {
+    recipeId: recipeIds.syrnyky,
+    revisionId: recipeIds.second,
+    locale: "uk",
+    translatorVersion: "test-1",
+    fields: { title: "translated", ingredients: "translated", steps: "translated" },
+    content: { ...recipeJson.content, title: "Сирники" }
+  }
+
+  it.effect("reads a revision in the other language", () => {
+    const api = answering({ [translationPath]: [200, translated] })
+    return Effect.gen(function* () {
+      const content = yield* (yield* RecipeApi).translate(recipeIds.syrnyky, recipeIds.second, "uk")
+      assert.strictEqual(content.title, "Сирники")
+    }).pipe(Effect.provide(api.layer))
+  })
+
+  it.effect("says how long a translation limit lasts, and tells a failed or vanished one apart", () =>
+    Effect.gen(function* () {
+      const failing = (status: number, body: unknown) =>
+        Effect.gen(function* () {
+          const recipes = yield* RecipeApi
+          return yield* Effect.flip(recipes.translate(recipeIds.syrnyky, recipeIds.second, "uk"))
+        }).pipe(Effect.provide(answering({ [translationPath]: [status, body] }).layer))
+      const limited = yield* failing(429, { _tag: "TranslationRateLimited", retryAfterSeconds: 90 })
+      assert.strictEqual(limited._tag, "TranslationLimited")
+      assert.strictEqual(limited._tag === "TranslationLimited" ? limited.retryAfterSeconds : 0, 90)
+      assert.strictEqual((yield* failing(503, { _tag: "TranslationFailed" }))._tag, "ApiUnavailable")
+      assert.strictEqual((yield* failing(410, { _tag: "RevisionPurged" }))._tag, "RecipeGone")
+    })
+  )
+
   it.effect("keeps unmounted operations as NotServedYet", () =>
     Effect.gen(function* () {
       const recipes = yield* RecipeApi
       assert.strictEqual((yield* Effect.flip(recipes.listDeleted))._tag, "NotServedYet")
-      assert.strictEqual(
-        (yield* Effect.flip(recipes.translate(recipeIds.syrnyky, recipeIds.second, "uk")))._tag,
-        "NotServedYet"
-      )
       assert.strictEqual((yield* Effect.flip(recipes.startImport({ _tag: "Text", text: "soup" })))._tag, "NotServedYet")
     }).pipe(Effect.provide(answering({}).layer))
   )

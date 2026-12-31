@@ -7,9 +7,12 @@ export type TranslationView =
   | { readonly _tag: "Original" }
   | { readonly _tag: "Translating" }
   | { readonly _tag: "Translated"; readonly content: RecipeContent }
-  | { readonly _tag: "Failed" }
+  | TranslationProblem
 
-type Entry = RecipeContent | "failed"
+export type TranslationProblem =
+  { readonly _tag: "Failed" } | { readonly _tag: "Limited"; readonly retryAfterSeconds: number }
+
+type Entry = { readonly _tag: "Translated"; readonly content: RecipeContent } | TranslationProblem
 
 /**
  * The Recipe's text in `language`. Each revision and language is asked for once while the screen is
@@ -36,8 +39,15 @@ export const useTranslation = (recipe: RecipeRecord, language: Locale): Translat
     if (!missing) return
     const controller = new AbortController()
     void call(recipeCalls.translate(id, revisionId, language), controller).then((outcome) => {
-      if (outcome._tag === "Ok") store([key, outcome.value])
-      else if (outcome._tag === "Err") store([key, "failed"])
+      if (outcome._tag === "Ok") store([key, { _tag: "Translated", content: outcome.value }])
+      else if (outcome._tag === "Err") {
+        store([
+          key,
+          outcome.error._tag === "TranslationLimited"
+            ? { _tag: "Limited", retryAfterSeconds: outcome.error.retryAfterSeconds }
+            : { _tag: "Failed" }
+        ])
+      }
     })
     return () => {
       controller.abort()
@@ -46,13 +56,12 @@ export const useTranslation = (recipe: RecipeRecord, language: Locale): Translat
 
   // Leaving a failed language forgets the failure, so choosing it again retries.
   useEffect(() => {
-    if (cached !== "failed") return
+    if (cached === undefined || cached._tag === "Translated") return
     return () => {
       store([key, undefined])
     }
   }, [cached, key])
 
   if (!needed) return { _tag: "Original" }
-  if (cached === undefined) return { _tag: "Translating" }
-  return cached === "failed" ? { _tag: "Failed" } : { _tag: "Translated", content: cached }
+  return cached ?? { _tag: "Translating" }
 }

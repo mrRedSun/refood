@@ -84,6 +84,10 @@ export interface ImportProgress {
 export class NotServedYet extends Data.TaggedError("NotServedYet") {}
 /** The Recipe, revision or job is not in the Member's Household. */
 export class RecipeGone extends Data.TaggedError("RecipeGone") {}
+/** The Member asked for more translations than their limit allows for now. */
+export class TranslationLimited extends Data.TaggedError("TranslationLimited")<{
+  readonly retryAfterSeconds: number
+}> {}
 export class PhotoRejected extends Data.TaggedError("PhotoRejected")<{
   readonly reason: "unsupported" | "tooLarge" | "unavailable"
 }> {}
@@ -118,7 +122,7 @@ export interface RecipeApiShape {
     id: RecipeId,
     revisionId: RecipeRevisionId,
     locale: Locale
-  ) => Effect.Effect<RecipeContent, RecipeFailure>
+  ) => Effect.Effect<RecipeContent, RecipeFailure | TranslationLimited>
   readonly findPhotos: (id: RecipeId) => Effect.Effect<PhotoSearch, RecipeFailure>
   readonly choosePhoto: (
     id: RecipeId,
@@ -143,6 +147,8 @@ const gone = () => Effect.fail(new RecipeGone())
 const notServed = Effect.suspend(() => Effect.fail(new NotServedYet()))
 const callTimeout = "10 seconds"
 const photoTimeout = "30 seconds"
+// A first read in a language waits for the model.
+const translationTimeout = "60 seconds"
 
 const toPhoto = (image: RecipeImage): RecipePhoto => ({
   url: `/media/${encodeURIComponent(image.mediaId)}`,
@@ -185,9 +191,9 @@ const toPhotoSearch = (result: PhotoSearchResult): PhotoSearch => ({
 
 export class RecipeApi extends Context.Service<RecipeApi, RecipeApiShape>()("@refood/web/RecipeApi") {
   /**
-   * Connects Recipe, revision and photo operations to `/api/recipes/*` and `/media/*` through the
-   * `RefoodApi` contract. Operations not yet in the contract (`listDeleted`, `translate` and imports)
-   * answer `NotServedYet`.
+   * Connects Recipe, revision, translation and photo operations to `/api/recipes/*` and `/media/*`
+   * through the `RefoodApi` contract. Operations not yet in the contract (`listDeleted`
+   * and imports) answer `NotServedYet`.
    */
   static readonly layer = (baseUrl: string) =>
     Layer.effect(
@@ -255,7 +261,20 @@ export class RecipeApi extends Context.Service<RecipeApi, RecipeApiShape>()("@re
                 RevisionPurged: gone
               })
             ),
-          translate: () => notServed,
+          translate: (id, revisionId, locale) =>
+            client.recipes.translation({ params: { id, revisionId, locale }, query: {} }).pipe(
+              Effect.map((view) => view.content),
+              Effect.timeout(translationTimeout),
+              Effect.catchTags({
+                ...transportFailures,
+                RecipeNotFound: gone,
+                RevisionNotFound: gone,
+                RevisionPurged: gone,
+                TranslationFailed: unavailable,
+                TranslationRateLimited: (error) =>
+                  Effect.fail(new TranslationLimited({ retryAfterSeconds: error.retryAfterSeconds }))
+              })
+            ),
           findPhotos: (id) =>
             client.recipes
               .findPhotos({ params: { id } })

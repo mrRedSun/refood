@@ -91,6 +91,20 @@ const TranslationBar = ({
 }) => {
   const { t } = useI18n()
   const words = t.kitchen.recipe
+  const status = (): string => {
+    switch (view._tag) {
+      case "Original":
+        return ""
+      case "Translating":
+        return words.translating
+      case "Translated":
+        return words.translated
+      case "Failed":
+        return words.translationFailed
+      case "Limited":
+        return words.translationLimited(Math.max(1, Math.ceil(view.retryAfterSeconds / 60)))
+    }
+  }
   return (
     <div className="flex flex-col gap-2">
       <SegmentedControl
@@ -101,15 +115,7 @@ const TranslationBar = ({
       />
       <div role="status" aria-live="polite" className="flex items-center gap-2 text-footnote text-text-muted">
         {view._tag === "Original" ? null : <Icon icon={Languages} size={14} />}
-        <span className="flex-1">
-          {view._tag === "Translating"
-            ? words.translating
-            : view._tag === "Translated"
-              ? words.translated
-              : view._tag === "Failed"
-                ? words.translationFailed
-                : ""}
-        </span>
+        <span className="flex-1">{status()}</span>
         {view._tag === "Original" ? null : (
           <Button
             variant="ghost"

@@ -81,6 +81,8 @@ export const kitchenEn: KitchenStrings = {
     translated: "Translated",
     translating: "Translating",
     translationFailed: "Couldn't translate. Showing the original.",
+    translationLimited: (minutes) =>
+      `Too many translations for now. Try again in ${countOf("en", minutes, { one: "minute", other: "minutes" })}.`,
     showOriginal: "Show the original",
     language: "Recipe language",
     photoCredit: (author, license) => `Photo by ${author}, ${license}`,

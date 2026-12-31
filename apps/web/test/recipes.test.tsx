@@ -4,7 +4,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Effect, Option } from "effect"
 import { describe, expect, it, vi } from "vitest"
-import type { RecipeApiShape } from "../src/features/recipes/api/RecipeApi.ts"
+import { TranslationLimited, type RecipeApiShape } from "../src/features/recipes/api/RecipeApi.ts"
 import { renderApp } from "./harness.tsx"
 import { setupViewTests } from "./setup.ts"
 import {
@@ -221,6 +221,14 @@ describe("a recipe", () => {
     await user.click(screen.getByRole("radio", { name: "English" }))
     await user.click(screen.getByRole("radio", { name: "Українська" }))
     expect(await screen.findByRole("heading", { name: "Сирники" })).toBeDefined()
+  })
+
+  it("says when to ask again once the translation limit is reached", async () => {
+    const translate: RecipeApiShape["translate"] = () => Effect.fail(new TranslationLimited({ retryAfterSeconds: 130 }))
+    const { user } = open(detail, { recipes: { translate } })
+    await user.click(await screen.findByRole("radio", { name: "Українська" }))
+    expect(await screen.findByText("Too many translations for now. Try again in 3 minutes.")).toBeDefined()
+    expect(screen.getByRole("heading", { name: "Syrnyky" })).toBeDefined()
   })
 
   it("deletes a recipe and offers Undo", async () => {

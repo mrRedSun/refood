@@ -2,6 +2,8 @@ import type { KitchenStrings } from "./kitchen.ts"
 import { countOf, formatDateTime, formatNumber, formatTime, pluralForm } from "./plural.ts"
 
 const servings = { one: "порція", few: "порції", many: "порцій", other: "порції" }
+// The accusative, as after «через».
+const minutesAhead = { one: "хвилину", few: "хвилини", many: "хвилин", other: "хвилини" }
 
 export const kitchenUk: KitchenStrings = {
   units: {
@@ -81,6 +83,8 @@ export const kitchenUk: KitchenStrings = {
     translated: "Перекладено",
     translating: "Перекладаємо",
     translationFailed: "Не вдалося перекласти. Показано оригінал.",
+    translationLimited: (minutes) =>
+      `Забагато перекладів. Спробуйте знову через ${countOf("uk", minutes, minutesAhead)}.`,
     showOriginal: "Показати оригінал",
     language: "Мова рецепта",
     photoCredit: (author, license) => `Автор фото: ${author}, ${license}`,
