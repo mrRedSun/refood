@@ -109,14 +109,13 @@ export interface Dictionary {
     readonly stopped: string
     readonly changesTitle: string
     readonly changesSaved: string
+    readonly importStarted: string
     readonly kinds: Readonly<Record<ChangeKind, string>>
     readonly cartTitle: (added: number) => string
-    readonly cartLine: (from: number, to: number) => string
     readonly saveRecipe: string
     readonly savedRecipe: string
     readonly openRecipe: string
     readonly saveFailed: string
-    readonly importStarted: string
     readonly importArrives: string
     readonly imported: string
     readonly proposalTitle: string
@@ -221,6 +220,56 @@ export interface Dictionary {
     readonly batchAdd: string
     readonly batchDays: string
     readonly batchSummary: (meals: number, servings: number) => string
+  }
+  /** The cards of the chat that list, tabulate or follow something. */
+  readonly chatCards: {
+    readonly showAll: (count: number) => string
+    readonly showFewer: string
+    readonly recipes: { readonly title: (count: number) => string; readonly empty: string }
+    readonly week: {
+      readonly title: string
+      readonly open: string
+      readonly empty: string
+      readonly noDish: string
+    }
+    readonly list: {
+      readonly title: string
+      readonly open: string
+      readonly toBuy: (count: number) => string
+      readonly allTicked: string
+      readonly empty: string
+      readonly removed: string
+      readonly replaced: string
+      readonly unread: string
+    }
+    readonly products: {
+      readonly title: string
+      readonly empty: string
+      readonly unnamed: string
+      readonly perKg: string
+      readonly perPiece: string
+    }
+    readonly cart: {
+      readonly title: string
+      readonly product: string
+      readonly was: string
+      readonly now: string
+      readonly unnamed: string
+      readonly empty: string
+      readonly changed: string
+    }
+    readonly note: {
+      readonly title: string
+      readonly whole: string
+      readonly empty: string
+      readonly added: string
+    }
+    readonly imports: {
+      readonly title: string
+      readonly gone: string
+      readonly recipeGone: string
+      readonly recipeUnread: string
+    }
   }
   readonly shopping: {
     readonly emptyTitle: string

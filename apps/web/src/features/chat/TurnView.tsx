@@ -10,7 +10,6 @@ import {
   type Change,
   type IconGlyph
 } from "@refood/ui"
-import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { motion } from "motion/react"
 import { useState } from "react"
@@ -19,7 +18,14 @@ import { UndoableCard } from "../undo/UndoableCard.tsx"
 import { ChefAtWork } from "./ChefAtWork.tsx"
 import { useChatSession } from "./ChatSession.tsx"
 import { ProposalRow } from "./ProposalRow.tsx"
+import { CartChangeCard } from "./cards/CartChangeCard.tsx"
+import { ImportJobCard } from "./cards/ImportJobCard.tsx"
+import { KitchenNoteCard } from "./cards/KitchenNoteCard.tsx"
+import { ProductsCard } from "./cards/ProductsCard.tsx"
 import { ChatRecipeCard, WritingCard } from "./cards/RecipeCard.tsx"
+import { RecipeListCard } from "./cards/RecipeListCard.tsx"
+import { ShoppingListCard } from "./cards/ShoppingListCard.tsx"
+import { WeeklyPlanCard } from "./cards/WeeklyPlanCard.tsx"
 import { onePerKind, toolKind, writesRecipe } from "./tools.ts"
 import { cardChange, changedWithoutCard, type AgentTurn, type ToolRun } from "./turn.ts"
 
@@ -65,12 +71,11 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
       case "Recipe":
         return [{ kind: "changed", text: change === "photo" ? t.chat.photoOf(card.content.title) : card.content.title }]
       case "KitchenNote":
-        return [{ kind: "added", text: card.text }]
+        // The card above shows the note itself.
+        return [{ kind: "added", text: t.chatCards.note.added }]
+      // Its card names each product and number, so the Undo does not repeat them.
       case "CartChange":
-        return card.diff.map((change): Change => ({
-          kind: change.from === 0 ? "added" : change.to === 0 ? "removed" : "changed",
-          text: t.chat.cartLine(change.from, change.to)
-        }))
+        return [{ kind: "changed", text: t.chatCards.cart.changed }]
       case "ImportJob":
       case "Suggestion":
       case "RecipeList":
@@ -100,7 +105,6 @@ export const TurnView = ({
   readonly latest: boolean
 }) => {
   const { t } = useI18n()
-  const navigate = useNavigate()
   const { undo, reload, streaming } = useChatSession()
   // Reloading replaces the conversation with what was saved, which holds no Undo and no proposals.
   const reloadable =
@@ -146,27 +150,19 @@ export const TurnView = ({
                       />
                     )
                   case "ImportJob":
-                    return (
-                      <div key={card.jobId} className="col-span-full flex flex-col items-start gap-1">
-                        <p className="text-callout text-text-muted">{t.chat.importStarted}</p>
-                        <Button
-                          variant="secondary"
-                          onClick={() => {
-                            void navigate({ to: "/recipes", search: { job: card.jobId } })
-                          }}
-                        >
-                          {t.kitchen.library.resumeImport}
-                        </Button>
-                      </div>
-                    )
-                  // Drawn in full with the chat's card designs.
+                    return <ImportJobCard key={id} jobId={card.jobId} />
                   case "RecipeList":
+                    return <RecipeListCard key={id} card={card} />
                   case "WeeklyPlan":
+                    return <WeeklyPlanCard key={id} card={card} />
                   case "ShoppingList":
+                    return <ShoppingListCard key={id} card={card} />
                   case "Products":
-                  case "KitchenNote":
+                    return <ProductsCard key={id} card={card} />
                   case "CartChange":
-                    return null
+                    return <CartChangeCard key={id} card={card} />
+                  case "KitchenNote":
+                    return <KitchenNoteCard key={id} card={card} />
                 }
               })}
               {turn.writing.map((place) => (

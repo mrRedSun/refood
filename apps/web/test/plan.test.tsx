@@ -59,7 +59,14 @@ describe("shopping", () => {
 
   it("generates a list, ticks a line at once, and fills the cart with an Undo", async () => {
     const user = userEvent.setup()
-    const generateList = vi.fn(() => Effect.succeed({ checkpointId, list: shoppingList(), missingRecipes: [] }))
+    // What the api holds: the list is read again after an Undo.
+    let held = Option.none<ReturnType<typeof shoppingList>>()
+    const generateList = vi.fn(() =>
+      Effect.sync(() => {
+        held = Option.some(shoppingList())
+        return { checkpointId, list: shoppingList(), missingRecipes: [] }
+      })
+    )
     const patchItem = vi.fn<WebApiShape["patchItem"]>((_id, _item, patch) =>
       Effect.succeed({ checkpointId, list: shoppingList(patch.checked, patch.version + 1) })
     )
@@ -75,7 +82,14 @@ describe("shopping", () => {
       Effect.succeed({ checkpointId: Option.some(checkpointId), changed, notApplied: [], verified: true })
     )
     renderApp(view, {
-      api: fakeApi({ generateList, patchItem, matchList: () => Effect.succeed(matches), syncCart, undo: undone })
+      api: fakeApi({
+        currentList: Effect.sync(() => held),
+        generateList,
+        patchItem,
+        matchList: () => Effect.succeed(matches),
+        syncCart,
+        undo: undone
+      })
     })
 
     await user.click(await screen.findByRole("button", { name: "Generate from week" }))

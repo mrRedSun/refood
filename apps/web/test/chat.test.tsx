@@ -94,7 +94,7 @@ describe("importing from chat", () => {
       kitchen: fakeKitchen({ recipes: { followImport: () => Effect.never } })
     })
     const user = await send("Import that")
-    await user.click(await screen.findByRole("button", { name: "See import progress" }))
+    await user.click(await screen.findByRole("link", { name: "See import progress" }))
     await waitFor(() => {
       expect(router.state.location.search).toEqual({ job: recipeIds.job })
     })

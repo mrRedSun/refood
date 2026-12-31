@@ -157,14 +157,13 @@ export const en: Dictionary = {
     stopped: "Stopped. Anything already changed stays changed.",
     changesTitle: "Changes applied",
     changesSaved: "Your Household's data was updated",
+    importStarted: "Recipe import started",
     kinds: { added: "Added", removed: "Removed", changed: "Changed" },
     cartTitle: (added) => `Silpo cart: +${String(added)}`,
-    cartLine: (from, to) => `A product: ${String(from)} to ${String(to)}`,
     saveRecipe: "Save recipe",
     savedRecipe: "Saved to your recipes",
     openRecipe: "Open recipe",
     saveFailed: "Couldn't save the recipe. Try again.",
-    importStarted: "Recipe import started",
     importArrives: "The Recipe will appear in Recipes when it's ready.",
     imported: "Includes imported content",
     proposalTitle: "Waiting for your tap",
@@ -281,6 +280,58 @@ export const en: Dictionary = {
     batchDays: "Days",
     batchSummary: (meals, servings) =>
       `${countOf("en", meals, { one: "meal", other: "meals" })} · ${countOf("en", servings, { one: "serving", other: "servings" })}`
+  },
+  chatCards: {
+    showAll: (count) => `Show all ${formatNumber("en", count)}`,
+    showFewer: "Show fewer",
+    recipes: {
+      title: (count) => (count === 0 ? "Recipes" : countOf("en", count, { one: "recipe", other: "recipes" })),
+      empty: "No recipes to show."
+    },
+    week: {
+      title: "Meals of the week",
+      open: "Open plan",
+      empty: "Nothing planned this week yet.",
+      noDish: "Nothing planned"
+    },
+    list: {
+      title: "Shopping list",
+      open: "Open list",
+      toBuy: (count) => `${formatNumber("en", count)} to buy`,
+      allTicked: "Everything is ticked",
+      empty: "The list is empty.",
+      removed: "No longer on the list",
+      replaced: "This list has since been replaced.",
+      unread: "Couldn't read the list, so these ticks may be old."
+    },
+    products: {
+      title: "In Silpo",
+      empty: "Silpo found nothing.",
+      unnamed: "A product without a name",
+      perKg: "per kg",
+      perPiece: "each"
+    },
+    cart: {
+      title: "Changes in the Silpo cart",
+      product: "Product",
+      was: "Was",
+      now: "Now",
+      unnamed: "A product Silpo gave no name for",
+      empty: "Nothing changed in the cart.",
+      changed: "Silpo cart updated"
+    },
+    note: {
+      title: "Kitchen note",
+      whole: "Show the whole note",
+      empty: "The note is empty.",
+      added: "Kitchen note kept"
+    },
+    imports: {
+      title: "Recipe import",
+      gone: "This import is no longer kept.",
+      recipeGone: "The imported recipe has been deleted.",
+      recipeUnread: "Couldn't load the imported recipe."
+    }
   },
   shopping: {
     emptyTitle: "No shopping list yet",

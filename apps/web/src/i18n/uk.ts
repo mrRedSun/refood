@@ -157,14 +157,13 @@ export const uk: Dictionary = {
     stopped: "Зупинено. Уже внесені зміни залишаються.",
     changesTitle: "Зміни застосовано",
     changesSaved: "Дані вашого домогосподарства оновлено",
+    importStarted: "Імпорт рецепта почався",
     kinds: { added: "Додано", removed: "Прибрано", changed: "Змінено" },
     cartTitle: (added) => `Кошик Сільпо: +${String(added)}`,
-    cartLine: (from, to) => `Товар: було ${String(from)}, стало ${String(to)}`,
     saveRecipe: "Зберегти рецепт",
     savedRecipe: "Збережено у ваші рецепти",
     openRecipe: "Відкрити рецепт",
     saveFailed: "Не вдалося зберегти рецепт. Спробуйте ще раз.",
-    importStarted: "Імпорт рецепта почався",
     importArrives: "Коли рецепт буде готовий, він з'явиться в розділі «Рецепти».",
     imported: "Містить імпортований вміст",
     proposalTitle: "Чекає на ваше підтвердження",
@@ -281,6 +280,61 @@ export const uk: Dictionary = {
     batchDays: "Дні",
     batchSummary: (meals, servings) =>
       `${countOf("uk", meals, { one: "прийом їжі", few: "прийоми їжі", many: "прийомів їжі", other: "прийому їжі" })} · ${countOf("uk", servings, { one: "порція", few: "порції", many: "порцій", other: "порції" })}`
+  },
+  chatCards: {
+    showAll: (count) => `Показати всі ${formatNumber("uk", count)}`,
+    showFewer: "Згорнути",
+    recipes: {
+      title: (count) =>
+        count === 0
+          ? "Рецепти"
+          : countOf("uk", count, { one: "рецепт", few: "рецепти", many: "рецептів", other: "рецепта" }),
+      empty: "Рецептів немає."
+    },
+    week: {
+      title: "Меню тижня",
+      open: "Відкрити план",
+      empty: "На цей тиждень ще нічого не заплановано.",
+      noDish: "Нічого не заплановано"
+    },
+    list: {
+      title: "Список покупок",
+      open: "Відкрити список",
+      toBuy: (count) => `Купити: ${formatNumber("uk", count)}`,
+      allTicked: "Усе позначено",
+      empty: "Список порожній.",
+      removed: "Уже не в списку",
+      replaced: "Відтоді список замінили новим.",
+      unread: "Не вдалося прочитати список, тож позначки можуть бути застарілі."
+    },
+    products: {
+      title: "У Сільпо",
+      empty: "У Сільпо нічого не знайшлося.",
+      unnamed: "Товар без назви",
+      perKg: "за кг",
+      perPiece: "за штуку"
+    },
+    cart: {
+      title: "Зміни в кошику Сільпо",
+      product: "Товар",
+      was: "Було",
+      now: "Стало",
+      unnamed: "Товар, назви якого Сільпо не дало",
+      empty: "У кошику нічого не змінилося.",
+      changed: "Кошик Сільпо оновлено"
+    },
+    note: {
+      title: "Кухонна нотатка",
+      whole: "Показати всю нотатку",
+      empty: "Нотатка порожня.",
+      added: "Кухонну нотатку збережено"
+    },
+    imports: {
+      title: "Імпорт рецепта",
+      gone: "Цей імпорт уже не зберігається.",
+      recipeGone: "Імпортований рецепт видалено.",
+      recipeUnread: "Не вдалося завантажити імпортований рецепт."
+    }
   },
   shopping: {
     emptyTitle: "Списку покупок ще немає",
