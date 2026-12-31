@@ -1,5 +1,5 @@
 import { HttpApi } from "effect/http-api"
-import { AuthGroup, HouseholdsGroup, RecipesGroup, SystemGroup } from "./Api.ts"
+import { AuthGroup, HouseholdsGroup, McpAccessGroup, RecipesGroup, SystemGroup } from "./Api.ts"
 import { CheckpointsGroup, PlansGroup, ShoppingListsGroup } from "./PlanningApi.ts"
 
 /**
@@ -11,6 +11,7 @@ export class RefoodApi extends HttpApi.make("refood")
   .add(SystemGroup)
   .add(AuthGroup)
   .add(HouseholdsGroup)
+  .add(McpAccessGroup)
   .add(RecipesGroup)
   .add(PlansGroup)
   .add(ShoppingListsGroup)

@@ -51,6 +51,10 @@ Container images hold one app and the packages it imports: `docker build --build
 
 The gate files (CI, checks, workspace config, `Dockerfile`, `scripts/`, agent rules) have the owner as code owner (`.github/CODEOWNERS`).
 
+## MCP access
+
+`apps/api` is the OAuth 2.1 authorization server for `/mcp` and signs Members in through Authelia ([ADR 0003](docs/adr/0003-authelia-backed-mcp-oauth-broker.md)). A client starts from `/.well-known/oauth-protected-resource/mcp`, identifies itself with a metadata document URL or registers at `/oauth/register`, and uses PKCE S256. Members manage personal tokens and connected clients under `/mcp-access`. `/mcp` itself only echoes the caller until the tools are added. Set `TRUST_PROXY=true` behind Traefik so rate limits apply per caller.
+
 ## Documentation
 
 - [Glossary](GLOSSARY.md)

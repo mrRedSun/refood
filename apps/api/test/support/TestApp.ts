@@ -8,6 +8,7 @@ import { RecipeAccess } from "../../src/http/RecipeHandlers.ts"
 import { OidcClient } from "../../src/oidc/OidcClient.ts"
 import { ApiSettings, type ApiSettingsShape } from "../../src/Settings.ts"
 import { SilpoDisabled } from "../../src/Silpo.ts"
+import { fakeFetcher, fakeMcpRepository, type TestDocument } from "./FakeMcp.ts"
 import { type FakeState, fakeRepositories } from "./Fakes.ts"
 
 export const appOrigin = "https://refood.test"
@@ -23,7 +24,8 @@ export const testSettings = (issuer: string): ApiSettingsShape => ({
     redirectUrl: `${appOrigin}/auth/callback`
   },
   sessionLifetime: Duration.days(14),
-  inviteLifetime: Duration.hours(72)
+  inviteLifetime: Duration.hours(72),
+  trustProxy: false
 })
 
 /** An OIDC client that is never reached: endpoint tests start with a session. */
@@ -49,6 +51,7 @@ export interface RequestOptions {
   readonly json?: unknown
   readonly form?: Readonly<Record<string, string>>
   readonly acceptLanguage?: string
+  readonly headers?: Readonly<Record<string, string>>
 }
 
 /** Recipes that are never reached: most endpoint tests are about other groups. */
@@ -71,10 +74,13 @@ const testServices = (
   oidc: Layer.Layer<OidcClient>,
   issuer: string,
   recipes: Layer.Layer<RecipeAccess>,
-  planning: Layer.Layer<PlanningAccess | SilpoClient>
+  planning: Layer.Layer<PlanningAccess | SilpoClient>,
+  documents: ReadonlyMap<string, TestDocument>
 ) =>
   Layer.mergeAll(
     fakeRepositories(state),
+    fakeMcpRepository(),
+    fakeFetcher(documents),
     oidc,
     recipes,
     planning,
@@ -99,10 +105,19 @@ export const makeTestApp = (
     readonly planning?: Layer.Layer<PlanningAccess | SilpoClient>
     /** Given, the request logger runs and every log line is pushed here as text. */
     readonly logLines?: string[]
+    /** Client metadata documents the guarded fetcher serves, keyed by URL. */
+    readonly documents?: ReadonlyMap<string, TestDocument>
   } = {}
 ) =>
   serve(
-    testServices(state, oidc, issuer, options.recipes ?? UnusedRecipes, options.planning ?? UnusedPlanning),
+    testServices(
+      state,
+      oidc,
+      issuer,
+      options.recipes ?? UnusedRecipes,
+      options.planning ?? UnusedPlanning,
+      options.documents ?? new Map()
+    ),
     options.logLines
   )
 
@@ -123,7 +138,7 @@ export const serve = <E>(services: Layer.Layer<TestServices, E>, logLines?: stri
 
     const request = (method: string, path: string, options: RequestOptions = {}) =>
       Effect.promise(() => {
-        const headers = new Headers()
+        const headers = new Headers({ ...options.headers })
         const cookies = {
           ...options.cookies,
           ...(options.session === undefined ? {} : { "__Host-refood_session": options.session })
