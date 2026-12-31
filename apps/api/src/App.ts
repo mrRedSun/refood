@@ -20,6 +20,7 @@ import { RecipeTranslations, TranslationCacheAccess } from "./RecipeTranslations
 import { TranslationLimiter } from "./TranslationLimiter.ts"
 import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
+import { WebAppRoutes } from "./http/WebApp.ts"
 import { McpClients } from "./mcp/Clients.ts"
 import { McpEndpoint } from "./mcp/Endpoint.ts"
 import { McpTokens } from "./mcp/McpTokens.ts"
@@ -33,13 +34,18 @@ import { ApiSettings } from "./Settings.ts"
 import { WebSessions } from "./WebSessions.ts"
 
 /**
- * Every route the api serves, with the origin check and security headers around them. It needs
- * the repositories, the media store, the photo finder and fetcher, the OIDC client and the settings,
- * so tests can give it fakes.
+ * Every route the api serves, with the origin check and security headers around them, and the web
+ * app's files when `REFOOD_WEB_DIR` is set. It needs the repositories, the media store, the photo
+ * finder and fetcher, the OIDC client and the settings, so tests can give it fakes.
  */
-export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, McpRoutes, McpEndpoint, SecurityMiddleware).pipe(
-  Layer.provide([WebSessions.layer, McpClients.layer, McpTokens.layer])
-)
+export const AppRoutes = Layer.mergeAll(
+  ApiRoutes,
+  PageRoutes,
+  McpRoutes,
+  McpEndpoint,
+  WebAppRoutes,
+  SecurityMiddleware
+).pipe(Layer.provide([WebSessions.layer, McpClients.layer, McpTokens.layer]))
 
 /** The repositories on Postgres, migrated before the first request. */
 export const RepositoriesLive = Layer.mergeAll(
