@@ -1,5 +1,5 @@
 import { AnimatePresence, MotionConfig, motion } from "motion/react"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   BookOpen,
   CalendarDays,
@@ -32,7 +32,8 @@ const tabIcons: Readonly<Record<Tab, IconGlyph>> = {
 
 export const App = () => {
   const [view, setView] = useState(() => readViewState(window.location.search))
-  const [notice, setNotice] = useState<Notice | undefined>(undefined)
+  const [notice, setNotice] = useState<(Notice & { readonly id: number }) | undefined>(undefined)
+  const noticeCount = useRef(0)
   const [appearanceOpen, setAppearanceOpen] = useState(false)
   const [recipe, setRecipe] = useState<{ readonly id: string; readonly open: boolean } | undefined>(undefined)
   const [cookingId, setCookingId] = useState<string | undefined>(undefined)
@@ -46,7 +47,9 @@ export const App = () => {
   }, [view])
 
   const notify = useCallback((next: Notice) => {
-    setNotice(next)
+    // Each notice gets its own id, so the same message twice in a row still restarts the toast.
+    noticeCount.current += 1
+    setNotice({ ...next, id: noticeCount.current })
   }, [])
   const dismiss = useCallback(() => {
     setNotice(undefined)
@@ -112,6 +115,7 @@ export const App = () => {
             : "bottom-[calc(4.5rem+env(safe-area-inset-bottom))]"
         }
         open={notice !== undefined}
+        id={notice?.id ?? 0}
         message={notice?.message ?? ""}
         {...(notice?.actionLabel === undefined ? {} : { actionLabel: notice.actionLabel })}
         {...(notice?.actionIcon === undefined ? {} : { actionIcon: notice.actionIcon })}
