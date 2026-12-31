@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Fiber, Layer } from "effect"
+import { ConfigProvider, Effect, Fiber, Layer } from "effect"
 import { TestClock } from "effect/testing"
 import {
   BodyTooLarge,
@@ -24,10 +24,14 @@ const encoder = new TextEncoder()
 const html = (body: string): Reply => ({ status: 200, headers: { "content-type": "text/html; charset=utf-8" }, body })
 const redirect = (location: string, status = 302): Reply => ({ status, headers: { location } })
 
-/** A scripted network: names resolve through `dns`, and each request is answered by `reply`. */
+/**
+ * A scripted network: names resolve through `dns`, and each request is answered by `reply`. The
+ * environment holds only `env`, so the host's own variables never reach a test.
+ */
 const network = (
   dns: (host: string, attempt: number) => readonly string[],
-  reply: (request: PinnedRequest) => Reply | "hang"
+  reply: (request: PinnedRequest) => Reply | "hang",
+  env: Readonly<Record<string, string>> = {}
 ) => {
   const sent: PinnedRequest[] = []
   const lookups: string[] = []
@@ -63,7 +67,8 @@ const network = (
         return Effect.succeed(response)
       })
   })
-  return { layer: GuardedFetch.layer.pipe(Layer.provide([resolver, transport])), sent, lookups }
+  const config = ConfigProvider.layer(ConfigProvider.fromEnvRecord({ ...env }))
+  return { layer: GuardedFetch.layer.pipe(Layer.provide([resolver, transport, config])), sent, lookups }
 }
 
 const limits = { timeout: "10 seconds", maxBytes: 1000, contentTypes: ["text/html"] } as const
@@ -128,6 +133,64 @@ describe("GuardedFetch", () => {
       assert.strictEqual(error._tag, "FetchRefused")
       assert.strictEqual(net.sent.length, 0)
     }).pipe(Effect.provide(net.layer))
+  })
+
+  describe("with REFOOD_FETCH_DENY set to the host's own addresses", () => {
+    const env = { REFOOD_FETCH_DENY: "93.184.216.34, 2606:2800:21f::/48" }
+    const self = (dns: (host: string) => readonly string[]) =>
+      network(
+        dns,
+        (request) => (request.host === "recipes.example" ? redirect("https://host.example/") : html("x")),
+        env
+      )
+
+    it.effect.each([
+      ["the listed IPv4 address", ["93.184.216.34"]],
+      ["an address in the listed IPv6 range", ["2606:2800:21f::10"]],
+      ["the NAT64 form of the listed IPv4 address", ["64:ff9b::93.184.216.34"]]
+    ] as const)("refuses a name that resolves to %s as self", ([, answers]) => {
+      const net = self(() => answers)
+      return Effect.gen(function* () {
+        const error = yield* failureOf((yield* GuardedFetch).get("https://host.example/", limits))
+        assert.deepStrictEqual(
+          [error._tag, error._tag === "FetchRefused" ? error.address : undefined],
+          ["FetchRefused", "self"]
+        )
+        assert.strictEqual(net.sent.length, 0)
+      }).pipe(Effect.provide(net.layer))
+    })
+
+    it.effect("refuses a listed IP literal and a redirect to a name that resolves to one", () => {
+      const net = self((host) => (host === "host.example" ? ["93.184.216.34"] : ["93.184.215.14"]))
+      return Effect.gen(function* () {
+        const fetch = yield* GuardedFetch
+        const literal = yield* failureOf(fetch.get("https://[2606:2800:21f::1]/", limits))
+        const redirected = yield* failureOf(fetch.get("https://recipes.example/", limits))
+        for (const error of [literal, redirected]) {
+          assert.strictEqual(error._tag === "FetchRefused" ? error.address : error._tag, "self")
+        }
+        assert.deepStrictEqual(
+          net.sent.map((request) => request.host),
+          ["recipes.example"]
+        )
+      }).pipe(Effect.provide(net.layer))
+    })
+
+    it.effect("still fetches every other public address", () => {
+      const net = self(() => ["93.184.215.14"])
+      return Effect.gen(function* () {
+        const page = yield* (yield* GuardedFetch).get("https://other.example/", limits)
+        assert.strictEqual(page.contentType, "text/html")
+      }).pipe(Effect.provide(net.layer))
+    })
+
+    it.effect("fails to start when an entry is not an address or range", () =>
+      Effect.gen(function* () {
+        const net = network(publicDns, () => html("x"), { REFOOD_FETCH_DENY: "93.184.216.34, host.example" })
+        const error = yield* failureOf(Layer.build(net.layer).pipe(Effect.scoped))
+        assert.strictEqual(error._tag, "ConfigError")
+      })
+    )
   })
 
   it.effect("resolves once per hop, so a resolver that answers public then private cannot move the connection", () => {
@@ -204,6 +267,33 @@ describe("GuardedFetch", () => {
       if (error._tag === "FetchRefused") {
         assert.strictEqual(error.reason, "contentType")
       }
+    }).pipe(Effect.provide(net.layer))
+  })
+
+  it.effect.each([["gzip, br"], ["zstd"], ["compress"]] as const)(
+    "refuses a %s content encoding as a content type it cannot read",
+    ([encoding]) => {
+      const net = network(publicDns, () => ({
+        status: 200,
+        headers: { "content-type": "text/html", "content-encoding": encoding },
+        body: "x"
+      }))
+      return Effect.gen(function* () {
+        const error = yield* failureOf((yield* GuardedFetch).get("https://recipes.example/", limits))
+        assert.strictEqual(error._tag === "FetchRefused" ? error.reason : error._tag, "contentType")
+      }).pipe(Effect.provide(net.layer))
+    }
+  )
+
+  it.effect.each([["gzip"], ["BR"], ["identity"], [""]] as const)("accepts a %s content encoding", ([encoding]) => {
+    const net = network(publicDns, () => ({
+      status: 200,
+      headers: { "content-type": "text/html", "content-encoding": encoding },
+      body: "x"
+    }))
+    return Effect.gen(function* () {
+      const page = yield* (yield* GuardedFetch).get("https://recipes.example/", limits)
+      assert.strictEqual(page.contentType, "text/html")
     }).pipe(Effect.provide(net.layer))
   })
 

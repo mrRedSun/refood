@@ -1,4 +1,12 @@
-export { type AddressClass, type AddressRefusal, classifyAddress } from "./Address.ts"
+export {
+  type AddressClass,
+  type AddressRefusal,
+  classifyAddress,
+  classifyAddressExcept,
+  type DeniedRange,
+  parseDenyList
+} from "./Address.ts"
+export * from "./Draft.ts"
 export {
   BodyTooLarge,
   DnsResolver,
@@ -9,6 +17,7 @@ export {
   FetchTimedOut,
   FetchTooLarge,
   type Fetched,
+  fetchDenyList,
   GuardedFetch,
   HttpsTransport,
   maxRedirects,
@@ -16,6 +25,7 @@ export {
   type ResolvedAddress,
   type TransportResponse
 } from "./GuardedFetch.ts"
+export { defaultImportLimits, ImportJob, type ImportLimits } from "./ImportJob.ts"
 export { checkUrl, type CheckedUrl, type UrlCheck, type UrlRefusal } from "./Url.ts"
 
 /** The package name, which the apps check they can reach through the workspace. */

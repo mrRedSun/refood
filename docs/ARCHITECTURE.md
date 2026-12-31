@@ -99,7 +99,7 @@ Turns a link, text, photo or video into a Recipe draft. `ImportJob.run` returns 
 - **Web page:** JSON-LD `Recipe` first; the model reads the page text only when that is missing or incomplete.
 - **Text and photos:** structured extraction by the model. Amounts read from pasted text are checked like video evidence below; amounts read from a photo are `FromFrame`.
 - **YouTube and Instagram:** an Effect port of the v1 Go pipeline, described below.
-- **Grounding:** up to three similar recipes from `RecipeCatalogue` help fill gaps. What they contribute is `Estimated` and cites its source.
+- **Grounding:** up to three similar recipes from `RecipeCatalogue` help fill gaps. When both the ingredients and the method are missing, both come from one recipe, so the draft is not stitched from two. What they contribute is `Estimated` and cites its source.
 - **Dish photos:** for a Recipe without an image, search English and Ukrainian Wikipedia, Wikimedia Commons, Openverse and TheMealDB. From Wikipedia, only images hosted on Commons are taken, since Wikipedia hosts non-free fair-use files locally. Licenses must be CC0, public domain, CC BY or CC BY-SA, never NC or ND. TheMealDB's free key is for development, so production needs its supporter key or drops that source. The source, author and license are stored with the image and shown beside it.
 
 The video pipeline keeps the behavior v1 learned in production:
@@ -117,7 +117,7 @@ Each job works in its own scoped directory on tmpfs, removed on success, failure
 
 #### Sandboxing tools and fetches
 
-- **The guarded fetcher**, `GuardedFetch`, is owned by `packages/importer`. `apps/api` imports it from there for CIMD documents, as the import matrix allows, so pages, images and client metadata all go through the same code. It resolves the name, checks every address, then connects to the checked address itself and sends the original Host and SNI, so a second DNS answer cannot point it somewhere else. Redirects repeat the whole check.
+- **The guarded fetcher**, `GuardedFetch`, is owned by `packages/importer`. `apps/api` imports it from there for CIMD documents, as the import matrix allows, so pages, images and client metadata all go through the same code. It resolves the name, checks every address, then connects to the checked address itself and sends the original Host and SNI, so a second DNS answer cannot point it somewhere else. Redirects repeat the whole check. Public addresses that lead back to the deployment itself, such as the host's own public IPs, are listed in `REFOOD_FETCH_DENY` and refused like private ones, so a page cannot reach what listens on the host's public interface.
 - **`yt-dlp`** runs with `--use-extractors youtube,instagram`, so a URL that slipped past normalization cannot reach the generic extractor, plus `--ignore-config` and no cookies. It runs in its own sandbox container (or network namespace), apart from `apps/api` and `apps/bot`, which still reach Postgres and Authelia. That sandbox may reach public addresses only, enforced by its egress rules rather than by trust in the tool, and yt-dlp's own ffmpeg merge step runs inside it too.
 - **`ffmpeg` and `ffprobe`** read untrusted files, so they run inside the same sandbox with `-protocol_whitelist file,pipe`, a forced demuxer where the format is known, no network, a read-only filesystem except the job directory, and memory and time limits.
 
