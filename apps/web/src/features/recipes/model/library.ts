@@ -1,0 +1,53 @@
+import { servingTotal, type MacroTotal, type RecipeContent } from "@refood/domain"
+import { Option, Schema } from "effect"
+import type { RecipeRecord } from "../api/RecipeApi.ts"
+
+export const libraryFilters = ["protein", "light", "quick", "photo"] as const
+export const LibraryFilter = Schema.Literals(libraryFilters)
+export type LibraryFilter = typeof LibraryFilter.Type
+
+/** Grams of protein per serving from which a Recipe counts as high in protein. */
+export const highProteinG = 25
+export const lightKcal = 500
+export const quickMinutes = 30
+
+/** The minutes the Recipe's step timers add up to, or none when no step has a timer. */
+export const timedMinutes = (content: RecipeContent): Option.Option<number> => {
+  const seconds = content.steps.reduce((sum, step) => sum + Option.getOrElse(step.timerSeconds, () => 0), 0)
+  return seconds === 0 ? Option.none() : Option.some(Math.ceil(seconds / 60))
+}
+
+/** Nutrition of one serving, or none when nothing in the Recipe can be counted. */
+export const perServing = (content: RecipeContent): Option.Option<MacroTotal> => {
+  const total = servingTotal(content)
+  return total.totals.kcal === 0 && total._tag === "Partial" ? Option.none() : Option.some(total)
+}
+
+const passes = (recipe: RecipeRecord, filter: LibraryFilter): boolean => {
+  switch (filter) {
+    case "protein":
+      return Option.exists(perServing(recipe.content), (total) => total.totals.proteinG >= highProteinG)
+    case "light":
+      // A partial total is only a floor, so it cannot show that a serving is light.
+      return Option.exists(
+        perServing(recipe.content),
+        (total) => total._tag === "Complete" && total.totals.kcal < lightKcal
+      )
+    case "quick":
+      return Option.exists(timedMinutes(recipe.content), (minutes) => minutes <= quickMinutes)
+    case "photo":
+      return Option.isSome(recipe.photo)
+  }
+}
+
+/** The recipes that pass every selected filter. The search query is the server's job. */
+export const filterRecipes = (
+  recipes: readonly RecipeRecord[],
+  filters: readonly LibraryFilter[]
+): readonly RecipeRecord[] => recipes.filter((recipe) => filters.every((filter) => passes(recipe, filter)))
+
+export const toggleFilter = (
+  filters: readonly LibraryFilter[],
+  filter: LibraryFilter,
+  on: boolean
+): readonly LibraryFilter[] => (on ? [...filters, filter] : filters.filter((current) => current !== filter))
