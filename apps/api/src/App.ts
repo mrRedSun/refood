@@ -1,3 +1,4 @@
+import { ModelProviderLive, ModelProviderSettings, RecipeTranslatorLive } from "@refood/agent"
 import {
   DatabaseLive,
   HouseholdRepositoryLive,
@@ -15,8 +16,11 @@ import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { ApiRoutes } from "./http/ApiHandlers.ts"
 import { RecipeAccess } from "./http/RecipeHandlers.ts"
+import { RecipeTranslations, TranslationCacheAccess } from "./RecipeTranslations.ts"
+import { TranslationLimiter } from "./TranslationLimiter.ts"
 import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
+import { WebAppRoutes } from "./http/WebApp.ts"
 import { McpClients } from "./mcp/Clients.ts"
 import { McpTokens } from "./mcp/McpTokens.ts"
 import { McpRoutes } from "./mcp/Routes.ts"
@@ -28,11 +32,11 @@ import { ApiSettings } from "./Settings.ts"
 import { WebSessions } from "./WebSessions.ts"
 
 /**
- * Every route the api serves, with the origin check and security headers around them. It needs
- * the repositories, the media store, the photo finder and fetcher, the OIDC client and the settings,
- * so tests can give it fakes.
+ * Every route the api serves, with the origin check and security headers around them, and the web
+ * app's files when `REFOOD_WEB_DIR` is set. It needs the repositories, the media store, the photo
+ * finder and fetcher, the OIDC client and the settings, so tests can give it fakes.
  */
-export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, McpRoutes, SecurityMiddleware).pipe(
+export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, McpRoutes, WebAppRoutes, SecurityMiddleware).pipe(
   Layer.provide([WebSessions.layer, McpClients.layer, McpTokens.layer])
 )
 
@@ -45,10 +49,21 @@ export const RepositoriesLive = Layer.mergeAll(
   InviteRepositoryLive,
   McpAuthRepositoryLive,
   RecipeAccess.layer,
+  TranslationCacheAccess.layer,
   SilpoLive,
   PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
   MediaAccess.layer
 ).pipe(Layer.provide(DatabaseLive))
+
+/**
+ * Reading Recipes in the other language: the translator on the configured model, the cache and
+ * the rate limit. It needs an `HttpClient`, the cache access and secure randomness.
+ */
+export const TranslationsLive = RecipeTranslations.layer.pipe(
+  Layer.provide(Layer.mergeAll(RecipeTranslatorLive, TranslationLimiter.layer)),
+  Layer.provide(ModelProviderLive),
+  Layer.provide(ModelProviderSettings.layer)
+)
 
 const PhotoSettingsLive = Layer.effect(
   PhotoSearchSettings,
@@ -63,9 +78,15 @@ const MediaLive = Layer.mergeAll(
 )
 
 /** The live services behind `AppRoutes`, read from the environment. */
-export const ServicesLive = Layer.mergeAll(
-  OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
-  RepositoriesLive,
-  MediaLive,
-  SecureRandom.layerWebCrypto
-).pipe(Layer.provideMerge(ApiSettings.layer))
+export const ServicesLive = TranslationsLive.pipe(
+  Layer.provide(FetchHttpClient.layer),
+  Layer.provideMerge(
+    Layer.mergeAll(
+      OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
+      RepositoriesLive,
+      MediaLive,
+      SecureRandom.layerWebCrypto
+    )
+  ),
+  Layer.provideMerge(ApiSettings.layer)
+)

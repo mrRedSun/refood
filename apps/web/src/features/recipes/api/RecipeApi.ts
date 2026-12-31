@@ -236,7 +236,7 @@ export class RecipeApi extends Context.Service<RecipeApi, RecipeApiShape>()("@re
               .pipe(
                 Effect.map(toRecord),
                 Effect.timeout(callTimeout),
-                Effect.catchTags({ ...transportFailures, RecipeNotFound: gone })
+                Effect.catchTags({ ...transportFailures, RecipeNotFound: gone, RevisionPurged: gone })
               ),
           history: (id) =>
             client.recipes.history({ params: { id } }).pipe(

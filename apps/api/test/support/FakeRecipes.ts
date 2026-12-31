@@ -28,6 +28,8 @@ interface StoredRow {
   readonly revisions: Revision[]
   version: AggregateVersion
   deleted: boolean
+  /** Set by a test to stand for the purge job having cleared a long-deleted Recipe's content. */
+  purged?: boolean
 }
 
 /** Recipes in memory, with the same rules as the Postgres repository: revisions, versions, tombstones. */
@@ -112,6 +114,9 @@ export const fakeRecipeAccess = (state: FakeRecipeState) =>
                 const row = yield* Effect.fromOption(find(id, true), () => new NotFound({ kind: "Recipe" }))
                 if (row.version !== expected) {
                   yield* Effect.fail(new RevisionConflict({ kind: "Recipe", current: row.version }))
+                }
+                if (row.purged === true) {
+                  yield* Effect.fail(new NotFound({ kind: "RecipeRevision" }))
                 }
                 yield* append(row, current(id, row).content)
                 row.deleted = false

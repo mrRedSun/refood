@@ -88,6 +88,16 @@ describe("RecipeApi over /api/recipes/*", () => {
     }).pipe(Effect.provide(answering({}).layer))
   )
 
+  it.effect("maps RevisionPurged on undelete to RecipeGone", () => {
+    const api = answering({
+      [`POST /api/recipes/${recipeIds.syrnyky}/undelete`]: [410, { _tag: "RevisionPurged" }]
+    })
+    return Effect.gen(function* () {
+      const error = yield* Effect.flip((yield* RecipeApi).undelete(recipeIds.syrnyky, AggregateVersion.make(3)))
+      assert.strictEqual(error._tag, "RecipeGone")
+    }).pipe(Effect.provide(api.layer))
+  })
+
   it.effect("creates, revises, removes, undeletes and restores recipes", () => {
     const api = answering({
       "POST /api/recipes": [201, recipeJson],

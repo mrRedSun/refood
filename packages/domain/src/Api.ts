@@ -1,4 +1,4 @@
-import { Context, Schema } from "effect"
+import { Context, Schema, SchemaTransformation } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api"
 import { RevisionConflict } from "./Errors.ts"
 import { Household, MemberProfile } from "./Household.ts"
@@ -17,6 +17,7 @@ import { Locale } from "./Locale.ts"
 import { ConnectedClient, CreatedPersonalToken, McpAccessNotFound, NewPersonalToken, PersonalToken } from "./Mcp.ts"
 import { PhotoRef, PhotoSearchResult, RecipeImage } from "./Photo.ts"
 import { Ingredient, RecipeContent, RecipeStep } from "./Recipe.ts"
+import { TextOrigin, TranslatableField } from "./Translation.ts"
 import { AggregateVersion } from "./Version.ts"
 
 /** The answer to a health check. */
@@ -208,6 +209,51 @@ export class RevisionPurged extends Schema.TaggedError<RevisionPurged>()(
   { httpApiStatus: 410 }
 ) {}
 
+/** A translation was asked for more often than the Member's or the client's limit allows. */
+export class TranslationRateLimited extends Schema.TaggedError<TranslationRateLimited>()(
+  "TranslationRateLimited",
+  { retryAfterSeconds: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) },
+  { httpApiStatus: 429 }
+) {}
+
+/** The model could not translate the Recipe just now. The canonical text can still be read. */
+export class TranslationFailed extends Schema.TaggedError<TranslationFailed>()(
+  "TranslationFailed",
+  {},
+  { httpApiStatus: 503 }
+) {}
+
+/**
+ * The fields of a Recipe to read in another language, comma-separated in a query string, such as
+ * `title` for a list or `title,ingredients,steps` for the whole Recipe.
+ */
+export const TranslatableFields = Schema.String.pipe(
+  Schema.decodeTo(
+    Schema.Array(Schema.String),
+    SchemaTransformation.transform<readonly string[], string>({
+      decode: (text: string) => text.split(","),
+      encode: (fields: readonly string[]) => fields.join(",")
+    })
+  ),
+  Schema.decodeTo(Schema.Array(TranslatableField).check(Schema.isMinLength(1), Schema.isMaxLength(3)))
+)
+
+/**
+ * A RecipeRevision as read in `locale`. `content.locale` stays the canonical language, the one it
+ * was written in, and `fields` says which parts are that canonical text and which are translated.
+ * Amounts, units, timers and ids are always the canonical values. `translatorVersion` names the
+ * translator of the translated fields, and is none when nothing is translated.
+ */
+export const TranslatedRecipeView = Schema.Struct({
+  recipeId: RecipeId,
+  revisionId: RecipeRevisionId,
+  locale: Locale,
+  translatorVersion: Schema.OptionFromNullOr(Schema.String),
+  fields: Schema.Struct({ title: TextOrigin, ingredients: TextOrigin, steps: TextOrigin }),
+  content: RecipeContent
+})
+export type TranslatedRecipeView = typeof TranslatedRecipeView.Type
+
 /** The file is not a JPEG, PNG or WebP image that can be decoded. */
 export class ImageUnsupported extends Schema.TaggedError<ImageUnsupported>()(
   "ImageUnsupported",
@@ -250,7 +296,9 @@ const recipeErrors = [HouseholdRequired, RecipeNotFound] as const
 
 /**
  * The Household's Recipes. Every change appends a RecipeRevision, a write names the revision or
- * version it was based on, and a stale one is `RevisionConflict`.
+ * version it was based on, and a stale one is `RevisionConflict`. A revision can be read in the
+ * other language, translated field by field and cached; evicting a cached translation makes the
+ * next read translate it again.
  */
 export class RecipesGroup extends HttpApiGroup.make("recipes")
   .add(
@@ -286,7 +334,7 @@ export class RecipesGroup extends HttpApiGroup.make("recipes")
       params: recipeParams,
       payload: Schema.Struct({ version: AggregateVersion }),
       success: RecipeView,
-      error: [...recipeErrors, RevisionConflict]
+      error: [...recipeErrors, RevisionConflict, RevisionPurged]
     }),
     HttpApiEndpoint.get("history", "/:id/revisions", {
       params: recipeParams,
@@ -298,6 +346,17 @@ export class RecipesGroup extends HttpApiGroup.make("recipes")
       query: { from: RecipeRevisionId, to: RecipeRevisionId },
       success: Schema.Array(RecipeChangeView),
       error: [...recipeErrors, RevisionNotFound, RevisionPurged]
+    }),
+    HttpApiEndpoint.get("translation", "/:id/revisions/:revisionId/translations/:locale", {
+      params: { ...recipeParams, revisionId: RecipeRevisionId, locale: Locale },
+      query: { fields: Schema.optional(TranslatableFields) },
+      success: TranslatedRecipeView,
+      error: [...recipeErrors, RevisionNotFound, RevisionPurged, TranslationRateLimited, TranslationFailed]
+    }),
+    HttpApiEndpoint.delete("evictTranslation", "/:id/revisions/:revisionId/translations/:locale", {
+      params: { ...recipeParams, revisionId: RecipeRevisionId, locale: Locale },
+      success: HttpApiSchema.NoContent,
+      error: [...recipeErrors, RevisionNotFound]
     }),
     HttpApiEndpoint.post("restore", "/:id/restore", {
       params: recipeParams,
