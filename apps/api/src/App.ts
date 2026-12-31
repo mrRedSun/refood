@@ -3,12 +3,16 @@ import {
   DatabaseLive,
   HouseholdRepositoryLive,
   InviteRepositoryLive,
+  McpAuthRepositoryLive,
   MemberRepositoryLive,
   SessionRepositoryLive,
   SignInAttemptRepositoryLive,
   TelegramLinkRepositoryLive
 } from "@refood/db"
-import { Layer } from "effect"
+import { NodeFileSystem } from "@effect/platform-node"
+import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
+import { PlanningAccess } from "@refood/mcp-server"
+import { Effect, Layer, Path } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { ApiRoutes } from "./http/ApiHandlers.ts"
@@ -17,16 +21,23 @@ import { RecipeTranslations, TranslationCacheAccess } from "./RecipeTranslations
 import { TranslationLimiter } from "./TranslationLimiter.ts"
 import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
+import { McpClients } from "./mcp/Clients.ts"
+import { McpTokens } from "./mcp/McpTokens.ts"
+import { McpRoutes } from "./mcp/Routes.ts"
+import { MediaAccess } from "./media/MediaAccess.ts"
+import { MediaStore } from "./media/MediaStore.ts"
 import { OidcClient } from "./oidc/OidcClient.ts"
+import { SilpoLive } from "./Silpo.ts"
 import { ApiSettings } from "./Settings.ts"
 import { WebSessions } from "./WebSessions.ts"
 
 /**
  * Every route the api serves, with the origin check and security headers around them. It needs
- * the repositories, the OIDC client and the settings, so tests can give it fakes.
+ * the repositories, the media store, the photo finder and fetcher, the OIDC client and the settings,
+ * so tests can give it fakes.
  */
-export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, SecurityMiddleware).pipe(
-  Layer.provide(WebSessions.layer)
+export const AppRoutes = Layer.mergeAll(ApiRoutes, PageRoutes, McpRoutes, SecurityMiddleware).pipe(
+  Layer.provide([WebSessions.layer, McpClients.layer, McpTokens.layer])
 )
 
 /** The repositories on Postgres, migrated before the first request. */
@@ -36,9 +47,13 @@ export const RepositoriesLive = Layer.mergeAll(
   SignInAttemptRepositoryLive,
   HouseholdRepositoryLive,
   InviteRepositoryLive,
+  McpAuthRepositoryLive,
   TelegramLinkRepositoryLive,
   RecipeAccess.layer,
-  TranslationCacheAccess.layer
+  TranslationCacheAccess.layer,
+  SilpoLive,
+  PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
+  MediaAccess.layer
 ).pipe(Layer.provide(Layer.merge(DatabaseLive, SecureRandom.layerWebCrypto)))
 
 /**
@@ -51,6 +66,18 @@ export const TranslationsLive = RecipeTranslations.layer.pipe(
   Layer.provide(ModelProviderSettings.layer)
 )
 
+const PhotoSettingsLive = Layer.effect(
+  PhotoSearchSettings,
+  Effect.map(Effect.service(ApiSettings), (settings) => settings.media)
+)
+
+/** Stored images, the dish photo finder, and the fetcher every supplied link goes through. */
+const MediaLive = Layer.mergeAll(
+  MediaStore.layer.pipe(Layer.provide([NodeFileSystem.layer, Path.layer])),
+  PhotoSearch.layer.pipe(Layer.provide([FetchHttpClient.layer, GuardedFetch.layerLive, PhotoSettingsLive])),
+  GuardedFetch.layerLive
+)
+
 /** The live services behind `AppRoutes`, read from the environment. */
 export const ServicesLive = TranslationsLive.pipe(
   Layer.provide(FetchHttpClient.layer),
@@ -58,6 +85,7 @@ export const ServicesLive = TranslationsLive.pipe(
     Layer.mergeAll(
       OidcClient.layer.pipe(Layer.provide(FetchHttpClient.layer)),
       RepositoriesLive,
+      MediaLive,
       SecureRandom.layerWebCrypto
     )
   ),

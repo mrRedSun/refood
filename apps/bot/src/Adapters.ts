@@ -45,7 +45,8 @@ export const HouseholdWritesLive = Layer.effect(
             Effect.catchTags({
               NotFound: () => Effect.succeed("notFound" as const),
               CheckpointNotUndoable: () => Effect.succeed("alreadyUndone" as const),
-              UndoConflict: () => Effect.succeed("changedSince" as const)
+              UndoConflict: () => Effect.succeed("changedSince" as const),
+              UndoWindowPassed: () => Effect.succeed("windowPassed" as const)
             })
           )
         }).pipe(Effect.provide(scopedTo(Layer.succeed(HouseholdScope, actor)), { local: true }))

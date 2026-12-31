@@ -78,7 +78,7 @@ export class CulinaryAssistant extends Context.Service<
   { readonly answer: (question: string, locale: Locale) => Effect.Effect<string, AssistantUnavailable> }
 >()("@refood/bot/CulinaryAssistant") {}
 
-export type UndoOutcome = "undone" | "alreadyUndone" | "changedSince" | "notFound" | "cartNotRestored"
+export type UndoOutcome = "undone" | "alreadyUndone" | "changedSince" | "windowPassed" | "notFound" | "cartNotRestored"
 
 /** The Household writes the bot makes itself: saving an import, and undoing a checkpoint. */
 export class HouseholdWrites extends Context.Service<

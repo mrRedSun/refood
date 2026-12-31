@@ -13,13 +13,14 @@ export const escapeHtml = (text: string): string =>
 
 /**
  * Headers for the api's own pages: no scripts, no framing, forms only back to this origin, no
- * cross-origin referrer (a page's address can hold a token), and no caching.
+ * referrer to other origins (a page's address can hold a token), and no caching. Not
+ * `no-referrer`: under it a browser sends `Origin: null` on a form post, which the origin check
+ * refuses.
  */
 export const pageHeaders = {
   "content-security-policy":
     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   "cache-control": "no-store",
-  // Not `no-referrer`: under it browsers send `Origin: null` on a form post, which the origin check refuses.
   "referrer-policy": "same-origin"
 } as const
 
@@ -33,6 +34,8 @@ const style = `
   button, .action { min-height: 44px; padding: 0 20px; border-radius: 12px; font: inherit; font-weight: 600; }
   button { border: none; background: CanvasText; color: Canvas; cursor: pointer; }
   .action { display: inline-flex; align-items: center; color: inherit; }
+  button.action { background: none; }
+  label { display: flex; gap: 8px; min-height: 44px; align-items: center; }
 `
 
 /** An action under a page's text: a form that posts back to the page, or a link. */
@@ -49,12 +52,12 @@ const renderAction = (action: PageAction): string => {
   }
 }
 
-/** A small page that works without JavaScript: a heading, a sentence, and its actions. */
-export const page = (
+/** A document with the shared style. `body` is HTML the caller has already escaped. */
+export const htmlPage = (
   locale: Locale,
-  text: PageText,
-  actions: readonly PageAction[],
-  status = 200
+  title: string,
+  body: string,
+  options: { readonly status?: number; readonly formTargets?: readonly string[] } = {}
 ): HttpServerResponse.HttpServerResponse =>
   HttpServerResponse.text(
     `<!doctype html>
@@ -62,17 +65,41 @@ export const page = (
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(text.title)} · refood</title>
+<title>${escapeHtml(title)} · refood</title>
 <style>${style}</style>
 </head>
 <body>
 <main>
-<h1>${escapeHtml(text.title)}</h1>
-<p>${escapeHtml(text.body)}</p>
-<div class="actions">${actions.map(renderAction).join("")}</div>
+${body}
 </main>
 </body>
 </html>
 `,
-    { status, headers: pageHeaders, contentType: "text/html; charset=utf-8" }
+    {
+      status: options.status ?? 200,
+      headers: {
+        ...pageHeaders,
+        "content-security-policy": pageHeaders["content-security-policy"].replace(
+          "form-action 'self'",
+          ["form-action 'self'", ...(options.formTargets ?? [])].join(" ")
+        )
+      },
+      contentType: "text/html; charset=utf-8"
+    }
+  )
+
+/** A small page that works without JavaScript: a heading, a sentence, and its actions. */
+export const page = (
+  locale: Locale,
+  text: PageText,
+  actions: readonly PageAction[],
+  status = 200
+): HttpServerResponse.HttpServerResponse =>
+  htmlPage(
+    locale,
+    text.title,
+    `<h1>${escapeHtml(text.title)}</h1>
+<p>${escapeHtml(text.body)}</p>
+<div class="actions">${actions.map(renderAction).join("")}</div>`,
+    { status }
   )

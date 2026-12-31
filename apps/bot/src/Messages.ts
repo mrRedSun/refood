@@ -115,6 +115,7 @@ const en: Messages = {
     undone: "Undone.",
     alreadyUndone: "Already undone.",
     changedSince: "Not undone: something changed since.",
+    windowPassed: "Not undone: the undo window has passed.",
     notFound: "There is nothing to undo.",
     cartNotRestored: "Undone in refood. The Silpo cart could not be restored: check it in Silpo."
   },
@@ -193,6 +194,7 @@ const uk: Messages = {
     undone: "Скасовано.",
     alreadyUndone: "Уже скасовано.",
     changedSince: "Не скасовано: відтоді щось змінилося.",
+    windowPassed: "Не скасовано: час для скасування минув.",
     notFound: "Нема чого скасовувати.",
     cartNotRestored: "Скасовано в refood. Кошик Silpo відновити не вдалося: перевірте його в Silpo."
   },

@@ -58,11 +58,22 @@ export class Linking extends Context.Service<
             Effect.ensuring(Effect.sync(() => pending.delete(to.sender.userId)))
           )
 
+        const evictExpired = (now: DateTime.Utc) => {
+          for (const [userId, entry] of pending) {
+            if (!DateTime.isLessThan(now, entry.expiresAt)) {
+              pending.delete(userId)
+            }
+          }
+        }
+
         const linkFor = Effect.fnUntraced(function* (to: Incoming) {
           const now = yield* DateTime.now
           const known = pending.get(to.sender.userId)
           if (known !== undefined && DateTime.isLessThan(now, known.expiresAt)) {
             return Option.some(known.url)
+          }
+          if (pending.size >= maxPending) {
+            evictExpired(now)
           }
           if (pending.size >= maxPending) {
             return Option.none<string>()
@@ -95,6 +106,8 @@ export class Linking extends Context.Service<
               )
             if (delivered) {
               yield* FiberMap.run(watchers, to.sender.userId, watch(to, locale), { onlyIfMissing: true })
+            } else {
+              pending.delete(to.sender.userId)
             }
             if (to.chat.kind === "group") {
               const username = yield* settings.botUsername

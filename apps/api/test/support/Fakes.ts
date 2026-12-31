@@ -172,7 +172,10 @@ export const fakeRepositories = (state: FakeState) => {
         member.householdId = Option.some(id)
         return view(id)
       }),
-    current: Effect.map(Effect.service(HouseholdScope), (scope) => view(scope.householdId))
+    current: Effect.map(Effect.service(HouseholdScope), (scope) => view(scope.householdId)),
+    // No endpoint renames a Household yet.
+    rename: () => Effect.die(new Error("HouseholdRepository.rename is not faked")),
+    targets: Effect.succeed([])
   })
 
   const toInvite = (invite: StoredInvite, now: DateTime.Utc): HouseholdInvite => ({
