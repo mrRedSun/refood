@@ -5,7 +5,7 @@ import { TestClock } from "effect/testing"
 import { callsTools, says, scriptedModel } from "./fakes.ts"
 import { evaluate, measure, questions, report } from "./support/chefEvaluation.ts"
 import { judge, namedDays } from "./support/kitchenEvaluation.ts"
-import { judgeStop, stopKinds, stoppedThread } from "./support/stopEvaluation.ts"
+import { evaluateStops, judgeStop, stopKinds, stoppedThread, stopTools } from "./support/stopEvaluation.ts"
 import { omelette, suggest } from "./support/recipes.ts"
 
 const egg = { locale: "uk", message: "Запропонуй одну страву з яєць." } as const
@@ -123,6 +123,43 @@ describe("the stopped answer's evaluation", () => {
         stored.map((replies) => replies.map((reply) => [reply.text === "", reply.cards.length])),
         [[], [[false, 0]], [[true, 1]]]
       )
+    })
+  )
+
+  it.live("asks after each kind of stop, in both languages, and prints the counts", () =>
+    Effect.gen(function* () {
+      const printed: string[] = []
+
+      yield* evaluateStops(scriptedModel(says("Ok.")).layer, {
+        runs: { remember: 1, goOn: 0 },
+        concurrency: 1,
+        patience: Duration.seconds(150),
+        print: (line) => void printed.push(line)
+      })
+
+      const counted = printed.filter((line) => line.includes("good in"))
+      assert.deepStrictEqual(counted.length, 6)
+      assert.include(counted[0], "[stop nothing, then remember, en] good in 0 of 1 runs")
+    })
+  )
+
+  it.live("counts a saved KitchenNote after a stop as good", () =>
+    Effect.gen(function* () {
+      const note = callsTools(["update_kitchen_notes", { change: { _tag: "Add", text: "we don't eat coriander" } }])
+      const model = scriptedModel(note, says("Saved: we don't eat coriander."))
+      const threads = yield* stoppedThread("nothing", "en")
+      const message = "Remember: we don't eat coriander."
+
+      const measured = yield* measure(
+        model.layer,
+        { locale: "en", message },
+        Duration.seconds(150),
+        stopTools(),
+        threads
+      )
+
+      assert.isTrue(judgeStop("remember", measured))
+      assert.include(model.asked[0]?.prompt, "five different detailed soup recipes")
     })
   )
 

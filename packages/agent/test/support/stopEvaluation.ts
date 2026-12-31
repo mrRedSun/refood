@@ -64,7 +64,7 @@ export const stoppedThread = (kind: StopKind, locale: Locale) =>
     return threads
   })
 
-const tools = () =>
+export const stopTools = () =>
   fakeKitchen({
     definitions: [
       saveSuggestionTool({ save: () => Effect.die("unused") }),
@@ -91,11 +91,11 @@ export const judgeStop = (
         turn.tools[0] === "update_kitchen_notes:succeeded"
 }
 
-/** Every kind of stop and follow-up `runs` times in each language; prints each miss and the counts. */
+/** Every kind of stop, `runs` times per follow-up and language; prints each miss and the counts. */
 export const evaluateStops = <R>(
   model: Layer.Layer<LanguageModel.LanguageModel, never, R>,
   options: {
-    readonly runs: number
+    readonly runs: Readonly<Record<FollowUp, number>>
     readonly concurrency: number
     readonly patience: Duration.Duration
     readonly print: (line: string) => void
@@ -107,20 +107,22 @@ export const evaluateStops = <R>(
         for (const locale of ["en", "uk"] as const) {
           const label = `[stop ${kind}, then ${followUp}, ${locale}]`
           const turns = yield* Effect.forEach(
-            Array.from({ length: options.runs }),
+            Array.from({ length: options.runs[followUp] }),
             () =>
               Effect.flatMap(stoppedThread(kind, locale), (threads) =>
-                measure(model, { locale, message: asked[locale][followUp] }, options.patience, tools(), threads)
+                measure(model, { locale, message: asked[locale][followUp] }, options.patience, stopTools(), threads)
               ),
             { concurrency: options.concurrency }
           )
           const missed = turns.filter((turn) => !judgeStop(followUp, turn))
           for (const turn of missed) {
             options.print(
-              `${label} missed: ${turn.outcome}; tools ${turn.tools.join(", ") || "none"}; dishes ${String(turn.dishes.length)}; ${String(turn.textLength)} characters`
+              `${label} missed: ${turn.outcome}; tools ${turn.tools.join(", ") || "none"}; dishes ${String(turn.dishes.length)}; ${String(turn.textLength)} characters\n  ${turn.text.replaceAll("\n", "\n  ")}`
             )
           }
-          options.print(`${label} good in ${String(turns.length - missed.length)} of ${String(turns.length)} runs`)
+          if (turns.length > 0) {
+            options.print(`${label} good in ${String(turns.length - missed.length)} of ${String(turns.length)} runs`)
+          }
         }
       }
     }

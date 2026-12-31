@@ -11,9 +11,10 @@
 // EVAL_CARD_RUNS, EVAL_DATE_RUNS and EVAL_SHOW_RUNS ask each question of that group that many times
 // and count: no list beside a card, a right date, and nothing written by a request to see. Start with
 // two runs, which should keep a group near a minute.
-// EVAL_STOP_RUNS=10 stops a long answer before it said anything, after some text and after a card,
-// then asks in the same thread, that many times in English and in Ukrainian: for a KitchenNote, which
-// must be all the chef does, and to go on, which must bring the stopped work back.
+// EVAL_STOP_RUNS and EVAL_GO_ON_RUNS stop a long answer before it said anything, after some text and
+// after a card, and then ask in the same thread, that many times for each of those three in English
+// and in Ukrainian: EVAL_STOP_RUNS for a KitchenNote, which must be all the chef does, and
+// EVAL_GO_ON_RUNS to go on, which must bring the stopped work back.
 import { todayAt } from "@refood/domain"
 import { Config, DateTime, Duration, Effect, Layer, Option } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -39,11 +40,14 @@ const program = Effect.gen(function* () {
     ([group, variable]) =>
       Effect.map(Config.Int(variable).pipe(Config.withDefault(0)), (runs) => [group, runs] as const)
   )
-  const stopRuns = yield* Config.Int("EVAL_STOP_RUNS").pipe(Config.withDefault(0))
+  const stopRuns = {
+    remember: yield* Config.Int("EVAL_STOP_RUNS").pipe(Config.withDefault(0)),
+    goOn: yield* Config.Int("EVAL_GO_ON_RUNS").pipe(Config.withDefault(0))
+  }
   console.log(
     `Model ${settings.primary.model}, reasoning effort ${Option.getOrElse(settings.primary.reasoningEffort, () => "the provider's default")}`
   )
-  if (stopRuns > 0) {
+  if (stopRuns.remember + stopRuns.goOn > 0) {
     yield* evaluateStops(Model, {
       runs: stopRuns,
       concurrency,
