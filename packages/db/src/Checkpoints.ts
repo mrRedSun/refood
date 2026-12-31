@@ -31,6 +31,16 @@ export interface UndoResult {
   readonly cart: Option.Option<CheckpointCart>
 }
 
+/** The order in which undo locks aggregates of each kind, matching the order writes take them. */
+const lockRank: Record<AggregateRef["kind"], number> = {
+  Household: 0,
+  WeeklyPlan: 1,
+  Recipe: 2,
+  MealSlot: 3,
+  ShoppingList: 4,
+  KitchenNote: 5
+}
+
 export class CheckpointRepository extends Context.Service<
   CheckpointRepository,
   {
@@ -190,8 +200,9 @@ export const makeCheckpointRepository = Effect.gen(function* () {
           )
           const versions = new Map<string, AggregateVersion>()
           // Locked in one global order, not entry order, so two undos that touch the same
-          // aggregates can't deadlock.
-          const keyOf = (entry: (typeof entries)[number]) => `${entry.ref.kind}:${entry.ref.id}`
+          // aggregates can't deadlock. Kinds come in the order writes lock them (a slot write
+          // holds its plan and Recipe before the slot), then ids.
+          const keyOf = (entry: (typeof entries)[number]) => `${String(lockRank[entry.ref.kind])}:${entry.ref.id}`
           const lockOrder = [...entries].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0))
           for (const entry of lockOrder) {
             versions.set(`${entry.ref.kind}:${entry.ref.id}`, yield* currentVersion(entry.ref))

@@ -52,7 +52,7 @@ const setup = Effect.gen(function* () {
   const olena = yield* member(state, "Olena", Option.some(home))
   const stranger = yield* member(state, "Taras", Option.some(HouseholdId.make(randomUUID())))
   const newcomer = yield* member(state, "Iryna", Option.none())
-  return { app, olena, stranger, newcomer }
+  return { app, olena, stranger, newcomer, recipes }
 })
 
 describe("recipe endpoints", () => {
@@ -152,6 +152,28 @@ describe("recipe endpoints", () => {
         (yield* app.request("GET", `/api/recipes/${recipe.id}`, { session: olena.session })).status,
         200
       )
+    })
+  )
+
+  it.live("undelete of a Recipe whose content was purged is 410", () =>
+    Effect.gen(function* () {
+      const { app, olena, recipes } = yield* setup
+      const recipe = yield* body(
+        View,
+        yield* app.request("POST", "/api/recipes", { session: olena.session, json: borshch() })
+      )
+      yield* app.request("DELETE", `/api/recipes/${recipe.id}?version=${String(recipe.version)}`, {
+        session: olena.session
+      })
+      for (const row of recipes.values()) {
+        row.purged = true
+      }
+      const response = yield* app.request("POST", `/api/recipes/${recipe.id}/undelete`, {
+        session: olena.session,
+        json: { version: recipe.version + 1 }
+      })
+      assert.strictEqual(response.status, 410)
+      assert.strictEqual((yield* body(Tagged, response))._tag, "RevisionPurged")
     })
   )
 
