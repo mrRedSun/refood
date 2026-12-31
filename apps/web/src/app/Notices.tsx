@@ -1,14 +1,14 @@
-import { Toast, Undo2 } from "@refood/ui"
+import { Toast } from "@refood/ui"
 import { createContext, use, useCallback, useMemo, useRef, useState, type ReactNode } from "react"
 
 export interface NoticeAction {
   readonly label: string
-  readonly onAction: () => void
+  readonly run: () => void
 }
 
 export interface Notices {
-  /** Shows a short notice above the tab bar, with Undo when `undo` is given. */
-  readonly notify: (message: string, undo?: NoticeAction) => void
+  /** Shows a short notice above the tab bar, with an action such as Undo when given one. */
+  readonly notify: (message: string, action?: NoticeAction) => void
 }
 
 const NoticesContext = createContext<Notices>({ notify: () => undefined })
@@ -16,13 +16,13 @@ const NoticesContext = createContext<Notices>({ notify: () => undefined })
 /** One toast for the whole app, so a notice outlives the view that raised it. */
 export const NoticesProvider = ({ children }: { readonly children: ReactNode }) => {
   const [notice, setNotice] = useState<
-    { readonly id: number; readonly message: string; readonly undo: NoticeAction | undefined } | undefined
+    { readonly id: number; readonly message: string; readonly action: NoticeAction | undefined } | undefined
   >(undefined)
   const count = useRef(0)
-  const notify = useCallback((message: string, undo?: NoticeAction) => {
+  const notify = useCallback((message: string, action?: NoticeAction) => {
     // A fresh id restarts the toast, even for the same message twice in a row.
     count.current += 1
-    setNotice({ id: count.current, message, undo })
+    setNotice({ id: count.current, message, action })
   }, [])
   const dismiss = useCallback(() => {
     setNotice(undefined)
@@ -37,9 +37,7 @@ export const NoticesProvider = ({ children }: { readonly children: ReactNode }) 
         id={notice?.id ?? 0}
         message={notice?.message ?? ""}
         onDismiss={dismiss}
-        {...(notice?.undo === undefined
-          ? {}
-          : { actionLabel: notice.undo.label, onAction: notice.undo.onAction, actionIcon: Undo2, duration: 8000 })}
+        {...(notice?.action === undefined ? {} : { actionLabel: notice.action.label, onAction: notice.action.run })}
       />
     </NoticesContext>
   )

@@ -1,3 +1,4 @@
+import { SilpoProductId } from "@refood/domain"
 import { Schema } from "effect"
 import { Option } from "effect"
 import { describe, expect, it } from "vitest"
@@ -25,6 +26,25 @@ describe("matchedItems", () => {
     expect(suggested[0]?.substituted).toBe(true)
     expect(estimatedTotal(suggested)).toBe(85)
     expect(cartLines(suggested)).toEqual([{ itemId: planIds.milk, productId: "plain", quantity: 2 }])
+  })
+
+  it("drops Silpo's count when the Member picks another product, whose pack may differ", () => {
+    const { items } = shoppingList()
+    const offered = Schema.decodeUnknownSync(Schema.Array(ItemMatch))([
+      {
+        itemId: planIds.milk,
+        candidates: [
+          { productId: "small", title: "Milk 200 ml", price: 20, unit: "pcs", inStock: true },
+          { productId: "large", title: "Milk 1 l", price: 60, unit: "pcs", inStock: true }
+        ],
+        suggestion: { productId: "small", quantity: 5, substituted: false }
+      }
+    ])
+    const picked = (productId: string) =>
+      matchedItems(items, offered, new Map(items.map((item) => [item.id, SilpoProductId.make(productId)])))[0]?.quantity
+    expect(picked("large")).toBe(1)
+    expect(picked("small")).toBe(5)
+    expect(matchedItems(items, offered, new Map())[0]?.quantity).toBe(5)
   })
 
   it("leaves out what is ticked as already at home", () => {

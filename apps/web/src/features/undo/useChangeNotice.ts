@@ -13,7 +13,7 @@ export const useChangeNotice = () => {
     (message: string, checkpointId: AgentCheckpointId, after: () => void) => {
       notify(message, {
         label: t.undo.action,
-        onAction: () => {
+        run: () => {
           void undo(checkpointId, () => undefined).then((state) => {
             if (state._tag === "Undone") notify(t.undo.done)
             else if (state._tag === "Failed") notify(t.undo.failed[state.reason])

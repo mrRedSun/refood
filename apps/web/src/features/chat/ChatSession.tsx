@@ -17,7 +17,8 @@ import { outcomeOf } from "../../api/remote.ts"
 import { useRun } from "../../api/Run.tsx"
 import { withApi, type WebApiShape } from "../../api/WebApi.ts"
 import { useUndo } from "../undo/useUndo.ts"
-import { conversationReducer, isStreaming, type Conversation } from "./turn.ts"
+import type { Description } from "./proposal.ts"
+import { conversationReducer, isStreaming, type Conversation, type ProposalSignal } from "./turn.ts"
 
 export type History = "ready" | "loading" | "failed"
 
@@ -31,7 +32,7 @@ export interface ChatSession {
   /** Sends a message, starting a thread first when none is open. False when it could not be sent. */
   readonly send: (text: string, locale: Locale) => Promise<boolean>
   readonly stop: () => void
-  readonly apply: (key: number, index: number, action: ProposedAction) => void
+  readonly apply: (key: number, index: number, action: ProposedAction, description: Description) => void
   readonly undo: (key: number, checkpointId: AgentCheckpointId) => void
   /** The entry to bring into view once, after the Member sends. Replies never move the scroll. */
   readonly takeScrollTarget: () => number | undefined
@@ -152,12 +153,12 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
   }, [])
 
   const apply = useCallback(
-    (key: number, index: number, action: ProposedAction) => {
+    (key: number, index: number, action: ProposedAction, description: Description) => {
       const thread = current.current
-      const report = (event: AgentEvent | "tapped" | "cut") => {
+      const report = (event: ProposalSignal) => {
         if (current.current === thread) dispatch({ _tag: "ProposalEvent", key, index, event })
       }
-      report("tapped")
+      report({ _tag: "Tapped", description })
       // Not tied to the chat's abort: a tapped change runs to its end.
       void consume((api) => api.apply(action), report, new AbortController().signal).then(() => {
         report("cut")

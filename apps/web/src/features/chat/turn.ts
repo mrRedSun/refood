@@ -9,6 +9,7 @@ import type {
   ToolOutcome
 } from "../../api/agentContract.ts"
 import { readyToUndo, type UndoState } from "../undo/undo.ts"
+import type { Description } from "./proposal.ts"
 
 export interface ToolRun {
   readonly callId: string
@@ -33,6 +34,8 @@ export type ProposalStatus = "open" | "applying" | "applied" | "failed"
 export interface Proposal {
   readonly action: ProposedAction
   readonly status: ProposalStatus
+  /** The words of the button the Member tapped, which the applied change keeps. */
+  readonly tapped: Option.Option<Description>
   /** The tapped change is a call of its own, with its own Undo. */
   readonly recorded: Option.Option<Recorded>
 }
@@ -47,6 +50,9 @@ export interface AgentTurn {
   /** Whether the reply can carry imported content, as the thread's history says. */
   readonly imported: boolean
 }
+
+/** What happens to a proposal: the Member's tap, the events of the call it starts, and its end. */
+export type ProposalSignal = AgentEvent | { readonly _tag: "Tapped"; readonly description: Description } | "cut"
 
 export type Entry =
   | { readonly _tag: "Member"; readonly key: number; readonly text: string }
@@ -81,7 +87,7 @@ export type ConversationAction =
       readonly _tag: "ProposalEvent"
       readonly key: number
       readonly index: number
-      readonly event: AgentEvent | "tapped" | "cut"
+      readonly event: ProposalSignal
     }
 
 const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
@@ -102,7 +108,10 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
     case "Proposal":
       return {
         ...turn,
-        proposals: [...turn.proposals, { action: event.action, status: "open", recorded: Option.none() }]
+        proposals: [
+          ...turn.proposals,
+          { action: event.action, status: "open", tapped: Option.none(), recorded: Option.none() }
+        ]
       }
     case "Checkpoint":
       return { ...turn, recorded: Option.some({ checkpointId: event.checkpointId, undo: readyToUndo }) }
@@ -113,10 +122,11 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
   }
 }
 
-const onProposal = (proposal: Proposal, event: AgentEvent | "tapped" | "cut"): Proposal => {
-  if (event === "tapped") return { ...proposal, status: "applying" }
+const onProposal = (proposal: Proposal, event: ProposalSignal): Proposal => {
   if (event === "cut") return proposal.status === "applying" ? { ...proposal, status: "failed" } : proposal
   switch (event._tag) {
+    case "Tapped":
+      return { ...proposal, status: "applying", tapped: Option.some(event.description) }
     case "Checkpoint":
       return { ...proposal, recorded: Option.some({ checkpointId: event.checkpointId, undo: readyToUndo }) }
     case "Done":

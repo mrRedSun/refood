@@ -64,7 +64,28 @@ export interface Dictionary {
     readonly imported: string
     readonly proposalTitle: string
     readonly proposalHint: string
-    readonly apply: (change: string) => string
+    readonly proposal: {
+      readonly deleteRecipe: (title: string) => string
+      readonly clearSlot: (slot: string, recipes: string) => string
+      readonly addToSlot: (recipe: string, slot: string) => string
+      readonly replaceInSlot: (old: string, recipe: string, slot: string) => string
+      readonly rebuildList: (week: string) => string
+      readonly rebuildHint: string
+      readonly listRemove: (names: string) => string
+      readonly listChange: (names: string) => string
+      readonly removed: (name: string) => string
+      readonly added: (name: string) => string
+      readonly cart: (changes: string) => string
+      readonly cartRemove: (product: string) => string
+      readonly cartSet: (product: string, quantity: string) => string
+      readonly addNote: (text: string) => string
+      readonly editNote: (text: string) => string
+      readonly newNote: (text: string) => string
+      readonly removeNote: (text: string) => string
+      readonly importUrl: (url: string) => string
+      readonly unknown: string
+      readonly checkFailed: string
+    }
     readonly applied: string
     readonly applyFailed: string
     readonly importTitle: string

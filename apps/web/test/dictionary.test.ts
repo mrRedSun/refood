@@ -34,6 +34,11 @@ const sample = (value: unknown, path: string): unknown => {
 }
 
 describe("dictionaries", () => {
+  it("calls a Household домогосподарство, never родина", () => {
+    const texts = leaves(uk).map((leaf) => String(sample(leaf.value, leaf.path)))
+    expect(texts.filter((text) => /родин(?!к)/iu.test(text))).toEqual([])
+  })
+
   it("has the same keys in English and Ukrainian", () => {
     expect(leaves(uk).map((leaf) => leaf.path)).toEqual(leaves(en).map((leaf) => leaf.path))
     expect(Object.keys(dictionaries).sort()).toEqual(["en", "uk"])
@@ -56,7 +61,8 @@ describe("dictionaries", () => {
   })
 
   it("writes Ukrainian in Ukrainian, except names that stay as they are", () => {
-    const sameInBoth = new Set(["appName", "profile.telegram"])
+    // A product and its quantity are data, with no words of their own.
+    const sameInBoth = new Set(["appName", "profile.telegram", "chat.proposal.cartSet"])
     const cyrillic = /\p{Script=Cyrillic}/u
     for (const { path, value } of leaves(uk)) {
       const text = sample(value, path)

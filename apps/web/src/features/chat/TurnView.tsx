@@ -1,6 +1,5 @@
 import {
   AssistantMessage,
-  Button,
   Check,
   Clock,
   CookingPot,
@@ -14,12 +13,12 @@ import {
 import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { motion } from "motion/react"
-import type { ProposedAction } from "../../api/agentContract.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { UndoableCard } from "../undo/UndoableCard.tsx"
 import { useChatSession } from "./ChatSession.tsx"
+import { ProposalRow } from "./ProposalRow.tsx"
 import { toolKind } from "./tools.ts"
-import { changedWithoutCard, type AgentTurn, type Proposal, type ToolRun } from "./turn.ts"
+import { changedWithoutCard, type AgentTurn, type ToolRun } from "./turn.ts"
 
 const stateIcon: Readonly<Record<"running" | "succeeded" | "failed" | "refused", IconGlyph>> = {
   running: Clock,
@@ -50,14 +49,6 @@ const ToolPill = ({ run }: { readonly run: ToolRun }) => {
   )
 }
 
-/** The words a proposal carries, such as a note's text, so the Member sees what they would apply. */
-export const proposalDetail = ({ input }: ProposedAction): string | undefined => {
-  if (typeof input !== "object" || input === null || !("change" in input)) return undefined
-  const change = input["change"]
-  if (typeof change !== "object" || change === null || !("text" in change)) return undefined
-  return typeof change["text"] === "string" ? change["text"] : undefined
-}
-
 const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly changes: readonly Change[] } => {
   const { t } = useI18n()
   // Products the turn put into the Silpo cart, for the card's title.
@@ -85,63 +76,6 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
     title: added > 0 ? t.chat.cartTitle(added) : t.chat.changesTitle,
     changes: all.length > 0 ? all : [{ kind: "changed", text: t.chat.changesSaved }]
   }
-}
-
-const ProposalRow = ({
-  turnKey,
-  index,
-  proposal
-}: {
-  readonly turnKey: number
-  readonly index: number
-  readonly proposal: Proposal
-}) => {
-  const { t } = useI18n()
-  const { apply, undo } = useChatSession()
-  const change = t.chat.tools[toolKind(proposal.action.tool)]
-  const detail = proposalDetail(proposal.action)
-  return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4">
-      <p className="text-callout font-semibold text-text">{t.chat.proposalTitle}</p>
-      <p className="text-footnote text-text-muted">{t.chat.proposalHint}</p>
-      {detail === undefined ? null : <p className="text-callout text-text">{detail}</p>}
-      {proposal.status === "applied" ? (
-        <p role="status" className="flex min-h-11 items-center gap-2 text-callout text-success">
-          <Icon icon={Check} size={16} />
-          {t.chat.applied}
-        </p>
-      ) : (
-        <Button
-          variant="secondary"
-          disabled={proposal.status === "applying"}
-          aria-busy={proposal.status === "applying"}
-          onClick={() => {
-            apply(turnKey, index, proposal.action)
-          }}
-        >
-          {t.chat.apply(change)}
-        </Button>
-      )}
-      {proposal.status === "failed" ? (
-        <p role="alert" className="text-footnote text-danger">
-          {t.chat.applyFailed}
-        </p>
-      ) : null}
-      {Option.match(proposal.recorded, {
-        onNone: () => null,
-        onSome: (recorded) => (
-          <UndoableCard
-            title={t.chat.changesTitle}
-            changes={[{ kind: "changed", text: change }]}
-            state={recorded.undo}
-            onUndo={() => {
-              undo(turnKey, recorded.checkpointId)
-            }}
-          />
-        )
-      })}
-    </div>
-  )
 }
 
 /** One reply of the chef: what it did, what it says, and what the Member can undo or apply. */

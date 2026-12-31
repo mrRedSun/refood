@@ -47,7 +47,8 @@ export const matchedItems = (
         item,
         match,
         product: Option.fromUndefinedOr(product),
-        quantity: suggestion?.quantity ?? 1,
+        // Silpo's count is for the pack it suggested. Another product's pack can be any size.
+        quantity: product !== undefined && product.productId === suggestion?.productId ? suggestion.quantity : 1,
         substituted: product !== undefined && product.productId !== match.candidates[0]?.productId
       }
     ]
