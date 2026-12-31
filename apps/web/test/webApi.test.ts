@@ -1,8 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Layer, Option } from "effect"
+import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
+import { ChatThreadId } from "@refood/domain"
 import { WebApi } from "../src/api/WebApi.ts"
 import { householdJson, inviteJson, martaJson } from "./fixtures.ts"
+import { planIds } from "./planFixtures.ts"
 
 interface Seen {
   readonly method: string
@@ -113,5 +115,57 @@ describe("WebApi over the RefoodApi contract", () => {
       const error = yield* Effect.flip((yield* WebApi).me)
       assert.strictEqual(error._tag, "ApiUnavailable")
     }).pipe(Effect.provide(answering({ "GET /auth/me": [200, { id: "not-a-uuid" }] }).layer))
+  )
+})
+
+/** An api whose turn answers `body` as server-sent events. */
+const streaming = (status: number, body: string) =>
+  WebApi.layer("https://refood.example.org").pipe(
+    Layer.provide(
+      Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              new Response(body, { status, headers: { "content-type": "text/event-stream" } })
+            )
+          )
+        )
+      )
+    )
+  )
+
+const turn = Effect.gen(function* () {
+  const api = yield* WebApi
+  const thread = Schema.decodeUnknownSync(ChatThreadId)(planIds.thread)
+  return yield* Stream.runCollect(api.turn(thread, "Plan dinner", "en"))
+})
+
+const sse = (...events: readonly unknown[]) => events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("")
+
+describe("a turn over server-sent events", () => {
+  it.effect("reads each event as an AgentEvent", () =>
+    Effect.gen(function* () {
+      const events = yield* turn
+      assert.deepStrictEqual(
+        Array.from(events, (event) => event._tag),
+        ["TextDelta", "Done"]
+      )
+    }).pipe(Effect.provide(streaming(200, sse({ _tag: "TextDelta", text: "Борщ" }, { _tag: "Done" }))))
+  )
+
+  it.effect("reports an event it cannot read as ApiUnavailable", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(turn)
+      assert.strictEqual(error._tag, "ApiUnavailable")
+    }).pipe(Effect.provide(streaming(200, sse({ _tag: "Surprise" }))))
+  )
+
+  it.effect("reports a missing session as SignInRequired", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(turn)
+      assert.strictEqual(error._tag, "SignInRequired")
+    }).pipe(Effect.provide(streaming(401, "")))
   )
 })

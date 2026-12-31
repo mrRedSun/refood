@@ -1,12 +1,15 @@
 import { render } from "@testing-library/react"
 import { createMemoryHistory } from "@tanstack/react-router"
-import { Effect, Layer, ManagedRuntime, Option } from "effect"
+import { Effect, Layer, ManagedRuntime, Option, Stream } from "effect"
 import { ApiUnavailable, WebApi, type WebApiShape } from "../src/api/WebApi.ts"
 import type { Run } from "../src/api/Run.tsx"
 import { App } from "../src/app/App.tsx"
 import { createAppRouter, type AppRouter } from "../src/app/router.tsx"
 import type { PreferenceStore } from "../src/preferences/Preferences.tsx"
 import { household, marta } from "./fixtures.ts"
+import { recipes, thread, weekView } from "./planFixtures.ts"
+
+const notFaked = () => Effect.fail(new ApiUnavailable({ cause: "not faked" }))
 
 /** A fake api: Marta, signed in, in a Household of two, unless a test says otherwise. */
 export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebApi> =>
@@ -18,6 +21,25 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       currentHousehold: Effect.succeed(Option.some(household)),
       createHousehold: () => Effect.fail(new ApiUnavailable({ cause: "not faked" })),
       createInvite: Effect.fail(new ApiUnavailable({ cause: "not faked" })),
+      threads: Effect.succeed([]),
+      createThread: Effect.succeed(thread),
+      messages: () => Effect.succeed([]),
+      shareThread: notFaked,
+      turn: () => Stream.fail(new ApiUnavailable({ cause: "not faked" })),
+      apply: () => Stream.fail(new ApiUnavailable({ cause: "not faked" })),
+      week: (weekStart) => Effect.succeed(weekView(weekStart)),
+      putSlots: notFaked,
+      removeSlot: notFaked,
+      copyWeek: notFaked,
+      recipes: Effect.succeed(recipes),
+      currentList: Effect.succeed(Option.none()),
+      generateList: notFaked,
+      addItem: notFaked,
+      patchItem: notFaked,
+      removeItem: notFaked,
+      matchList: notFaked,
+      syncCart: notFaked,
+      undo: notFaked,
       ...overrides
     })
   )

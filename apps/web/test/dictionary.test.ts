@@ -24,9 +24,13 @@ const sample = (value: unknown, path: string): unknown => {
   const args: Readonly<Record<string, readonly unknown[]>> = {
     "profile.householdLine": ["Koval kitchen", 2],
     "profile.inviteTitle": ["Koval kitchen"],
-    "profile.inviteHint": ["Koval kitchen", new Date("2027-01-07T09:00:00Z")]
+    "profile.inviteHint": ["Koval kitchen", new Date("2027-01-07T09:00:00Z")],
+    "chat.untitled": [new Date("2027-01-07T09:00:00Z")],
+    "plan.slotTitle": ["Вечеря", "понеділок"],
+    "shopping.price": [2, "л"]
   }
-  return Reflect.apply(value, undefined, args[path] ?? [])
+  // Every other function takes counts or names, and a number reads as either.
+  return Reflect.apply(value, undefined, args[path] ?? [2, 3, "Борщ"].slice(0, value.length))
 }
 
 describe("dictionaries", () => {
