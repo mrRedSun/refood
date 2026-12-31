@@ -152,7 +152,7 @@ describe.skipIf(!hasTestDatabase)("imports started from a chat or over /mcp", ()
         const done = yield* finished(browser, id)
         assert.strictEqual(done.stage._tag, "Completed")
         assert.deepStrictEqual(yield* titles(browser), ["Toast"])
-        assert.include(model.streamed.at(-1)?.prompt ?? "", "do not call create_recipe")
+        assert.include(model.streamed.at(-1)?.prompt ?? "", "do not save it again")
 
         // A later turn that asks after the job reads which Recipe it saved.
         model.script(callsTool("get_import_job", { jobId: id }), says("Saved."))

@@ -13,7 +13,7 @@ import {
 } from "@refood/db"
 import { HouseholdId, type MemberId, RecipeContent } from "@refood/domain"
 import { GuardedFetch } from "@refood/importer"
-import { ConfigProvider, Duration, Effect, FileSystem, Layer, Option, Redacted, Schema } from "effect"
+import { ConfigProvider, Duration, Effect, FileSystem, Layer, Option, Redacted, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
 import { SqlClient } from "effect/sql"
@@ -242,6 +242,23 @@ describe.skipIf(!hasTestDatabase)("the bot on the real agent and database", () =
         yield* until(() => world.posted.some((post) => post.text === "Saved to your recipes."), "the save")
         const recipes = yield* sql`SELECT id FROM recipes WHERE deleted_at IS NULL`
         assert.strictEqual(recipes.length, 1)
+
+        // Asked to save one itself, the chef sends its card without a Save button, and Undo.
+        const before = world.posted.length
+        model.scripts.push(
+          callsTool("suggest_recipe", { ...suggestion, title: "Beet soup" }),
+          Stream.suspend(() =>
+            callsTool("save_suggestion", {
+              cardId: /cardId \W*([0-9a-f-]{36})/u.exec(model.prompts.at(-1) ?? "")?.[1]
+            })
+          ),
+          says("Saved.")
+        )
+        yield* deliver(message(olena, "Suggest a beet soup and save it.", inThread(5)))
+        yield* until(() => world.posted.slice(before).some((post) => post.text.includes("Beet soup</b>")), "the card")
+        const buttons = world.posted.slice(before).flatMap((post) => post.buttons.map((button) => button.text))
+        assert.deepStrictEqual(buttons, ["Undo"])
+        assert.strictEqual((yield* sql`SELECT id FROM recipes WHERE deleted_at IS NULL`).length, 2)
 
         yield* deliver(message(olena, "/reset", inThread(9)))
         yield* answered(world, "The conversation starts over.")

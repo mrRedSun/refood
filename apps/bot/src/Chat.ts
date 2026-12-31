@@ -4,7 +4,9 @@ import {
   type ChatCard,
   clipText,
   type Locale,
-  type ProposedAction
+  type ProposedAction,
+  type ChatCardId,
+  type RecipeId
 } from "@refood/domain"
 import { Context, Deferred, Effect, Layer, Option, Stream } from "effect"
 import { cardText, photoCaption, renderRecipeMessages } from "./Card.ts"
@@ -31,8 +33,22 @@ interface Turn {
 
 const shown = (cards: readonly ChatCard[], next: ChatCard): readonly ChatCard[] =>
   cards.some((card) => card.id === next.id)
-    ? cards.map((card) => (card.id === next.id ? next : card))
+    ? cards.map((card) => (card.id === next.id ? keptSaved(card, next) : card))
     : [...cards, next]
+
+/** A later copy of a suggestion, such as the one bringing its photo, knows nothing of a save. */
+const keptSaved = (old: ChatCard, next: ChatCard): ChatCard =>
+  old.card._tag === "Suggestion" && next.card._tag === "Suggestion" && Option.isNone(next.card.savedAs)
+    ? { id: next.id, card: { ...next.card, savedAs: old.card.savedAs } }
+    : next
+
+/** Marks a suggestion's card saved, so it is sent without a Save button. */
+const saved = (cards: readonly ChatCard[], cardId: ChatCardId, recipeId: RecipeId): readonly ChatCard[] =>
+  cards.map((shownCard) =>
+    shownCard.id === cardId && shownCard.card._tag === "Suggestion"
+      ? { id: cardId, card: { ...shownCard.card, savedAs: Option.some(recipeId) } }
+      : shownCard
+  )
 
 const silent: Turn = { answer: "", cards: [], buttons: [], failure: Option.none() }
 
@@ -81,6 +97,7 @@ export class Chats extends Context.Service<
           ToolFinished: () => turn,
           // Telegram holds no place for a card still being written.
           Writing: () => turn,
+          SuggestionSaved: ({ cardId, recipeId }): Turn => ({ ...turn, cards: saved(turn.cards, cardId, recipeId) }),
           Card: ({ card, id }): Turn => ({ ...turn, cards: shown(turn.cards, { id, card }) }),
           Proposal: ({ action }): Turn => ({
             ...turn,

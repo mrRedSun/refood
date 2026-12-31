@@ -1,5 +1,6 @@
 import {
   AggregateVersion,
+  ChatCardId,
   ingredientKey,
   KitchenNoteId,
   Meal,
@@ -34,6 +35,7 @@ const call = <const Tool extends string, Fields extends Schema.Struct.Fields>(to
   Schema.Struct({ tool: Schema.Literal(tool), input: Schema.Struct(input) })
 
 const ProposedChange = Schema.Union([
+  call("save_suggestion", { cardId: ChatCardId }),
   call("delete_recipe", { id: RecipeId, version: AggregateVersion }),
   call("set_meal_slot", { ...slotFields, recipeId: Schema.NullOr(RecipeId), servings: Servings }),
   call("remove_meal_slot", slotFields),
@@ -106,6 +108,7 @@ export const knownFor = (
           return { ...nothingKnown, list, matches } satisfies Known
         })
       )
+    case "save_suggestion":
     case "generate_shopping_list":
     case "update_kitchen_notes":
     case "import_recipe_from_url":
@@ -231,16 +234,26 @@ const describeNote = (
   }
 }
 
+/** What the conversation has shown, which is where the app knows a note's words and a card's dish from. */
+export interface Shown {
+  readonly notes: ReadonlyMap<KitchenNoteId, string>
+  readonly suggestions: ReadonlyMap<ChatCardId, string>
+}
+
 /** The change in words, or none when its target cannot be named. */
 export const describeChange = (
   change: ProposedChange,
   known: Known,
-  notes: ReadonlyMap<KitchenNoteId, string>,
+  shown: Shown,
   words: Words
 ): Option.Option<Description> => {
   const { t, locale } = words
   const proposal = t.chat.proposal
   switch (change.tool) {
+    case "save_suggestion":
+      return Option.map(Option.fromUndefinedOr(shown.suggestions.get(change.input.cardId)), (title) =>
+        described(proposal.saveSuggestion(title))
+      )
     case "delete_recipe":
       return Option.map(titleOf(known, change.input.id), (title) => described(proposal.deleteRecipe(title)))
     case "set_meal_slot": {
@@ -282,7 +295,7 @@ export const describeChange = (
     case "silpo_sync_cart":
       return describeCart(change.input.items, known.matches, words)
     case "update_kitchen_notes":
-      return describeNote(change.input.change, notes, words)
+      return describeNote(change.input.change, shown.notes, words)
     case "import_recipe_from_url":
       return Option.some(described(proposal.importUrl(change.input.url)))
   }

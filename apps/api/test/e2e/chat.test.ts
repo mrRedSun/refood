@@ -4,28 +4,7 @@ import { Deferred, Effect, Fiber, Option, Schema, Stream } from "effect"
 import { type Browser, json } from "./support/Browser.ts"
 import { hasTestDatabase } from "./support/Database.ts"
 import { callsTool, says } from "./support/ScriptedModel.ts"
-import { beetSalad, createRecipe, E2e, events, inHousehold, joining, person, Tagged } from "./support/World.ts"
-
-/** A Recipe the chef may save: the standard refuses the bare one a Member types. */
-const completeSalad = () => ({
-  ...beetSalad(),
-  description: "Beetroot with dill.",
-  prepMinutes: 5,
-  cookMinutes: 40,
-  totalMinutes: 45,
-  equipment: ["saucepan, 2 l"],
-  storage: "Keeps two days in the fridge.",
-  ingredients: beetSalad().ingredients.map((ingredient, index) =>
-    index === 0 ? ingredient : { ...ingredient, amount: { quantity: 5, unit: "g" } }
-  ),
-  steps: beetSalad().steps.map((step, index) => ({
-    ...step,
-    title: index === 0 ? "Boil" : "Dress",
-    timerSeconds: index === 0 ? 2400 : 300,
-    doneWhen: "Done when tender.",
-    uses: [{ ingredient: index, amount: index === 0 ? { quantity: 400, unit: "g" } : { quantity: 5, unit: "g" } }]
-  }))
-})
+import { createRecipe, E2e, events, inHousehold, joining, person, Tagged } from "./support/World.ts"
 
 const newThread = (browser: Browser) =>
   Effect.flatMap(browser.request("POST", "/api/chat/threads"), (page) => json(ChatThread, page))
@@ -73,47 +52,116 @@ const suggestion = {
   storage: "Keeps two days in the fridge."
 }
 
+/** Calls `save_suggestion` with the cardId the model was just told. */
+const saveShown = (model: { readonly streamed: readonly { readonly prompt: string }[] }) =>
+  Stream.suspend(() =>
+    callsTool("save_suggestion", {
+      cardId: /cardId \W*([0-9a-f-]{36})/u.exec(model.streamed.at(-1)?.prompt ?? "")?.[1]
+    })
+  )
+
 describe.skipIf(!hasTestDatabase)("chat end to end", () => {
   layer(E2e.layer, { timeout: "30 seconds", excludeTestServices: true })((it) => {
-    it.effect("runs a turn that saves a Recipe, keeps the conversation, and undoes it", () =>
+    it.effect("saves what it suggests by the card, as the button does, and undoes it", () =>
       Effect.gen(function* () {
         const { model } = yield* E2e
         const { browser } = yield* inHousehold(person("Olena"), "Kovals")
         const thread = yield* newThread(browser)
-        model.script(callsTool("create_recipe", { content: completeSalad() }), says("Saved your beet salad."))
-        const answered = yield* turn(browser, thread, "Save my beet salad")
-        assert.deepStrictEqual(tags(answered), [
-          "ToolStarted",
-          "Card",
-          "ToolFinished",
-          "TextDelta",
-          "Checkpoint",
-          "Done"
-        ])
+        model.script(callsTool("suggest_recipe", suggestion), saveShown(model), says("Saved your beets."))
+        const answered = yield* turn(browser, thread, "Suggest something with beets and save it")
+        assert.strictEqual(tags(answered).filter((tag) => tag === "Card").length, 1)
+        assert.deepStrictEqual(tags(answered).slice(-3), ["TextDelta", "Checkpoint", "Done"])
 
         const recipes = () =>
           Effect.flatMap(browser.request("GET", "/api/recipes"), (page) => json(Schema.Array(RecipeView), page))
-        assert.deepStrictEqual(
-          (yield* recipes()).map((recipe) => recipe.content.title),
-          ["Beet salad"]
+        const [saved, ...others] = yield* recipes()
+        assert.strictEqual(others.length, 0)
+        assert.strictEqual(saved?.content.title, "Buttered beets")
+        const cards = () =>
+          Effect.map(messagesOf(browser, thread), (messages) => messages.flatMap((message) => message.cards))
+        const savedAs = Effect.map(cards(), ([shown]) =>
+          shown?.card._tag === "Suggestion" ? Option.getOrNull(shown.card.savedAs) : null
         )
-        assert.deepStrictEqual(
-          (yield* messagesOf(browser, thread)).map((message) => [message.author, message.text]),
-          [
-            ["member", "Save my beet salad"],
-            ["agent", "Saved your beet salad."]
-          ]
-        )
-        const listed = yield* json(Schema.Array(ChatThread), yield* browser.request("GET", "/api/chat/threads"))
-        assert.deepStrictEqual(
-          listed.map((found) => found.id),
-          [thread.id]
-        )
+        assert.strictEqual((yield* cards()).length, 1)
+        assert.strictEqual(yield* savedAs, saved?.id)
+        const marked = answered.find((event) => event._tag === "SuggestionSaved")
+        assert.strictEqual(marked?.recipeId, saved?.id)
 
+        // The button answers with the same Recipe and the turn's checkpoint.
+        const button = yield* Effect.flatMap(
+          browser.request("POST", `/api/chat/cards/${marked?.cardId ?? ""}/save`),
+          (page) => json(SavedSuggestion, page)
+        )
         const checkpoint = answered.find((event) => event._tag === "Checkpoint")
+        assert.strictEqual(button.recipe.id, saved?.id)
+        assert.deepStrictEqual(button.checkpointId, Option.some(checkpoint?.checkpointId))
+
         const undone = yield* browser.request("POST", `/api/checkpoints/${checkpoint?.checkpointId ?? ""}/undo`)
         assert.strictEqual(undone.status, 200, undone.text)
         assert.deepStrictEqual(yield* recipes(), [])
+        assert.isNull(yield* savedAs)
+      })
+    )
+
+    it.effect("saves a suggestion of an earlier turn, and no card of another thread or Household", () =>
+      Effect.gen(function* () {
+        const { model } = yield* E2e
+        const { browser } = yield* inHousehold(person("Olena"), "Kovals")
+        const { browser: stranger } = yield* inHousehold(person("Iryna"), "Shevchenky")
+        const thread = yield* newThread(browser)
+        model.script(callsTool("suggest_recipe", suggestion), says("Here is one."))
+        yield* turn(browser, thread, "Something with beets?")
+        const [, reply] = yield* messagesOf(browser, thread)
+        const cardId = reply?.cards[0]?.id ?? ""
+        const save = callsTool("save_suggestion", { cardId })
+
+        for (const who of [browser, stranger]) {
+          model.script(save, says("I could not."))
+          const refused = yield* turn(who, yield* newThread(who), "Save it")
+          assert.include(
+            refused.flatMap((event) => (event._tag === "ToolFinished" ? [event.outcome] : [])),
+            "failed"
+          )
+          assert.notInclude(tags(refused), "SuggestionSaved")
+        }
+
+        model.script(save, says("Saved."))
+        const answered = yield* turn(browser, thread, "Save it")
+        // The earlier turn's card reached the model with its id.
+        assert.include(model.streamed.at(-2)?.prompt ?? "", cardId)
+        assert.include(tags(answered), "SuggestionSaved")
+        assert.notInclude(tags(answered), "Card")
+      })
+    )
+
+    it.effect("proposes the save in a marked turn, and saves on the Member's tap", () =>
+      Effect.gen(function* () {
+        const { model } = yield* E2e
+        const { browser } = yield* inHousehold(person("Olena"), "Kovals")
+        const recipe = yield* createRecipe(browser)
+        const thread = yield* newThread(browser)
+        model.script(
+          callsTool("get_recipe", { id: recipe.id }),
+          callsTool("suggest_recipe", suggestion),
+          saveShown(model),
+          says("Tap to save it.")
+        )
+        const answered = yield* turn(browser, thread, "Read the salad, suggest beets and save that")
+        const proposal = answered.find((event) => event._tag === "Proposal")
+        assert.strictEqual(proposal?.action.tool, "save_suggestion")
+        const titles = () =>
+          Effect.map(
+            Effect.flatMap(browser.request("GET", "/api/recipes"), (page) => json(Schema.Array(RecipeView), page)),
+            (found) => found.map((each) => each.content.title)
+          )
+        assert.notInclude(yield* titles(), "Buttered beets")
+
+        const applied = yield* events(
+          AgentEvent,
+          yield* browser.request("POST", "/api/chat/actions", { json: proposal?.action })
+        )
+        assert.deepStrictEqual(tags(applied), ["SuggestionSaved", "Checkpoint", "Done"])
+        assert.include(yield* titles(), "Buttered beets")
       })
     )
 

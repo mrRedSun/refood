@@ -1,4 +1,3 @@
-import type { KitchenNoteId } from "@refood/domain"
 import { Button, Check, Icon } from "@refood/ui"
 import { useNavigate } from "@tanstack/react-router"
 import { Effect, Option } from "effect"
@@ -7,7 +6,7 @@ import { useRemote } from "../../api/useRemote.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { UndoableCard } from "../undo/UndoableCard.tsx"
 import { useChatSession } from "./ChatSession.tsx"
-import { describeChange, knownFor, nothingKnown, parseProposal, type Description } from "./proposal.ts"
+import { describeChange, knownFor, nothingKnown, parseProposal, type Description, type Shown } from "./proposal.ts"
 import { toolKind } from "./tools.ts"
 import type { Conversation, Proposal } from "./turn.ts"
 
@@ -104,17 +103,17 @@ const Described = ({ turnKey, index, proposal, description }: RowProps & { reado
   )
 }
 
-/** The notes this conversation has shown, which is where the app knows a note's words from. */
-const shownNotes = (conversation: Conversation): ReadonlyMap<KitchenNoteId, string> =>
-  new Map(
-    conversation.flatMap((entry) =>
-      entry._tag === "Agent"
-        ? entry.turn.cards.flatMap(({ card }) =>
-            card._tag === "KitchenNote" ? [[card.noteId, card.text] as const] : []
-          )
-        : []
+const shownIn = (conversation: Conversation): Shown => {
+  const cards = conversation.flatMap((entry) => (entry._tag === "Agent" ? entry.turn.cards : []))
+  return {
+    notes: new Map(
+      cards.flatMap(({ card }) => (card._tag === "KitchenNote" ? [[card.noteId, card.text] as const] : []))
+    ),
+    suggestions: new Map(
+      cards.flatMap(({ card, id }) => (card._tag === "Suggestion" ? [[id, card.content.title] as const] : []))
     )
-  )
+  }
+}
 
 /** A proposal the Member has not tapped: reads what it names before offering it. */
 const Untapped = (props: RowProps) => {
@@ -148,9 +147,7 @@ const Untapped = (props: RowProps) => {
       )
     case "Ready":
       return Option.match(
-        Option.flatMap(change, (parsed) =>
-          describeChange(parsed, state.value, shownNotes(conversation), { t, locale })
-        ),
+        Option.flatMap(change, (parsed) => describeChange(parsed, state.value, shownIn(conversation), { t, locale })),
         {
           onNone: () => (
             <Frame>

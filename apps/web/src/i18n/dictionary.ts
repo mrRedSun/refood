@@ -122,6 +122,7 @@ export interface Dictionary {
     readonly proposalTitle: string
     readonly proposalHint: string
     readonly proposal: {
+      readonly saveSuggestion: (title: string) => string
       readonly deleteRecipe: (title: string) => string
       readonly clearSlot: (slot: string, recipes: string) => string
       readonly addToSlot: (recipe: string, slot: string) => string

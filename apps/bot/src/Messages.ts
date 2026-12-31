@@ -81,6 +81,7 @@ export interface Messages {
 
 /** What each tool the agent may propose does, by tool name. */
 const actionsEn = new Map([
+  ["save_suggestion", "save the recipe"],
   ["delete_recipe", "delete the recipe"],
   ["update_kitchen_notes", "change Kitchen notes"],
   ["set_meal_slot", "change the plan"],
@@ -92,6 +93,7 @@ const actionsEn = new Map([
 ])
 
 const actionsUk = new Map([
+  ["save_suggestion", "зберегти рецепт"],
   ["delete_recipe", "видалити рецепт"],
   ["update_kitchen_notes", "змінити кухонні нотатки"],
   ["set_meal_slot", "змінити план"],
