@@ -199,11 +199,12 @@ A thin Effect `HttpApi` server and the main entry point for composition.
 
 A thin Telegram shell and the second entry point.
 
-- A Member links Telegram by opening a one-time link and signing in to Authelia in the browser. The link carries a random, single-use token that expires after 10 minutes and is bound to the Telegram **user id** that asked for it, not to the chat. After sign-in, a confirm page names the Telegram account (`@username` and display name) and the access it gets, and the link is made only when the Member confirms there. The web app then shows a "Telegram linked" notice, and Profile lists linked accounts with a way to unlink. This stops someone from sending their own link to a Member and getting their Telegram tied to that Member's account.
+- A Member links Telegram by opening a one-time link and signing in to Authelia in the browser. The link carries a random, single-use token that expires after 10 minutes and is bound to the Telegram **user id** that asked for it, not to the chat. After sign-in, a confirm page in `apps/api` (`/telegram/link/:token`) names the Telegram account and the access it gets, and the link is made only when the Member confirms there. This stops someone from sending their own link to a Member and getting their Telegram tied to that Member's account. The bot sends the link to the sender's private chat only, since another person in a group could open it and tie their account to the sender's Telegram. `GET` and `DELETE /telegram/links` list and remove a Member's links for Profile, and `/unlink` removes one from the chat. The reverse proxy must not log the path of the confirm page, which holds the token.
 - Updates are parsed into a `Command` union by a pure router.
-- One fiber per chat keeps messages in order while chats run side by side.
-- Chat with the agent matches the web app. Reels, YouTube links and photos import with a progress message that is edited in place.
-- Groups use explicit commands. A group command acts as the sender's own linked Member, with that Member's Household and scopes, and an unlinked sender is refused. A reply in a group carries no Household data (Recipes, KitchenNotes, allergies, plans, the cart) unless every person in the group is a Member of that Household; otherwise the bot answers in the sender's private chat.
+- One fiber per chat and forum topic keeps messages in order while chats run side by side, with bounded queues. `/reset` and `/unlink` interrupt the sender's running work. Buttons run beside the chat, so Undo does not wait for an import.
+- A private chat talks to the same agent as the web app, with Undo. Links and photos import with a status message that is edited in place; a finished import is saved as a Recipe with its own AgentCheckpoint.
+- Groups answer only when addressed. A group command acts as the sender's own linked Member, and an unlinked sender is refused. A group question goes to a culinary assistant that is handed the question and nothing else: no Member, no Household and no tools. A group import replies with the card of the public source.
+- `GET /healthz` answers 503 once long polling has failed several times in a row or been silent for three minutes. SIGTERM interrupts running jobs, which end their status messages.
 
 ### `apps/web`
 
