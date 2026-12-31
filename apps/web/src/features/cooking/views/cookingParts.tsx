@@ -181,7 +181,7 @@ export const CurrentStep = ({
               </div>
             )}
             <StepUses content={scaled} position={session.step} linking={linking} />
-            {step.doneWhen === undefined ? null : <DoneWhen sign={step.doneWhen} />}
+            {step.doneWhen === undefined ? null : <DoneWhen sign={step.doneWhen} lang={scaled.locale} />}
             {stepDurations(step).map((seconds, index) => {
               const id = timerId(session.step, index)
               return (

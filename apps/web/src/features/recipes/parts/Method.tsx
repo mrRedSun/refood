@@ -68,7 +68,7 @@ export const StepUses = ({
                   chosen ? "bg-accent text-on-accent" : "bg-surface-muted text-text hover:bg-surface-pressed"
                 )}
               >
-                <span>{ingredient.name}</span>
+                <span lang={content.locale}>{ingredient.name}</span>
                 {use.amount === undefined ? null : (
                   <span className="font-semibold tabular-nums">{formatAmount(t, locale, use.amount)}</span>
                 )}
@@ -90,13 +90,13 @@ export const StepUses = ({
   )
 }
 
-export const DoneWhen = ({ sign }: { readonly sign: string }) => {
+export const DoneWhen = ({ sign, lang }: { readonly sign: string; readonly lang: string }) => {
   const { t } = useI18n()
   return (
     <p className="flex items-start gap-2 text-callout text-text-muted group-data-linked:text-on-accent-soft">
       <Icon icon={Info} size={16} className="mt-1 shrink-0" />
       <span>
-        <span className="font-semibold">{t.kitchen.cards.doneWhen}</span> {sign}
+        <span className="font-semibold">{t.kitchen.cards.doneWhen}</span> <span lang={lang}>{sign}</span>
       </span>
     </p>
   )
@@ -185,7 +185,7 @@ const Step = ({
           className="-my-2 flex min-h-11 cursor-pointer items-center rounded-md text-left text-headline break-words text-text group-data-linked:text-on-accent-soft dense:-my-0.5 dense:min-h-8"
         >
           <span className="sr-only">{words.stepNumber(position + 1)}. </span>
-          {step.title ?? words.stepNumber(position + 1)}
+          {step.title === undefined ? words.stepNumber(position + 1) : <span lang={content.locale}>{step.title}</span>}
         </button>
         {Option.isNone(step.timerSeconds) && step.heat === undefined ? null : (
           <div className="flex flex-wrap items-center gap-1.5">
@@ -197,10 +197,13 @@ const Step = ({
           </div>
         )}
         <StepUses content={content} position={position} linking={linking} />
-        <p className="max-w-[68ch] text-body break-words text-text group-data-linked:text-on-accent-soft">
+        <p
+          lang={content.locale}
+          className="max-w-[68ch] text-body break-words text-text group-data-linked:text-on-accent-soft"
+        >
           {step.text}
         </p>
-        {step.doneWhen === undefined ? null : <DoneWhen sign={step.doneWhen} />}
+        {step.doneWhen === undefined ? null : <DoneWhen sign={step.doneWhen} lang={content.locale} />}
       </div>
     </li>
   )

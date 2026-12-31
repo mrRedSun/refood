@@ -21,7 +21,9 @@ export const Extras = ({ content }: { readonly content: RecipeContent }) => {
             <h3 className="text-headline text-text">{title}</h3>
             <ul className="flex list-disc flex-col gap-1 pl-5 text-callout break-words text-text marker:text-text-muted">
               {lines.map((line, index) => (
-                <li key={index}>{line}</li>
+                <li key={index} lang={content.locale}>
+                  {line}
+                </li>
               ))}
             </ul>
           </section>
@@ -30,7 +32,9 @@ export const Extras = ({ content }: { readonly content: RecipeContent }) => {
       {content.storage === undefined ? null : (
         <section className="flex flex-col gap-1">
           <h3 className="text-headline text-text">{words.storage}</h3>
-          <p className="text-callout break-words text-text">{content.storage}</p>
+          <p lang={content.locale} className="text-callout break-words text-text">
+            {content.storage}
+          </p>
         </section>
       )}
     </div>

@@ -150,6 +150,9 @@ describe("a suggested recipe", () => {
 
     expect(await screen.findByRole("heading", { name: "Buttered beets" })).toBeDefined()
     expect(screen.getByText("Beetroot")).toBeDefined()
+    // The Recipe's words are read in its language, and the card's buttons in the app's.
+    expect(screen.getByRole("heading", { name: "Buttered beets" }).getAttribute("lang")).toBe("en")
+    expect(screen.getByRole("button", { name: "Save recipe" }).closest("article[lang], article [lang]")).toBeNull()
     await user.click(screen.getByRole("button", { name: "Show recipe" }))
     expect(screen.getByRole("button", { name: "Beetroot 400 g" })).toBeDefined()
     await user.click(screen.getByRole("button", { name: "More servings" }))
