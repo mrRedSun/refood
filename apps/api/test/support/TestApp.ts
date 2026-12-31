@@ -2,6 +2,7 @@ import { Duration, Effect, Layer, Logger, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpRouter, HttpServer } from "effect/http"
 import { AppRoutes } from "../../src/App.ts"
+import { RecipeAccess } from "../../src/http/RecipeHandlers.ts"
 import { OidcClient } from "../../src/oidc/OidcClient.ts"
 import { ApiSettings, type ApiSettingsShape } from "../../src/Settings.ts"
 import { type FakeState, fakeRepositories } from "./Fakes.ts"
@@ -51,17 +52,29 @@ export interface RequestOptions {
  * The whole app, routes and middleware, over the fake repositories, called in process through a
  * web handler. `origin` defaults to the app's own; pass `null` to send none.
  */
+/** Recipes that are never reached: most endpoint tests are about other groups. */
+export const UnusedRecipes = Layer.succeed(
+  RecipeAccess,
+  RecipeAccess.of({ forScope: () => Effect.die(new Error("Recipes are not part of this test")) })
+)
+
 export const makeTestApp = (
   state: FakeState,
   oidc: Layer.Layer<OidcClient> = UnusedOidc,
   issuer = "https://auth.test",
-  /** Given, the request logger runs and every log line is pushed here as text. */
-  logLines?: string[]
+  options: {
+    readonly recipes?: Layer.Layer<RecipeAccess>
+    /** Given, the request logger runs and every log line is pushed here as text. */
+    readonly logLines?: string[]
+  } = {}
 ) =>
   Effect.gen(function* () {
+    const recipes = options.recipes ?? UnusedRecipes
+    const logLines = options.logLines
     const services = Layer.mergeAll(
       fakeRepositories(state),
       oidc,
+      recipes,
       SecureRandom.layerWebCrypto,
       Layer.succeed(ApiSettings, testSettings(issuer)),
       HttpServer.layerServices
