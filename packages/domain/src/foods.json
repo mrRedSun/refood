@@ -1,0 +1,3165 @@
+[
+  {
+    "id": "egg",
+    "source": { "_tag": "Usda", "fdcId": 171287, "description": "Egg, whole, raw, fresh" },
+    "per100g": { "kcal": 143, "proteinG": 12.56, "fatG": 9.51, "carbsG": 0.72 },
+    "en": ["egg", "chicken egg", "whole egg"],
+    "uk": ["яйце", "куряче яйце", "яйце куряче"],
+    "gramsPerPiece": 50,
+    "gramsPerMl": 1.03
+  },
+  {
+    "id": "egg-white",
+    "source": { "_tag": "Usda", "fdcId": 172183, "description": "Egg, white, raw, fresh" },
+    "per100g": { "kcal": 52, "proteinG": 10.9, "fatG": 0.17, "carbsG": 0.73 },
+    "en": ["egg white"],
+    "uk": ["яєчний білок", "білок яйця", "білок яєчний", "білок"],
+    "gramsPerPiece": 33
+  },
+  {
+    "id": "egg-yolk",
+    "source": { "_tag": "Usda", "fdcId": 172184, "description": "Egg, yolk, raw, fresh" },
+    "per100g": { "kcal": 322, "proteinG": 15.86, "fatG": 26.54, "carbsG": 3.59 },
+    "en": ["egg yolk", "yolk"],
+    "uk": ["яєчний жовток", "жовток яйця", "жовток яєчний", "жовток"],
+    "gramsPerPiece": 17
+  },
+  {
+    "id": "quail-egg",
+    "source": { "_tag": "Usda", "fdcId": 172191, "description": "Egg, quail, whole, fresh, raw" },
+    "per100g": { "kcal": 158, "proteinG": 13.05, "fatG": 11.09, "carbsG": 0.41 },
+    "en": ["quail egg"],
+    "uk": ["перепелине яйце", "яйце перепелине"],
+    "gramsPerPiece": 9
+  },
+  {
+    "id": "milk-25",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 52, "proteinG": 2.8, "fatG": 2.5, "carbsG": 4.7 },
+    "en": ["milk 2.5%"],
+    "uk": ["молоко 2.5%", "коров'яче молоко 2.5%"],
+    "assumed": ["молоко", "коров'яче молоко"],
+    "gramsPerMl": 1.03
+  },
+  {
+    "id": "milk-32",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 60, "proteinG": 2.9, "fatG": 3.2, "carbsG": 4.7 },
+    "en": ["milk 3.2%"],
+    "uk": ["молоко 3.2%", "коров'яче молоко 3.2%"],
+    "gramsPerMl": 1.03
+  },
+  {
+    "id": "milk-whole",
+    "source": { "_tag": "Usda", "fdcId": 171265, "description": "Milk, whole, 3.25% milkfat, with added vitamin D" },
+    "per100g": { "kcal": 61, "proteinG": 3.15, "fatG": 3.25, "carbsG": 4.8 },
+    "en": ["whole milk", "full fat milk", "milk 3.25%"],
+    "uk": ["незбиране молоко", "молоко незбиране"],
+    "assumed": ["milk", "cow milk", "cow's milk"],
+    "gramsPerMl": 1.03
+  },
+  {
+    "id": "milk-1",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 170872,
+      "description": "Milk, lowfat, fluid, 1% milkfat, with added vitamin A and vitamin D"
+    },
+    "per100g": { "kcal": 42, "proteinG": 3.37, "fatG": 0.97, "carbsG": 4.99 },
+    "en": ["milk 1%", "low fat milk"],
+    "uk": ["молоко 1%"],
+    "gramsPerMl": 1.03
+  },
+  {
+    "id": "milk-2",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 171267,
+      "description": "Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D"
+    },
+    "per100g": { "kcal": 50, "proteinG": 3.3, "fatG": 1.98, "carbsG": 4.8 },
+    "en": ["milk 2%", "reduced fat milk"],
+    "uk": ["молоко 2%"],
+    "gramsPerMl": 1.03
+  },
+  {
+    "id": "milk-skim",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 169868,
+      "description": "Milk, fluid, nonfat, calcium fortified (fat free or skim)"
+    },
+    "per100g": { "kcal": 35, "proteinG": 3.4, "fatG": 0.18, "carbsG": 4.85 },
+    "en": ["skim milk", "skimmed milk", "fat free milk", "nonfat milk"],
+    "uk": ["знежирене молоко", "молоко знежирене"],
+    "gramsPerMl": 1.03
+  },
+  {
+    "id": "condensed-milk",
+    "source": { "_tag": "Usda", "fdcId": 171275, "description": "Milk, canned, condensed, sweetened" },
+    "per100g": { "kcal": 321, "proteinG": 7.91, "fatG": 8.7, "carbsG": 54.4 },
+    "en": ["condensed milk", "sweetened condensed milk"],
+    "uk": ["згущене молоко", "згущене молоко з цукром"],
+    "gramsPerMl": 1.29
+  },
+  {
+    "id": "evaporated-milk",
+    "source": { "_tag": "Usda", "fdcId": 172194, "description": "Milk, canned, evaporated, with added vitamin A" },
+    "per100g": { "kcal": 134, "proteinG": 6.81, "fatG": 7.56, "carbsG": 10.04 },
+    "en": ["evaporated milk"],
+    "uk": ["концентроване молоко", "згущене молоко без цукру"],
+    "gramsPerMl": 1.07
+  },
+  {
+    "id": "buttermilk",
+    "source": { "_tag": "Usda", "fdcId": 170874, "description": "Milk, buttermilk, fluid, cultured, lowfat" },
+    "per100g": { "kcal": 40, "proteinG": 3.31, "fatG": 1.07, "carbsG": 4.79 },
+    "en": ["buttermilk"],
+    "uk": ["маслянка", "пахта", "сколотини"],
+    "gramsPerMl": 1.03
+  },
+  {
+    "id": "kefir-1",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 40, "proteinG": 2.8, "fatG": 1, "carbsG": 4 },
+    "en": ["kefir 1%"],
+    "uk": ["кефір 1%"],
+    "gramsPerMl": 1.03
+  },
+  {
+    "id": "kefir-25",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 53, "proteinG": 2.9, "fatG": 2.5, "carbsG": 4 },
+    "en": ["kefir 2.5%", "kefir"],
+    "uk": ["кефір 2.5%"],
+    "assumed": ["кефір"],
+    "gramsPerMl": 1.03
+  },
+  {
+    "id": "kefir-32",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 59, "proteinG": 2.9, "fatG": 3.2, "carbsG": 4 },
+    "en": ["kefir 3.2%"],
+    "uk": ["кефір 3.2%"],
+    "gramsPerMl": 1.03
+  },
+  {
+    "id": "ryazhanka",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 67, "proteinG": 2.8, "fatG": 4, "carbsG": 4.2 },
+    "en": ["ryazhanka", "fermented baked milk"],
+    "uk": ["ряжанка", "ряжанка 4%"],
+    "gramsPerMl": 1.03
+  },
+  {
+    "id": "yogurt",
+    "source": { "_tag": "Usda", "fdcId": 171284, "description": "Yogurt, plain, whole milk" },
+    "per100g": { "kcal": 61, "proteinG": 3.47, "fatG": 3.25, "carbsG": 4.66 },
+    "en": ["plain whole milk yogurt", "plain yogurt", "natural yogurt"],
+    "uk": ["натуральний йогурт", "йогурт натуральний"],
+    "assumed": ["yogurt", "yoghurt", "йогурт"],
+    "gramsPerMl": 1.04
+  },
+  {
+    "id": "greek-yogurt",
+    "source": { "_tag": "Usda", "fdcId": 171304, "description": "Yogurt, Greek, plain, whole milk" },
+    "per100g": { "kcal": 97, "proteinG": 9, "fatG": 5, "carbsG": 3.98 },
+    "en": ["greek yogurt", "plain greek yogurt"],
+    "uk": ["грецький йогурт", "йогурт грецький"],
+    "assumed": ["greek yoghurt"],
+    "gramsPerMl": 1.04
+  },
+  {
+    "id": "sour-cream-10",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 115, "proteinG": 3, "fatG": 10, "carbsG": 2.9 },
+    "en": ["sour cream 10%"],
+    "uk": ["сметана 10%"],
+    "gramsPerMl": 1.01
+  },
+  {
+    "id": "sour-cream-15",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 158, "proteinG": 2.6, "fatG": 15, "carbsG": 3 },
+    "en": ["sour cream 15%"],
+    "uk": ["сметана 15%"],
+    "assumed": ["сметана"],
+    "gramsPerMl": 1.01
+  },
+  {
+    "id": "sour-cream-20",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 206, "proteinG": 2.8, "fatG": 20, "carbsG": 3.2 },
+    "en": ["sour cream 20%"],
+    "uk": ["сметана 20%"],
+    "gramsPerMl": 1
+  },
+  {
+    "id": "sour-cream",
+    "source": { "_tag": "Usda", "fdcId": 171257, "description": "Cream, sour, cultured" },
+    "per100g": { "kcal": 198, "proteinG": 2.44, "fatG": 19.35, "carbsG": 4.63 },
+    "en": ["sour cream", "full fat sour cream"],
+    "uk": ["жирна сметана"],
+    "gramsPerMl": 0.97
+  },
+  {
+    "id": "cream-10",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 119, "proteinG": 3, "fatG": 10, "carbsG": 4.1 },
+    "en": ["cream 10%", "single cream 10%"],
+    "uk": ["вершки 10%"],
+    "gramsPerMl": 1.01
+  },
+  {
+    "id": "cream-20",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 206, "proteinG": 2.8, "fatG": 20, "carbsG": 3.7 },
+    "en": ["cream 20%"],
+    "uk": ["вершки 20%"],
+    "gramsPerMl": 1.01
+  },
+  {
+    "id": "cream-half",
+    "source": { "_tag": "Usda", "fdcId": 171255, "description": "Cream, fluid, half and half" },
+    "per100g": { "kcal": 131, "proteinG": 3.13, "fatG": 11.5, "carbsG": 4.3 },
+    "en": ["half and half"],
+    "uk": ["вершки 11%"],
+    "gramsPerMl": 1.02
+  },
+  {
+    "id": "cream-33",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 322, "proteinG": 2.3, "fatG": 33, "carbsG": 3.4 },
+    "en": ["cream 33%"],
+    "uk": ["вершки 33%", "вершки 33-35%"],
+    "gramsPerMl": 0.99
+  },
+  {
+    "id": "cream-heavy",
+    "source": { "_tag": "Usda", "fdcId": 170859, "description": "Cream, fluid, heavy whipping" },
+    "per100g": { "kcal": 340, "proteinG": 2.84, "fatG": 36.08, "carbsG": 2.84 },
+    "en": ["heavy cream", "heavy whipping cream", "double cream", "whipping cream"],
+    "uk": ["жирні вершки"],
+    "gramsPerMl": 1.01
+  },
+  {
+    "id": "cottage-cheese-0",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 79, "proteinG": 16.5, "fatG": 0.2, "carbsG": 3 },
+    "en": ["cottage cheese 0%", "quark 0%"],
+    "uk": ["сир кисломолочний 0%", "сир кисломолочний знежирений", "знежирений сир", "творог 0%"]
+  },
+  {
+    "id": "cottage-cheese-5",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 121, "proteinG": 17.2, "fatG": 5, "carbsG": 1.8 },
+    "en": ["cottage cheese 5%", "quark 5%", "tvorog 5%"],
+    "uk": ["сир кисломолочний 5%", "творог 5%"],
+    "assumed": ["сир кисломолочний", "творог", "quark", "tvorog", "farmer cheese"]
+  },
+  {
+    "id": "cottage-cheese-9",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 159, "proteinG": 16.7, "fatG": 9, "carbsG": 2 },
+    "en": ["cottage cheese 9%", "quark 9%", "tvorog 9%"],
+    "uk": ["сир кисломолочний 9%", "творог 9%"]
+  },
+  {
+    "id": "cottage-cheese-creamed",
+    "source": { "_tag": "Usda", "fdcId": 172179, "description": "Cheese, cottage, creamed, large or small curd" },
+    "per100g": { "kcal": 98, "proteinG": 11.12, "fatG": 4.3, "carbsG": 3.38 },
+    "en": ["creamed cottage cheese"],
+    "uk": ["зернистий сир", "сир зернистий", "домашній сир зернистий"],
+    "assumed": ["cottage cheese"]
+  },
+  {
+    "id": "butter",
+    "source": { "_tag": "Usda", "fdcId": 173410, "description": "Butter, salted" },
+    "per100g": { "kcal": 717, "proteinG": 0.85, "fatG": 81.11, "carbsG": 0.06 },
+    "en": ["butter", "unsalted butter", "salted butter"],
+    "uk": ["вершкове масло", "масло вершкове", "масло"],
+    "gramsPerMl": 0.96
+  },
+  {
+    "id": "butter-72",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 661, "proteinG": 0.8, "fatG": 72.5, "carbsG": 1.3 },
+    "en": ["butter 72.5%"],
+    "uk": ["масло вершкове 72.5%", "вершкове масло 73%"],
+    "gramsPerMl": 0.96
+  },
+  {
+    "id": "butter-82",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 748, "proteinG": 0.5, "fatG": 82.5, "carbsG": 0.8 },
+    "en": ["butter 82%", "butter 82.5%"],
+    "uk": ["масло вершкове 82%", "вершкове масло 82.5%"],
+    "gramsPerMl": 0.96
+  },
+  {
+    "id": "cheddar",
+    "source": { "_tag": "Usda", "fdcId": 170899, "description": "Cheese, cheddar, sharp, sliced" },
+    "per100g": { "kcal": 410, "proteinG": 24.25, "fatG": 33.82, "carbsG": 2.13 },
+    "en": ["cheddar", "cheddar cheese"],
+    "uk": ["чедер", "сир чедер"],
+    "gramsPerPiece": 21
+  },
+  {
+    "id": "gouda",
+    "source": { "_tag": "Usda", "fdcId": 171241, "description": "Cheese, gouda" },
+    "per100g": { "kcal": 356, "proteinG": 24.94, "fatG": 27.44, "carbsG": 2.22 },
+    "en": ["gouda", "gouda cheese"],
+    "uk": ["гауда", "сир гауда"],
+    "assumed": [
+      "hard cheese",
+      "cheese hard",
+      "твердий сир",
+      "сир твердий",
+      "напівтвердий сир",
+      "сир голландський",
+      "голландський сир"
+    ]
+  },
+  {
+    "id": "edam",
+    "source": { "_tag": "Usda", "fdcId": 173419, "description": "Cheese, edam" },
+    "per100g": { "kcal": 357, "proteinG": 24.99, "fatG": 28.57, "carbsG": 1.43 },
+    "en": ["edam", "edam cheese"],
+    "uk": ["едам", "сир едам"]
+  },
+  {
+    "id": "swiss-cheese",
+    "source": { "_tag": "Usda", "fdcId": 171251, "description": "Cheese, swiss" },
+    "per100g": { "kcal": 393, "proteinG": 26.96, "fatG": 30.99, "carbsG": 1.44 },
+    "en": ["swiss cheese", "emmental"],
+    "uk": ["емменталь", "сир емменталь", "маасдам", "сир маасдам"]
+  },
+  {
+    "id": "mozzarella",
+    "source": { "_tag": "Usda", "fdcId": 170845, "description": "Cheese, mozzarella, whole milk" },
+    "per100g": { "kcal": 299, "proteinG": 22.17, "fatG": 22.14, "carbsG": 2.4 },
+    "en": ["mozzarella", "mozzarella cheese"],
+    "uk": ["моцарела", "сир моцарела"]
+  },
+  {
+    "id": "parmesan",
+    "source": { "_tag": "Usda", "fdcId": 170848, "description": "Cheese, parmesan, hard" },
+    "per100g": { "kcal": 392, "proteinG": 35.75, "fatG": 25, "carbsG": 3.22 },
+    "en": ["parmesan", "parmesan cheese", "parmigiano reggiano", "parmigiano"],
+    "uk": ["пармезан", "сир пармезан"]
+  },
+  {
+    "id": "feta",
+    "source": { "_tag": "Usda", "fdcId": 173420, "description": "Cheese, feta" },
+    "per100g": { "kcal": 265, "proteinG": 14.21, "fatG": 21.49, "carbsG": 3.88 },
+    "en": ["feta", "feta cheese"],
+    "uk": ["фета", "сир фета"],
+    "assumed": ["brynza", "bryndza", "бринза", "сир бринза"]
+  },
+  {
+    "id": "cream-cheese",
+    "source": { "_tag": "Usda", "fdcId": 173418, "description": "Cheese, cream" },
+    "per100g": { "kcal": 350, "proteinG": 6.15, "fatG": 34.44, "carbsG": 5.52 },
+    "en": ["cream cheese", "philadelphia"],
+    "uk": ["вершковий сир", "крем сир", "крем-сир", "філадельфія"],
+    "gramsPerMl": 0.98
+  },
+  {
+    "id": "ricotta",
+    "source": { "_tag": "Usda", "fdcId": 170851, "description": "Cheese, ricotta, whole milk" },
+    "per100g": { "kcal": 150, "proteinG": 7.54, "fatG": 10.18, "carbsG": 7.27 },
+    "en": ["ricotta", "ricotta cheese"],
+    "uk": ["рикота", "сир рикота"],
+    "gramsPerMl": 1.05
+  },
+  {
+    "id": "mascarpone",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 429, "proteinG": 4.8, "fatG": 44, "carbsG": 3.5 },
+    "en": ["mascarpone", "mascarpone cheese"],
+    "uk": ["маскарпоне", "сир маскарпоне"],
+    "gramsPerMl": 1
+  },
+  {
+    "id": "blue-cheese",
+    "source": { "_tag": "Usda", "fdcId": 172175, "description": "Cheese, blue" },
+    "per100g": { "kcal": 353, "proteinG": 21.4, "fatG": 28.74, "carbsG": 2.34 },
+    "en": ["blue cheese", "gorgonzola"],
+    "uk": ["блакитний сир", "сир з блакитною пліснявою", "горгонзола"]
+  },
+  {
+    "id": "brie",
+    "source": { "_tag": "Usda", "fdcId": 172177, "description": "Cheese, brie" },
+    "per100g": { "kcal": 334, "proteinG": 20.75, "fatG": 27.68, "carbsG": 0.45 },
+    "en": ["brie", "brie cheese"],
+    "uk": ["брі", "сир брі"]
+  },
+  {
+    "id": "goat-cheese",
+    "source": { "_tag": "Usda", "fdcId": 173435, "description": "Cheese, goat, soft type" },
+    "per100g": { "kcal": 264, "proteinG": 18.52, "fatG": 21.08, "carbsG": 0 },
+    "en": ["goat cheese", "soft goat cheese"],
+    "uk": ["козиний сир", "козячий сир"]
+  },
+  {
+    "id": "provolone",
+    "source": { "_tag": "Usda", "fdcId": 170850, "description": "Cheese, provolone" },
+    "per100g": { "kcal": 351, "proteinG": 25.58, "fatG": 26.62, "carbsG": 2.14 },
+    "en": ["provolone"],
+    "uk": ["проволоне"]
+  },
+  {
+    "id": "ice-cream",
+    "source": { "_tag": "Usda", "fdcId": 167575, "description": "Ice creams, vanilla" },
+    "per100g": { "kcal": 207, "proteinG": 3.5, "fatG": 11, "carbsG": 23.6 },
+    "en": ["vanilla ice cream"],
+    "uk": ["ванільне морозиво"],
+    "assumed": ["ice cream", "морозиво", "пломбір"]
+  },
+  {
+    "id": "mayonnaise",
+    "source": { "_tag": "Usda", "fdcId": 171009, "description": "Salad dressing, mayonnaise, regular" },
+    "per100g": { "kcal": 680, "proteinG": 0.96, "fatG": 74.85, "carbsG": 0.57 },
+    "en": ["mayonnaise", "mayo"],
+    "uk": ["майонез"],
+    "gramsPerMl": 0.93
+  },
+  {
+    "id": "sunflower-oil",
+    "source": { "_tag": "Usda", "fdcId": 171025, "description": "Oil, sunflower, linoleic, (approx. 65%)" },
+    "per100g": { "kcal": 884, "proteinG": 0, "fatG": 100, "carbsG": 0 },
+    "en": ["sunflower oil", "vegetable oil", "oil", "cooking oil", "neutral oil"],
+    "uk": ["соняшникова олія", "олія", "рослинна олія", "олія для смаження", "рафінована олія"],
+    "gramsPerMl": 0.92
+  },
+  {
+    "id": "olive-oil",
+    "source": { "_tag": "Usda", "fdcId": 171413, "description": "Oil, olive, salad or cooking" },
+    "per100g": { "kcal": 884, "proteinG": 0, "fatG": 100, "carbsG": 0 },
+    "en": ["olive oil", "extra virgin olive oil"],
+    "uk": ["оливкова олія", "олія оливкова", "маслинова олія"],
+    "gramsPerMl": 0.91
+  },
+  {
+    "id": "canola-oil",
+    "source": { "_tag": "Usda", "fdcId": 172336, "description": "Oil, canola" },
+    "per100g": { "kcal": 884, "proteinG": 0, "fatG": 100, "carbsG": 0 },
+    "en": ["canola oil", "rapeseed oil"],
+    "uk": ["ріпакова олія", "олія ріпакова"],
+    "gramsPerMl": 0.92
+  },
+  {
+    "id": "sesame-oil",
+    "source": { "_tag": "Usda", "fdcId": 171016, "description": "Oil, sesame, salad or cooking" },
+    "per100g": { "kcal": 884, "proteinG": 0, "fatG": 100, "carbsG": 0 },
+    "en": ["sesame oil", "toasted sesame oil"],
+    "uk": ["кунжутна олія", "олія кунжутна"],
+    "gramsPerMl": 0.92
+  },
+  {
+    "id": "coconut-oil",
+    "source": { "_tag": "Usda", "fdcId": 171412, "description": "Oil, coconut" },
+    "per100g": { "kcal": 892, "proteinG": 0, "fatG": 99.06, "carbsG": 0 },
+    "en": ["coconut oil"],
+    "uk": ["кокосова олія", "олія кокосова", "кокосове масло"],
+    "gramsPerMl": 0.92
+  },
+  {
+    "id": "corn-oil",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 171029,
+      "description": "Oil, corn, industrial and retail, all purpose salad or cooking"
+    },
+    "per100g": { "kcal": 900, "proteinG": 0, "fatG": 100, "carbsG": 0 },
+    "en": ["corn oil"],
+    "uk": ["кукурудзяна олія", "олія кукурудзяна"],
+    "gramsPerMl": 0.92
+  },
+  {
+    "id": "flaxseed-oil",
+    "source": { "_tag": "Usda", "fdcId": 167702, "description": "Oil, flaxseed, cold pressed" },
+    "per100g": { "kcal": 884, "proteinG": 0.11, "fatG": 99.98, "carbsG": 0 },
+    "en": ["flaxseed oil", "linseed oil"],
+    "uk": ["лляна олія", "олія лляна"],
+    "gramsPerMl": 0.92
+  },
+  {
+    "id": "lard",
+    "source": { "_tag": "Usda", "fdcId": 171401, "description": "Lard" },
+    "per100g": { "kcal": 900, "proteinG": 0, "fatG": 100, "carbsG": 0 },
+    "en": ["lard", "rendered lard"],
+    "uk": ["смалець", "топлений свинячий жир"],
+    "gramsPerMl": 0.92
+  },
+  {
+    "id": "pork-backfat",
+    "source": { "_tag": "Usda", "fdcId": 167811, "description": "Pork, fresh, backfat, raw" },
+    "per100g": { "kcal": 812, "proteinG": 2.92, "fatG": 88.69, "carbsG": 0 },
+    "en": ["pork fat", "fatback", "salo"],
+    "uk": ["сало", "свиняче сало", "несолоне сало", "солоне сало"]
+  },
+  {
+    "id": "margarine",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 172346,
+      "description": "Margarine, regular, 80% fat, composite, stick, with salt"
+    },
+    "per100g": { "kcal": 717, "proteinG": 0.16, "fatG": 80.71, "carbsG": 0.7 },
+    "en": ["margarine"],
+    "uk": ["маргарин"],
+    "gramsPerMl": 0.96
+  },
+  {
+    "id": "ghee",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 892, "proteinG": 0, "fatG": 99, "carbsG": 0 },
+    "en": ["ghee", "clarified butter"],
+    "uk": ["топлене масло", "масло топлене", "гхі"],
+    "gramsPerMl": 0.91
+  },
+  {
+    "id": "chicken-breast",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 171077,
+      "description": "Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw"
+    },
+    "per100g": { "kcal": 120, "proteinG": 22.5, "fatG": 2.62, "carbsG": 0 },
+    "en": [
+      "chicken breast",
+      "chicken breast fillet",
+      "chicken fillet",
+      "boneless skinless chicken breast",
+      "skinless chicken breast"
+    ],
+    "uk": [
+      "куряче філе",
+      "куряча грудка",
+      "куряче філе грудки",
+      "філе курки",
+      "грудка курки",
+      "філе курячої грудки",
+      "курячі грудки"
+    ],
+    "gramsPerPiece": 272
+  },
+  {
+    "id": "chicken-thigh",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 172385,
+      "description": "Chicken, broilers or fryers, thigh, meat and skin, raw"
+    },
+    "per100g": { "kcal": 221, "proteinG": 16.52, "fatG": 16.61, "carbsG": 0.25 },
+    "en": ["chicken thigh", "bone-in chicken thigh"],
+    "uk": ["куряче стегно", "курячі стегна", "стегно куряче"],
+    "gramsPerPiece": 193
+  },
+  {
+    "id": "chicken-thigh-fillet",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 173627,
+      "description": "Chicken, broilers or fryers, dark meat, thigh, meat only, raw"
+    },
+    "per100g": { "kcal": 121, "proteinG": 19.66, "fatG": 4.12, "carbsG": 0 },
+    "en": [
+      "boneless chicken thigh",
+      "boneless skinless chicken thigh",
+      "skinless chicken thigh",
+      "chicken thigh fillet"
+    ],
+    "uk": ["філе курячого стегна", "куряче філе стегна", "філе стегна курки", "філе стегна куряче"],
+    "gramsPerPiece": 110
+  },
+  {
+    "id": "chicken-drumstick",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 172373,
+      "description": "Chicken, broilers or fryers, drumstick, meat and skin, raw"
+    },
+    "per100g": { "kcal": 161, "proteinG": 18.08, "fatG": 9.2, "carbsG": 0.11 },
+    "en": ["chicken drumstick", "drumstick"],
+    "uk": ["куряча гомілка", "курячі гомілки", "гомілка куряча"],
+    "gramsPerPiece": 133
+  },
+  {
+    "id": "chicken-leg",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 172378,
+      "description": "Chicken, broilers or fryers, leg, meat and skin, raw"
+    },
+    "per100g": { "kcal": 214, "proteinG": 16.37, "fatG": 15.95, "carbsG": 0.17 },
+    "en": ["chicken leg", "chicken leg quarter"],
+    "uk": ["куряча ніжка", "курячі ніжки", "куряче стегенце", "курячі окости"],
+    "gramsPerPiece": 260
+  },
+  {
+    "id": "chicken-wing",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 172390,
+      "description": "Chicken, broilers or fryers, wing, meat and skin, raw"
+    },
+    "per100g": { "kcal": 191, "proteinG": 17.52, "fatG": 12.85, "carbsG": 0 },
+    "en": ["chicken wing"],
+    "uk": ["куряче крило", "курячі крильця", "крильця курячі", "курячі крила"],
+    "gramsPerPiece": 90
+  },
+  {
+    "id": "chicken-whole",
+    "source": { "_tag": "Usda", "fdcId": 171447, "description": "Chicken, broilers or fryers, meat and skin, raw" },
+    "per100g": { "kcal": 215, "proteinG": 18.6, "fatG": 15.06, "carbsG": 0 },
+    "en": ["whole chicken"],
+    "uk": ["ціла курка", "курка ціла", "тушка курки"],
+    "assumed": ["chicken", "курка", "курятина", "куряче м'ясо", "м'ясо курки"]
+  },
+  {
+    "id": "chicken-mince",
+    "source": { "_tag": "Usda", "fdcId": 171116, "description": "Chicken, ground, raw" },
+    "per100g": { "kcal": 143, "proteinG": 17.44, "fatG": 8.1, "carbsG": 0.04 },
+    "en": ["ground chicken", "chicken mince", "minced chicken"],
+    "uk": ["курячий фарш", "фарш курячий"]
+  },
+  {
+    "id": "chicken-liver",
+    "source": { "_tag": "Usda", "fdcId": 171060, "description": "Chicken, liver, all classes, raw" },
+    "per100g": { "kcal": 119, "proteinG": 16.92, "fatG": 4.83, "carbsG": 0.73 },
+    "en": ["chicken liver", "chicken livers"],
+    "uk": ["куряча печінка", "печінка куряча"]
+  },
+  {
+    "id": "chicken-hearts",
+    "source": { "_tag": "Usda", "fdcId": 171458, "description": "Chicken, heart, all classes, raw" },
+    "per100g": { "kcal": 153, "proteinG": 15.55, "fatG": 9.33, "carbsG": 0.71 },
+    "en": ["chicken hearts"],
+    "uk": ["курячі серця", "курячі сердечка", "серця курячі"]
+  },
+  {
+    "id": "chicken-gizzards",
+    "source": { "_tag": "Usda", "fdcId": 171456, "description": "Chicken, gizzard, all classes, raw" },
+    "per100g": { "kcal": 94, "proteinG": 17.66, "fatG": 2.06, "carbsG": 0 },
+    "en": ["chicken gizzards"],
+    "uk": ["курячі шлунки", "шлунки курячі", "курячі шлуночки"]
+  },
+  {
+    "id": "turkey-breast",
+    "source": { "_tag": "Usda", "fdcId": 171098, "description": "Turkey, whole, breast, meat only, raw" },
+    "per100g": { "kcal": 114, "proteinG": 23.66, "fatG": 1.48, "carbsG": 0.14 },
+    "en": ["turkey breast", "turkey fillet", "turkey breast fillet"],
+    "uk": ["філе індички", "індиче філе", "грудка індички", "філе індика"]
+  },
+  {
+    "id": "turkey-mince",
+    "source": { "_tag": "Usda", "fdcId": 171505, "description": "Turkey, Ground, raw" },
+    "per100g": { "kcal": 148, "proteinG": 19.66, "fatG": 7.66, "carbsG": 0 },
+    "en": ["ground turkey", "turkey mince", "minced turkey"],
+    "uk": ["фарш з індички", "індичий фарш", "фарш індичий"]
+  },
+  {
+    "id": "duck",
+    "source": { "_tag": "Usda", "fdcId": 172408, "description": "Duck, domesticated, meat and skin, raw" },
+    "per100g": { "kcal": 404, "proteinG": 11.49, "fatG": 39.34, "carbsG": 0 },
+    "en": ["duck", "whole duck"],
+    "uk": ["качка", "качине м'ясо"]
+  },
+  {
+    "id": "goose",
+    "source": { "_tag": "Usda", "fdcId": 174470, "description": "Goose, domesticated, meat and skin, raw" },
+    "per100g": { "kcal": 371, "proteinG": 15.86, "fatG": 33.62, "carbsG": 0 },
+    "en": ["goose"],
+    "uk": ["гуска", "гусятина"]
+  },
+  {
+    "id": "rabbit",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 172521,
+      "description": "Game meat, rabbit, domesticated, composite of cuts, raw"
+    },
+    "per100g": { "kcal": 136, "proteinG": 20.05, "fatG": 5.55, "carbsG": 0 },
+    "en": ["rabbit"],
+    "uk": ["кролик", "кролятина", "м'ясо кролика"]
+  },
+  {
+    "id": "pork-shoulder",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 167843,
+      "description": "Pork, fresh, shoulder, whole, separable lean and fat, raw"
+    },
+    "per100g": { "kcal": 236, "proteinG": 17.18, "fatG": 17.99, "carbsG": 0 },
+    "en": ["pork shoulder"],
+    "uk": ["свиняча лопатка", "лопатка свиняча"],
+    "assumed": ["pork", "свинина", "свиняче м'ясо"]
+  },
+  {
+    "id": "pork-loin",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 167818,
+      "description": "Pork, fresh, loin, whole, separable lean and fat, raw"
+    },
+    "per100g": { "kcal": 198, "proteinG": 19.74, "fatG": 12.58, "carbsG": 0 },
+    "en": ["pork loin", "pork chop"],
+    "uk": ["свиняча корейка", "корейка свиняча"],
+    "assumed": ["свиняча відбивна"]
+  },
+  {
+    "id": "pork-neck",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 267, "proteinG": 16, "fatG": 22.5, "carbsG": 0 },
+    "en": ["pork neck", "pork collar", "pork shoulder butt"],
+    "uk": ["свиняча шия", "свиняча шийка", "свинячий ошийок", "ошийок"]
+  },
+  {
+    "id": "pork-tenderloin",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 168312,
+      "description": "Pork, fresh, loin, tenderloin, separable lean and fat, raw"
+    },
+    "per100g": { "kcal": 120, "proteinG": 20.65, "fatG": 3.53, "carbsG": 0 },
+    "en": ["pork tenderloin", "pork fillet"],
+    "uk": ["свиняча вирізка", "вирізка свиняча"]
+  },
+  {
+    "id": "pork-belly",
+    "source": { "_tag": "Usda", "fdcId": 167812, "description": "Pork, fresh, belly, raw" },
+    "per100g": { "kcal": 518, "proteinG": 9.34, "fatG": 53.01, "carbsG": 0 },
+    "en": ["pork belly"],
+    "uk": ["свиняча грудинка", "грудинка свиняча", "свинячий підчеревок", "підчеревок"]
+  },
+  {
+    "id": "pork-ribs",
+    "source": { "_tag": "Usda", "fdcId": 167853, "description": "Pork, fresh, spareribs, separable lean and fat, raw" },
+    "per100g": { "kcal": 277, "proteinG": 15.47, "fatG": 23.4, "carbsG": 0 },
+    "en": ["pork ribs", "ribs pork"],
+    "uk": ["свинячі ребра", "свинячі реберця", "реберця свинячі", "ребра свинячі"]
+  },
+  {
+    "id": "pork-mince",
+    "source": { "_tag": "Usda", "fdcId": 167902, "description": "Pork, fresh, ground, raw" },
+    "per100g": { "kcal": 263, "proteinG": 16.88, "fatG": 21.19, "carbsG": 0 },
+    "en": ["ground pork", "pork mince", "minced pork"],
+    "uk": ["свинячий фарш", "фарш свинячий", "фарш зі свинини"]
+  },
+  {
+    "id": "mixed-mince",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 240, "proteinG": 17, "fatG": 19, "carbsG": 0 },
+    "en": ["ground pork and beef", "mixed mince"],
+    "uk": ["свинячо-яловичий фарш", "фарш свинячо-яловичий", "фарш свинина-яловичина"],
+    "assumed": ["змішаний фарш", "фарш змішаний"]
+  },
+  {
+    "id": "beef",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 171206,
+      "description": "Beef, chuck for stew, separable lean and fat, all grades, raw"
+    },
+    "per100g": { "kcal": 128, "proteinG": 21.75, "fatG": 4.48, "carbsG": 0.16 },
+    "en": ["stewing beef", "beef for stew"],
+    "uk": ["яловичина для тушкування"]
+  },
+  {
+    "id": "beef-any",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 187, "proteinG": 18.9, "fatG": 12.4, "carbsG": 0 },
+    "en": ["beef of any cut"],
+    "uk": ["яловичина будь-яка"],
+    "assumed": ["beef", "beef chuck", "яловичина", "яловича лопатка", "м'ясо яловичини", "телятина", "veal"]
+  },
+  {
+    "id": "beef-tenderloin",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 171803,
+      "description": "Beef, tenderloin, steak, separable lean only, trimmed to 1/8\" fat, select, raw"
+    },
+    "per100g": { "kcal": 148, "proteinG": 22.06, "fatG": 5.93, "carbsG": 0 },
+    "en": ["beef tenderloin", "beef fillet"],
+    "uk": ["яловича вирізка", "вирізка яловича", "вирізка з яловичини", "теляча вирізка"]
+  },
+  {
+    "id": "beef-brisket",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 168664,
+      "description": "Beef, brisket, whole, separable lean and fat, trimmed to 1/8\" fat, all grades, raw"
+    },
+    "per100g": { "kcal": 253, "proteinG": 18.42, "fatG": 19.06, "carbsG": 0.56 },
+    "en": ["beef brisket"],
+    "uk": ["яловича грудинка", "грудинка яловича"]
+  },
+  {
+    "id": "beef-shank",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 169441,
+      "description": "Beef, shank crosscuts, separable lean only, trimmed to 1/4\" fat, choice, raw"
+    },
+    "per100g": { "kcal": 128, "proteinG": 21.75, "fatG": 3.85, "carbsG": 0 },
+    "en": ["beef shank"],
+    "uk": ["яловича гомілка", "яловича голяшка", "голяшка яловича"]
+  },
+  {
+    "id": "beef-mince",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 171796,
+      "description": "Beef, ground, 85% lean meat / 15% fat, raw (Includes foods for USDA's Food Distribution Program)"
+    },
+    "per100g": { "kcal": 215, "proteinG": 18.59, "fatG": 15, "carbsG": 0 },
+    "en": ["ground beef 15% fat", "beef mince 15% fat"],
+    "uk": ["яловичий фарш 15%"],
+    "assumed": [
+      "ground beef",
+      "beef mince",
+      "minced beef",
+      "яловичий фарш",
+      "фарш яловичий",
+      "фарш з яловичини",
+      "телячий фарш"
+    ]
+  },
+  {
+    "id": "beef-liver",
+    "source": { "_tag": "Usda", "fdcId": 169451, "description": "Beef, variety meats and by-products, liver, raw" },
+    "per100g": { "kcal": 135, "proteinG": 20.36, "fatG": 3.63, "carbsG": 3.89 },
+    "en": ["beef liver"],
+    "uk": ["яловича печінка", "печінка яловича", "теляча печінка"]
+  },
+  {
+    "id": "lamb",
+    "source": { "_tag": "Usda", "fdcId": 174370, "description": "Lamb, ground, raw" },
+    "per100g": { "kcal": 282, "proteinG": 16.56, "fatG": 23.41, "carbsG": 0 },
+    "en": ["ground lamb", "lamb mince"],
+    "uk": ["фарш з баранини", "баранячий фарш"],
+    "assumed": ["lamb", "баранина", "ягнятина"]
+  },
+  {
+    "id": "bacon",
+    "source": { "_tag": "Usda", "fdcId": 168277, "description": "Pork, cured, bacon, unprepared" },
+    "per100g": { "kcal": 393, "proteinG": 13.66, "fatG": 37.13, "carbsG": 0 },
+    "en": ["bacon", "bacon rashers", "streaky bacon"],
+    "uk": ["бекон"],
+    "gramsPerPiece": 25
+  },
+  {
+    "id": "ham",
+    "source": { "_tag": "Usda", "fdcId": 173864, "description": "Ham, sliced, regular (approximately 11% fat)" },
+    "per100g": { "kcal": 164, "proteinG": 16.6, "fatG": 8.8, "carbsG": 3.63 },
+    "en": ["ham", "sliced ham"],
+    "uk": ["шинка", "ветчина"]
+  },
+  {
+    "id": "doktorska",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 257, "proteinG": 12.8, "fatG": 22.2, "carbsG": 1.5 },
+    "en": ["doktorska sausage", "boiled sausage"],
+    "uk": ["лікарська ковбаса", "ковбаса лікарська", "варена ковбаса", "ковбаса варена"]
+  },
+  {
+    "id": "salami",
+    "source": { "_tag": "Usda", "fdcId": 174603, "description": "Salami, Italian, pork" },
+    "per100g": { "kcal": 425, "proteinG": 21.7, "fatG": 37, "carbsG": 1.2 },
+    "en": ["salami"],
+    "uk": ["салямі"],
+    "assumed": ["копчена ковбаса", "ковбаса копчена", "сирокопчена ковбаса"]
+  },
+  {
+    "id": "frankfurters",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 262, "proteinG": 11, "fatG": 23.5, "carbsG": 1.6 },
+    "en": ["sausages", "frankfurter", "hot dog sausage"],
+    "uk": ["сосиски"],
+    "gramsPerPiece": 50
+  },
+  {
+    "id": "chorizo",
+    "source": { "_tag": "Usda", "fdcId": 173859, "description": "Sausage, pork, chorizo, link or ground, raw" },
+    "per100g": { "kcal": 296, "proteinG": 13.63, "fatG": 25.1, "carbsG": 3.78 },
+    "en": ["chorizo"],
+    "uk": ["чорізо"]
+  },
+  {
+    "id": "salmon",
+    "source": { "_tag": "Usda", "fdcId": 175167, "description": "Fish, salmon, Atlantic, farmed, raw" },
+    "per100g": { "kcal": 208, "proteinG": 20.42, "fatG": 13.42, "carbsG": 0 },
+    "en": ["salmon", "salmon fillet", "atlantic salmon"],
+    "uk": ["лосось", "філе лосося", "сьомга", "філе сьомги"]
+  },
+  {
+    "id": "pink-salmon",
+    "source": { "_tag": "Usda", "fdcId": 175138, "description": "Fish, salmon, pink, raw" },
+    "per100g": { "kcal": 127, "proteinG": 20.5, "fatG": 4.4, "carbsG": 0 },
+    "en": ["pink salmon", "pink salmon fillet"],
+    "uk": ["горбуша", "філе горбуші"]
+  },
+  {
+    "id": "trout",
+    "source": { "_tag": "Usda", "fdcId": 173717, "description": "Fish, trout, rainbow, farmed, raw" },
+    "per100g": { "kcal": 141, "proteinG": 19.94, "fatG": 6.18, "carbsG": 0 },
+    "en": ["trout", "trout fillet"],
+    "uk": ["форель", "філе форелі"]
+  },
+  {
+    "id": "cod",
+    "source": { "_tag": "Usda", "fdcId": 171955, "description": "Fish, cod, Atlantic, raw" },
+    "per100g": { "kcal": 82, "proteinG": 17.81, "fatG": 0.67, "carbsG": 0 },
+    "en": ["cod", "cod fillet"],
+    "uk": ["тріска", "філе тріски"]
+  },
+  {
+    "id": "pollock",
+    "source": { "_tag": "Usda", "fdcId": 173725, "description": "Fish, pollock, Alaska, raw" },
+    "per100g": { "kcal": 76, "proteinG": 17.17, "fatG": 0.82, "carbsG": 0 },
+    "en": ["pollock", "alaska pollock"],
+    "uk": ["минтай", "філе минтая"]
+  },
+  {
+    "id": "hake",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 86, "proteinG": 16.6, "fatG": 2.2, "carbsG": 0 },
+    "en": ["hake", "hake fillet"],
+    "uk": ["хек", "філе хека"]
+  },
+  {
+    "id": "zander",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 84, "proteinG": 18.4, "fatG": 1.1, "carbsG": 0 },
+    "en": ["zander", "pike perch"],
+    "uk": ["судак", "філе судака"]
+  },
+  {
+    "id": "carp",
+    "source": { "_tag": "Usda", "fdcId": 171952, "description": "Fish, carp, raw" },
+    "per100g": { "kcal": 127, "proteinG": 17.83, "fatG": 5.6, "carbsG": 0 },
+    "en": ["carp"],
+    "uk": ["короп", "філе коропа"]
+  },
+  {
+    "id": "mackerel",
+    "source": { "_tag": "Usda", "fdcId": 175119, "description": "Fish, mackerel, Atlantic, raw" },
+    "per100g": { "kcal": 205, "proteinG": 18.6, "fatG": 13.89, "carbsG": 0 },
+    "en": ["mackerel"],
+    "uk": ["скумбрія", "філе скумбрії"]
+  },
+  {
+    "id": "herring",
+    "source": { "_tag": "Usda", "fdcId": 175116, "description": "Fish, herring, Atlantic, raw" },
+    "per100g": { "kcal": 158, "proteinG": 17.96, "fatG": 9.04, "carbsG": 0 },
+    "en": ["herring", "herring fillet"],
+    "uk": ["свіжий оселедець"]
+  },
+  {
+    "id": "salted-herring",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 217, "proteinG": 19.8, "fatG": 15.4, "carbsG": 0 },
+    "en": ["salted herring"],
+    "uk": ["солоний оселедець", "оселедець слабосолений", "філе оселедця"],
+    "assumed": ["оселедець"]
+  },
+  {
+    "id": "canned-tuna",
+    "source": { "_tag": "Usda", "fdcId": 175158, "description": "Fish, tuna, white, canned in water, drained solids" },
+    "per100g": { "kcal": 128, "proteinG": 23.62, "fatG": 2.97, "carbsG": 0 },
+    "en": ["tuna in water", "canned tuna in water", "tuna canned in water"],
+    "uk": ["тунець у власному соку", "тунець в власному соку", "тунець консервований у власному соку"],
+    "assumed": ["canned tuna", "tuna", "тунець", "консервований тунець", "тунець консервований"]
+  },
+  {
+    "id": "tuna-oil",
+    "source": { "_tag": "Usda", "fdcId": 173708, "description": "Fish, tuna, light, canned in oil, drained solids" },
+    "per100g": { "kcal": 198, "proteinG": 29.13, "fatG": 8.21, "carbsG": 0 },
+    "en": ["tuna in oil", "canned tuna in oil"],
+    "uk": ["тунець в олії", "тунець у олії"]
+  },
+  {
+    "id": "sardines",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 175139,
+      "description": "Fish, sardine, Atlantic, canned in oil, drained solids with bone"
+    },
+    "per100g": { "kcal": 208, "proteinG": 24.62, "fatG": 11.45, "carbsG": 0 },
+    "en": ["sardines in oil", "canned sardines"],
+    "uk": ["сардини в олії", "консервовані сардини"]
+  },
+  {
+    "id": "anchovies",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 174183,
+      "description": "Fish, anchovy, european, canned in oil, drained solids"
+    },
+    "per100g": { "kcal": 210, "proteinG": 28.89, "fatG": 9.71, "carbsG": 0 },
+    "en": ["anchovies", "anchovy"],
+    "uk": ["анчоуси", "анчоус"],
+    "gramsPerPiece": 4
+  },
+  {
+    "id": "red-caviar",
+    "source": { "_tag": "Usda", "fdcId": 174188, "description": "Fish, caviar, black and red, granular" },
+    "per100g": { "kcal": 264, "proteinG": 24.6, "fatG": 17.9, "carbsG": 4 },
+    "en": ["red caviar", "caviar"],
+    "uk": ["червона ікра", "ікра червона", "ікра лососева"]
+  },
+  {
+    "id": "shrimp",
+    "source": { "_tag": "Usda", "fdcId": 175179, "description": "Crustaceans, shrimp, raw" },
+    "per100g": { "kcal": 85, "proteinG": 20.1, "fatG": 0.51, "carbsG": 0 },
+    "en": ["shrimp", "prawns", "king prawns", "peeled shrimp"],
+    "uk": ["креветки", "королівські креветки", "тигрові креветки"]
+  },
+  {
+    "id": "squid",
+    "source": { "_tag": "Usda", "fdcId": 174223, "description": "Mollusks, squid, mixed species, raw" },
+    "per100g": { "kcal": 92, "proteinG": 15.58, "fatG": 1.38, "carbsG": 3.08 },
+    "en": ["squid", "calamari"],
+    "uk": ["кальмари", "кальмар"]
+  },
+  {
+    "id": "mussels",
+    "source": { "_tag": "Usda", "fdcId": 174216, "description": "Mollusks, mussel, blue, raw" },
+    "per100g": { "kcal": 86, "proteinG": 11.9, "fatG": 2.24, "carbsG": 3.69 },
+    "en": ["mussels"],
+    "uk": ["мідії", "м'ясо мідій"]
+  },
+  {
+    "id": "octopus",
+    "source": { "_tag": "Usda", "fdcId": 174218, "description": "Mollusks, octopus, common, raw" },
+    "per100g": { "kcal": 82, "proteinG": 14.91, "fatG": 1.04, "carbsG": 2.2 },
+    "en": ["octopus"],
+    "uk": ["восьминіг", "восьминоги"]
+  },
+  {
+    "id": "crab-sticks",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 174203,
+      "description": "Crustaceans, crab, alaska king, imitation, made from surimi"
+    },
+    "per100g": { "kcal": 95, "proteinG": 7.62, "fatG": 0.46, "carbsG": 15 },
+    "en": ["crab sticks", "imitation crab", "surimi"],
+    "uk": ["крабові палички", "палички крабові"],
+    "gramsPerPiece": 17
+  },
+  {
+    "id": "onion",
+    "source": { "_tag": "Usda", "fdcId": 170000, "description": "Onions, raw" },
+    "per100g": { "kcal": 40, "proteinG": 1.1, "fatG": 0.1, "carbsG": 9.34 },
+    "en": ["onion", "yellow onion", "white onion", "brown onion"],
+    "uk": ["цибуля", "ріпчаста цибуля", "цибуля ріпчаста", "біла цибуля"],
+    "gramsPerPiece": 110
+  },
+  {
+    "id": "red-onion",
+    "source": { "_tag": "Usda", "fdcId": 170000, "description": "Onions, raw" },
+    "per100g": { "kcal": 40, "proteinG": 1.1, "fatG": 0.1, "carbsG": 9.34 },
+    "en": ["red onion"],
+    "uk": ["червона цибуля", "цибуля червона", "синя цибуля", "цибуля синя", "кримська цибуля"],
+    "gramsPerPiece": 110
+  },
+  {
+    "id": "spring-onion",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 170005,
+      "description": "Onions, spring or scallions (includes tops and bulb), raw"
+    },
+    "per100g": { "kcal": 32, "proteinG": 1.83, "fatG": 0.19, "carbsG": 7.34 },
+    "en": ["spring onion", "green onion", "scallion"],
+    "uk": ["зелена цибуля", "цибуля зелена", "молода цибуля"],
+    "gramsPerPiece": 15
+  },
+  {
+    "id": "shallot",
+    "source": { "_tag": "Usda", "fdcId": 170499, "description": "Shallots, raw" },
+    "per100g": { "kcal": 72, "proteinG": 2.5, "fatG": 0.1, "carbsG": 16.8 },
+    "en": ["shallot"],
+    "uk": ["шалот", "цибуля шалот"],
+    "gramsPerPiece": 30
+  },
+  {
+    "id": "leek",
+    "source": { "_tag": "Usda", "fdcId": 169246, "description": "Leeks, (bulb and lower leaf-portion), raw" },
+    "per100g": { "kcal": 61, "proteinG": 1.5, "fatG": 0.3, "carbsG": 14.15 },
+    "en": ["leek"],
+    "uk": ["порей", "цибуля порей", "цибуля-порей"],
+    "gramsPerPiece": 89
+  },
+  {
+    "id": "garlic",
+    "source": { "_tag": "Usda", "fdcId": 169230, "description": "Garlic, raw" },
+    "per100g": { "kcal": 149, "proteinG": 6.36, "fatG": 0.5, "carbsG": 33.06 },
+    "en": ["garlic", "garlic clove", "clove of garlic", "cloves of garlic"],
+    "uk": ["часник", "зубчик часнику", "зубчики часнику"],
+    "gramsPerPiece": 3
+  },
+  {
+    "id": "carrot",
+    "source": { "_tag": "Usda", "fdcId": 170393, "description": "Carrots, raw" },
+    "per100g": { "kcal": 41, "proteinG": 0.93, "fatG": 0.24, "carbsG": 9.58 },
+    "en": ["carrot"],
+    "uk": ["морква", "морквина"],
+    "gramsPerPiece": 80
+  },
+  {
+    "id": "potato",
+    "source": { "_tag": "Usda", "fdcId": 170026, "description": "Potatoes, flesh and skin, raw" },
+    "per100g": { "kcal": 77, "proteinG": 2.05, "fatG": 0.09, "carbsG": 17.49 },
+    "en": ["potato"],
+    "uk": ["картопля", "картоплина", "молода картопля"],
+    "gramsPerPiece": 130
+  },
+  {
+    "id": "sweet-potato",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 168482,
+      "description": "Sweet potato, raw, unprepared (Includes foods for USDA's Food Distribution Program)"
+    },
+    "per100g": { "kcal": 86, "proteinG": 1.57, "fatG": 0.05, "carbsG": 20.12 },
+    "en": ["sweet potato"],
+    "uk": ["батат", "солодка картопля"],
+    "gramsPerPiece": 130
+  },
+  {
+    "id": "tomato",
+    "source": { "_tag": "Usda", "fdcId": 170457, "description": "Tomatoes, red, ripe, raw, year round average" },
+    "per100g": { "kcal": 18, "proteinG": 0.88, "fatG": 0.2, "carbsG": 3.89 },
+    "en": ["tomato"],
+    "uk": ["помідор", "томат"],
+    "gramsPerPiece": 123
+  },
+  {
+    "id": "cherry-tomato",
+    "source": { "_tag": "Usda", "fdcId": 170457, "description": "Tomatoes, red, ripe, raw, year round average" },
+    "per100g": { "kcal": 18, "proteinG": 0.88, "fatG": 0.2, "carbsG": 3.89 },
+    "en": ["cherry tomatoes"],
+    "uk": ["помідори чері", "чері", "томати чері", "помідорки чері"],
+    "gramsPerPiece": 17
+  },
+  {
+    "id": "canned-tomatoes",
+    "source": { "_tag": "Usda", "fdcId": 170051, "description": "Tomatoes, red, ripe, canned, packed in tomato juice" },
+    "per100g": { "kcal": 16, "proteinG": 0.79, "fatG": 0.25, "carbsG": 3.47 },
+    "en": ["canned tomatoes", "tinned tomatoes", "diced canned tomatoes"],
+    "uk": [
+      "консервовані помідори",
+      "помідори консервовані",
+      "консервовані томати",
+      "томати у власному соку",
+      "помідори у власному соку"
+    ],
+    "gramsPerMl": 1.02
+  },
+  {
+    "id": "passata",
+    "source": { "_tag": "Usda", "fdcId": 170054, "description": "Tomato products, canned, sauce" },
+    "per100g": { "kcal": 24, "proteinG": 1.2, "fatG": 0.3, "carbsG": 5.31 },
+    "en": ["passata", "tomato puree", "tomato sauce"],
+    "uk": ["томатне пюре", "пасата", "томатний соус"],
+    "gramsPerMl": 1.04
+  },
+  {
+    "id": "tomato-paste",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 170459,
+      "description": "Tomato products, canned, paste, without salt added (Includes foods for USDA's Food Distribution Program)"
+    },
+    "per100g": { "kcal": 82, "proteinG": 4.32, "fatG": 0.47, "carbsG": 18.91 },
+    "en": ["tomato paste"],
+    "uk": ["томатна паста", "паста томатна"],
+    "gramsPerMl": 1.12
+  },
+  {
+    "id": "sun-dried-tomatoes",
+    "source": { "_tag": "Usda", "fdcId": 169384, "description": "Tomatoes, sun-dried, packed in oil, drained" },
+    "per100g": { "kcal": 213, "proteinG": 5.06, "fatG": 14.08, "carbsG": 23.33 },
+    "en": ["sun-dried tomatoes in oil"],
+    "uk": ["в'ялені томати в олії", "в'ялені помідори в олії"],
+    "assumed": ["sun-dried tomatoes", "в'ялені томати", "в'ялені помідори"]
+  },
+  {
+    "id": "cucumber",
+    "source": { "_tag": "Usda", "fdcId": 168409, "description": "Cucumber, with peel, raw" },
+    "per100g": { "kcal": 15, "proteinG": 0.65, "fatG": 0.11, "carbsG": 3.63 },
+    "en": ["cucumber"],
+    "uk": ["огірок", "свіжий огірок"],
+    "gramsPerPiece": 150
+  },
+  {
+    "id": "pickled-cucumber",
+    "source": { "_tag": "Usda", "fdcId": 168558, "description": "Pickles, cucumber, dill or kosher dill" },
+    "per100g": { "kcal": 12, "proteinG": 0.5, "fatG": 0.3, "carbsG": 2.41 },
+    "en": ["pickled cucumber", "dill pickle", "gherkin"],
+    "uk": [
+      "солоний огірок",
+      "огірок солоний",
+      "квашений огірок",
+      "маринований огірок",
+      "мариновані огірки",
+      "корнішони"
+    ],
+    "gramsPerPiece": 60
+  },
+  {
+    "id": "bell-pepper",
+    "source": { "_tag": "Usda", "fdcId": 170108, "description": "Peppers, sweet, red, raw" },
+    "per100g": { "kcal": 26, "proteinG": 0.99, "fatG": 0.3, "carbsG": 6.03 },
+    "en": ["bell pepper", "sweet pepper", "red bell pepper", "red pepper sweet"],
+    "uk": [
+      "болгарський перець",
+      "перець болгарський",
+      "солодкий перець",
+      "перець солодкий",
+      "червоний болгарський перець"
+    ],
+    "gramsPerPiece": 119
+  },
+  {
+    "id": "green-pepper",
+    "source": { "_tag": "Usda", "fdcId": 170427, "description": "Peppers, sweet, green, raw" },
+    "per100g": { "kcal": 20, "proteinG": 0.86, "fatG": 0.17, "carbsG": 4.64 },
+    "en": ["green bell pepper", "green pepper"],
+    "uk": ["зелений болгарський перець", "зелений солодкий перець"],
+    "gramsPerPiece": 119
+  },
+  {
+    "id": "chili",
+    "source": { "_tag": "Usda", "fdcId": 170106, "description": "Peppers, hot chili, red, raw" },
+    "per100g": { "kcal": 40, "proteinG": 1.87, "fatG": 0.44, "carbsG": 8.81 },
+    "en": ["chili pepper", "chili", "red chili"],
+    "uk": ["перець чилі", "чилі", "гострий перець", "перець гострий", "стручковий перець"],
+    "gramsPerPiece": 15,
+    "negligible": true
+  },
+  {
+    "id": "zucchini",
+    "source": { "_tag": "Usda", "fdcId": 169291, "description": "Squash, summer, zucchini, includes skin, raw" },
+    "per100g": { "kcal": 17, "proteinG": 1.21, "fatG": 0.32, "carbsG": 3.11 },
+    "en": ["zucchini", "courgette"],
+    "uk": ["кабачок", "цукіні"],
+    "gramsPerPiece": 196
+  },
+  {
+    "id": "eggplant",
+    "source": { "_tag": "Usda", "fdcId": 169228, "description": "Eggplant, raw" },
+    "per100g": { "kcal": 25, "proteinG": 0.98, "fatG": 0.18, "carbsG": 5.88 },
+    "en": ["eggplant", "aubergine"],
+    "uk": ["баклажан", "синенькі"],
+    "gramsPerPiece": 300
+  },
+  {
+    "id": "pumpkin",
+    "source": { "_tag": "Usda", "fdcId": 168448, "description": "Pumpkin, raw" },
+    "per100g": { "kcal": 26, "proteinG": 1, "fatG": 0.1, "carbsG": 6.5 },
+    "en": ["pumpkin"],
+    "uk": ["гарбуз", "м'якоть гарбуза"]
+  },
+  {
+    "id": "butternut",
+    "source": { "_tag": "Usda", "fdcId": 169295, "description": "Squash, winter, butternut, raw" },
+    "per100g": { "kcal": 45, "proteinG": 1, "fatG": 0.1, "carbsG": 11.69 },
+    "en": ["butternut squash"],
+    "uk": ["мускатний гарбуз", "гарбуз мускатний"]
+  },
+  {
+    "id": "cabbage",
+    "source": { "_tag": "Usda", "fdcId": 169975, "description": "Cabbage, raw" },
+    "per100g": { "kcal": 25, "proteinG": 1.28, "fatG": 0.1, "carbsG": 5.8 },
+    "en": ["cabbage", "white cabbage"],
+    "uk": ["капуста", "білокачанна капуста", "капуста білокачанна", "молода капуста"]
+  },
+  {
+    "id": "red-cabbage",
+    "source": { "_tag": "Usda", "fdcId": 169977, "description": "Cabbage, red, raw" },
+    "per100g": { "kcal": 31, "proteinG": 1.43, "fatG": 0.16, "carbsG": 7.37 },
+    "en": ["red cabbage"],
+    "uk": ["червона капуста", "капуста червона", "червонокачанна капуста"]
+  },
+  {
+    "id": "napa-cabbage",
+    "source": { "_tag": "Usda", "fdcId": 169979, "description": "Cabbage, chinese (pe-tsai), raw" },
+    "per100g": { "kcal": 16, "proteinG": 1.2, "fatG": 0.2, "carbsG": 3.23 },
+    "en": ["chinese cabbage", "napa cabbage"],
+    "uk": ["пекінська капуста", "капуста пекінська", "пекінка"]
+  },
+  {
+    "id": "sauerkraut",
+    "source": { "_tag": "Usda", "fdcId": 169279, "description": "Sauerkraut, canned, solids and liquids" },
+    "per100g": { "kcal": 19, "proteinG": 0.91, "fatG": 0.14, "carbsG": 4.28 },
+    "en": ["sauerkraut"],
+    "uk": ["квашена капуста", "капуста квашена", "кисла капуста"]
+  },
+  {
+    "id": "cauliflower",
+    "source": { "_tag": "Usda", "fdcId": 169986, "description": "Cauliflower, raw" },
+    "per100g": { "kcal": 25, "proteinG": 1.92, "fatG": 0.28, "carbsG": 4.97 },
+    "en": ["cauliflower"],
+    "uk": ["цвітна капуста", "капуста цвітна"]
+  },
+  {
+    "id": "broccoli",
+    "source": { "_tag": "Usda", "fdcId": 170379, "description": "Broccoli, raw" },
+    "per100g": { "kcal": 34, "proteinG": 2.82, "fatG": 0.37, "carbsG": 6.64 },
+    "en": ["broccoli"],
+    "uk": ["броколі", "капуста броколі"]
+  },
+  {
+    "id": "brussels-sprouts",
+    "source": { "_tag": "Usda", "fdcId": 170383, "description": "Brussels sprouts, raw" },
+    "per100g": { "kcal": 43, "proteinG": 3.38, "fatG": 0.3, "carbsG": 8.95 },
+    "en": ["brussels sprouts"],
+    "uk": ["брюссельська капуста", "капуста брюссельська"]
+  },
+  {
+    "id": "kohlrabi",
+    "source": { "_tag": "Usda", "fdcId": 168424, "description": "Kohlrabi, raw" },
+    "per100g": { "kcal": 27, "proteinG": 1.7, "fatG": 0.1, "carbsG": 6.2 },
+    "en": ["kohlrabi"],
+    "uk": ["кольрабі"]
+  },
+  {
+    "id": "beetroot",
+    "source": { "_tag": "Usda", "fdcId": 169145, "description": "Beets, raw" },
+    "per100g": { "kcal": 43, "proteinG": 1.61, "fatG": 0.17, "carbsG": 9.56 },
+    "en": ["beetroot", "beet"],
+    "uk": ["буряк", "столовий буряк"],
+    "gramsPerPiece": 200
+  },
+  {
+    "id": "radish",
+    "source": { "_tag": "Usda", "fdcId": 169276, "description": "Radishes, raw" },
+    "per100g": { "kcal": 16, "proteinG": 0.68, "fatG": 0.1, "carbsG": 3.4 },
+    "en": ["radish"],
+    "uk": ["редиска", "редис"],
+    "gramsPerPiece": 10
+  },
+  {
+    "id": "daikon",
+    "source": { "_tag": "Usda", "fdcId": 168451, "description": "Radishes, oriental, raw" },
+    "per100g": { "kcal": 18, "proteinG": 0.6, "fatG": 0.1, "carbsG": 4.1 },
+    "en": ["daikon"],
+    "uk": ["дайкон", "редька дайкон"]
+  },
+  {
+    "id": "turnip",
+    "source": { "_tag": "Usda", "fdcId": 170465, "description": "Turnips, raw" },
+    "per100g": { "kcal": 28, "proteinG": 0.9, "fatG": 0.1, "carbsG": 6.43 },
+    "en": ["turnip"],
+    "uk": ["ріпа"]
+  },
+  {
+    "id": "celery",
+    "source": { "_tag": "Usda", "fdcId": 169988, "description": "Celery, raw" },
+    "per100g": { "kcal": 14, "proteinG": 0.69, "fatG": 0.17, "carbsG": 2.97 },
+    "en": ["celery", "celery stalk", "stalk of celery"],
+    "uk": ["селера стеблова", "стебло селери", "черешкова селера", "селера черешкова"],
+    "gramsPerPiece": 40
+  },
+  {
+    "id": "celeriac",
+    "source": { "_tag": "Usda", "fdcId": 170400, "description": "Celeriac, raw" },
+    "per100g": { "kcal": 42, "proteinG": 1.5, "fatG": 0.3, "carbsG": 9.2 },
+    "en": ["celeriac", "celery root"],
+    "uk": ["корінь селери", "селера коренева"]
+  },
+  {
+    "id": "parsnip",
+    "source": { "_tag": "Usda", "fdcId": 170417, "description": "Parsnips, raw" },
+    "per100g": { "kcal": 75, "proteinG": 1.2, "fatG": 0.3, "carbsG": 17.99 },
+    "en": ["parsnip"],
+    "uk": ["пастернак", "корінь пастернаку"],
+    "gramsPerPiece": 120
+  },
+  {
+    "id": "parsley-root",
+    "source": { "_tag": "Usda", "fdcId": 170417, "description": "Parsnips, raw" },
+    "per100g": { "kcal": 75, "proteinG": 1.2, "fatG": 0.3, "carbsG": 17.99 },
+    "en": ["parsley root"],
+    "uk": ["корінь петрушки", "петрушка корінь"]
+  },
+  {
+    "id": "spinach",
+    "source": { "_tag": "Usda", "fdcId": 168462, "description": "Spinach, raw" },
+    "per100g": { "kcal": 23, "proteinG": 2.86, "fatG": 0.39, "carbsG": 3.63 },
+    "en": ["spinach", "baby spinach"],
+    "uk": ["шпинат", "молодий шпинат"]
+  },
+  {
+    "id": "sorrel",
+    "source": { "_tag": "Usda", "fdcId": 170076, "description": "Dock, raw" },
+    "per100g": { "kcal": 22, "proteinG": 2, "fatG": 0.7, "carbsG": 3.2 },
+    "en": ["sorrel"],
+    "uk": ["щавель"]
+  },
+  {
+    "id": "lettuce",
+    "source": { "_tag": "Usda", "fdcId": 169249, "description": "Lettuce, green leaf, raw" },
+    "per100g": { "kcal": 15, "proteinG": 1.36, "fatG": 0.15, "carbsG": 2.87 },
+    "en": ["lettuce", "lettuce leaves", "salad leaves"],
+    "uk": ["листя салату", "салат листовий", "зелений салат листя"],
+    "negligible": true
+  },
+  {
+    "id": "iceberg",
+    "source": { "_tag": "Usda", "fdcId": 169248, "description": "Lettuce, iceberg (includes crisphead types), raw" },
+    "per100g": { "kcal": 14, "proteinG": 0.9, "fatG": 0.14, "carbsG": 2.97 },
+    "en": ["iceberg lettuce"],
+    "uk": ["салат айсберг", "айсберг"]
+  },
+  {
+    "id": "romaine",
+    "source": { "_tag": "Usda", "fdcId": 169247, "description": "Lettuce, cos or romaine, raw" },
+    "per100g": { "kcal": 17, "proteinG": 1.23, "fatG": 0.3, "carbsG": 3.29 },
+    "en": ["romaine lettuce", "cos lettuce"],
+    "uk": ["салат ромен", "ромен"]
+  },
+  {
+    "id": "arugula",
+    "source": { "_tag": "Usda", "fdcId": 169387, "description": "Arugula, raw" },
+    "per100g": { "kcal": 25, "proteinG": 2.58, "fatG": 0.66, "carbsG": 3.65 },
+    "en": ["arugula", "rocket"],
+    "uk": ["рукола", "руккола"],
+    "negligible": true
+  },
+  {
+    "id": "kale",
+    "source": { "_tag": "Usda", "fdcId": 168421, "description": "Kale, raw" },
+    "per100g": { "kcal": 35, "proteinG": 2.92, "fatG": 1.49, "carbsG": 4.42 },
+    "en": ["kale"],
+    "uk": ["кейл", "капуста кейл"]
+  },
+  {
+    "id": "parsley",
+    "source": { "_tag": "Usda", "fdcId": 170416, "description": "Parsley, fresh" },
+    "per100g": { "kcal": 36, "proteinG": 2.97, "fatG": 0.79, "carbsG": 6.33 },
+    "en": ["parsley"],
+    "uk": ["петрушка", "зелень петрушки"],
+    "negligible": true
+  },
+  {
+    "id": "dill",
+    "source": { "_tag": "Usda", "fdcId": 172233, "description": "Dill weed, fresh" },
+    "per100g": { "kcal": 43, "proteinG": 3.46, "fatG": 1.12, "carbsG": 7.02 },
+    "en": ["dill"],
+    "uk": ["кріп", "зелень кропу"],
+    "negligible": true
+  },
+  {
+    "id": "cilantro",
+    "source": { "_tag": "Usda", "fdcId": 169997, "description": "Coriander (cilantro) leaves, raw" },
+    "per100g": { "kcal": 23, "proteinG": 2.13, "fatG": 0.52, "carbsG": 3.67 },
+    "en": ["cilantro", "fresh coriander", "coriander leaves"],
+    "uk": ["кінза", "зелень кінзи"],
+    "negligible": true
+  },
+  {
+    "id": "basil",
+    "source": { "_tag": "Usda", "fdcId": 172232, "description": "Basil, fresh" },
+    "per100g": { "kcal": 23, "proteinG": 3.15, "fatG": 0.64, "carbsG": 2.65 },
+    "en": ["basil", "basil leaves"],
+    "uk": ["базилік", "листя базиліку", "свіжий базилік"],
+    "negligible": true
+  },
+  {
+    "id": "mint",
+    "source": { "_tag": "Usda", "fdcId": 173475, "description": "Spearmint, fresh" },
+    "per100g": { "kcal": 44, "proteinG": 3.29, "fatG": 0.73, "carbsG": 8.41 },
+    "en": ["mint", "mint leaves"],
+    "uk": ["м'ята", "листя м'яти"],
+    "negligible": true
+  },
+  {
+    "id": "chives",
+    "source": { "_tag": "Usda", "fdcId": 169994, "description": "Chives, raw" },
+    "per100g": { "kcal": 30, "proteinG": 3.27, "fatG": 0.73, "carbsG": 4.35 },
+    "en": ["chives"],
+    "uk": ["шніт-цибуля", "цибуля шніт"],
+    "negligible": true
+  },
+  {
+    "id": "greens",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 35, "proteinG": 3, "fatG": 0.6, "carbsG": 4 },
+    "en": ["fresh herbs", "herbs"],
+    "uk": ["зелень", "свіжа зелень"],
+    "negligible": true
+  },
+  {
+    "id": "ginger",
+    "source": { "_tag": "Usda", "fdcId": 169231, "description": "Ginger root, raw" },
+    "per100g": { "kcal": 80, "proteinG": 1.82, "fatG": 0.75, "carbsG": 17.77 },
+    "en": ["ginger", "ginger root"],
+    "uk": ["імбир", "корінь імбиру", "свіжий імбир"],
+    "negligible": true
+  },
+  {
+    "id": "mushrooms",
+    "source": { "_tag": "Usda", "fdcId": 169251, "description": "Mushrooms, white, raw" },
+    "per100g": { "kcal": 22, "proteinG": 3.09, "fatG": 0.34, "carbsG": 3.26 },
+    "en": ["champignons", "button mushrooms", "white mushrooms"],
+    "uk": ["печериці", "шампіньйони"],
+    "assumed": ["mushrooms"],
+    "gramsPerPiece": 18
+  },
+  {
+    "id": "oyster-mushrooms",
+    "source": { "_tag": "Usda", "fdcId": 168580, "description": "Mushrooms, oyster, raw" },
+    "per100g": { "kcal": 33, "proteinG": 3.31, "fatG": 0.41, "carbsG": 6.09 },
+    "en": ["oyster mushrooms"],
+    "uk": ["гливи"]
+  },
+  {
+    "id": "chanterelles",
+    "source": { "_tag": "Usda", "fdcId": 168422, "description": "Mushrooms, Chanterelle, raw" },
+    "per100g": { "kcal": 32, "proteinG": 1.49, "fatG": 0.53, "carbsG": 6.86 },
+    "en": ["chanterelles"],
+    "uk": ["лисички"]
+  },
+  {
+    "id": "porcini",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 34, "proteinG": 3.7, "fatG": 1.7, "carbsG": 1.1 },
+    "en": ["porcini", "porcini mushrooms"],
+    "uk": ["білі гриби", "свіжі білі гриби"]
+  },
+  {
+    "id": "sweetcorn",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 169214,
+      "description": "Corn, sweet, yellow, canned, whole kernel, drained solids"
+    },
+    "per100g": { "kcal": 67, "proteinG": 2.29, "fatG": 1.22, "carbsG": 14.34 },
+    "en": ["canned corn", "canned sweetcorn", "sweet corn canned"],
+    "uk": ["консервована кукурудза", "кукурудза консервована"],
+    "assumed": ["corn", "sweetcorn", "кукурудза"]
+  },
+  {
+    "id": "green-peas",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 170016,
+      "description": "Peas, green, frozen, unprepared (Includes foods for USDA's Food Distribution Program)"
+    },
+    "per100g": { "kcal": 77, "proteinG": 5.22, "fatG": 0.4, "carbsG": 13.62 },
+    "en": ["frozen peas", "frozen green peas"],
+    "uk": ["заморожений горошок", "заморожений зелений горошок"],
+    "assumed": ["green peas", "peas", "зелений горошок", "горошок зелений"]
+  },
+  {
+    "id": "canned-peas",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 170013,
+      "description": "Peas, green (includes baby and lesuer types), canned, drained solids, unprepared"
+    },
+    "per100g": { "kcal": 68, "proteinG": 4.47, "fatG": 0.8, "carbsG": 11.36 },
+    "en": ["canned peas", "canned green peas"],
+    "uk": ["консервований горошок", "горошок консервований", "консервований зелений горошок"]
+  },
+  {
+    "id": "green-beans",
+    "source": { "_tag": "Usda", "fdcId": 169961, "description": "Beans, snap, green, raw" },
+    "per100g": { "kcal": 31, "proteinG": 1.83, "fatG": 0.22, "carbsG": 6.97 },
+    "en": ["green beans", "string beans"],
+    "uk": ["стручкова квасоля", "квасоля стручкова", "спаржева квасоля", "зелена квасоля"]
+  },
+  {
+    "id": "asparagus",
+    "source": { "_tag": "Usda", "fdcId": 168389, "description": "Asparagus, raw" },
+    "per100g": { "kcal": 20, "proteinG": 2.2, "fatG": 0.12, "carbsG": 3.88 },
+    "en": ["asparagus"],
+    "uk": ["спаржа"]
+  },
+  {
+    "id": "artichoke",
+    "source": { "_tag": "Usda", "fdcId": 169205, "description": "Artichokes, (globe or french), raw" },
+    "per100g": { "kcal": 47, "proteinG": 3.27, "fatG": 0.15, "carbsG": 10.51 },
+    "en": ["artichoke"],
+    "uk": ["артишок"]
+  },
+  {
+    "id": "avocado",
+    "source": { "_tag": "Usda", "fdcId": 171705, "description": "Avocados, raw, all commercial varieties" },
+    "per100g": { "kcal": 160, "proteinG": 2, "fatG": 14.66, "carbsG": 8.53 },
+    "en": ["avocado"],
+    "uk": ["авокадо"],
+    "gramsPerPiece": 150
+  },
+  {
+    "id": "black-olives",
+    "source": { "_tag": "Usda", "fdcId": 169094, "description": "Olives, ripe, canned (small-extra large)" },
+    "per100g": { "kcal": 116, "proteinG": 0.84, "fatG": 10.9, "carbsG": 6.04 },
+    "en": ["black olives", "ripe olives"],
+    "uk": ["маслини", "чорні оливки"],
+    "gramsPerPiece": 4.4
+  },
+  {
+    "id": "green-olives",
+    "source": { "_tag": "Usda", "fdcId": 169096, "description": "Olives, pickled, canned or bottled, green" },
+    "per100g": { "kcal": 145, "proteinG": 1.03, "fatG": 15.32, "carbsG": 3.84 },
+    "en": ["green olives", "olives"],
+    "uk": ["зелені оливки", "оливки"],
+    "gramsPerPiece": 4
+  },
+  {
+    "id": "capers",
+    "source": { "_tag": "Usda", "fdcId": 172238, "description": "Capers, canned" },
+    "per100g": { "kcal": 23, "proteinG": 2.36, "fatG": 0.86, "carbsG": 4.89 },
+    "en": ["capers"],
+    "uk": ["каперси"],
+    "negligible": true
+  },
+  {
+    "id": "apple",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 171688,
+      "description": "Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)"
+    },
+    "per100g": { "kcal": 52, "proteinG": 0.26, "fatG": 0.17, "carbsG": 13.81 },
+    "en": ["apple"],
+    "uk": ["яблуко", "зелене яблуко", "кисле яблуко"],
+    "gramsPerPiece": 182
+  },
+  {
+    "id": "pear",
+    "source": { "_tag": "Usda", "fdcId": 169118, "description": "Pears, raw" },
+    "per100g": { "kcal": 57, "proteinG": 0.36, "fatG": 0.14, "carbsG": 15.23 },
+    "en": ["pear"],
+    "uk": ["груша"],
+    "gramsPerPiece": 178
+  },
+  {
+    "id": "banana",
+    "source": { "_tag": "Usda", "fdcId": 173944, "description": "Bananas, raw" },
+    "per100g": { "kcal": 89, "proteinG": 1.09, "fatG": 0.33, "carbsG": 22.84 },
+    "en": ["banana", "ripe banana"],
+    "uk": ["банан", "стиглий банан"],
+    "gramsPerPiece": 118
+  },
+  {
+    "id": "orange",
+    "source": { "_tag": "Usda", "fdcId": 169097, "description": "Oranges, raw, all commercial varieties" },
+    "per100g": { "kcal": 47, "proteinG": 0.94, "fatG": 0.12, "carbsG": 11.75 },
+    "en": ["orange"],
+    "uk": ["апельсин"],
+    "gramsPerPiece": 131
+  },
+  {
+    "id": "tangerine",
+    "source": { "_tag": "Usda", "fdcId": 169105, "description": "Tangerines, (mandarin oranges), raw" },
+    "per100g": { "kcal": 53, "proteinG": 0.81, "fatG": 0.31, "carbsG": 13.34 },
+    "en": ["tangerine", "mandarin", "clementine"],
+    "uk": ["мандарин"],
+    "gramsPerPiece": 88
+  },
+  {
+    "id": "grapefruit",
+    "source": { "_tag": "Usda", "fdcId": 174677, "description": "Grapefruit, raw, white, California" },
+    "per100g": { "kcal": 37, "proteinG": 0.88, "fatG": 0.1, "carbsG": 9.09 },
+    "en": ["grapefruit"],
+    "uk": ["грейпфрут"],
+    "gramsPerPiece": 240
+  },
+  {
+    "id": "lemon",
+    "source": { "_tag": "Usda", "fdcId": 167746, "description": "Lemons, raw, without peel" },
+    "per100g": { "kcal": 29, "proteinG": 1.1, "fatG": 0.3, "carbsG": 9.32 },
+    "en": ["lemon"],
+    "uk": ["лимон"],
+    "gramsPerPiece": 84
+  },
+  {
+    "id": "lime",
+    "source": { "_tag": "Usda", "fdcId": 168155, "description": "Limes, raw" },
+    "per100g": { "kcal": 30, "proteinG": 0.7, "fatG": 0.2, "carbsG": 10.54 },
+    "en": ["lime"],
+    "uk": ["лайм"],
+    "gramsPerPiece": 67
+  },
+  {
+    "id": "lemon-juice",
+    "source": { "_tag": "Usda", "fdcId": 167747, "description": "Lemon juice, raw" },
+    "per100g": { "kcal": 22, "proteinG": 0.35, "fatG": 0.24, "carbsG": 6.9 },
+    "en": ["lemon juice", "juice of lemon"],
+    "uk": ["лимонний сік", "сік лимона", "сік лимонний"],
+    "gramsPerMl": 1.03
+  },
+  {
+    "id": "lime-juice",
+    "source": { "_tag": "Usda", "fdcId": 168156, "description": "Lime juice, raw" },
+    "per100g": { "kcal": 25, "proteinG": 0.42, "fatG": 0.07, "carbsG": 8.42 },
+    "en": ["lime juice"],
+    "uk": ["сік лайма", "лаймовий сік"],
+    "gramsPerMl": 1.03
+  },
+  {
+    "id": "lemon-zest",
+    "source": { "_tag": "Usda", "fdcId": 167749, "description": "Lemon peel, raw" },
+    "per100g": { "kcal": 47, "proteinG": 1.5, "fatG": 0.3, "carbsG": 16 },
+    "en": ["lemon zest", "lemon peel"],
+    "uk": ["лимонна цедра", "цедра лимона", "цедра лимонна"],
+    "negligible": true
+  },
+  {
+    "id": "orange-zest",
+    "source": { "_tag": "Usda", "fdcId": 169103, "description": "Orange peel, raw" },
+    "per100g": { "kcal": 97, "proteinG": 1.5, "fatG": 0.2, "carbsG": 25 },
+    "en": ["orange zest", "orange peel"],
+    "uk": ["апельсинова цедра", "цедра апельсина"],
+    "negligible": true
+  },
+  {
+    "id": "orange-juice",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 169098,
+      "description": "Orange juice, raw (Includes foods for USDA's Food Distribution Program)"
+    },
+    "per100g": { "kcal": 45, "proteinG": 0.7, "fatG": 0.2, "carbsG": 10.4 },
+    "en": ["orange juice"],
+    "uk": ["апельсиновий сік", "сік апельсиновий"],
+    "gramsPerMl": 1.05
+  },
+  {
+    "id": "apple-juice",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 173933,
+      "description": "Apple juice, canned or bottled, unsweetened, without added ascorbic acid"
+    },
+    "per100g": { "kcal": 46, "proteinG": 0.1, "fatG": 0.13, "carbsG": 11.3 },
+    "en": ["apple juice"],
+    "uk": ["яблучний сік", "сік яблучний"],
+    "gramsPerMl": 1.04
+  },
+  {
+    "id": "tomato-juice",
+    "source": { "_tag": "Usda", "fdcId": 170545, "description": "Tomato juice, canned, without salt added" },
+    "per100g": { "kcal": 17, "proteinG": 0.85, "fatG": 0.29, "carbsG": 3.53 },
+    "en": ["tomato juice"],
+    "uk": ["томатний сік", "сік томатний"],
+    "gramsPerMl": 1.03
+  },
+  {
+    "id": "strawberries",
+    "source": { "_tag": "Usda", "fdcId": 167762, "description": "Strawberries, raw" },
+    "per100g": { "kcal": 32, "proteinG": 0.67, "fatG": 0.3, "carbsG": 7.68 },
+    "en": ["strawberries", "strawberry"],
+    "uk": ["полуниця", "суниця"]
+  },
+  {
+    "id": "raspberries",
+    "source": { "_tag": "Usda", "fdcId": 167755, "description": "Raspberries, raw" },
+    "per100g": { "kcal": 52, "proteinG": 1.2, "fatG": 0.65, "carbsG": 11.94 },
+    "en": ["raspberries", "raspberry"],
+    "uk": ["малина"]
+  },
+  {
+    "id": "blueberries",
+    "source": { "_tag": "Usda", "fdcId": 171711, "description": "Blueberries, raw" },
+    "per100g": { "kcal": 57, "proteinG": 0.74, "fatG": 0.33, "carbsG": 14.49 },
+    "en": ["blueberries", "blueberry"],
+    "uk": ["чорниця", "лохина"]
+  },
+  {
+    "id": "blackberries",
+    "source": { "_tag": "Usda", "fdcId": 173946, "description": "Blackberries, raw" },
+    "per100g": { "kcal": 43, "proteinG": 1.39, "fatG": 0.49, "carbsG": 9.61 },
+    "en": ["blackberries"],
+    "uk": ["ожина"]
+  },
+  {
+    "id": "black-currants",
+    "source": { "_tag": "Usda", "fdcId": 173963, "description": "Currants, european black, raw" },
+    "per100g": { "kcal": 63, "proteinG": 1.4, "fatG": 0.41, "carbsG": 15.38 },
+    "en": ["black currants", "blackcurrants"],
+    "uk": ["чорна смородина", "смородина чорна"]
+  },
+  {
+    "id": "red-currants",
+    "source": { "_tag": "Usda", "fdcId": 173964, "description": "Currants, red and white, raw" },
+    "per100g": { "kcal": 56, "proteinG": 1.4, "fatG": 0.2, "carbsG": 13.8 },
+    "en": ["red currants", "redcurrants"],
+    "uk": ["червона смородина", "порічки"]
+  },
+  {
+    "id": "sour-cherries",
+    "source": { "_tag": "Usda", "fdcId": 173954, "description": "Cherries, sour, red, raw" },
+    "per100g": { "kcal": 50, "proteinG": 1, "fatG": 0.3, "carbsG": 12.18 },
+    "en": ["sour cherries", "sour cherry"],
+    "uk": ["вишня"]
+  },
+  {
+    "id": "sweet-cherries",
+    "source": { "_tag": "Usda", "fdcId": 171719, "description": "Cherries, sweet, raw" },
+    "per100g": { "kcal": 63, "proteinG": 1.06, "fatG": 0.2, "carbsG": 16.01 },
+    "en": ["cherries", "sweet cherries"],
+    "uk": ["черешня"]
+  },
+  {
+    "id": "cranberries",
+    "source": { "_tag": "Usda", "fdcId": 171722, "description": "Cranberries, raw" },
+    "per100g": { "kcal": 46, "proteinG": 0.46, "fatG": 0.13, "carbsG": 11.97 },
+    "en": ["cranberries"],
+    "uk": ["журавлина"]
+  },
+  {
+    "id": "plum",
+    "source": { "_tag": "Usda", "fdcId": 169949, "description": "Plums, raw" },
+    "per100g": { "kcal": 46, "proteinG": 0.7, "fatG": 0.28, "carbsG": 11.42 },
+    "en": ["plum"],
+    "uk": ["слива"],
+    "gramsPerPiece": 66
+  },
+  {
+    "id": "apricot",
+    "source": { "_tag": "Usda", "fdcId": 171697, "description": "Apricots, raw" },
+    "per100g": { "kcal": 48, "proteinG": 1.4, "fatG": 0.39, "carbsG": 11.12 },
+    "en": ["apricot"],
+    "uk": ["абрикос"],
+    "gramsPerPiece": 35
+  },
+  {
+    "id": "peach",
+    "source": { "_tag": "Usda", "fdcId": 169928, "description": "Peaches, yellow, raw" },
+    "per100g": { "kcal": 39, "proteinG": 0.91, "fatG": 0.25, "carbsG": 9.54 },
+    "en": ["peach"],
+    "uk": ["персик"],
+    "gramsPerPiece": 150
+  },
+  {
+    "id": "grapes",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 174683,
+      "description": "Grapes, red or green (European type, such as Thompson seedless), raw"
+    },
+    "per100g": { "kcal": 69, "proteinG": 0.72, "fatG": 0.16, "carbsG": 18.1 },
+    "en": ["grapes"],
+    "uk": ["виноград"]
+  },
+  {
+    "id": "watermelon",
+    "source": { "_tag": "Usda", "fdcId": 167765, "description": "Watermelon, raw" },
+    "per100g": { "kcal": 30, "proteinG": 0.61, "fatG": 0.15, "carbsG": 7.55 },
+    "en": ["watermelon"],
+    "uk": ["кавун"]
+  },
+  {
+    "id": "melon",
+    "source": { "_tag": "Usda", "fdcId": 169092, "description": "Melons, cantaloupe, raw" },
+    "per100g": { "kcal": 34, "proteinG": 0.84, "fatG": 0.19, "carbsG": 8.16 },
+    "en": ["melon", "cantaloupe"],
+    "uk": ["диня"]
+  },
+  {
+    "id": "kiwi",
+    "source": { "_tag": "Usda", "fdcId": 168153, "description": "Kiwifruit, green, raw" },
+    "per100g": { "kcal": 61, "proteinG": 1.14, "fatG": 0.52, "carbsG": 14.66 },
+    "en": ["kiwi", "kiwifruit"],
+    "uk": ["ківі"],
+    "gramsPerPiece": 69
+  },
+  {
+    "id": "pineapple",
+    "source": { "_tag": "Usda", "fdcId": 169124, "description": "Pineapple, raw, all varieties" },
+    "per100g": { "kcal": 50, "proteinG": 0.54, "fatG": 0.12, "carbsG": 13.12 },
+    "en": ["pineapple"],
+    "uk": ["ананас"]
+  },
+  {
+    "id": "canned-pineapple",
+    "source": { "_tag": "Usda", "fdcId": 167767, "description": "Pineapple, canned, juice pack, drained" },
+    "per100g": { "kcal": 60, "proteinG": 0.51, "fatG": 0.11, "carbsG": 15.56 },
+    "en": ["canned pineapple"],
+    "uk": ["консервований ананас", "ананас консервований", "консервовані ананаси"]
+  },
+  {
+    "id": "mango",
+    "source": { "_tag": "Usda", "fdcId": 169910, "description": "Mangos, raw" },
+    "per100g": { "kcal": 60, "proteinG": 0.82, "fatG": 0.38, "carbsG": 14.98 },
+    "en": ["mango"],
+    "uk": ["манго"],
+    "gramsPerPiece": 330
+  },
+  {
+    "id": "pomegranate",
+    "source": { "_tag": "Usda", "fdcId": 169134, "description": "Pomegranates, raw" },
+    "per100g": { "kcal": 83, "proteinG": 1.67, "fatG": 1.17, "carbsG": 18.7 },
+    "en": ["pomegranate", "pomegranate seeds"],
+    "uk": ["гранат", "зерна граната"],
+    "gramsPerPiece": 280
+  },
+  {
+    "id": "persimmon",
+    "source": { "_tag": "Usda", "fdcId": 169941, "description": "Persimmons, japanese, raw" },
+    "per100g": { "kcal": 70, "proteinG": 0.58, "fatG": 0.19, "carbsG": 18.59 },
+    "en": ["persimmon"],
+    "uk": ["хурма"],
+    "gramsPerPiece": 168
+  },
+  {
+    "id": "raisins",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 168165,
+      "description": "Raisins, dark, seedless (Includes foods for USDA's Food Distribution Program)"
+    },
+    "per100g": { "kcal": 299, "proteinG": 3.3, "fatG": 0.25, "carbsG": 79.32 },
+    "en": ["raisins"],
+    "uk": ["родзинки", "ізюм"]
+  },
+  {
+    "id": "dried-apricots",
+    "source": { "_tag": "Usda", "fdcId": 173941, "description": "Apricots, dried, sulfured, uncooked" },
+    "per100g": { "kcal": 241, "proteinG": 3.39, "fatG": 0.51, "carbsG": 62.64 },
+    "en": ["dried apricots"],
+    "uk": ["курага", "сушені абрикоси"]
+  },
+  {
+    "id": "prunes",
+    "source": { "_tag": "Usda", "fdcId": 168162, "description": "Plums, dried (prunes), uncooked" },
+    "per100g": { "kcal": 240, "proteinG": 2.18, "fatG": 0.38, "carbsG": 63.88 },
+    "en": ["prunes", "dried plums"],
+    "uk": ["чорнослив"]
+  },
+  {
+    "id": "dates",
+    "source": { "_tag": "Usda", "fdcId": 168191, "description": "Dates, medjool" },
+    "per100g": { "kcal": 277, "proteinG": 1.81, "fatG": 0.15, "carbsG": 74.97 },
+    "en": ["dates", "medjool dates"],
+    "uk": ["фініки"],
+    "gramsPerPiece": 18
+  },
+  {
+    "id": "dried-figs",
+    "source": { "_tag": "Usda", "fdcId": 174665, "description": "Figs, dried, uncooked" },
+    "per100g": { "kcal": 249, "proteinG": 3.3, "fatG": 0.93, "carbsG": 63.87 },
+    "en": ["dried figs"],
+    "uk": ["інжир сушений", "сушений інжир"]
+  },
+  {
+    "id": "walnuts",
+    "source": { "_tag": "Usda", "fdcId": 170187, "description": "Nuts, walnuts, english" },
+    "per100g": { "kcal": 654, "proteinG": 15.23, "fatG": 65.21, "carbsG": 13.71 },
+    "en": ["walnuts", "walnut"],
+    "uk": ["волоські горіхи", "горіхи волоські", "грецькі горіхи"]
+  },
+  {
+    "id": "almonds",
+    "source": { "_tag": "Usda", "fdcId": 170567, "description": "Nuts, almonds" },
+    "per100g": { "kcal": 579, "proteinG": 21.15, "fatG": 49.93, "carbsG": 21.55 },
+    "en": ["almonds", "almond"],
+    "uk": ["мигдаль"]
+  },
+  {
+    "id": "hazelnuts",
+    "source": { "_tag": "Usda", "fdcId": 170581, "description": "Nuts, hazelnuts or filberts" },
+    "per100g": { "kcal": 628, "proteinG": 14.95, "fatG": 60.75, "carbsG": 16.7 },
+    "en": ["hazelnuts", "hazelnut"],
+    "uk": ["фундук", "ліщинні горіхи"]
+  },
+  {
+    "id": "peanuts",
+    "source": { "_tag": "Usda", "fdcId": 172430, "description": "Peanuts, all types, raw" },
+    "per100g": { "kcal": 567, "proteinG": 25.8, "fatG": 49.24, "carbsG": 16.13 },
+    "en": ["peanuts", "peanut"],
+    "uk": ["арахіс"]
+  },
+  {
+    "id": "cashews",
+    "source": { "_tag": "Usda", "fdcId": 170162, "description": "Nuts, cashew nuts, raw" },
+    "per100g": { "kcal": 553, "proteinG": 18.22, "fatG": 43.85, "carbsG": 30.19 },
+    "en": ["cashews", "cashew nuts", "cashew"],
+    "uk": ["кеш'ю", "горіхи кеш'ю"]
+  },
+  {
+    "id": "pistachios",
+    "source": { "_tag": "Usda", "fdcId": 170184, "description": "Nuts, pistachio nuts, raw" },
+    "per100g": { "kcal": 560, "proteinG": 20.16, "fatG": 45.32, "carbsG": 27.17 },
+    "en": ["pistachios"],
+    "uk": ["фісташки"]
+  },
+  {
+    "id": "pine-nuts",
+    "source": { "_tag": "Usda", "fdcId": 170591, "description": "Nuts, pine nuts, dried" },
+    "per100g": { "kcal": 673, "proteinG": 13.69, "fatG": 68.37, "carbsG": 13.08 },
+    "en": ["pine nuts"],
+    "uk": ["кедрові горіхи", "горіхи кедрові"]
+  },
+  {
+    "id": "pumpkin-seeds",
+    "source": { "_tag": "Usda", "fdcId": 170556, "description": "Seeds, pumpkin and squash seed kernels, dried" },
+    "per100g": { "kcal": 559, "proteinG": 30.23, "fatG": 49.05, "carbsG": 10.71 },
+    "en": ["pumpkin seeds"],
+    "uk": ["гарбузове насіння", "насіння гарбуза"]
+  },
+  {
+    "id": "sunflower-seeds",
+    "source": { "_tag": "Usda", "fdcId": 170562, "description": "Seeds, sunflower seed kernels, dried" },
+    "per100g": { "kcal": 584, "proteinG": 20.78, "fatG": 51.46, "carbsG": 20 },
+    "en": ["sunflower seeds"],
+    "uk": ["соняшникове насіння", "насіння соняшника", "очищене насіння соняшника"]
+  },
+  {
+    "id": "sesame",
+    "source": { "_tag": "Usda", "fdcId": 170150, "description": "Seeds, sesame seeds, whole, dried" },
+    "per100g": { "kcal": 573, "proteinG": 17.73, "fatG": 49.67, "carbsG": 23.45 },
+    "en": ["sesame seeds", "sesame"],
+    "uk": ["кунжут", "насіння кунжуту"]
+  },
+  {
+    "id": "flaxseed",
+    "source": { "_tag": "Usda", "fdcId": 169414, "description": "Seeds, flaxseed" },
+    "per100g": { "kcal": 534, "proteinG": 18.29, "fatG": 42.16, "carbsG": 28.88 },
+    "en": ["flaxseed", "linseed", "flax seeds"],
+    "uk": ["насіння льону", "лляне насіння"]
+  },
+  {
+    "id": "chia",
+    "source": { "_tag": "Usda", "fdcId": 170554, "description": "Seeds, chia seeds, dried" },
+    "per100g": { "kcal": 486, "proteinG": 16.54, "fatG": 30.74, "carbsG": 42.12 },
+    "en": ["chia seeds", "chia"],
+    "uk": ["насіння чіа", "чіа"]
+  },
+  {
+    "id": "poppy-seeds",
+    "source": { "_tag": "Usda", "fdcId": 171330, "description": "Spices, poppy seed" },
+    "per100g": { "kcal": 525, "proteinG": 17.99, "fatG": 41.56, "carbsG": 28.13 },
+    "en": ["poppy seeds"],
+    "uk": ["мак", "насіння маку"]
+  },
+  {
+    "id": "coconut-flakes",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 170170,
+      "description": "Nuts, coconut meat, dried (desiccated), not sweetened"
+    },
+    "per100g": { "kcal": 660, "proteinG": 6.88, "fatG": 64.53, "carbsG": 23.65 },
+    "en": ["desiccated coconut", "unsweetened coconut flakes"],
+    "uk": ["кокосова стружка", "стружка кокосова"]
+  },
+  {
+    "id": "coconut-milk",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 170173,
+      "description": "Nuts, coconut milk, canned (liquid expressed from grated meat and water)"
+    },
+    "per100g": { "kcal": 197, "proteinG": 2.02, "fatG": 21.33, "carbsG": 2.81 },
+    "en": ["coconut milk"],
+    "uk": ["кокосове молоко", "молоко кокосове"],
+    "gramsPerMl": 0.96
+  },
+  {
+    "id": "peanut-butter",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 174266,
+      "description": "Peanut butter, smooth style, with salt (Includes foods for USDA's Food Distribution Program)"
+    },
+    "per100g": { "kcal": 598, "proteinG": 22.21, "fatG": 51.36, "carbsG": 22.31 },
+    "en": ["peanut butter"],
+    "uk": ["арахісова паста", "паста арахісова", "арахісове масло"],
+    "gramsPerMl": 1.09
+  },
+  {
+    "id": "tahini",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 170189,
+      "description": "Seeds, sesame butter, tahini, from roasted and toasted kernels (most common type)"
+    },
+    "per100g": { "kcal": 595, "proteinG": 17, "fatG": 53.76, "carbsG": 21.19 },
+    "en": ["tahini", "sesame paste"],
+    "uk": ["тахіні", "кунжутна паста"],
+    "gramsPerMl": 1.02
+  },
+  {
+    "id": "flour",
+    "source": { "_tag": "Usda", "fdcId": 169761, "description": "Wheat flour, white, all-purpose, unenriched" },
+    "per100g": { "kcal": 364, "proteinG": 10.33, "fatG": 0.98, "carbsG": 76.31 },
+    "en": ["flour", "wheat flour", "all-purpose flour", "plain flour"],
+    "uk": ["борошно", "пшеничне борошно", "борошно пшеничне", "борошно вищого ґатунку"],
+    "gramsPerMl": 0.53
+  },
+  {
+    "id": "wholemeal-flour",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 168893,
+      "description": "Wheat flour, whole-grain (Includes foods for USDA's Food Distribution Program)"
+    },
+    "per100g": { "kcal": 340, "proteinG": 13.21, "fatG": 2.5, "carbsG": 71.97 },
+    "en": ["whole wheat flour", "wholemeal flour"],
+    "uk": ["цільнозернове борошно", "борошно цільнозернове"],
+    "gramsPerMl": 0.53
+  },
+  {
+    "id": "rye-flour",
+    "source": { "_tag": "Usda", "fdcId": 168886, "description": "Rye flour, medium" },
+    "per100g": { "kcal": 349, "proteinG": 10.88, "fatG": 1.52, "carbsG": 75.43 },
+    "en": ["rye flour"],
+    "uk": ["житнє борошно", "борошно житнє"],
+    "gramsPerMl": 0.47
+  },
+  {
+    "id": "corn-flour",
+    "source": { "_tag": "Usda", "fdcId": 170290, "description": "Corn flour, whole-grain, yellow" },
+    "per100g": { "kcal": 361, "proteinG": 6.93, "fatG": 3.86, "carbsG": 76.85 },
+    "en": ["corn flour", "maize flour"],
+    "uk": ["кукурудзяне борошно", "борошно кукурудзяне"],
+    "gramsPerMl": 0.51
+  },
+  {
+    "id": "buckwheat-flour",
+    "source": { "_tag": "Usda", "fdcId": 170687, "description": "Buckwheat flour, whole-groat" },
+    "per100g": { "kcal": 335, "proteinG": 12.62, "fatG": 3.1, "carbsG": 70.59 },
+    "en": ["buckwheat flour"],
+    "uk": ["гречане борошно", "борошно гречане"]
+  },
+  {
+    "id": "rice-flour",
+    "source": { "_tag": "Usda", "fdcId": 169714, "description": "Rice flour, white, unenriched" },
+    "per100g": { "kcal": 366, "proteinG": 5.95, "fatG": 1.42, "carbsG": 80.13 },
+    "en": ["rice flour"],
+    "uk": ["рисове борошно", "борошно рисове"]
+  },
+  {
+    "id": "oats",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 173904,
+      "description": "Cereals, oats, regular and quick, not fortified, dry"
+    },
+    "per100g": { "kcal": 379, "proteinG": 13.15, "fatG": 6.52, "carbsG": 67.7 },
+    "en": ["oats", "rolled oats", "oat flakes", "porridge oats"],
+    "uk": ["вівсяні пластівці", "пластівці вівсяні", "вівсянка", "геркулес"],
+    "gramsPerMl": 0.34,
+    "dry": true
+  },
+  {
+    "id": "oat-bran",
+    "source": { "_tag": "Usda", "fdcId": 168872, "description": "Oat bran, raw" },
+    "per100g": { "kcal": 246, "proteinG": 17.3, "fatG": 7.03, "carbsG": 66.22 },
+    "en": ["oat bran"],
+    "uk": ["вівсяні висівки", "висівки вівсяні"]
+  },
+  {
+    "id": "semolina",
+    "source": { "_tag": "Usda", "fdcId": 168933, "description": "Semolina, unenriched" },
+    "per100g": { "kcal": 360, "proteinG": 12.68, "fatG": 1.05, "carbsG": 72.83 },
+    "en": ["semolina"],
+    "uk": ["манна крупа", "манка"],
+    "gramsPerMl": 0.7,
+    "dry": true
+  },
+  {
+    "id": "buckwheat",
+    "source": { "_tag": "Usda", "fdcId": 170685, "description": "Buckwheat groats, roasted, dry" },
+    "per100g": { "kcal": 346, "proteinG": 11.73, "fatG": 2.71, "carbsG": 74.95 },
+    "en": ["dry buckwheat", "raw buckwheat", "buckwheat groats dry"],
+    "uk": ["гречка суха", "суха гречка", "гречана крупа"],
+    "assumed": ["buckwheat", "buckwheat groats", "гречка", "гречана каша крупа"],
+    "gramsPerMl": 0.69,
+    "dry": true
+  },
+  {
+    "id": "buckwheat-cooked",
+    "source": { "_tag": "Usda", "fdcId": 170686, "description": "Buckwheat groats, roasted, cooked" },
+    "per100g": { "kcal": 92, "proteinG": 3.38, "fatG": 0.62, "carbsG": 19.94 },
+    "en": ["cooked buckwheat"],
+    "uk": ["варена гречка", "відварна гречка", "готова гречка", "гречана каша"]
+  },
+  {
+    "id": "rice",
+    "source": { "_tag": "Usda", "fdcId": 169756, "description": "Rice, white, long-grain, regular, raw, unenriched" },
+    "per100g": { "kcal": 365, "proteinG": 7.13, "fatG": 0.66, "carbsG": 79.95 },
+    "en": ["dry rice", "raw rice", "uncooked rice"],
+    "uk": ["рис сухий", "сухий рис", "сирий рис"],
+    "assumed": [
+      "rice",
+      "white rice",
+      "long grain rice",
+      "basmati rice",
+      "basmati",
+      "jasmine rice",
+      "arborio rice",
+      "arborio",
+      "sushi rice",
+      "round rice",
+      "рис",
+      "білий рис",
+      "довгозернистий рис",
+      "рис довгозернистий",
+      "круглозернистий рис",
+      "рис круглозернистий",
+      "рис басматі",
+      "басматі",
+      "рис жасмин",
+      "рис арборіо",
+      "арборіо",
+      "рис для суші",
+      "пропарений рис",
+      "рис пропарений"
+    ],
+    "gramsPerMl": 0.78,
+    "dry": true
+  },
+  {
+    "id": "rice-cooked",
+    "source": { "_tag": "Usda", "fdcId": 168878, "description": "Rice, white, long-grain, regular, enriched, cooked" },
+    "per100g": { "kcal": 130, "proteinG": 2.69, "fatG": 0.28, "carbsG": 28.17 },
+    "en": ["cooked rice", "boiled rice", "cooked white rice"],
+    "uk": ["варений рис", "відварний рис", "готовий рис", "рис відварний", "рис варений"]
+  },
+  {
+    "id": "brown-rice",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 169703,
+      "description": "Rice, brown, long-grain, raw (Includes foods for USDA's Food Distribution Program)"
+    },
+    "per100g": { "kcal": 367, "proteinG": 7.54, "fatG": 3.2, "carbsG": 76.25 },
+    "en": ["brown rice", "dry brown rice"],
+    "uk": ["бурий рис", "рис бурий", "коричневий рис"],
+    "gramsPerMl": 0.78,
+    "dry": true
+  },
+  {
+    "id": "millet",
+    "source": { "_tag": "Usda", "fdcId": 169702, "description": "Millet, raw" },
+    "per100g": { "kcal": 378, "proteinG": 11.02, "fatG": 4.22, "carbsG": 72.85 },
+    "en": ["millet"],
+    "uk": ["пшоно", "пшоняна крупа"],
+    "gramsPerMl": 0.85,
+    "dry": true
+  },
+  {
+    "id": "pearl-barley",
+    "source": { "_tag": "Usda", "fdcId": 170284, "description": "Barley, pearled, raw" },
+    "per100g": { "kcal": 352, "proteinG": 9.91, "fatG": 1.16, "carbsG": 77.72 },
+    "en": ["pearl barley"],
+    "uk": ["перлова крупа", "перловка"],
+    "gramsPerMl": 0.85,
+    "dry": true
+  },
+  {
+    "id": "barley-groats",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 320, "proteinG": 10.4, "fatG": 1.3, "carbsG": 66 },
+    "en": ["barley groats"],
+    "uk": ["ячна крупа", "ячнева крупа"],
+    "dry": true
+  },
+  {
+    "id": "wheat-groats",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 342, "proteinG": 11.5, "fatG": 1.3, "carbsG": 69 },
+    "en": ["wheat groats"],
+    "uk": ["пшенична крупа"],
+    "dry": true
+  },
+  {
+    "id": "corn-grits",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 362, "proteinG": 8.1, "fatG": 3.6, "carbsG": 77 },
+    "en": ["corn grits", "polenta"],
+    "uk": ["кукурудзяна крупа", "полента"],
+    "gramsPerMl": 0.72,
+    "dry": true
+  },
+  {
+    "id": "bulgur",
+    "source": { "_tag": "Usda", "fdcId": 170688, "description": "Bulgur, dry" },
+    "per100g": { "kcal": 342, "proteinG": 12.29, "fatG": 1.33, "carbsG": 75.87 },
+    "en": ["bulgur"],
+    "uk": ["булгур"],
+    "gramsPerMl": 0.6,
+    "dry": true
+  },
+  {
+    "id": "couscous",
+    "source": { "_tag": "Usda", "fdcId": 169699, "description": "Couscous, dry" },
+    "per100g": { "kcal": 376, "proteinG": 12.76, "fatG": 0.64, "carbsG": 77.43 },
+    "en": ["couscous"],
+    "uk": ["кускус"],
+    "gramsPerMl": 0.73,
+    "dry": true
+  },
+  {
+    "id": "quinoa",
+    "source": { "_tag": "Usda", "fdcId": 168874, "description": "Quinoa, uncooked" },
+    "per100g": { "kcal": 368, "proteinG": 14.12, "fatG": 6.07, "carbsG": 64.16 },
+    "en": ["quinoa"],
+    "uk": ["кіноа"],
+    "gramsPerMl": 0.72,
+    "dry": true
+  },
+  {
+    "id": "pasta",
+    "source": { "_tag": "Usda", "fdcId": 169736, "description": "Pasta, dry, enriched" },
+    "per100g": { "kcal": 371, "proteinG": 13.04, "fatG": 1.51, "carbsG": 74.67 },
+    "en": ["dry pasta", "dried pasta"],
+    "uk": ["сухі макарони", "макарони сухі"],
+    "assumed": [
+      "pasta",
+      "macaroni",
+      "spaghetti",
+      "penne",
+      "fusilli",
+      "farfalle",
+      "tagliatelle",
+      "linguine",
+      "fettuccine",
+      "lasagna sheets",
+      "lasagne sheets",
+      "макарони",
+      "паста",
+      "спагеті",
+      "пенне",
+      "фузілі",
+      "фарфале",
+      "тальятеле",
+      "лінгвіні",
+      "фетучіні",
+      "вермішель",
+      "ріжки",
+      "листи лазаньї",
+      "листи для лазаньї"
+    ],
+    "dry": true
+  },
+  {
+    "id": "pasta-cooked",
+    "source": { "_tag": "Usda", "fdcId": 169737, "description": "Pasta, cooked, enriched, without added salt" },
+    "per100g": { "kcal": 158, "proteinG": 5.8, "fatG": 0.93, "carbsG": 30.86 },
+    "en": ["cooked pasta", "cooked spaghetti", "boiled pasta"],
+    "uk": ["варені макарони", "відварені макарони", "відварні макарони", "готова паста", "варені спагеті"]
+  },
+  {
+    "id": "fresh-pasta",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 288, "proteinG": 11.5, "fatG": 2.5, "carbsG": 55 },
+    "en": ["fresh pasta", "homemade pasta"],
+    "uk": ["свіжа паста", "домашня локшина", "домашня паста"]
+  },
+  {
+    "id": "egg-noodles",
+    "source": { "_tag": "Usda", "fdcId": 169731, "description": "Noodles, egg, dry, enriched" },
+    "per100g": { "kcal": 384, "proteinG": 14.16, "fatG": 4.44, "carbsG": 71.27 },
+    "en": ["egg noodles"],
+    "uk": ["яєчна локшина", "локшина яєчна"],
+    "assumed": ["noodles", "локшина"],
+    "dry": true
+  },
+  {
+    "id": "rice-noodles",
+    "source": { "_tag": "Usda", "fdcId": 169742, "description": "Rice noodles, dry" },
+    "per100g": { "kcal": 364, "proteinG": 5.95, "fatG": 0.56, "carbsG": 80.18 },
+    "en": ["rice noodles"],
+    "uk": ["рисова локшина", "локшина рисова"],
+    "dry": true
+  },
+  {
+    "id": "glass-noodles",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 174258,
+      "description": "Noodles, chinese, cellophane or long rice (mung beans), dehydrated"
+    },
+    "per100g": { "kcal": 351, "proteinG": 0.16, "fatG": 0.06, "carbsG": 86.09 },
+    "en": ["glass noodles", "cellophane noodles"],
+    "uk": ["фунчоза", "крохмальна локшина"],
+    "dry": true
+  },
+  {
+    "id": "lentils",
+    "source": { "_tag": "Usda", "fdcId": 172420, "description": "Lentils, raw" },
+    "per100g": { "kcal": 352, "proteinG": 24.63, "fatG": 1.06, "carbsG": 63.35 },
+    "en": ["dry lentils", "lentils", "green lentils", "brown lentils"],
+    "uk": ["сочевиця", "суха сочевиця", "зелена сочевиця", "коричнева сочевиця"],
+    "gramsPerMl": 0.81,
+    "dry": true
+  },
+  {
+    "id": "red-lentils",
+    "source": { "_tag": "Usda", "fdcId": 174284, "description": "Lentils, pink or red, raw" },
+    "per100g": { "kcal": 358, "proteinG": 23.91, "fatG": 2.17, "carbsG": 63.1 },
+    "en": ["red lentils"],
+    "uk": ["червона сочевиця", "сочевиця червона"],
+    "gramsPerMl": 0.81,
+    "dry": true
+  },
+  {
+    "id": "lentils-cooked",
+    "source": { "_tag": "Usda", "fdcId": 172421, "description": "Lentils, mature seeds, cooked, boiled, without salt" },
+    "per100g": { "kcal": 116, "proteinG": 9.02, "fatG": 0.38, "carbsG": 20.13 },
+    "en": ["cooked lentils"],
+    "uk": ["варена сочевиця", "відварна сочевиця"]
+  },
+  {
+    "id": "chickpeas",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 173756,
+      "description": "Chickpeas (garbanzo beans, bengal gram), mature seeds, raw"
+    },
+    "per100g": { "kcal": 378, "proteinG": 20.47, "fatG": 6.04, "carbsG": 62.95 },
+    "en": ["dry chickpeas", "dried chickpeas"],
+    "uk": ["сухий нут", "нут сухий"],
+    "assumed": ["chickpeas", "нут"],
+    "dry": true
+  },
+  {
+    "id": "chickpeas-canned",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 173800,
+      "description": "Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained solids"
+    },
+    "per100g": { "kcal": 139, "proteinG": 7.05, "fatG": 2.77, "carbsG": 22.53 },
+    "en": ["canned chickpeas", "cooked chickpeas"],
+    "uk": ["консервований нут", "нут консервований", "варений нут", "відварний нут"]
+  },
+  {
+    "id": "beans",
+    "source": { "_tag": "Usda", "fdcId": 175202, "description": "Beans, white, mature seeds, raw" },
+    "per100g": { "kcal": 333, "proteinG": 23.36, "fatG": 0.85, "carbsG": 60.27 },
+    "en": ["dry beans", "dried white beans", "dried beans"],
+    "uk": ["суха квасоля", "квасоля суха"],
+    "assumed": ["beans", "white beans", "квасоля", "біла квасоля"],
+    "dry": true
+  },
+  {
+    "id": "kidney-beans",
+    "source": { "_tag": "Usda", "fdcId": 173744, "description": "Beans, kidney, red, mature seeds, raw" },
+    "per100g": { "kcal": 337, "proteinG": 22.53, "fatG": 1.06, "carbsG": 61.29 },
+    "en": ["dried kidney beans"],
+    "uk": ["суха червона квасоля"],
+    "assumed": ["kidney beans", "червона квасоля", "квасоля червона"],
+    "dry": true
+  },
+  {
+    "id": "beans-canned",
+    "source": { "_tag": "Usda", "fdcId": 175204, "description": "Beans, white, mature seeds, canned" },
+    "per100g": { "kcal": 114, "proteinG": 7.26, "fatG": 0.29, "carbsG": 21.2 },
+    "en": ["canned white beans", "canned beans"],
+    "uk": ["консервована квасоля", "квасоля консервована", "консервована біла квасоля"]
+  },
+  {
+    "id": "kidney-beans-canned",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 174285,
+      "description": "Beans, kidney, red, mature seeds, canned, drained solids"
+    },
+    "per100g": { "kcal": 124, "proteinG": 7.98, "fatG": 1.05, "carbsG": 21.49 },
+    "en": ["canned kidney beans", "canned red beans"],
+    "uk": ["консервована червона квасоля", "червона квасоля консервована"]
+  },
+  {
+    "id": "split-peas",
+    "source": { "_tag": "Usda", "fdcId": 172428, "description": "Peas, green, split, mature seeds, raw" },
+    "per100g": { "kcal": 364, "proteinG": 23.12, "fatG": 3.89, "carbsG": 61.63 },
+    "en": ["split peas", "dried peas"],
+    "uk": ["горох", "сухий горох", "колотий горох", "горох колотий"],
+    "gramsPerMl": 0.85,
+    "dry": true
+  },
+  {
+    "id": "soybeans",
+    "source": { "_tag": "Usda", "fdcId": 174270, "description": "Soybeans, mature seeds, raw" },
+    "per100g": { "kcal": 446, "proteinG": 36.49, "fatG": 19.94, "carbsG": 30.16 },
+    "en": ["soybeans", "dry soybeans"],
+    "uk": ["соя", "соєві боби"],
+    "dry": true
+  },
+  {
+    "id": "tofu",
+    "source": { "_tag": "Usda", "fdcId": 172475, "description": "Tofu, raw, firm, prepared with calcium sulfate" },
+    "per100g": { "kcal": 144, "proteinG": 17.27, "fatG": 8.72, "carbsG": 2.78 },
+    "en": ["tofu", "firm tofu"],
+    "uk": ["тофу", "сир тофу"]
+  },
+  {
+    "id": "white-bread",
+    "source": { "_tag": "Usda", "fdcId": 172675, "description": "Bread, french or vienna (includes sourdough)" },
+    "per100g": { "kcal": 272, "proteinG": 10.75, "fatG": 2.42, "carbsG": 51.88 },
+    "en": ["bread", "white bread", "slice of bread", "bread slice"],
+    "uk": ["хліб", "білий хліб", "пшеничний хліб", "скибка хліба", "скибочки хліба"],
+    "gramsPerPiece": 30
+  },
+  {
+    "id": "wholemeal-bread",
+    "source": { "_tag": "Usda", "fdcId": 172688, "description": "Bread, whole-wheat, commercially prepared" },
+    "per100g": { "kcal": 252, "proteinG": 12.45, "fatG": 3.5, "carbsG": 42.71 },
+    "en": ["whole wheat bread", "wholemeal bread", "wholegrain bread"],
+    "uk": ["цільнозерновий хліб", "хліб цільнозерновий"],
+    "gramsPerPiece": 32
+  },
+  {
+    "id": "rye-bread",
+    "source": { "_tag": "Usda", "fdcId": 172684, "description": "Bread, rye" },
+    "per100g": { "kcal": 259, "proteinG": 8.5, "fatG": 3.3, "carbsG": 48.3 },
+    "en": ["rye bread"],
+    "uk": ["житній хліб", "хліб житній", "чорний хліб", "бородинський хліб"],
+    "gramsPerPiece": 30
+  },
+  {
+    "id": "baguette",
+    "source": { "_tag": "Usda", "fdcId": 172675, "description": "Bread, french or vienna (includes sourdough)" },
+    "per100g": { "kcal": 272, "proteinG": 10.75, "fatG": 2.42, "carbsG": 51.88 },
+    "en": ["baguette", "french bread", "ciabatta"],
+    "uk": ["багет", "французький багет", "чіабата", "батон"]
+  },
+  {
+    "id": "burger-bun",
+    "source": { "_tag": "Usda", "fdcId": 172796, "description": "Rolls, hamburger or hotdog, plain" },
+    "per100g": { "kcal": 279, "proteinG": 9.77, "fatG": 3.91, "carbsG": 50.12 },
+    "en": ["burger bun", "hamburger bun", "hot dog bun"],
+    "uk": ["булочка для бургера", "булочки для бургерів", "булочка для хот-дога"],
+    "gramsPerPiece": 44
+  },
+  {
+    "id": "pita",
+    "source": { "_tag": "Usda", "fdcId": 174915, "description": "Bread, pita, white, enriched" },
+    "per100g": { "kcal": 275, "proteinG": 9.1, "fatG": 1.2, "carbsG": 55.7 },
+    "en": ["pita", "pita bread"],
+    "uk": ["піта"],
+    "gramsPerPiece": 60
+  },
+  {
+    "id": "tortilla",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 167535,
+      "description": "Tortillas, ready-to-bake or -fry, flour, shelf stable"
+    },
+    "per100g": { "kcal": 297, "proteinG": 8.01, "fatG": 7.58, "carbsG": 49.27 },
+    "en": ["tortilla", "flour tortilla", "wheat tortilla"],
+    "uk": ["тортилья", "пшенична тортилья"],
+    "gramsPerPiece": 49
+  },
+  {
+    "id": "corn-tortilla",
+    "source": { "_tag": "Usda", "fdcId": 175036, "description": "Tortillas, ready-to-bake or -fry, corn" },
+    "per100g": { "kcal": 218, "proteinG": 5.7, "fatG": 2.85, "carbsG": 44.64 },
+    "en": ["corn tortilla"],
+    "uk": ["кукурудзяна тортилья"],
+    "gramsPerPiece": 24
+  },
+  {
+    "id": "lavash",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 275, "proteinG": 9, "fatG": 1.2, "carbsG": 56 },
+    "en": ["lavash"],
+    "uk": ["лаваш", "тонкий лаваш", "вірменський лаваш"],
+    "gramsPerPiece": 100
+  },
+  {
+    "id": "breadcrumbs",
+    "source": { "_tag": "Usda", "fdcId": 174928, "description": "Bread, crumbs, dry, grated, plain" },
+    "per100g": { "kcal": 395, "proteinG": 13.35, "fatG": 5.3, "carbsG": 71.98 },
+    "en": ["breadcrumbs", "bread crumbs"],
+    "uk": ["панірувальні сухарі", "сухарі панірувальні", "панірувальні крихти"],
+    "gramsPerMl": 0.46
+  },
+  {
+    "id": "puff-pastry",
+    "source": { "_tag": "Usda", "fdcId": 172790, "description": "Puff pastry, frozen, ready-to-bake" },
+    "per100g": { "kcal": 551, "proteinG": 7.3, "fatG": 38.1, "carbsG": 45.1 },
+    "en": ["puff pastry"],
+    "uk": ["листкове тісто", "тісто листкове", "листкове бездріжджове тісто"]
+  },
+  {
+    "id": "phyllo",
+    "source": { "_tag": "Usda", "fdcId": 172791, "description": "Phyllo dough" },
+    "per100g": { "kcal": 299, "proteinG": 7.1, "fatG": 6, "carbsG": 52.6 },
+    "en": ["phyllo", "filo pastry", "phyllo dough"],
+    "uk": ["тісто філо", "філо"],
+    "gramsPerPiece": 19
+  },
+  {
+    "id": "cornstarch",
+    "source": { "_tag": "Usda", "fdcId": 169698, "description": "Cornstarch" },
+    "per100g": { "kcal": 381, "proteinG": 0.26, "fatG": 0.05, "carbsG": 91.27 },
+    "en": ["cornstarch", "corn starch"],
+    "uk": ["кукурудзяний крохмаль", "крохмаль кукурудзяний"],
+    "assumed": ["starch"],
+    "gramsPerMl": 0.54
+  },
+  {
+    "id": "potato-starch",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 343, "proteinG": 0.1, "fatG": 0, "carbsG": 85 },
+    "en": ["potato starch"],
+    "uk": ["картопляний крохмаль", "крохмаль картопляний", "картопляне борошно"],
+    "assumed": ["крохмаль"]
+  },
+  {
+    "id": "sugar",
+    "source": { "_tag": "Usda", "fdcId": 169655, "description": "Sugars, granulated" },
+    "per100g": { "kcal": 387, "proteinG": 0, "fatG": 0, "carbsG": 99.98 },
+    "en": ["sugar", "white sugar", "granulated sugar", "caster sugar"],
+    "uk": ["цукор", "білий цукор", "цукор білий", "цукровий пісок"],
+    "gramsPerMl": 0.85
+  },
+  {
+    "id": "brown-sugar",
+    "source": { "_tag": "Usda", "fdcId": 168833, "description": "Sugars, brown" },
+    "per100g": { "kcal": 380, "proteinG": 0.12, "fatG": 0, "carbsG": 98.09 },
+    "en": ["brown sugar", "cane sugar"],
+    "uk": ["коричневий цукор", "цукор коричневий", "тростинний цукор"],
+    "gramsPerMl": 0.93
+  },
+  {
+    "id": "icing-sugar",
+    "source": { "_tag": "Usda", "fdcId": 169656, "description": "Sugars, powdered" },
+    "per100g": { "kcal": 389, "proteinG": 0, "fatG": 0, "carbsG": 99.77 },
+    "en": ["powdered sugar", "icing sugar", "confectioners sugar"],
+    "uk": ["цукрова пудра", "пудра цукрова"],
+    "gramsPerMl": 0.51
+  },
+  {
+    "id": "honey",
+    "source": { "_tag": "Usda", "fdcId": 169640, "description": "Honey" },
+    "per100g": { "kcal": 304, "proteinG": 0.3, "fatG": 0, "carbsG": 82.4 },
+    "en": ["honey"],
+    "uk": ["мед"],
+    "gramsPerMl": 1.43
+  },
+  {
+    "id": "maple-syrup",
+    "source": { "_tag": "Usda", "fdcId": 169661, "description": "Syrups, maple" },
+    "per100g": { "kcal": 260, "proteinG": 0.04, "fatG": 0.06, "carbsG": 67.04 },
+    "en": ["maple syrup"],
+    "uk": ["кленовий сироп", "сироп кленовий"],
+    "gramsPerMl": 1.33
+  },
+  {
+    "id": "jam",
+    "source": { "_tag": "Usda", "fdcId": 169641, "description": "Jams and preserves" },
+    "per100g": { "kcal": 278, "proteinG": 0.37, "fatG": 0.07, "carbsG": 68.86 },
+    "en": ["jam", "preserves"],
+    "uk": ["джем", "варення", "повидло", "конфітюр"],
+    "gramsPerMl": 1.35
+  },
+  {
+    "id": "cocoa",
+    "source": { "_tag": "Usda", "fdcId": 169593, "description": "Cocoa, dry powder, unsweetened" },
+    "per100g": { "kcal": 228, "proteinG": 19.6, "fatG": 13.7, "carbsG": 57.9 },
+    "en": ["cocoa", "cocoa powder"],
+    "uk": ["какао", "какао порошок", "какао-порошок"],
+    "gramsPerMl": 0.36
+  },
+  {
+    "id": "dark-chocolate",
+    "source": { "_tag": "Usda", "fdcId": 170273, "description": "Chocolate, dark, 70-85% cacao solids" },
+    "per100g": { "kcal": 598, "proteinG": 7.79, "fatG": 42.63, "carbsG": 45.9 },
+    "en": ["dark chocolate"],
+    "uk": ["чорний шоколад", "шоколад чорний", "темний шоколад"]
+  },
+  {
+    "id": "milk-chocolate",
+    "source": { "_tag": "Usda", "fdcId": 167587, "description": "Candies, milk chocolate" },
+    "per100g": { "kcal": 535, "proteinG": 7.65, "fatG": 29.66, "carbsG": 59.4 },
+    "en": ["milk chocolate"],
+    "uk": ["молочний шоколад", "шоколад молочний"],
+    "assumed": ["chocolate", "шоколад"]
+  },
+  {
+    "id": "white-chocolate",
+    "source": { "_tag": "Usda", "fdcId": 167571, "description": "Candies, white chocolate" },
+    "per100g": { "kcal": 539, "proteinG": 5.87, "fatG": 32.09, "carbsG": 59.24 },
+    "en": ["white chocolate"],
+    "uk": ["білий шоколад", "шоколад білий"]
+  },
+  {
+    "id": "dry-yeast",
+    "source": { "_tag": "Usda", "fdcId": 175043, "description": "Leavening agents, yeast, baker's, active dry" },
+    "per100g": { "kcal": 325, "proteinG": 40.44, "fatG": 7.61, "carbsG": 41.22 },
+    "en": ["dry yeast", "instant yeast", "active dry yeast", "yeast"],
+    "uk": ["сухі дріжджі", "дріжджі сухі"],
+    "assumed": ["дріжджі"],
+    "gramsPerMl": 0.8
+  },
+  {
+    "id": "fresh-yeast",
+    "source": { "_tag": "Usda", "fdcId": 175042, "description": "Leavening agents, yeast, baker's, compressed" },
+    "per100g": { "kcal": 105, "proteinG": 8.4, "fatG": 1.9, "carbsG": 18.1 },
+    "en": ["fresh yeast", "compressed yeast"],
+    "uk": ["свіжі дріжджі", "живі дріжджі", "пресовані дріжджі"]
+  },
+  {
+    "id": "baking-powder",
+    "source": {
+      "_tag": "Usda",
+      "fdcId": 172803,
+      "description": "Leavening agents, baking powder, double-acting, sodium aluminum sulfate"
+    },
+    "per100g": { "kcal": 53, "proteinG": 0, "fatG": 0, "carbsG": 27.7 },
+    "en": ["baking powder"],
+    "uk": ["розпушувач", "пекарський порошок"],
+    "gramsPerMl": 0.9,
+    "negligible": true
+  },
+  {
+    "id": "baking-soda",
+    "source": { "_tag": "Usda", "fdcId": 175040, "description": "Leavening agents, baking soda" },
+    "per100g": { "kcal": 0, "proteinG": 0, "fatG": 0, "carbsG": 0 },
+    "en": ["baking soda", "bicarbonate of soda"],
+    "uk": ["сода", "харчова сода", "сода харчова"],
+    "gramsPerMl": 0.93,
+    "negligible": true
+  },
+  {
+    "id": "gelatin",
+    "source": { "_tag": "Usda", "fdcId": 169599, "description": "Gelatins, dry powder, unsweetened" },
+    "per100g": { "kcal": 335, "proteinG": 85.6, "fatG": 0.1, "carbsG": 0 },
+    "en": ["gelatin", "gelatine"],
+    "uk": ["желатин"]
+  },
+  {
+    "id": "vanilla-extract",
+    "source": { "_tag": "Usda", "fdcId": 173471, "description": "Vanilla extract" },
+    "per100g": { "kcal": 288, "proteinG": 0.06, "fatG": 0.06, "carbsG": 12.65 },
+    "en": ["vanilla extract", "vanilla"],
+    "uk": ["ванільний екстракт", "екстракт ванілі"],
+    "gramsPerMl": 0.88,
+    "negligible": true
+  },
+  {
+    "id": "vanilla-sugar",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 398, "proteinG": 0, "fatG": 0, "carbsG": 99.5 },
+    "en": ["vanilla sugar"],
+    "uk": ["ванільний цукор", "цукор ванільний"],
+    "negligible": true
+  },
+  {
+    "id": "citric-acid",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 0, "proteinG": 0, "fatG": 0, "carbsG": 0 },
+    "en": ["citric acid"],
+    "uk": ["лимонна кислота"],
+    "negligible": true
+  },
+  {
+    "id": "salt",
+    "source": { "_tag": "Usda", "fdcId": 173468, "description": "Salt, table" },
+    "per100g": { "kcal": 0, "proteinG": 0, "fatG": 0, "carbsG": 0 },
+    "en": ["salt", "sea salt", "table salt", "kosher salt"],
+    "uk": ["сіль", "морська сіль", "кухонна сіль"],
+    "gramsPerMl": 1.22,
+    "negligible": true
+  },
+  {
+    "id": "water",
+    "source": { "_tag": "Usda", "fdcId": 173647, "description": "Beverages, water, tap, drinking" },
+    "per100g": { "kcal": 0, "proteinG": 0, "fatG": 0, "carbsG": 0 },
+    "en": ["water", "boiling water", "warm water", "cold water", "hot water", "ice water"],
+    "uk": ["вода", "окріп", "кип'яток", "тепла вода", "холодна вода", "гаряча вода"],
+    "gramsPerMl": 1,
+    "negligible": true
+  },
+  {
+    "id": "ice",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 0, "proteinG": 0, "fatG": 0, "carbsG": 0 },
+    "en": ["ice", "ice cubes"],
+    "uk": ["лід", "кубики льоду"],
+    "negligible": true
+  },
+  {
+    "id": "black-pepper",
+    "source": { "_tag": "Usda", "fdcId": 170931, "description": "Spices, pepper, black" },
+    "per100g": { "kcal": 251, "proteinG": 10.39, "fatG": 3.26, "carbsG": 63.95 },
+    "en": ["black pepper", "ground black pepper", "ground pepper", "peppercorns", "black peppercorns"],
+    "uk": [
+      "чорний перець",
+      "перець чорний",
+      "мелений чорний перець",
+      "чорний мелений перець",
+      "перець чорний мелений",
+      "перець горошком",
+      "чорний перець горошком"
+    ],
+    "negligible": true
+  },
+  {
+    "id": "pepper",
+    "source": { "_tag": "Usda", "fdcId": 170931, "description": "Spices, pepper, black" },
+    "per100g": { "kcal": 251, "proteinG": 10.39, "fatG": 3.26, "carbsG": 63.95 },
+    "en": ["pepper"],
+    "uk": ["перець"],
+    "atMostG": 10,
+    "negligible": true
+  },
+  {
+    "id": "salt-and-pepper",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 0, "proteinG": 0, "fatG": 0, "carbsG": 0 },
+    "en": ["salt and pepper", "salt pepper"],
+    "uk": ["сіль і перець", "сіль та перець", "сіль перець", "перець і сіль"],
+    "atMostG": 15,
+    "negligible": true
+  },
+  {
+    "id": "allspice",
+    "source": { "_tag": "Usda", "fdcId": 171315, "description": "Spices, allspice, ground" },
+    "per100g": { "kcal": 263, "proteinG": 6.09, "fatG": 8.69, "carbsG": 72.12 },
+    "en": ["allspice"],
+    "uk": ["запашний перець", "перець запашний", "духмяний перець", "перець духмяний горошком"],
+    "negligible": true
+  },
+  {
+    "id": "paprika",
+    "source": { "_tag": "Usda", "fdcId": 171329, "description": "Spices, paprika" },
+    "per100g": { "kcal": 282, "proteinG": 14.14, "fatG": 12.89, "carbsG": 53.99 },
+    "en": ["paprika", "sweet paprika", "smoked paprika"],
+    "uk": ["паприка", "солодка паприка", "копчена паприка", "мелена паприка"],
+    "negligible": true
+  },
+  {
+    "id": "cayenne",
+    "source": { "_tag": "Usda", "fdcId": 170932, "description": "Spices, pepper, red or cayenne" },
+    "per100g": { "kcal": 318, "proteinG": 12.01, "fatG": 17.27, "carbsG": 56.63 },
+    "en": ["cayenne", "cayenne pepper", "chili flakes", "chili powder"],
+    "uk": ["каєнський перець", "перець каєнський", "пластівці чилі", "мелений чилі", "червоний гострий перець"],
+    "negligible": true
+  },
+  {
+    "id": "cinnamon",
+    "source": { "_tag": "Usda", "fdcId": 171320, "description": "Spices, cinnamon, ground" },
+    "per100g": { "kcal": 247, "proteinG": 3.99, "fatG": 1.24, "carbsG": 80.59 },
+    "en": ["cinnamon", "ground cinnamon", "cinnamon stick"],
+    "uk": ["кориця", "мелена кориця", "паличка кориці"],
+    "negligible": true
+  },
+  {
+    "id": "nutmeg",
+    "source": { "_tag": "Usda", "fdcId": 171326, "description": "Spices, nutmeg, ground" },
+    "per100g": { "kcal": 525, "proteinG": 5.84, "fatG": 36.31, "carbsG": 49.29 },
+    "en": ["nutmeg", "ground nutmeg"],
+    "uk": ["мускатний горіх", "горіх мускатний"],
+    "negligible": true
+  },
+  {
+    "id": "cloves",
+    "source": { "_tag": "Usda", "fdcId": 171321, "description": "Spices, cloves, ground" },
+    "per100g": { "kcal": 274, "proteinG": 5.97, "fatG": 13, "carbsG": 65.53 },
+    "en": ["cloves", "ground cloves"],
+    "uk": ["гвоздика"],
+    "negligible": true
+  },
+  {
+    "id": "cardamom",
+    "source": { "_tag": "Usda", "fdcId": 170919, "description": "Spices, cardamom" },
+    "per100g": { "kcal": 311, "proteinG": 10.76, "fatG": 6.7, "carbsG": 68.47 },
+    "en": ["cardamom"],
+    "uk": ["кардамон"],
+    "negligible": true
+  },
+  {
+    "id": "cumin",
+    "source": { "_tag": "Usda", "fdcId": 170923, "description": "Spices, cumin seed" },
+    "per100g": { "kcal": 375, "proteinG": 17.81, "fatG": 22.27, "carbsG": 44.24 },
+    "en": ["cumin", "cumin seeds", "ground cumin"],
+    "uk": ["кумін", "зіра"],
+    "negligible": true
+  },
+  {
+    "id": "coriander-seed",
+    "source": { "_tag": "Usda", "fdcId": 170922, "description": "Spices, coriander seed" },
+    "per100g": { "kcal": 298, "proteinG": 12.37, "fatG": 17.77, "carbsG": 54.99 },
+    "en": ["coriander", "ground coriander", "coriander seeds"],
+    "uk": ["коріандр", "мелений коріандр", "насіння коріандру"],
+    "negligible": true
+  },
+  {
+    "id": "turmeric",
+    "source": { "_tag": "Usda", "fdcId": 172231, "description": "Spices, turmeric, ground" },
+    "per100g": { "kcal": 312, "proteinG": 9.68, "fatG": 3.25, "carbsG": 67.14 },
+    "en": ["turmeric", "ground turmeric"],
+    "uk": ["куркума"],
+    "negligible": true
+  },
+  {
+    "id": "curry",
+    "source": { "_tag": "Usda", "fdcId": 170924, "description": "Spices, curry powder" },
+    "per100g": { "kcal": 325, "proteinG": 14.29, "fatG": 14.01, "carbsG": 55.83 },
+    "en": ["curry powder", "curry"],
+    "uk": ["каррі", "карі", "приправа каррі"],
+    "negligible": true
+  },
+  {
+    "id": "oregano",
+    "source": { "_tag": "Usda", "fdcId": 171328, "description": "Spices, oregano, dried" },
+    "per100g": { "kcal": 265, "proteinG": 9, "fatG": 4.28, "carbsG": 68.92 },
+    "en": ["oregano", "dried oregano"],
+    "uk": ["орегано", "материнка"],
+    "negligible": true
+  },
+  {
+    "id": "dried-basil",
+    "source": { "_tag": "Usda", "fdcId": 171317, "description": "Spices, basil, dried" },
+    "per100g": { "kcal": 233, "proteinG": 22.98, "fatG": 4.07, "carbsG": 47.75 },
+    "en": ["dried basil"],
+    "uk": ["сушений базилік", "базилік сушений"],
+    "negligible": true
+  },
+  {
+    "id": "thyme",
+    "source": { "_tag": "Usda", "fdcId": 170938, "description": "Spices, thyme, dried" },
+    "per100g": { "kcal": 276, "proteinG": 9.11, "fatG": 7.43, "carbsG": 63.94 },
+    "en": ["thyme", "dried thyme"],
+    "uk": ["чебрець", "тим'ян"],
+    "negligible": true
+  },
+  {
+    "id": "rosemary",
+    "source": { "_tag": "Usda", "fdcId": 171333, "description": "Spices, rosemary, dried" },
+    "per100g": { "kcal": 331, "proteinG": 4.88, "fatG": 15.22, "carbsG": 64.06 },
+    "en": ["rosemary", "dried rosemary"],
+    "uk": ["розмарин"],
+    "negligible": true
+  },
+  {
+    "id": "bay-leaf",
+    "source": { "_tag": "Usda", "fdcId": 170917, "description": "Spices, bay leaf" },
+    "per100g": { "kcal": 313, "proteinG": 7.61, "fatG": 8.36, "carbsG": 74.97 },
+    "en": ["bay leaf", "bay leaves", "laurel leaf"],
+    "uk": ["лавровий лист", "лавровий листок", "лаврове листя"],
+    "gramsPerPiece": 0.2,
+    "negligible": true
+  },
+  {
+    "id": "dried-dill",
+    "source": { "_tag": "Usda", "fdcId": 171322, "description": "Spices, dill weed, dried" },
+    "per100g": { "kcal": 253, "proteinG": 19.96, "fatG": 4.36, "carbsG": 55.82 },
+    "en": ["dried dill"],
+    "uk": ["сушений кріп", "кріп сушений"],
+    "negligible": true
+  },
+  {
+    "id": "dried-parsley",
+    "source": { "_tag": "Usda", "fdcId": 170930, "description": "Spices, parsley, dried" },
+    "per100g": { "kcal": 292, "proteinG": 26.63, "fatG": 5.48, "carbsG": 50.64 },
+    "en": ["dried parsley"],
+    "uk": ["сушена петрушка", "петрушка сушена"],
+    "negligible": true
+  },
+  {
+    "id": "ground-ginger",
+    "source": { "_tag": "Usda", "fdcId": 170926, "description": "Spices, ginger, ground" },
+    "per100g": { "kcal": 335, "proteinG": 8.98, "fatG": 4.24, "carbsG": 71.62 },
+    "en": ["ground ginger", "dried ginger"],
+    "uk": ["мелений імбир", "імбир мелений", "сушений імбир"],
+    "negligible": true
+  },
+  {
+    "id": "garlic-powder",
+    "source": { "_tag": "Usda", "fdcId": 171325, "description": "Spices, garlic powder" },
+    "per100g": { "kcal": 331, "proteinG": 16.55, "fatG": 0.73, "carbsG": 72.73 },
+    "en": ["garlic powder", "granulated garlic"],
+    "uk": ["часниковий порошок", "сушений часник", "гранульований часник"],
+    "negligible": true
+  },
+  {
+    "id": "onion-powder",
+    "source": { "_tag": "Usda", "fdcId": 171327, "description": "Spices, onion powder" },
+    "per100g": { "kcal": 341, "proteinG": 10.41, "fatG": 1.04, "carbsG": 79.12 },
+    "en": ["onion powder"],
+    "uk": ["цибулевий порошок", "сушена цибуля"],
+    "negligible": true
+  },
+  {
+    "id": "italian-herbs",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 260, "proteinG": 10, "fatG": 6, "carbsG": 45 },
+    "en": ["italian herbs", "italian seasoning", "provencal herbs"],
+    "uk": ["італійські трави", "прованські трави"],
+    "negligible": true
+  },
+  {
+    "id": "khmeli-suneli",
+    "source": { "_tag": "Typical" },
+    "per100g": { "kcal": 300, "proteinG": 12, "fatG": 8, "carbsG": 50 },
+    "en": ["khmeli suneli"],
+    "uk": ["хмелі-сунелі", "хмелі сунелі"],
+    "negligible": true
+  },
+  {
+    "id": "mustard",
+    "source": { "_tag": "Usda", "fdcId": 172234, "description": "Mustard, prepared, yellow" },
+    "per100g": { "kcal": 60, "proteinG": 3.74, "fatG": 3.34, "carbsG": 5.83 },
+    "en": ["mustard", "yellow mustard", "dijon mustard"],
+    "uk": ["гірчиця", "діжонська гірчиця", "гірчиця діжонська"],
+    "gramsPerMl": 1.05
+  },
+  {
+    "id": "horseradish",
+    "source": { "_tag": "Usda", "fdcId": 173472, "description": "Horseradish, prepared" },
+    "per100g": { "kcal": 48, "proteinG": 1.18, "fatG": 0.69, "carbsG": 11.29 },
+    "en": ["horseradish", "prepared horseradish"],
+    "uk": ["хрін", "тертий хрін"],
+    "gramsPerMl": 1.01,
+    "negligible": true
+  },
+  {
+    "id": "vinegar",
+    "source": { "_tag": "Usda", "fdcId": 172237, "description": "Vinegar, distilled" },
+    "per100g": { "kcal": 18, "proteinG": 0, "fatG": 0, "carbsG": 0.04 },
+    "en": ["vinegar", "white vinegar", "distilled vinegar"],
+    "uk": ["оцет", "столовий оцет", "оцет 9%"],
+    "gramsPerMl": 1.01,
+    "negligible": true
+  },
+  {
+    "id": "cider-vinegar",
+    "source": { "_tag": "Usda", "fdcId": 173469, "description": "Vinegar, cider" },
+    "per100g": { "kcal": 21, "proteinG": 0, "fatG": 0, "carbsG": 0.93 },
+    "en": ["apple cider vinegar", "cider vinegar"],
+    "uk": ["яблучний оцет", "оцет яблучний"],
+    "gramsPerMl": 1.01,
+    "negligible": true
+  },
+  {
+    "id": "balsamic",
+    "source": { "_tag": "Usda", "fdcId": 172241, "description": "Vinegar, balsamic" },
+    "per100g": { "kcal": 88, "proteinG": 0.49, "fatG": 0, "carbsG": 17.03 },
+    "en": ["balsamic vinegar", "balsamic"],
+    "uk": ["бальзамічний оцет", "оцет бальзамічний", "бальзамік"],
+    "gramsPerMl": 1.08
+  },
+  {
+    "id": "soy-sauce",
+    "source": { "_tag": "Usda", "fdcId": 174277, "description": "Soy sauce made from soy and wheat (shoyu)" },
+    "per100g": { "kcal": 53, "proteinG": 8.14, "fatG": 0.57, "carbsG": 4.93 },
+    "en": ["soy sauce"],
+    "uk": ["соєвий соус", "соус соєвий"],
+    "gramsPerMl": 1.08
+  },
+  {
+    "id": "fish-sauce",
+    "source": { "_tag": "Usda", "fdcId": 174531, "description": "Sauce, fish, ready-to-serve" },
+    "per100g": { "kcal": 35, "proteinG": 5.06, "fatG": 0.01, "carbsG": 3.64 },
+    "en": ["fish sauce"],
+    "uk": ["рибний соус", "соус рибний"],
+    "gramsPerMl": 1.2
+  },
+  {
+    "id": "oyster-sauce",
+    "source": { "_tag": "Usda", "fdcId": 174529, "description": "Sauce, oyster, ready-to-serve" },
+    "per100g": { "kcal": 51, "proteinG": 1.35, "fatG": 0.25, "carbsG": 10.92 },
+    "en": ["oyster sauce"],
+    "uk": ["устричний соус", "соус устричний"],
+    "gramsPerMl": 1.18
+  },
+  {
+    "id": "teriyaki",
+    "source": { "_tag": "Usda", "fdcId": 171167, "description": "Sauce, teriyaki, ready-to-serve" },
+    "per100g": { "kcal": 89, "proteinG": 5.93, "fatG": 0.02, "carbsG": 15.56 },
+    "en": ["teriyaki sauce", "teriyaki"],
+    "uk": ["соус теріякі", "теріякі"],
+    "gramsPerMl": 1.15
+  },
+  {
+    "id": "ketchup",
+    "source": { "_tag": "Usda", "fdcId": 168556, "description": "Catsup" },
+    "per100g": { "kcal": 101, "proteinG": 1.04, "fatG": 0.1, "carbsG": 27.4 },
+    "en": ["ketchup", "catsup"],
+    "uk": ["кетчуп"],
+    "gramsPerMl": 1.14
+  },
+  {
+    "id": "pesto",
+    "source": { "_tag": "Usda", "fdcId": 171579, "description": "Sauce, pesto, ready-to-serve, refrigerated" },
+    "per100g": { "kcal": 418, "proteinG": 9.83, "fatG": 37.6, "carbsG": 10.09 },
+    "en": ["pesto"],
+    "uk": ["песто", "соус песто"],
+    "gramsPerMl": 1.05
+  },
+  {
+    "id": "hummus",
+    "source": { "_tag": "Usda", "fdcId": 174289, "description": "Hummus, commercial" },
+    "per100g": { "kcal": 237, "proteinG": 7.78, "fatG": 17.82, "carbsG": 15 },
+    "en": ["hummus"],
+    "uk": ["хумус"]
+  },
+  {
+    "id": "chicken-broth",
+    "source": { "_tag": "Usda", "fdcId": 172884, "description": "Soup, stock, chicken, home-prepared" },
+    "per100g": { "kcal": 36, "proteinG": 2.52, "fatG": 1.2, "carbsG": 3.53 },
+    "en": ["homemade chicken stock"],
+    "uk": ["домашній курячий бульйон"],
+    "assumed": ["chicken broth", "chicken stock", "курячий бульйон", "бульйон курячий"],
+    "gramsPerMl": 1
+  },
+  {
+    "id": "beef-broth",
+    "source": { "_tag": "Usda", "fdcId": 171538, "description": "Soup, beef broth or bouillon canned, ready-to-serve" },
+    "per100g": { "kcal": 7, "proteinG": 1.14, "fatG": 0.22, "carbsG": 0.04 },
+    "en": ["canned beef broth"],
+    "uk": ["яловичий бульйон із банки"],
+    "assumed": ["beef broth", "beef stock", "яловичий бульйон", "бульйон яловичий", "м'ясний бульйон"],
+    "gramsPerMl": 1
+  },
+  {
+    "id": "vegetable-broth",
+    "source": { "_tag": "Usda", "fdcId": 171583, "description": "Soup, vegetable broth, ready to serve" },
+    "per100g": { "kcal": 5, "proteinG": 0.24, "fatG": 0.07, "carbsG": 0.93 },
+    "en": ["canned vegetable broth"],
+    "uk": ["овочевий бульйон із банки"],
+    "assumed": ["vegetable broth", "vegetable stock", "овочевий бульйон", "бульйон овочевий"],
+    "gramsPerMl": 1
+  },
+  {
+    "id": "white-wine",
+    "source": { "_tag": "Usda", "fdcId": 174837, "description": "Alcoholic beverage, wine, table, white" },
+    "per100g": { "kcal": 82, "proteinG": 0.07, "fatG": 0, "carbsG": 2.6 },
+    "en": ["white wine", "dry white wine"],
+    "uk": ["біле вино", "біле сухе вино", "вино біле сухе"],
+    "gramsPerMl": 0.99
+  },
+  {
+    "id": "red-wine",
+    "source": { "_tag": "Usda", "fdcId": 173190, "description": "Alcoholic beverage, wine, table, red" },
+    "per100g": { "kcal": 85, "proteinG": 0.07, "fatG": 0, "carbsG": 2.61 },
+    "en": ["red wine", "dry red wine"],
+    "uk": ["червоне вино", "червоне сухе вино", "вино червоне сухе"],
+    "gramsPerMl": 0.99
+  },
+  {
+    "id": "beer",
+    "source": { "_tag": "Usda", "fdcId": 168746, "description": "Alcoholic beverage, beer, regular, all" },
+    "per100g": { "kcal": 43, "proteinG": 0.46, "fatG": 0, "carbsG": 3.55 },
+    "en": ["beer"],
+    "uk": ["пиво"],
+    "gramsPerMl": 1.01
+  },
+  {
+    "id": "coffee",
+    "source": { "_tag": "Usda", "fdcId": 171890, "description": "Beverages, coffee, brewed, prepared with tap water" },
+    "per100g": { "kcal": 1, "proteinG": 0.12, "fatG": 0.02, "carbsG": 0 },
+    "en": ["coffee", "brewed coffee", "espresso"],
+    "uk": ["кава", "заварена кава", "еспресо"],
+    "gramsPerMl": 1
+  }
+]
