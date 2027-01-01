@@ -58,6 +58,18 @@ describe("the weekly plan", () => {
     expect(router.state.location.href).toBe(path)
   })
 
+  it("cooks at the planned servings, and leaves for the page that still leads back to the week", async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp(`/recipes/${planIds.recipe}?servings=6&plan=2026-12-28`, { kitchen: planKitchen() })
+    await user.click(await screen.findByRole("button", { name: "Start cooking" }))
+    await screen.findByRole("button", { name: "Stop cooking" })
+    expect(router.state.location.search).toMatchObject({ servings: 6, plan: "2026-12-28" })
+    await user.click(screen.getByRole("button", { name: "Stop cooking" }))
+    await screen.findByRole("button", { name: "Start cooking" })
+    expect(router.state.location.pathname).toBe(`/recipes/${planIds.recipe}`)
+    expect(router.state.location.search).toMatchObject({ servings: 6, plan: "2026-12-28" })
+  })
+
   it("finds the way back to the week from a page opened by its address", async () => {
     const user = userEvent.setup()
     const { router } = renderApp(`/recipes/${planIds.recipe}?servings=6&plan=2027-01-04`, { kitchen: planKitchen() })
