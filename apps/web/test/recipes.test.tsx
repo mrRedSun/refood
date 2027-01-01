@@ -281,7 +281,7 @@ describe("choosing a photo", () => {
   it("picks a found photo, with its author, license and source on show", async () => {
     const choosePhoto = vi.fn<RecipeApiShape["choosePhoto"]>(() => Effect.succeed(syrnyky))
     const { user, sheet } = await openSheet({
-      findPhotos: () => Effect.succeed({ offers: [fried], unavailable: [] }),
+      findPhotos: () => Effect.succeed({ offers: [fried], unavailable: [], englishOnly: [] }),
       choosePhoto
     })
     expect(await within(sheet).findByText("Photo by Ivan Test")).toBeDefined()
@@ -311,7 +311,7 @@ describe("choosing a photo", () => {
       }
     }
     const { sheet } = await openSheet({
-      findPhotos: () => Effect.succeed({ offers: [found], unavailable: ["pixabay"] })
+      findPhotos: () => Effect.succeed({ offers: [found], unavailable: ["pixabay"], englishOnly: [] })
     })
     expect(await within(sheet).findByText("Photo by Invented Photographer")).toBeDefined()
     expect(within(sheet).getByRole("link", { name: "Pixabay" }).getAttribute("href")).toBe(page)
@@ -322,15 +322,24 @@ describe("choosing a photo", () => {
     expect(within(sheet).getByText("Didn't answer: Pixabay.")).toBeDefined()
   })
 
+  it("says under the results that Pixabay is searched in English only", async () => {
+    const { sheet } = await openSheet({
+      findPhotos: () => Effect.succeed({ offers: [fried], unavailable: [], englishOnly: ["pixabay"] })
+    })
+    expect(await within(sheet).findByText("Pixabay is searched in English only.")).toBeDefined()
+  })
+
   it("names Pixabay only where it has photos on show", async () => {
-    const { sheet } = await openSheet({ findPhotos: () => Effect.succeed({ offers: [fried], unavailable: [] }) })
+    const { sheet } = await openSheet({
+      findPhotos: () => Effect.succeed({ offers: [fried], unavailable: [], englishOnly: [] })
+    })
     await tile(sheet, "Fried syrnyky")
     expect(within(sheet).queryByRole("link", { name: "Photos provided by Pixabay" })).toBeNull()
   })
 
   it("holds a place for each preview, and takes out a photo whose preview fails", async () => {
     const { sheet } = await openSheet({
-      findPhotos: () => Effect.succeed({ offers: [fried, baked], unavailable: [] })
+      findPhotos: () => Effect.succeed({ offers: [fried, baked], unavailable: [], englishOnly: [] })
     })
     const loading = await tile(sheet, "Fried syrnyky")
     expect(loading.querySelector("[data-skeleton]")).not.toBeNull()
@@ -343,7 +352,9 @@ describe("choosing a photo", () => {
   })
 
   it("says so when no preview loads, and searches again on request", async () => {
-    const findPhotos = vi.fn<RecipeApiShape["findPhotos"]>(() => Effect.succeed({ offers: [fried], unavailable: [] }))
+    const findPhotos = vi.fn<RecipeApiShape["findPhotos"]>(() =>
+      Effect.succeed({ offers: [fried], unavailable: [], englishOnly: [] })
+    )
     const { user, sheet } = await openSheet({ findPhotos })
     fireEvent.error(preview(await tile(sheet, "Fried syrnyky")))
     expect(within(sheet).getByText("The photos didn't load.")).toBeDefined()
@@ -360,8 +371,8 @@ describe("choosing a photo", () => {
           asked += 1
           return Effect.succeed(
             asked === 1
-              ? { offers: [fried], unavailable: ["wikimediaCommons" as const] }
-              : { offers: [fried, baked], unavailable: [] }
+              ? { offers: [fried], unavailable: ["wikimediaCommons" as const], englishOnly: [] }
+              : { offers: [fried, baked], unavailable: [], englishOnly: [] }
           )
         })
     })
@@ -375,7 +386,7 @@ describe("choosing a photo", () => {
 
   it("searches for the Recipe's title until the Member types something else", async () => {
     const findPhotos = vi.fn<RecipeApiShape["findPhotos"]>((_id, search) =>
-      Effect.succeed({ offers: Option.isSome(search) ? [baked] : [fried], unavailable: [] })
+      Effect.succeed({ offers: Option.isSome(search) ? [baked] : [fried], unavailable: [], englishOnly: [] })
     )
     const { user, sheet } = await openSheet({ findPhotos })
     expect(await tile(sheet, "Fried syrnyky")).toBeDefined()

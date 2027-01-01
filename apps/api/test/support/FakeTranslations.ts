@@ -15,6 +15,10 @@ import type { FakeRecipeState } from "./FakeRecipes.ts"
 export interface FakeTranslator {
   version: string
   failing: boolean
+  /** Never answers. */
+  hanging?: boolean
+  /** What it answers for a title in English, in place of the marked one. */
+  english?: string
   readonly calls: TranslationRequest[]
 }
 
@@ -108,6 +112,10 @@ export const fakeTranslations = (
             translate: (request) =>
               Effect.suspend(() => {
                 translator.calls.push(request)
+                if (translator.hanging === true) return Effect.never
+                if (translator.english !== undefined && request.to === "en") {
+                  return Effect.succeed({ title: translator.english })
+                }
                 return translator.failing
                   ? Effect.fail(new TranslationUnavailable({ cause: "scripted failure" }))
                   : Effect.succeed(prefixed(request))

@@ -100,7 +100,7 @@ export const PhotoCreditLine = ({ photo }: { readonly photo: RecipePhoto }) => {
         )
       })}
       <p className="flex items-start gap-1">
-        {/* Pixabay is credited with its name to be the link to the photo. */}
+        {/* A Pixabay credit is its name, linked to the photo's page. */}
         {photo.license === "Pixabay" ? null : <span className="shrink-0">{photo.license}</span>}
         {Option.match(photo.sourceUrl, {
           onNone: () => null,

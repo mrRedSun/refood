@@ -10,6 +10,7 @@ import {
   CurrentMember,
   diffImage,
   diffRecipe,
+  dishOf,
   type PhotoChoice,
   PhotoNotFound,
   PhotoSourceUnavailable,
@@ -25,12 +26,12 @@ import {
 } from "@refood/domain"
 import { GuardedFetch, imageFetchLimits, PhotoSearch } from "@refood/importer"
 import { attachPhoto, type Attribution, fetchFailure, foundPhoto, MediaStore, toPreview } from "@refood/mcp-server"
-import { Context, Effect, Layer, Match, Option } from "effect"
+import { Context, Effect, Fiber, Layer, Match, Option } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiClient } from "effect/http-api"
 import { SqlClient } from "effect/sql"
 import { MediaAccess } from "../media/MediaAccess.ts"
-import { RecipeTranslations } from "../RecipeTranslations.ts"
+import { RecipeTranslations, type TranslationRead } from "../RecipeTranslations.ts"
 import { ApiSettings } from "../Settings.ts"
 import { webClient } from "../TranslationLimiter.ts"
 import { householdScope } from "./HouseholdScope.ts"
@@ -88,6 +89,9 @@ const previewHeaders = {
   "cross-origin-resource-policy": "same-origin"
 }
 
+/** How long the photo picker waits for a Recipe's English name before it searches by the title alone. */
+const englishNameWait = "4 seconds"
+
 export const RecipeHandlers = HttpApiBuilder.group(
   RefoodApi,
   "recipes",
@@ -99,6 +103,21 @@ export const RecipeHandlers = HttpApiBuilder.group(
     const photos = yield* PhotoSearch
     const fetcher = yield* GuardedFetch
     const { maxImageBytes } = (yield* ApiSettings).media
+    const background = yield* Effect.scope
+
+    /**
+     * The English name of a Ukrainian Recipe's title: its kept translation, or one made now as any
+     * title's is. None when it is not there in time or cannot be had. A slow translation is left to
+     * finish, so that the next search has it.
+     */
+    const englishName = (read: Omit<TranslationRead, "locale" | "fields">) =>
+      translations.read({ ...read, locale: "en", fields: ["title"] }).pipe(
+        Effect.map((translated) => Option.some(translated.content.title)),
+        Effect.catch(() => Effect.succeed(Option.none<string>())),
+        Effect.forkIn(background),
+        Effect.flatMap((translating) => Fiber.join(translating).pipe(Effect.timeoutOption(englishNameWait))),
+        Effect.map(Option.flatten)
+      )
 
     /** The signed-in Member's Household scope, or `HouseholdRequired` before they have a Household. */
     const scope = Effect.flatMap(Effect.service(CurrentMember), householdScope)
@@ -261,9 +280,24 @@ export const RecipeHandlers = HttpApiBuilder.group(
         Effect.gen(function* () {
           const recipes = yield* repository
           const recipe = yield* recipes.get(params.id)
-          const { candidates, unavailable } = yield* photos.find({ title: query.q ?? recipe.content.title }, "picker")
+          const { title, locale } = recipe.content
+          // A Member's own words are searched as they are.
+          const english =
+            query.q === undefined && locale === "uk"
+              ? yield* englishName({
+                  scope: yield* scope,
+                  clientId: webClient,
+                  recipeId: recipe.id,
+                  revisionId: recipe.revisionId,
+                  content: recipe.content
+                })
+              : Option.none<string>()
+          const dish =
+            query.q === undefined ? dishOf(title, { en: Option.getOrUndefined(english) }) : { title: query.q }
+          const { candidates, unavailable, englishOnly } = yield* photos.find(dish, "picker")
           return {
             unavailable,
+            englishOnly,
             // No source's image address reaches the browser: both are the preview refood serves.
             candidates: candidates.map((candidate) => {
               const preview = paths.recipes.previewPhoto({ query: { ref: candidate.ref } })

@@ -227,6 +227,7 @@ export const kitchenUk: KitchenStrings = {
     previewsFailed: "Фото не завантажилися.",
     none: "Фото з вільною ліцензією не знайдено. Завантажте своє або вставте посилання.",
     unavailable: (sources) => `Не відповіли: ${sources}.`,
+    englishOnly: (source) => `У ${source} шукаємо лише англійською.`,
     fromPixabay: "Фото надає Pixabay",
     choose: (title) => `Вибрати фото «${title}»`,
     linkLabel: "Посилання на зображення",

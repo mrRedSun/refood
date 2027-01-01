@@ -846,7 +846,9 @@ export class PhotoSearch extends Context.Service<
         )
         const unavailable = PhotoSourceName.literals.filter((source) => unanswered.has(source))
         const retryAfter = yield* limits.waitFor(unavailable.map((source) => hostOf[source]))
-        return { candidates, unavailable, retryAfter }
+        const englishOnly: readonly PhotoSourceName[] =
+          Option.isSome(settings.pixabayKey) && Option.isNone(pixabaySearchParams(search.text)) ? ["pixabay"] : []
+        return { candidates, unavailable, englishOnly, retryAfter }
       })
 
       /**
