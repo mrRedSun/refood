@@ -35,7 +35,7 @@ export const unusedRepositories = (pantry: Repositories["pantry"]): Repositories
     standings: unused,
     undo: unused
   },
-  notes: { list: never, create: unused, update: unused, remove: unused },
+  notes: { list: never, dated: never, create: unused, update: unused, remove: unused },
   pantry,
   products: { proposedPhoto: () => Effect.succeedNone, shownTo: () => Effect.succeed([]) },
   household: never

@@ -443,7 +443,7 @@ const kitchen = (start: readonly Held[]) => {
       standings: unused,
       undo: unused
     },
-    notes: { list: Effect.succeed([]), create: unused, update: unused, remove: unused },
+    notes: { list: Effect.succeed([]), dated: Effect.succeed([]), create: unused, update: unused, remove: unused },
     household: Effect.die("not used by the evaluation")
   }
   const call = (name: string, input: unknown): Effect.Effect<ToolResult> => {

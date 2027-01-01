@@ -182,6 +182,7 @@ const repositories = (world: World, scope: typeof home): Repositories => {
     },
     notes: {
       list: Effect.succeed([]),
+      dated: Effect.succeed([]),
       create: (text) =>
         Effect.sync(() => {
           world.notes.push(text)

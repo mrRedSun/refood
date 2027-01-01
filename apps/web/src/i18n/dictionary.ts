@@ -340,6 +340,8 @@ export interface Dictionary {
       readonly whole: string
       readonly empty: string
       readonly added: string
+      /** Opens the list of notes in Profile. */
+      readonly all: string
     }
     readonly imports: {
       readonly title: string
@@ -552,12 +554,26 @@ export interface Dictionary {
     readonly kitchenNotesHint: string
     readonly kitchenNotesFailed: string
     readonly deleteNoteNamed: (text: string) => string
+    readonly editNoteNamed: (text: string) => string
     readonly deleteNoteTitle: string
     readonly deleteNoteHint: string
     readonly deleteNoteConfirm: string
     readonly noteDeleted: string
     readonly noteChanged: string
     readonly noteDeleteFailed: string
+    readonly addNote: string
+    readonly addNoteTitle: string
+    readonly editNoteTitle: string
+    readonly noteLabel: string
+    readonly notePlaceholder: string
+    readonly noteEditHint: string
+    readonly saveNote: string
+    readonly noteAdded: string
+    readonly noteEdited: string
+    readonly noteSaveFailed: string
+    readonly noteAddedByYou: (date: string) => string
+    readonly noteAddedBy: (name: string, date: string) => string
+    readonly noteAddedOn: (date: string) => string
     readonly connections: string
     readonly silpo: string
     readonly mcpClients: string
