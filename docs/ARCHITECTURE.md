@@ -350,7 +350,7 @@ A thin Telegram shell and the second entry point.
 
 A PWA: Vite, React 19, TanStack Router, Tailwind v4 and `motion/react`, in English and Ukrainian, with its own layouts for a phone and for a desktop. It has five tabs, along the bottom on a phone and in a sidebar on a desktop, where the screen beside it is one rounded pane. A phone's Recipe and suggestion pages have their own dock in place of the tabs:
 
-- **Chat:** agent threads, with Undo on each mutating turn.
+- **Chat:** agent threads, with Undo on each mutating turn. A + menu adds photos (camera on a touch device, library) or a recipe's link; photos are also pasted, or dropped on a desktop. The browser makes each smaller (longest side 1600 px, JPEG) before it uploads on send, and a draft keeps them, as long as the page lasts, until the message is on its way.
 - **Recipes:** the library, import, and the fullscreen CookingSession with Wake Lock, step timers inline, a servings scaler and Ask Chef.
 - **Weekly Plan:** MealSlots, a batch-prep tray, and the Silpo shopping drawer.
 - **Pantry:** what the Household has at home by place, with search, amounts stepped in place, staple levels, and a bar for telling the chef in plain words.

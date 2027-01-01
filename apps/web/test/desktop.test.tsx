@@ -221,7 +221,7 @@ describe("on a desktop", () => {
       kitchen: planKitchen()
     })
     expect(await screen.findByText("Another Member shared this chat. You can read it.")).toBeDefined()
-    expect(screen.queryByRole("button", { name: "Import a recipe" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Recipe from a link" })).toBeNull()
   })
 
   it("loads the chat context panel once on mount and refreshes plan and recipes after a turn", async () => {
