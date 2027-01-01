@@ -45,16 +45,16 @@ const accountName = (account: TelegramAccount) =>
     onSome: (username) => `@${username} (${account.displayName})`
   })
 
-/**
- * The pages and redirects that a browser navigates to, rendered by the api itself: signing in
- * through the provider, and the invite and Telegram link confirm pages. They work without
- * JavaScript.
- */
 const unavailablePage = (locale: Locale, error: OidcUnavailable) => ({
   title: messages[locale].signInUnavailableTitle,
   body: outageText("signIn", error.failure, locale)
 })
 
+/**
+ * The pages and redirects that a browser navigates to, rendered by the api itself: signing in
+ * through the provider, and the invite and Telegram link confirm pages. They work without
+ * JavaScript.
+ */
 export const PageRoutes = Layer.unwrap(
   Effect.gen(function* () {
     const settings = yield* ApiSettings

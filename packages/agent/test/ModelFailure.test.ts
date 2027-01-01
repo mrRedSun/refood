@@ -14,7 +14,11 @@ describe("a failed model call", () => {
       [new AiError.UnknownError({}), "modelBroken"],
       [new AiError.AuthenticationError({ kind: "InvalidKey" }), "modelRefused"],
       [new AiError.InvalidRequestError({}), "modelRefused"],
-      [new AiError.InvalidOutputError({ description: "x" }), "modelRefused"],
+      [new AiError.InvalidOutputError({ description: "x" }), "modelBroken"],
+      [new AiError.InvalidResponseError({ description: "x" }), "modelBroken"],
+      [new AiError.StructuredOutputError({ description: "x", responseText: "x" }), "modelBroken"],
+      [new AiError.ToolNotFoundError({ toolName: "x", availableTools: [] }), "replyIncomplete"],
+      [new AiError.ToolParameterValidationError({ toolName: "x", description: "x" }), "replyIncomplete"],
       [new AiError.ContentPolicyError({ description: "x" }), "replyIncomplete"]
     ] as const
     for (const [reason, failure] of table) {

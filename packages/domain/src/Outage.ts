@@ -18,6 +18,8 @@ export const ServiceCause = Schema.TaggedUnion({
   Silent: {},
   /** The service answered with a fault of its own (5xx). */
   Broken: {},
+  /** The service answered and did not do it, and whose side that is on cannot be told. */
+  Unclear: {},
   /** The service asks to slow down, and for how long when it says. */
   Busy: { retryAfterSeconds: Schema.optionalKey(Schema.Int) },
   /** refood's side: the service refused refood, or answered something refood cannot read. */
@@ -34,6 +36,10 @@ export const causeOfStatus = (status: number, retryAfterSeconds?: number): Servi
   if (status === 429) {
     return ServiceCause.cases.Busy.make(retryAfterSeconds === undefined ? {} : { retryAfterSeconds })
   }
+  // 408 is a server that gave up waiting for the request: no answer to it.
+  if (status === 408) {
+    return ServiceCause.cases.Silent.make({})
+  }
   return status >= 500 ? ServiceCause.cases.Broken.make({}) : ServiceCause.cases.Refused.make({})
 }
 
@@ -46,44 +52,39 @@ export const outageAnnotations = (service: ServiceName, cause: ServiceCause, sta
 
 interface EnglishName {
   readonly name: string
-  readonly many: boolean
   /** What is not at fault when refood is. */
   readonly blameless: string
 }
 
 const english: Readonly<Record<ServiceName, EnglishName>> = {
-  silpo: { name: "Silpo", many: false, blameless: "your account" },
-  model: { name: "the chef's AI service", many: false, blameless: "anything you did" },
-  telegram: { name: "Telegram", many: false, blameless: "your account" },
-  signIn: { name: "the sign-in service", many: false, blameless: "your account" }
+  silpo: { name: "Silpo", blameless: "your account" },
+  model: { name: "the chef's AI service", blameless: "anything you did" },
+  telegram: { name: "Telegram", blameless: "your account" },
+  signIn: { name: "the sign-in service", blameless: "your account" }
 }
 
 interface UkrainianName {
   readonly nominative: string
   readonly genitive: string
-  readonly instrumental: string
+  readonly locative: string
+  /** What is not at fault when refood is, with its verb's subject: nominative. */
   readonly blameless: string
 }
 
 const ukrainian: Readonly<Record<ServiceName, UkrainianName>> = {
-  silpo: { nominative: "Сільпо", genitive: "Сільпо", instrumental: "Сільпо", blameless: "вашого облікового запису" },
+  silpo: { nominative: "Сільпо", genitive: "Сільпо", locative: "Сільпо", blameless: "ваш обліковий запис" },
   model: {
     nominative: "ШІ-сервіс шефа",
     genitive: "ШІ-сервісу шефа",
-    instrumental: "ШІ-сервісом шефа",
-    blameless: "ваших дій"
+    locative: "ШІ-сервісі шефа",
+    blameless: "ваші дії"
   },
-  telegram: {
-    nominative: "Telegram",
-    genitive: "Telegram",
-    instrumental: "Telegram",
-    blameless: "вашого облікового запису"
-  },
+  telegram: { nominative: "Telegram", genitive: "Telegram", locative: "Telegram", blameless: "ваш обліковий запис" },
   signIn: {
     nominative: "сервіс входу",
     genitive: "сервісу входу",
-    instrumental: "сервісом входу",
-    blameless: "вашого облікового запису"
+    locative: "сервісі входу",
+    blameless: "ваш обліковий запис"
   }
 }
 
@@ -92,16 +93,18 @@ const capitalized = (text: string): string => `${text.charAt(0).toUpperCase()}${
 const minutes = (seconds: number): string => String(Math.max(1, Math.ceil(seconds / 60)))
 
 const englishText = (service: ServiceName, cause: ServiceCause): string => {
-  const { blameless, many, name } = english[service]
+  const { blameless, name } = english[service]
   const subject = capitalized(name)
   switch (cause._tag) {
     case "Silent":
-      return `${subject} ${many ? "aren't" : "isn't"} answering right now. Try again in a few minutes.`
+      return `${subject} isn't answering right now. Try again in a few minutes.`
     case "Broken":
-      return `${subject} ${many ? "are" : "is"} having trouble right now. It's on their side. Try again in a few minutes.`
+      return `${subject} is having trouble right now. It's on their side. Try again in a few minutes.`
+    case "Unclear":
+      return `${subject} couldn't complete this request. Try again in a few minutes.`
     case "Busy": {
       const wait = cause.retryAfterSeconds === undefined ? "a few minutes" : `${minutes(cause.retryAfterSeconds)} min`
-      return `${subject} ${many ? "are" : "is"} too busy right now. Try again in ${wait}.`
+      return `${subject} is too busy right now. Try again in ${wait}.`
     }
     case "Refused":
       return `refood couldn't work with ${name}. This is a fault in refood, not in ${name} or ${blameless}. Trying again won't help for now.`
@@ -113,20 +116,22 @@ const englishText = (service: ServiceName, cause: ServiceCause): string => {
 }
 
 const ukrainianText = (service: ServiceName, cause: ServiceCause): string => {
-  const { blameless, genitive, instrumental, nominative } = ukrainian[service]
+  const { blameless, genitive, locative, nominative } = ukrainian[service]
   switch (cause._tag) {
     case "Silent":
       return `${capitalized(nominative)} зараз не відповідає. Спробуйте ще раз за кілька хвилин.`
     case "Broken":
-      return `У ${genitive} зараз збій на їхньому боці. Спробуйте ще раз за кілька хвилин.`
+      return `У ${genitive} зараз технічний збій. Спробуйте ще раз за кілька хвилин.`
+    case "Unclear":
+      return `Не вдалося виконати запит у ${locative}. Спробуйте ще раз за кілька хвилин.`
     case "Busy": {
       const wait = cause.retryAfterSeconds === undefined ? "кілька хвилин" : `${minutes(cause.retryAfterSeconds)} хв`
       return `У ${genitive} зараз забагато запитів. Спробуйте ще раз за ${wait}.`
     }
     case "Refused":
-      return `refood не вдалося попрацювати з ${instrumental}. Це помилка refood, а не ${genitive} чи ${blameless}. Повторні спроби поки не допоможуть.`
+      return `Не вдалося звернутися до ${genitive} через помилку в refood. ${capitalized(nominative)} і ${blameless} тут ні до чого. Поки ми її не виправимо, повторні спроби не допоможуть.`
     case "Internal":
-      return `Щось пішло не так у самому refood. Це наша помилка, а не ${genitive}. Спробуйте ще раз за хвилину.`
+      return `Щось пішло не так у самому refood. Це наша помилка, ${nominative} тут ні до чого. Спробуйте ще раз за хвилину.`
     case "NeedsMember":
       return `Потрібно знову під’єднати ${nominative}. Це можна зробити в профілі.`
   }

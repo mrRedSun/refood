@@ -129,7 +129,7 @@ const modelFault = (error: AiError.AiError | Schema.SchemaError): Fault => {
   const tag = AiError.isAiError(error) ? error.reason._tag : undefined
   return new Fault({
     // Without an `AiError` the answer could not be read.
-    reason: AiError.isAiError(error) ? modelFailureOf(error) : "modelRefused",
+    reason: AiError.isAiError(error) ? modelFailureOf(error) : "modelBroken",
     // For the compat client this is a response body it could not read or decode as a stream.
     detail: `${diagnose(error)}${tag === "InvalidOutputError" ? ", reading the response body" : ""}`,
     again: tag === undefined || !final.has(tag)

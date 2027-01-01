@@ -40,7 +40,7 @@ export const silpoCause = (error: SilpoUnavailable): ServiceCause => {
     case "Network":
       return ServiceCause.cases.Silent.make({})
     case "ToolFailed":
-      return ServiceCause.cases.Broken.make({})
+      return ServiceCause.cases.Unclear.make({})
     case "RefreshBusy":
     case "SessionExpired":
     case "Store":

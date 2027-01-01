@@ -236,6 +236,16 @@ export const modelFailureTexts = (locale: Locale): Readonly<Record<ModelFailure,
   modelRefused: outageText("model", modelCauses.modelRefused, locale)
 })
 
+/** refood's own allowance with the model provider is used up. */
+export const aiLimitText = (locale: Locale): string => {
+  switch (locale) {
+    case "en":
+      return "refood has used up its AI allowance for now. That's on refood's side, not yours. Try again later."
+    case "uk":
+      return "refood вичерпав свій ліміт запитів до ШІ. Ви тут ні до чого. Спробуйте пізніше."
+  }
+}
+
 /** Why a turn ended without finishing. A client shows each one as a fixed message. */
 export const AgentFailure = Schema.Literals([
   "threadNotFound",

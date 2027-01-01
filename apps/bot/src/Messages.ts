@@ -9,6 +9,7 @@ import {
   type PantryPlace,
   type StapleLevel,
   type Unit,
+  aiLimitText,
   modelFailureTexts,
   outageText,
   type ServiceCause
@@ -158,7 +159,7 @@ const en: Messages = {
   agentFailed: {
     threadNotFound: "This conversation is gone. Send /reset to start over.",
     ...modelFailureTexts("en"),
-    quotaExhausted: "refood has used up its AI allowance for now. That's on refood's side, not yours. Try again later.",
+    quotaExhausted: aiLimitText("en"),
     replyIncomplete: "My answer was cut off. Please ask again.",
     storageUnavailable: "I could not reach your refood data. Please try again.",
     stepLimit: "That did not finish: it took too many steps. Try again, or ask for less at once.",
@@ -292,7 +293,7 @@ const uk: Messages = {
   agentFailed: {
     threadNotFound: "Ця розмова зникла. Надішліть /reset, щоб почати спочатку.",
     ...modelFailureTexts("uk"),
-    quotaExhausted: "refood поки вичерпав ліміт ШІ-сервісу. Це на боці refood, а не ваш. Спробуйте пізніше.",
+    quotaExhausted: aiLimitText("uk"),
     replyIncomplete: "Відповідь обірвалася. Запитайте ще раз.",
     storageUnavailable: "Не вдалося отримати ваші дані refood. Спробуйте ще раз.",
     stepLimit: "Не вдалося завершити: забагато кроків. Спробуйте ще раз або попросіть про менше.",

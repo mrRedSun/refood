@@ -34,8 +34,8 @@ const ask = (model: ReturnType<typeof scriptedModel>) =>
   )
 
 const failed: readonly ChefEvent[] = [{ _tag: "Failed", reason: "unavailable" }]
+const broken: readonly ChefEvent[] = [{ _tag: "Failed", reason: "modelBroken" }]
 const silent: readonly ChefEvent[] = [{ _tag: "Failed", reason: "modelSilent" }]
-const refused: readonly ChefEvent[] = [{ _tag: "Failed", reason: "modelRefused" }]
 
 describe("Ask Chef", () => {
   it.effect("answers from the scaled Recipe and the step on screen, without tools", () =>
@@ -66,7 +66,8 @@ describe("Ask Chef", () => {
         { _tag: "TextDelta", text: "Turn the heat" },
         ...failed
       ])
-      assert.deepStrictEqual(yield* ask(scriptedModel(callsTools(["delete_recipe", {}]))), refused)
+      // Ask Chef offers no tools, so the client cannot decode a call: an answer it cannot read.
+      assert.deepStrictEqual(yield* ask(scriptedModel(callsTools(["delete_recipe", {}]))), broken)
     })
   )
 

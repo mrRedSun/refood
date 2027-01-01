@@ -23,7 +23,8 @@ const table: readonly (readonly [Reason, number | undefined, ServiceCause["_tag"
   ["ProtocolVersion", undefined, "Refused"],
   ["RpcError", undefined, "Refused"],
   ["InputRequired", undefined, "Refused"],
-  ["ToolFailed", undefined, "Broken"],
+  ["ToolFailed", undefined, "Unclear"],
+  ["HttpStatus", 408, "Silent"],
   ["RefreshBusy", undefined, "Internal"],
   ["SessionExpired", undefined, "Internal"],
   ["Store", undefined, "Internal"]

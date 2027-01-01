@@ -1,4 +1,4 @@
-import { modelFailureTexts } from "@refood/domain"
+import { aiLimitText, modelFailureTexts } from "@refood/domain"
 import type { Dictionary } from "./dictionary.ts"
 import { kitchenUk } from "./kitchen.uk.ts"
 import { countOf, formatDate, formatMoney, formatNumber } from "./plural.ts"
@@ -149,7 +149,7 @@ export const uk: Dictionary = {
     failures: {
       threadNotFound: "Ця розмова більше недоступна.",
       ...modelFailureTexts("uk"),
-      quotaExhausted: "refood поки вичерпав ліміт ШІ-сервісу. Це на боці refood, а не ваш. Спробуйте пізніше.",
+      quotaExhausted: aiLimitText("uk"),
       storageUnavailable: "Не вдалося зберегти розмову. Спробуйте ще раз.",
       stepLimit: "Не вдалося завершити: забагато кроків. Спробуйте ще раз або попросіть про менше.",
       tokenLimit: "Забагато для однієї відповіді. Попросіть про менше.",

@@ -1,4 +1,4 @@
-import { modelFailureTexts } from "@refood/domain"
+import { aiLimitText, modelFailureTexts } from "@refood/domain"
 import type { Dictionary } from "./dictionary.ts"
 import { kitchenEn } from "./kitchen.en.ts"
 import { countOf, formatDate, formatMoney, formatNumber } from "./plural.ts"
@@ -149,8 +149,7 @@ export const en: Dictionary = {
     failures: {
       threadNotFound: "This chat is no longer available.",
       ...modelFailureTexts("en"),
-      quotaExhausted:
-        "refood has used up its AI allowance for now. That's on refood's side, not yours. Try again later.",
+      quotaExhausted: aiLimitText("en"),
       storageUnavailable: "Couldn't save the conversation. Try again.",
       stepLimit: "That did not finish: it took too many steps. Try again, or ask for less at once.",
       tokenLimit: "That was too much for one reply. Try asking for less at once.",

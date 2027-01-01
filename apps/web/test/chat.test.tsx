@@ -488,7 +488,7 @@ describe("a chat turn", () => {
     })
     await userEvent.click(await screen.findByRole("button", { name: "Що приготувати за 30 хвилин?" }))
     expect(
-      await screen.findByText("refood поки вичерпав ліміт ШІ-сервісу. Це на боці refood, а не ваш. Спробуйте пізніше.")
+      await screen.findByText("refood вичерпав свій ліміт запитів до ШІ. Ви тут ні до чого. Спробуйте пізніше.")
     ).toBeDefined()
   })
 

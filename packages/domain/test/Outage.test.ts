@@ -1,9 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
-import { outageText, ServiceCause, ServiceName } from "../src/index.ts"
+import { causeOfStatus, outageText, ServiceCause, ServiceName } from "../src/index.ts"
 
 const causes = [
   ServiceCause.cases.Silent.make({}),
   ServiceCause.cases.Broken.make({}),
+  ServiceCause.cases.Unclear.make({}),
   ServiceCause.cases.Busy.make({}),
   ServiceCause.cases.Refused.make({}),
   ServiceCause.cases.Internal.make({}),
@@ -24,6 +25,11 @@ describe("what a Member reads about a failure", () => {
         assert.strictEqual(uk.includes("Спробуйте"), helps, label)
       }
     }
+  })
+
+  it("reads a request the server stopped waiting for as no answer", () => {
+    assert.strictEqual(causeOfStatus(408)._tag, "Silent")
+    assert.strictEqual(causeOfStatus(404)._tag, "Refused")
   })
 
   it("tells the wait when the service gave one", () => {
