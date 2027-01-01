@@ -140,9 +140,14 @@ export const Composer = ({
   // Fitted to whatever the parent holds: a sent message empties it, and a refused one keeps its text.
   useLayoutEffect(() => {
     const element = field.current
-    if (element === null) return
+    const row = element?.parentElement
+    if (!element || !row) return
+    // The row keeps its height while the field is measured at one line. Without that the page is
+    // shorter for a moment, and a browser that scrolls it up to fit leaves it there.
+    row.style.minHeight = `${String(row.offsetHeight)}px`
     element.style.height = "auto"
     if (value !== "") element.style.height = `${String(Math.min(element.scrollHeight, maxHeight))}px`
+    row.style.minHeight = ""
   }, [value])
 
   const send = () => {
