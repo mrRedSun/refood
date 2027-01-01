@@ -53,6 +53,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
     "better",
+    "unverified-amounts-marked",
+    "Unconfirmed amounts read from a video or photo now carry a small warning mark in the steps, in Cooking Mode and beside the chat.",
+    "Непідтверджені кількості з відео чи фото тепер мають маленьку позначку в кроках, у режимі готування й поруч із чатом."
+  ),
+  note(
+    "2027-01-01",
+    "better",
     "plan-dishes-open-recipes",
     "Tap a dish in the plan to open its recipe, at the servings you planned. Every dish shows its photo, and the “…” button changes the meal.",
     "Страва в плані тепер із фото й відкриває рецепт на заплановані порції, а кнопка «…» змінює прийом їжі."

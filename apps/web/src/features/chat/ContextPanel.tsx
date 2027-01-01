@@ -10,6 +10,7 @@ import { dayName, days } from "../plan/format.ts"
 import type { useWeek } from "../plan/useWeek.ts"
 import { recipeCalls } from "../recipes/api/RecipeApi.ts"
 import { amountText } from "../recipes/model/amounts.ts"
+import { UnverifiedMark } from "../recipes/parts/UnverifiedMark.tsx"
 
 const Failed = ({ onRetry }: { readonly onRetry: () => void }) => {
   const { t } = useI18n()
@@ -113,8 +114,9 @@ const RecipeSummaryPanel = ({ id }: { readonly id: RecipeId }) => {
             {recipe.content.ingredients.map((ingredient, index) => (
               <li key={`${ingredient.name}-${String(index)}`} className="flex justify-between gap-3 py-1.5">
                 <span className="text-footnote text-text">{ingredient.name}</span>
-                <span className="text-right text-footnote tabular-nums text-text-muted">
+                <span className="flex items-center justify-end gap-1 text-right text-footnote tabular-nums text-text-muted">
                   {amountText(t, locale, ingredient)}
+                  <UnverifiedMark ingredient={ingredient} />
                 </span>
               </li>
             ))}
