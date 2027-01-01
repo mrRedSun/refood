@@ -11,7 +11,6 @@ const cardsShownDays = 30
 
 /** One Recipe, saved or shown in a chat, as far as its foods go. */
 export interface UsedRecipe {
-  readonly title: string
   readonly ingredients: readonly Ingredient[]
   /** A saved Recipe, not a card. */
   readonly saved: boolean
@@ -21,12 +20,12 @@ const decodeContent = Schema.decodeUnknownOption(RecipeContent)
 const decodeCard = Schema.decodeUnknownOption(ToolCard)
 
 const saved = (content: unknown): readonly UsedRecipe[] =>
-  Option.toArray(Option.map(decodeContent(content), ({ title, ingredients }) => ({ title, ingredients, saved: true })))
+  Option.toArray(Option.map(decodeContent(content), ({ ingredients }) => ({ ingredients, saved: true })))
 
 const shown = (card: unknown): readonly UsedRecipe[] =>
   Option.toArray(decodeCard(card)).flatMap((found) =>
     found._tag === "Suggestion" || found._tag === "Recipe"
-      ? [{ title: found.content.title, ingredients: found.content.ingredients, saved: false }]
+      ? [{ ingredients: found.content.ingredients, saved: false }]
       : []
   )
 

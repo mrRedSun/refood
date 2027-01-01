@@ -23,7 +23,7 @@ const withStore = <A>(use: (store: FoodEstimateStore["Service"]) => Effect.Effec
 
 describe.skipIf(!hasTestDatabase)("food estimates", () => {
   layer(TestDatabase)((it) => {
-    it.effect("keeps answers, waits after refusals and gives a food up", () =>
+    it.effect("keeps answers, and waits longer after each refusal", () =>
       Effect.gen(function* () {
         const natto = FoodKey.make("натто")
         const yuzu = FoodKey.make("юдзу")
@@ -36,7 +36,8 @@ describe.skipIf(!hasTestDatabase)("food estimates", () => {
         for (const hours of [2, 20, 200]) {
           yield* withStore((store) => store.refuse([food("юдзу")], later(hours)))
         }
-        assert.deepStrictEqual(yield* withStore((store) => store.settled(keys, later(10_000))), new Set(keys))
+        assert.deepStrictEqual(yield* withStore((store) => store.settled(keys, later(300))), new Set(keys))
+        assert.deepStrictEqual(yield* withStore((store) => store.settled(keys, later(10_000))), new Set([natto]))
         // A refusal never takes figures away.
         yield* withStore((store) => store.refuse([food("натто")], noon))
         assert.strictEqual((yield* withStore((store) => store.answered([natto]))).length, 1)

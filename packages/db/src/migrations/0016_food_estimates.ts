@@ -16,7 +16,7 @@ export default Effect.gen(function* () {
       -- The figures, or none while every answer so far was refused.
       figures jsonb,
       refused integer NOT NULL DEFAULT 0 CHECK (refused >= 0),
-      -- When to ask again; none once answered or given up.
+      -- When to ask again; none once answered.
       next_try_at timestamptz,
       -- When a Recipe or a chat card last held the food, so what nothing uses is forgotten.
       used_at timestamptz NOT NULL DEFAULT now(),

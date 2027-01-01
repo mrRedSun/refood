@@ -1,6 +1,16 @@
-import { askAgain, EstimatedFood, FoodFigures, FoodKey } from "@refood/domain"
+import {
+  askAgain,
+  type EstimatedFood,
+  FoodFigures,
+  FoodKey,
+  foodSubject,
+  KnownFoods,
+  referenceFoods,
+  withEstimates
+} from "@refood/domain"
 import { Context, DateTime, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+import { type UsedBy, type UsedRecipe, usedRecipes } from "./FoodUses.ts"
 
 /** The model's estimates, which belong to no Household, and the count of what was asked each day. */
 export class FoodEstimateStore extends Context.Service<
@@ -8,7 +18,11 @@ export class FoodEstimateStore extends Context.Service<
   {
     /** The estimates kept for any of these keys. */
     readonly answered: (keys: readonly FoodKey[]) => Effect.Effect<readonly EstimatedFood[]>
-    /** Those of these keys that are not to be asked now: answered, given up, or waiting their turn. */
+    /** The Recipes and cards of every Household, for the background job, which belongs to none. */
+    readonly everyUse: Effect.Effect<readonly UsedRecipe[]>
+    /** The estimates of the foods in the Recipes and cards one Member of a Household can see. */
+    readonly visibleTo: (viewer: UsedBy) => Effect.Effect<readonly EstimatedFood[]>
+    /** Those of these keys that are not to be asked now: answered, or waiting their turn. */
     readonly settled: (keys: readonly FoodKey[], now: DateTime.Utc) => Effect.Effect<ReadonlySet<FoodKey>>
     readonly keep: (estimates: readonly EstimatedFood[]) => Effect.Effect<void>
     /** Counts an answer that was refused or left out, and sets when to ask again. */
@@ -55,7 +69,7 @@ export const FoodEstimateStoreLive = Layer.effect(
       const rows = yield* sql<{ key: string }>`
         SELECT key FROM food_estimates
         WHERE ${sql.in("key", keys)}
-          AND (figures IS NOT NULL OR next_try_at IS NULL OR next_try_at > ${DateTime.toDateUtc(now)})
+          AND (figures IS NOT NULL OR next_try_at > ${DateTime.toDateUtc(now)})
       `
       return new Set(rows.map((row) => FoodKey.make(row.key)))
     }, Effect.orDie)
@@ -84,9 +98,9 @@ export const FoodEstimateStoreLive = Layer.effect(
                 ON CONFLICT (key) DO UPDATE SET refused = food_estimates.refused + 1
                 RETURNING refused
               `
-              const due = askAgain(rows[0]?.refused ?? 1, now)
+              const due = DateTime.toDateUtc(askAgain(rows[0]?.refused ?? 1, now))
               yield* sql`
-                UPDATE food_estimates SET next_try_at = ${Option.getOrNull(Option.map(due, DateTime.toDateUtc))}
+                UPDATE food_estimates SET next_try_at = ${due}
                 WHERE key = ${key} AND figures IS NULL
               `
             }),
@@ -120,6 +134,29 @@ export const FoodEstimateStoreLive = Layer.effect(
       yield* sql`DELETE FROM food_estimates WHERE used_at < ${DateTime.toDateUtc(unusedSince)}`
     }, Effect.orDie)
 
-    return FoodEstimateStore.of({ answered, settled, keep, refuse, allow, used })
+    const everyUse = usedRecipes(Option.none()).pipe(Effect.provideService(SqlClient.SqlClient, sql))
+
+    const visibleTo = Effect.fn("FoodEstimateStore.visibleTo")(function* (viewer: UsedBy) {
+      const recipes = yield* usedRecipes(Option.some(viewer)).pipe(Effect.provideService(SqlClient.SqlClient, sql))
+      const lines = recipes.flatMap(({ ingredients }) => ingredients)
+      return yield* answered([...new Set(lines.map((line) => foodSubject(line, referenceFoods).key))])
+    })
+
+    return FoodEstimateStore.of({ everyUse, visibleTo, answered, settled, keep, refuse, allow, used })
   })
 )
+
+/** `KnownFoods` over the reference list and the stored estimates. */
+export const KnownFoodsLive = Layer.effect(
+  KnownFoods,
+  Effect.gen(function* () {
+    const store = yield* FoodEstimateStore
+    return KnownFoods.of({
+      forLines: (lines) =>
+        Effect.map(
+          store.answered([...new Set(lines.map((line) => foodSubject(line, referenceFoods).key))]),
+          (estimates) => withEstimates(referenceFoods, estimates)
+        )
+    })
+  })
+).pipe(Layer.provideMerge(FoodEstimateStoreLive))
