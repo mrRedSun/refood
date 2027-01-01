@@ -12,7 +12,7 @@ import {
   type RecipeImage,
   triesUsedUp
 } from "@refood/domain"
-import { PhotoSearch } from "@refood/importer"
+import { PhotoSearch, type PhotoUse } from "@refood/importer"
 import { Data, DateTime, Duration, Effect, Layer, Option, Schedule } from "effect"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
@@ -30,7 +30,7 @@ export const foundAttribution = (ref: PhotoRef, credit: PhotoCandidate["credit"]
       return { source, license: credit.license, sourceUrl: Option.some(credit.sourceUrl), author: credit.author }
     case "CC-BY":
     case "CC-BY-SA":
-    case "Pexels":
+    case "Pixabay":
       return { source, license: credit.license, sourceUrl: credit.sourceUrl, author: credit.author }
   }
 }
@@ -80,8 +80,8 @@ const makeAttempt = Effect.gen(function* () {
     })
 
   /** Never fails: whatever goes wrong is a lookup to repeat, or nothing to be had. */
-  return (viewer: ChatViewer, dish: Dish): Effect.Effect<Attempt> =>
-    photos.find(dish).pipe(
+  return (viewer: ChatViewer, dish: Dish, use: PhotoUse): Effect.Effect<Attempt> =>
+    photos.find(dish, use).pipe(
       Effect.flatMap(({ candidates, retryAfter, unavailable }) => {
         const none = unavailable.length === 0 ? Attempt.Nothing() : Attempt.Busy({ wait: retryAfter })
         const [first, ...others] = fittingPhotos(dish, candidates).slice(0, downloadsAtMost)
@@ -135,7 +135,7 @@ export const DishPhotosLive = Layer.effect(
           onSome: (first) =>
             lookups.open({ viewer, target, dish, now, due: first }).pipe(unrecorded(Option.none<string>()))
         })
-        const result = yield* attempt(viewer, dish)
+        const result = yield* attempt(viewer, dish, "suggestion")
         if (Option.isSome(id)) {
           yield* Attempt.$match(result, {
             Found: () => lookups.settle(id.value),
@@ -168,7 +168,7 @@ export const retryDuePhotos = Effect.gen(function* () {
     if (triesUsedUp(lookup.attempts) || !(yield* lookups.wanted(lookup))) {
       return yield* lookups.settle(lookup.id)
     }
-    const result = yield* attempt(lookup.viewer, lookup.dish)
+    const result = yield* attempt(lookup.viewer, lookup.dish, "retry")
     yield* Attempt.$match(result, {
       Found: ({ image }) => Effect.andThen(lookups.deliver(lookup, image), lookups.settle(lookup.id)),
       Nothing: () => lookups.settle(lookup.id),

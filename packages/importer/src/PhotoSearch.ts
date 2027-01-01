@@ -3,13 +3,15 @@ import {
   CommonsFile,
   type Dish,
   fittingArticle,
+  fittingPhotos,
   OpenverseImageId,
   type PhotoCandidate,
   type PhotoCredit,
   type PhotoRef,
   type PhotoSearchResult,
+  PhotoSourceAnswers,
   PhotoSourceName,
-  type PexelsPhotoId,
+  type PixabayPhotoId,
   type SearchName,
   searchNames
 } from "@refood/domain"
@@ -32,19 +34,22 @@ import {
   Stream
 } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
+import { createHash } from "node:crypto"
 import { commonsFileName, smallThumbnail } from "./CommonsFile.ts"
 import { type FetchError, FetchFailed, type FetchLimits, GuardedFetch } from "./GuardedFetch.ts"
 import { textOfHtml } from "./Html.ts"
 import { commonsLicense, type FoundLicense, openverseLicense } from "./License.ts"
 import {
-  PexelsAnswer,
-  pexelsCandidate,
-  pexelsMediaHost,
-  PexelsPhoto,
-  pexelsSearchParams,
-  rankedPexels,
+  isOffered,
+  PixabayAnswer,
+  pixabayCandidate,
+  pixabayFilters,
+  pixabayMediaHosts,
+  PixabayPhoto,
+  pixabaySearchParams,
+  rankedPixabay,
   wideFirst
-} from "./Pexels.ts"
+} from "./Pixabay.ts"
 import { makeSourceLimits, retryAfterOf } from "./SourceLimits.ts"
 
 /** Image types accepted from the web. The app sniffs the bytes again before decoding them. */
@@ -67,14 +72,12 @@ export const photoMediaHosts: ReadonlySet<string> = new Set([
 /** The only hosts such a preview is fetched from: those, and Openverse's thumbnail service. */
 const photoPreviewHosts: ReadonlySet<string> = new Set([...photoMediaHosts, "api.openverse.org"])
 
-const pexelsHosts: ReadonlySet<string> = new Set([pexelsMediaHost])
-
-/** The hosts one photo's files may come from. A Pexels photo's come from Pexels alone. */
+/** The hosts one photo's files may come from. A Pixabay photo's come from Pixabay alone. */
 const hostsOf = (ref: PhotoRef) =>
   Match.valueTags(ref, {
     Commons: () => ({ preview: photoPreviewHosts, download: photoMediaHosts }),
     Openverse: () => ({ preview: photoPreviewHosts, download: photoMediaHosts }),
-    Pexels: () => ({ preview: pexelsHosts, download: pexelsHosts })
+    Pixabay: () => ({ preview: pixabayMediaHosts, download: pixabayMediaHosts })
   })
 
 /** How long a source's complete answer to a search is kept and given to the next equal search. */
@@ -82,6 +85,12 @@ const answersKeptFor = Duration.days(1)
 
 /** The most answers kept of each kind. */
 const keptAnswers = 500
+
+/** The answers of Pixabay as they are kept: what is read of each photo, and nothing of the request. */
+const KeptPhotos = Schema.fromJsonString(Schema.Array(PixabayPhoto))
+
+/** The statuses of an image address that has stopped working. */
+const goneStatuses: ReadonlySet<number> = new Set([400, 403, 404, 410])
 
 /** A token is renewed this long before Openverse ends it. */
 const tokenMargin = Duration.minutes(1)
@@ -174,8 +183,8 @@ export interface PhotoSearchSettingsShape {
     readonly clientId: Redacted.Redacted
     readonly clientSecret: Redacted.Redacted
   }>
-  /** Pexels API key. Without one that source is not asked. */
-  readonly pexelsKey: Option.Option<Redacted.Redacted>
+  /** Pixabay API key. Without one that source is not asked. */
+  readonly pixabayKey: Option.Option<Redacted.Redacted>
 }
 
 export class PhotoSearchSettings extends Context.Service<PhotoSearchSettings, PhotoSearchSettingsShape>()(
@@ -234,7 +243,7 @@ const readItems = <S extends Schema.Top & { readonly DecodingServices: never }>(
   items.flatMap((item) => Option.toArray(Schema.decodeUnknownOption(schema)(item)))
 
 /** The credit a license needs, or none when one that needs an author names none. */
-const creditFor = (license: FoundLicense | "Pexels", sourceUrl: string, author: string): PhotoCredit | undefined => {
+const creditFor = (license: FoundLicense | "Pixabay", sourceUrl: string, author: string): PhotoCredit | undefined => {
   const name = clipText(author.replace(/\s+/gu, " ").trim(), 200, { ellipsis: "…" })
   if (license === "CC0" || license === "PD") {
     return { license, sourceUrl, author: name === "" ? Option.none() : Option.some(name) }
@@ -284,17 +293,27 @@ const openverseCandidate = (image: typeof OpenverseImage.Type): PhotoCandidate |
       }
 }
 
-const pexelsCredited = (photo: PexelsPhoto): PhotoCandidate | undefined => {
-  const credit = creditFor("Pexels", photo.url, photo.photographer)
-  return credit === undefined ? undefined : pexelsCandidate(photo, credit)
+const pixabayCredited = (photo: PixabayPhoto): PhotoCandidate | undefined => {
+  if (!isOffered(photo)) {
+    return undefined
+  }
+  const credit = creditFor("Pixabay", photo.pageURL, photo.user)
+  return credit === undefined ? undefined : pixabayCandidate(photo, credit)
 }
 
 const refKey = (ref: PhotoRef): string =>
   Match.valueTags(ref, {
     Commons: ({ file }) => `commons:${file}`,
     Openverse: ({ imageId }) => `openverse:${imageId}`,
-    Pexels: ({ photoId }) => `pexels:${photoId.toString()}`
+    Pixabay: ({ photoId }) => `pixabay:${photoId.toString()}`
   })
+
+/**
+ * Who a search is for. A Member's own search asks every source. A suggestion asks Pixabay only when
+ * the sources before it have no fitting photo, and a later try, which no person asked for, only
+ * reads what Pixabay already answered.
+ */
+export type PhotoUse = "picker" | "suggestion" | "retry"
 
 /** What the finder found: its candidates, and how long until a source that refused may be asked. */
 export interface Found extends PhotoSearchResult {
@@ -342,7 +361,7 @@ const unique = (candidates: readonly PhotoCandidate[]): readonly PhotoCandidate[
 export class PhotoSearch extends Context.Service<
   PhotoSearch,
   {
-    readonly find: (dish: Dish) => Effect.Effect<Found>
+    readonly find: (dish: Dish, use: PhotoUse) => Effect.Effect<Found>
     /** Reads one photo from its source again; none when it is gone or its license is refused. */
     readonly resolve: (ref: PhotoRef) => Effect.Effect<Option.Option<PhotoCandidate>, SourceUnavailable>
     /**
@@ -362,6 +381,7 @@ export class PhotoSearch extends Context.Service<
     Effect.gen(function* () {
       const settings = yield* PhotoSearchSettings
       const fetcher = yield* GuardedFetch
+      const answers = yield* PhotoSourceAnswers
       const client = (yield* HttpClient.HttpClient).pipe(
         HttpClient.mapRequest(HttpClientRequest.setHeader("user-agent", settings.userAgent))
       )
@@ -383,7 +403,9 @@ export class PhotoSearch extends Context.Service<
             return Option.none<S["Type"]>()
           }
           if (status < 200 || status > 299) {
-            const header = response.headers["retry-after"]
+            // Pixabay says when its limit starts again in a header of its own, in seconds from now.
+            const reset = hostname === "pixabay.com" ? response.headers["x-ratelimit-reset"] : undefined
+            const header = reset ?? response.headers["retry-after"]
             if (status === 429) {
               yield* limits.pause(hostname, header)
             }
@@ -555,42 +577,72 @@ export class PhotoSearch extends Context.Service<
       })
 
       /**
-       * One read of the Pexels API, the only request that carries its key. No redirect is followed,
-       * and a failure keeps no cause, which could hold the request and with it the key.
+       * One request to the Pixabay API, the only one that carries its key, in the address. It is
+       * never traced (`read`), no redirect is followed, and a failure keeps no cause, which would
+       * hold the request and with it the key.
        */
-      const pexelsRead = <S extends Schema.Top & { readonly DecodingServices: never }>(
-        schema: S,
-        key: Redacted.Redacted,
-        request: HttpClientRequest.HttpClientRequest
-      ) =>
-        read(schema, HttpClientRequest.setHeader(request, "authorization", Redacted.value(key))).pipe(
+      const askPixabay = (key: Redacted.Redacted, params: Readonly<Record<string, string>>) =>
+        read(PixabayAnswer, get("https://pixabay.com/api/", { key: Redacted.value(key), ...params })).pipe(
           Effect.mapError(({ reason, retryAfter }) => new AnswerFailed({ reason, retryAfter })),
-          Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" })
+          Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+          Effect.flatMap((answer) => Effect.fromOption(answer, () => unusable("status-404"))),
+          Effect.map(({ hits }) => readItems(PixabayPhoto, hits))
         )
-      const pexelsApi = "https://api.pexels.com/v1"
 
-      const pexelsPhotos = (text: string) =>
-        Option.match(settings.pexelsKey, {
+      /**
+       * The photos Pixabay answers to `params`. Its terms ask for an answer to be kept for a day, so
+       * a kept one is given again, and with `never` nothing else is. `again` asks whatever is kept.
+       */
+      const pixabayAnswer = Effect.fnUntraced(function* (
+        key: Redacted.Redacted,
+        params: Readonly<Record<string, string>>,
+        ask: "ifNotKept" | "again" | "never"
+      ) {
+        const request = createHash("sha256").update(new URLSearchParams(params).toString()).digest("hex")
+        const now = yield* Clock.currentTimeMillis
+        if (ask !== "again") {
+          const found = Option.flatMap(yield* answers.read(request, now), Schema.decodeUnknownOption(KeptPhotos))
+          if (Option.isSome(found)) {
+            return found.value
+          }
+        }
+        if (ask === "never") {
+          return []
+        }
+        const photos = yield* askPixabay(key, params)
+        const answered = yield* Clock.currentTimeMillis
+        const until = answered + Duration.toMillis(answersKeptFor)
+        yield* answers.keep(request, Schema.encodeSync(KeptPhotos)(photos), until, answered)
+        return photos
+      })
+
+      const pixabayPhotos = (text: string, ask: "ifNotKept" | "never") =>
+        Option.match(Option.all([settings.pixabayKey, pixabaySearchParams(text.normalize("NFC").toLowerCase())]), {
           onNone: () => Effect.succeed(new Array<PhotoCandidate>()),
+          onSome: ([key, params]) =>
+            pixabayAnswer(key, params, ask).pipe(
+              Effect.map((photos) => wideFirst(photos).flatMap((photo) => pixabayCredited(photo) ?? []))
+            )
+        })
+
+      const pixabayPhoto = (photoId: PixabayPhotoId, ask: "ifNotKept" | "again") =>
+        Option.match(settings.pixabayKey, {
+          onNone: () => Effect.succeed(Option.none<PhotoCandidate>()),
           onSome: (key) =>
-            pexelsRead(PexelsAnswer, key, get(`${pexelsApi}/search`, pexelsSearchParams(text))).pipe(
-              Effect.flatMap((answer) => Effect.fromOption(answer, () => unusable("status-404"))),
-              Effect.map(({ photos }) =>
-                wideFirst(readItems(PexelsPhoto, photos)).flatMap((photo) => pexelsCredited(photo) ?? [])
+            pixabayAnswer(key, { ...pixabayFilters, id: photoId.toString() }, ask).pipe(
+              Effect.map((photos) =>
+                Option.fromNullishOr(
+                  photos.filter((photo) => photo.id === photoId).flatMap((photo) => pixabayCredited(photo) ?? [])[0]
+                )
               )
             )
         })
 
-      const pexelsPhoto = (photoId: PexelsPhotoId) =>
-        Option.match(settings.pexelsKey, {
-          onNone: () => Effect.succeed(Option.none<PhotoCandidate>()),
-          onSome: (key) =>
-            pexelsRead(PexelsPhoto, key, get(`${pexelsApi}/photos/${photoId.toString()}`)).pipe(
-              Effect.map(Option.flatMap((photo) => Option.fromNullishOr(pexelsCredited(photo))))
-            )
-        })
-
-      const pexelsSearch = yield* kept((search: SearchText) => pexelsPhotos(search.text))
+      // Nothing is held in memory, where it could outlive the day: equal searches under way share one.
+      const pixabaySearch = yield* Cache.makeWith((search: SearchText) => pixabayPhotos(search.text, "ifNotKept"), {
+        capacity: keptAnswers,
+        timeToLive: () => Duration.zero
+      })
       const commonsSearch = yield* kept((search: SearchText) =>
         commons({
           generator: "search",
@@ -662,7 +714,7 @@ export class PhotoSearch extends Context.Service<
                 Effect.map(Option.flatMap((image) => Option.fromNullishOr(openverseCandidate(image))))
               )
             ),
-          Pexels: ({ photoId }) => bounded("pexels", pexelsPhoto(photoId))
+          Pixabay: ({ photoId }) => bounded("pixabay", pixabayPhoto(photoId, "ifNotKept"))
         })
       )
 
@@ -733,24 +785,51 @@ export class PhotoSearch extends Context.Service<
         wikimediaCommons: "commons.wikimedia.org",
         theMealDb: "www.themealdb.com",
         openverse: "api.openverse.org",
-        pexels: "api.pexels.com"
+        pixabay: "pixabay.com"
       }
 
-      const find = Effect.fn("PhotoSearch.find")(function* (dish: Dish) {
+      /** The answers of the sources that need no order among them, and then Pixabay's, as `use` allows. */
+      const asked = Effect.fnUntraced(function* (dish: Dish, use: PhotoUse, search: SearchText) {
+        const others = Effect.all(
+          [
+            linked(searchNames(dish), search),
+            answered("wikimediaCommons", Cache.get(commonsSearch, search)),
+            answered("openverse", Cache.get(openverseSearch, search))
+          ],
+          { concurrency: 3 }
+        )
+        const none = { found: new Array<PhotoCandidate>(), unavailable: new Array<PhotoSourceName>() }
+        switch (use) {
+          case "picker": {
+            const [[links, wikimediaCommons, openverse], pixabay] = yield* Effect.all(
+              [others, answered("pixabay", Cache.get(pixabaySearch, search))],
+              { concurrency: 2 }
+            )
+            return { links, wikimediaCommons, openverse, pixabay }
+          }
+          case "suggestion":
+          case "retry": {
+            const [links, wikimediaCommons, openverse] = yield* others
+            const before = fittingPhotos(dish, [...links.first, ...wikimediaCommons.found])
+            const pixabay =
+              before.length > 0
+                ? none
+                : yield* answered(
+                    "pixabay",
+                    use === "suggestion" ? Cache.get(pixabaySearch, search) : pixabayPhotos(search.text, "never")
+                  )
+            return { links, wikimediaCommons, openverse, pixabay }
+          }
+        }
+      })
+
+      const find = Effect.fn("PhotoSearch.find")(function* (dish: Dish, use: PhotoUse) {
         const names = searchNames(dish)
         // Most files and recipe collections are named in English.
         const search = new SearchText(dish.en ?? names[0].text)
-        const [links, wikimediaCommons, openverse, pexels] = yield* Effect.all(
-          [
-            linked(names, search),
-            answered("wikimediaCommons", Cache.get(commonsSearch, search)),
-            answered("openverse", Cache.get(openverseSearch, search)),
-            answered("pexels", Cache.get(pexelsSearch, search))
-          ],
-          { concurrency: 4 }
-        )
-        // Pexels answers with whatever is near the words, so only what names the dish goes ahead.
-        const ranked = rankedPexels(dish, pexels.found, perSource)
+        const { links, wikimediaCommons, openverse, pixabay } = yield* asked(dish, use, search)
+        // Pixabay answers with whatever is near the words, so only what names the dish goes ahead.
+        const ranked = rankedPixabay(dish, pixabay.found, perSource)
         const candidates = unique([
           ...links.first,
           ...wikimediaCommons.found,
@@ -763,7 +842,7 @@ export class PhotoSearch extends Context.Service<
           discard: true
         })
         const unanswered = new Set(
-          [links, wikimediaCommons, openverse, pexels].flatMap(({ unavailable }) => unavailable)
+          [links, wikimediaCommons, openverse, pixabay].flatMap(({ unavailable }) => unavailable)
         )
         const unavailable = PhotoSourceName.literals.filter((source) => unanswered.has(source))
         const retryAfter = yield* limits.waitFor(unavailable.map((source) => hostOf[source]))
@@ -792,13 +871,52 @@ export class PhotoSearch extends Context.Service<
         )
       }
 
+      /** A photo read anew from Pixabay, once per photo for a while however often its address fails. */
+      const renewed = yield* Cache.makeWith(
+        (photoId: PixabayPhotoId) => bounded("pixabay", pixabayPhoto(photoId, "again")),
+        {
+          capacity: rememberedPhotos,
+          timeToLive: (exit) => (Exit.isSuccess(exit) ? rememberedFor : Duration.zero)
+        }
+      )
+
+      /**
+       * One of a photo's files. Pixabay's addresses stop working after a while, also those in a kept
+       * answer: such a photo is read from Pixabay again, and its new address tried once.
+       */
+      const fetchFile = (
+        candidate: PhotoCandidate,
+        file: "thumbnailUrl" | "imageUrl",
+        hosts: ReadonlySet<string>,
+        maxBytes: number
+      ): Effect.Effect<Uint8Array, FetchError> => {
+        const { ref } = candidate
+        return fetchImage(candidate[file], hosts, maxBytes).pipe(
+          Effect.catchTag("FetchFailed", (failure) =>
+            ref._tag !== "Pixabay" || failure.status === undefined || !goneStatuses.has(failure.status)
+              ? Effect.fail(failure)
+              : Cache.get(renewed, ref.photoId).pipe(
+                  // A source that does not answer leaves the image's own failure.
+                  Effect.catchTag("SourceUnavailable", () => Effect.fail(failure)),
+                  Effect.flatMap((fresh) =>
+                    Option.isNone(fresh) || fresh.value[file] === candidate[file]
+                      ? Effect.fail(failure)
+                      : Cache.set(remembered, ref, fresh).pipe(
+                          Effect.andThen(fetchImage(fresh.value[file], hosts, maxBytes))
+                        )
+                  )
+                )
+          )
+        )
+      }
+
       const preview = Effect.fn("PhotoSearch.preview")(
         function* (ref: PhotoRef, maxBytes: number) {
           const found = yield* Cache.get(remembered, ref)
           if (Option.isNone(found)) {
             return Option.none<Uint8Array>()
           }
-          const fetched = fetchImage(found.value.thumbnailUrl, hostsOf(ref).preview, maxBytes)
+          const fetched = fetchFile(found.value, "thumbnailUrl", hostsOf(ref).preview, maxBytes)
           return Option.some(yield* previews.withPermit(fetched))
         },
         // The error's tag and codes only: its cause holds URLs.
@@ -812,7 +930,7 @@ export class PhotoSearch extends Context.Service<
       )
 
       const download = Effect.fn("PhotoSearch.download")((candidate: PhotoCandidate, maxBytes: number) =>
-        fetchImage(candidate.imageUrl, hostsOf(candidate.ref).download, maxBytes)
+        fetchFile(candidate, "imageUrl", hostsOf(candidate.ref).download, maxBytes)
       )
 
       return PhotoSearch.of({ find, resolve, preview, download })

@@ -14,7 +14,7 @@ import {
   MemberId,
   type McpScope,
   type PhotoCandidate,
-  PexelsPhotoId,
+  PixabayPhotoId,
   PhotoRef,
   type PhotoSourceName,
   RecipeContent,
@@ -66,14 +66,14 @@ const candidate = (file: string): PhotoCandidate => ({
   credit: { license: "CC-BY", sourceUrl: `https://commons.wikimedia.org/wiki/File:${file}`, author: "Test Author" }
 })
 
-const pexelsRef = PhotoRef.cases.Pexels.make({ photoId: PexelsPhotoId.make(11) })
-const pexelsPage = "https://www.pexels.com/photo/invented-11/"
-const pexelsPhoto: PhotoCandidate = {
-  ref: pexelsRef,
+const pixabayRef = PhotoRef.cases.Pixabay.make({ photoId: PixabayPhotoId.make(11) })
+const pixabayPage = "https://pixabay.com/photos/invented-11/"
+const pixabayPhoto: PhotoCandidate = {
+  ref: pixabayRef,
   title: "Borscht",
-  thumbnailUrl: "https://images.pexels.com/photos/11/a.jpg?h=350",
-  imageUrl: "https://images.pexels.com/photos/11/a.jpg",
-  credit: { license: "Pexels", sourceUrl: pexelsPage, author: "Invented Photographer" }
+  thumbnailUrl: "https://pixabay.com/get/web_640.jpg",
+  imageUrl: "https://pixabay.com/get/large_1280.jpg",
+  credit: { license: "Pixabay", sourceUrl: pixabayPage, author: "Invented Photographer" }
 }
 
 const FakeSearch = Layer.effect(
@@ -99,7 +99,7 @@ const FakeSearch = Layer.effect(
                   Commons: ({ file }) =>
                     sources.files.includes(file) ? Option.some(candidate(file)) : Option.none<PhotoCandidate>(),
                   Openverse: () => Option.none<PhotoCandidate>(),
-                  Pexels: () => Option.some(pexelsPhoto)
+                  Pixabay: () => Option.some(pixabayPhoto)
                 })
               ),
         preview: () => Effect.succeedNone,
@@ -140,7 +140,9 @@ const errorOf = (result: ToolResult) =>
 const Offers = Schema.Struct({
   data: Schema.Struct({
     basedOn: Schema.String,
-    offers: Schema.Array(Schema.Struct({ photo: PhotoRef, license: Schema.String, author: Schema.String })),
+    offers: Schema.Array(
+      Schema.Struct({ photo: PhotoRef, license: Schema.String, author: Schema.String, sourceUrl: Schema.String })
+    ),
     unavailable: Schema.Array(Schema.String)
   })
 })
@@ -150,7 +152,7 @@ const filesOf = (result: ToolResult) =>
     Match.valueTags(photo, {
       Commons: ({ file }) => file,
       Openverse: ({ imageId }) => imageId,
-      Pexels: ({ photoId }) => photoId.toString()
+      Pixabay: ({ photoId }) => photoId.toString()
     })
   )
 
@@ -271,7 +273,7 @@ describe.skipIf(!hasTestDatabase)("the chef's photo tools", () => {
       })
     )
 
-    it.effect("keep a Pexels photo and its credit through a new revision and a restore", () =>
+    it.effect("keep a Pixabay photo and its credit through a new revision and a restore", () =>
       Effect.gen(function* () {
         const { id, revisionId: unpictured } = yield* create
         const recipes = yield* RecipeRepository
@@ -285,13 +287,13 @@ describe.skipIf(!hasTestDatabase)("the chef's photo tools", () => {
           }))
         }))
         const credited = Option.some({
-          source: "pexels" as const,
-          license: "Pexels" as const,
-          sourceUrl: pexelsPage,
+          source: "pixabay" as const,
+          license: "Pixabay" as const,
+          sourceUrl: pixabayPage,
           author: "Invented Photographer"
         })
 
-        const set = yield* call("set_recipe_photo", { id, basedOn: unpictured, photo: pexelsRef })
+        const set = yield* call("set_recipe_photo", { id, basedOn: unpictured, photo: pixabayRef })
         assert.strictEqual(errorOf(set), "none")
         const pictured = yield* current
         assert.deepStrictEqual(pictured.image, credited)
@@ -306,6 +308,18 @@ describe.skipIf(!hasTestDatabase)("the chef's photo tools", () => {
         assert.deepStrictEqual((yield* current).image, Option.none())
         assert.strictEqual(errorOf(yield* restore(pictured.revisionId)), "none")
         assert.deepStrictEqual((yield* current).image, credited)
+      })
+    )
+
+    it.effect("offer each photo with its page for the credit, and no image address", () =>
+      Effect.gen(function* () {
+        const { id } = yield* create
+        const result = yield* find({ id })
+        assert.deepStrictEqual(
+          offersOf(result).offers.map(({ sourceUrl }) => sourceUrl),
+          ["Borscht 1.jpg", "Borscht 2.jpg"].map((file) => `https://commons.wikimedia.org/wiki/File:${file}`)
+        )
+        assert.notInclude(JSON.stringify(result.content), "upload.wikimedia.org")
       })
     )
 

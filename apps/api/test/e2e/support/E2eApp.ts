@@ -41,7 +41,7 @@ const settingsFor = (issuer: string, mediaRoot: string): ApiSettingsShape => ({
     userAgent: "refood-e2e",
     theMealDbKey: Option.none(),
     openverse: Option.none(),
-    pexelsKey: Option.none()
+    pixabayKey: Option.none()
   },
   trustProxy: false,
   legal: {

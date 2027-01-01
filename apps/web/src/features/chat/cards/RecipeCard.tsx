@@ -10,6 +10,7 @@ import { AddToPlanSheet, type Planned } from "../../plan/AddToPlanSheet.tsx"
 import { toPhoto, type RecipePhoto } from "../../recipes/api/RecipeApi.ts"
 import { useMinutesText } from "../../recipes/parts/Facts.tsx"
 import { HeroPhoto } from "../../recipes/parts/HeroPhoto.tsx"
+import { PhotoCreditLine } from "../../recipes/views/shared.tsx"
 import { UndoableCard } from "../../undo/UndoableCard.tsx"
 import { useChatSession } from "../ChatSession.tsx"
 import type { Recorded } from "../turn.ts"
@@ -173,6 +174,11 @@ export const ChatRecipeCard = ({
           </div>
         </Face>
       </div>
+      {/* Pixabay asks to be named wherever a photo found there is shown. */}
+      {Option.match(photo, {
+        onNone: () => null,
+        onSome: (found) => (found.license === "Pixabay" ? <PhotoCreditLine photo={found} /> : null)
+      })}
       {failed ? (
         <p role="alert" className="text-footnote text-danger">
           {t.chat.saveFailed}

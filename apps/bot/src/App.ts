@@ -8,6 +8,7 @@ import {
   HouseholdRepositoryLive,
   ImportJobStoreLive,
   PhotoLookupStoreLive,
+  PhotoSourceAnswersLive,
   PhotoSourcePausesLive,
   SuggestionStoreLive,
   TelegramLinkRepositoryLive
@@ -95,7 +96,8 @@ const mediaWith = (photoHttp: Layer.Layer<HttpClient.HttpClient>) =>
           Layer.provide([
             photoHttp,
             Layer.succeed(PhotoSearchSettings, media),
-            PhotoSourcePausesLive.pipe(Layer.provide(AttachedDatabaseLive))
+            PhotoSourcePausesLive.pipe(Layer.provide(AttachedDatabaseLive)),
+            PhotoSourceAnswersLive.pipe(Layer.provide(AttachedDatabaseLive))
           ])
         )
       )

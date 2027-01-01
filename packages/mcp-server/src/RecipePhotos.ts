@@ -72,7 +72,8 @@ export class RecipePhotos extends Context.Service<
       const sql = yield* SqlClient.SqlClient
 
       return RecipePhotos.of({
-        search: (dish) => Effect.map(photos.find(dish), ({ candidates, unavailable }) => ({ candidates, unavailable })),
+        search: (dish) =>
+          Effect.map(photos.find(dish, "picker"), ({ candidates, unavailable }) => ({ candidates, unavailable })),
         keep: (scope, ref, revise) =>
           Effect.gen(function* () {
             const { attribution, bytes } = yield* foundPhoto(photos, ref, maxImageBytes)

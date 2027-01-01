@@ -314,3 +314,32 @@ describe("the import card", () => {
     expect(await screen.findByText("This import is no longer kept.")).toBeDefined()
   })
 })
+
+describe("a suggestion's photo", () => {
+  const page = "https://pixabay.com/photos/invented-11/"
+  const suggestion = (license: "Pixabay" | "CC-BY") => ({
+    _tag: "Suggestion",
+    content: { title: "Green borscht", locale: "en", servings: 2, ingredients: [], steps: [] },
+    photo: {
+      mediaId: "8d7a1c52-19b7-4f0e-9a43-2d3b6c5e7f10",
+      source: license === "Pixabay" ? "pixabay" : "openverse",
+      license,
+      author: "Invented Photographer",
+      sourceUrl: page
+    },
+    savedAs: null
+  })
+
+  it("names Pixabay under the card, as a link to the photo's page", async () => {
+    open([suggestion("Pixabay")])
+    const shown = await screen.findByRole("article", { name: "Green borscht" })
+    expect(within(shown).getByRole("link", { name: "Pixabay" }).getAttribute("href")).toBe(page)
+    expect(within(shown).getByText("Photo by Invented Photographer")).toBeDefined()
+  })
+
+  it("keeps another source's credit on the Recipe's page", async () => {
+    open([suggestion("CC-BY")])
+    const shown = await screen.findByRole("article", { name: "Green borscht" })
+    expect(within(shown).queryByText("Photo by Invented Photographer")).toBeNull()
+  })
+})

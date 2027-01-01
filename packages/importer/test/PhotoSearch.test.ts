@@ -4,11 +4,12 @@ import {
   type Dish,
   fittingPhotos,
   OpenverseImageId,
-  PexelsPhotoId,
   type PhotoRef,
-  PhotoSourcePauses
+  PhotoSourceAnswers,
+  PhotoSourcePauses,
+  PixabayPhotoId
 } from "@refood/domain"
-import { Duration, Effect, Fiber, Layer, Logger, Option, Redacted } from "effect"
+import { Duration, Effect, Fiber, Layer, Logger, Option, Redacted, Tracer } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { inspect } from "node:util"
@@ -22,6 +23,7 @@ import {
   openverseLicense,
   PhotoSearch,
   PhotoSearchSettings,
+  type PhotoUse,
   type TransportResponse
 } from "../src/index.ts"
 import { limitGroupOf, retryAfterOf } from "../src/SourceLimits.ts"
@@ -73,8 +75,8 @@ interface Answers {
   readonly openverse?: InTurn
   readonly openverseToken?: InTurn
   readonly theMealDb?: InTurn
-  readonly pexelsSearch?: InTurn
-  readonly pexelsPhoto?: InTurn
+  readonly pixabaySearch?: InTurn
+  readonly pixabayPhoto?: InTurn
 }
 
 const goodSearch = json({ query: { pages: [commonsPage("Search.jpg", "cc-by-sa-4.0")] } })
@@ -83,35 +85,27 @@ const goodSearch = json({ query: { pages: [commonsPage("Search.jpg", "cc-by-sa-4
 const articles = (...found: readonly (readonly [title: string, file: string])[]): Answer =>
   json({ query: { pages: found.map(([title, pageimage], at) => ({ title, index: at + 1, pageimage })) } })
 
-/** A photo as Pexels documents it. */
-const pexelsPhoto = (id: number, alt: string, { width = 4000, height = 3000 } = {}) => {
-  const src = (query: string) => `https://images.pexels.com/photos/${id.toString()}/pexels-photo.jpeg${query}`
-  return {
-    id,
-    width,
-    height,
-    url: `https://www.pexels.com/photo/invented-${id.toString()}/`,
-    photographer: "Invented Photographer",
-    photographer_url: "https://www.pexels.com/@invented",
-    photographer_id: 7,
-    avg_color: "#978E82",
-    src: {
-      original: src(""),
-      large2x: src("?dpr=2&h=650&w=940"),
-      large: src("?h=650&w=940"),
-      medium: src("?h=350"),
-      small: src("?h=130"),
-      portrait: src("?fit=crop&h=1200&w=800"),
-      landscape: src("?fit=crop&h=627&w=1200"),
-      tiny: src("?fit=crop&h=200&w=280")
-    },
-    liked: false,
-    alt
-  }
-}
+/** A photo as Pixabay answers it, with the fields its documentation does not list; no heading with null. */
+const pixabayPhoto = (id: number, heading: string | null, extra: Readonly<Record<string, unknown>> = {}) => ({
+  id,
+  pageURL: `https://pixabay.com/photos/invented-${id.toString()}/`,
+  type: "photo",
+  tags: "soup, food",
+  previewURL: `https://cdn.pixabay.com/photo/${id.toString()}_150.jpg`,
+  webformatURL: `https://pixabay.com/get/web-${id.toString()}-1_640.jpg`,
+  largeImageURL: `https://pixabay.com/get/large-${id.toString()}-1_1280.jpg`,
+  imageWidth: 4000,
+  imageHeight: 3000,
+  user_id: 7,
+  user: "Invented Photographer",
+  ...(heading === null ? {} : { heading }),
+  description: "An invented description",
+  isAiGenerated: false,
+  isLowQuality: false,
+  ...extra
+})
 
-const pexelsFound = (...photos: readonly unknown[]): Answer =>
-  json({ page: 1, per_page: 30, total_results: photos.length, photos })
+const pixabayFound = (...hits: readonly unknown[]): Answer => json({ total: hits.length, totalHits: hits.length, hits })
 
 const defaults: Required<Answers> = {
   commonsSearch: goodSearch,
@@ -123,8 +117,8 @@ const defaults: Required<Answers> = {
   theMealDb: json({
     meals: [{ strImageSource: "https://commons.wikimedia.org/wiki/File:Meal.jpg" }, { strImageSource: null }]
   }),
-  pexelsSearch: pexelsFound(pexelsPhoto(11, "A bowl of borscht")),
-  pexelsPhoto: json(pexelsPhoto(11, "A bowl of borscht"))
+  pixabaySearch: pixabayFound(pixabayPhoto(11, "Bowl of borscht Photo")),
+  pixabayPhoto: pixabayFound(pixabayPhoto(11, "Bowl of borscht Photo"))
 }
 
 const isList = (answer: InTurn): answer is readonly Answer[] => Array.isArray(answer)
@@ -139,8 +133,8 @@ const sourceOf = (url: URL): keyof Answers => {
   if (url.hostname === "api.openverse.org") {
     return url.pathname === "/v1/auth_tokens/token/" ? "openverseToken" : "openverse"
   }
-  if (url.hostname === "api.pexels.com") {
-    return url.pathname === "/v1/search" ? "pexelsSearch" : "pexelsPhoto"
+  if (url.hostname === "pixabay.com") {
+    return url.searchParams.has("id") ? "pixabayPhoto" : "pixabaySearch"
   }
   return "theMealDb"
 }
@@ -167,12 +161,32 @@ const noKeptPauses = Layer.succeed(PhotoSourcePauses, {
   keep: () => Effect.void
 })
 
+/** Kept answers as Postgres keeps them, for the processes that share one store. */
+const memoryAnswers = () => {
+  const kept = new Map<string, { readonly answer: string; readonly until: number }>()
+  const layer = Layer.succeed(PhotoSourceAnswers, {
+    read: (request, now) =>
+      Effect.sync(() =>
+        Option.map(
+          Option.filter(Option.fromUndefinedOr(kept.get(request)), ({ until }) => until > now),
+          ({ answer }) => answer
+        )
+      ),
+    keep: (request, answer, until) =>
+      Effect.sync(() => {
+        kept.set(request, { answer, until })
+      })
+  })
+  return { kept, layer }
+}
+
 const setup = (
   answers: Answers = {},
   theMealDbKey = Option.some(Redacted.make("test-key")),
   media: Readonly<Record<string, Media>> | "hang" = {},
   openverse: Option.Option<typeof client> = Option.none(),
-  pexelsKey: Option.Option<Redacted.Redacted> = Option.none()
+  pixabayKey: Option.Option<Redacted.Redacted> = Option.none(),
+  store = memoryAnswers()
 ) => {
   const fetched: { readonly url: string; readonly userAgent: string | undefined }[] = []
   const requests: {
@@ -243,15 +257,17 @@ const setup = (
   const layer = PhotoSearch.layer.pipe(
     Layer.provide([
       noKeptPauses,
+      store.layer,
       http,
       fetcher,
-      Layer.succeed(PhotoSearchSettings, { userAgent: "test-agent", theMealDbKey, openverse, pexelsKey })
+      Layer.succeed(PhotoSearchSettings, { userAgent: "test-agent", theMealDbKey, openverse, pixabayKey })
     ])
   )
   return { layer, requests, fetched }
 }
 
-const find = (title = "Борщ") => Effect.flatMap(Effect.service(PhotoSearch), (photos) => photos.find({ title }))
+const find = (title = "Борщ") =>
+  Effect.flatMap(Effect.service(PhotoSearch), (photos) => photos.find({ title }, "picker"))
 
 const names = (candidates: readonly { readonly title: string }[]) => candidates.map((candidate) => candidate.title)
 
@@ -499,7 +515,7 @@ describe("PhotoSearch", () => {
     })
     return Effect.gen(function* () {
       const photos = yield* PhotoSearch
-      const [candidate] = (yield* photos.find({ title: "Борщ" })).candidates
+      const [candidate] = (yield* photos.find({ title: "Борщ" }, "picker")).candidates
       assert.isDefined(candidate)
       assert.deepStrictEqual(yield* photos.download(candidate, 10), jpeg)
       for (const imageUrl of [
@@ -808,17 +824,20 @@ describe("PhotoSearch after a 429", () => {
     })
     return Effect.gen(function* () {
       const photos = yield* PhotoSearch
-      yield* photos.find({ title: "apple" })
+      yield* photos.find({ title: "apple" }, "picker")
       const count = requests.filter(isWikimedia).length
       for (const attempt of [1, 2]) {
         const error = yield* Effect.flip(photos.preview(searchPhoto, 100))
         assert.strictEqual(error._tag, "FetchFailed", attempt.toString())
       }
       assert.strictEqual(fetched.length, 1)
-      assert.deepStrictEqual((yield* photos.find({ title: "banana" })).unavailable, ["wikipedia", "wikimediaCommons"])
+      assert.deepStrictEqual((yield* photos.find({ title: "banana" }, "picker")).unavailable, [
+        "wikipedia",
+        "wikimediaCommons"
+      ])
       assert.strictEqual(requests.filter(isWikimedia).length, count)
       yield* TestClock.adjust("1 minute")
-      assert.deepStrictEqual((yield* photos.find({ title: "banana" })).unavailable, [])
+      assert.deepStrictEqual((yield* photos.find({ title: "banana" }, "picker")).unavailable, [])
     }).pipe(Effect.provide(layer))
   })
 
@@ -831,7 +850,7 @@ describe("PhotoSearch after a 429", () => {
     const ref: PhotoRef = { _tag: "Openverse", imageId: OpenverseImageId.make(openverseImage.id) }
     return Effect.gen(function* () {
       const photos = yield* PhotoSearch
-      yield* photos.find({ title: "apple" })
+      yield* photos.find({ title: "apple" }, "picker")
       yield* Effect.flip(photos.preview(ref, 100))
       const again = yield* Effect.flip(photos.preview(ref, 100))
       assert.strictEqual(again._tag, "FetchRefused")
@@ -839,7 +858,7 @@ describe("PhotoSearch after a 429", () => {
         fetched.map(({ url }) => url),
         [openverseImage.thumbnail, flickr, openverseImage.thumbnail]
       )
-      assert.deepStrictEqual((yield* photos.find({ title: "banana" })).unavailable, [])
+      assert.deepStrictEqual((yield* photos.find({ title: "banana" }, "picker")).unavailable, [])
     }).pipe(Effect.provide(layer))
   })
 })
@@ -903,52 +922,71 @@ describe("PhotoSearch with a registered Openverse client", () => {
   })
 })
 
-describe("PhotoSearch with a Pexels key", () => {
-  const key = "invented-pexels-key"
-  const withPexels = (answers: Answers = {}, media: Readonly<Record<string, Media>> = {}) =>
-    setup(answers, Option.none(), media, Option.none(), Option.some(Redacted.make(key)))
-  const ref = (id: number): PhotoRef => ({ _tag: "Pexels", photoId: PexelsPhotoId.make(id) })
+describe("PhotoSearch with a Pixabay key", () => {
+  const key = "invented-pixabay-key"
+  const withPixabay = (answers: Answers = {}, media: Readonly<Record<string, Media>> = {}, store = memoryAnswers()) =>
+    setup(answers, Option.none(), media, Option.none(), Option.some(Redacted.make(key)), store)
+  const ref = (id: number): PhotoRef => ({ _tag: "Pixabay", photoId: PixabayPhotoId.make(id) })
   const borscht = { title: "Борщ", en: "borscht" }
-  const findDish = (dish: Dish) => Effect.flatMap(Effect.service(PhotoSearch), (photos) => photos.find(dish))
-  const pexelsRequests = (requests: readonly { readonly url: URL }[]) =>
-    requests.filter((request) => request.url.hostname.endsWith("pexels.com"))
+  const findDish = (dish: Dish, use: PhotoUse = "picker") =>
+    Effect.flatMap(Effect.service(PhotoSearch), (photos) => photos.find(dish, use))
+  const pixabayRequests = (requests: readonly { readonly url: URL }[]) =>
+    requests.filter((request) => request.url.hostname === "pixabay.com")
   const idsOf = (candidates: readonly { readonly ref: PhotoRef }[]) =>
-    candidates.flatMap((candidate) => (candidate.ref._tag === "Pexels" ? [candidate.ref.photoId] : []))
+    candidates.flatMap((candidate) => (candidate.ref._tag === "Pixabay" ? [candidate.ref.photoId] : []))
+  /** Wikipedia leads to no file, so no source before Pixabay has a fitting photo. */
+  const nothingBefore: Answers = { wikipedia: json({}) }
+  const web = (id: number, version = 1) => `https://pixabay.com/get/web-${id.toString()}-${version.toString()}_640.jpg`
+  const large = (id: number, version = 1) =>
+    `https://pixabay.com/get/large-${id.toString()}-${version.toString()}_1280.jpg`
+  const renewed = (id: number, version: number): Answer =>
+    pixabayFound({
+      ...pixabayPhoto(id, "Borscht Photo"),
+      webformatURL: web(id, version),
+      largeImageURL: large(id, version)
+    })
 
-  it.effect("sends Pexels nothing without a key, and has no Pexels photo to read", () => {
-    const { layer, requests } = setup()
+  it.effect("sends Pixabay nothing without a key, and has no Pixabay photo to read", () => {
+    const { layer, requests } = setup(nothingBefore)
     return Effect.gen(function* () {
       const photos = yield* PhotoSearch
-      assert.deepStrictEqual((yield* photos.find(borscht)).unavailable, [])
+      for (const use of ["picker", "suggestion", "retry"] as const) {
+        assert.deepStrictEqual((yield* photos.find(borscht, use)).unavailable, [])
+      }
       assert.isTrue(Option.isNone(yield* photos.resolve(ref(11))))
       assert.isTrue(Option.isNone(yield* photos.preview(ref(11), 1000)))
-      assert.deepStrictEqual(pexelsRequests(requests), [])
+      assert.deepStrictEqual(pixabayRequests(requests), [])
     }).pipe(Effect.provide(layer))
   })
 
-  it.effect("searches by the English name, with the key in the header to api.pexels.com only", () => {
-    const { layer, requests } = withPexels()
+  it.effect("searches food photos by the English name, with the key to pixabay.com only", () => {
+    const { layer, requests } = withPixabay()
     return Effect.gen(function* () {
       const { candidates } = yield* findDish(borscht)
-      const [search, ...more] = pexelsRequests(requests)
+      const [search, ...more] = pixabayRequests(requests)
       assert.deepStrictEqual(more, [])
-      assert.strictEqual(`${search?.url.origin ?? ""}${search?.url.pathname ?? ""}`, "https://api.pexels.com/v1/search")
-      assert.strictEqual(search?.url.searchParams.get("query"), "borscht")
-      assert.isNull(search?.url.searchParams.get("locale"))
+      assert.strictEqual(`${search?.url.origin ?? ""}${search?.url.pathname ?? ""}`, "https://pixabay.com/api/")
+      assert.deepStrictEqual(Object.fromEntries(search?.url.searchParams ?? []), {
+        key,
+        image_type: "photo",
+        safesearch: "true",
+        q: "borscht",
+        category: "food",
+        per_page: "30"
+      })
       for (const request of requests) {
-        assert.strictEqual(request.authorization, request.url.hostname === "api.pexels.com" ? key : undefined)
-        assert.notInclude(request.url.href, key)
+        assert.strictEqual(request.url.href.includes(key), request.url.hostname === "pixabay.com")
       }
       assert.deepStrictEqual(
-        candidates.find((candidate) => candidate.ref._tag === "Pexels"),
+        candidates.find((candidate) => candidate.ref._tag === "Pixabay"),
         {
           ref: ref(11),
-          title: "A bowl of borscht",
-          thumbnailUrl: "https://images.pexels.com/photos/11/pexels-photo.jpeg?h=350",
-          imageUrl: "https://images.pexels.com/photos/11/pexels-photo.jpeg?dpr=2&h=650&w=940",
+          title: "Bowl of borscht",
+          thumbnailUrl: web(11),
+          imageUrl: large(11),
           credit: {
-            license: "Pexels",
-            sourceUrl: "https://www.pexels.com/photo/invented-11/",
+            license: "Pixabay",
+            sourceUrl: "https://pixabay.com/photos/invented-11/",
             author: "Invented Photographer"
           }
         }
@@ -956,85 +994,170 @@ describe("PhotoSearch with a Pexels key", () => {
     }).pipe(Effect.provide(layer))
   })
 
-  it.effect("asks in Ukrainian for a dish with no English name", () => {
-    const { layer, requests } = withPexels()
+  it.effect("sends no name that is only in Ukrainian, and cuts a long search to what Pixabay takes", () => {
+    const { layer, requests } = withPixabay()
     return Effect.gen(function* () {
-      yield* find("Борщ")
-      assert.strictEqual(pexelsRequests(requests)[0]?.url.searchParams.get("locale"), "uk-UA")
+      assert.deepStrictEqual((yield* findDish({ title: "Борщ" })).unavailable, [])
+      assert.deepStrictEqual(pixabayRequests(requests), [])
+      yield* findDish({ title: "soup ".repeat(40) })
+      assert.strictEqual(pixabayRequests(requests)[0]?.url.searchParams.get("q")?.length, 100)
     }).pipe(Effect.provide(layer))
   })
 
   it.effect("puts fitting photos before Openverse and every other after it, wide ones first", () => {
-    const { layer } = withPexels({
-      pexelsSearch: pexelsFound(
-        pexelsPhoto(1, "A wooden table"),
-        pexelsPhoto(2, "Borscht in a pot", { width: 3000, height: 4000 }),
-        pexelsPhoto(3, "Borscht with sour cream", { width: 3000, height: 3000 })
+    const { layer } = withPixabay({
+      pixabaySearch: pixabayFound(
+        pixabayPhoto(1, "Wooden table Photo"),
+        pixabayPhoto(2, "Borscht in a pot Photo", { imageWidth: 3000, imageHeight: 4000 }),
+        pixabayPhoto(3, "Borscht with sour cream Photo", { imageWidth: 3000, imageHeight: 3000 })
       )
     })
     return Effect.gen(function* () {
-      const dish = { title: "Борщ", en: "borscht" }
-      const { candidates } = yield* findDish(dish)
+      const { candidates } = yield* findDish(borscht)
       assert.deepStrictEqual(names(candidates), [
         "Linked.jpg",
         "Search.jpg",
         "Borscht with sour cream",
         "Borscht in a pot",
         "Borscht",
-        "A wooden table"
+        "Wooden table"
       ])
-      assert.notInclude(names(fittingPhotos(dish, candidates)), "A wooden table")
+      assert.notInclude(names(fittingPhotos(borscht, candidates)), "Wooden table")
     }).pipe(Effect.provide(layer))
   })
 
-  it.effect("keeps the fitting photos among more than it offers", () => {
-    const others = Array.from({ length: 12 }, (_, at) => pexelsPhoto(at + 1, "A wooden table"))
-    const { layer } = withPexels({ pexelsSearch: pexelsFound(...others, pexelsPhoto(99, "Borscht")) })
+  it.effect("never offers an AI-made, low-quality or drawn one, and only offers one with no heading", () => {
+    const { layer } = withPixabay({
+      ...nothingBefore,
+      pixabaySearch: pixabayFound(
+        pixabayPhoto(1, "Borscht Photo", { isAiGenerated: true }),
+        pixabayPhoto(2, "Borscht Photo", { isLowQuality: true }),
+        pixabayPhoto(3, "Borscht Illustration"),
+        pixabayPhoto(4, "Borscht", { type: "illustration" }),
+        pixabayPhoto(5, null),
+        pixabayPhoto(6, "Borscht Photo")
+      )
+    })
     return Effect.gen(function* () {
-      const ids = idsOf((yield* findDish(borscht)).candidates)
-      assert.strictEqual(ids.length, 8)
-      assert.include(ids, PexelsPhotoId.make(99))
+      const { candidates } = yield* findDish(borscht, "suggestion")
+      assert.deepStrictEqual(idsOf(candidates), [PixabayPhotoId.make(6), PixabayPhotoId.make(5)])
+      assert.deepStrictEqual(idsOf(fittingPhotos(borscht, candidates)), [PixabayPhotoId.make(6)])
     }).pipe(Effect.provide(layer))
   })
 
-  it.effect("drops a photo without a photographer, a Pexels page or a Pexels image", () => {
-    const good = pexelsPhoto(1, "Borscht")
-    const { layer } = withPexels({
-      pexelsSearch: pexelsFound(
-        { ...good, id: 2, photographer: " " },
-        { ...good, id: 3, url: "https://elsewhere.example/photo/3/" },
-        { ...good, id: 4, src: { ...good.src, large2x: "https://live.staticflickr.com/4.jpg" } },
-        { ...good, id: 5, src: { ...good.src, medium: "http://images.pexels.com/5.jpg" } },
+  it.effect("drops a photo without a photographer, a Pixabay page or a Pixabay image", () => {
+    const good = pixabayPhoto(1, "Borscht Photo")
+    const { layer } = withPixabay({
+      pixabaySearch: pixabayFound(
+        { ...good, id: 2, user: " " },
+        { ...good, id: 3, pageURL: "https://elsewhere.example/photos/3/" },
+        { ...good, id: 4, largeImageURL: "https://live.staticflickr.com/4.jpg" },
+        { ...good, id: 5, webformatURL: "http://pixabay.com/get/5.jpg" },
         { ...good, id: -6 },
         "odd",
         good
       )
     })
     return Effect.gen(function* () {
-      assert.deepStrictEqual(idsOf((yield* findDish(borscht)).candidates), [PexelsPhotoId.make(1)])
+      assert.deepStrictEqual(idsOf((yield* findDish(borscht)).candidates), [PixabayPhotoId.make(1)])
     }).pipe(Effect.provide(layer))
   })
 
-  it.effect("reads a picked photo again by its id, and has none for one Pexels lost", () => {
-    const { layer, requests } = withPexels({
-      pexelsPhoto: [json(pexelsPhoto(11, "Borscht")), { body: "", status: 404 }]
+  it.effect("asks Pixabay for a suggestion only when the sources before it have no fitting photo", () => {
+    const fitting = withPixabay()
+    const none = withPixabay(nothingBefore)
+    return Effect.gen(function* () {
+      const skipped = yield* findDish(borscht, "suggestion").pipe(Effect.provide(fitting.layer))
+      assert.deepStrictEqual(idsOf(skipped.candidates), [])
+      assert.deepStrictEqual(pixabayRequests(fitting.requests), [])
+      const asked = yield* findDish(borscht, "suggestion").pipe(Effect.provide(none.layer))
+      assert.deepStrictEqual(idsOf(asked.candidates), [PixabayPhotoId.make(11)])
+      assert.strictEqual(pixabayRequests(none.requests).length, 1)
     })
+  })
+
+  it.effect("sends nothing on a later try, which reads only what was answered before", () => {
+    const { layer, requests } = withPixabay(nothingBefore)
+    return Effect.gen(function* () {
+      assert.deepStrictEqual(idsOf((yield* findDish(borscht, "retry")).candidates), [])
+      assert.deepStrictEqual(pixabayRequests(requests), [])
+      yield* findDish(borscht, "suggestion")
+      assert.deepStrictEqual(idsOf((yield* findDish(borscht, "retry")).candidates), [PixabayPhotoId.make(11)])
+      assert.strictEqual(pixabayRequests(requests).length, 1)
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("keeps a search for a day, for another process and after a restart", () => {
+    const store = memoryAnswers()
+    const first = withPixabay({}, {}, store)
+    const second = withPixabay({}, {}, store)
+    return Effect.gen(function* () {
+      const found = yield* findDish(borscht).pipe(Effect.provide(first.layer))
+      yield* TestClock.adjust("23 hours")
+      const again = yield* findDish({ title: "Borscht", en: " BORSCHT " }).pipe(Effect.provide(second.layer))
+      assert.deepStrictEqual(idsOf(again.candidates), idsOf(found.candidates))
+      assert.deepStrictEqual(pixabayRequests(second.requests), [])
+      yield* TestClock.adjust("2 hours")
+      yield* findDish(borscht).pipe(Effect.provide(withPixabay({}, {}, store).layer))
+      const third = withPixabay({}, {}, store)
+      yield* findDish(borscht).pipe(Effect.provide(third.layer))
+      assert.deepStrictEqual(pixabayRequests(third.requests), [])
+      assert.notInclude(inspect(store.kept, { depth: 20 }), key)
+      assert.notInclude(inspect(store.kept, { depth: 20 }), "borscht&")
+    })
+  })
+
+  it.effect("keeps a photo read by id for a day, and one Pixabay no longer has", () => {
+    const store = memoryAnswers()
+    const first = withPixabay({ pixabayPhoto: [renewed(11, 1), pixabayFound()] }, {}, store)
+    const second = withPixabay({}, {}, store)
+    return Effect.gen(function* () {
+      const read = (id: number) => Effect.flatMap(Effect.service(PhotoSearch), (photos) => photos.resolve(ref(id)))
+      assert.isTrue(Option.isSome(yield* read(11).pipe(Effect.provide(first.layer))))
+      assert.isTrue(Option.isNone(yield* read(12).pipe(Effect.provide(first.layer))))
+      assert.deepStrictEqual(Object.fromEntries(pixabayRequests(first.requests)[0]?.url.searchParams ?? []), {
+        key,
+        image_type: "photo",
+        safesearch: "true",
+        id: "11"
+      })
+      assert.isTrue(Option.isSome(yield* read(11).pipe(Effect.provide(second.layer))))
+      assert.isTrue(Option.isNone(yield* read(12).pipe(Effect.provide(second.layer))))
+      assert.deepStrictEqual(pixabayRequests(second.requests), [])
+    })
+  })
+
+  it.effect("reads a photo again once when its kept address stops working", () => {
+    const store = memoryAnswers()
+    const { layer, requests, fetched } = withPixabay(
+      { pixabayPhoto: [renewed(11, 1), renewed(11, 2)] },
+      { [large(11, 1)]: { status: 400 }, [web(11, 1)]: { status: 403 } },
+      store
+    )
     return Effect.gen(function* () {
       const photos = yield* PhotoSearch
-      const found = yield* photos.resolve(ref(11))
+      const old = yield* Effect.flatMap(photos.resolve(ref(11)), Effect.fromOption)
+      assert.deepStrictEqual(yield* photos.download(old, 1000), jpeg)
+      assert.deepStrictEqual(yield* photos.download(old, 1000), jpeg)
+      assert.strictEqual(pixabayRequests(requests).length, 2)
       assert.deepStrictEqual(
-        Option.map(found, (photo) => photo.credit.license),
-        Option.some("Pexels" as const)
+        fetched.map(({ url }) => url),
+        [large(11, 1), large(11, 2), large(11, 1), large(11, 2)]
       )
-      assert.strictEqual(pexelsRequests(requests)[0]?.url.href, "https://api.pexels.com/v1/photos/11")
-      assert.strictEqual(requests[0]?.authorization, key)
-      assert.isTrue(Option.isNone(yield* photos.resolve(ref(12))))
+      // The new answer is the one kept from now on.
+      const now = yield* Effect.flatMap(photos.resolve(ref(11)), Effect.fromOption)
+      assert.strictEqual(now.imageUrl, large(11, 2))
     }).pipe(Effect.provide(layer))
   })
 
-  it.effect("previews and downloads from images.pexels.com only, after redirects too", () => {
-    const large = "https://images.pexels.com/photos/11/pexels-photo.jpeg?dpr=2&h=650&w=940"
-    const { layer, fetched } = withPexels({}, { [large]: { location: "https://live.staticflickr.com/1.jpg" } })
+  it.effect("previews and downloads from Pixabay's two hosts only, after redirects too", () => {
+    const { layer, fetched } = withPixabay(
+      {},
+      {
+        [web(11)]: { location: "https://cdn.pixabay.com/photo/11_640.jpg" },
+        [large(11)]: { location: "https://live.staticflickr.com/1.jpg" }
+      }
+    )
     return Effect.gen(function* () {
       const photos = yield* PhotoSearch
       const found = yield* Effect.flatMap(photos.resolve(ref(11)), Effect.fromOption)
@@ -1043,96 +1166,139 @@ describe("PhotoSearch with a Pexels key", () => {
       assert.strictEqual(refused._tag, "FetchRefused")
       assert.deepStrictEqual(
         fetched.map(({ url }) => new URL(url).hostname),
-        ["images.pexels.com", "images.pexels.com"]
+        ["pixabay.com", "cdn.pixabay.com", "pixabay.com"]
       )
     }).pipe(Effect.provide(layer))
   })
 
   const failures: readonly (readonly [string, Answer, string])[] = [
     ["is down", { body: "", status: 500 }, "status-500"],
-    ["refuses the key", { body: "", status: 401 }, "status-401"],
+    ["refuses the key", { body: "[ERROR 400] Invalid or missing API key", status: 400 }, "status-400"],
+    ["is over its limit", { body: "API rate limit exceeded", status: 429 }, "status-429"],
     ["redirects", { body: "", status: 302, headers: { location: "https://elsewhere.example/" } }, "status-302"],
     ["answers nonsense", { body: "<html>" }, "unreadable"],
     ["never answers", "hang", "timeout"]
   ]
 
   for (const [name, answer, reason] of failures) {
-    it.effect(`goes on without Pexels when it ${name}, logging a code only`, () => {
+    it.effect(`goes on without Pixabay when it ${name}, logging a code only and keeping nothing`, () => {
       const logged: string[] = []
       const logger = Logger.layer([
         Logger.make((options) => {
           logged.push(Logger.formatJson.log(options))
         })
       ])
-      const { layer } = withPexels({ pexelsSearch: answer })
+      const store = memoryAnswers()
+      const { layer } = withPixabay({ pixabaySearch: answer }, {}, store)
       return Effect.gen(function* () {
         const fiber = yield* Effect.forkChild(findDish(borscht))
         yield* TestClock.adjust("1 minute")
         const result = yield* Fiber.join(fiber)
-        assert.deepStrictEqual(result.unavailable, ["pexels"])
+        assert.deepStrictEqual(result.unavailable, ["pixabay"])
         assert.isNotEmpty(result.candidates)
         assert.include(logged.join("\n"), `"reason":"${reason}"`)
         assert.notInclude(logged.join("\n"), key)
+        assert.strictEqual(store.kept.size, 0)
       }).pipe(Effect.provide(Layer.merge(layer, logger)))
     })
   }
 
-  it.effect("keeps the key out of the error of a request that fails", () => {
-    const { layer } = withPexels({ pexelsPhoto: "broken" })
+  it.effect("waits after a 429 as long as X-RateLimit-Reset says", () => {
+    const { layer, requests } = withPixabay({
+      pixabaySearch: [{ body: "", status: 429, headers: { "x-ratelimit-reset": "40" } }, pixabayFound()]
+    })
     return Effect.gen(function* () {
-      const photos = yield* PhotoSearch
-      const error = yield* Effect.flip(photos.resolve(ref(11)))
-      assert.strictEqual(error.reason, "network")
-      assert.notInclude(inspect(error, { depth: 20, showHidden: true }), key)
+      assert.deepStrictEqual((yield* findDish(borscht)).unavailable, ["pixabay"])
+      yield* TestClock.adjust("39 seconds")
+      assert.deepStrictEqual((yield* findDish({ title: "x", en: "soup" })).unavailable, ["pixabay"])
+      assert.strictEqual(pixabayRequests(requests).length, 1)
+      yield* TestClock.adjust("1 second")
+      assert.deepStrictEqual((yield* findDish({ title: "x", en: "soup" })).unavailable, [])
+      assert.strictEqual(pixabayRequests(requests).length, 2)
     }).pipe(Effect.provide(layer))
   })
 
-  it.effect("tells the fetch client to follow no redirect with the key", () => {
-    const redirects: (RequestInit["redirect"] | undefined)[] = []
-    const fetch = Layer.succeed(FetchHttpClient.Fetch, (_: unknown, init?: RequestInit) => {
-      redirects.push(init?.redirect)
-      return Promise.resolve(new Response("", { status: 404 }))
-    })
-    const layer = PhotoSearch.layer.pipe(
-      Layer.provide([
-        noKeptPauses,
-        FetchHttpClient.layer.pipe(Layer.provide(fetch)),
-        GuardedFetch.layer.pipe(
-          Layer.provide([
-            Layer.succeed(DnsResolver, { resolve: () => Effect.succeed([]) }),
-            Layer.succeed(HttpsTransport, { send: () => Effect.never })
-          ])
-        ),
-        Layer.succeed(PhotoSearchSettings, {
-          userAgent: "test-agent",
-          theMealDbKey: Option.none(),
-          openverse: Option.none(),
-          pexelsKey: Option.some(Redacted.make(key))
+  /** What the real fetch client does with a Pixabay request, with every other source finding nothing. */
+  const behaviours: readonly (readonly [string, (url: string, signal: AbortSignal) => Promise<Response>])[] = [
+    ["fails, naming the address", (url) => Promise.reject(new TypeError(`fetch failed: ${url}`))],
+    [
+      "never answers",
+      (url, signal) =>
+        new Promise((_, reject) => {
+          signal.addEventListener("abort", () => {
+            reject(new Error(`aborted: ${url}`))
+          })
+        })
+    ],
+    ["redirects to the same address", (url) => Promise.resolve(Response.redirect(url, 302))]
+  ]
+
+  for (const [name, behave] of behaviours) {
+    it.effect(`keeps the key out of every span, log and error when a request ${name}`, () => {
+      const sent: (readonly [url: string, redirect: RequestInit["redirect"]])[] = []
+      const fetch = Layer.succeed(FetchHttpClient.Fetch, (input: unknown, init?: RequestInit) => {
+        const url = String(input)
+        if (new URL(url).hostname !== "pixabay.com") {
+          return Promise.resolve(new Response("{}", { status: 200 }))
+        }
+        sent.push([url, init?.redirect])
+        return behave(url, init?.signal ?? new AbortController().signal)
+      })
+      const spans: Tracer.Span[] = []
+      const tracer = Tracer.make({
+        span: (options) => {
+          const span = new Tracer.NativeSpan(options)
+          spans.push(span)
+          return span
+        }
+      })
+      const logged: string[] = []
+      const logger = Logger.layer([
+        Logger.make((options) => {
+          logged.push(Logger.formatJson.log(options), inspect(options, { depth: 20 }))
         })
       ])
-    )
-    return Effect.gen(function* () {
-      const photos = yield* PhotoSearch
-      assert.isTrue(Option.isNone(yield* photos.resolve(ref(11))))
-      assert.deepStrictEqual(redirects, ["manual"])
-    }).pipe(Effect.provide(layer))
-  })
-
-  it.effect("answers an equal search from the kept answer, ordered for the dish asked about", () => {
-    const { layer, requests } = withPexels()
-    return Effect.gen(function* () {
-      yield* findDish(borscht)
-      yield* findDish({ title: "Borscht", en: " BORSCHT " })
-      assert.strictEqual(pexelsRequests(requests).length, 1)
-    }).pipe(Effect.provide(layer))
-  })
-
-  it.effect("leaves Pexels alone after a 429", () => {
-    const { layer, requests } = withPexels({ pexelsSearch: { body: "", status: 429 } })
-    return Effect.gen(function* () {
-      assert.deepStrictEqual((yield* findDish(borscht)).unavailable, ["pexels"])
-      assert.deepStrictEqual((yield* findDish({ title: "x", en: "soup" })).unavailable, ["pexels"])
-      assert.strictEqual(pexelsRequests(requests).length, 1)
-    }).pipe(Effect.provide(layer))
-  })
+      const layer = PhotoSearch.layer.pipe(
+        Layer.provide([
+          noKeptPauses,
+          memoryAnswers().layer,
+          FetchHttpClient.layer.pipe(Layer.provide(fetch)),
+          GuardedFetch.layer.pipe(
+            Layer.provide([
+              Layer.succeed(DnsResolver, { resolve: () => Effect.succeed([]) }),
+              Layer.succeed(HttpsTransport, { send: () => Effect.never })
+            ])
+          ),
+          Layer.succeed(PhotoSearchSettings, {
+            userAgent: "test-agent",
+            theMealDbKey: Option.none(),
+            openverse: Option.none(),
+            pixabayKey: Option.some(Redacted.make(key))
+          })
+        ])
+      )
+      return Effect.gen(function* () {
+        const photos = yield* PhotoSearch
+        const finding = yield* Effect.forkChild(photos.find(borscht, "picker").pipe(Effect.withSpan("test")))
+        const resolving = yield* Effect.forkChild(Effect.flip(photos.resolve(ref(11))).pipe(Effect.withSpan("test")))
+        yield* TestClock.adjust("1 minute")
+        const found = yield* Fiber.join(finding)
+        const error = yield* Fiber.join(resolving)
+        assert.include(found.unavailable, "pixabay")
+        assert.strictEqual(error._tag, "SourceUnavailable")
+        // Both requests carried the key, and neither would follow a redirect.
+        assert.deepStrictEqual(
+          sent.map(([url, redirect]) => [url.includes(key), redirect]),
+          [
+            [true, "manual"],
+            [true, "manual"]
+          ]
+        )
+        assert.isAtLeast(spans.length, 2)
+        const seen = inspect([spans, found, error, logged], { depth: 30, showHidden: true })
+        assert.include(seen, "PhotoSearch.resolve")
+        assert.notInclude(seen, key)
+      }).pipe(Effect.provide(Layer.merge(layer, logger)), Effect.withTracer(tracer))
+    })
+  }
 })

@@ -37,15 +37,15 @@ describe("the Silpo cards in Telegram", () => {
   })
 })
 
-describe("the caption of a Pexels photo", () => {
-  it("names the photographer and links the word Pexels to the photo's page", () => {
+describe("the caption of a Pixabay photo", () => {
+  it("names the photographer and links the word Pixabay to the photo's page", () => {
     const caption = photoCaption(
       "Borscht",
       {
         mediaId: MediaId.make("8d7a1c52-19b7-4f0e-9a43-2d3b6c5e7f10"),
-        source: "pexels",
-        license: "Pexels",
-        sourceUrl: "https://www.pexels.com/photo/invented-11/?a=1&b=2",
+        source: "pixabay",
+        license: "Pixabay",
+        sourceUrl: "https://pixabay.com/photos/invented-11/?a=1&b=2",
         author: "Invented <Photographer>"
       },
       "uk"
@@ -53,7 +53,7 @@ describe("the caption of a Pexels photo", () => {
 
     assert.strictEqual(
       caption,
-      '<b>Borscht</b>\nФото: Invented &lt;Photographer&gt; · <a href="https://www.pexels.com/photo/invented-11/?a=1&amp;b=2">Pexels</a>'
+      '<b>Borscht</b>\nФото: Invented &lt;Photographer&gt; · <a href="https://pixabay.com/photos/invented-11/?a=1&amp;b=2">Pixabay</a>'
     )
   })
 })

@@ -171,11 +171,11 @@ export const photoCaption = (title: string, photo: RecipeImage, locale: Locale):
   // A link too long to keep whole is left out rather than cut.
   const link = url === null || url.length > 500 ? null : escapeHtml(url)
   const address = link === null ? [] : [link]
-  // Pexels asks for its name to be the link; another license is named beside the address.
+  // Pixabay is credited with its name as the link; another license is named beside the address.
   const license =
     photo.license === "uploaded"
       ? address
-      : photo.license === "Pexels"
+      : photo.license === "Pixabay"
         ? [link === null ? photo.license : `<a href="${link}">${photo.license}</a>`]
         : [photo.license, ...address]
   const credit = [...(author === null ? [] : [escapeHtml(clip(author, 200))]), ...license].join(" · ")
