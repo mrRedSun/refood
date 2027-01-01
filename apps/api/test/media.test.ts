@@ -1,7 +1,15 @@
 import { NodeFileSystem } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
 import type { MediaRepository } from "@refood/db"
-import { HouseholdId, type MediaId, MemberId, PhotoSourceAnswers, PhotoSourcePauses } from "@refood/domain"
+import {
+  HouseholdId,
+  type MediaId,
+  MemberId,
+  PhotoRef,
+  PhotoSourceAnswers,
+  PhotoSourcePauses,
+  PixabayPhotoId
+} from "@refood/domain"
 import {
   BodyTooLarge,
   DnsResolver,
@@ -163,7 +171,7 @@ const View = Schema.Struct({
   image: Schema.NullOr(Image)
 })
 const Found = Schema.Struct({
-  candidates: Schema.Array(Schema.Struct({ ref: Schema.Unknown, thumbnailUrl: Schema.String })),
+  candidates: Schema.Array(Schema.Struct({ ref: PhotoRef, thumbnailUrl: Schema.String })),
   unavailable: Schema.Array(Schema.String)
 })
 const Changes = Schema.Array(Schema.Struct({ _tag: Schema.String }))
@@ -446,7 +454,7 @@ describe("Pixabay photos", () => {
         const found = yield* body(Found, yield* Effect.flatMap(search("?q=soup"), text))
         const offer = found.candidates.find((candidate) => candidate.ref._tag === "Pixabay")
         assert.isDefined(offer)
-        assert.deepStrictEqual(offer.ref, { _tag: "Pixabay", photoId: 11 })
+        assert.deepStrictEqual(offer.ref, PhotoRef.cases.Pixabay.make({ photoId: PixabayPhotoId.make(11) }))
         const preview = yield* app.request("GET", offer.thumbnailUrl, { session: olena })
         assert.strictEqual(preview.status, 200)
 
