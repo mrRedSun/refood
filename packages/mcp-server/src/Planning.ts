@@ -4,6 +4,8 @@ import {
   batchPrepTray,
   type GenerateList,
   type IsoDate,
+  type KitchenNoteId,
+  KitchenNoteNotFound,
   type ItemPatch,
   type MealSlot,
   type MealSlotId,
@@ -67,6 +69,19 @@ export const pantryItems = Effect.flatMap(PlanningStore, (store) => store.pantry
 export const changePantry = (changes: readonly PantryChange[]) =>
   Effect.flatMap(PlanningStore, (store) => store.pantry.apply(changes))
 
+/** The Household's KitchenNotes, the newest first. */
+export const kitchenNotes = Effect.flatMap(PlanningStore, (store) =>
+  Effect.map(store.notes.list, (notes) => notes.toReversed())
+)
+
+export const removeKitchenNote = Effect.fn("Planning.removeKitchenNote")(function* (
+  id: KitchenNoteId,
+  version: AggregateVersion
+) {
+  const store = yield* PlanningStore
+  yield* store.notes.remove(id, version).pipe(Effect.catchTag("NotFound", () => Effect.fail(new KitchenNoteNotFound())))
+})
+
 /** Reads the live Recipes the slots name. A deleted or foreign one is left out of the lookup. */
 const recipeLookup = Effect.fnUntraced(function* (slots: readonly MealSlot[]) {
   const store = yield* PlanningStore
@@ -107,7 +122,7 @@ export const weekView = Effect.fn("Planning.weekView")(function* (weekStart: Iso
     planId: Option.map(week, ({ plan }) => plan.id),
     slots: slots.map((slot) => ({ slot, macros: Option.fromNullishOr(macros.slots.get(slot.id)) })),
     days: macros.days,
-    week: macros.week,
+    week: macros.dailyAverage,
     batches: batchPrepTray(slots).map((batch) => ({
       recipeId: batch.recipeId,
       slotIds: batch.slots.map((slot) => slot.id),

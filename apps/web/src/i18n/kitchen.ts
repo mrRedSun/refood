@@ -64,7 +64,7 @@ export interface KitchenStrings {
     readonly resumeImport: string
   }
   readonly facts: {
-    readonly perServing: string
+    readonly perPerson: string
     readonly kcal: string
     readonly protein: string
     readonly fat: string
@@ -75,7 +75,7 @@ export interface KitchenStrings {
     readonly uncounted: (names: string) => string
     /** Beside a total that is a lower bound. */
     readonly notCounted: (count: number) => string
-    readonly kcalPerServing: string
+    readonly kcalPerPerson: string
     /** What the figures count, under a Recipe's serving. */
     readonly asListed: string
     readonly approximateHint: string
@@ -114,7 +114,7 @@ export interface KitchenStrings {
     readonly preparation: string
     readonly substitutes: string
     readonly source: string
-    readonly nutritionForAmount: string
+    readonly nutritionPerPerson: string
     readonly nutritionPer100g: string
     /** `kcal` may carry its mark of approximation. */
     readonly nutritionLine: (kcal: string, protein: string, fat: string, carbs: string) => string

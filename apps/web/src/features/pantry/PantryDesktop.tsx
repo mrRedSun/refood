@@ -127,7 +127,7 @@ export const PantryDesktop = ({ view }: { readonly view: PantryView }) => {
       }
     >
       <div className="flex min-h-0 flex-1">
-        <div className="@container flex min-w-0 flex-1 scroll-pb-28 flex-col overflow-y-auto">
+        <div className="@container flex min-w-0 flex-1 scroll-pb-28 flex-col overflow-y-auto has-[[data-dock]:focus-within]:scroll-pb-0">
           <Columns view={view} />
           {/* As wide as two of the four columns, so its edges are theirs. */}
           {view.state._tag === "Failed" ? null : (

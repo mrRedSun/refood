@@ -7,6 +7,7 @@ import {
   copyWeek,
   currentList,
   generateList,
+  kitchenNotes,
   matchList,
   pantryItems,
   patchItem,
@@ -15,6 +16,7 @@ import {
   putSlots,
   recorded,
   removeItem,
+  removeKitchenNote,
   removeSlot,
   syncList,
   undo,
@@ -153,6 +155,22 @@ const PantryHandlers = HttpApiBuilder.group(
   })
 )
 
+const KitchenNoteHandlers = HttpApiBuilder.group(
+  RefoodApi,
+  "kitchenNotes",
+  Effect.fn(function* (handlers) {
+    const inStore = yield* storeRunner
+
+    return handlers
+      .handle("list", () => inStore(kitchenNotes))
+      .handle("remove", ({ params, query }) =>
+        inStore(
+          Effect.map(recorded(removeKitchenNote(params.id, query.version)), ({ checkpointId }) => ({ checkpointId }))
+        )
+      )
+  })
+)
+
 const CheckpointHandlers = HttpApiBuilder.group(
   RefoodApi,
   "checkpoints",
@@ -171,4 +189,10 @@ const CheckpointHandlers = HttpApiBuilder.group(
   })
 )
 
-export const PlanningHandlers = Layer.mergeAll(PlanHandlers, ShoppingListHandlers, PantryHandlers, CheckpointHandlers)
+export const PlanningHandlers = Layer.mergeAll(
+  PlanHandlers,
+  ShoppingListHandlers,
+  PantryHandlers,
+  KitchenNoteHandlers,
+  CheckpointHandlers
+)

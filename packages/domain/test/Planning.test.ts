@@ -95,17 +95,30 @@ describe("planShopping", () => {
 })
 
 describe("planMacros", () => {
-  it("rolls slots into days and the week, uses an override, and marks a missing Recipe", () => {
+  // One serving of Борщ is a quarter of 235 kcal. Сирники's override, 1000 kcal, is for two servings.
+  const borshch = 235 / 4
+  const syrnyky = 500
+
+  it("counts what one person eats: one serving of each dish, whatever the slot serves", () => {
     const macros = planMacros(week, recipeOf, referenceFoods)
-    // Day 0: half of Борщ (400 g at 40 kcal + 300 g at 25 kcal = 235 kcal for 4 servings).
-    assert.approximately(macros.days[0]?.totals.kcal ?? 0, 235 / 2, 1e-9)
+    assert.deepStrictEqual(
+      week.map((planned) => macros.slots.get(planned.id)?.totals.kcal),
+      [borshch, borshch, syrnyky, undefined, 0]
+    )
+    assert.approximately(macros.days[0]?.totals.kcal ?? 0, borshch, 1e-9)
     assert.strictEqual(macros.days[0]?._tag, "Complete")
-    // Day 1: two servings of Сирники use the override, which is for the whole Recipe.
-    assert.approximately(macros.days[1]?.totals.kcal ?? 0, 1000, 1e-9)
+    assert.approximately(macros.days[1]?.totals.kcal ?? 0, syrnyky, 1e-9)
     assert.strictEqual(macros.days[3]?._tag, "Partial")
     assert.strictEqual(macros.days[5]?._tag, "Complete")
-    assert.approximately(macros.week.totals.kcal, 235 / 2 + 1000 + 235, 1e-9)
-    assert.strictEqual(macros.week._tag, "Partial")
+  })
+
+  it("gives the week as an average day, over the days that have a dish", () => {
+    const macros = planMacros(week, recipeOf, referenceFoods)
+    // Days 0 to 3. The missing Recipe's day counts for nothing and marks the figure as a lower bound.
+    assert.approximately(macros.dailyAverage.totals.kcal, (borshch + syrnyky + borshch) / 4, 1e-9)
+    assert.strictEqual(macros.dailyAverage._tag, "Partial")
+    const empty = planMacros([slot(1, "lunch", null, 2)], recipeOf, referenceFoods)
+    assert.deepStrictEqual([empty.dailyAverage._tag, empty.dailyAverage.totals.kcal], ["Complete", 0])
   })
 })
 

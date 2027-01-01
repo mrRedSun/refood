@@ -27,13 +27,26 @@ const fromMore = async (user: ReturnType<typeof userEvent.setup>, name: string) 
 }
 const inUkrainian = "Recipe language: Українська"
 
+describe("the nutrition of a Recipe", () => {
+  it("is one person's, and stays so at any number of servings", async () => {
+    const { user } = open(detail)
+    const figure = () => screen.getByText("kcal per person").closest("li")?.textContent
+    await screen.findByText("kcal per person")
+    const written = figure()
+    await user.click(screen.getByRole("button", { name: "More servings" }))
+    await user.click(screen.getByRole("button", { name: "More servings" }))
+    await user.click(screen.getByRole("button", { name: "More servings" }))
+    expect(figure()).toBe(written)
+  })
+})
+
 describe("the library", () => {
   it("lists recipes with tabular facts and filters them", async () => {
     const list = vi.fn<RecipeApiShape["list"]>((query) => Effect.succeed(query === "borsch" ? [] : [syrnyky]))
     const { user, router } = open("/recipes", { recipes: { list } })
     expect(await screen.findByRole("button", { name: /Syrnyky/ })).toBeDefined()
     // The sugar has no figures of its own, so the food's are taken, weighed by the spoon.
-    expect(screen.getByRole("button", { name: /Syrnyky/ }).textContent).toContain("≈\u00a0399 kcal")
+    expect(screen.getByRole("button", { name: /Syrnyky/ }).textContent).toContain("≈\u00a0399 kcal per person")
     await user.type(screen.getByRole("searchbox", { name: "Search recipes" }), "syr")
     await waitFor(() => {
       expect(list).toHaveBeenLastCalledWith("syr")

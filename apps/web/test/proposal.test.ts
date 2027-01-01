@@ -97,14 +97,20 @@ describe("a proposed change", () => {
     [
       { items: [{ productId: "plain", quantity: 3, companyId: "co-1", branchId: "br-1" }] },
       "Change the Silpo cart",
-      ["Plain milk: 3 in the cart"]
+      ["Plain milk: at least 3 in the cart"]
+    ],
+    [
+      { items: [{ productId: "plain", quantity: 2 }], mode: "fill" },
+      "Change the Silpo cart",
+      ["Plain milk: at least 2 in the cart"]
     ],
     [
       {
         items: [
           { productId: "plain", quantity: 1.5 },
           { productId: "salmon", quantity: 0 }
-        ]
+        ],
+        mode: "set"
       },
       "Change the Silpo cart",
       ["Remove: Salmon fillet", "Plain milk: 1.5 in the cart"]
@@ -117,7 +123,7 @@ describe("a proposed change", () => {
     const titles = Array.from({ length: 12 }, (_, index) => `Продукт ${String(index + 1)}`)
     const products = new Map(titles.map((title, index) => [SilpoProductId.make(`p${String(index)}`), title]))
     const items = titles.map((_, index) => ({ productId: `p${String(index)}`, quantity: index % 3 === 0 ? 0 : index }))
-    const change = Option.getOrThrow(parseProposal({ tool: "silpo_sync_cart", input: { items } }))
+    const change = Option.getOrThrow(parseProposal({ tool: "silpo_sync_cart", input: { items, mode: "set" } }))
     const description = Option.getOrThrow(
       describeChange(change, known, { notes: new Map(), suggestions: new Map(), products }, { t: uk, locale: "uk" })
     )
@@ -156,6 +162,7 @@ describe("a proposed change", () => {
     ["an empty slot", "remove_meal_slot", { ...slot, day: 3 }],
     ["another version of the list", "update_shopping_list_items", { ...list, version: 2, items: [] }],
     ["a cart product with no name", "silpo_sync_cart", { items: [{ productId: "other", quantity: 0 }] }],
+    ["a fill that cannot remove", "silpo_sync_cart", { items: [{ productId: "plain", quantity: 0 }], mode: "fill" }],
     [
       "a note the chat never showed",
       "update_kitchen_notes",

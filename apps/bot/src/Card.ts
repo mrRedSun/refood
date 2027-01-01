@@ -1,10 +1,12 @@
 import {
   type Amount,
+  type ChatCard,
   clipText,
   type Confidence,
   type Heat,
   type Ingredient,
   type Locale,
+  namedCartChange,
   pantryChangeKind,
   energyFigure,
   pantryDisplayAmount,
@@ -13,11 +15,13 @@ import {
   type PantryShown,
   type PantryStock,
   type ProductCandidate,
+  ProposedCart,
+  type ProposedAction,
+  productTitles,
   type ProductSearch,
   type RecipeContent,
   type RecipeImage,
   type RecipeStep,
-  recipeTotal,
   type FoodLookup,
   servingTotal,
   stepSentence,
@@ -25,7 +29,7 @@ import {
   uncountedLines
 } from "@refood/domain"
 import type { ImportDraft, RecipeDetails } from "@refood/importer"
-import { DateTime, Option } from "effect"
+import { DateTime, Option, Schema } from "effect"
 import { type Messages, messages } from "./Messages.ts"
 import { escapeHtml, telegramLimit } from "./Text.ts"
 
@@ -118,23 +122,17 @@ const stepLines = (
 /** What a message shows of a Recipe: an import's draft, or the content of a chat card. */
 type ShownRecipe = Pick<ImportDraft, "title" | "locale" | "servings" | "ingredients" | "steps"> & RecipeDetails
 
-/** The calories of a serving, or of the whole dish when its servings are not known. */
+/** One person's calories. None when the servings are not known, since only a total could be given. */
 const energyLines = (recipe: ShownRecipe, locale: Locale, foods: FoodLookup): readonly string[] => {
   const text = messages[locale]
-  if (recipe.ingredients.length === 0) {
+  if (recipe.ingredients.length === 0 || Option.isNone(recipe.servings)) {
     return []
   }
-  const total = Option.match(recipe.servings, {
-    onNone: () => ({ per: "dish" as const, value: recipeTotal(recipe, foods) }),
-    onSome: (servings) => ({
-      per: "serving" as const,
-      value: servingTotal({ ingredients: recipe.ingredients, servings }, foods)
-    })
-  })
-  const missing = uncountedLines(total.value)
+  const serving = servingTotal({ ingredients: recipe.ingredients, servings: recipe.servings.value }, foods)
+  const missing = uncountedLines(serving)
   return [
     [
-      ...Option.toArray(Option.map(energyFigure(locale, total.value), (figure) => text.energy(figure, total.per))),
+      ...Option.toArray(Option.map(energyFigure(locale, serving), text.energy)),
       ...(missing === 0 ? [] : [text.notCounted(missing)])
     ].join(" · ")
   ]
@@ -223,6 +221,39 @@ const dayName = (weekStart: string, day: number, locale: Locale): string =>
   new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(
     DateTime.toDateUtc(DateTime.add(DateTime.makeUnsafe(weekStart), { days: day }))
   )
+
+const decodeCart = Schema.decodeUnknownOption(ProposedCart)
+
+/** What the reply says beside a proposed change, and whether it gets a button. */
+export type Offer =
+  | { readonly _tag: "Button" }
+  /** A cart change, with every product it would change. */
+  | { readonly _tag: "Listed"; readonly text: string }
+  /** A cart change with a product nobody can name, which is not to be applied. */
+  | { readonly _tag: "Unnamed"; readonly text: string }
+
+export const offerOf = (action: ProposedAction, cards: readonly ChatCard[], locale: Locale): Offer => {
+  if (action.tool !== "silpo_sync_cart") return { _tag: "Button" }
+  const text = messages[locale]
+  const titles = productTitles(cards)
+  const amount = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 })
+  return Option.match(
+    Option.flatMap(decodeCart(action.input), (cart) => namedCartChange(cart, titles)),
+    {
+      onNone: (): Offer => ({ _tag: "Unnamed", text: text.cartUnnamed }),
+      onSome: (named): Offer => ({
+        _tag: "Listed",
+        // Every line, however long: a product left out would be changed unseen.
+        text: [
+          text.cartProposed,
+          ...named.map(({ quantity, title }) =>
+            quantity === 0 ? `• ${text.cartRemove(title)}` : `• ${title} × ${amount.format(quantity)}`
+          )
+        ].join("\n")
+      })
+    }
+  )
+}
 
 /** A card that reads as a few lines of plain text in the reply. A Recipe is sent on its own. */
 export type ShortCard = Exclude<

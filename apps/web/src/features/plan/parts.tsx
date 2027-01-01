@@ -16,7 +16,7 @@ export const Totals = ({ total }: { readonly total: MacroTotalView }) => {
         onSome: (figure) => (
           <>
             <span className="font-semibold text-text">
-              {figure} {t.kitchen.facts.kcal}
+              {figure} {t.kitchen.facts.kcalPerPerson}
             </span>
             {" · "}
             {t.plan.macros(

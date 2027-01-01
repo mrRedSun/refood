@@ -182,7 +182,7 @@ export const recipeTools = Effect.gen(function* () {
     ...recipeListTools,
     defineTool({
       name: "get_recipe",
-      description: `One Recipe with its current content, revision id and version, and nutritionPerServing: the figures screens show, approximate ones marked, Partial ones a lower bound naming what is not counted. ${stepReferences}`,
+      description: `One Recipe with its current content, revision id and version, and nutritionPerServing: one person's figures, as screens show them, never to be multiplied into a total; approximate ones marked, Partial ones a lower bound naming what is not counted. ${stepReferences}`,
       input: Schema.Struct({ id: RecipeId }),
       scopes: ["recipes:read"],
       readOnly: true,

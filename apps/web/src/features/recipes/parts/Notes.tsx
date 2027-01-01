@@ -15,17 +15,17 @@ const Note = ({ title, children }: { readonly title: string; readonly children: 
 )
 
 /**
- * Tips, equipment, storage and what a serving holds, each only when the Recipe has it, and then the
+ * Tips, equipment, storage and what one person gets, each only when the Recipe has it, and then the
  * photo's credit, which its licence requires beside it.
  */
 export const Notes = ({
   content,
-  counted,
+  written,
   photo
 }: {
   readonly content: RecipeContent
-  /** What the nutrition is counted from: the Recipe as written, not its translation. */
-  readonly counted: RecipeContent
+  /** What the nutrition is counted from: the Recipe as written, neither translated nor scaled. */
+  readonly written: RecipeContent
   readonly photo: Option.Option<RecipePhoto>
 }) => {
   const foods = useFoods()
@@ -56,17 +56,17 @@ export const Notes = ({
           <p lang={lang}>{content.storage}</p>
         </Note>
       )}
-      {Option.match(perServing(counted, foods), {
+      {Option.match(perServing(written, foods), {
         onNone: () => null,
         onSome: (serving) => {
           const energy = energyFigure(locale, serving)
           // Named as the list on screen names them, which may be a translation.
           const uncounted = content.ingredients.flatMap((ingredient, index) => {
-            const line = counted.ingredients[index]
+            const line = written.ingredients[index]
             return line !== undefined && ingredientNutrition(line, foods)._tag === "Uncounted" ? [ingredient.name] : []
           })
           return (
-            <Note title={facts.perServing}>
+            <Note title={facts.perPerson}>
               {Option.match(energy, {
                 onNone: () => null,
                 onSome: (figure) => (
@@ -85,7 +85,7 @@ export const Notes = ({
               {uncounted.length === 0 ? null : (
                 <details className="text-text-muted">
                   <summary className="min-h-11 cursor-pointer py-2.5 dense:min-h-0 dense:py-0.5">
-                    {facts.counted(countedIngredients(counted, serving), counted.ingredients.length)}
+                    {facts.counted(countedIngredients(written, serving), written.ingredients.length)}
                   </summary>
                   <p>{facts.uncounted(uncounted.join(", "))}</p>
                 </details>

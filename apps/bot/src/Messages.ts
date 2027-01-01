@@ -56,7 +56,7 @@ export interface Messages {
   readonly notSavedServings: string
   readonly servings: (count: number) => string
   /** A Recipe's calories, `figure` with its marks: of one serving, or of the whole dish. */
-  readonly energy: (figure: string, per: "serving" | "dish") => string
+  readonly energy: (figure: string) => string
   readonly notCounted: (count: number) => string
   readonly ingredients: string
   readonly method: string
@@ -69,6 +69,9 @@ export interface Messages {
   readonly undo: string
   /** A button that applies a change the agent proposed, by the tool that would make it. */
   readonly apply: (tool: string) => string
+  readonly cartProposed: string
+  readonly cartRemove: (product: string) => string
+  readonly cartUnnamed: string
   readonly expiredAction: string
   readonly undone: Readonly<Record<UndoOutcome, string>>
   readonly units: Readonly<Record<Unit, string>>
@@ -199,7 +202,7 @@ const en: Messages = {
   saved: "Saved to your recipes.",
   notSavedServings: "Not saved: the number of servings is unknown.",
   servings: (count) => `Servings: ${count.toString()}`,
-  energy: (figure, per) => `${figure} kcal ${per === "serving" ? "per serving" : "in the whole dish"}`,
+  energy: (figure) => `${figure} kcal per person`,
   notCounted: (count) => `ingredients not counted: ${count.toString()}`,
   ingredients: "Ingredients",
   method: "Method",
@@ -211,6 +214,10 @@ const en: Messages = {
   shortened: "Shortened to fit Telegram.",
   undo: "Undo",
   apply: (tool) => `Apply: ${actionsEn.get(tool) ?? "the proposed change"}`,
+  cartProposed: "Proposed for the Silpo cart, not changed yet:",
+  cartRemove: (product) => `remove “${product}”`,
+  cartUnnamed:
+    "The proposed Silpo cart change has a product without a name, so it cannot be applied. Ask me to find the products again.",
   expiredAction: "This button is no longer active.",
   undone: {
     undone: "Undone.",
@@ -337,7 +344,7 @@ const uk: Messages = {
   saved: "Збережено у ваші рецепти.",
   notSavedServings: "Не збережено: кількість порцій невідома.",
   servings: (count) => `Порцій: ${count.toString()}`,
-  energy: (figure, per) => `${figure} ккал ${per === "serving" ? "на порцію" : "на всю страву"}`,
+  energy: (figure) => `${figure} ккал на людину`,
   notCounted: (count) => `не враховано інгредієнтів: ${count.toString()}`,
   ingredients: "Інгредієнти",
   method: "Приготування",
@@ -349,6 +356,10 @@ const uk: Messages = {
   shortened: "Скорочено, щоб уміститися в Telegram.",
   undo: "Скасувати",
   apply: (tool) => `Застосувати: ${actionsUk.get(tool) ?? "запропоновану зміну"}`,
+  cartProposed: "Пропозиція для кошика Silpo, ще нічого не змінено:",
+  cartRemove: (product) => `прибрати «${product}»`,
+  cartUnnamed:
+    "У запропонованій зміні кошика Silpo є товар без назви, тому застосувати її не можна. Попросіть мене знайти товари ще раз.",
   expiredAction: "Ця кнопка вже не діє.",
   undone: {
     undone: "Скасовано.",

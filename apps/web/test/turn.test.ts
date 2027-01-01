@@ -53,6 +53,21 @@ describe("conversationReducer", () => {
   })
 })
 
+describe("changedWithoutCard", () => {
+  it("lists no Silpo read as a change", () => {
+    const reads = ["silpo_get_cart", "silpo_search_products", "silpo_compare_cart_with_plan"]
+    const state = after(
+      sent,
+      ...reads.flatMap((tool) => [
+        { _tag: "ToolStarted", callId: tool, tool },
+        { _tag: "ToolFinished", callId: tool, outcome: "succeeded", tool }
+      ])
+    )
+
+    expect(changedWithoutCard(turnOf(state))).toEqual([])
+  })
+})
+
 describe("a message that got no answer", () => {
   it("is marked unsent without its empty reply, and can be taken out", () => {
     const failed = conversationReducer(sent, { _tag: "NotSent", key: 0, problem: "failed" })

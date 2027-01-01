@@ -2,7 +2,9 @@ import {
   type CheckpointRepository,
   HouseholdRepository,
   HouseholdScope,
+  type KitchenNoteRepository,
   makeCheckpointRepository,
+  makeKitchenNoteRepository,
   makePantryRepository,
   makePlanRepository,
   makeRecipeRepository,
@@ -24,6 +26,7 @@ export class PlanningStore extends Context.Service<
     readonly plans: PlanRepository["Service"]
     readonly lists: ShoppingListRepository["Service"]
     readonly pantry: PantryRepository["Service"]
+    readonly notes: KitchenNoteRepository["Service"]
     readonly recipes: RecipeRepository["Service"]
     readonly checkpoints: CheckpointRepository["Service"]
     /** What totals are counted with. */
@@ -58,6 +61,7 @@ export class PlanningAccess extends Context.Service<
             const plans = yield* makePlanRepository
             const lists = yield* makeShoppingListRepository
             const pantry = yield* makePantryRepository
+            const notes = yield* makeKitchenNoteRepository
             const recipes = yield* makeRecipeRepository
             const checkpoints = yield* makeCheckpointRepository
             return PlanningStore.of({
@@ -65,6 +69,7 @@ export class PlanningAccess extends Context.Service<
               plans,
               lists,
               pantry,
+              notes,
               recipes,
               checkpoints,
               foods,

@@ -1,6 +1,6 @@
 import { referenceFoods } from "@refood/domain"
 import { assert, describe, it } from "@effect/vitest"
-import { Confidence, Servings } from "@refood/domain"
+import { Confidence, PositiveQuantity, Servings } from "@refood/domain"
 import type { ImportDraft } from "@refood/importer"
 import { Option, Schema } from "effect"
 import { renderRecipeCard } from "../src/Card.ts"
@@ -60,5 +60,32 @@ describe("the recipe card", () => {
     assert.include(card, "Скорочено")
     assert.include(card, "a=1&amp;b=2")
     assert.isTrue(card.endsWith("Збережено."))
+  })
+})
+
+describe("the calories on a recipe card", () => {
+  const salad: ImportDraft = {
+    ...draft,
+    locale: "en",
+    // Oil has its figures written here: 880 kcal per 100 g, so 880 kcal in all.
+    ingredients: [
+      {
+        name: "oil",
+        amount: Option.none(),
+        confidence: Option.none(),
+        grams: Option.some(PositiveQuantity.make(100)),
+        nutrition: Option.some({ kcal: 880, proteinG: 0, fatG: 100, carbsG: 0 })
+      }
+    ],
+    steps: []
+  }
+  const card = (servings: ImportDraft["servings"]) => renderRecipeCard({ ...salad, servings }, "en", "", referenceFoods)
+
+  it("are one person's", () => {
+    assert.include(card(Option.some(Servings.make(4))), "220 kcal per person")
+  })
+
+  it("are left out when the servings are unknown, since only a total could be given", () => {
+    assert.notInclude(card(Option.none<Servings>()), "kcal")
   })
 })

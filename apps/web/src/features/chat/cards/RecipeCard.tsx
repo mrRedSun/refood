@@ -37,7 +37,7 @@ const ServingEnergy = ({ content }: { readonly content: RecipeContent }) => {
           onNone: () => (uncountedLines(serving) === 0 ? null : t.kitchen.facts.notCounted(uncountedLines(serving))),
           onSome: (figure) =>
             [
-              `${figure}\u00a0${t.kitchen.facts.kcalPerServing}`,
+              `${figure}\u00a0${t.kitchen.facts.kcalPerPerson}`,
               ...(uncountedLines(serving) === 0
                 ? []
                 : [lowerFirst(t.kitchen.facts.notCounted(uncountedLines(serving)), locale)])

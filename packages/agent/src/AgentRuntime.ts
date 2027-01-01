@@ -359,6 +359,8 @@ export class AgentRuntime extends Context.Service<
                 if (result.isError) {
                   const refused = isMarkedRefusal(result.content)
                   if (refused) {
+                    // What the button names goes out before the button.
+                    yield* Effect.forEach(result.cards, show, { concurrency: 1, discard: true })
                     yield* emit(AgentEvent.cases.Proposal.make({ action: { tool: name, input } }))
                   } else {
                     yield* logToolFailure(name, isToolError(result.content) ? result.content.error : "unknown")

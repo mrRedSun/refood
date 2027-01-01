@@ -7,6 +7,7 @@ import {
   Meal,
   MealSlot,
   MondayDate,
+  namedCartChange,
   NamedPantryChange,
   RecipeId,
   Servings,
@@ -16,6 +17,7 @@ import {
   type ItemMatch,
   type Locale,
   type ProposedAction,
+  type ProposedCart,
   type ShoppingList,
   type WeekView
 } from "@refood/domain"
@@ -56,8 +58,8 @@ const ProposedChange = Schema.Union([
         branchId: Schema.optionalKey(Schema.NonEmptyString)
       })
     ),
-    // Only a call that sets quantities can lower the cart, so only such a call is ever proposed.
-    mode: Schema.optionalKey(Schema.Literal("set"))
+    // A call that only fills is proposed too, in the turn after a photo.
+    mode: Schema.optionalKey(Schema.Literals(["fill", "set"]))
   }),
   call("update_kitchen_notes", {
     change: Schema.TaggedUnion({
@@ -207,7 +209,7 @@ const describeList = (
 }
 
 const describeCart = (
-  items: readonly { readonly productId: SilpoProductId; readonly quantity: number }[],
+  cart: ProposedCart,
   matches: readonly ItemMatch[],
   shown: Shown,
   { t, locale }: Words
@@ -217,18 +219,15 @@ const describeCart = (
     ...matches.flatMap((match) => match.candidates).map((product) => [product.productId, product.title] as const)
   ])
   const proposal = t.chat.proposal
-  const named = items.flatMap(({ productId, quantity }) => {
-    const title = titles.get(productId)
-    return title === undefined ? [] : [{ title, quantity }]
-  })
-  // One unnamed product would be changed without the Member seeing it.
-  if (named.length !== items.length) return Option.none()
   // The lines name every product, removals first, so the button itself stays short.
-  const removed = named.filter(({ quantity }) => quantity === 0).map(({ title }) => proposal.cartRemoved(title))
-  const set = named
-    .filter(({ quantity }) => quantity !== 0)
-    .map(({ title, quantity }) => proposal.cartAmount(title, formatNumber(locale, quantity)))
-  return Option.some(described(set.length === 0 ? proposal.cartClear : proposal.cartChange, ...removed, ...set))
+  return Option.map(namedCartChange(cart, titles), (named) => {
+    const amount = cart.mode === "set" ? proposal.cartAmount : proposal.cartAtLeast
+    const removed = named.filter(({ quantity }) => quantity === 0).map(({ title }) => proposal.cartRemoved(title))
+    const kept = named
+      .filter(({ quantity }) => quantity !== 0)
+      .map(({ title, quantity }) => amount(title, formatNumber(locale, quantity)))
+    return described(kept.length === 0 ? proposal.cartClear : proposal.cartChange, ...removed, ...kept)
+  })
 }
 
 type NoteChange = Extract<ProposedChange, { readonly tool: "update_kitchen_notes" }>["input"]["change"]
@@ -326,7 +325,7 @@ export const describeChange = (
       return Option.flatMap(current, (list) => describeList(list, items, words))
     }
     case "silpo_sync_cart":
-      return describeCart(change.input.items, known.matches, shown, words)
+      return describeCart(change.input, known.matches, shown, words)
     case "update_kitchen_notes":
       return describeNote(change.input.change, shown.notes, words)
     case "import_recipe_from_url":

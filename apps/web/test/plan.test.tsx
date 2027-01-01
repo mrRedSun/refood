@@ -36,7 +36,7 @@ describe("the weekly plan", () => {
     const week: WebApiShape["week"] = (weekStart) => Effect.succeed(weekView(weekStart, { planned: true }))
     renderApp(path, { api: fakeApi({ week, removeSlot }), kitchen: planKitchen() })
     expect(await screen.findByText("About 2,100 kcal a day")).toBeDefined()
-    expect(screen.getAllByText("640 kcal").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("640 kcal per person").length).toBeGreaterThan(0)
     await user.click(screen.getByRole("button", { name: "Change Dinner on Monday, January 4: Borshch" }))
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Clear" }))
     expect(removeSlot).toHaveBeenCalledWith("2027-01-04", planIds.slot, 1)

@@ -20,6 +20,7 @@ import {
   SilpoSpecialPrice
 } from "@refood/silpo"
 import { Effect, Option, Schema } from "effect"
+import { ProposalUnnamed } from "../Errors.ts"
 import { type CallContext, defineTool, encoded, untrusted } from "../Tool.ts"
 import { cartReport } from "./cartReport.ts"
 import { plannedNeeds } from "./planning.ts"
@@ -234,6 +235,40 @@ const namesCard = (lines: Effect.Success<ReturnType<typeof namedLines>>) => {
   return named.length === 0 ? [] : [ToolCard.cases.CartNames.make({ products: named })]
 }
 
+/**
+ * The names of every product of a cart change that waits for a tap. The cards of the searches that
+ * found them may never be shown, so the button's names are kept on their own.
+ */
+const proposalNames = (
+  products: ReturnType<typeof makeSeenProducts>,
+  context: CallContext,
+  session: SilpoSession,
+  items: CartItems
+) =>
+  Effect.gen(function* () {
+    // A cart that cannot be read still leaves the names of what was searched for and shown.
+    const cart = yield* session.readCartLines.pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("cart not read for a proposal's names").pipe(
+          Effect.annotateLogs({ errorTag: error._tag }),
+          Effect.as<readonly SilpoCartEntry[]>([])
+        )
+      )
+    )
+    const inCart = new Map(cart.map((entry) => [entry.productId, entry]))
+    const asked = [...new Set(items.map(({ productId }) => productId))]
+    const lines = yield* namedLines(
+      products,
+      context,
+      session,
+      asked.map((productId) => ({ ...inCart.get(productId), productId, quantity: 0 }))
+    )
+    const unnamed = lines.flatMap(({ known, productId }) => (Option.isNone(known) ? [productId] : []))
+    return yield* unnamed.length > 0
+      ? Effect.fail(new ProposalUnnamed({ productIds: unnamed }))
+      : Effect.succeed(namesCard(lines))
+  })
+
 /** The most days one comparison covers. */
 const longestRange = 31
 
@@ -427,6 +462,8 @@ export const silpoTools = Effect.gen(function* () {
       proposable: true,
       heldAfterPhoto: true,
       risk: "mayDestroy",
+      proposal: ({ items }, context) =>
+        silpo.withSession(actor(context), (session) => proposalNames(products, context, session, items)),
       run: ({ items, mode = "fill" }, context) =>
         silpo.withSession(actor(context), (session) =>
           Effect.gen(function* () {

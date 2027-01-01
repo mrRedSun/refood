@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
-import { MediaId, SilpoProductId } from "@refood/domain"
+import { ChatCardId, MediaId, SilpoProductId, ToolCard } from "@refood/domain"
 import { Option } from "effect"
-import { cardText, photoCaption, searchesText } from "../src/Card.ts"
+import { cardText, offerOf, photoCaption, searchesText } from "../src/Card.ts"
 
 const product = (title: string) => ({
   productId: SilpoProductId.make(title),
@@ -34,6 +34,24 @@ describe("the Silpo cards in Telegram", () => {
     )
 
     assert.include(text, "0 кг → 0,4 кг")
+  })
+})
+
+describe("a proposed cart change in Telegram", () => {
+  const action = { tool: "silpo_sync_cart", input: { items: [{ productId: "tea", quantity: 2 }] } }
+  const named = ToolCard.cases.CartNames.make({
+    products: [{ productId: SilpoProductId.make("tea"), title: "Black tea" }]
+  })
+
+  it("names every product before its button", () => {
+    const offer = offerOf(action, [{ id: ChatCardId.make("00000000-0000-4000-8000-000000000001"), card: named }], "en")
+
+    assert.strictEqual(offer._tag, "Listed")
+    assert.include(JSON.stringify(offer), "• Black tea × 2")
+  })
+
+  it("gets no button while a product has no name", () => {
+    assert.strictEqual(offerOf(action, [], "uk")._tag, "Unnamed")
   })
 })
 
