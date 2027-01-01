@@ -200,53 +200,21 @@
   }
 }
 
-/*
- * The two largest text styles are set in Fixel Display. `:where` adds no specificity, so `font-sans`
- * beside them wins, for running text set at these sizes: Display has its bold weight only.
- */
-@utility text-title {
-  :where(&) {
-    font-family: var(--rf-font-display);
-  }
-}
-
+/* Titles of several lines break into lines of like length. */
 @utility text-step {
-  :where(&) {
-    font-family: var(--rf-font-display);
-    text-wrap: balance;
-  }
+  text-wrap: balance;
 }
 
 @utility text-section {
-  :where(&) {
-    font-family: var(--rf-font-display);
-    text-wrap: balance;
-  }
+  text-wrap: balance;
 }
 
 @utility text-hero {
-  :where(&) {
-    font-family: var(--rf-font-display);
-    text-wrap: balance;
-  }
+  text-wrap: balance;
 }
 
 @utility text-poster {
-  :where(&) {
-    font-family: var(--rf-font-display);
-    text-wrap: balance;
-  }
-}
-
-@utility text-display {
-  :where(&) {
-    font-family: var(--rf-font-display);
-  }
-}
-
-/* Fixel kerns some pairs of its tabular digits, which would break up a column of amounts. */
-@utility tabular-nums {
-  font-kerning: none;
+  text-wrap: balance;
 }
 
 /* A soft blur of the page behind a modal layer. */

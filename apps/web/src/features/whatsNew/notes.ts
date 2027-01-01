@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
     "better",
+    "golos-text",
+    "refood has a new font, Golos Text, across every screen.",
+    "У refood новий шрифт на всіх екранах: Golos Text."
+  ),
+  note(
+    "2027-01-01",
+    "better",
     "plan-around-today",
     "The plan now starts with today, with big photos. The “…” button on a dish swaps, moves or takes it off in a tap or two.",
     "План тепер починається з сьогодні, з великими фото. Кнопкою «…» страву можна замінити, перенести чи прибрати в один-два дотики."

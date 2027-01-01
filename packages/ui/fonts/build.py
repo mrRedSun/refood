@@ -1,12 +1,13 @@
-"""Builds the web fonts in ../src/fonts from Fixel's variable font (https://github.com/MacPaw/Fixel).
+"""Builds the web fonts in ../src/fonts from Golos Text's variable font (google/fonts, ofl/golostext).
 
 Run by hand when the fonts change; the output is committed.
 
     python3 -m venv /tmp/fonts && /tmp/fonts/bin/pip install -r requirements.txt
-    /tmp/fonts/bin/python build.py path/to/FixelVariable.ttf
+    /tmp/fonts/bin/python build.py path/to/GolosText[wght].ttf
 
-Fixel's licence (OFL 1.1) reserves no font name, so the changed files keep it. Two changes are made:
-tabular digits get the plain zero in place of the slashed one, and all share one advance width.
+Golos Text's licence (OFL 1.1) reserves no font name, so the changed files keep it. One change is made:
+the tabular digits share one advance width, which in the source they do not, so that columns of
+amounts and running timers line up.
 """
 
 import copy
@@ -17,19 +18,17 @@ from pathlib import Path
 
 from fontTools import subset
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables._g_l_y_f import USE_MY_METRICS
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
 from fontTools.varLib.instancer import instantiateVariableFont
 from fontTools.varLib.iup import iup_delta
 
-# fonts/variable/FixelVariable.ttf at commit 514fd02ea7d70668ed3dd09fb2674ba6f70d61ee.
-SOURCE_SHA256 = "2aff3f3b59a2ece963b86d78073a39b1759aec2f69d930cd7580365185c02eb6"
+# ofl/golostext/GolosText[wght].ttf (version 2.005) at commit 2441095a0a400b0e55902565efb75344ffe8cfca.
+SOURCE_SHA256 = "7beaf350d662e9304e61f0781d90ff340ed013c04b2e56607a160db444be2a4c"
 OUTPUT = Path(__file__).resolve().parent.parent / "src" / "fonts"
 
-# The variable font's width axis: 87.5 is the Text design and 100 the Display design.
-FACES = {
-    "text": {"wdth": 87.5, "wght": (400, 400, 600)},
-    "display": {"wdth": 100, "wght": 700},
-}
+# The weights refood sets text in, from running text to titles.
+WEIGHTS = {"wght": (400, 400, 700)}
 # Must equal the unicode-range of each face in ../src/fonts.css.
 SUBSETS = {
     "latin": "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,"
@@ -37,10 +36,12 @@ SUBSETS = {
     "latin-ext": "U+0100-0130,U+0132-0151,U+0154-02BA,U+1E00-1EFF",
     "cyrillic": "U+0301,U+0400-052F,U+20B4,U+2116",
 }
-FIGURE_FOUR_AND_NINE = ("four.tf", "nine.tf")
+# The figure whose advance every tabular digit takes; most of the font's other tabular signs have it.
+TABULAR_WIDTH_OF = "zero.tf"
+TABULAR_DIGITS = tuple(f"{name}.tf" for name in "one two three four five six seven eight nine".split())
 LICENSE_URL = "https://openfontlicense.org"
 NAMES = {
-    0: "Copyright (c) 2023 MacPaw Way Ltd., (https://macpaw.com)",
+    0: "Copyright 2019 The Golos Text Project Authors (https://github.com/googlefonts/golos-text)",
     13: "This Font Software is licensed under the SIL Open Font License, Version 1.1.",
     14: LICENSE_URL,
 }
@@ -84,6 +85,8 @@ def redraw_figure(font, target, outline_of, width_of):
     if glyph.isComposite():
         for component in glyph.components:
             component.x += shift
+            # The width is this glyph's own now, not that of the figure it is built from.
+            component.flags &= ~USE_MY_METRICS
     else:
         glyph.coordinates.translate((shift, 0))
     glyph.recalcBounds(glyphs)
@@ -96,10 +99,8 @@ def redraw_figure(font, target, outline_of, width_of):
 
 def prepare(path):
     font = TTFont(path, recalcTimestamp=False)
-    # Both digits first: each takes its width from the slashed zero before that zero is redrawn.
-    for figure in FIGURE_FOUR_AND_NINE:
-        redraw_figure(font, figure, figure, "zero.tf")
-    redraw_figure(font, "zero.tf", "zero", "zero.tf")
+    for figure in TABULAR_DIGITS:
+        redraw_figure(font, figure, figure, TABULAR_WIDTH_OF)
     names = font["name"]
     for name_id, value in NAMES.items():
         names.setName(value, name_id, 3, 1, 0x409)
@@ -127,19 +128,17 @@ def write(face, unicodes, destination):
 
 def main():
     if len(sys.argv) != 2:
-        sys.exit("usage: build.py path/to/FixelVariable.ttf")
+        sys.exit("usage: build.py path/to/GolosText[wght].ttf")
     source = Path(sys.argv[1])
     if hashlib.sha256(source.read_bytes()).hexdigest() != SOURCE_SHA256:
-        sys.exit(f"{source} is not the pinned FixelVariable.ttf")
-    prepared = compiled(prepare(source))
-    for face_name, location in FACES.items():
-        # No new timestamps: the same source gives the same bytes and so the same file hashes.
-        unpinned = TTFont(io.BytesIO(prepared), recalcTimestamp=False)
-        face = compiled(instantiateVariableFont(unpinned, location))
-        for subset_name, unicodes in SUBSETS.items():
-            destination = OUTPUT / f"fixel-{face_name}-{subset_name}.woff2"
-            write(face, unicodes, destination)
-            print(destination.name, destination.stat().st_size)
+        sys.exit(f"{source} is not the pinned GolosText[wght].ttf")
+    # No new timestamps: the same source gives the same bytes and so the same file hashes.
+    unpinned = TTFont(io.BytesIO(compiled(prepare(source))), recalcTimestamp=False)
+    face = compiled(instantiateVariableFont(unpinned, WEIGHTS))
+    for subset_name, unicodes in SUBSETS.items():
+        destination = OUTPUT / f"golos-text-{subset_name}.woff2"
+        write(face, unicodes, destination)
+        print(destination.name, destination.stat().st_size)
 
 
 if __name__ == "__main__":
