@@ -158,7 +158,7 @@ const streaming = (status: number, body: string, contentType = "text/event-strea
 const turn = Effect.gen(function* () {
   const api = yield* WebApi
   const thread = Schema.decodeUnknownSync(ChatThreadId)(planIds.thread)
-  return yield* Stream.runCollect(api.turn(thread, "Plan dinner", "en"))
+  return yield* Stream.runCollect(api.turn(thread, "Plan dinner", [], "en"))
 })
 
 const sse = (...events: readonly unknown[]) => events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("")

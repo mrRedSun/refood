@@ -242,7 +242,8 @@ describe("waiting for a quiet moment", () => {
   it("waits over an open sheet", async () => {
     const { api, release } = held()
     await open(api)
-    await userEvent.click(await screen.findByRole("button", { name: "Import a recipe" }))
+    await userEvent.click(await screen.findByRole("button", { name: "Add to the message" }))
+    await userEvent.click(screen.getByRole("menuitem", { name: "Recipe from a link" }))
     const sheet = await screen.findByRole("dialog")
     leaveField()
     await release()

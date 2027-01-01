@@ -37,6 +37,7 @@ export {
   Info,
   Languages,
   Leaf,
+  Link,
   LogOut,
   MessageCircle,
   Mic,

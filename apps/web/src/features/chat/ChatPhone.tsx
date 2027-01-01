@@ -78,6 +78,7 @@ export const ChatPhone = ({ view }: { readonly view: ChatView }) => {
           setListing(false)
           view.select(id)
         }}
+        onDelete={view.remove}
       />
       <ChatImport view={view} />
     </div>

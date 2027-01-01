@@ -12,6 +12,7 @@ import {
 } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { readyToUndo, type UndoState } from "../undo/undo.ts"
+import type { ShownPhoto } from "./photos.ts"
 import type { Description } from "./proposal.ts"
 
 export type ToolOutcome = Extract<AgentEvent, { readonly _tag: "ToolFinished" }>["outcome"]
@@ -83,8 +84,17 @@ export interface AgentTurn {
 /** What happens to a proposal: the Member's tap, the events of the call it starts, and its end. */
 export type ProposalSignal = AgentEvent | { readonly _tag: "Tapped"; readonly description: Description } | "cut"
 
+/** Why a message did not reach the chef. `failed` says no more than that. */
+export type SendProblem = "failed" | "unreachable" | "unsupported" | "tooLarge" | "tooManyUnsent" | "photoGone"
+
 export type Entry =
-  | { readonly _tag: "Member"; readonly key: number; readonly text: string; readonly delivery: "sent" | "failed" }
+  | {
+      readonly _tag: "Member"
+      readonly key: number
+      readonly text: string
+      readonly photos: readonly ShownPhoto[]
+      readonly delivery: "sent" | SendProblem
+    }
   | { readonly _tag: "Agent"; readonly key: number; readonly turn: AgentTurn }
 
 export type Conversation = readonly Entry[]
@@ -111,15 +121,16 @@ export type ConversationAction =
       readonly _tag: "Sent"
       readonly key: number
       readonly text: string
+      readonly photos: readonly ShownPhoto[]
       readonly at: number
       readonly seed: number
     }
   /** The message at `key` got no answer at all, so it may be sent again. Takes its empty reply away. */
-  | { readonly _tag: "NotSent"; readonly key: number }
+  | { readonly _tag: "NotSent"; readonly key: number; readonly problem: SendProblem }
   /** A message that was not sent is taken out, to be sent afresh. */
   | { readonly _tag: "Dropped"; readonly key: number }
-  /** Takes out a message with these words that was marked as not sent: it is being sent again. */
-  | { readonly _tag: "DroppedUnsent"; readonly text: string }
+  /** Takes out a message with these words and photos that was not sent: it is being sent again. */
+  | { readonly _tag: "DroppedUnsent"; readonly text: string; readonly photos: readonly ShownPhoto[] }
   | { readonly _tag: "Event"; readonly key: number; readonly event: AgentEvent; readonly at: number }
   /** The stream ended without `Done` or `Failed`: the connection dropped, or the Member stopped it. */
   | { readonly _tag: "Cut"; readonly key: number; readonly how: "connectionLost" | "stopped" }
@@ -357,6 +368,13 @@ export const conversationReducer = (state: Conversation, action: ConversationAct
     : next
 }
 
+/** Whether two messages hold the same photos of a draft. */
+const sameLocal = (first: readonly ShownPhoto[], second: readonly ShownPhoto[]): boolean => {
+  const keys = (photos: readonly ShownPhoto[]) =>
+    photos.map((photo) => (photo._tag === "Local" ? String(photo.key) : photo.id)).join(" ")
+  return keys(first) === keys(second)
+}
+
 const reduced = (state: Conversation, action: ConversationAction): Conversation => {
   switch (action._tag) {
     case "PhotosRead":
@@ -364,7 +382,13 @@ const reduced = (state: Conversation, action: ConversationAction): Conversation 
     case "Loaded":
       return action.messages.map((message, key): Entry =>
         message.author === "member"
-          ? { _tag: "Member", key, text: message.text, delivery: "sent" }
+          ? {
+              _tag: "Member",
+              key,
+              text: message.text,
+              photos: message.photos.map((id) => ({ _tag: "Stored", id })),
+              delivery: "sent"
+            }
           : {
               _tag: "Agent",
               key,
@@ -380,7 +404,7 @@ const reduced = (state: Conversation, action: ConversationAction): Conversation 
     case "Sent":
       return [
         ...state,
-        { _tag: "Member", key: action.key, text: action.text, delivery: "sent" },
+        { _tag: "Member", key: action.key, text: action.text, photos: action.photos, delivery: "sent" },
         {
           _tag: "Agent",
           key: action.key + 1,
@@ -393,11 +417,17 @@ const reduced = (state: Conversation, action: ConversationAction): Conversation 
     case "NotSent":
       return state.flatMap((entry): Conversation => {
         if (entry.key === action.key + 1) return []
-        return entry.key === action.key && entry._tag === "Member" ? [{ ...entry, delivery: "failed" }] : [entry]
+        return entry.key === action.key && entry._tag === "Member" ? [{ ...entry, delivery: action.problem }] : [entry]
       })
     case "DroppedUnsent":
       return state.filter(
-        (entry) => !(entry._tag === "Member" && entry.delivery === "failed" && entry.text === action.text)
+        (entry) =>
+          !(
+            entry._tag === "Member" &&
+            entry.delivery !== "sent" &&
+            entry.text === action.text &&
+            sameLocal(entry.photos, action.photos)
+          )
       )
     case "Dropped":
       return state.filter((entry) => entry.key !== action.key)

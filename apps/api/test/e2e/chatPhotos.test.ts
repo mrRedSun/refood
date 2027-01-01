@@ -166,6 +166,29 @@ describe.skipIf(!hasTestDatabase)("chat photos end to end", () => {
       })
     )
 
+    it.effect("offers the import of a written recipe, which a tap starts", () =>
+      Effect.gen(function* () {
+        const { model } = yield* E2e
+        const { browser } = yield* inHousehold(person("Olena"), "Kovals")
+        const thread = yield* newThread(browser)
+        const id = yield* uploaded(browser)
+        model.script(callsTool("import_recipe_from_photo", { photoId: id }), says("Tap to import it."))
+        const answered = yield* turn(browser, thread, { message: "", photos: [id] })
+        const [proposed] = answered.flatMap((event) => (event._tag === "Proposal" ? [event.action] : []))
+        assert.deepStrictEqual(proposed, { tool: "import_recipe_from_photo", input: { photoId: id } })
+
+        model.extract({ title: "Invented cake", locale: "en", servings: 4, ingredients: [], steps: [] })
+        const applied = yield* events(
+          AgentEvent,
+          yield* browser.request("POST", "/api/chat/actions", { json: proposed })
+        )
+        assert.include(
+          applied.flatMap((event) => (event._tag === "Card" ? [event.card._tag] : [])),
+          "ImportJob"
+        )
+      })
+    )
+
     it.effect("deletes the files with the chat, for its owner alone", () =>
       Effect.gen(function* () {
         const { model, mediaRoot } = yield* E2e

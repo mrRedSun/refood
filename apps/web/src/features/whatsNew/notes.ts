@@ -32,6 +32,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
     "new",
+    "chat-photos",
+    "Add photos to a message to the chef: of the fridge, a dish or a written recipe.",
+    "До повідомлення шефу можна додати фото: холодильника, страви чи записаного рецепта."
+  ),
+  note(
+    "2027-01-01",
+    "new",
     "whats-new",
     "A What's new page in your profile, and a short note after an update, which you can switch off.",
     "У профілі з'явилася сторінка «Що нового», а після оновлення refood коротко розповість про зміни, якщо захочете."

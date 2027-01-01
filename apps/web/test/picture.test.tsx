@@ -13,6 +13,7 @@ import { isHeic } from "../src/profile/picture/photo.ts"
 import { wholeBodies } from "../src/api/wholeBodies.ts"
 import { marta } from "./fixtures.ts"
 import { fakeApi, renderApp } from "./harness.tsx"
+import { fakeBrowserImaging } from "./imaging.ts"
 import { mediaQueries, setupViewTests } from "./setup.ts"
 
 setupViewTests()
@@ -70,25 +71,6 @@ describe("the picture sheet's states", () => {
     expect(isHeic({ name: "a.jpg", type: "image/jpeg" })).toBe(false)
   })
 })
-
-/** The test DOM decodes no images and draws nothing, so both are stood in for. */
-const fakeBrowserImaging = (decode: () => Promise<void> = () => Promise.resolve()) => {
-  vi.stubGlobal(
-    "Image",
-    class {
-      src = ""
-      naturalWidth = 400
-      naturalHeight = 300
-      decode = decode
-    }
-  )
-  URL.createObjectURL = () => "blob:photo"
-  URL.revokeObjectURL = () => undefined
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null)
-  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) => {
-    done(new Blob(["jpeg bytes"], { type: "image/jpeg" }))
-  })
-}
 
 const chooser = (): HTMLInputElement => {
   const input = document.querySelector<HTMLInputElement>('[role="dialog"] input[type="file"]:not([capture])')

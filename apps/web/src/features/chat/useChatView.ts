@@ -1,4 +1,4 @@
-import type { ChatThreadId, ImportJobId } from "@refood/domain"
+import type { ChatThreadId } from "@refood/domain"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useCallback, useEffect, useState } from "react"
 import { useNotices } from "../../app/Notices.tsx"
@@ -6,6 +6,7 @@ import { useI18n } from "../../i18n/I18n.tsx"
 import { useMember } from "../../session/Session.tsx"
 import { useChatSession } from "./ChatSession.tsx"
 import { returnedToDraft, type DraftKey } from "./drafts.ts"
+import type { ReadyPhoto } from "./photos.ts"
 
 /** The longest message the server takes. */
 const messageLimit = 20_000
@@ -40,13 +41,13 @@ export const useChatView = () => {
 
   // The URL's thread is named a moment before the session has opened it.
   const draftKey: DraftKey = thread ?? threadId ?? "new"
-  const send = (text: string) => {
+  const send = (text: string, photos: readonly ReadyPhoto[] = []) => {
     if (text.length > messageLimit) {
       session.drafts.write(draftKey, returnedToDraft(session.drafts.read(draftKey), text))
       notify(t.chat.tooLong)
       return
     }
-    session.send(text, locale)
+    session.send(text, photos, locale)
   }
 
   const select = useCallback(
@@ -55,6 +56,12 @@ export const useChatView = () => {
     },
     [navigate]
   )
+
+  const remove = async (id: ChatThreadId) => {
+    const open = id === session.threadId
+    if (!(await session.remove(id))) notify(t.chat.actionFailed)
+    else if (open) void navigate({ to: "/chat", search: {}, replace: true })
+  }
 
   const active =
     threads.state._tag === "Ready" ? threads.state.value.find((candidate) => candidate.id === threadId) : undefined
@@ -70,12 +77,9 @@ export const useChatView = () => {
     draftKey,
     send,
     select,
+    remove,
     importing,
-    setImporting,
-    startedImport: (job: ImportJobId) => {
-      setImporting(false)
-      void navigate({ to: "/recipes", search: { job } })
-    }
+    setImporting
   }
 }
 
