@@ -7,6 +7,7 @@ import {
   ImportStage,
   modelOutcomeOf,
   outageAnnotations,
+  quotaAnnotations,
   RecipeCatalogue,
   linkStepReferences,
   usesFromMentions
@@ -120,7 +121,7 @@ const modelFailure = (error: AiError.AiError): Effect.Effect<never, ImportStoppe
   switch (outcome) {
     case "quotaExhausted":
       return Effect.logWarning("import source failed").pipe(
-        Effect.annotateLogs({ service: "model", cause: outcome }),
+        Effect.annotateLogs(quotaAnnotations),
         Effect.andThen(Effect.fail(stop(outcome)))
       )
     // The provider's rules kept the model from reading this one.

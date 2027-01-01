@@ -17,6 +17,7 @@ import {
   ModelFailure,
   modelCauses,
   outageAnnotations,
+  quotaAnnotations,
   type ServiceCause
 } from "@refood/domain"
 import {
@@ -319,7 +320,8 @@ export class PantryTeller extends Context.Service<
                 return Effect.as(
                   Effect.logWarning("Telling the Pantry stopped", {
                     reason: error._tag === "Fault" ? error.detail : diagnose(error),
-                    ...(failure === undefined ? {} : outageAnnotations("model", failure))
+                    ...(failure === undefined ? {} : outageAnnotations("model", failure)),
+                    ...(told === "quotaExhausted" ? quotaAnnotations : {})
                   }),
                   true
                 )

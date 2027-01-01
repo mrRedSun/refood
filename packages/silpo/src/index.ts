@@ -15,6 +15,7 @@ export type { CartChangeResult, CartUndoResult } from "./CartSync.ts"
 export * from "./Errors.ts"
 export { type McpProtocolVersion, SUPPORTED_PROTOCOL_VERSIONS } from "./Mcp.ts"
 export { clientMetadata } from "./OAuth.ts"
+export { probeSilpo } from "./Probe.ts"
 export {
   PendingSilpoAuthorization,
   type SilpoAccessError,

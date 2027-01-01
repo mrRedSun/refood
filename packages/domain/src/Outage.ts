@@ -53,7 +53,13 @@ export const causeOfStatus = (status: number, retryAfterSeconds?: number): Servi
   return status >= 500 ? ServiceCause.cases.Broken.make({}) : ServiceCause.cases.Refused.make({})
 }
 
-/** The log fields of one failed outside request. Never an address, a token or a body. */
+/** The log fields for refood's AI allowance being used up, which is refood's to put right. */
+export const quotaAnnotations = { service: "model", cause: "quotaExhausted" } as const
+
+/**
+ * The log fields of one failed outside request. Never an address, a token or a body. The api counts
+ * refood's own failures by `service` and `cause`, so a failure is logged with both.
+ */
 export const outageAnnotations = (service: ServiceName, cause: ServiceCause, status?: number) => ({
   service,
   cause: cause._tag,

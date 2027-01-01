@@ -6,6 +6,8 @@ import { SecureRandom } from "effect/crypto"
 import { HttpRouter } from "effect/http"
 import { AppRoutes } from "../src/App.ts"
 import { cacheControlFor, isSafePath, isServerPath, webAppContentSecurityPolicy } from "../src/http/WebApp.ts"
+import { Faults } from "../src/health/Faults.ts"
+import { Probes } from "../src/health/Probes.ts"
 import { ApiSettings } from "../src/Settings.ts"
 import { fakeFetcher, fakeMcpRepository } from "./support/FakeMcp.ts"
 import { emptyState, fakeRepositories } from "./support/Fakes.ts"
@@ -59,7 +61,9 @@ const appServing = (webDir: string) =>
       UnusedMedia,
       SecureRandom.layerWebCrypto,
       Layer.succeed(ApiSettings, { ...testSettings("https://auth.test"), webDir: Option.some(webDir) }),
-      NodeHttpServer.layerHttpServices
+      NodeHttpServer.layerHttpServices,
+      Faults.layer,
+      Layer.succeed(Probes, [])
     )
     const tooled = Layer.provideMerge(TestTools, services)
     const { handler, dispose } = HttpRouter.toWebHandler(AppRoutes.pipe(Layer.provide(tooled)), {
@@ -250,7 +254,9 @@ describe("apps/api web app", () => {
                   UnusedMedia,
                   SecureRandom.layerWebCrypto,
                   Layer.succeed(ApiSettings, { ...testSettings("https://auth.test"), webDir: Option.some(empty) }),
-                  NodeHttpServer.layerHttpServices
+                  NodeHttpServer.layerHttpServices,
+                  Faults.layer,
+                  Layer.succeed(Probes, [])
                 )
               )
             )

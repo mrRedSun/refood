@@ -153,12 +153,36 @@ The default User-Agent names no operator. Whatever you put in it is sent to ever
 ```sh
 docker compose ps                                     # postgres, api and bot are "healthy"
 curl -fsS http://127.0.0.1:8080/health                # {"status":"ok"}, from the host (use REFOOD_BIND and REFOOD_PORT)
+curl -s https://refood.example.com/health/services    # {"status":"ok","services":{...}}, see Monitoring
 curl -fsSI https://refood.example.com/                # 200, text/html, cache-control: no-cache
 curl -fsSI https://refood.example.com/recipes         # 200 as well: the web app's own route
 curl -s -o /dev/null -w '%{http_code}\n' https://refood.example.com/api/auth/me      # 401 without a session
 curl -s -o /dev/null -w '%{redirect_url}\n' https://refood.example.com/auth/sign-in  # https://auth.example.com/...
 docker compose exec api sh -c 'ffmpeg -hide_banner -version | head -n 1; yt-dlp --version; deno --version'
 ```
+
+## Monitoring
+
+`https://refood.example.com/health/services` answers without a sign-in:
+
+```json
+{ "status": "ok", "services": { "silpo": "ok", "model": "ok", "signIn": "ok", "photos": "ok" } }
+```
+
+A service is `ok`, `down` (an outage on its side) or `fault` (something for the operator to fix: it refuses refood, a key is wrong, the AI allowance is spent, or refood itself failed). Only a `fault` turns the answer into a 503. `silpo` is listed where Silpo is configured. It covers the api only, not the bot, and starts anew when the api restarts.
+
+Reading it costs no model tokens and uses no Member's connection. However often it is read, the api asks Silpo, the model provider and the sign-in provider at most once in five minutes each, and the photo sources never.
+
+In Uptime Kuma, add a monitor:
+
+- **Monitor Type:** HTTP(s)
+- **URL:** `https://refood.example.com/health/services`
+- **Heartbeat Interval:** 60 seconds
+- **Retries:** 0, since the api already waits for a failure to repeat
+- **Request Timeout:** 30 seconds
+- **Accepted Status Codes:** 200-299
+
+When it alarms, the body names the service, and `docker compose logs api` has the failures with their `service`, `cause` and status. A refusal shows about five to ten minutes after it begins.
 
 ## Backups
 

@@ -22,7 +22,8 @@ import {
   ToolCard,
   ModelFailure,
   modelCauses,
-  outageAnnotations
+  outageAnnotations,
+  quotaAnnotations
 } from "@refood/domain"
 import {
   type McpTools as McpToolsService,
@@ -644,7 +645,8 @@ export class AgentRuntime extends Context.Service<
                     Effect.logWarning("An agent turn stopped", {
                       reason,
                       detail,
-                      ...(Schema.is(ModelFailure)(reason) ? outageAnnotations("model", modelCauses[reason]) : {})
+                      ...(Schema.is(ModelFailure)(reason) ? outageAnnotations("model", modelCauses[reason]) : {}),
+                      ...(reason === "quotaExhausted" ? quotaAnnotations : {})
                     }),
                     AgentEvent.cases.Failed.make({ reason })
                   )

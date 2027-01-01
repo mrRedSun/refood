@@ -98,6 +98,8 @@ It also implements `RecipeCatalogue` over a read-only SQLite file of Food.com re
 
 A website that turns refood away is `Blocked`, its own choice, and the text says what the Member can do instead. An ImportJob saves its failure as an `ImportFailure`, a list that only grows, so that old rows decode; `importOutages` gives the service and cause behind the outside ones. A photo search names the sources that did not answer and one cause among them, which the picker shows only when it has no photo to offer.
 
+`GET /health/services` tells monitoring how these services are, with no sign-in and nothing but their names and states: `ok`, `down` (their outage, status 200) or `fault` (refood's side, status 503). `apps/api/src/health` decides it from two things. Probes ask Silpo's public OAuth discovery, the model's list of models and the sign-in provider's discovery document, each at most once in five minutes, with no Member's token and no model tokens; two refusals of refood in a row make a fault. A logger counts the failures of refood's own (`Refused`, `Internal`, a spent AI allowance) that real use logs, and failures in three different minutes within fifteen make one. The photo sources have no probe. Both are held in memory, and the bot's process is not covered.
+
 ### `packages/silpo`
 
 Effect client for Silpo's Streamable HTTP MCP server at `https://mcp.silpo.ua/mcp`.
