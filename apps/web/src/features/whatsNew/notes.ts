@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
+    "better",
+    "photo-when-opened",
+    "A Recipe without a photo now gets one when you open it, unless you removed its photo yourself.",
+    "Рецепт без фото тепер отримує його, коли ви його відкриваєте, якщо тільки ви не прибрали фото самі."
+  ),
+  note(
+    "2027-01-01",
     "fixed",
     "proposed-cart-names",
     "A proposed Silpo cart change now names every product, so you can apply it, and Silpo lookups are no longer listed as changes.",

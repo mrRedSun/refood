@@ -14,6 +14,7 @@ import { emptyState, fakeRepositories } from "./support/Fakes.ts"
 import {
   appOrigin,
   testSettings,
+  UnusedDishPhotos,
   UnusedMedia,
   UnusedOidc,
   UnusedPlanning,
@@ -61,6 +62,7 @@ const appServing = (webDir: string) =>
       UnusedChat,
       UnusedImports,
       UnusedMedia,
+      UnusedDishPhotos,
       SecureRandom.layerWebCrypto,
       Layer.succeed(ApiSettings, { ...testSettings("https://auth.test"), webDir: Option.some(webDir) }),
       NodeHttpServer.layerHttpServices,
@@ -255,6 +257,7 @@ describe("apps/api web app", () => {
                   UnusedChat,
                   UnusedImports,
                   UnusedMedia,
+                  UnusedDishPhotos,
                   SecureRandom.layerWebCrypto,
                   Layer.succeed(ApiSettings, { ...testSettings("https://auth.test"), webDir: Option.some(empty) }),
                   NodeHttpServer.layerHttpServices,
