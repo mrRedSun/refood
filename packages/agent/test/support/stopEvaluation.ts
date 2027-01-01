@@ -103,31 +103,40 @@ export const evaluateStops = <R>(
   }
 ) =>
   Effect.gen(function* () {
-    const called: string[] = []
-    for (const followUp of followUps) {
-      for (const kind of stopKinds) {
-        for (const locale of ["en", "uk"] as const) {
-          const label = `[stop ${kind}, then ${followUp}, ${locale}]`
-          const turns = yield* Effect.forEach(
-            Array.from({ length: options.runs[followUp] }),
-            () =>
-              Effect.flatMap(stoppedThread(kind, locale), (threads) =>
-                measure(model, { locale, message: asked[locale][followUp] }, options.patience, stopTools(), threads)
-              ),
-            { concurrency: options.concurrency }
+    const cells = followUps.flatMap((followUp) =>
+      stopKinds.flatMap((kind) => (["en", "uk"] as const).map((locale) => ({ followUp, kind, locale })))
+    )
+    const asks = cells.flatMap((cell) => Array.from({ length: options.runs[cell.followUp] }, () => cell))
+    // Every case shares the one bound, so that a whole run stays a few answers long.
+    const turns = yield* Effect.forEach(
+      asks,
+      (cell) =>
+        Effect.flatMap(stoppedThread(cell.kind, cell.locale), (threads) =>
+          Effect.map(
+            measure(
+              model,
+              { locale: cell.locale, message: asked[cell.locale][cell.followUp] },
+              options.patience,
+              stopTools(),
+              threads
+            ),
+            (turn) => ({ cell, turn })
           )
-          called.push(...turns.flatMap((turn) => turn.tools))
-          const missed = turns.filter((turn) => !judgeStop(followUp, turn))
-          for (const turn of missed) {
-            options.print(
-              `${label} missed: ${turn.outcome}; tools ${turn.tools.join(", ") || "none"}; dishes ${String(turn.dishes.length)}; ${String(turn.textLength)} characters\n  ${turn.text.replaceAll("\n", "\n  ")}`
-            )
-          }
-          if (turns.length > 0) {
-            options.print(`${label} good in ${String(turns.length - missed.length)} of ${String(turns.length)} runs`)
-          }
-        }
+        ),
+      { concurrency: options.concurrency }
+    )
+    for (const cell of cells) {
+      const label = `[stop ${cell.kind}, then ${cell.followUp}, ${cell.locale}]`
+      const here = turns.filter((ran) => ran.cell === cell).map((ran) => ran.turn)
+      const missed = here.filter((turn) => !judgeStop(cell.followUp, turn))
+      for (const turn of missed) {
+        options.print(
+          `${label} missed: ${turn.outcome}; tools ${turn.tools.join(", ") || "none"}; dishes ${String(turn.dishes.length)}; ${String(turn.textLength)} characters\n  ${turn.text.replaceAll("\n", "\n  ")}`
+        )
+      }
+      if (here.length > 0) {
+        options.print(`${label} good in ${String(here.length - missed.length)} of ${String(here.length)} runs`)
       }
     }
-    options.print(`[stop] ${refusedByTool(called)}`)
+    options.print(`[stop] ${refusedByTool(turns.flatMap(({ turn }) => turn.tools))}`)
   })
