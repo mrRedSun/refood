@@ -253,6 +253,27 @@ export const pantryPhotoChanges = (
   return [...kept, ...removed]
 }
 
+/** No card of the Member's own chats with this id holds what a photo showed. */
+export class PantryPhotoNotFound extends Schema.TaggedError<PantryPhotoNotFound>()(
+  "PantryPhotoNotFound",
+  {},
+  { httpApiStatus: 404 }
+) {}
+
+/** A later photo of the chat has a card of its own, which stands in front of this one. */
+export class PantryPhotoSuperseded extends Schema.TaggedError<PantryPhotoSuperseded>()(
+  "PantryPhotoSuperseded",
+  {},
+  { httpApiStatus: 409 }
+) {}
+
+/** The Pantry is no longer what the card compared with, so nothing was written. */
+export class PantryPhotoStale extends Schema.TaggedError<PantryPhotoStale>()(
+  "PantryPhotoStale",
+  {},
+  { httpApiStatus: 409 }
+) {}
+
 /** A card as the Member taps it: what it shows, and the changes that were on the screen. */
 export const PantryPhotoApplyRequest = Schema.Struct({
   meaning: PhotoMeaning,
@@ -261,7 +282,7 @@ export const PantryPhotoApplyRequest = Schema.Struct({
   ),
   gone: Schema.Array(PantryItemId).check(Schema.isMaxLength(maxPantryItems)),
   /** Applied only if the Pantry as it is still comes to exactly these. */
-  expected: Schema.Array(PantryChange).check(Schema.isMaxLength(maxSeenFoods + maxPantryItems))
+  expected: Schema.Array(PantryChange).check(Schema.isMinLength(1), Schema.isMaxLength(maxSeenFoods + maxPantryItems))
 })
 export type PantryPhotoApplyRequest = typeof PantryPhotoApplyRequest.Type
 
