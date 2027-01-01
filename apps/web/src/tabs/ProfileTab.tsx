@@ -1,6 +1,5 @@
 import {
   Button,
-  ChefHat,
   Download,
   Flame,
   ListGroup,
@@ -8,6 +7,7 @@ import {
   LogOut,
   NotebookPen,
   Skeleton,
+  Sparkles,
   Toggle,
   TopBar
 } from "@refood/ui"
@@ -61,7 +61,7 @@ const WhatsNewRows = () => {
   return (
     <ListGroup>
       <ListRow
-        icon={ChefHat}
+        icon={Sparkles}
         title={t.whatsNew.title}
         onPress={() => {
           void navigate({ to: whatsNewPath })

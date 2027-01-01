@@ -540,7 +540,7 @@ export const uk: Dictionary = {
     back: "Назад до профілю",
     notSaved: "Не вдалося зберегти. Спробуйте ще раз.",
     updated: "refood оновився",
-    reload: "Перезавантажити"
+    reload: "Оновити"
   },
   profile: {
     title: "Профіль",

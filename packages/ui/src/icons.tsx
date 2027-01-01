@@ -55,6 +55,7 @@ export {
   Send,
   ShoppingBasket,
   Soup,
+  Sparkles,
   Square,
   SquarePen,
   Timer,
