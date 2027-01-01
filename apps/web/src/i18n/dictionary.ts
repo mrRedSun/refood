@@ -26,6 +26,7 @@ export interface Dictionary {
     readonly chat: string
     readonly recipes: string
     readonly plan: string
+    readonly pantry: string
     readonly profile: string
   }
   readonly tabBarLabel: string
@@ -295,6 +296,62 @@ export interface Dictionary {
       readonly recipeGone: string
       readonly recipeUnread: string
     }
+  }
+  readonly pantry: {
+    readonly title: string
+    readonly add: string
+    readonly searchLabel: string
+    readonly filterLabel: string
+    readonly allPlaces: string
+    readonly places: Readonly<Record<PantryPlace, string>>
+    readonly levels: Readonly<Record<StapleLevel, string>>
+    /** Read beside a place's number of items. */
+    readonly count: (count: number) => string
+    readonly emptyPlace: string
+    readonly emptyTitle: string
+    readonly emptyHint: string
+    readonly addByHand: string
+    readonly noneTitle: string
+    readonly noneHint: string
+    readonly showAll: string
+    readonly householdHint: string
+    readonly edit: (name: string) => string
+    readonly changeAmount: (name: string, amount: string) => string
+    readonly less: (name: string) => string
+    readonly more: (name: string) => string
+    readonly closeSteps: (name: string, amount: string) => string
+    readonly willRemove: string
+    readonly changeLevel: (name: string, level: string, next: string) => string
+    readonly newTitle: string
+    readonly editTitle: string
+    readonly name: string
+    readonly place: string
+    readonly kind: string
+    readonly measured: string
+    readonly staple: string
+    readonly amount: string
+    readonly level: string
+    readonly save: string
+    readonly saveAndAdd: string
+    readonly saving: string
+    readonly remove: string
+    readonly nameNeeded: string
+    readonly amountInvalid: string
+    readonly conflict: (name: string, now: string) => string
+    readonly saveAgain: string
+    readonly repeat: string
+    readonly keep: string
+    readonly gone: (name: string) => string
+    readonly full: string
+    readonly refused: Readonly<Record<"unit" | "tooLarge" | "unreachable", string>>
+    readonly offline: string
+    /** What a write did, for its notice. */
+    readonly added: (name: string, amount: string) => string
+    readonly amountChanged: (name: string, before: string, after: string) => string
+    readonly renamed: (before: string, after: string) => string
+    readonly moved: (name: string, place: string) => string
+    readonly removed: (name: string) => string
+    readonly andMore: (count: number) => string
   }
   readonly shopping: {
     readonly emptyTitle: string

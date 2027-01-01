@@ -38,9 +38,7 @@ const targetOf = (stock: PantryStock): Target =>
 const isSame = (target: Target, stock: PantryStock): boolean =>
   target._tag === "Level"
     ? stock._tag === "Staple" && stock.level === target.level
-    : stock._tag === "Measured" &&
-      stock.amount.unit === target.unit &&
-      stock.amount.quantity === target.quantity
+    : stock._tag === "Measured" && stock.amount.unit === target.unit && stock.amount.quantity === target.quantity
 
 const applied = (target: Target, tap: Tap): Target => {
   switch (tap._tag) {

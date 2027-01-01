@@ -28,8 +28,7 @@ const stepOf = (quantity: number, unit: PantryAmount["unit"], direction: Directi
 export const stepQuantity = (quantity: number, unit: PantryAmount["unit"], direction: Direction): number => {
   const step = stepOf(quantity, unit, direction)
   const steps = quantity / step
-  const next =
-    direction === 1 ? (Math.floor(steps + slack) + 1) * step : (Math.ceil(steps - slack) - 1) * step
+  const next = direction === 1 ? (Math.floor(steps + slack) + 1) * step : (Math.ceil(steps - slack) - 1) * step
   return Math.min(largestAmount, Math.max(0, next))
 }
 
@@ -39,7 +38,13 @@ export interface ShownAmount {
 }
 
 /** From a thousand, grams read as kilograms and millilitres as litres. */
-export const displayAmount = ({ quantity, unit }: PantryAmount): ShownAmount => {
+export const displayAmount = ({
+  quantity,
+  unit
+}: {
+  readonly quantity: number
+  readonly unit: PantryAmount["unit"]
+}): ShownAmount => {
   if (unit === "piece" || quantity < 1000) return { quantity, unit }
   return { quantity: quantity / 1000, unit: unit === "g" ? "kg" : "l" }
 }

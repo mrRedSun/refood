@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { groupByPlace, searchItems } from "../src/features/pantry/model/list.ts"
 import { displayAmount, stepQuantity } from "../src/features/pantry/model/stock.ts"
-import { changeOf, repeatOn, shownItem, tapped } from "../src/features/pantry/model/taps.ts"
+import { changeOf, repeatOn, shownItem, tapped, type Taps } from "../src/features/pantry/model/taps.ts"
 import { pantryItem } from "./pantryFixtures.ts"
 
 describe("steps", () => {
@@ -46,6 +46,12 @@ describe("amounts as shown", () => {
   })
 })
 
+/** The taps, which the test expects to have come to something. */
+const some = (taps: Taps | undefined): Taps => {
+  if (taps === undefined) throw new Error("the taps came to nothing")
+  return taps
+}
+
 const milk = pantryItem(1, "Milk", "fridge", { quantity: 1000, unit: "ml" }, 3)
 const eggs = pantryItem(2, "Eggs", "fridge", { quantity: 1, unit: "piece" })
 const salt = pantryItem(3, "Salt", "spices", "onHand")
@@ -54,7 +60,7 @@ describe("collecting taps", () => {
   it("makes one change of several taps, at the version first read", () => {
     const once = tapped(undefined, milk, { _tag: "Step", direction: -1 })
     const thrice = tapped(tapped(once, milk, { _tag: "Step", direction: -1 }), milk, { _tag: "Step", direction: -1 })
-    expect(changeOf(thrice!, AggregateVersion.make(3))).toEqual({
+    expect(changeOf(some(thrice), AggregateVersion.make(3))).toEqual({
       _tag: "Set",
       itemId: milk.id,
       version: 3,
@@ -70,20 +76,20 @@ describe("collecting taps", () => {
 
   it("uses the item up when its amount reaches zero", () => {
     const gone = tapped(undefined, eggs, { _tag: "Step", direction: -1 })
-    expect(changeOf(gone!, eggs.version)).toMatchObject({ _tag: "Use", used: { _tag: "All" } })
+    expect(changeOf(some(gone), eggs.version)).toMatchObject({ _tag: "Use", used: { _tag: "All" } })
   })
 
   it("turns a staple through on hand, low and out", () => {
     const low = tapped(undefined, salt, { _tag: "Cycle" })
     const out = tapped(low, salt, { _tag: "Cycle" })
-    expect(changeOf(out!, salt.version)).toMatchObject({ stock: { _tag: "Staple", level: "out" } })
+    expect(changeOf(some(out), salt.version)).toMatchObject({ stock: { _tag: "Staple", level: "out" } })
     expect(tapped(out, salt, { _tag: "Cycle" })).toBeUndefined()
   })
 
   it("repeats the same steps on what somebody else left", () => {
     const twice = tapped(tapped(undefined, milk, { _tag: "Step", direction: 1 }), milk, { _tag: "Step", direction: 1 })
     const theirs = pantryItem(1, "Milk", "fridge", { quantity: 500, unit: "ml" }, 4)
-    expect(changeOf(repeatOn(twice!, theirs)!, theirs.version)).toMatchObject({
+    expect(changeOf(some(repeatOn(some(twice), theirs)), theirs.version)).toMatchObject({
       version: 4,
       stock: { amount: { quantity: 700, unit: "ml" } }
     })

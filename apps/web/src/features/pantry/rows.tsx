@@ -1,0 +1,271 @@
+import type { PantryItem, StapleLevel } from "@refood/domain"
+import {
+  Button,
+  CircleDashed,
+  Contrast,
+  cx,
+  Icon,
+  IconButton,
+  type IconGlyph,
+  Minus,
+  Plus,
+  TriangleAlert,
+  useSpring
+} from "@refood/ui"
+import { AnimatePresence, motion } from "motion/react"
+import { useEffect, useRef } from "react"
+import { useI18n } from "../../i18n/I18n.tsx"
+import { displayAmount, nextLevel } from "./model/stock.ts"
+import { formatQuantity, itemText } from "./model/words.ts"
+import type { PantryView } from "./usePantryView.ts"
+
+/** A level in a shape and a word, so that colour is never what tells them apart. */
+const levelLook: Readonly<Record<StapleLevel, { readonly icon: IconGlyph | undefined; readonly className: string }>> = {
+  onHand: { icon: undefined, className: "text-text-muted" },
+  low: { icon: Contrast, className: "bg-accent-soft font-semibold text-on-accent-soft" },
+  out: { icon: CircleDashed, className: "border border-border-strong font-semibold text-text" }
+}
+
+/** A staple's level, which one tap turns to the next. */
+const StapleButton = ({
+  item,
+  level,
+  view
+}: {
+  readonly item: PantryItem
+  readonly level: StapleLevel
+  readonly view: PantryView
+}) => {
+  const { t } = useI18n()
+  const { levels, changeLevel } = t.pantry
+  const look = levelLook[level]
+  return (
+    <button
+      type="button"
+      disabled={!view.online}
+      aria-label={changeLevel(item.name, levels[level], levels[nextLevel[level]])}
+      onClick={() => {
+        view.setStepping(undefined)
+        view.store.tap(item.id, { _tag: "Cycle" })
+      }}
+      className="group/level flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-end disabled:cursor-default dense:min-h-9"
+    >
+      <span
+        className={cx(
+          "flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-footnote transition-colors",
+          "group-hover/level:bg-surface-muted group-active/level:bg-surface-pressed",
+          // On hand is the usual case and stays quiet, level with the amounts around it.
+          level === "onHand" && "-mr-2.5",
+          look.className
+        )}
+      >
+        {look.icon === undefined ? null : <Icon icon={look.icon} size={14} />}
+        {levels[level]}
+      </span>
+    </button>
+  )
+}
+
+/** An amount, which a tap opens into minus and plus. */
+const AmountControl = ({ item, view }: { readonly item: PantryItem; readonly view: PantryView }) => {
+  const { t, locale } = useI18n()
+  const taps = view.store.state.waiting.get(item.id) ?? view.store.state.sending.get(item.id)
+  const open = view.stepping === item.id
+  const opener = useRef<HTMLButtonElement>(null)
+  const more = useRef<HTMLButtonElement>(null)
+  const group = useRef<HTMLDivElement>(null)
+  const wasOpen = useRef(false)
+  const { setStepping } = view
+
+  // The focus follows the control, so that the keyboard goes where the pointer went.
+  useEffect(() => {
+    if (open) more.current?.focus({ preventScroll: true })
+    else if (wasOpen.current && document.activeElement === document.body) opener.current?.focus({ preventScroll: true })
+    wasOpen.current = open
+  }, [open])
+
+  // A press anywhere else puts the buttons away; not every browser moves the focus on a tap.
+  useEffect(() => {
+    if (!open) return
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && group.current?.contains(event.target) === false) setStepping(undefined)
+    }
+    document.addEventListener("pointerdown", outside)
+    return () => {
+      document.removeEventListener("pointerdown", outside)
+    }
+  }, [open, setStepping])
+
+  if (item.stock._tag !== "Measured") return null
+  const amount = taps?.target._tag === "Amount" ? taps.target : item.stock.amount
+  const usedUp = amount.quantity === 0
+  const shown = displayAmount(amount)
+  const text = `${formatQuantity(locale, shown.quantity)} ${t.shopping.units[shown.unit]}`
+
+  if (!open) {
+    return (
+      <button
+        ref={opener}
+        type="button"
+        disabled={!view.online}
+        aria-expanded="false"
+        aria-label={t.pantry.changeAmount(item.name, text)}
+        onClick={() => {
+          setStepping(item.id)
+        }}
+        className="group/amount flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-end disabled:cursor-default dense:min-h-9"
+      >
+        <span className="-mr-2.5 rounded-full px-2.5 py-0.5 text-body tabular-nums text-text transition-colors group-hover/amount:bg-surface-muted group-active/amount:bg-surface-pressed dense:text-callout">
+          {usedUp ? t.pantry.willRemove : text}
+        </span>
+      </button>
+    )
+  }
+
+  return (
+    <div
+      ref={group}
+      role="group"
+      aria-label={item.name}
+      className="-mr-2 ml-auto flex shrink-0 items-center rounded-full bg-surface-muted"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return
+        event.stopPropagation()
+        setStepping(undefined)
+      }}
+      onBlur={(event) => {
+        if (event.relatedTarget !== null && !event.currentTarget.contains(event.relatedTarget)) setStepping(undefined)
+      }}
+    >
+      <IconButton
+        icon={Minus}
+        label={t.pantry.less(item.name)}
+        disabled={usedUp || !view.online}
+        className="hover:bg-surface-pressed"
+        onClick={() => {
+          view.store.tap(item.id, { _tag: "Step", direction: -1 })
+        }}
+      />
+      <button
+        type="button"
+        aria-expanded="true"
+        aria-label={t.pantry.closeSteps(item.name, text)}
+        onClick={() => {
+          setStepping(undefined)
+        }}
+        className="min-h-11 min-w-18 cursor-pointer text-center text-callout font-semibold tabular-nums text-text dense:min-h-9"
+      >
+        <output aria-live="polite">{text}</output>
+      </button>
+      <IconButton
+        ref={more}
+        icon={Plus}
+        label={t.pantry.more(item.name)}
+        disabled={!view.online}
+        className="hover:bg-surface-pressed"
+        onClick={() => {
+          view.store.tap(item.id, { _tag: "Step", direction: 1 })
+        }}
+      />
+    </div>
+  )
+}
+
+/** Why taps were refused: what the item is now, and a way to make them again. */
+const Conflict = ({ item, view }: { readonly item: PantryItem; readonly view: PantryView }) => {
+  const { t, locale } = useI18n()
+  return (
+    <div role="alert" className="flex w-full flex-col gap-1 pb-2">
+      <p className="flex items-start gap-2 text-footnote text-text">
+        <Icon icon={TriangleAlert} size={14} className="mt-0.5 shrink-0" />
+        <span>{t.pantry.conflict(item.name, itemText({ locale, t }, item))}</span>
+      </p>
+      <div className="-ml-3.5 flex flex-wrap gap-1 pl-0.5">
+        <Button
+          variant="ghost"
+          className="text-accent"
+          onClick={() => {
+            view.store.repeat(item.id)
+          }}
+        >
+          {t.pantry.repeat}
+        </Button>
+        <Button
+          variant="ghost"
+          onClick={() => {
+            view.store.dismiss(item.id)
+          }}
+        >
+          {t.pantry.keep}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** One item: its name, which opens it, and how much there is. */
+export const ItemRow = ({ item, view }: { readonly item: PantryItem; readonly view: PantryView }) => {
+  const { t } = useI18n()
+  const { transition } = useSpring("layout")
+  const fresh = view.store.state.fresh.has(item.id)
+  const out = item.stock._tag === "Staple" && item.stock.level === "out"
+  const editing = view.editor._tag === "Edit" && view.editor.item.id === item.id
+  return (
+    <motion.li
+      layout="position"
+      transition={transition}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      data-fresh={fresh ? "" : undefined}
+      className={cx(
+        "relative flex min-h-12 break-inside-avoid flex-wrap items-center gap-x-3 px-4 transition-colors duration-500 dense:min-h-10 dense:px-3",
+        (fresh || editing) && "bg-accent-soft"
+      )}
+    >
+      <button
+        type="button"
+        aria-label={t.pantry.edit(item.name)}
+        aria-current={editing ? "true" : undefined}
+        onClick={() => {
+          view.edit(item)
+        }}
+        className={cx(
+          "min-h-11 min-w-28 flex-1 cursor-pointer py-1.5 text-left text-body wrap-anywhere decoration-border-strong underline-offset-4 hover:underline dense:min-h-9 dense:min-w-24 dense:text-callout",
+          out ? "text-text-muted" : "text-text"
+        )}
+      >
+        {item.name}
+      </button>
+      {item.stock._tag === "Staple" ? (
+        <StapleButton item={item} level={item.stock.level} view={view} />
+      ) : (
+        <AmountControl item={item} view={view} />
+      )}
+      {view.store.state.conflicts.has(item.id) ? <Conflict item={item} view={view} /> : null}
+    </motion.li>
+  )
+}
+
+export const Rows = ({
+  items,
+  view,
+  className
+}: {
+  readonly items: readonly PantryItem[]
+  readonly view: PantryView
+  readonly className?: string
+}) => (
+  <ul
+    className={cx(
+      "overflow-hidden rounded-xl border border-border bg-surface shadow-card [&>li+li]:border-t [&>li+li]:border-border",
+      className
+    )}
+  >
+    <AnimatePresence initial={false}>
+      {items.map((item) => (
+        <ItemRow key={item.id} item={item} view={view} />
+      ))}
+    </AnimatePresence>
+  </ul>
+)
