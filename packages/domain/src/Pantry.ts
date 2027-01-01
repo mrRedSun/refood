@@ -1,5 +1,6 @@
 import { Data, Option, Result, Schema } from "effect"
 import { RevisionConflict } from "./Errors.ts"
+import { sameFoodWord } from "./FoodWords.ts"
 import { HouseholdId, PantryItemId } from "./Ids.ts"
 import { kitchenUnits, toKitchenAmount } from "./Measure.ts"
 import { Amount, dimensionOf, PositiveQuantity, Unit } from "./Quantity.ts"
@@ -139,23 +140,63 @@ export type PantryRefusal =
 /** How sure a match is. Only a `clear` one changes an amount by itself; a `maybe` is a hint. */
 export type PantryMatch = "clear" | "maybe" | "none"
 
+/** A name as it is compared: in one case, spacing, Unicode form and apostrophe. */
+export const pantryNameKey = (name: string): string => ingredientKey(name).replace(/[’‘ʼ`]/gu, "'")
+
 const wordsOf = (name: string): readonly string[] => {
-  const key = ingredientKey(name).replace(/[’‘ʼ`]/gu, "'")
+  const key = pantryNameKey(name)
   const words = key
     .split(" ")
     .map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{M}\p{N}%]+$/gu, ""))
     .filter((word) => word !== "")
   // A name of nothing but signs is compared as it is.
-  return words.length === 0 ? [key] : words.sort()
+  return words.length === 0 ? [key] : words
 }
 
-const holdsAll = (words: readonly string[], of: readonly string[]): boolean => of.every((word) => words.includes(word))
+const holdsAll = (words: readonly string[], of: readonly string[]): boolean =>
+  of.every((word) => words.some((other) => sameFoodWord(word, other)))
 
-/** Whether two names are the same food's, share words, or neither. */
+/** Whether the words of two names pair off, each with one of its own. */
+const pairsOff = (left: readonly string[], right: readonly string[]): boolean => {
+  const unpaired = [...right]
+  return (
+    left.length === right.length &&
+    left.every((word) => {
+      const exact = unpaired.indexOf(word)
+      const at = exact === -1 ? unpaired.findIndex((other) => sameFoodWord(word, other)) : exact
+      if (at === -1) {
+        return false
+      }
+      unpaired.splice(at, 1)
+      return true
+    })
+  )
+}
+
+/** Names of one word whose plural is another food, such as the spice pepper and peppers. */
+const otherInPlural = new Set([
+  "pepper",
+  "peppers",
+  "green",
+  "greens",
+  "mint",
+  "mints",
+  "sweet",
+  "sweets",
+  "bitter",
+  "bitters"
+])
+
+/**
+ * Whether two names are the same food's, share words, or neither. The forms of a word count as that
+ * word (`sameFoodWord`), and the order of the words does not matter.
+ */
 export const matchNames = (left: string, right: string): "same" | "partial" | "none" => {
   const a = wordsOf(left)
   const b = wordsOf(right)
-  if (a.length === b.length && a.every((word, index) => word === b[index])) {
+  const [first = ""] = a
+  const distinct = a.length === 1 && otherInPlural.has(first) && first !== b[0]
+  if (!distinct && pairsOff(a, b)) {
     return "same"
   }
   return holdsAll(a, b) || holdsAll(b, a) ? "partial" : "none"
@@ -236,6 +277,13 @@ const inPantryStock = (stock: PantryStockInput, name: string): Planned<PantrySto
   stock._tag === "Staple"
     ? Result.succeed(stock)
     : Result.map(inPantryUnits(stock.amount, name), (amount) => PantryStock.cases.Measured.make({ amount }))
+
+/** A name with a capital first letter, whoever wrote it without one. "2% milk" stays as it is. */
+export const capitalized = (name: string): string =>
+  name.replace(
+    /^([^\p{L}\p{N}]*)(\p{Ll})/u,
+    (_, signs: string, letter: string) => `${signs}${letter.toLocaleUpperCase("uk")}`
+  )
 
 const defaultPlace = (stock: PantryStock): PantryPlace => (stock._tag === "Staple" ? "spices" : "pantry")
 
@@ -356,7 +404,7 @@ export const planPantry = (
     Result.flatMap(inPantryStock(change.stock, change.name), (stock): Planned<void> => {
       const match = clearMatch(change.name, stock, Option.fromNullishOr(change.place))
       if (Option.isNone(match)) {
-        const fields = { name: change.name, place: change.place ?? defaultPlace(stock), stock }
+        const fields = { name: capitalized(change.name), place: change.place ?? defaultPlace(stock), stock }
         put(`new:${String(index)}`, { before: Option.none(), fields: Option.some(fields), shortBy: Option.none() })
         return Result.succeed(undefined)
       }

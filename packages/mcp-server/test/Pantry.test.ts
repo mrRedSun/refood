@@ -39,19 +39,19 @@ describe("the Pantry tools", () => {
           ),
           [3]
         )
-        assert.deepStrictEqual(kept(world), ["eggs", "chicken", "salt"])
+        assert.deepStrictEqual(kept(world), ["Eggs", "Chicken", "Salt"])
         assert.strictEqual(world.checkpoints.size, 1)
 
         const listed = yield* tools.call(home, read, "get_pantry", {})
         assert.deepStrictEqual(listed.content, {
-          fridge: [{ name: "eggs", has: "10 piece" }],
-          freezer: [{ name: "chicken", has: "1000 g" }],
+          fridge: [{ name: "Eggs", has: "10 piece" }],
+          freezer: [{ name: "Chicken", has: "1000 g" }],
           pantry: [],
-          spices: [{ name: "salt", has: "onHand" }]
+          spices: [{ name: "Salt", has: "onHand" }]
         })
         // Another Household sees none of it.
         const theirs = yield* tools.call(neighbour, read, "get_pantry", {})
-        assert.notInclude(JSON.stringify(theirs.content), "eggs")
+        assert.notInclude(JSON.stringify(theirs.content), "Eggs")
       })
     )
   })
@@ -87,8 +87,8 @@ describe("the Pantry tools", () => {
           ]
         })
         assert.strictEqual(refusalOf(refused).error, "PantryNameNotFound")
-        assert.include(refusalOf(refused).message, '"oat milk"')
-        assert.deepStrictEqual(kept(world), ["oat milk"])
+        assert.include(refusalOf(refused).message, '"Oat milk"')
+        assert.deepStrictEqual(kept(world), ["Oat milk"])
       })
     )
   })

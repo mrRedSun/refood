@@ -6,6 +6,7 @@ import {
   type PantryItem,
   type PantryItemChange,
   PantryName,
+  pantryNameKey,
   PantryPlace,
   type PantryStock,
   PantryStockInput,
@@ -93,8 +94,9 @@ const takes = (item: PantryItem, amount: Amount): boolean =>
   )
 
 /**
- * The one item a change names. Among several, an item the amount can be taken from is preferred,
- * then the one in the given place; of several in one place, the older, as `Add` does.
+ * The one item a change names. Among several, one in the given place is preferred, then one the
+ * amount can be taken from, then one of exactly that name rather than another form of it; of several
+ * in one place, the older, as `Add` does.
  */
 const find = (
   items: readonly PantryItem[],
@@ -109,7 +111,9 @@ const find = (
     onNone: () => [],
     onSome: (taken) => here.filter((item) => takes(item, taken))
   })
-  const found = fitting.length > 0 ? fitting : here
+  const usable = fitting.length > 0 ? fitting : here
+  const exact = usable.filter((item) => pantryNameKey(item.name) === pantryNameKey(name))
+  const found = exact.length > 0 ? exact : usable
   const [first] = found
   if (first === undefined) {
     const similar = [
