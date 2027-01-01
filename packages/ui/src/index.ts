@@ -1,5 +1,6 @@
 export { cx } from "./cx.ts"
 export * from "./icons.tsx"
+export { scrollerOf } from "./motion/noticeRoom.ts"
 export { reducedTransition, springs, type SpringName } from "./motion/springs.ts"
 export { usePrefersReducedMotion, useSpring } from "./motion/reducedMotion.ts"
 export { composite, contrastRatio, relativeLuminance } from "./theme/contrast.ts"

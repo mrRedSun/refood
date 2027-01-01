@@ -43,6 +43,11 @@ html:has([data-dock]) {
   scroll-padding-bottom: calc(var(--nav-bottom) + 5rem);
 }
 
+/* Nothing floats under an open sheet or dialog: the chat's button to its newest message goes. */
+:root:has([aria-modal="true"]) [data-to-newest] {
+  visibility: hidden;
+}
+
 @media (min-width: 64rem) {
   :root {
     --tabs-room: 0px;
