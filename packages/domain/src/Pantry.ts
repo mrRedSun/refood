@@ -73,8 +73,16 @@ const existing = { itemId: PantryItemId, version: AggregateVersion }
  * the version the writer read; several changes to one item in one list carry that same version.
  */
 export const PantryChange = Schema.TaggedUnion({
-  /** Adds to a clear match, or creates an item. For a staple, the level given becomes its level. */
-  Add: { name: PantryName, stock: PantryStockInput, place: Schema.optionalKey(PantryPlace) },
+  /**
+   * Adds to a clear match, or creates an item; with `separate`, always creates one. For a staple, the
+   * level given becomes its level.
+   */
+  Add: {
+    name: PantryName,
+    stock: PantryStockInput,
+    place: Schema.optionalKey(PantryPlace),
+    separate: Schema.optionalKey(Schema.Boolean)
+  },
   /** Takes away. An amount that reaches zero removes the item; a used-up staple stays, marked out. */
   Use: { ...existing, used: PantryUsed },
   Set: {
@@ -403,7 +411,8 @@ export const planPantry = (
 
   const addOne = (change: ChangeOf<"Add">, index: number): Planned<void> =>
     Result.flatMap(inPantryStock(change.stock, change.name), (stock): Planned<void> => {
-      const match = clearMatch(change.name, stock, Option.fromNullishOr(change.place))
+      const match =
+        change.separate === true ? Option.none() : clearMatch(change.name, stock, Option.fromNullishOr(change.place))
       if (Option.isNone(match)) {
         const fields = { name: capitalized(change.name), place: change.place ?? defaultPlace(stock), stock }
         put(`new:${String(index)}`, { before: Option.none(), fields: Option.some(fields), shortBy: Option.none() })
