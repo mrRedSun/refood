@@ -583,7 +583,7 @@ describeEngines("ingredients a suggestion's plain words name and its uses leave 
       if (result._tag === "Failure") {
         assert.fail(result.failure.problems.map((problem) => problem.message).join(" "))
       }
-      assert.deepStrictEqual(usedIn(result.success), repair.used)
+      assert.deepStrictEqual<unknown>(usedIn(result.success), repair.used)
     })
   }
 

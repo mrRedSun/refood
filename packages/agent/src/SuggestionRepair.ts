@@ -268,7 +268,6 @@ export const usesNamedInSteps = <C extends Method>(content: C): C => {
  * the step's words take only a part of it, since then the list may mean more than goes in there.
  */
 export const soleUsesSettled = <C extends Method>(content: C): C => {
-  let changed = false
   const steps = content.steps.map((step) => {
     const uses = (step.uses ?? []).map((use) => {
       const listed = content.ingredients[use.ingredient]?.amount ?? Option.none()
@@ -280,16 +279,14 @@ export const soleUsesSettled = <C extends Method>(content: C): C => {
         !sole ||
         partly ||
         Option.isNone(listed) ||
-        use.amount === undefined ||
-        use.amount.unit !== listed.value.unit ||
+        use.amount?.unit !== listed.value.unit ||
         use.amount.quantity === listed.value.quantity
       ) {
         return use
       }
-      changed = true
       return { ...use, amount: listed.value }
     })
-    return step.uses === undefined ? step : { ...step, uses }
+    return uses.every((use, index) => use === step.uses?.[index]) ? step : { ...step, uses }
   })
-  return changed ? { ...content, steps } : content
+  return steps.every((step, index) => step === content.steps[index]) ? content : { ...content, steps }
 }
