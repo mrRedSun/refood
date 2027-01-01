@@ -51,7 +51,11 @@ describeEngines("reading a suggestion", () => {
     const recipe = omelette()
     const wrong = readSuggestion({
       ...recipe,
-      steps: recipe.steps.map((step) => ({ ...step, uses: [step.uses[0], { ingredient: "butter", quantity: 5 }] }))
+      steps: recipe.steps.map((step) => ({
+        ...step,
+        text: "Beat the eggs and fry.",
+        uses: [step.uses[0], { ingredient: "butter", quantity: 5 }]
+      }))
     })
     assert.strictEqual(wrong._tag, "Failure")
     if (wrong._tag === "Failure") {
@@ -126,10 +130,10 @@ describeEngines("a suggestion our own rules can settle", () => {
     }
   })
 
-  it("still refuses a list no step's data names, however the words read", () => {
+  it("still refuses a list no step names, in its data or in its words", () => {
     const result = readSuggestion({
       ...omelette(),
-      steps: [{ ...step, text: "Beat the eggs with the salt.", uses: [] }]
+      steps: [{ ...step, text: "Beat well and fry.", uses: [] }]
     })
     assert.strictEqual(result._tag, "Failure")
   })
@@ -215,13 +219,17 @@ describeEngines("a suggestion our own rules can settle", () => {
     assert.deepStrictEqual(listedIn(content).at(-1), "boiling water: 500 ml")
   })
 
-  it("does not guess: a large disagreement and an unknown unit are named by their rule", () => {
+  it("does not guess: a large disagreement over two steps and an unknown unit are named by their rule", () => {
     const recipe = omelette()
     const result = readSuggestion({
       ...recipe,
       ingredients: [
-        { name: "eggs", quantity: 4, unit: "piece" },
+        { name: "eggs", quantity: 6, unit: "piece" },
         { name: "salt", quantity: 1, unit: "handful" }
+      ],
+      steps: [
+        ...recipe.steps,
+        { ...step, text: "Fry one more egg for the top.", uses: [{ ingredient: "eggs", quantity: 1 }] }
       ]
     })
     assert.strictEqual(result._tag, "Failure")
@@ -506,4 +514,155 @@ describeEngines("ingredients a suggestion's sentences name and its uses leave ou
       assert.include(JSON.stringify(kitchen.calls), "Fry {{0|the eggs}} with {{1|salt}}.")
     })
   )
+})
+
+describeEngines("ingredients a suggestion's plain words name and its uses leave out", () => {
+  const made = (
+    locale: string,
+    ingredients: readonly { name: string; quantity: number; unit: string; optional?: boolean }[],
+    steps: readonly { text: string; uses?: readonly { ingredient: string; quantity: number }[] }[]
+  ) =>
+    readSuggestion({
+      ...omelette(),
+      locale,
+      ingredients,
+      steps: steps.map(({ text, uses }) => ({ ...step, text, uses: uses ?? [] }))
+    })
+
+  const repairs = [
+    {
+      case: "an English name in one step, the plural for the listed singular",
+      locale: "en",
+      ingredients: [
+        { name: "egg", quantity: 2, unit: "piece" },
+        { name: "salt", quantity: 2, unit: "g" }
+      ],
+      steps: [{ text: "Beat the eggs with the salt and fry." }],
+      used: [
+        [
+          [0, 2],
+          [1, 2]
+        ]
+      ]
+    },
+    {
+      case: "an English name of two words, beside the uses already given",
+      locale: "en",
+      ingredients: [
+        { name: "spaghetti", quantity: 200, unit: "g" },
+        { name: "olive oil", quantity: 15, unit: "ml" }
+      ],
+      steps: [
+        { text: "Boil the spaghetti.", uses: [{ ingredient: "spaghetti", quantity: 200 }] },
+        { text: "Toss with the olive oil." }
+      ],
+      used: [[[0, 200]], [[1, 15]]]
+    },
+    {
+      case: "Ukrainian names in another case",
+      locale: "uk",
+      ingredients: [
+        { name: "гречка", quantity: 200, unit: "g" },
+        { name: "цибуля", quantity: 1, unit: "piece" },
+        { name: "вершкове масло", quantity: 20, unit: "g" }
+      ],
+      steps: [{ text: "Наріжте цибулю.", uses: [] }, { text: "Зваріть гречку й додайте вершкове масло." }],
+      used: [
+        [[1, 1]],
+        [
+          [0, 200],
+          [2, 20]
+        ]
+      ]
+    }
+  ] as const
+
+  for (const repair of repairs) {
+    it(`are used where they are named: ${repair.case}`, () => {
+      const result = made(repair.locale, repair.ingredients, repair.steps)
+      if (result._tag === "Failure") {
+        assert.fail(result.failure.problems.map((problem) => problem.message).join(" "))
+      }
+      assert.deepStrictEqual(usedIn(result.success), repair.used)
+    })
+  }
+
+  const refusals = [
+    {
+      case: "named in two steps, where how much goes in each is not known",
+      locale: "en",
+      ingredients: [{ name: "butter", quantity: 40, unit: "g" }],
+      steps: [{ text: "Melt the butter." }, { text: "Brush the pan with butter." }]
+    },
+    {
+      case: "named only for a part of it",
+      locale: "en",
+      ingredients: [{ name: "butter", quantity: 40, unit: "g" }],
+      steps: [{ text: "Melt half the butter." }]
+    },
+    {
+      case: "named only inside a longer listed name",
+      locale: "en",
+      ingredients: [
+        { name: "butter", quantity: 40, unit: "g" },
+        { name: "peanut butter", quantity: 30, unit: "g" }
+      ],
+      steps: [{ text: "Stir in the peanut butter.", uses: [{ ingredient: "peanut butter", quantity: 30 }] }]
+    },
+    {
+      case: "a word that only begins like the name",
+      locale: "en",
+      ingredients: [{ name: "salt", quantity: 2, unit: "g" }],
+      steps: [{ text: "Spread the salted butter." }]
+    },
+    {
+      case: "a Ukrainian word on another stem",
+      locale: "uk",
+      ingredients: [{ name: "сир", quantity: 100, unit: "g" }],
+      steps: [{ text: "Додайте сирник." }]
+    },
+    {
+      case: "an English name named by its last word only",
+      locale: "en",
+      ingredients: [{ name: "olive oil", quantity: 15, unit: "ml" }],
+      steps: [{ text: "Heat the oil." }]
+    }
+  ] as const
+
+  for (const refusal of refusals) {
+    it(`are still refused when ${refusal.case}`, () => {
+      const result = made(refusal.locale, refusal.ingredients, refusal.steps)
+      assert.strictEqual(result._tag, "Failure")
+      if (result._tag === "Failure") {
+        assert.include(
+          result.failure.problems.map((problem) => problem.rule),
+          "unused-ingredient"
+        )
+      }
+    })
+  }
+
+  it("gives a sole use the listed amount, and leaves one that takes a part of it refused", () => {
+    const settledOne = made(
+      "en",
+      [{ name: "rice", quantity: 300, unit: "g" }],
+      [{ text: "Boil the rice.", uses: [{ ingredient: "rice", quantity: 200 }] }]
+    )
+    if (settledOne._tag === "Failure") {
+      assert.fail(settledOne.failure.problems.map((problem) => problem.message).join(" "))
+    }
+    assert.deepStrictEqual(usedIn(settledOne.success), [[[0, 300]]])
+    const partly = made(
+      "en",
+      [{ name: "rice", quantity: 300, unit: "g" }],
+      [{ text: "Boil half of the rice.", uses: [{ ingredient: "rice", quantity: 150 }] }]
+    )
+    assert.strictEqual(partly._tag, "Failure")
+    if (partly._tag === "Failure") {
+      assert.deepStrictEqual(
+        partly.failure.problems.map((problem) => problem.rule),
+        ["amount-sum"]
+      )
+    }
+  })
 })
