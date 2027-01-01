@@ -90,6 +90,10 @@ const slotKnown = (weekStart: Week) =>
     week: Option.some(week)
   }))
 
+/** Whether the conversation has already named every product of a cart change, so nothing has to be read. */
+export const namedInChat = (change: ProposedChange, shown: Shown): boolean =>
+  change.tool === "silpo_sync_cart" && change.input.items.every(({ productId }) => shown.products.has(productId))
+
 export const knownFor = (
   change: ProposedChange
 ): Effect.Effect<Known, CartError | RecipeFailure, WebApi | RecipeApi> => {
@@ -200,11 +204,13 @@ const describeList = (
 const describeCart = (
   items: readonly { readonly productId: SilpoProductId; readonly quantity: number }[],
   matches: readonly ItemMatch[],
+  shown: Shown,
   { t, locale }: Words
 ): Option.Option<Description> => {
-  const titles = new Map(
-    matches.flatMap((match) => match.candidates).map((product) => [product.productId, product.title])
-  )
+  const titles = new Map([
+    ...shown.products,
+    ...matches.flatMap((match) => match.candidates).map((product) => [product.productId, product.title] as const)
+  ])
   const parts = items.flatMap(({ productId, quantity }) => {
     const title = titles.get(productId)
     if (title === undefined) return []
@@ -253,8 +259,9 @@ const describePantry = (changes: readonly NamedPantryChange[], words: Words): De
   return described(label, ...changes.map((change) => `${t.chatCards.pantry.kinds[kinds[change._tag]]}: ${change.name}`))
 }
 
-/** What the conversation has shown, which is where the app knows a note's words and a card's dish from. */
+/** What the conversation has shown: a note's words, a suggestion's dish and Silpo's product names. */
 export interface Shown {
+  readonly products: ReadonlyMap<SilpoProductId, string>
   readonly notes: ReadonlyMap<KitchenNoteId, string>
   readonly suggestions: ReadonlyMap<ChatCardId, string>
 }
@@ -312,7 +319,7 @@ export const describeChange = (
       return Option.flatMap(current, (list) => describeList(list, items, words))
     }
     case "silpo_sync_cart":
-      return describeCart(change.input.items, known.matches, words)
+      return describeCart(change.input.items, known.matches, shown, words)
     case "update_kitchen_notes":
       return describeNote(change.input.change, shown.notes, words)
     case "import_recipe_from_url":

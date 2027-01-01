@@ -6,7 +6,15 @@ import { useRemote } from "../../api/useRemote.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { UndoableCard } from "../undo/UndoableCard.tsx"
 import { useChatSession } from "./ChatSession.tsx"
-import { describeChange, knownFor, nothingKnown, parseProposal, type Description, type Shown } from "./proposal.ts"
+import {
+  describeChange,
+  knownFor,
+  namedInChat,
+  nothingKnown,
+  parseProposal,
+  type Description,
+  type Shown
+} from "./proposal.ts"
 import { toolKind } from "./tools.ts"
 import type { Conversation, Proposal } from "./turn.ts"
 
@@ -106,6 +114,13 @@ const Described = ({ turnKey, index, proposal, description }: RowProps & { reado
 const shownIn = (conversation: Conversation): Shown => {
   const cards = conversation.flatMap((entry) => (entry._tag === "Agent" ? entry.turn.cards : []))
   return {
+    products: new Map(
+      cards.flatMap(({ card }) => {
+        if (card._tag === "Products") return card.products.map(({ productId, title }) => [productId, title] as const)
+        if (card._tag !== "CartChange") return []
+        return card.diff.flatMap(({ productId, title }) => (title === undefined ? [] : [[productId, title] as const]))
+      })
+    ),
     notes: new Map(
       cards.flatMap(({ card }) => (card._tag === "KitchenNote" ? [[card.noteId, card.text] as const] : []))
     ),
@@ -120,9 +135,15 @@ const Untapped = (props: RowProps) => {
   const { t, locale } = useI18n()
   const { conversation } = useChatSession()
   const change = useMemo(() => parseProposal(props.proposal.action), [props.proposal.action])
+  const shown = useMemo(() => shownIn(conversation), [conversation])
+  const named = Option.exists(change, (parsed) => namedInChat(parsed, shown))
   const query = useMemo(
-    () => Option.match(change, { onNone: () => Effect.succeed(nothingKnown), onSome: knownFor }),
-    [change]
+    () =>
+      Option.match(change, {
+        onNone: () => Effect.succeed(nothingKnown),
+        onSome: (parsed) => (named ? Effect.succeed(nothingKnown) : knownFor(parsed))
+      }),
+    [change, named]
   )
   const { state, reload } = useRemote(query)
   switch (state._tag) {
@@ -147,7 +168,7 @@ const Untapped = (props: RowProps) => {
       )
     case "Ready":
       return Option.match(
-        Option.flatMap(change, (parsed) => describeChange(parsed, state.value, shownIn(conversation), { t, locale })),
+        Option.flatMap(change, (parsed) => describeChange(parsed, state.value, shown, { t, locale })),
         {
           onNone: () => (
             <Frame>
