@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { ServiceCause } from "./Outage.ts"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { HouseholdRequired, RecipeNotFound, SessionAuth } from "./Api.ts"
 import { CartDiff, SilpoProductId } from "./Cart.ts"
@@ -65,13 +66,10 @@ export class SilpoCartRefused extends Schema.TaggedError<SilpoCartRefused>()(
   { httpApiStatus: 409 }
 ) {}
 
-/**
- * Silpo cannot serve the call now. `ToolUnavailable` means a tool does not match its reviewed pin
- * (ADR 0004).
- */
+/** Silpo cannot serve the call now. `failure` says whose side it is on. */
 export class SilpoCartDown extends Schema.TaggedError<SilpoCartDown>()(
   "SilpoCartDown",
-  { reason: Schema.Literals(["ToolUnavailable", "Unreachable"]) },
+  { failure: ServiceCause },
   { httpApiStatus: 503 }
 ) {}
 

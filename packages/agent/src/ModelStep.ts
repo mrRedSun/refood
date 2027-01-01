@@ -4,6 +4,7 @@ import { strictModeHolds, type ToolDefinition } from "@refood/mcp-server"
 import { Clock, Data, Duration, Effect, Option, Schema, Stream } from "effect"
 import { AiError, type LanguageModel, type Prompt, type Response, Tool, type Toolkit } from "effect/ai"
 import { diagnose } from "./Diagnosis.ts"
+import { modelFailureOf } from "./ModelFailure.ts"
 import { PreferFallback, ResponseOverflow, withModelSession } from "./ModelProvider.ts"
 import { textBefore, watchRepetition } from "./Repetition.ts"
 
@@ -127,7 +128,8 @@ const final: ReadonlySet<AiError.AiErrorReason["_tag"]> = new Set([
 const modelFault = (error: AiError.AiError | Schema.SchemaError): Fault => {
   const tag = AiError.isAiError(error) ? error.reason._tag : undefined
   return new Fault({
-    reason: tag === "QuotaExhaustedError" ? "quotaExhausted" : "modelUnavailable",
+    // Without an `AiError` the answer could not be read.
+    reason: AiError.isAiError(error) ? modelFailureOf(error) : "modelRefused",
     // For the compat client this is a response body it could not read or decode as a stream.
     detail: `${diagnose(error)}${tag === "InvalidOutputError" ? ", reading the response body" : ""}`,
     again: tag === undefined || !final.has(tag)
@@ -265,7 +267,7 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
     return part.type === "error"
       ? Effect.fail(
           new Fault({
-            reason: "modelUnavailable",
+            reason: "modelBroken",
             detail: `error in the stream: ${diagnose(part.error)}`,
             again: true
           })
@@ -366,7 +368,7 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
   const unshown = Effect.sleep(limits.unshownTimeout).pipe(
     Effect.andThen(
       Effect.suspend(() =>
-        seen.shown ? Effect.never : Effect.fail(fault("modelUnavailable", `${step} showed nothing in time`))
+        seen.shown ? Effect.never : Effect.fail(fault("modelSilent", `${step} showed nothing in time`))
       )
     )
   )
@@ -382,7 +384,7 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
       Stream.mapError(modelFault),
       Stream.timeoutOrElse({
         duration: limits.silenceTimeout,
-        orElse: () => Stream.fail(fault("modelUnavailable", `${step} went silent`))
+        orElse: () => Stream.fail(fault("modelSilent", `${step} went silent`))
       }),
       Stream.runForEach(heard),
       Effect.raceFirst(stalled),
@@ -402,7 +404,7 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
       Effect.raceFirst(unshown),
       Effect.timeoutOrElse({
         duration: limits.stepTimeout,
-        orElse: () => Effect.fail(fault("modelUnavailable", `${step} timed out`))
+        orElse: () => Effect.fail(fault("modelSilent", `${step} timed out`))
       }),
       Effect.ensuring(
         Effect.sync(() => {

@@ -1,9 +1,9 @@
-import { AgentRuntime } from "@refood/agent"
+import { AgentRuntime, diagnose, modelFailureOf } from "@refood/agent"
 import { ChangeContext, ChatThreadRepository, SuggestionStore } from "@refood/db"
-import { AgentEvent, type CartUndo } from "@refood/domain"
+import { AgentEvent, type CartUndo, ModelFailure, modelCauses, outageAnnotations } from "@refood/domain"
 import { HouseholdData, MediaStore, PlanningAccess, PlanningStore, undo } from "@refood/mcp-server"
 import { SilpoClient } from "@refood/silpo"
-import { Effect, Layer, Option, Stream } from "effect"
+import { Effect, Layer, Option, Stream, Schema } from "effect"
 import { LanguageModel } from "effect/ai"
 import { AssistantUnavailable, CardPhotos, ChatAgent, CulinaryAssistant, HouseholdWrites } from "./Ports.ts"
 
@@ -30,7 +30,9 @@ export const ChatAgentLive = Layer.effect(
       reset: (actor, conversation) =>
         threads
           .resetConversation(actor, conversation)
-          .pipe(Effect.catchTag("ChatStoreUnavailable", () => Effect.fail(new AssistantUnavailable())))
+          .pipe(
+            Effect.catchTag("ChatStoreUnavailable", () => Effect.fail(new AssistantUnavailable({ failure: undefined })))
+          )
     })
   })
 )
@@ -117,7 +119,14 @@ export const CulinaryAssistantLive = Layer.effect(
           .pipe(
             Effect.map((response) => response.text),
             Effect.timeout("90 seconds"),
-            Effect.mapError(() => new AssistantUnavailable())
+            Effect.catch((error) => {
+              const told = error._tag === "AiError" ? modelFailureOf(error) : "modelSilent"
+              const failure = Schema.is(ModelFailure)(told) ? modelCauses[told] : undefined
+              return Effect.logWarning("A group question was not answered", {
+                reason: diagnose(error),
+                ...(failure === undefined ? {} : outageAnnotations("model", failure))
+              }).pipe(Effect.andThen(Effect.fail(new AssistantUnavailable({ failure }))))
+            })
           )
     })
   })

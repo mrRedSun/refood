@@ -1,3 +1,4 @@
+import type { ServiceCause } from "@refood/domain"
 import type {
   AgentCheckpointId,
   AggregateVersion,
@@ -23,7 +24,7 @@ export interface Bar {
     | { readonly _tag: "Working"; readonly since: number }
     /** The chef's question or remark. */
     | { readonly _tag: "Said"; readonly words: string }
-    | { readonly _tag: "Failed" }
+    | { readonly _tag: "Failed"; readonly failure?: ServiceCause }
 }
 
 /** What the latest write came to, said once in a notice. */

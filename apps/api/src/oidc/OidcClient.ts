@@ -1,5 +1,6 @@
-import { Cache, Clock, Context, Data, Duration, Effect, Exit, Layer, Redacted, Result, Schema } from "effect"
-import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
+import { causeOfStatus, ServiceCause, userAgent } from "@refood/domain"
+import { Cache, Cause, Clock, Context, Data, Duration, Effect, Exit, Layer, Redacted, Result, Schema } from "effect"
+import { HttpClient, HttpClientError, HttpClientRequest, type HttpClientResponse } from "effect/http"
 import { createLocalJWKSet, errors as joseErrors, type JSONWebKeySet, jwtVerify } from "jose"
 import { ApiSettings, isSecureOrLoopback } from "../Settings.ts"
 import { checkClaims, type ClaimsRefusal, type IdTokenClaims, type VerifiedIdentity } from "./Flow.ts"
@@ -8,7 +9,29 @@ import { checkClaims, type ClaimsRefusal, type IdTokenClaims, type VerifiedIdent
 export class OidcUnavailable extends Data.TaggedError("OidcUnavailable")<{
   readonly step: "discovery" | "token" | "keys"
   readonly cause: unknown
+  /** Whose side it is on. */
+  readonly failure: ServiceCause
+  readonly status?: number | undefined
 }> {}
+
+/** The one place a failed request to the provider becomes a `ServiceCause`. */
+const unavailable = (step: OidcUnavailable["step"]) => (cause: unknown) => {
+  const status = HttpClientError.isHttpClientError(cause) ? cause.response?.status : undefined
+  const silent = Cause.isTimeoutError(cause) || (HttpClientError.isHttpClientError(cause) && status === undefined)
+  return new OidcUnavailable({
+    step,
+    cause,
+    status,
+    failure: silent
+      ? ServiceCause.cases.Silent.make({})
+      : step === "token" && status === 400
+        ? // A code that was used or ran out: signing in again gets a new one.
+          ServiceCause.cases.Internal.make({})
+        : status === undefined
+          ? ServiceCause.cases.Refused.make({})
+          : causeOfStatus(status)
+  })
+}
 
 /** The provider answered, but its ID token does not sign anyone in. */
 export class IdTokenRejected extends Data.TaggedError("IdTokenRejected")<{
@@ -81,7 +104,10 @@ export class OidcClient extends Context.Service<
     OidcClient,
     Effect.gen(function* () {
       const settings = (yield* ApiSettings).oidc
-      const http = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
+      const http = (yield* HttpClient.HttpClient).pipe(
+        HttpClient.mapRequest(HttpClientRequest.setHeader("user-agent", userAgent)),
+        HttpClient.filterStatusOk
+      )
       const keepSuccessFor =
         (duration: Duration.Input) =>
         (exit: Exit.Exit<unknown, unknown>): Duration.Input =>
@@ -105,20 +131,15 @@ export class OidcClient extends Context.Service<
           jwksUri: document.jwks_uri,
           issuerParameterRequired: document.authorization_response_iss_parameter_supported === true
         } satisfies ProviderMetadata
-      }).pipe(
-        Effect.timeout("5 seconds"),
-        Effect.mapError((cause) => new OidcUnavailable({ step: "discovery", cause }))
-      )
+      }).pipe(Effect.timeout("5 seconds"), Effect.mapError(unavailable("discovery")))
       const discovery = yield* Cache.makeWith(() => discover, { capacity: 1, timeToLive: keepSuccessFor("1 hour") })
       const metadata = Cache.get(discovery, undefined)
 
       const fetchKeys = Effect.gen(function* () {
         const provider = yield* metadata
-        const keySet = yield* http.get(provider.jwksUri, { acceptJson: true }).pipe(
-          Effect.flatMap(readJson(KeySet)),
-          Effect.timeout("5 seconds"),
-          Effect.mapError((cause) => new OidcUnavailable({ step: "keys", cause }))
-        )
+        const keySet = yield* http
+          .get(provider.jwksUri, { acceptJson: true })
+          .pipe(Effect.flatMap(readJson(KeySet)), Effect.timeout("5 seconds"), Effect.mapError(unavailable("keys")))
         const jwks: JSONWebKeySet = { keys: keySet.keys.map((key) => ({ ...key })) }
         return createLocalJWKSet(jwks)
       })
@@ -177,13 +198,15 @@ export class OidcClient extends Context.Service<
             code_verifier: input.codeVerifier
           })
         )
-        const tokens = yield* http.execute(request).pipe(
-          Effect.flatMap(readJson(TokenResponse)),
-          Effect.timeout("10 seconds"),
-          Effect.mapError((cause) => new OidcUnavailable({ step: "token", cause }))
-        )
+        const tokens = yield* http
+          .execute(request)
+          .pipe(
+            Effect.flatMap(readJson(TokenResponse)),
+            Effect.timeout("10 seconds"),
+            Effect.mapError(unavailable("token"))
+          )
         if (tokens.token_type.toLowerCase() !== "bearer") {
-          yield* Effect.fail(new OidcUnavailable({ step: "token", cause: new Error("Unexpected token type") }))
+          yield* Effect.fail(unavailable("token")(new Error("Unexpected token type")))
         }
         const claims = yield* verify(tokens.id_token, provider.issuer)
         const identity = checkClaims(claims, { nonce: input.nonce, clientId: settings.clientId })

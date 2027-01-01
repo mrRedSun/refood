@@ -487,7 +487,9 @@ describe("a chat turn", () => {
       api: fakeApi({ turn, me: Effect.succeed({ ...marta, locale: "uk" }) })
     })
     await userEvent.click(await screen.findByRole("button", { name: "Що приготувати за 30 хвилин?" }))
-    expect(await screen.findByText("Шеф вичерпав ліміт. Спробуйте пізніше.")).toBeDefined()
+    expect(
+      await screen.findByText("refood поки вичерпав ліміт ШІ-сервісу. Це на боці refood, а не ваш. Спробуйте пізніше.")
+    ).toBeDefined()
   })
 
   it("renders assistant replies as formatted Markdown while keeping member messages plain text", async () => {

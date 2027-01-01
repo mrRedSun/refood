@@ -1,12 +1,13 @@
-import type {
-  AgentCheckpointId,
-  AgentEvent,
-  ChatCardId,
-  ChatViewer,
-  Locale,
-  MediaId,
-  ProposedAction,
-  RecipeContent
+import {
+  type AgentCheckpointId,
+  type AgentEvent,
+  type ChatCardId,
+  type ChatViewer,
+  type Locale,
+  type MediaId,
+  type ProposedAction,
+  type RecipeContent,
+  type ServiceCause
 } from "@refood/domain"
 import { Context, Data, type Effect, type Option, type Stream } from "effect"
 
@@ -16,7 +17,10 @@ import { Context, Data, type Effect, type Option, type Stream } from "effect"
 /** Who is acting: the linked Member and their Household, never anything a message says. */
 export type Actor = ChatViewer
 
-export class AssistantUnavailable extends Data.TaggedError("AssistantUnavailable") {}
+export class AssistantUnavailable extends Data.TaggedError("AssistantUnavailable")<{
+  /** Set when it is the model that did not serve the call. */
+  readonly failure: ServiceCause | undefined
+}> {}
 
 export class ChatAgent extends Context.Service<
   ChatAgent,

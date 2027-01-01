@@ -131,7 +131,7 @@ describe("a turn over the provider", () => {
       const { events, seen } = yield* turn(rateLimited())
 
       assert.strictEqual(seen.length, 3)
-      assert.deepStrictEqual(events, [{ _tag: "Failed", reason: "modelUnavailable" }])
+      assert.deepStrictEqual(events, [{ _tag: "Failed", reason: "modelBusy" }])
     })
   )
 
@@ -155,7 +155,7 @@ describe("a turn over the provider", () => {
     Effect.gen(function* () {
       const { events } = yield* turn({ status: 500, text: "x".repeat(100_000) })
 
-      assert.deepStrictEqual(events, [{ _tag: "Failed", reason: "modelUnavailable" }])
+      assert.deepStrictEqual(events, [{ _tag: "Failed", reason: "modelRefused" }])
     })
   )
 
@@ -163,7 +163,7 @@ describe("a turn over the provider", () => {
     Effect.gen(function* () {
       const { events } = yield* turn(sse(chunk({ content: "a".repeat(30_000) }, "stop")))
 
-      assert.deepStrictEqual(events, [{ _tag: "Failed", reason: "modelUnavailable" }])
+      assert.deepStrictEqual(events, [{ _tag: "Failed", reason: "modelRefused" }])
     })
   )
 })

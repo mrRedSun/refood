@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { SilpoAuthAttemptRepository } from "@refood/db"
 import { HouseholdId, MemberId, SilpoConnectionStore, SilpoStoreUnavailable } from "@refood/domain"
 import { SilpoClient, SilpoSettings, SilpoUnavailable } from "@refood/silpo"
-import { ConfigProvider, Effect, Exit, Layer, Logger, Option, References } from "effect"
+import { ConfigProvider, Effect, Exit, Layer, Option } from "effect"
 import { ApiSettings } from "../src/Settings.ts"
 import { returnLocation, SilpoAccounts } from "../src/SilpoAccounts.ts"
 
@@ -97,40 +97,20 @@ describe("a Silpo request that fails", () => {
     memberId: MemberId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a01"),
     householdId: HouseholdId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2b01")
   }
-  const refused = Effect.fail(new SilpoUnavailable({ reason: "Metadata", status: 403 }))
   const storeDown = Effect.fail(new SilpoStoreUnavailable({ cause: "invented" }))
 
-  it.effect("logs one warning with the reason and the HTTP status", () =>
+  it.effect("says whose side it is on, for Silpo and for refood's own store", () =>
     Effect.gen(function* () {
-      const logged: unknown[] = []
-      const capture = Logger.layer([
-        Logger.make(({ fiber, logLevel, message }) => {
-          logged.push({ logLevel, message, ...fiber.getRef(References.CurrentLogAnnotations) })
-        })
-      ])
       const accounts = yield* accountsWith(
         callback,
         Layer.mock(SilpoClient, {
-          startAuthorization: () => refused,
-          setShared: () => refused,
-          disconnect: () => refused
+          startAuthorization: () => Effect.fail(new SilpoUnavailable({ reason: "Metadata", status: 403 }))
         }),
         Layer.mock(SilpoConnectionStore, { forMember: () => storeDown, sharedFor: () => storeDown })
       )
-      yield* Effect.all([
-        Effect.flip(accounts.connect(actor, "session", Option.none())),
-        Effect.flip(accounts.setShared(actor, true)),
-        Effect.flip(accounts.disconnect(actor)),
-        Effect.flip(accounts.status(actor))
-      ]).pipe(Effect.provide(capture))
-
-      const warning = { logLevel: "Warn", message: ["Silpo request failed"] }
-      assert.deepStrictEqual(logged, [
-        { ...warning, operation: "connect", reason: "Metadata", status: 403 },
-        { ...warning, operation: "setShared", reason: "Metadata", status: 403 },
-        { ...warning, operation: "disconnect", reason: "Metadata", status: 403 },
-        { ...warning, operation: "status", reason: "Store" }
-      ])
+      const connect = yield* Effect.flip(accounts.connect(actor, "session", Option.none()))
+      assert.strictEqual(connect._tag === "SilpoOAuthUnavailable" ? connect.failure._tag : "", "Refused")
+      assert.strictEqual((yield* Effect.flip(accounts.status(actor))).failure._tag, "Internal")
     })
   )
 })

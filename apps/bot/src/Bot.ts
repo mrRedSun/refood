@@ -6,7 +6,7 @@ import { conclude, logFailure, reply, replyText, whileTyping } from "./Delivery.
 import { Imports } from "./Import.ts"
 import { Lanes } from "./Lanes.ts"
 import { Linking } from "./Linking.ts"
-import { messages } from "./Messages.ts"
+import { messages, assistantFailure } from "./Messages.ts"
 import { type Actor, CulinaryAssistant, HouseholdWrites } from "./Ports.ts"
 import type { Command, Incoming } from "./Router.ts"
 import { escapeHtml, splitMessage } from "./Text.ts"
@@ -57,7 +57,11 @@ export class Bot extends Context.Service<Bot, { readonly dispatch: (incoming: In
               to,
               culinary
                 .answer(question, locale)
-                .pipe(Effect.catchTag("AssistantUnavailable", () => Effect.succeed(text.assistantUnavailable)))
+                .pipe(
+                  Effect.catchTag("AssistantUnavailable", (error) =>
+                    Effect.succeed(assistantFailure(error.failure, locale))
+                  )
+                )
             )
           )
           const [first = text.emptyAnswer, ...rest] = splitMessage(answer)

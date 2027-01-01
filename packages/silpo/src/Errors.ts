@@ -1,4 +1,4 @@
-import { SilpoConnectionId } from "@refood/domain"
+import { causeOfStatus, ServiceCause, SilpoConnectionId } from "@refood/domain"
 import { Schema } from "effect"
 
 // Errors that leave packages/silpo. None carries a token, a URL or Silpo's own error text, so each
@@ -25,11 +25,41 @@ export class SilpoUnavailable extends Schema.TaggedError<SilpoUnavailable>()("Si
     "Registration",
     "TokenEndpoint",
     "RefreshBusy",
+    "SessionExpired",
     "Store"
   ]),
   code: Schema.optionalKey(Schema.Int),
-  status: Schema.optionalKey(Schema.Int)
+  status: Schema.optionalKey(Schema.Int),
+  retryAfterSeconds: Schema.optionalKey(Schema.Int)
 }) {}
+
+/** Whose side a failure is on: the one place Silpo's failures become a `ServiceCause`. */
+export const silpoCause = (error: SilpoUnavailable): ServiceCause => {
+  switch (error.reason) {
+    case "Timeout":
+    case "Network":
+      return ServiceCause.cases.Silent.make({})
+    case "ToolFailed":
+      return ServiceCause.cases.Broken.make({})
+    case "RefreshBusy":
+    case "SessionExpired":
+    case "Store":
+      return ServiceCause.cases.Internal.make({})
+    case "HttpStatus":
+    case "Metadata":
+    case "Registration":
+    case "TokenEndpoint":
+      return error.status === undefined
+        ? ServiceCause.cases.Refused.make({})
+        : causeOfStatus(error.status, error.retryAfterSeconds)
+    case "ResponseTooLarge":
+    case "MalformedResponse":
+    case "ProtocolVersion":
+    case "RpcError":
+    case "InputRequired":
+      return ServiceCause.cases.Refused.make({})
+  }
+}
 
 /**
  * The SilpoConnection's tokens no longer work, or a refresh may have been lost in a crash. The

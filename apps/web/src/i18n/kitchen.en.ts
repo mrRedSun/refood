@@ -1,3 +1,4 @@
+import { modelFailureTexts } from "@refood/domain"
 import type { KitchenStrings } from "./kitchen.ts"
 import { countOf, formatDateTime, formatNumber, formatTime, pluralForm } from "./plural.ts"
 
@@ -335,7 +336,10 @@ export const kitchenEn: KitchenStrings = {
     stop: "Stop",
     intro: (step) => `The chef knows this recipe and that you're on step ${String(step)}.`,
     failures: {
-      unavailable: "The chef can't answer right now. Send your question again shortly.",
+      unavailable: "The chef couldn't answer that. Send your question again.",
+      ...modelFailureTexts("en"),
+      quotaExhausted:
+        "refood has used up its AI allowance for now. That's on refood's side, not yours. Try again later.",
       notFound: "This recipe has changed or is gone. Leave cooking and open it again.",
       lost: "The connection dropped. Send your question again.",
       tooLong: "That question is too long. Ask it in fewer words."

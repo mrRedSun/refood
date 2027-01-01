@@ -1,12 +1,20 @@
 import { Effect, Option } from "effect"
 import type { Incoming } from "./Router.ts"
 import { escapeHtml } from "./Text.ts"
-import { type Button, type MessageRef, TelegramApi, type TelegramError } from "./telegram/TelegramApi.ts"
+import {
+  type Button,
+  type MessageRef,
+  telegramAnnotations,
+  TelegramApi,
+  type TelegramError
+} from "./telegram/TelegramApi.ts"
 
 // Sending that never fails a job: a reply that cannot be delivered is logged by its tag and dropped.
 
 export const logFailure = (step: string) => (error: TelegramError) =>
-  Effect.logWarning("A Telegram call failed").pipe(Effect.annotateLogs({ step, errorTag: error._tag }))
+  Effect.logWarning("A Telegram call failed").pipe(
+    Effect.annotateLogs({ step, errorTag: error._tag, ...telegramAnnotations(error) })
+  )
 
 /** A message in the chat and topic the update came from. */
 export const reply = (to: Incoming, html: string, buttons: readonly Button[] = []) =>

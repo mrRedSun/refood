@@ -11,6 +11,7 @@ import {
   type ItemMatch,
   type LineSearch,
   ProductMatcher,
+  ServiceCause,
   type ShoppingListItem,
   ShoppingItemNotFound,
   type ShoppingListId,
@@ -24,6 +25,7 @@ import {
   type CartProductMeta,
   SilpoClient,
   type SilpoAccessError,
+  silpoCause,
   type SilpoProduct,
   type SilpoSession,
   type SilpoSessionError
@@ -48,8 +50,8 @@ const silpoFailure = <A, R>(effect: Effect.Effect<A, SilpoAccessError | SilpoSes
       SilpoNotConnected: () => Effect.fail(new SilpoCartRefused({ reason: "NotConnected" })),
       SilpoReauthorizationRequired: () => Effect.fail(new SilpoCartRefused({ reason: "ReauthorizationRequired" })),
       SilpoNoActiveCart: () => Effect.fail(new SilpoCartRefused({ reason: "NoActiveCart" })),
-      SilpoToolChanged: () => Effect.fail(new SilpoCartDown({ reason: "ToolUnavailable" })),
-      SilpoUnavailable: () => Effect.fail(new SilpoCartDown({ reason: "Unreachable" })),
+      SilpoToolChanged: () => Effect.fail(new SilpoCartDown({ failure: ServiceCause.cases.Refused.make({}) })),
+      SilpoUnavailable: (error) => Effect.fail(new SilpoCartDown({ failure: silpoCause(error) })),
       // Queries are clipped and quantities bounded before the call, so this is a bug.
       SilpoInvalidInput: (error) => Effect.die(error)
     })

@@ -21,7 +21,7 @@ export interface Messages {
   readonly telegramRefused: Readonly<Record<TokenRefusal, PageText>>
   readonly telegramAlreadyLinked: PageText
   readonly signInFailed: PageText
-  readonly signInUnavailable: PageText
+  readonly signInUnavailableTitle: string
   readonly tryAgain: string
   readonly openRefood: string
   readonly clientRefused: PageText
@@ -85,10 +85,7 @@ const en: Messages = {
     body: "Send /unlink to the bot from that account first."
   },
   signInFailed: { title: "Signing in did not work", body: "Please try again." },
-  signInUnavailable: {
-    title: "Signing in is unavailable right now",
-    body: "The sign-in service did not answer. Please try again in a few minutes."
-  },
+  signInUnavailableTitle: "Signing in is unavailable right now",
   tryAgain: "Try again",
   openRefood: "Open refood",
   clientRefused: {
@@ -165,10 +162,7 @@ const uk: Messages = {
     body: "Спершу надішліть боту /unlink із того облікового запису."
   },
   signInFailed: { title: "Не вдалося ввійти", body: "Спробуйте ще раз." },
-  signInUnavailable: {
-    title: "Вхід зараз недоступний",
-    body: "Сервіс входу не відповів. Спробуйте ще раз за кілька хвилин."
-  },
+  signInUnavailableTitle: "Вхід зараз недоступний",
   tryAgain: "Спробувати ще раз",
   openRefood: "Відкрити refood",
   clientRefused: {

@@ -12,7 +12,7 @@ import {
 import { Context, Deferred, Effect, Layer, Option, Stream } from "effect"
 import { cardText, photoCaption, renderRecipeMessages, searchesText } from "./Card.ts"
 import { conclude, logFailure, reply, replyText, whileTyping } from "./Delivery.ts"
-import { type Messages, messages } from "./Messages.ts"
+import { type Messages, messages, assistantFailure } from "./Messages.ts"
 import { type Actor, CardPhotos, ChatAgent } from "./Ports.ts"
 import type { Incoming } from "./Router.ts"
 import { escapeHtml, splitMessage, telegramLimit } from "./Text.ts"
@@ -230,7 +230,7 @@ export class Chats extends Context.Service<
       const reset = (to: Incoming, actor: Actor, locale: Locale) =>
         agent.reset(actor, conversationOf(to)).pipe(
           Effect.as(messages[locale].reset),
-          Effect.catchTag("AssistantUnavailable", () => Effect.succeed(messages[locale].assistantUnavailable)),
+          Effect.catchTag("AssistantUnavailable", (error) => Effect.succeed(assistantFailure(error.failure, locale))),
           Effect.flatMap((sentence) => withApi(replyText(to, sentence)))
         )
 

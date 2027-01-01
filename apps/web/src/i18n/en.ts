@@ -1,3 +1,4 @@
+import { modelFailureTexts } from "@refood/domain"
 import type { Dictionary } from "./dictionary.ts"
 import { kitchenEn } from "./kitchen.en.ts"
 import { countOf, formatDate, formatMoney, formatNumber } from "./plural.ts"
@@ -147,8 +148,9 @@ export const en: Dictionary = {
     },
     failures: {
       threadNotFound: "This chat is no longer available.",
-      modelUnavailable: "The chef can't answer right now. Try again shortly.",
-      quotaExhausted: "The chef has reached its limit for now. Try again later.",
+      ...modelFailureTexts("en"),
+      quotaExhausted:
+        "refood has used up its AI allowance for now. That's on refood's side, not yours. Try again later.",
       storageUnavailable: "Couldn't save the conversation. Try again.",
       stepLimit: "That did not finish: it took too many steps. Try again, or ask for less at once.",
       tokenLimit: "That was too much for one reply. Try asking for less at once.",
@@ -220,7 +222,7 @@ export const en: Dictionary = {
     cart: {
       restored: "The Silpo cart was restored.",
       partly: "Some products you changed since were left in the Silpo cart as they are.",
-      notRestored: "The Silpo cart couldn't be reached and wasn't restored."
+      notRestored: "The Silpo cart wasn't restored. Check it in Silpo."
     }
   },
   recipes: {
@@ -410,7 +412,8 @@ export const en: Dictionary = {
     tellPlaceholder: "What did you buy or use?",
     tellSend: "Send to the chef",
     tellWorking: "The chef is putting it away",
-    tellFailed: "The chef couldn't be asked. Your text is still here; try again."
+    tellFailed: "The chef couldn't do that. Your text is still here; try again.",
+    textKept: "Your text is still here."
   },
   shopping: {
     emptyTitle: "No shopping list yet",
@@ -480,8 +483,6 @@ export const en: Dictionary = {
     connectHint: "Connect your Silpo account to see prices and fill the cart.",
     reconnectHint: "Silpo asks you to sign in again.",
     noActiveCart: "Open Silpo and choose a store or delivery slot to start a cart first, then try again.",
-    toolChanged: "Silpo changed something on their side, so this is paused for safety.",
-    unreachable: "Silpo isn't answering. Try again shortly.",
     openSilpo: "Open Silpo",
     orderHint: "You check out and pay in Silpo yourself."
   },
@@ -501,7 +502,7 @@ export const en: Dictionary = {
     sharedConflict: "Another Member already shares their cart with the Household.",
     householdNeeded: "Create or join a Household first.",
     statusFailed: "Couldn't check your Silpo connection.",
-    unreachable: "Silpo isn't answering. Try again shortly.",
+    refoodUnreachable: "Couldn't reach refood. Check your connection and try again.",
     returned: {
       connected: "Silpo is connected.",
       declined: "Silpo wasn't connected: access was declined.",

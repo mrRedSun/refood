@@ -1,10 +1,18 @@
 import { InviteRepository, TelegramLinkRepository } from "@refood/db"
-import { checkOneTimeToken, type Locale, type SignedInMember, type TelegramAccount } from "@refood/domain"
+import {
+  checkOneTimeToken,
+  type Locale,
+  outageAnnotations,
+  outageText,
+  type SignedInMember,
+  type TelegramAccount
+} from "@refood/domain"
 import { DateTime, Effect, Layer, Option, Result } from "effect"
 import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { localeFromAcceptLanguage, returnPath } from "../oidc/Flow.ts"
 import { ApiSettings } from "../Settings.ts"
 import { hashToken, isTokenShape } from "../Tokens.ts"
+import type { OidcUnavailable } from "../oidc/OidcClient.ts"
 import { WebSessions } from "../WebSessions.ts"
 import {
   clearCookie,
@@ -42,6 +50,11 @@ const accountName = (account: TelegramAccount) =>
  * through the provider, and the invite and Telegram link confirm pages. They work without
  * JavaScript.
  */
+const unavailablePage = (locale: Locale, error: OidcUnavailable) => ({
+  title: messages[locale].signInUnavailableTitle,
+  body: outageText("signIn", error.failure, locale)
+})
+
 export const PageRoutes = Layer.unwrap(
   Effect.gen(function* () {
     const settings = yield* ApiSettings
@@ -65,8 +78,8 @@ export const PageRoutes = Layer.unwrap(
       }).pipe(
         Effect.catchTag("OidcUnavailable", (error) =>
           Effect.logWarning("Sign-in could not start").pipe(
-            Effect.annotateLogs({ step: error.step }),
-            Effect.as(page(browserLocale(request), messages[browserLocale(request)].signInUnavailable, [], 503))
+            Effect.annotateLogs({ step: error.step, ...outageAnnotations("signIn", error.failure, error.status) }),
+            Effect.as(page(browserLocale(request), unavailablePage(browserLocale(request), error), [], 503))
           )
         ),
         // `returnTo` can hold an invite or link token, so this request stays out of the request log.
@@ -101,15 +114,19 @@ export const PageRoutes = Layer.unwrap(
             error: failure._tag,
             ...(failure._tag === "SignInRefused" ? { reason: failure.reason } : {}),
             ...(failure._tag === "IdTokenRejected" ? { reason: failure.reason } : {}),
-            ...(failure._tag === "OidcUnavailable" ? { step: failure.step } : {})
+            ...(failure._tag === "OidcUnavailable"
+              ? { step: failure.step, ...outageAnnotations("signIn", failure.failure, failure.status) }
+              : {})
           })
         )
         const text =
-          failure._tag === "OidcUnavailable" ? messages[locale].signInUnavailable : messages[locale].signInFailed
+          failure._tag === "OidcUnavailable" ? unavailablePage(locale, failure) : messages[locale].signInFailed
+        // No way back is offered where trying again cannot help.
+        const hopeless = failure._tag === "OidcUnavailable" && failure.failure._tag === "Refused"
         return page(
           locale,
           text,
-          [{ _tag: "Link", label: messages[locale].tryAgain, href: "/auth/sign-in" }],
+          hopeless ? [] : [{ _tag: "Link", label: messages[locale].tryAgain, href: "/auth/sign-in" }],
           400
         ).pipe(clearCookie(signInCookieName))
       })

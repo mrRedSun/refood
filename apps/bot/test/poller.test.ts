@@ -14,7 +14,7 @@ describe("long polling", () => {
     const dispatched: Incoming[] = []
     const known = message(olena, "/help")
     const batches = [
-      Effect.fail(new TelegramUnreachable()),
+      Effect.fail(new TelegramUnreachable({})),
       Effect.succeed([{ update_id: 9000, message: { unknown: true } }, known])
     ]
     const unused = Effect.die(new Error("Not part of this test"))

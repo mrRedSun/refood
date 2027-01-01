@@ -184,7 +184,8 @@ describe("Guided Cooking Mode", () => {
   })
 
   it.each([
-    ["unavailable", "The chef can't answer right now. Send your question again shortly."],
+    ["unavailable", "The chef couldn't answer that. Send your question again."],
+    ["modelSilent", "The chef's AI service isn't answering right now. Try again in a few minutes."],
     ["notFound", "This recipe has changed or is gone. Leave cooking and open it again."],
     ["lost", "The connection dropped. Send your question again."]
   ] as const)("says why the chef's answer is %s", async (reason, words) => {

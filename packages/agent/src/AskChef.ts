@@ -1,3 +1,4 @@
+import { modelFailureOf } from "./ModelFailure.ts"
 import { OpenAiLanguageModel } from "@effect/ai-openai-compat"
 import {
   ChefEvent,
@@ -6,10 +7,13 @@ import {
   type RecipeContent,
   scaleRecipe,
   type Servings,
-  stepSentence
+  stepSentence,
+  ModelFailure,
+  modelCauses,
+  outageAnnotations
 } from "@refood/domain"
-import { Context, Data, Duration, Effect, Layer, Option, Queue, Stream } from "effect"
-import { LanguageModel, type Response } from "effect/ai"
+import { Context, Data, Duration, Effect, Layer, Option, Queue, Stream, Schema } from "effect"
+import { LanguageModel, type Response, type AiError } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
 import { diagnose } from "./Diagnosis.ts"
 import { withModelSession } from "./ModelProvider.ts"
@@ -41,9 +45,18 @@ export interface ChefLimits {
 export const defaultChefLimits: ChefLimits = { timeout: Duration.minutes(1), maxOutputTokens: 2048 }
 
 /** Ends an answer early. It stays inside the service, which turns it into the `Failed` element. */
-class AnswerStopped extends Data.TaggedError("AnswerStopped")<{ readonly reason: string }> {}
+class AnswerStopped extends Data.TaggedError("AnswerStopped")<{
+  readonly reason: string
+  /** What the Member is told. */
+  readonly told: "unavailable" | "quotaExhausted" | ModelFailure
+}> {}
 
-const stop = (reason: string) => new AnswerStopped({ reason })
+const stop = (reason: string, told: AnswerStopped["told"] = "unavailable") => new AnswerStopped({ reason, told })
+
+const stopped = (error: AiError.AiError) => {
+  const failure = modelFailureOf(error)
+  return stop(diagnose(error), failure === "replyIncomplete" ? "unavailable" : failure)
+}
 
 const languageName: Record<Locale, string> = { en: "English", uk: "Ukrainian" }
 
@@ -111,7 +124,7 @@ export class AskChef extends Context.Service<
                 ]
               })
               .pipe(
-                Stream.mapError((error) => stop(diagnose(error))),
+                Stream.mapError(stopped),
                 Stream.runForEach((part) => {
                   if (part.type === "text-delta") {
                     heard.said ||= part.delta.trim() !== ""
@@ -121,7 +134,7 @@ export class AskChef extends Context.Service<
                     heard.finish = part.reason
                   }
                   return part.type === "error"
-                    ? Effect.fail(stop(`error in the stream: ${diagnose(part.error)}`))
+                    ? Effect.fail(stop(`error in the stream: ${diagnose(part.error)}`, "modelBroken"))
                     : Effect.void
                 }),
                 withModelSession(yield* random.uuidV4()),
@@ -133,13 +146,17 @@ export class AskChef extends Context.Service<
               yield* stop(finish ?? "Unfinished")
             }
           }).pipe(
-            Effect.timeoutOrElse({ duration: limits.timeout, orElse: () => Effect.fail(stop("TimedOut")) }),
+            Effect.timeoutOrElse({
+              duration: limits.timeout,
+              orElse: () => Effect.fail(stop("TimedOut", "modelSilent"))
+            }),
             Effect.matchEffect({
               onSuccess: () => emit(ChefEvent.cases.Done.make({})),
-              onFailure: ({ reason }) =>
-                Effect.logWarning("Ask Chef stopped", { reason }).pipe(
-                  Effect.andThen(emit(ChefEvent.cases.Failed.make({ reason: "unavailable" })))
-                )
+              onFailure: ({ reason, told }) =>
+                Effect.logWarning("Ask Chef stopped", {
+                  reason,
+                  ...(Schema.is(ModelFailure)(told) ? outageAnnotations("model", modelCauses[told]) : {})
+                }).pipe(Effect.andThen(emit(ChefEvent.cases.Failed.make({ reason: told }))))
             })
           )
 

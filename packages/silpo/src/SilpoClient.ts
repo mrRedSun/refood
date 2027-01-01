@@ -4,6 +4,8 @@ import {
   type SilpoCartAlreadyShared,
   HouseholdId,
   MemberId,
+  outageAnnotations,
+  ServiceCause,
   SilpoClientStore,
   SilpoConnection,
   SilpoConnectionId,
@@ -30,7 +32,8 @@ import {
   SilpoNotConnected,
   SilpoReauthorizationRequired,
   SilpoToolChanged,
-  SilpoUnavailable
+  SilpoUnavailable,
+  silpoCause
 } from "./Errors.ts"
 import { type McpUnauthorized, openMcpSession } from "./Mcp.ts"
 import {
@@ -181,6 +184,35 @@ const storeError = new SilpoUnavailable({ reason: "Store" })
 
 /** A store's typed refusal, as opposed to its I/O failure. */
 const isRefusal = <E>(error: E): error is Exclude<E, SilpoStoreUnavailable> => !(error instanceof SilpoStoreUnavailable)
+
+/**
+ * The one log line of a failed Silpo operation, with whose side it is on. Every public method
+ * passes through it, so the web app, the bot and the chef's tools need not log it again.
+ */
+const logged =
+  (operation: string) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    Effect.tapError(effect, (error) => {
+      if (error instanceof SilpoUnavailable) {
+        return Effect.logWarning("An outside request failed").pipe(
+          Effect.annotateLogs({
+            ...outageAnnotations("silpo", silpoCause(error), error.status),
+            operation,
+            reason: error.reason
+          })
+        )
+      }
+      return error instanceof SilpoToolChanged
+        ? Effect.logWarning("An outside request failed").pipe(
+            Effect.annotateLogs({
+              ...outageAnnotations("silpo", ServiceCause.cases.Refused.make({})),
+              operation,
+              reason: "ToolChanged",
+              tool: error.tool
+            })
+          )
+        : Effect.void
+    })
 
 const bindingOf = (connection: SilpoConnection): TokenBinding => ({
   connectionId: connection.id,
@@ -334,7 +366,7 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
           client_id: pending.clientId,
           code_verifier: pending.codeVerifier,
           resource: settings.mcpUrl
-        }).pipe(Effect.mapError(() => new SilpoUnavailable({ reason: "TokenEndpoint" })))
+        }).pipe(Effect.mapError((error) => error.failure))
         const tokens = yield* toTokens(server, pending.clientId, issued, Option.none())
         const connection: SilpoConnection = {
           id: SilpoConnectionId.make(randomUUID()),
@@ -418,7 +450,10 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
               // Never send a refresh token to an issuer other than the one that issued it.
               const refreshToken = yield* required(
                 Option.filter(tokens.refreshToken, () => server.issuer === tokens.issuer),
-                new TokenRequestFailed({ kind: "InvalidGrant" })
+                new TokenRequestFailed({
+                  kind: "InvalidGrant",
+                  failure: new SilpoUnavailable({ reason: "TokenEndpoint" })
+                })
               )
               const issued = yield* requestTokens(http, server, {
                 grant_type: "refresh_token",
@@ -444,11 +479,11 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
                 case "InvalidGrant":
                   return markReauthorization(id)
                 case "Rejected":
-                  return Effect.fail(new SilpoUnavailable({ reason: "TokenEndpoint" }))
+                  return Effect.fail(error.failure)
                 case "Ambiguous":
                   // The lock cleared its mark: the next try sends the old refresh token, which
                   // either still works or fails as invalid_grant if Silpo did rotate it.
-                  return Effect.fail(new SilpoUnavailable({ reason: "Network" }))
+                  return Effect.fail(error.failure)
               }
             }
           })
@@ -485,7 +520,9 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
 
       /** Mid-session, a 401 is an unavailable call; the next session refreshes or asks to reconnect. */
       const sessionCall = <A>(effect: Effect.Effect<A, SilpoSessionError | McpUnauthorized>) =>
-        Effect.catchTag(effect, "McpUnauthorized", () => Effect.fail(new SilpoUnavailable({ reason: "HttpStatus" })))
+        Effect.catchTag(effect, "McpUnauthorized", () =>
+          Effect.fail(new SilpoUnavailable({ reason: "SessionExpired" }))
+        )
 
       const sessionOf = (connectionId: SilpoConnectionId, tools: SilpoTools): SilpoSession => ({
         connectionId,
@@ -556,13 +593,14 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
         )
 
       return SilpoClient.of({
-        startAuthorization,
-        completeAuthorization,
-        cartConnection,
-        withSession,
-        setShared,
-        disconnect,
-        reencryptTokens
+        startAuthorization: (actor) => startAuthorization(actor).pipe(logged("connect")),
+        completeAuthorization: (actor, pending, callback) =>
+          completeAuthorization(actor, pending, callback).pipe(logged("callback")),
+        cartConnection: (actor, connectionId) => cartConnection(actor, connectionId).pipe(logged("connection")),
+        withSession: (actor, use, connectionId) => withSession(actor, use, connectionId).pipe(logged("session")),
+        setShared: (actor, shared) => setShared(actor, shared).pipe(logged("setShared")),
+        disconnect: (actor) => disconnect(actor).pipe(logged("disconnect")),
+        reencryptTokens: (id) => reencryptTokens(id).pipe(logged("reencrypt"))
       })
     })
   )

@@ -1,3 +1,4 @@
+import type { ChefFailure } from "@refood/domain"
 import type { ImportAsk, ImportFailure, ImportStage, PositiveQuantity, Heat, RecipeDetail } from "@refood/domain"
 
 /** Strings of the Recipes tab and Guided Cooking Mode. `Dictionary` holds them under `kitchen`. */
@@ -294,6 +295,6 @@ export interface KitchenStrings {
     readonly send: string
     readonly stop: string
     readonly intro: (step: number) => string
-    readonly failures: Readonly<Record<"unavailable" | "notFound" | "lost" | "tooLong", string>>
+    readonly failures: Readonly<Record<ChefFailure | "lost" | "tooLong", string>>
   }
 }
