@@ -511,6 +511,13 @@ export const en: Dictionary = {
       failed: "Silpo couldn't be connected. Try again."
     }
   },
+  install: {
+    title: "Install refood",
+    offer: "Keep refood on your home screen and open it full screen.",
+    row: "On your home screen, full screen",
+    accept: "Install",
+    later: "Not now"
+  },
   profile: {
     title: "Profile",
     householdLine: (name, members) => `${name} · ${countOf("en", members, { one: "member", other: "members" })}`,

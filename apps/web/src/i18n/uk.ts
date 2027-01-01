@@ -526,6 +526,13 @@ export const uk: Dictionary = {
       failed: "Не вдалося під’єднати Сільпо. Спробуйте ще раз."
     }
   },
+  install: {
+    title: "Встановити refood",
+    offer: "Тримайте refood на головному екрані й відкривайте на весь екран.",
+    row: "На головному екрані, на весь екран",
+    accept: "Встановити",
+    later: "Не зараз"
+  },
   profile: {
     title: "Профіль",
     householdLine: (name, members) =>

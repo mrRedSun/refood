@@ -3,6 +3,8 @@ import { Option } from "effect"
 import { useEffect, type ReactNode } from "react"
 import { MotionConfig } from "motion/react"
 import { RunProvider, type Run } from "../api/Run.tsx"
+import { InstallProvider } from "../features/install/InstallContext.tsx"
+import { noInstall, type InstallStore } from "../features/install/store.ts"
 import { RecipeTimersProvider } from "../features/recipes/parts/timers.tsx"
 import { I18nProvider } from "../i18n/I18n.tsx"
 import { browserLocale, resolveLocale } from "../i18n/locale.ts"
@@ -30,10 +32,12 @@ export interface AppProps {
   readonly run: Run
   readonly router: AppRouter
   readonly store?: PreferenceStore
+  /** The browser's offer to install, caught before the app renders. */
+  readonly install?: InstallStore
 }
 
 /** Everything below `src/main.tsx`: the runtime, preferences, session, language and routes. */
-export const App = ({ run, router, store }: AppProps) => (
+export const App = ({ run, router, store, install = noInstall }: AppProps) => (
   <MotionConfig reducedMotion="user">
     <RunProvider run={run}>
       <PreferencesProvider {...(store === undefined ? {} : { store })}>
@@ -41,7 +45,9 @@ export const App = ({ run, router, store }: AppProps) => (
           <Localized>
             <LayoutProvider>
               <RecipeTimersProvider>
-                <RouterProvider router={router} />
+                <InstallProvider value={install}>
+                  <RouterProvider router={router} />
+                </InstallProvider>
               </RecipeTimersProvider>
             </LayoutProvider>
           </Localized>

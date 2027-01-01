@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type Ref
 import { cx } from "../cx.ts"
 import { useLatest } from "../hooks/useLatest.ts"
 import { Icon, type IconGlyph } from "../icons.tsx"
-import { setNoticeRoom } from "../motion/noticeRoom.ts"
+import { setRoom } from "../motion/noticeRoom.ts"
 import { useSpring } from "../motion/reducedMotion.ts"
 
 export interface ToastProps {
@@ -38,7 +38,7 @@ const useNoticeRoom = (card: RefObject<HTMLDivElement | null>, present: boolean)
     const element = card.current
     if (!present || element === null) return
     const take = () => {
-      setNoticeRoom(element.offsetHeight)
+      setRoom("--notice-room", element.offsetHeight)
     }
     take()
     // A narrower window wraps the message onto more lines.
@@ -46,7 +46,7 @@ const useNoticeRoom = (card: RefObject<HTMLDivElement | null>, present: boolean)
     observer?.observe(element)
     return () => {
       observer?.disconnect()
-      setNoticeRoom(0)
+      setRoom("--notice-room", 0)
     }
   }, [card, present])
 }
