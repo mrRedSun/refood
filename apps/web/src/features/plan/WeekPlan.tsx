@@ -1,9 +1,11 @@
 import { Meal, type MealSlot, type MealSlotId, type WeekView } from "@refood/domain"
 import { Button, CloudOff, CookingPot, Icon, ListGroup, ListRow, Plus, RotateCcw, Skeleton, Users } from "@refood/ui"
 import { Option } from "effect"
-import type { RecipeSummary, Week } from "../../api/planApi.ts"
+import type { Week } from "../../api/planApi.ts"
 import { EmptyState } from "../../components/EmptyState.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
+import type { RecipeRecord } from "../recipes/api/RecipeApi.ts"
+import { Dish, DishPicture } from "./Dish.tsx"
 import { dayName, days } from "./format.ts"
 import { Totals, useRecipeTitle, useTargetLines, WeekDialogs } from "./parts.tsx"
 import { useWeek } from "./useWeek.ts"
@@ -26,7 +28,7 @@ const Targets = ({ targets }: { readonly targets: WeekView["targets"] }) => {
 interface Loaded {
   readonly week: Week
   readonly view: WeekView
-  readonly recipes: readonly RecipeSummary[]
+  readonly recipes: readonly RecipeRecord[]
   readonly reload: () => void
 }
 
@@ -34,6 +36,7 @@ const Days = ({ week, view, recipes, reload }: Loaded) => {
   const { t, locale } = useI18n()
   const editor = useWeekEditor(week, reload)
   const titleOf = useRecipeTitle(recipes)
+  const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]))
 
   const slotsAt = (day: number, meal: Meal) =>
     view.slots.filter((entry) => entry.slot.day === day && entry.slot.meal === meal)
@@ -110,31 +113,49 @@ const Days = ({ week, view, recipes, reload }: Loaded) => {
                           {label}
                         </button>
                       ) : null}
-                      {filled.map(({ slot, macros }) => (
-                        <button
-                          key={slot.id}
-                          type="button"
-                          aria-label={t.plan.editSlot(label, name, titleOf(slot.recipeId))}
-                          // The label names the slot; servings and macros follow as its description.
-                          aria-describedby={`slot-${slot.id}`}
-                          onClick={() => {
-                            editor.setTarget({ _tag: "Filled", slot })
-                          }}
-                          className="flex min-h-14 w-full flex-col rounded-lg border border-border bg-surface px-3 py-2 text-left shadow-card transition-[background-color,transform] hover:bg-surface-muted active:scale-[0.98] motion-reduce:active:scale-100"
-                        >
-                          <span className="text-caption text-text-muted">{label}</span>
-                          <span className="text-callout font-semibold text-text">{titleOf(slot.recipeId)}</span>
-                          <span id={`slot-${slot.id}`} className="block">
-                            <span className="text-footnote tabular-nums text-text-muted">
-                              {t.plan.servingsCount(slot.servings)}
-                            </span>
-                            {Option.match(macros, {
-                              onNone: () => null,
-                              onSome: (total) => <Totals total={total} />
-                            })}
-                          </span>
-                        </button>
-                      ))}
+                      {filled.map(({ slot, macros }) => {
+                        const recipe = Option.flatMapNullishOr(slot.recipeId, (id) => byId.get(id))
+                        const dish = titleOf(slot.recipeId)
+                        return (
+                          <div
+                            key={slot.id}
+                            className="flex items-start rounded-lg border border-border bg-surface shadow-card"
+                          >
+                            <Dish
+                              week={week}
+                              slot={slot}
+                              recipe={recipe}
+                              names={{
+                                open: t.plan.openSlot(label, name, dish),
+                                change: t.plan.editSlot(label, name, dish)
+                              }}
+                              describedBy={`slot-${slot.id}`}
+                              onChange={() => {
+                                editor.setTarget({ _tag: "Filled", slot })
+                              }}
+                              className="flex min-w-0 flex-1 cursor-pointer gap-3 self-stretch rounded-lg p-2 text-left transition-colors hover:bg-surface-muted active:bg-surface-pressed"
+                              changeClassName="m-2 ml-0"
+                            >
+                              <DishPicture recipe={recipe} name={dish} className="size-18 shrink-0 rounded-control" />
+                              <span className="flex min-w-0 flex-col">
+                                <span className="text-caption text-text-muted">{label}</span>
+                                <span data-hero="title" className="text-callout font-semibold break-words text-text">
+                                  {dish}
+                                </span>
+                                <span id={`slot-${slot.id}`} className="block">
+                                  <span className="text-footnote tabular-nums text-text-muted">
+                                    {t.plan.servingsCount(slot.servings)}
+                                  </span>
+                                  {Option.match(macros, {
+                                    onNone: () => null,
+                                    onSome: (total) => <Totals total={total} />
+                                  })}
+                                </span>
+                              </span>
+                            </Dish>
+                          </div>
+                        )
+                      })}
                     </li>
                   )
                 })}

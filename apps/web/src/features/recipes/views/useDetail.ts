@@ -15,6 +15,8 @@ export interface DetailProps {
   readonly onRecipe: (recipe: RecipeRecord) => void
   readonly onReload: () => void
   readonly onBack: () => void
+  /** The servings the page opens at; the Recipe's own where there are none. */
+  readonly servings: Option.Option<Servings>
   /** The page's way back and its name. */
   readonly back: { readonly label: string; readonly run: () => void }
   /** Called when Undo has brought a deleted Recipe back. */
@@ -29,7 +31,7 @@ export const useDetail = (props: DetailProps) => {
   const words = t.kitchen.recipe
   const call = useCall()
   const { notify } = useNotices()
-  const [servings, setServings] = useState<Option.Option<Servings>>(Option.none())
+  const [servings, setServings] = useState(props.servings)
   const [language, setLanguage] = useState<Locale>(locale)
   // The Member switching the app's language switches the recipe's too.
   const [appLocale, setAppLocale] = useState(locale)
