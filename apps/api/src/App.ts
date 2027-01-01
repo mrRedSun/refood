@@ -2,6 +2,7 @@ import { NodeFileSystem, NodeHttpServer, NodeServices } from "@effect/platform-n
 import {
   AgentRuntime,
   AskChef,
+  PantryTeller,
   ModelProviderLive,
   ModelProviderSettings,
   ProductMatcherLive,
@@ -175,7 +176,7 @@ const ModelFeatures = Layer.mergeAll(
  */
 export const servicesWith = <E>(parts: ServiceParts<E>) => {
   const media = mediaWith(parts.photoHttp)
-  return AgentRuntime.layer.pipe(
+  return Layer.merge(AgentRuntime.layer, PantryTeller.layer).pipe(
     Layer.provideMerge(McpTools.layer),
     Layer.provideMerge(ModelFeatures),
     Layer.provideMerge(

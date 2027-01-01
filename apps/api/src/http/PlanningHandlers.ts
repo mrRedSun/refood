@@ -1,10 +1,5 @@
-import {
-  CurrentMember,
-  PantryChefUnavailable,
-  ProductMatcher,
-  ProductMatcherUnavailable,
-  RefoodApi
-} from "@refood/domain"
+import { CurrentMember, ProductMatcher, ProductMatcherUnavailable, RefoodApi } from "@refood/domain"
+import { PantryTeller } from "@refood/agent"
 import {
   addItem,
   changePantry,
@@ -139,6 +134,7 @@ const PantryHandlers = HttpApiBuilder.group(
   "pantry",
   Effect.fn(function* (handlers) {
     const inStore = yield* storeRunner
+    const teller = yield* PantryTeller
 
     return handlers
       .handle("items", () => inStore(pantryItems))
@@ -147,7 +143,11 @@ const PantryHandlers = HttpApiBuilder.group(
           Effect.map(recorded(changePantry(payload.changes)), ({ checkpointId, value }) => ({ checkpointId, ...value }))
         )
       )
-      .handle("tell", () => Effect.fail(new PantryChefUnavailable()))
+      .handle("tell", ({ payload }) =>
+        Effect.flatMap(Effect.flatMap(Effect.service(CurrentMember), householdScope), (scope) =>
+          teller.tell(scope, payload)
+        )
+      )
   })
 )
 
