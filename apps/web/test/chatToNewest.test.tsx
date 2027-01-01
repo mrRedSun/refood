@@ -5,7 +5,7 @@ import { ChatMessage } from "@refood/domain"
 import { Effect, Schema, Stream } from "effect"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeApi, renderApp } from "./harness.tsx"
-import { thread } from "./planFixtures.ts"
+import { planIds, thread } from "./planFixtures.ts"
 import { setupViewTests } from "./setup.ts"
 
 setupViewTests()
@@ -59,21 +59,10 @@ const open = async () => {
   return view
 }
 
-/** The Member scrolls, which is listened for from the second frame after the chat opened. */
-const scroll = async () => {
-  await act(
-    () =>
-      new Promise<boolean>((done) => {
-        window.requestAnimationFrame(() => {
-          window.requestAnimationFrame(() => {
-            done(true)
-          })
-        })
-      })
-  )
-  act(() => {
-    window.dispatchEvent(new Event("scroll"))
-  })
+const page = () => document.scrollingElement ?? document.documentElement
+
+const go = async (router: Awaited<ReturnType<typeof open>>["router"], href: string) => {
+  await act(() => router.navigate({ href }))
 }
 
 const button = () => screen.queryByRole("button", { name: "Scroll to the newest message" })
@@ -84,18 +73,15 @@ describe("the button to the newest message", () => {
     vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver)
   })
 
-  it("is not there right after opening a chat, and comes with the first scroll away from the end", async () => {
+  it("shows whenever the end is far, with no scroll first", async () => {
     await open()
     end("far")
-    expect(button()).toBeNull()
-    await scroll()
     expect(button()).not.toBeNull()
   })
 
   it("goes when the end is near, and hands its focus to the conversation", async () => {
     await open()
     end("far")
-    await scroll()
     button()?.focus()
     end("near")
     await waitFor(() => {
@@ -109,16 +95,51 @@ describe("the button to the newest message", () => {
       api: fakeApi({ threads: Effect.succeed([thread]), messages: () => Effect.never })
     })
     await screen.findByRole("log")
-    await scroll()
     end("far")
     expect(button()).toBeNull()
   })
 
-  it("comes with a reply written out of sight, though nothing was scrolled", async () => {
+  it("says so when a reply is written out of sight", async () => {
     await open()
     await userEvent.type(screen.getByRole("textbox", { name: "Message to the chef" }), "More")
     await userEvent.click(screen.getByRole("button", { name: "Send" }))
     end("far")
     expect(screen.queryByRole("button", { name: "Scroll to the reply being written" })).not.toBeNull()
+  })
+})
+
+describe("where a chat opens", () => {
+  beforeEach(() => {
+    FakeIntersectionObserver.live.clear()
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver)
+    vi.spyOn(page(), "scrollHeight", "get").mockReturnValue(5000)
+  })
+
+  const atEnd = async () => {
+    await waitFor(() => {
+      expect(page().scrollTop).toBe(5000)
+    })
+  }
+
+  it("is its newest message, also after another tab", async () => {
+    const { router } = await open()
+    await atEnd()
+    page().scrollTop = 1200
+    await go(router, "/profile")
+    await go(router, "/chat")
+    await screen.findByText("Cook beets.")
+    await atEnd()
+  })
+
+  it("is the place it was left for a Recipe, on the way back", async () => {
+    const { router } = await open()
+    await atEnd()
+    page().scrollTop = 1200
+    await go(router, `/recipes/${planIds.recipe}`)
+    await go(router, `/chat?thread=${thread.id}`)
+    await screen.findByText("Cook beets.")
+    await waitFor(() => {
+      expect(page().scrollTop).toBe(1200)
+    })
   })
 })

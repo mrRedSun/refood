@@ -1,16 +1,22 @@
-// Watches how far the end of the conversation is, moves there and keeps there. Nothing here reads the
-// layout or changes state as the page scrolls: two IntersectionObservers say when a threshold is
-// crossed.
+// Where the chat's view is: it opens at the newest message, says when the end is far, and moves there
+// and keeps there. Nothing here reads the layout or changes state as the page scrolls: two
+// IntersectionObservers say when a threshold is crossed.
+import type { ChatThreadId } from "@refood/domain"
 import { scrollerOf, usePrefersReducedMotion } from "@refood/ui"
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
+import { useRouter } from "@tanstack/react-router"
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react"
+import { tabPaths } from "../../app/tabs.ts"
+import type { Place } from "./place.ts"
 import { remaining, scrollsBack, travelDistance, watchMargins } from "./scrolling.ts"
 
 /** What the view does about the end of the conversation. */
 type Motion =
   | { readonly _tag: "Still" }
   | { readonly _tag: "Travelling"; readonly frame: number }
-  /** It arrived, and stays at the end as the reply grows, until the Member scrolls back. */
+  /** It stays at the end as the conversation grows, until the Member scrolls back. */
   | { readonly _tag: "Following" }
+  /** Back where the chat was left, and held there until the Member moves. */
+  | { readonly _tag: "Holding"; readonly top: number }
 
 const still: Motion = { _tag: "Still" }
 
@@ -43,33 +49,71 @@ export interface ToNewest {
   readonly go: () => void
 }
 
-/**
- * `end` is the mark just after the conversation and `dock` the composer's holder under it. `ready` is
- * false while a chat loads or has nothing in it, and `entries` counts its messages: a new one is the
- * Member's own, which the view is then taken to, so following ends. While a reply is `writing`, the
- * Member has sent here, so the button need not wait for them to move.
- */
+/** What of the chat decides where its view goes. */
+export interface Conversation {
+  /** False while a chat loads or has nothing in it. */
+  readonly ready: boolean
+  /** How many messages: a new one is the Member's own, which the view is then taken to. */
+  readonly entries: number
+  /** A reply is being written, which the view does not keep up with unasked. */
+  readonly writing: boolean
+  readonly thread: ChatThreadId | undefined
+  readonly place: RefObject<Place | undefined>
+}
+
+/** `end` is the mark just after the conversation and `dock` the composer's holder under it. */
 export const useToNewest = (
   end: RefObject<HTMLElement | null>,
   dock: RefObject<HTMLElement | null>,
-  ready: boolean,
-  entries: number,
-  writing: boolean
+  { ready, entries, writing, thread, place }: Conversation
 ): ToNewest => {
+  const router = useRouter()
   const [away, setAway] = useState(false)
-  // A chat starts at its top, so the button waits for the Member to have moved.
-  const [moved, setMoved] = useState(false)
   const motion = useRef<Motion>(still)
   const touching = useRef(false)
   const reduced = usePrefersReducedMotion()
-  if (ready && writing && !moved) setMoved(true)
 
   const stop = useCallback(() => {
     if (motion.current._tag === "Travelling") window.cancelAnimationFrame(motion.current.frame)
     motion.current = still
   }, [])
 
-  useEffect(stop, [stop, entries])
+  /** Puts the view where its motion says it belongs, unless a finger is on it. */
+  const pin = useCallback(() => {
+    const mark = end.current
+    if (mark === null || touching.current) return
+    const box = scrollerOf(mark)
+    if (motion.current._tag === "Following") box.scrollTop = box.scrollHeight
+    else if (motion.current._tag === "Holding") box.scrollTop = motion.current.top
+  }, [end])
+
+  // Before the arrival below, which a chat's first messages would otherwise end at once.
+  useLayoutEffect(stop, [stop, entries])
+
+  /** The chat has just been opened or come back to: the place it was left, or its newest message. */
+  const arrive = useEffectEvent(() => {
+    stop()
+    touching.current = false
+    const kept = place.current
+    motion.current =
+      kept !== undefined && kept.thread === thread ? { _tag: "Holding", top: kept.top } : { _tag: "Following" }
+    pin()
+    if (writing && motion.current._tag === "Following") motion.current = still
+  })
+
+  // Before the first paint, so the top is never seen. The router then puts the window at its top, and
+  // says so when it has: the chat is placed again.
+  useLayoutEffect(() => {
+    if (!ready) return
+    arrive()
+    const unsubscribe = router.subscribe("onRendered", ({ toLocation }) => {
+      if (toLocation.pathname === tabPaths.chat) arrive()
+    })
+    return () => {
+      unsubscribe()
+      stop()
+    }
+  }, [ready, router, stop])
 
   useEffect(() => {
     const mark = end.current
@@ -92,9 +136,6 @@ export const useToNewest = (
     }
     watch()
 
-    const pin = () => {
-      if (motion.current._tag === "Following" && !touching.current) box.scrollTop = box.scrollHeight
-    }
     const sizes = new ResizeObserver((changed) => {
       if (changed.some((change) => change.target === holder)) watch()
       pin()
@@ -108,7 +149,7 @@ export const useToNewest = (
       sizes.disconnect()
       window.removeEventListener("resize", watch)
     }
-  }, [end, dock, ready])
+  }, [end, dock, ready, pin])
 
   useEffect(() => {
     const mark = end.current
@@ -118,22 +159,10 @@ export const useToNewest = (
     const listening = new AbortController()
     const passive = { passive: true, signal: listening.signal }
     let finger = 0
-    // A movement stops at any touch; following only ends on the way back.
+    // Following only ends on the way back; a movement, or a place held, ends at any touch.
     const interrupt = (back: boolean) => {
-      if (back || motion.current._tag === "Travelling") stop()
+      if (back || motion.current._tag === "Travelling" || motion.current._tag === "Holding") stop()
     }
-    // Listened for once the router has put the new screen at its top, which is not the Member's move.
-    let frame = window.requestAnimationFrame(() => {
-      frame = window.requestAnimationFrame(() => {
-        events.addEventListener(
-          "scroll",
-          () => {
-            setMoved(true)
-          },
-          { ...passive, once: true }
-        )
-      })
-    })
     events.addEventListener(
       "wheel",
       (event) => {
@@ -188,16 +217,13 @@ export const useToNewest = (
       (event) => {
         // In a field the same keys move the caret.
         if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return
-        if (scrollsBack(event.key, event.shiftKey)) stop()
+        interrupt(scrollsBack(event.key, event.shiftKey))
       },
       passive
     )
     return () => {
-      window.cancelAnimationFrame(frame)
       listening.abort()
       touching.current = false
-      stop()
-      setMoved(false)
       setAway(false)
     }
   }, [end, ready, stop])
@@ -225,5 +251,5 @@ export const useToNewest = (
     motion.current = { _tag: "Travelling", frame: window.requestAnimationFrame(step) }
   }, [end, stop, reduced])
 
-  return { shown: ready && moved && away, go }
+  return { shown: ready && away, go }
 }
