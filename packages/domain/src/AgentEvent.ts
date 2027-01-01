@@ -9,7 +9,9 @@ import {
   RecipeRevisionId,
   ShoppingListId
 } from "./Ids.ts"
+import { PantryAmount, type PantryItem, type PantryItemChange, PantryName, PantryPlace, PantryStock } from "./Pantry.ts"
 import { RecipeImage } from "./Photo.ts"
+import { type Amount, PositiveQuantity } from "./Quantity.ts"
 import { ProductCandidate } from "./PlanningApi.ts"
 import { RecipeContent, Servings, ShortText } from "./Recipe.ts"
 import { Meal, MealSlot, MondayDate, IsoDate } from "./Records.ts"
@@ -28,6 +30,68 @@ export const RecipeSummary = Schema.Struct({
   photo: Schema.OptionFromNullOr(RecipeImage)
 })
 export type RecipeSummary = typeof RecipeSummary.Type
+
+/** A PantryItem as a card keeps and shows it. */
+export const PantryLine = Schema.Struct({ name: PantryName, place: PantryPlace, stock: PantryStock })
+export type PantryLine = typeof PantryLine.Type
+
+/** What happened to one item, for its line on a card. `shortBy` is how much more was used than there was. */
+export const PantryLineChange = Schema.TaggedUnion({
+  Added: { after: PantryLine },
+  Changed: { before: PantryLine, after: PantryLine },
+  Removed: { before: PantryLine, shortBy: Schema.OptionFromNullOr(PantryAmount) }
+})
+export type PantryLineChange = typeof PantryLineChange.Type
+
+const pantryLine = ({ name, place, stock }: PantryItem): PantryLine => ({ name, place, stock })
+
+export const pantryLineChange = (change: PantryItemChange): PantryLineChange => {
+  switch (change._tag) {
+    case "Added":
+      return PantryLineChange.cases.Added.make({ after: pantryLine(change.after) })
+    case "Changed":
+      return PantryLineChange.cases.Changed.make({
+        before: pantryLine(change.before),
+        after: pantryLine(change.after)
+      })
+    case "Removed":
+      return PantryLineChange.cases.Removed.make({ before: pantryLine(change.before), shortBy: change.shortBy })
+  }
+}
+
+/** What a card calls a change: food put in, food taken out, an item set right, or one gone. */
+export type PantryChangeKind = "added" | "used" | "set" | "removed"
+
+export const pantryChangeKind = (change: PantryLineChange): PantryChangeKind => {
+  switch (change._tag) {
+    case "Added":
+      return "added"
+    case "Removed":
+      return "removed"
+    case "Changed": {
+      const { before, after } = change
+      if (before.name !== after.name || before.place !== after.place) return "set"
+      if (before.stock._tag === "Measured" && after.stock._tag === "Measured") {
+        if (before.stock.amount.unit !== after.stock.amount.unit) return "set"
+        return after.stock.amount.quantity > before.stock.amount.quantity ? "added" : "used"
+      }
+      return after.stock._tag === "Staple" && after.stock.level === "out" ? "used" : "set"
+    }
+  }
+}
+
+/** A kept amount as a card writes it: from a thousand grams or millilitres on, in kilograms or litres. */
+export const pantryDisplayAmount = ({ quantity, unit }: PantryAmount): Amount => {
+  if (unit === "piece" || quantity < 1000) return { quantity, unit }
+  return { quantity: PositiveQuantity.make(quantity / 1000), unit: unit === "g" ? "kg" : "l" }
+}
+
+/** What a `Pantry` card shows: what a call changed, or what there is. */
+export const PantryShown = Schema.TaggedUnion({
+  Changes: { changes: Schema.Array(PantryLineChange) },
+  Contents: { items: Schema.Array(PantryLine) }
+})
+export type PantryShown = typeof PantryShown.Type
 
 /**
  * Something a tool did or found that the chat lays out as a card. Each carries what it shows, so a
@@ -81,6 +145,7 @@ export const ToolCard = Schema.TaggedUnion({
     )
   },
   KitchenNote: { noteId: KitchenNoteId, text: Schema.String },
+  Pantry: { shows: PantryShown },
   ImportJob: { jobId: ImportJobId }
 })
 export type ToolCard = typeof ToolCard.Type

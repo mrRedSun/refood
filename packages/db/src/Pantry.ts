@@ -1,5 +1,6 @@
 import {
   AggregateVersion,
+  type HouseholdId,
   type PantryChange,
   type PantryFields,
   PantryItem,
@@ -13,7 +14,7 @@ import {
   planPantry,
   sortPantry
 } from "@refood/domain"
-import { Context, Effect, Layer, Option, Schema } from "effect"
+import { Context, Effect, Layer, Option, Result, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { type AggregateSql, recordCreate, removeRow, restoreRow, updateState } from "./Aggregates.ts"
 import { NotFound } from "./Errors.ts"
@@ -116,10 +117,31 @@ export class PantryRepository extends Context.Service<
      * checkpoint. Inside a caller's transaction it is part of that one.
      */
     readonly apply: (changes: readonly PantryChange[]) => Effect.Effect<PantryApplied, PantryRefusal, ChangeContext>
+    /**
+     * Applies the changes `decide` makes of the live items, oldest first, which it reads under the
+     * same lock the changes are written under.
+     */
+    readonly applyTo: <E>(
+      decide: (items: readonly PantryItem[]) => Result.Result<readonly PantryChange[], E>
+    ) => Effect.Effect<PantryApplied, PantryRefusal | E, ChangeContext>
   }
 >()("@refood/db/PantryRepository") {}
 
 const decodeItems = Schema.decodeUnknownEffect(Schema.Array(PantryItem))
+
+/** A Household's live items, oldest first. */
+const livePantry = Effect.fnUntraced(function* (householdId: HouseholdId) {
+  const sql = yield* SqlClient.SqlClient
+  const rows = yield* sql<Row & Record<string, unknown>>`
+    SELECT id, household_id AS "householdId", name, place, quantity, unit, level, version FROM pantry_items
+    WHERE household_id = ${householdId} AND deleted_at IS NULL
+    ORDER BY created_at, id
+  `
+  return yield* decodeItems(rows.map((row) => ({ ...row, stock: encodedStock(row) })))
+})
+
+/** A Household's Pantry as it is listed, for what only reads it. */
+export const readPantry = (householdId: HouseholdId) => Effect.map(livePantry(householdId), sortPantry)
 
 /** A `PantryRepository` for the `HouseholdScope` in context, which it captures. */
 export const makePantryRepository = Effect.gen(function* () {
@@ -133,15 +155,7 @@ export const makePantryRepository = Effect.gen(function* () {
       Effect.provideService(SqlClient.SqlClient, sql)
     )
 
-  /** The live items, oldest first. */
-  const live = Effect.gen(function* () {
-    const rows = yield* sql<Row & Record<string, unknown>>`
-      SELECT id, household_id AS "householdId", name, place, quantity, unit, level, version FROM pantry_items
-      WHERE household_id = ${scope.householdId} AND deleted_at IS NULL
-      ORDER BY created_at, id
-    `
-    return yield* decodeItems(rows.map((row) => ({ ...row, stock: encodedStock(row) })))
-  })
+  const live = livePantry(scope.householdId).pipe(Effect.provideService(SqlClient.SqlClient, sql))
 
   const list = run(Effect.map(live, sortPantry)).pipe(Effect.withSpan("PantryRepository.list"))
 
@@ -194,7 +208,7 @@ export const makePantryRepository = Effect.gen(function* () {
     }
   }
 
-  const apply = Effect.fn("PantryRepository.apply")((changes: readonly PantryChange[]) =>
+  const applyTo = <E>(decide: (items: readonly PantryItem[]) => Result.Result<readonly PantryChange[], E>) =>
     run(
       sql.withTransaction(
         Effect.gen(function* () {
@@ -205,7 +219,9 @@ export const makePantryRepository = Effect.gen(function* () {
             WHERE household_id = ${scope.householdId} AND deleted_at IS NULL
             ORDER BY id FOR UPDATE
           `
-          const planned = yield* Effect.fromResult(planPantry(yield* live, changes))
+          const items = yield* live
+          const changes = yield* Effect.fromResult(decide(items))
+          const planned = yield* Effect.fromResult(planPantry(items, changes))
           const changed = yield* Effect.forEach(planned, write, { concurrency: 1 }).pipe(
             // The items are locked at the versions the plan was made from.
             Effect.catchTags({ NotFound: Effect.die, RevisionConflict: Effect.die })
@@ -213,10 +229,11 @@ export const makePantryRepository = Effect.gen(function* () {
           return { items: sortPantry(yield* live), changed }
         })
       )
-    )
-  )
+    ).pipe(Effect.withSpan("PantryRepository.apply"))
 
-  return PantryRepository.of({ list, get, apply })
+  const apply = (changes: readonly PantryChange[]) => applyTo<never>(() => Result.succeed(changes))
+
+  return PantryRepository.of({ list, get, apply, applyTo })
 })
 
 export const PantryRepositoryLive = Layer.effect(PantryRepository, makePantryRepository)
