@@ -7,7 +7,6 @@ import type {
   ChatThreadId,
   Locale,
   MemberId,
-  ProposedAction,
   RecipeId
 } from "@refood/domain"
 import { Effect, Option, Stream } from "effect"
@@ -40,6 +39,7 @@ import {
   conversationReducer,
   isStreaming,
   type Conversation,
+  type Proposal,
   type ProposalSignal,
   type SendProblem
 } from "./turn.ts"
@@ -75,7 +75,7 @@ export interface ChatSession {
   /** Deletes one of the Member's chats. Answers whether it was deleted. */
   readonly remove: (id: ChatThreadId) => Promise<boolean>
   readonly stop: () => void
-  readonly apply: (key: number, index: number, action: ProposedAction, description: Description) => void
+  readonly apply: (key: number, index: number, proposal: Proposal, description: Description) => void
   readonly undo: (key: number, checkpointId: AgentCheckpointId) => void
   /** Saves a suggested Recipe from its card, answering with the Recipe. None when it could not be saved. */
   readonly saveSuggestion: (key: number, cardId: ChatCardId) => Promise<Option.Option<RecipeId>>
@@ -356,14 +356,14 @@ export const ChatSessionProvider = ({
   }, [])
 
   const apply = useCallback(
-    (key: number, index: number, action: ProposedAction, description: Description) => {
+    (key: number, index: number, { action, cardId }: Proposal, description: Description) => {
       const thread = current.current
       const report = (event: ProposalSignal) => {
         if (current.current === thread) dispatch({ _tag: "ProposalEvent", key, index, event })
       }
       report({ _tag: "Tapped", description })
       // Not tied to the chat's abort: a tapped change runs to its end.
-      void consume((api) => api.apply(action), report, new AbortController().signal).then(() => {
+      void consume((api) => api.apply(action, cardId), report, new AbortController().signal).then(() => {
         report("cut")
       })
     },

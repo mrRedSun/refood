@@ -244,6 +244,9 @@ const awaitsTap =
 
 const isInput = Schema.is(Schema.Record(Schema.String, Schema.Json))
 
+const asObject = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Json))
+const withMode = (input: Readonly<Record<string, Schema.Json>>): Schema.Json => ({ mode: "set", ...input })
+
 /** What `update_kitchen_notes` may do without a new text to check: remove a note. */
 const isNoteRemoval = Schema.is(Schema.Struct({ change: Schema.TaggedStruct("Remove", {}) }))
 const isNoteText = Schema.is(Schema.Struct({ change: Schema.Struct({ text: Schema.String }) }))
@@ -308,7 +311,12 @@ export class AgentRuntime extends Context.Service<
      * Applies a proposed change the Member tapped: a new call outside the marked turn, with its own
      * checkpoint. Call it only for a Member's own tap, never with a model's output.
      */
-    readonly apply: (viewer: ChatViewer, action: ProposedAction) => Stream.Stream<AgentEvent>
+    /** Runs a proposed change. With `cardId` it runs only while that proposal is waiting. */
+    readonly apply: (
+      viewer: ChatViewer,
+      action: ProposedAction,
+      cardId?: Option.Option<ChatCardId>
+    ) => Stream.Stream<AgentEvent>
   }
 >()("@refood/agent/AgentRuntime") {
   static readonly layerWith = (limits: TurnLimits) =>
@@ -524,7 +532,12 @@ export class AgentRuntime extends Context.Service<
                 return Effect.void
               }
               proposed.add(key)
-              return emit(event)
+              // Kept with the message at once, so a reload or another device offers it too.
+              const card = state.cards.put(ToolCard.cases.Proposal.make({ action: event.action, state: "waiting" }))
+              return stored(threads.showCard(viewer, threadId, card)).pipe(
+                Effect.catch((error) => Effect.logWarning("A proposal was not kept", { reason: error.reason })),
+                Effect.andThen(emit(AgentEvent.cases.Proposal.make({ action: event.action, cardId: card.id })))
+              )
             }
 
             /** What this turn's calls have written to the Pantry. */
@@ -918,12 +931,32 @@ export class AgentRuntime extends Context.Service<
             )
           })
 
-        const apply = (viewer: ChatViewer, action: ProposedAction): Stream.Stream<AgentEvent> =>
+        /**
+         * A cart change waits for a tap only when it lowers, which takes `mode: "set"`. One proposed
+         * before there was a mode meant the same, and would otherwise be filled in and change nothing.
+         */
+        const asProposed = ({ input, tool }: ProposedAction): ProposedAction =>
+          tool === "silpo_sync_cart"
+            ? { tool, input: Option.match(asObject(input), { onNone: () => input, onSome: withMode }) }
+            : { tool, input }
+
+        const apply = (
+          viewer: ChatViewer,
+          proposal: ProposedAction,
+          cardId: Option.Option<ChatCardId> = Option.none()
+        ): Stream.Stream<AgentEvent> =>
           events(
             viewer,
             {},
             (emit, session) =>
               Effect.gen(function* () {
+                // Claimed before it runs, so that a second tap, here or elsewhere, applies nothing.
+                const claimed = yield* Effect.flatMap(
+                  stored(threads.claimProposal(viewer, proposal, cardId)),
+                  (found) => Effect.fromOption(found, () => stop("actionFailed", "the proposal is no longer waiting"))
+                )
+                const action = asProposed(claimed.action)
+                const release = stored(threads.releaseProposals(viewer, claimed.cardIds))
                 const tool = byName.get(action.tool)
                 const input = action.input
                 if (tool === undefined || tool.readOnly || !isInput(input)) {
@@ -936,6 +969,7 @@ export class AgentRuntime extends Context.Service<
                     return Effect.as(emit(cardEvent(placed)), placed)
                   })
                   if (outcome !== "succeeded") {
+                    yield* release
                     yield* stop("actionFailed", `${tool.name} ${outcome}`)
                   }
                 }

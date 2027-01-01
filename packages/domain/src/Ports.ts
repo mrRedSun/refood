@@ -1,7 +1,8 @@
 import { Context, Data, Effect, type Option, Schema } from "effect"
-import { ChatCard } from "./AgentEvent.ts"
+import { ChatCard, type ProposedAction } from "./AgentEvent.ts"
 import type { HouseholdTarget, KitchenNote, MemberPrivateData, MemberProfile } from "./Household.ts"
 import {
+  type ChatCardId,
   ChatPhotoId,
   type ChatThreadId,
   type HouseholdId,
@@ -236,6 +237,12 @@ export interface ChatViewer {
   readonly householdId: HouseholdId
 }
 
+/** A proposal taken for applying, and the cards that now say so. */
+export interface ClaimedProposal {
+  readonly action: ProposedAction
+  readonly cardIds: readonly ChatCardId[]
+}
+
 /**
  * Chat threads for the agent. Every method takes the viewer. A thread the viewer neither owns nor
  * sees as shared with their Household reads as `ChatThreadNotFound`. Only the owner can append to
@@ -265,6 +272,22 @@ export class ChatThreadStore extends Context.Service<
       id: ChatThreadId,
       card: ChatCard
     ) => Effect.Effect<void, ChatThreadNotFound | ChatStoreUnavailable>
+    /**
+     * Takes a waiting proposal of the viewer's own thread for applying, once. With a card id it
+     * answers that card's action, or none when it is not waiting any more. Without one, as from a
+     * page or a bot that has no id, it takes every waiting card of the same action and answers
+     * `action`, whether or not there was one.
+     */
+    readonly claimProposal: (
+      viewer: ChatViewer,
+      action: ProposedAction,
+      cardId: Option.Option<ChatCardId>
+    ) => Effect.Effect<Option.Option<ClaimedProposal>, ChatStoreUnavailable>
+    /** Puts claimed proposals back to waiting, as when applying one failed. */
+    readonly releaseProposals: (
+      viewer: ChatViewer,
+      cardIds: readonly ChatCardId[]
+    ) => Effect.Effect<void, ChatStoreUnavailable>
     /** Shares a thread with the Household, or stops sharing it. Only the owner can. */
     readonly setShared: (
       viewer: ChatViewer,

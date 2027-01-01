@@ -25,6 +25,7 @@ describe("the cards of a turn", () => {
   it("does not count a card nothing draws as something shown", () => {
     const cards = makeTurnCards()
     cards.put(ToolCard.cases.CartNames.make({ products: [] }))
+    cards.put(ToolCard.cases.Proposal.make({ action: { tool: "delete_recipe", input: {} }, state: "waiting" }))
     assert.isFalse(cards.any())
     cards.put(ToolCard.cases.Products.make({ products: [] }))
     assert.isTrue(cards.any())
