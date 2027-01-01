@@ -30,7 +30,8 @@ import {
   telegramLinkLifetime,
   TelegramLinkNotFound,
   TelegramLinkUnusable,
-  type TelegramUserId
+  type TelegramUserId,
+  type WhatsNewSettings
 } from "@refood/domain"
 import { DateTime, Duration, Effect, Layer, Option, Result } from "effect"
 import { randomBytes, randomUUID } from "node:crypto"
@@ -40,6 +41,7 @@ interface StoredMember {
   readonly displayName: string
   readonly locale: Locale
   householdId: Option.Option<HouseholdId>
+  whatsNew?: WhatsNewSettings
 }
 
 interface StoredInvite extends OneTimeTokenState {
@@ -60,6 +62,8 @@ export interface FakeState {
   readonly links: Map<TelegramUserId, { readonly memberId: MemberId; readonly account: TelegramAccount }>
   readonly avatars: Map<MemberId, AvatarId>
 }
+
+const newWhatsNew: WhatsNewSettings = { since: { _tag: "NewMember" }, tell: true }
 
 export const emptyState = (): FakeState => ({
   members: new Map(),
@@ -98,7 +102,18 @@ export const fakeRepositories = (state: FakeState) => {
         return signedIn(id, member)
       }),
     find: (id) =>
-      Effect.sync(() => Option.map(Option.fromNullishOr(state.members.get(id)), (member) => signedIn(id, member)))
+      Effect.sync(() => Option.map(Option.fromNullishOr(state.members.get(id)), (member) => signedIn(id, member))),
+    whatsNew: (id) => Effect.sync(() => state.members.get(id)?.whatsNew ?? newWhatsNew),
+    changeWhatsNew: (id, { seen, tell }) =>
+      Effect.sync(() => {
+        const member = state.members.get(id)
+        if (member === undefined) return
+        const before = member.whatsNew ?? newWhatsNew
+        member.whatsNew = {
+          since: seen === undefined ? before.since : { _tag: "Seen", id: seen },
+          tell: tell ?? before.tell
+        }
+      })
   })
 
   const sessions = SessionRepository.of({

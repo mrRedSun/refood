@@ -125,10 +125,15 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
             CHECK (kind IN ('Recipe', 'WeeklyPlan', 'MealSlot', 'ShoppingList', 'KitchenNote', 'Household'))
         `
         yield* sql`DROP TABLE photo_source_answers`
+        yield* sql`
+          ALTER TABLE members
+            DROP COLUMN whats_new_seen, DROP COLUMN tell_whats_new, DROP COLUMN predates_whats_new
+        `
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 12`
         assert.deepStrictEqual(yield* migrate, [
           [12, "pantry"],
-          [13, "photo_answers"]
+          [13, "photo_answers"],
+          [14, "whats_new"]
         ])
       })
     )
