@@ -4,8 +4,10 @@ import { DnsResolver, GuardedFetch, HttpsTransport } from "@refood/importer"
 import { DateTime, Effect, Layer, Option } from "effect"
 import { randomUUID } from "node:crypto"
 
-/** A document served on a host, which resolves to `address`: HTML when `html` is set, else JSON. */
-export type TestDocument = { readonly address: string } & ({ readonly body: unknown } | { readonly html: string })
+/** A document served on a host, which resolves to `address`: HTML, a picture's bytes, or else JSON. */
+export type TestDocument = { readonly address: string } & (
+  { readonly body: unknown } | { readonly html: string } | { readonly png: Uint8Array }
+)
 
 /** The real guarded fetcher over scripted DNS and HTTPS, keyed by document URL. */
 export const fakeFetcher = (documents: ReadonlyMap<string, TestDocument>) =>
@@ -22,13 +24,16 @@ export const fakeFetcher = (documents: ReadonlyMap<string, TestDocument>) =>
       Layer.succeed(HttpsTransport, {
         send: ({ url }) => {
           const document = documents.get(url.href)
-          const isPage = document !== undefined && "html" in document
-          const text = isPage ? document.html : JSON.stringify(document?.body)
+          const [contentType, bytes] =
+            document === undefined || "body" in document
+              ? ["application/json", new TextEncoder().encode(JSON.stringify(document?.body))]
+              : "html" in document
+                ? ["text/html; charset=utf-8", new TextEncoder().encode(document.html)]
+                : ["image/png", document.png]
           return Effect.succeed({
             status: document === undefined ? 404 : 200,
-            header: (name: string) =>
-              name === "content-type" ? (isPage ? "text/html; charset=utf-8" : "application/json") : undefined,
-            readBody: () => Effect.succeed(new TextEncoder().encode(text))
+            header: (name: string) => (name === "content-type" ? contentType : undefined),
+            readBody: () => Effect.succeed(bytes)
           })
         }
       })

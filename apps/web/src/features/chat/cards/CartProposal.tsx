@@ -4,6 +4,7 @@ import { Option } from "effect"
 import { useState } from "react"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { CartProposalLines, CartProposalTotal } from "./CartProposalLines.tsx"
+import { totalText } from "./cartLines.ts"
 import { actionStyle } from "./Section.tsx"
 
 /** The tap that applies the change, while there is one to make. */
@@ -32,19 +33,24 @@ export const CartProposal = ({
   readonly cardId: Option.Option<ChatCardId>
   readonly confirm: Option.Option<Confirm>
 }) => {
-  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const close = () => {
     setOpen(false)
   }
+  const words = useI18n()
+  const { t } = words
+  const priced = Option.isSome(totalText(lines, words))
   const weighed = lines.some((line) => Option.exists(line.offer, ({ weighted }) => weighted))
   return (
     <div className="@container flex flex-col gap-3">
       <CartProposalLines lines={lines} cardId={cardId} />
-      <div className="border-t border-border pt-2">
-        <CartProposalTotal lines={lines} />
-        <p className="text-footnote text-text-muted">{t.chat.cart.asOf}</p>
-      </div>
+      {/* A change that only removes has no sum, and its card shows no price to date. */}
+      {priced ? (
+        <div className="border-t border-border pt-2">
+          <CartProposalTotal lines={lines} />
+          <p className="text-footnote text-text-muted">{t.chat.cart.asOf}</p>
+        </div>
+      ) : null}
       <div className="flex flex-col gap-1 @md:flex-row @md:items-center @md:gap-4">
         {Option.match(confirm, { onNone: () => null, onSome: (tap) => <ConfirmButton confirm={tap} /> })}
         <button
@@ -91,7 +97,7 @@ export const CartProposal = ({
         <div className="flex flex-col gap-3">
           <CartProposalLines lines={lines} cardId={cardId} detailed />
           <div className="border-t border-border pt-2 text-footnote text-text-muted">
-            <p>{t.chat.cart.priceNote}</p>
+            <p>{priced ? t.chat.cart.priceNote : t.chat.cart.asOf}</p>
             {weighed ? <p>{t.chat.cart.weighedNote}</p> : null}
           </div>
         </div>
