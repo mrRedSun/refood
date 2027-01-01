@@ -11,7 +11,7 @@ export * from "./media/MediaStore.ts"
 export { removeAvatar, replaceAvatar, sweepAvatars } from "./media/Avatars.ts"
 export * from "./Policy.ts"
 export * from "./RecipePhotos.ts"
-export { jsonSchemaOf, type ToolDefinition } from "./Tool.ts"
+export { jsonSchemaOf, strictModeHolds, type ToolDefinition } from "./Tool.ts"
 export { sourceOfUrl } from "./tools/imports.ts"
 export { dropsItems } from "./tools/planning.ts"
 

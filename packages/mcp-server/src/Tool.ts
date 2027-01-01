@@ -68,12 +68,9 @@ export interface ToolDefinition {
   readonly execute: (input: unknown, context: CallContext) => Effect.Effect<ToolOutput, ToolFailure>
 }
 
-/** With `closed`, no object accepts a key the schema does not name, as a strict model tool must. */
-export const jsonSchemaOf = (
-  schema: Schema.Constraint,
-  { closed = false }: { readonly closed?: boolean } = {}
-): Readonly<Record<string, unknown>> => {
-  const document = Schema.toJsonSchemaDocument(schema, { onExcessProperty: closed ? "error" : "ignore" })
+/** A schema's JSON Schema. No object admits a key it does not name, since none is read. */
+export const jsonSchemaOf = (schema: Schema.Constraint): Readonly<Record<string, unknown>> => {
+  const document = Schema.toJsonSchemaDocument(schema, { onExcessProperty: "error" })
   // A struct with no fields encodes without a `type`, which MCP requires at the root.
   if (document.schema["type"] !== "object") {
     return { type: "object", properties: {}, additionalProperties: false }
@@ -81,6 +78,30 @@ export const jsonSchemaOf = (
   return Object.keys(document.definitions).length === 0
     ? { ...document.schema }
     : { ...document.schema, $defs: document.definitions }
+}
+
+const ObjectSchema = Schema.Struct({
+  type: Schema.Literal("object"),
+  properties: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  required: Schema.optionalKey(Schema.Array(Schema.String)),
+  additionalProperties: Schema.optionalKey(Schema.Unknown)
+})
+const isObjectSchema = Schema.is(ObjectSchema)
+
+/**
+ * Whether a model can be held to a schema in strict mode: every object requires all of its keys and
+ * admits no other. A model held to one writes the keys in the order the schema lists them, so a key
+ * it may leave out is one it can skip past and then no longer write, and it makes another up.
+ */
+export const strictModeHolds = (schema: unknown): boolean => {
+  if (typeof schema !== "object" || schema === null) {
+    return true
+  }
+  const closed =
+    !isObjectSchema(schema) ||
+    (schema.additionalProperties === false &&
+      Object.keys(schema.properties ?? {}).every((key) => schema.required?.includes(key) === true))
+  return closed && Object.values(schema).every(strictModeHolds)
 }
 
 export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definition: {
@@ -93,8 +114,8 @@ export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definiti
   readonly risk?: ToolDefinition["risk"]
   readonly offeredTo?: ToolDefinition["offeredTo"]
   /**
-   * For input a model gets wrong: the schema it is held to is closed, and a refused call names every
-   * wrong field and ends with this, which says how the arguments are written.
+   * For input a model gets wrong: a refused call names every wrong field and ends with this, which
+   * says how the arguments are written.
    */
   readonly correction?: string
   readonly run: (input: S["Type"], context: CallContext) => Effect.Effect<ToolOutput, ToolFailure>
@@ -111,7 +132,7 @@ export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definiti
     name: definition.name,
     description: definition.description,
     chatDescription: definition.chatDescription ?? definition.description,
-    inputSchema: jsonSchemaOf(definition.input, { closed: correction !== undefined }),
+    inputSchema: jsonSchemaOf(definition.input),
     scopes: definition.scopes,
     readOnly: definition.readOnly,
     risk: definition.risk ?? "none",

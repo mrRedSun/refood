@@ -254,7 +254,7 @@ const noteAllowed = (input: Schema.Json, message: string): boolean =>
   isNoteRemoval(input) || (isNoteText(input) && statesNote(message, input.change.text))
 
 /** The tools as the model sees them. The loop runs the calls itself, so the toolkit never does. */
-const toolkitOf = (definitions: readonly ToolDefinition[]): Toolkit.WithHandler<ModelTools> => ({
+export const toolkitOf = (definitions: readonly ToolDefinition[]): Toolkit.WithHandler<ModelTools> => ({
   tools: {
     ...Object.fromEntries(definitions.map((tool) => [tool.name, modelTool(tool)])),
     [suggestToolName]: suggestTool
