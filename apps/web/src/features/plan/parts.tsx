@@ -1,9 +1,11 @@
 import { type RecipeId, type WeekView, energyFigure, uncountedLines } from "@refood/domain"
+import { cx } from "@refood/ui"
 import { Option } from "effect"
 import { useMemo } from "react"
 import type { MacroTotalView, RecipeSummary, Week } from "../../api/planApi.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { BatchSheet } from "./BatchSheet.tsx"
+import type { PlannedDish } from "./dishes.ts"
 import { SlotSheet } from "./SlotSheet.tsx"
 import type { WeekEditor } from "./useWeekEditor.ts"
 
@@ -62,13 +64,80 @@ export const useRecipeTitle = (recipes: readonly RecipeSummary[]) => {
     })
 }
 
+/**
+ * The week's figures, and only those there are: the average day, the targets it is compared with and
+ * what is cooked once. `line` runs them along one line under a desktop's title.
+ */
+export const WeekFigures = ({
+  view,
+  titleOf,
+  line = false,
+  className
+}: {
+  readonly view: WeekView
+  readonly titleOf: ReturnType<typeof useRecipeTitle>
+  readonly line?: boolean
+  readonly className?: string
+}) => {
+  const { t } = useI18n()
+  const targets = useTargetLines(view.targets)
+  const planned = view.slots.length > 0
+  if (!planned && targets.length === 0 && view.batches.length === 0) return null
+  const section = line ? "flex flex-wrap items-baseline gap-x-2" : "flex flex-col gap-0.5"
+  const heading = "text-footnote font-medium text-text-muted"
+  return (
+    <div className={cx(line ? "flex flex-wrap items-baseline gap-x-6 gap-y-1" : "flex flex-col gap-4", className)}>
+      {planned ? (
+        <section aria-label={t.plan.weekAverage} className={section}>
+          <h2 className={heading}>{t.plan.weekAverage}</h2>
+          <Totals total={view.week} />
+        </section>
+      ) : null}
+      {targets.length === 0 ? null : (
+        <section aria-label={t.plan.targets} className={section}>
+          <h2 className={heading}>{t.plan.targets}</h2>
+          {targets.map((target) => (
+            <p key={target} className="text-footnote tabular-nums text-text">
+              {target}
+            </p>
+          ))}
+        </section>
+      )}
+      {view.batches.length === 0 ? null : (
+        <section aria-label={t.plan.batchTitle} className={section}>
+          <h2 className={heading}>{t.plan.batchTitle}</h2>
+          <ul className={line ? "flex flex-wrap gap-1" : "flex flex-col gap-0.5"}>
+            {view.batches.map((batch) => (
+              <li
+                key={batch.recipeId}
+                className={cx(
+                  "text-footnote break-words text-text",
+                  line && "rounded-tag bg-surface-muted px-2 py-0.5"
+                )}
+              >
+                {titleOf(Option.some(batch.recipeId))}
+                <span className="text-text-muted">
+                  {" · "}
+                  {t.plan.batchSummary(batch.slotIds.length, batch.servings)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  )
+}
+
 /** The dialogs a week opens: one meal, or a batch. */
 export const WeekDialogs = ({
   week,
   recipes,
+  dishes,
   editor
 }: {
   readonly week: Week
+  readonly dishes: readonly PlannedDish[]
   readonly recipes: readonly RecipeSummary[]
   readonly editor: WeekEditor
 }) => (
@@ -77,9 +146,9 @@ export const WeekDialogs = ({
       week={week}
       target={editor.target}
       recipes={recipes}
+      dishes={dishes}
       saving={editor.saving}
       onSave={editor.save}
-      onClear={editor.clear}
       onClose={() => {
         editor.setTarget(undefined)
       }}

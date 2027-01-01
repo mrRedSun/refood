@@ -23,23 +23,61 @@ describe("the weekly plan", () => {
     await user.click(await screen.findByRole("button", { name: "Add Dinner on Monday, January 4" }))
     const sheet = await screen.findByRole("dialog")
     await user.click(within(sheet).getByRole("button", { name: "Borshch" }))
-    await user.click(within(sheet).getByRole("button", { name: "Save" }))
     expect(putSlots.mock.calls[0]?.[1]).toMatchObject({ _tag: "Add", day: 0, meal: "dinner", servings: 4 })
     await user.click(await screen.findByRole("button", { name: "Undo" }))
     expect(undone).toHaveBeenCalledWith(checkpointId)
     expect(await screen.findByText("Undone")).toBeDefined()
   })
 
-  it("shows totals against the target, and clears a meal at the version read", async () => {
-    const user = userEvent.setup()
-    const removeSlot = vi.fn<WebApiShape["removeSlot"]>(() => Effect.succeed({ checkpointId }))
+  it("shows totals against the target", async () => {
     const week: WebApiShape["week"] = (weekStart) => Effect.succeed(weekView(weekStart, { planned: true }))
-    renderApp(path, { api: fakeApi({ week, removeSlot }), kitchen: planKitchen() })
+    renderApp(path, { api: fakeApi({ week }), kitchen: planKitchen() })
     expect(await screen.findByText("About 2,100 kcal a day")).toBeDefined()
     expect(screen.getAllByText("640 kcal per person").length).toBeGreaterThan(0)
-    await user.click(screen.getByRole("button", { name: "Change Dinner on Monday, January 4: Borshch" }))
-    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Clear" }))
+  })
+
+  const planned: WebApiShape["week"] = (weekStart) => Effect.succeed(weekView(weekStart, { planned: true }))
+  const dishMenu = "Change Dinner on Monday, January 4: Borshch"
+
+  it("takes a dish off the plan from its menu, at the version read", async () => {
+    const user = userEvent.setup()
+    const removeSlot = vi.fn<WebApiShape["removeSlot"]>(() => Effect.succeed({ checkpointId }))
+    renderApp(path, { api: fakeApi({ week: planned, removeSlot, undo: undone }), kitchen: planKitchen() })
+    await user.click(await screen.findByRole("button", { name: dishMenu }))
+    await user.click(screen.getByRole("menuitem", { name: "Take off the plan" }))
     expect(removeSlot).toHaveBeenCalledWith("2027-01-04", planIds.slot, 1)
+    expect(await screen.findByRole("button", { name: "Undo" })).toBeDefined()
+  })
+
+  it.each([
+    ["Servings", "6 servings", { day: 0, meal: "dinner", servings: 6 }],
+    ["Move", "Move to Lunch on Wednesday, January 6", { day: 2, meal: "lunch", servings: 4 }]
+  ])("changes a dish by %s in one more tap", async (entry, choice, changed) => {
+    const user = userEvent.setup()
+    const putSlots = vi.fn<WebApiShape["putSlots"]>(() => Effect.succeed({ checkpointId }))
+    renderApp(path, { api: fakeApi({ week: planned, putSlots }), kitchen: planKitchen() })
+    await user.click(await screen.findByRole("button", { name: dishMenu }))
+    await user.click(screen.getByRole("menuitem", { name: entry }))
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: choice }))
+    expect(putSlots.mock.calls[0]?.[1]).toMatchObject({ _tag: "Update", slotId: planIds.slot, version: 1, ...changed })
+  })
+
+  it("offers the three ways to start an empty week, and copies the last one", async () => {
+    const user = userEvent.setup()
+    const copyWeek = vi.fn<WebApiShape["copyWeek"]>(() => Effect.succeed({ checkpointId, skipped: [] }))
+    renderApp(path, { api: fakeApi({ copyWeek }), kitchen: planKitchen() })
+    expect(await screen.findByRole("button", { name: "Add a dish" })).toBeDefined()
+    await user.click(screen.getByRole("button", { name: "Copy last week" }))
+    expect(copyWeek).toHaveBeenCalledWith("2026-12-28", "2027-01-04")
+  })
+
+  it("asks the chef to plan an empty week with the request already written", async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp(path, { kitchen: planKitchen() })
+    await user.click(await screen.findByRole("button", { name: "Ask the chef to plan it" }))
+    const field = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Message to the chef" })
+    expect(field.value).toMatch(/^Plan our meals for Jan 4/u)
+    expect(router.state.location.pathname).toBe("/chat")
   })
 
   it("opens a dish's Recipe at the planned servings, and goes back to the same week", async () => {
@@ -80,12 +118,12 @@ describe("the weekly plan", () => {
   it.each([
     ["without a Recipe", null, "No recipe chosen"],
     ["whose Recipe is gone", planIds.list, "Recipe no longer available"]
-  ])("opens the change form, not a page, for a meal %s", async (_case, recipeId, title) => {
+  ])("offers another dish, not a page, for a meal %s", async (_case, recipeId, title) => {
     const user = userEvent.setup()
     const week: WebApiShape["week"] = (weekStart) => Effect.succeed(weekView(weekStart, { planned: true, recipeId }))
     renderApp(path, { api: fakeApi({ week }), kitchen: planKitchen() })
-    await user.click(await screen.findByRole("button", { name: `Change Dinner on Monday, January 4: ${title}` }))
-    expect(await screen.findByRole("dialog")).toBeDefined()
+    await user.click(await screen.findByRole("button", { name: "Choose a dish for Dinner on Monday, January 4" }))
+    expect(within(await screen.findByRole("dialog")).getByText(title)).toBeDefined()
     expect(screen.queryByRole("link", { name: /^Open /u })).toBeNull()
   })
 
@@ -93,7 +131,8 @@ describe("the weekly plan", () => {
     const user = userEvent.setup()
     const copyWeek = vi.fn<WebApiShape["copyWeek"]>(() => Effect.succeed({ checkpointId, skipped: [] }))
     const { router } = renderApp(path, { api: fakeApi({ copyWeek }), kitchen: planKitchen() })
-    await user.click(await screen.findByRole("button", { name: "Copy week" }))
+    await user.click(await screen.findByRole("button", { name: "More actions for the week" }))
+    await user.click(screen.getByRole("menuitem", { name: "Copy week" }))
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Jan 11/u }))
     expect(copyWeek).toHaveBeenCalledWith("2027-01-04", "2027-01-11")
     expect(await screen.findByText("Week copied")).toBeDefined()

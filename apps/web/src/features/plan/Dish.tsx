@@ -1,5 +1,5 @@
 import type { MealSlot } from "@refood/domain"
-import { cx, DishArt, Ellipsis, IconButton } from "@refood/ui"
+import { cx, DishArt } from "@refood/ui"
 import { Link, useRouter } from "@tanstack/react-router"
 import { Option } from "effect"
 import type { ReactNode } from "react"
@@ -36,32 +36,19 @@ export interface DishProps {
   readonly slot: MealSlot
   /** None for a meal without a Recipe, or whose Recipe is gone. */
   readonly recipe: Option.Option<RecipeRecord>
-  readonly names: { readonly open: string; readonly change: string }
+  readonly names: { readonly open: string; readonly choose: string }
   readonly describedBy: string
   readonly title?: string
-  readonly onChange: () => void
+  readonly onChoose: () => void
   readonly className: string
-  /** Places the button that changes the meal. */
-  readonly changeClassName: string
   readonly children: ReactNode
 }
 
 /**
- * A planned dish: a link to its Recipe at the servings planned, beside a button that changes the
- * meal. Without a Recipe to open, the whole dish is that button.
+ * A planned dish: a link to its Recipe at the servings planned. Without a Recipe to open, it is the
+ * button that chooses one.
  */
-export const Dish = ({
-  week,
-  slot,
-  recipe,
-  names,
-  describedBy,
-  title,
-  onChange,
-  className,
-  changeClassName,
-  children
-}: DishProps) => {
+export const Dish = ({ week, slot, recipe, names, describedBy, title, onChoose, className, children }: DishProps) => {
   const router = useRouter()
   const kept = useKept()
   const key = `slot-${slot.id}`
@@ -69,41 +56,32 @@ export const Dish = ({
     onNone: () => (
       <button
         type="button"
-        aria-label={names.change}
+        aria-label={names.choose}
         aria-describedby={describedBy}
         title={title}
-        onClick={onChange}
+        onClick={onChoose}
         className={className}
       >
         {children}
       </button>
     ),
     onSome: ({ id, content, photo }) => (
-      <>
-        <Link
-          to="/recipes/$recipeId"
-          params={{ recipeId: id }}
-          search={{ servings: slot.servings, plan: week }}
-          aria-label={names.open}
-          aria-describedby={describedBy}
-          title={title}
-          data-travel={travelMark(key)}
-          onClick={(event) => {
-            leaveFrom(key, router.state.location.href, event.currentTarget)
-            kept?.previews.set(id, { content, photo })
-          }}
-          className={className}
-        >
-          {children}
-        </Link>
-        <IconButton
-          icon={Ellipsis}
-          label={names.change}
-          variant="filled"
-          onClick={onChange}
-          className={cx("dense:size-11", changeClassName)}
-        />
-      </>
+      <Link
+        to="/recipes/$recipeId"
+        params={{ recipeId: id }}
+        search={{ servings: slot.servings, plan: week }}
+        aria-label={names.open}
+        aria-describedby={describedBy}
+        title={title}
+        data-travel={travelMark(key)}
+        onClick={(event) => {
+          leaveFrom(key, router.state.location.href, event.currentTarget)
+          kept?.previews.set(id, { content, photo })
+        }}
+        className={className}
+      >
+        {children}
+      </Link>
     )
   })
 }

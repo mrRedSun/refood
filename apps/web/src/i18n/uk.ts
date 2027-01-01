@@ -274,7 +274,6 @@ export const uk: Dictionary = {
       `Б ${formatNumber("uk", protein)} · Ж ${formatNumber("uk", fat)} · В ${formatNumber("uk", carbs)} г`,
     weekAverage: "Середній день",
     targets: "Цілі домогосподарства",
-    noTargets: "Цілей не задано",
     dailyEnergy: (kcal) => `Близько ${formatNumber("uk", kcal)} ккал на день`,
     dailyProtein: (grams) => `Близько ${formatNumber("uk", grams)} г білка на день`,
     weeklyBudget: (uah) => `Приблизно ${formatMoney("uk", uah)} на тиждень`,
@@ -295,7 +294,6 @@ export const uk: Dictionary = {
     day: "День",
     meal: "Прийом їжі",
     save: "Зберегти",
-    clear: "Очистити",
     saved: "План оновлено",
     cleared: "Страву прибрано",
     conflict: "Хтось інший це змінив. Дані оновлено.",
@@ -308,11 +306,28 @@ export const uk: Dictionary = {
     weekNotEmpty: "У тому тижні вже є страви.",
     nothingToCopy: "У цьому тижні нічого копіювати.",
     batchTitle: "Готуємо наперед",
-    batchEmpty: "Приготуйте раз, а їжте кілька: заплануйте один рецепт на кілька прийомів їжі.",
     batchAdd: "Запланувати заготовку",
     batchDays: "Дні",
     batchSummary: (meals, servings) =>
-      `${countOf("uk", meals, { one: "прийом їжі", few: "прийоми їжі", many: "прийомів їжі", other: "прийому їжі" })} · ${countOf("uk", servings, { one: "порція", few: "порції", many: "порцій", other: "порції" })}`
+      `${countOf("uk", meals, { one: "прийом їжі", few: "прийоми їжі", many: "прийомів їжі", other: "прийому їжі" })} · ${countOf("uk", servings, { one: "порція", few: "порції", many: "порцій", other: "порції" })}`,
+    weekActions: "Інші дії з тижнем",
+    dayStrip: "Дні тижня",
+    stripDay: (day, dishes) =>
+      dishes === 0
+        ? `${day}, нічого не заплановано`
+        : `${day}, ${countOf("uk", dishes, { one: "страва", few: "страви", many: "страв", other: "страви" })}`,
+    chooseDish: (meal, day) => `Обрати страву: ${meal}, ${day}`,
+    swap: "Замінити страву",
+    move: "Перенести",
+    moveTo: (meal, day) => `Перенести: ${meal}, ${day}`,
+    remove: "Прибрати з плану",
+    cook: "Готувати",
+    addDish: "Додати страву",
+    emptyStart: "Шеф може запропонувати тиждень, можна повторити минулий або обрати страви власноруч.",
+    askChef: "Попросити шефа спланувати",
+    askDraft: (week) => `Сплануйте нам страви на ${week}.`,
+    copyLast: "Скопіювати минулий тиждень",
+    nothingLastWeek: "У минулому тижні нічого копіювати."
   },
   chatCards: {
     showAll: (count) => `Показати всі ${formatNumber("uk", count)}`,

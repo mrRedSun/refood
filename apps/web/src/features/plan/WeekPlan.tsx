@@ -1,177 +1,170 @@
-import { Meal, type MealSlot, type MealSlotId, type WeekView } from "@refood/domain"
-import { Button, CloudOff, CookingPot, Icon, ListGroup, ListRow, Plus, RotateCcw, Skeleton, Users } from "@refood/ui"
+import type { WeekView } from "@refood/domain"
+import { Button, CloudOff, cx, Icon, Plus, RotateCcw, Skeleton, useSpring } from "@refood/ui"
+import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
+import { motion } from "motion/react"
+import type { RefObject } from "react"
+import { createPortal } from "react-dom"
 import type { Week } from "../../api/planApi.ts"
 import { EmptyState } from "../../components/EmptyState.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
 import type { RecipeRecord } from "../recipes/api/RecipeApi.ts"
-import { Dish, DishPicture } from "./Dish.tsx"
+import { DayStrip } from "./DayStrip.tsx"
+import { DishCard, Energy } from "./DishCard.tsx"
+import { dishesOn, nextDish, openMeals, type PlannedDish } from "./dishes.ts"
+import { EmptyWeek } from "./EmptyWeek.tsx"
 import { dayName, days } from "./format.ts"
-import { Totals, useRecipeTitle, useTargetLines, WeekDialogs } from "./parts.tsx"
+import { useRecipeTitle, WeekDialogs, WeekFigures } from "./parts.tsx"
+import { useDayScroll } from "./useDayScroll.ts"
 import { useWeek } from "./useWeek.ts"
-import { useWeekEditor } from "./useWeekEditor.ts"
+import { useWeekEditor, type BatchControl } from "./useWeekEditor.ts"
+import { isToday, standingOf } from "./week.ts"
 
-const Targets = ({ targets }: { readonly targets: WeekView["targets"] }) => {
-  const { t } = useI18n()
-  const lines = useTargetLines(targets)
-  return (
-    <ListGroup heading={t.plan.targets} className="mx-4">
-      <ListRow
-        icon={Users}
-        title={lines.length === 0 ? t.plan.noTargets : lines.join(" · ")}
-        className="tabular-nums"
-      />
-    </ListGroup>
-  )
+/** Where the phone's plan hangs its parts in the bar that stays at the top. */
+export interface PlanChrome {
+  readonly header: RefObject<HTMLElement | null>
+  /** The place of the strip of days, once the bar is drawn. */
+  readonly strip: HTMLElement | null
+  readonly batch: BatchControl
 }
 
-interface Loaded {
+interface Loaded extends PlanChrome {
   readonly week: Week
   readonly view: WeekView
   readonly recipes: readonly RecipeRecord[]
   readonly reload: () => void
 }
 
-const Days = ({ week, view, recipes, reload }: Loaded) => {
+const Days = ({ week, view, recipes, reload, header, strip, batch }: Loaded) => {
   const { t, locale } = useI18n()
-  const editor = useWeekEditor(week, reload)
+  const navigate = useNavigate()
+  const { reduced, transition } = useSpring("layout")
+  const editor = useWeekEditor(week, reload, batch)
   const titleOf = useRecipeTitle(recipes)
   const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]))
+  const recipeOf = (id: Option.Option<RecipeRecord["id"]>) => Option.flatMapNullishOr(id, (value) => byId.get(value))
 
-  const slotsAt = (day: number, meal: Meal) =>
-    view.slots.filter((entry) => entry.slot.day === day && entry.slot.meal === meal)
-  const slotById = new Map<MealSlotId, MealSlot>(view.slots.map(({ slot }) => [slot.id, slot]))
+  const now = new Date()
+  const today = days.find((day) => isToday(week, day, now))
+  const empty = view.slots.length === 0
+  const next = today === undefined ? undefined : nextDish(dishesOn(view.slots, today), now.getHours())
+  // An empty week opens at its top, where the ways to start it are.
+  const { active, section, goTo } = useDayScroll(empty ? undefined : today, header)
+
+  const cook = (servings: PlannedDish["slot"]["servings"], recipeId: RecipeRecord["id"]) => () => {
+    void navigate({
+      to: "/recipes/$recipeId/cook",
+      params: { recipeId },
+      search: { servings, lang: locale, plan: week }
+    })
+  }
 
   return (
-    <div className="flex flex-col gap-7">
-      {view.slots.length === 0 ? (
-        <div className="px-4 text-center">
-          <p className="text-headline text-text">{t.plan.emptyTitle}</p>
-          <p className="text-callout text-text-muted">{t.plan.emptyHint}</p>
-        </div>
-      ) : (
-        <section aria-label={t.plan.weekAverage} className="px-4">
-          <h2 className="text-footnote font-medium text-text-muted">{t.plan.weekAverage}</h2>
-          <Totals total={view.week} />
-        </section>
-      )}
+    <div className="flex flex-col gap-6">
+      {strip === null
+        ? null
+        : createPortal(
+            <DayStrip
+              week={week}
+              today={today}
+              active={active}
+              dishes={days.map((day) => dishesOn(view.slots, day).length)}
+              onPick={goTo}
+            />,
+            strip
+          )}
 
-      <Targets targets={view.targets} />
+      {empty ? <EmptyWeek week={week} editor={editor} today={today} className="mx-4" /> : null}
 
-      <ListGroup heading={t.plan.batchTitle} className="mx-4">
-        {view.batches.length === 0 ? (
-          <p className="px-4 py-3 text-callout text-text-muted">{t.plan.batchEmpty}</p>
-        ) : (
-          view.batches.map((batch) => (
-            <ListRow
-              key={batch.recipeId}
-              icon={CookingPot}
-              title={titleOf(Option.some(batch.recipeId))}
-              description={t.plan.batchSummary(batch.slotIds.filter((id) => slotById.has(id)).length, batch.servings)}
-            />
-          ))
-        )}
-        <Button
-          variant="ghost"
-          icon={Plus}
-          fullWidth
-          onClick={() => {
-            editor.setBatching(true)
-          }}
-        >
-          {t.plan.batchAdd}
-        </Button>
-      </ListGroup>
-
-      <div className="flex flex-col gap-7">
-        {days.map((day) => {
-          const name = dayName(locale, week, day)
-          const total = view.days[day]
-          const planned = view.slots.some((entry) => entry.slot.day === day)
-          return (
-            <section key={day} aria-label={name} className="flex flex-col gap-2">
-              <div className="px-4">
-                <h2 className="text-headline text-text first-letter:uppercase">{name}</h2>
-                {planned && total !== undefined ? <Totals total={total} /> : null}
-              </div>
-              <ul className="grid grid-cols-1 gap-2 px-4 sm:grid-cols-2">
-                {Meal.literals.map((meal) => {
-                  const filled = slotsAt(day, meal)
-                  const label = t.plan.meals[meal]
+      {days.map((day) => {
+        const name = dayName(locale, week, day)
+        const standing = standingOf(week, day, now)
+        const dishes = dishesOn(view.slots, day)
+        const total = view.days[day]
+        const open = openMeals(view.slots, day)
+        return (
+          <section key={day} ref={section(day)} aria-label={name} className="flex flex-col gap-2 px-4">
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <h2
+                className={cx(
+                  "text-headline first-letter:uppercase",
+                  standing === "past" ? "text-text-muted" : "text-text"
+                )}
+              >
+                {name}
+              </h2>
+              {standing === "today" ? (
+                <span className="rounded-tag bg-primary px-2 py-0.5 text-caption font-semibold text-on-primary">
+                  {t.plan.today}
+                </span>
+              ) : null}
+              {/* One dish says its own calories, so a day adds up only from two. */}
+              {dishes.length > 1 && total !== undefined ? (
+                <span className="ml-auto text-footnote tabular-nums text-text-muted">
+                  <Energy total={total} />
+                </span>
+              ) : null}
+            </div>
+            {dishes.length === 0 ? null : (
+              <ul className={cx("grid grid-cols-1 md:grid-cols-2", standing === "today" ? "gap-3" : "gap-2")}>
+                {dishes.map((entry) => {
+                  const recipe = recipeOf(entry.slot.recipeId)
                   return (
-                    <li key={meal} className="flex flex-col gap-2">
-                      {filled.length === 0 ? (
-                        <button
-                          type="button"
-                          aria-label={t.plan.addSlot(label, name)}
-                          onClick={() => {
-                            editor.setTarget({ _tag: "Empty", day, meal })
-                          }}
-                          className="flex min-h-14 w-full items-center gap-2 rounded-lg border border-dashed border-border-strong/50 px-3 text-left text-callout text-text-muted transition-colors hover:bg-surface-muted active:bg-surface-pressed"
-                        >
-                          <Icon icon={Plus} size={16} />
-                          {label}
-                        </button>
-                      ) : null}
-                      {filled.map(({ slot, macros }) => {
-                        const recipe = Option.flatMapNullishOr(slot.recipeId, (id) => byId.get(id))
-                        const dish = titleOf(slot.recipeId)
-                        return (
-                          <div
-                            key={slot.id}
-                            className="flex items-start rounded-lg border border-border bg-surface shadow-card"
-                          >
-                            <Dish
-                              week={week}
-                              slot={slot}
-                              recipe={recipe}
-                              names={{
-                                open: t.plan.openSlot(label, name, dish),
-                                change: t.plan.editSlot(label, name, dish)
-                              }}
-                              describedBy={`slot-${slot.id}`}
-                              onChange={() => {
-                                editor.setTarget({ _tag: "Filled", slot })
-                              }}
-                              className="flex min-w-0 flex-1 cursor-pointer gap-3 self-stretch rounded-lg p-2 text-left transition-colors hover:bg-surface-muted active:bg-surface-pressed"
-                              changeClassName="m-2 ml-0"
-                            >
-                              <DishPicture recipe={recipe} name={dish} className="size-18 shrink-0 rounded-control" />
-                              <span className="flex min-w-0 flex-col">
-                                <span className="text-caption text-text-muted">{label}</span>
-                                <span data-hero="title" className="text-callout font-semibold break-words text-text">
-                                  {dish}
-                                </span>
-                                <span id={`slot-${slot.id}`} className="block">
-                                  <span className="text-footnote tabular-nums text-text-muted">
-                                    {t.plan.servingsCount(slot.servings)}
-                                  </span>
-                                  {Option.match(macros, {
-                                    onNone: () => null,
-                                    onSome: (total) => <Totals total={total} />
-                                  })}
-                                </span>
-                              </span>
-                            </Dish>
-                          </div>
-                        )
-                      })}
-                    </li>
+                    <motion.li
+                      key={entry.slot.id}
+                      {...(reduced ? {} : { layoutId: `dish-${entry.slot.id}` })}
+                      transition={transition}
+                    >
+                      <DishCard
+                        week={week}
+                        entry={entry}
+                        recipe={recipe}
+                        name={titleOf(entry.slot.recipeId)}
+                        day={name}
+                        shape={standing === "today" ? "hero" : "row"}
+                        past={standing === "past"}
+                        editor={editor}
+                        onCook={Option.match(recipe, {
+                          onNone: () => undefined,
+                          onSome: ({ id }) => (entry === next ? cook(entry.slot.servings, id) : undefined)
+                        })}
+                      />
+                    </motion.li>
                   )
                 })}
               </ul>
-            </section>
-          )
-        })}
-      </div>
+            )}
+            {open.length === 0 ? null : (
+              <div className="flex flex-wrap gap-1.5">
+                {open.map((meal) => (
+                  <button
+                    key={meal}
+                    type="button"
+                    aria-label={t.plan.addSlot(t.plan.meals[meal], name)}
+                    onClick={() => {
+                      editor.setTarget({ _tag: "Add", day, meal, choose: false })
+                    }}
+                    className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-control border border-border px-2.5 text-footnote font-medium text-text-muted transition-[background-color,transform] hover:bg-surface-muted active:scale-[0.96] active:bg-surface-pressed"
+                  >
+                    <Icon icon={Plus} size={14} />
+                    {t.plan.meals[meal]}
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )
+      })}
 
-      <WeekDialogs week={week} recipes={recipes} editor={editor} />
+      <WeekFigures view={view} titleOf={titleOf} className="px-4 pt-2" />
+
+      <WeekDialogs week={week} recipes={recipes} dishes={view.slots} editor={editor} />
     </div>
   )
 }
 
 /** One week's meals. Mount it with the week as its key, so no other week's meals ever show. */
-export const WeekPlan = ({ week }: { readonly week: Week }) => {
+export const WeekPlan = ({ week, ...chrome }: PlanChrome & { readonly week: Week }) => {
   const { t } = useI18n()
   const { view, recipes, retry } = useWeek(week)
 
@@ -193,11 +186,11 @@ export const WeekPlan = ({ week }: { readonly week: Week }) => {
   if (view.state._tag === "Loading" || recipes.state._tag === "Loading") {
     return (
       <div role="status" aria-label={t.loading} className="flex flex-col gap-3 px-4">
-        <Skeleton className="h-16 w-full rounded-lg" />
-        <Skeleton className="h-16 w-full rounded-lg" />
-        <Skeleton className="h-16 w-full rounded-lg" />
+        <Skeleton className="h-52 w-full rounded-sheet" />
+        <Skeleton className="h-22 w-full rounded-tall" />
+        <Skeleton className="h-22 w-full rounded-tall" />
       </div>
     )
   }
-  return <Days week={week} view={view.state.value} recipes={recipes.state.value} reload={view.reload} />
+  return <Days week={week} view={view.state.value} recipes={recipes.state.value} reload={view.reload} {...chrome} />
 }
