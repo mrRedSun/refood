@@ -1,4 +1,15 @@
-import type { AgentFailure, Heat, ImportFailure, ImportStage, Locale, Meal, Unit } from "@refood/domain"
+import type {
+  AgentFailure,
+  Heat,
+  ImportFailure,
+  ImportStage,
+  Locale,
+  Meal,
+  PantryChangeKind,
+  PantryPlace,
+  StapleLevel,
+  Unit
+} from "@refood/domain"
 import type { UndoOutcome } from "./Ports.ts"
 
 type HobLevel = Extract<Heat, { readonly _tag: "Hob" }>["level"]
@@ -79,6 +90,14 @@ export interface Messages {
   readonly cartUnits: Readonly<Record<"kg" | "pcs", string>>
   readonly cartCard: (added: number, removed: number, changed: number) => string
   readonly noteCard: (text: string) => string
+  readonly pantryChanged: string
+  readonly pantryContents: string
+  readonly pantryEmpty: string
+  readonly pantryKinds: Readonly<Record<PantryChangeKind, string>>
+  readonly pantryPlaces: Readonly<Record<PantryPlace, string>>
+  readonly stapleLevels: Readonly<Record<StapleLevel, string>>
+  /** How much more was used than there was. */
+  readonly pantryShort: (amount: string) => string
   readonly importCard: string
   readonly emptyAnswer: string
 }
@@ -88,6 +107,7 @@ const actionsEn = new Map([
   ["save_suggestion", "save the recipe"],
   ["delete_recipe", "delete the recipe"],
   ["update_kitchen_notes", "change Kitchen notes"],
+  ["update_pantry", "change the Pantry"],
   ["set_meal_slot", "change the plan"],
   ["remove_meal_slot", "remove the meal from the plan"],
   ["generate_shopping_list", "make a shopping list"],
@@ -100,6 +120,7 @@ const actionsUk = new Map([
   ["save_suggestion", "зберегти рецепт"],
   ["delete_recipe", "видалити рецепт"],
   ["update_kitchen_notes", "змінити кухонні нотатки"],
+  ["update_pantry", "змінити комору"],
   ["set_meal_slot", "змінити план"],
   ["remove_meal_slot", "прибрати страву з плану"],
   ["generate_shopping_list", "скласти список покупок"],
@@ -231,6 +252,13 @@ const en: Messages = {
   cartCard: (added, removed, changed) =>
     `Silpo cart: ${added.toString()} added, ${removed.toString()} removed, ${changed.toString()} changed`,
   noteCard: (text) => `Kitchen note saved: ${text}`,
+  pantryChanged: "Pantry updated",
+  pantryContents: "Pantry",
+  pantryEmpty: "The Pantry is empty.",
+  pantryKinds: { added: "Added", used: "Used", set: "Changed", removed: "Removed" },
+  pantryPlaces: { fridge: "Fridge", freezer: "Freezer", pantry: "Cupboard", spices: "Spices" },
+  stapleLevels: { onHand: "on hand", low: "low", out: "out" },
+  pantryShort: (amount) => `${amount} more was used than there was`,
   importCard: "An import has started.",
   emptyAnswer: "Done."
 }
@@ -358,6 +386,13 @@ const uk: Messages = {
   cartCard: (added, removed, changed) =>
     `Кошик Silpo: додано ${added.toString()}, прибрано ${removed.toString()}, змінено ${changed.toString()}`,
   noteCard: (text) => `Кухонну нотатку збережено: ${text}`,
+  pantryChanged: "Комору оновлено",
+  pantryContents: "Комора",
+  pantryEmpty: "Комора порожня.",
+  pantryKinds: { added: "Додано", used: "Використано", set: "Змінено", removed: "Прибрано" },
+  pantryPlaces: { fridge: "Холодильник", freezer: "Морозилка", pantry: "Шафа", spices: "Спеції" },
+  stapleLevels: { onHand: "є", low: "закінчується", out: "немає" },
+  pantryShort: (amount) => `використано на ${amount} більше, ніж було`,
   importCard: "Імпорт розпочато.",
   emptyAnswer: "Готово."
 }

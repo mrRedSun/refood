@@ -5,6 +5,12 @@ import {
   type Heat,
   type Ingredient,
   type Locale,
+  pantryChangeKind,
+  pantryDisplayAmount,
+  type PantryLineChange,
+  PantryPlace,
+  type PantryShown,
+  type PantryStock,
   type ProductCandidate,
   type ProductSearch,
   type RecipeContent,
@@ -216,6 +222,53 @@ export const searchesText = (searches: readonly ProductSearch[], locale: Locale)
     )
   )
 
+const stockText = (stock: PantryStock, locale: Locale): string =>
+  stock._tag === "Staple"
+    ? messages[locale].stapleLevels[stock.level]
+    : formatAmount(pantryDisplayAmount(stock.amount), locale)
+
+/** One change: what happened, to what, and the amounts or places before and after. */
+const pantryChangeLine = (change: PantryLineChange, locale: Locale): string => {
+  const text = messages[locale]
+  const head = `• ${text.pantryKinds[pantryChangeKind(change)]}:`
+  switch (change._tag) {
+    case "Added":
+      return `${head} ${change.after.name} — ${stockText(change.after.stock, locale)}`
+    case "Removed": {
+      const short = Option.match(change.shortBy, {
+        onNone: () => "",
+        onSome: (amount) => ` (${text.pantryShort(formatAmount(pantryDisplayAmount(amount), locale))})`
+      })
+      return `${head} ${change.before.name} — ${stockText(change.before.stock, locale)}${short}`
+    }
+    case "Changed": {
+      const { before, after } = change
+      const name = before.name === after.name ? after.name : `${before.name} → ${after.name}`
+      const [was, is] = [stockText(before.stock, locale), stockText(after.stock, locale)]
+      const moved =
+        before.place === after.place ? "" : ` (${text.pantryPlaces[before.place]} → ${text.pantryPlaces[after.place]})`
+      return `${head} ${name} — ${was === is ? is : `${was} → ${is}`}${moved}`
+    }
+  }
+}
+
+const pantryText = (shows: PantryShown, locale: Locale): string => {
+  const text = messages[locale]
+  if (shows._tag === "Changes") {
+    return listed(
+      text.pantryChanged,
+      shows.changes.map((change) => pantryChangeLine(change, locale))
+    )
+  }
+  const lines = PantryPlace.literals.flatMap((place) => {
+    const items = shows.items.filter((item) => item.place === place)
+    return items.length === 0
+      ? []
+      : [`${text.pantryPlaces[place]}:`, ...items.map((item) => `• ${item.name} — ${stockText(item.stock, locale)}`)]
+  })
+  return listed(text.pantryContents, lines.length === 0 ? [text.pantryEmpty] : lines)
+}
+
 export const cardText = (card: ShortCard, locale: Locale): string => {
   const text = messages[locale]
   switch (card._tag) {
@@ -267,6 +320,8 @@ export const cardText = (card: ShortCard, locale: Locale): string => {
       return text.noteCard(card.text)
     case "ImportJob":
       return text.importCard
+    case "Pantry":
+      return pantryText(card.shows, locale)
   }
 }
 
