@@ -17,6 +17,8 @@ import {
   recorded,
   removeItem,
   removeKitchenNote,
+  addKitchenNote,
+  editKitchenNote,
   removeSlot,
   syncList,
   undo,
@@ -163,6 +165,25 @@ const KitchenNoteHandlers = HttpApiBuilder.group(
 
     return handlers
       .handle("list", () => inStore(kitchenNotes))
+      .handle("add", ({ payload }) =>
+        inStore(
+          Effect.map(recorded(addKitchenNote(payload.text)), ({ checkpointId, value }) => ({
+            note: value,
+            checkpointId
+          }))
+        )
+      )
+      .handle("edit", ({ params, payload }) =>
+        inStore(
+          Effect.map(
+            recorded(editKitchenNote(params.id, payload.version, payload.text)),
+            ({ checkpointId, value }) => ({
+              note: value,
+              checkpointId
+            })
+          )
+        )
+      )
       .handle("remove", ({ params, query }) =>
         inStore(
           Effect.map(recorded(removeKitchenNote(params.id, query.version)), ({ checkpointId }) => ({ checkpointId }))

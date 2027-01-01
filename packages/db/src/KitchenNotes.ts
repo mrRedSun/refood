@@ -1,9 +1,16 @@
 import { AggregateVersion, KitchenNote, KitchenNoteId, type RevisionConflict } from "@refood/domain"
-import { Context, Effect, Layer, Option, Schema } from "effect"
+import { Context, type DateTime, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { type AggregateSql, recordCreate, removeRow, restoreRow, updateState } from "./Aggregates.ts"
 import { NotFound } from "./Errors.ts"
 import { type ChangeContext, HouseholdScope } from "./Scope.ts"
+
+/** A note with when it was first written. */
+export interface DatedKitchenNote extends KitchenNote {
+  readonly addedAt: DateTime.Utc
+}
+
+const DatedRow = Schema.Struct({ ...KitchenNote.fields, addedAt: Schema.DateTimeUtcFromDate })
 
 /** What a KitchenNote's checkpoint entries store: its text. */
 const NoteState = Schema.Struct({ text: KitchenNote.fields.text })
@@ -61,6 +68,8 @@ export class KitchenNoteRepository extends Context.Service<
   {
     /** The live notes, oldest first. */
     readonly list: Effect.Effect<readonly KitchenNote[]>
+    /** The live notes, oldest first, each with when it was first written, for the Members' list. */
+    readonly dated: Effect.Effect<readonly DatedKitchenNote[]>
     readonly create: (text: string) => Effect.Effect<KitchenNote, never, ChangeContext>
     readonly update: (
       id: KitchenNoteId,
@@ -108,6 +117,18 @@ export const makeKitchenNoteRepository = Effect.gen(function* () {
 
   const list = run(select(Option.none())).pipe(Effect.withSpan("KitchenNoteRepository.list"))
 
+  const dated = run(
+    Effect.flatMap(
+      sql`
+        SELECT id, household_id AS "householdId", text, author_id AS "authorId", version, created_at AS "addedAt"
+        FROM kitchen_notes
+        WHERE household_id = ${scope.householdId} AND deleted_at IS NULL
+        ORDER BY created_at, id
+      `,
+      Schema.decodeUnknownEffect(Schema.Array(DatedRow))
+    )
+  ).pipe(Effect.withSpan("KitchenNoteRepository.dated"))
+
   const create = Effect.fn("KitchenNoteRepository.create")((text: string) =>
     run(
       sql.withTransaction(
@@ -143,7 +164,7 @@ export const makeKitchenNoteRepository = Effect.gen(function* () {
     run(sql.withTransaction(removeRow(noteSql, id, expected)))
   )
 
-  return KitchenNoteRepository.of({ list, create, update, remove })
+  return KitchenNoteRepository.of({ list, dated, create, update, remove })
 })
 
 export const KitchenNoteRepositoryLive = Layer.effect(KitchenNoteRepository, makeKitchenNoteRepository)

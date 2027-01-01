@@ -2,10 +2,11 @@ import type {
   AgentCheckpointId,
   AggregateVersion,
   HouseholdRequired,
-  KitchenNote,
   KitchenNoteId,
   KitchenNoteNotFound,
   KitchenNotesGroup,
+  KitchenNoteView,
+  KitchenNoteWritten,
   RevisionConflict,
   SignInRequired
 } from "@refood/domain"
@@ -18,7 +19,14 @@ type Common = SignInRequired | HouseholdRequired | ApiUnavailable
 /** The Household's KitchenNotes, as Profile shows them. */
 export interface KitchenNotesApiShape {
   /** Newest first. */
-  readonly kitchenNotes: Effect.Effect<readonly KitchenNote[], Common>
+  readonly kitchenNotes: Effect.Effect<readonly KitchenNoteView[], Common>
+  readonly addKitchenNote: (text: string) => Effect.Effect<typeof KitchenNoteWritten.Type, Common>
+  /** Changes a note, based on the version the Member read. */
+  readonly editKitchenNote: (
+    id: KitchenNoteId,
+    version: AggregateVersion,
+    text: string
+  ) => Effect.Effect<typeof KitchenNoteWritten.Type, Common | KitchenNoteNotFound | RevisionConflict>
   readonly removeKitchenNote: (
     id: KitchenNoteId,
     version: AggregateVersion
@@ -28,6 +36,14 @@ export interface KitchenNotesApiShape {
 /** `KitchenNotesApiShape` over the derived `RefoodApi` client. */
 export const kitchenNotesApi = (client: HttpApiClient.Client<typeof KitchenNotesGroup>): KitchenNotesApiShape => ({
   kitchenNotes: client.kitchenNotes.list().pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+  addKitchenNote: (text) =>
+    client.kitchenNotes
+      .add({ payload: { text } })
+      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+  editKitchenNote: (id, version, text) =>
+    client.kitchenNotes
+      .edit({ params: { id }, payload: { version, text } })
+      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   removeKitchenNote: (id, version) =>
     client.kitchenNotes
       .remove({ params: { id }, query: { version } })
