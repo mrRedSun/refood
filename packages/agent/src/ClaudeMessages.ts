@@ -38,6 +38,12 @@ const Usage = Schema.Struct({
   output_tokens: Count
 })
 
+const Delta = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("text_delta"), text: Schema.String }),
+  Schema.Struct({ type: Schema.Literal("thinking_delta"), thinking: Schema.String }),
+  Schema.Struct({ type: Schema.Literal("input_json_delta"), partial_json: Schema.String })
+])
+
 const Event = Schema.Union([
   Schema.Struct({ type: Schema.Literal("message_start"), message: Schema.Struct({ usage: Usage }) }),
   Schema.Struct({
@@ -48,11 +54,7 @@ const Event = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("content_block_delta"),
     index: Schema.Int,
-    delta: Schema.Union([
-      Schema.Struct({ type: Schema.Literal("text_delta"), text: Schema.String }),
-      Schema.Struct({ type: Schema.Literal("thinking_delta"), thinking: Schema.String }),
-      Schema.Struct({ type: Schema.Literal("input_json_delta"), partial_json: Schema.String })
-    ])
+    delta: Delta
   }),
   Schema.Struct({
     type: Schema.Literal("message_delta"),
@@ -88,6 +90,17 @@ const decode = Schema.decodeUnknownOption(Message)
 const tokensOf = (usage: typeof Usage.Type): number =>
   (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0)
 
+const deltaOf = (index: number, delta: typeof Delta.Type): ClaudeMessage => {
+  switch (delta.type) {
+    case "text_delta":
+      return { _tag: "TextDelta", text: delta.text }
+    case "thinking_delta":
+      return { _tag: "ThinkingDelta", text: delta.thinking }
+    case "input_json_delta":
+      return { _tag: "ArgumentsDelta", index, json: delta.partial_json }
+  }
+}
+
 const eventOf = (event: typeof Event.Type): ClaudeMessage => {
   switch (event.type) {
     case "message_start":
@@ -95,14 +108,7 @@ const eventOf = (event: typeof Event.Type): ClaudeMessage => {
     case "content_block_start":
       return { _tag: "ToolStart", index: event.index, id: event.content_block.id, name: event.content_block.name }
     case "content_block_delta":
-      switch (event.delta.type) {
-        case "text_delta":
-          return { _tag: "TextDelta", text: event.delta.text }
-        case "thinking_delta":
-          return { _tag: "ThinkingDelta", text: event.delta.thinking }
-        case "input_json_delta":
-          return { _tag: "ArgumentsDelta", index: event.index, json: event.delta.partial_json }
-      }
+      return deltaOf(event.index, event.delta)
     case "message_delta":
       return {
         _tag: "MessageDelta",

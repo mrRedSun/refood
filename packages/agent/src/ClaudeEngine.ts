@@ -49,11 +49,12 @@ class GaveUp extends Data.TaggedError("GaveUp")<{ readonly failure: ClaudeFailur
 
 const broken = (detail: string) => new GaveUp({ failure: { _tag: "Broken", detail } })
 
+/** Whether the calls of one model call run, decided by the first of them to be handled. */
+type Verdict = "run" | "overLimit" | "pastTheLast"
+
 /** Calls of one model call. All of them run, or none. */
 interface Batch {
   readonly ids: readonly string[]
-  /** Decided by the first of the calls to be handled. */
-  verdict: "undecided" | "run" | "overLimit" | "pastTheLast"
   readonly answered: Map<string, { readonly call: ToolRequest; readonly outcome: Outcome; readonly result: string }>
   readonly text: string
 }
@@ -62,21 +63,23 @@ interface Batch {
 interface Draft {
   readonly id: string
   readonly name: string
-  written: string
-  /** Whether its card has its place. */
-  placed: boolean
+  readonly written: string
+}
+
+/** How far the model call being read has got. */
+interface Heard {
+  text: string
+  spoke: boolean
+  over: boolean
 }
 
 /** The model call being read. */
-interface Reading {
+interface Reading extends Heard {
   /** Where its words begin in the reply. */
   readonly from: number
   /** Holds the words back until the call is over, and drops them when it calls tools. */
   readonly held: boolean
-  text: string
-  spoke: boolean
-  over: boolean
-  inputTokens: number
+  readonly inputTokens: number
   /** Calls to refood's tools, by their place in the answer. */
   readonly calls: Map<number, Draft>
   readonly textWatch: ReturnType<typeof watchRepetition>
@@ -203,6 +206,7 @@ export const claudeAnswer = (claude: ClaudeCode["Service"], settings: ClaudeSett
     Effect.gen(function* () {
       const { limits, tally, voice } = desk
       const batches: Batch[] = []
+      const verdicts = new Map<Batch, Verdict>()
       /** What a call waits for: the whole model call it is part of, or none when that never ends. */
       const ready = new Map<string, Deferred.Deferred<Option.Option<Batch>>>()
       const readyFor = (id: string) => {
@@ -213,11 +217,13 @@ export const claudeAnswer = (claude: ClaudeCode["Service"], settings: ClaudeSett
       /** Suggestions handled as soon as their arguments were whole, by call id. */
       const early = new Map<string, SuggestionAnswer>()
       let reading: Reading | undefined
+      /** Calls whose card has its place, by id. */
+      const placed = new Set<string>()
       let stopReason = Option.none<string>()
       let resetsAt = Option.none<number>()
       /** The next model call is the turn's last: no call in it runs. */
       let closing: Option.Option<{ readonly after: number; readonly from: number }> = Option.none()
-      const halt = yield* Deferred.make<void>()
+      const halt = yield* Deferred.make<undefined>()
       let running = 0
       let heardAt = yield* Clock.currentTimeMillis
       const heard = Effect.map(Clock.currentTimeMillis, (now) => {
@@ -251,20 +257,21 @@ export const claudeAnswer = (claude: ClaudeCode["Service"], settings: ClaudeSett
         return true
       })
 
+      const judge = (batch: Batch, late: boolean): Verdict => {
+        if (Option.isSome(closing) && tally.steps > closing.value.after) {
+          return "pastTheLast"
+        }
+        if (late || tally.toolCalls + batch.ids.length > limits.maxToolCalls) {
+          return "overLimit"
+        }
+        tally.toolCalls += batch.ids.length
+        return "run"
+      }
       const decide = Effect.fnUntraced(function* (batch: Batch) {
         const late = outOfTime(yield* desk.elapsed, limits)
-        if (batch.verdict !== "undecided") {
-          return batch.verdict
-        }
-        if (Option.isSome(closing) && tally.steps > closing.value.after) {
-          batch.verdict = "pastTheLast"
-        } else if (late || tally.toolCalls + batch.ids.length > limits.maxToolCalls) {
-          batch.verdict = "overLimit"
-        } else {
-          batch.verdict = "run"
-          tally.toolCalls += batch.ids.length
-        }
-        return batch.verdict
+        const verdict = verdicts.get(batch) ?? judge(batch, late)
+        verdicts.set(batch, verdict)
+        return verdict
       })
 
       /** One call from the model, through the turn's rules. */
@@ -316,17 +323,17 @@ export const claudeAnswer = (claude: ClaudeCode["Service"], settings: ClaudeSett
 
       const run = yield* FiberSet.makeRuntimePromise()
       /** Resolves once every call taken so far has been answered. */
-      let tail = yield* Deferred.make<void>()
+      let tail = yield* Deferred.make<undefined>()
       yield* Deferred.succeed(tail, undefined)
 
       const server = new McpServer({ name: serverName, version: "1" }, { capabilities: { tools: {} } })
       server.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: listed }))
       server.server.setRequestHandler(CallToolRequestSchema, (request, extra): Promise<CallToolResult> => {
-        const given = request.params["_meta"]?.["claudecode/toolUseId"]
+        const given = request.params._meta?.["claudecode/toolUseId"]
         const id = typeof given === "string" ? given : String(extra.requestId)
         const call = { id, name: request.params.name, params: request.params.arguments ?? {} }
         const previous = Deferred.await(tail)
-        const finished = Deferred.makeUnsafe<void>()
+        const finished = Deferred.makeUnsafe<undefined>()
         tail = finished
         running += 1
         return run(
@@ -349,14 +356,18 @@ export const claudeAnswer = (claude: ClaudeCode["Service"], settings: ClaudeSett
       const paragraph = () => (voice.length() > 0 ? "\n\n" : "")
 
       /** Says more of the model call's words, set apart from what was said before. */
-      const speak = (current: Reading, delta: string): Effect.Effect<void> => {
+      const speak = (delta: string): Effect.Effect<void> => {
+        const current = reading
+        if (current === undefined) {
+          return Effect.void
+        }
         if (current.spoke) {
           return voice.say(delta)
         }
         if (current.text.trim() === "") {
           return Effect.void
         }
-        current.spoke = true
+        reading = { ...current, spoke: true }
         return voice.say(`${paragraph()}${current.text.trimStart()}`)
       }
 
@@ -374,7 +385,7 @@ export const claudeAnswer = (claude: ClaudeCode["Service"], settings: ClaudeSett
             where === "text" && current.calls.size === 0 && (desk.hasCards() || /[.!?…]["»”')\]*_]*$/u.test(kept))
           yield* Effect.logWarning("A repeating answer was cut", { where, complete })
           if (!complete) {
-            return yield* stop("replyIncomplete", `claude repeated itself in its ${where}`)
+            yield* stop("replyIncomplete", `claude repeated itself in its ${where}`)
           }
           yield* Deferred.succeed(halt, undefined)
         })
@@ -382,8 +393,11 @@ export const claudeAnswer = (claude: ClaudeCode["Service"], settings: ClaudeSett
       /** Places a Recipe's card once its title is written, and shows it once the whole of it is. */
       const written = (call: Draft) =>
         Effect.gen(function* () {
-          if (!call.placed) {
-            call.placed = yield* desk.drafting.read({ id: call.id, name: call.name, text: call.written })
+          if (
+            !placed.has(call.id) &&
+            (yield* desk.drafting.read({ id: call.id, name: call.name, text: call.written }))
+          ) {
+            placed.add(call.id)
           }
           if (call.name !== suggestToolName || early.has(call.id)) {
             return
@@ -400,15 +414,15 @@ export const claudeAnswer = (claude: ClaudeCode["Service"], settings: ClaudeSett
         if (current === undefined || current.over) {
           return Effect.void
         }
-        current.over = true
+        reading = { ...current, over: true }
         const ids = [...current.calls.values()].map((call) => call.id)
-        const batch: Batch = { ids, verdict: "undecided", answered: new Map(), text: current.text }
+        const batch: Batch = { ids, answered: new Map(), text: current.text }
         if (ids.length > 0) {
           batches.push(batch)
         }
         return Effect.forEach(ids, (id) => Deferred.succeed(readyFor(id), Option.some(batch)), { discard: true }).pipe(
           // Held words are said only when they are the answer, not a preamble to more calls.
-          Effect.andThen(current.held && ids.length === 0 ? speak(current, "") : Effect.void)
+          Effect.andThen(current.held && ids.length === 0 ? speak("") : Effect.void)
         )
       })
 
@@ -445,7 +459,7 @@ export const claudeAnswer = (claude: ClaudeCode["Service"], settings: ClaudeSett
           case "ToolStart":
             if (current !== undefined && message.name.startsWith(prefix)) {
               const name = message.name.slice(prefix.length)
-              current.calls.set(message.index, { id: message.id, name, written: "", placed: false })
+              current.calls.set(message.index, { id: message.id, name, written: "" })
             }
             return Effect.void
           case "ArgumentsDelta": {
@@ -453,24 +467,25 @@ export const claudeAnswer = (claude: ClaudeCode["Service"], settings: ClaudeSett
             if (current === undefined || call === undefined) {
               return Effect.void
             }
-            call.written += message.json
+            const longer = { ...call, written: call.written + message.json }
+            current.calls.set(message.index, longer)
             return current.argumentsWatch.add(message.json) === undefined
-              ? written(call)
+              ? written(longer)
               : repeated(current, "arguments", current.text.length)
           }
           case "TextDelta": {
             if (current === undefined) {
               return Effect.void
             }
-            current.text += message.text
-            const from = current.textWatch.add(message.text)
+            reading = { ...current, text: current.text + message.text }
+            const from = reading.textWatch.add(message.text)
             if (from !== undefined) {
-              return repeated(current, "text", from)
+              return repeated(reading, "text", from)
             }
-            return current.held ? Effect.void : speak(current, message.text)
+            return reading.held ? Effect.void : speak(message.text)
           }
           case "ThinkingDelta":
-            return current !== undefined && current.thinkingWatch.add(message.text) !== undefined
+            return current?.thinkingWatch.add(message.text) !== undefined
               ? repeated(current, "thinking", current.text.length)
               : Effect.void
           case "MessageDelta":
@@ -565,13 +580,14 @@ export const claudeAnswer = (claude: ClaudeCode["Service"], settings: ClaudeSett
        */
       const consume = Effect.gen(function* () {
         const messages = session[Symbol.asyncIterator]()
-        while (true) {
+        for (;;) {
           const next = yield* Effect.tryPromise({
             try: () => messages.next(),
             catch: () => broken("the session failed")
           })
           if (next.done === true) {
-            return yield* broken("ended without a result")
+            yield* broken("ended without a result")
+            return
           }
           const message = readClaudeMessage(next.value)
           yield* heard

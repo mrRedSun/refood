@@ -2,6 +2,8 @@ import { NodeFileSystem, NodeHttpServer, NodeServices } from "@effect/platform-n
 import {
   AgentRuntime,
   AskChef,
+  ChefEngineSettings,
+  ClaudeCode,
   PantryTeller,
   ModelProviderLive,
   ModelProviderSettings,
@@ -181,6 +183,11 @@ const ModelFeatures = Layer.mergeAll(
   RecipeTranslations.layer.pipe(Layer.provideMerge(TranslationLimiter.layer), Layer.provideMerge(RecipeTranslatorLive))
 )
 
+/** The chef, on the engine `REFOOD_CHEF_ENGINE` names. */
+const ChefLive = AgentRuntime.layer.pipe(
+  Layer.provide([ChefEngineSettings.layer.pipe(Layer.provide(NodeFileSystem.layer)), ClaudeCode.layer])
+)
+
 /**
  * The services behind `AppRoutes`: Postgres from `DATABASE_URL` (migrated first), the OIDC client,
  * media, the model and what uses it, Silpo and the catalogue where they are configured, and the
@@ -189,7 +196,7 @@ const ModelFeatures = Layer.mergeAll(
  */
 export const servicesWith = <E>(parts: ServiceParts<E>) => {
   const media = mediaWith(parts.photoHttp)
-  return Layer.merge(AgentRuntime.layer, PantryTeller.layer).pipe(
+  return Layer.merge(ChefLive, PantryTeller.layer).pipe(
     Layer.provideMerge(McpTools.layer),
     Layer.provideMerge(probesWith(parts.silpoHttp).pipe(Layer.provide([parts.probeHttp, ModelProviderSettings.layer]))),
     Layer.provideMerge(ModelFeatures),

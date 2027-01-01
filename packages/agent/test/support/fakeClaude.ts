@@ -121,7 +121,7 @@ export const fakeClaude = (scripts: readonly ClaudeTurn[], onCall?: (prompt: str
           let stopReason = "end_turn"
           let tokens = 0
           try {
-            while (true) {
+            for (;;) {
               const next = await Promise.race([parts.next(), aborted])
               if (next.done === true) {
                 break
