@@ -83,6 +83,15 @@ describe("the Claude Code process", () => {
     })
   )
 
+  it.effect("compacts its context at a window of 250,000 tokens", () =>
+    Effect.gen(function* () {
+      const { claude, run } = turnWith(says("Hello."))
+      yield* run("Hi")
+
+      assert.strictEqual(claude.runs[0]?.options.env?.["CLAUDE_CODE_AUTO_COMPACT_WINDOW"], "250000")
+    })
+  )
+
   it.effect("is offered refood's tools and no way to order", () =>
     Effect.gen(function* () {
       const claude = fakeClaude([says("Hello.")])
