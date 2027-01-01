@@ -17,7 +17,7 @@ const Columns = ({ view }: { readonly view: PantryView }) => {
   const groups = groupByPlace(view.items)
   switch (view.state._tag) {
     case "Loading":
-      return <Loading className="grid grid-cols-2 items-start gap-4 p-5 @[50rem]:grid-cols-4" />
+      return <Loading className="grid grid-cols-2 items-start gap-4 p-5 @[66rem]:grid-cols-4" />
     case "Failed":
       return <Failed view={view} />
     case "Ready": {
@@ -33,7 +33,7 @@ const Columns = ({ view }: { readonly view: PantryView }) => {
         )
       }
       return (
-        <div className="grid grid-cols-2 items-start gap-4 p-5 @[50rem]:grid-cols-4">
+        <div className="grid grid-cols-2 items-start gap-4 p-5 @[66rem]:grid-cols-4">
           {PantryPlace.literals.map((place) => {
             const items = groups.find((group) => group.place === place)?.items ?? []
             return (
@@ -133,7 +133,7 @@ export const PantryDesktop = ({ view }: { readonly view: PantryView }) => {
           {view.state._tag === "Failed" ? null : (
             <div
               data-dock=""
-              className="sticky bottom-0 z-10 mt-auto w-full px-5 pt-1 pb-4 @[50rem]:w-[calc(50%+0.75rem)]"
+              className="sticky bottom-0 z-10 mt-auto w-full px-5 pt-1 pb-4 @[66rem]:w-[calc(50%+0.75rem)]"
             >
               <TellBar view={view} />
             </div>

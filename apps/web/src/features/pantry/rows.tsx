@@ -1,30 +1,12 @@
 import { pantryScaled, type PantryItem, type StapleLevel } from "@refood/domain"
-import {
-  Button,
-  CircleDashed,
-  Contrast,
-  cx,
-  Icon,
-  IconButton,
-  type IconGlyph,
-  Minus,
-  Plus,
-  TriangleAlert,
-  useSpring
-} from "@refood/ui"
+import { Button, cx, Icon, IconButton, Minus, Plus, TriangleAlert, useSpring } from "@refood/ui"
 import { AnimatePresence, motion } from "motion/react"
 import { useEffect, useRef } from "react"
 import { useI18n } from "../../i18n/I18n.tsx"
+import { LevelMark } from "./level.tsx"
 import { nextLevel } from "./model/stock.ts"
 import { formatQuantity, itemText } from "./model/words.ts"
 import type { PantryView } from "./usePantryView.ts"
-
-/** A level in a shape and a word, so that colour is never what tells them apart. */
-const levelLook: Readonly<Record<StapleLevel, { readonly icon: IconGlyph | undefined; readonly className: string }>> = {
-  onHand: { icon: undefined, className: "text-text-muted" },
-  low: { icon: Contrast, className: "bg-accent-soft font-semibold text-on-accent-soft" },
-  out: { icon: CircleDashed, className: "border border-border-strong font-semibold text-text" }
-}
 
 /** A staple's level, which one tap turns to the next. */
 const StapleButton = ({
@@ -38,7 +20,6 @@ const StapleButton = ({
 }) => {
   const { t } = useI18n()
   const { levels, changeLevel } = t.pantry
-  const look = levelLook[level]
   return (
     <button
       type="button"
@@ -50,18 +31,14 @@ const StapleButton = ({
       }}
       className="group/level ml-auto flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-end disabled:cursor-default dense:min-h-9"
     >
-      <span
+      <LevelMark
+        level={level}
+        // On hand is the usual case and stays quiet, level with the amounts around it.
         className={cx(
-          "flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-footnote transition-colors",
-          "group-hover/level:bg-surface-muted group-active/level:bg-surface-pressed",
-          // On hand is the usual case and stays quiet, level with the amounts around it.
-          level === "onHand" && "-mr-2.5",
-          look.className
+          "transition-colors",
+          level === "onHand" && "-mr-2.5 group-hover/level:bg-surface-muted group-active/level:bg-surface-pressed"
         )}
-      >
-        {look.icon === undefined ? null : <Icon icon={look.icon} size={14} />}
-        {levels[level]}
-      </span>
+      />
     </button>
   )
 }
@@ -103,72 +80,85 @@ const AmountControl = ({ item, view }: { readonly item: PantryItem; readonly vie
   const shown = pantryScaled(amount)
   const text = `${formatQuantity(locale, shown.quantity)} ${t.shopping.units[shown.unit]}`
 
-  if (!open) {
-    return (
+  return (
+    <>
+      {/* Stays in the row while the buttons lie over it, so that nothing moves. */}
       <button
         ref={opener}
         type="button"
         disabled={!view.online}
-        aria-expanded="false"
+        aria-expanded={open}
         aria-label={t.pantry.changeAmount(item.name, text)}
         onClick={() => {
           setStepping(item.id)
         }}
-        className="group/amount ml-auto flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-end disabled:cursor-default dense:min-h-9"
+        className={cx(
+          "group/amount ml-auto flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-end disabled:cursor-default dense:min-h-9",
+          open && "invisible"
+        )}
       >
         <span className="-mr-2.5 rounded-full px-2.5 py-0.5 text-body tabular-nums text-text transition-colors group-hover/amount:bg-surface-muted group-active/amount:bg-surface-pressed dense:text-callout">
           {usedUp ? t.pantry.willRemove : text}
         </span>
       </button>
-    )
-  }
-
-  return (
-    <div
-      ref={group}
-      role="group"
-      aria-label={item.name}
-      className="my-0.5 -mr-2 ml-auto flex shrink-0 items-center rounded-full bg-surface-muted"
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return
-        event.stopPropagation()
-        setStepping(undefined)
-      }}
-      onBlur={(event) => {
-        if (event.relatedTarget !== null && !event.currentTarget.contains(event.relatedTarget)) setStepping(undefined)
-      }}
-    >
-      <IconButton
-        icon={Minus}
-        label={t.pantry.less(item.name)}
-        disabled={usedUp || !view.online}
-        className="hover:bg-surface-pressed"
-        onClick={() => {
-          view.store.tap(item.id, { _tag: "Step", direction: -1 })
-        }}
-      />
-      <button
-        type="button"
-        aria-expanded="true"
-        aria-label={t.pantry.closeSteps(item.name, text)}
-        onClick={() => {
-          setStepping(undefined)
-        }}
-        className="min-h-11 min-w-18 cursor-pointer text-center text-callout font-semibold tabular-nums text-text dense:min-h-9"
-      >
-        <output aria-live="polite">{text}</output>
-      </button>
-      <IconButton
-        ref={more}
-        icon={Plus}
-        label={t.pantry.more(item.name)}
-        disabled={!view.online}
-        className="hover:bg-surface-pressed"
-        onClick={() => {
-          view.store.tap(item.id, { _tag: "Step", direction: 1 })
-        }}
-      />
-    </div>
+      {open ? (
+        <div className="absolute inset-y-0 right-0 z-10 flex items-center bg-(--row) pr-2 dense:pr-1">
+          {/* The end of a long name fades out under the buttons. */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-full w-8 bg-linear-to-l from-(--row) to-transparent"
+          />
+          <div
+            ref={group}
+            role="group"
+            aria-label={item.name}
+            title={item.name}
+            className="flex items-center rounded-full bg-surface-muted"
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return
+              event.stopPropagation()
+              setStepping(undefined)
+            }}
+            onBlur={(event) => {
+              if (event.relatedTarget !== null && !event.currentTarget.contains(event.relatedTarget)) {
+                setStepping(undefined)
+              }
+            }}
+          >
+            <IconButton
+              icon={Minus}
+              label={t.pantry.less(item.name)}
+              disabled={usedUp || !view.online}
+              className="hover:bg-surface-pressed"
+              onClick={() => {
+                view.store.tap(item.id, { _tag: "Step", direction: -1 })
+              }}
+            />
+            <button
+              type="button"
+              aria-expanded="true"
+              aria-label={t.pantry.closeSteps(item.name, text)}
+              onClick={() => {
+                setStepping(undefined)
+              }}
+              className="min-h-11 min-w-18 cursor-pointer text-center text-callout font-semibold tabular-nums text-text dense:min-h-9 dense:min-w-14"
+            >
+              <output aria-live="polite">{usedUp ? t.pantry.willRemove : text}</output>
+            </button>
+            <IconButton
+              ref={more}
+              icon={Plus}
+              label={t.pantry.more(item.name)}
+              disabled={!view.online}
+              className="hover:bg-surface-pressed"
+              onClick={() => {
+                view.store.tap(item.id, { _tag: "Step", direction: 1 })
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
+    </>
   )
 }
 
@@ -222,18 +212,21 @@ export const ItemRow = ({ item, view }: { readonly item: PantryItem; readonly vi
       data-fresh={fresh ? "" : undefined}
       className={cx(
         "relative flex min-h-12 break-inside-avoid flex-wrap items-center gap-x-3 px-4 transition-colors duration-500 dense:min-h-10 dense:px-3",
-        (fresh || editing) && "bg-accent-soft"
+        // The row's colour, which the stepper over it takes too.
+        fresh || editing ? "bg-accent-soft [--row:var(--rf-color-accent-soft)]" : "[--row:var(--rf-color-surface)]"
       )}
     >
       <button
         type="button"
         aria-label={t.pantry.edit(item.name)}
+        title={item.name}
         aria-current={editing ? "true" : undefined}
         onClick={() => {
           view.edit(item)
         }}
         className={cx(
-          "min-h-11 min-w-28 flex-1 cursor-pointer py-1.5 text-left text-body wrap-anywhere decoration-border-strong underline-offset-4 hover:underline dense:min-h-9 dense:min-w-20 dense:text-callout",
+          // As wide as its longest word at least, so that the amount moves down before a word is broken.
+          "min-h-11 max-w-full flex-1 cursor-pointer py-1.5 text-left text-body wrap-break-word decoration-border-strong underline-offset-4 hover:underline dense:min-h-9 dense:text-callout",
           out ? "text-text-muted" : "text-text"
         )}
       >

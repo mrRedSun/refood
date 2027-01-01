@@ -23,7 +23,7 @@ const Working = ({ since }: { readonly since: number }) => {
   )
 }
 
-/** What there is to say under the field: the chef at work, a question, or that it failed. */
+/** What there is to say over the field: the chef at work, a question, or that it failed. */
 const Answer = ({ bar, view }: { readonly bar: Bar; readonly view: PantryView }) => {
   const { t } = useI18n()
   const { reduced, transition } = useSpring("gentle")
@@ -35,7 +35,8 @@ const Answer = ({ bar, view }: { readonly bar: Bar; readonly view: PantryView })
       initial={reduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
       animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
       transition={transition}
-      className="glass-strong glass-rim flex items-start gap-1 rounded-xl py-1 pr-1 pl-4 shadow-floating"
+      // Its foot is tucked under the field, so that the two read as one.
+      className="glass-strong glass-rim -mb-7 flex items-start gap-1 rounded-t-sheet pt-1 pr-1 pb-8 pl-4 shadow-floating"
     >
       <div className="min-w-0 flex-1">
         {status._tag === "Working" ? (
@@ -59,8 +60,10 @@ export const TellBar = ({ view }: { readonly view: PantryView }) => {
   const { t, locale } = useI18n()
   const { bar } = view.store.state
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col">
+      <Answer bar={bar} view={view} />
       <Composer
+        className="relative"
         value={bar.text}
         onValueChange={view.store.type}
         onSend={(text) => {
@@ -72,7 +75,6 @@ export const TellBar = ({ view }: { readonly view: PantryView }) => {
         maxLength={500}
         streaming={bar.status._tag === "Working" || !view.online}
       />
-      <Answer bar={bar} view={view} />
     </div>
   )
 }

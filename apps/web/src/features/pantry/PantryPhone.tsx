@@ -42,11 +42,19 @@ export const PantryPhone = ({ view }: { readonly view: PantryView }) => {
         large
         title={words.title}
         trailing={
-          <IconButton icon={Plus} label={words.add} variant="primary" disabled={!view.online} onClick={view.add} />
+          // Ends on the same edge as the search field and the list.
+          <IconButton
+            icon={Plus}
+            label={words.add}
+            variant="primary"
+            className="mr-2"
+            disabled={!view.online}
+            onClick={view.add}
+          />
         }
       />
       {view.total === 0 ? null : (
-        <div className="flex flex-col gap-3 pt-1 pb-4">
+        <div className="flex flex-col gap-3 pt-3 pb-4">
           <div className="px-4">
             <TextField
               type="search"
@@ -67,6 +75,11 @@ export const PantryPhone = ({ view }: { readonly view: PantryView }) => {
       </div>
       {view.state._tag === "Failed" ? null : (
         <div data-dock="" className="notice-motion sticky bottom-(--nav-bottom) z-10 px-3 pt-1 pb-2">
+          {/* The list fades out behind this bar and the tabs under it. */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 -bottom-(--nav-bottom) -z-10 bg-linear-to-t from-bg from-70% to-transparent"
+          />
           <TellBar view={view} />
         </div>
       )}

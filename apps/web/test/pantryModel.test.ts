@@ -1,3 +1,4 @@
+import { pantryScaled } from "@refood/domain"
 import { AggregateVersion, HouseholdId, PantryItem, PantryItemId } from "@refood/domain"
 import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
@@ -37,7 +38,15 @@ describe("steps", () => {
   })
 })
 
-describe("amounts as shown", () => {})
+describe("amounts as shown", () => {
+  it("reads kilograms and litres from a thousand, and leaves pieces and nothing alone", () => {
+    expect(pantryScaled({ quantity: 950, unit: "g" })).toEqual({ quantity: 950, unit: "g" })
+    expect(pantryScaled({ quantity: 1500, unit: "g" })).toEqual({ quantity: 1.5, unit: "kg" })
+    expect(pantryScaled({ quantity: 2000, unit: "ml" })).toEqual({ quantity: 2, unit: "l" })
+    expect(pantryScaled({ quantity: 1200, unit: "piece" })).toEqual({ quantity: 1200, unit: "piece" })
+    expect(pantryScaled({ quantity: 0, unit: "g" })).toEqual({ quantity: 0, unit: "g" })
+  })
+})
 
 /** The taps, which the test expects to have come to something. */
 const some = (taps: Taps | undefined): Taps => {

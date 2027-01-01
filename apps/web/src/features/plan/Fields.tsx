@@ -1,4 +1,4 @@
-import { IconButton, Minus, Plus } from "@refood/ui"
+import { ChevronDown, Icon, IconButton, Minus, Plus } from "@refood/ui"
 import { useId } from "react"
 import { useI18n } from "../../i18n/I18n.tsx"
 
@@ -66,21 +66,28 @@ export const SelectField = <Value extends string>({
       <label htmlFor={id} className="text-footnote font-medium text-text-muted">
         {label}
       </label>
-      <select
-        id={id}
-        value={value}
-        onChange={(event) => {
-          const picked = options.find((option) => option.value === event.target.value)
-          if (picked !== undefined) onChange(picked.value)
-        }}
-        className="h-12 w-full rounded-md bg-surface-muted px-3 text-body text-text focus-visible:outline-2 focus-visible:outline-focus dense:h-9 dense:text-callout"
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      <div className="relative">
+        <select
+          id={id}
+          value={value}
+          onChange={(event) => {
+            const picked = options.find((option) => option.value === event.target.value)
+            if (picked !== undefined) onChange(picked.value)
+          }}
+          className="h-12 w-full appearance-none rounded-md border border-border bg-surface pr-10 pl-4 text-body text-text outline-none transition-shadow focus-visible:shadow-[0_0_0_2px_var(--rf-color-focus)] dense:h-9 dense:pr-9 dense:pl-3 dense:text-callout"
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <Icon
+          icon={ChevronDown}
+          size={18}
+          className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-text-muted dense:right-3"
+        />
+      </div>
     </div>
   )
 }

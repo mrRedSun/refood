@@ -34,6 +34,8 @@
   --color-on-accent: var(--rf-color-on-accent);
   --color-accent-soft: var(--rf-color-accent-soft);
   --color-on-accent-soft: var(--rf-color-on-accent-soft);
+  --color-warning-soft: var(--rf-color-warning-soft);
+  --color-on-warning-soft: var(--rf-color-on-warning-soft);
   --color-success: var(--rf-color-success);
   --color-danger: var(--rf-color-danger);
   --color-focus: var(--rf-color-focus);

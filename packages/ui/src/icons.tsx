@@ -16,6 +16,7 @@ export {
   Carrot,
   Check,
   ChefHat,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleDashed,

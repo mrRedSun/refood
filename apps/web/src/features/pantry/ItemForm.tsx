@@ -194,9 +194,18 @@ export const ItemForm = ({ item, view }: { readonly item: PantryItem | undefined
             {words.saveAndAdd}
           </Button>
         ) : (
-          <Button variant="danger" fullWidth disabled={blocked || status._tag === "Gone"} onClick={remove}>
-            {words.remove}
-          </Button>
+          // A line of its own, pulled left by its padding so that the words keep the left edge.
+          <div className="dense:basis-full">
+            <Button
+              variant="danger"
+              fullWidth
+              className="dense:-ml-3.5"
+              disabled={blocked || status._tag === "Gone"}
+              onClick={remove}
+            >
+              {words.remove}
+            </Button>
+          </div>
         )}
       </div>
     </form>
