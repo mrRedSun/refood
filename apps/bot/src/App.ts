@@ -2,6 +2,7 @@ import { NodeHttpServer, NodeServices } from "@effect/platform-node"
 import { AgentRuntime, ModelProviderLive, ModelProviderSettings, RecipeTranslatorLive } from "@refood/agent"
 import {
   AttachedDatabaseLive,
+  ChatPhotoRepository,
   ChatThreadRepositoryLive,
   ChatThreadStoreLive,
   HouseholdContextSourceLive,
@@ -16,6 +17,7 @@ import {
 import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
 import {
   CatalogueLive,
+  ChatPhotoFilesLive,
   DishPhotosLive,
   HouseholdData,
   ImporterLive,
@@ -117,6 +119,7 @@ const storesWith = (media: ReturnType<typeof mediaWith>) =>
     ImportJobStoreLive,
     SilpoClientLive,
     SuggestionStoreLive,
+    ChatPhotoFilesLive.pipe(Layer.provide([media, ChatPhotoRepository.layer])),
     Layer.merge(DishPhotosLive, RecipePhotos.layer).pipe(Layer.provide([media, PhotoLookupStoreLive])),
     PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
     HouseholdData.layer

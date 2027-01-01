@@ -5,6 +5,7 @@ import { RevisionConflict } from "./Errors.ts"
 import { Household, MemberProfile } from "./Household.ts"
 import {
   AvatarId,
+  ChatPhotoId,
   HouseholdId,
   InviteId,
   McpGrantId,
@@ -437,11 +438,20 @@ const mediaEndpoint = {
   error: [HouseholdRequired, MediaNotFound]
 }
 
+const chatPhotoEndpoint = {
+  params: { id: ChatPhotoId },
+  success: WebpBytes,
+  error: [HouseholdRequired, MediaNotFound]
+}
+
 /** The Household's stored images, as WebP without metadata. */
 export class MediaGroup extends HttpApiGroup.make("media")
   .add(
     HttpApiEndpoint.get("image", "/:id", mediaEndpoint),
     HttpApiEndpoint.get("thumbnail", "/:id/thumbnail", mediaEndpoint),
+    // A photo of a chat message, for whoever can read its chat.
+    HttpApiEndpoint.get("chatPhoto", "/chat/:id", chatPhotoEndpoint),
+    HttpApiEndpoint.get("chatPhotoThumbnail", "/chat/:id/thumbnail", chatPhotoEndpoint),
     // A profile picture: the Member's own, or one of their Household's. Needs no Household.
     HttpApiEndpoint.get("avatar", "/avatars/:id", {
       params: { id: AvatarId },

@@ -167,7 +167,8 @@ const en: Messages = {
     replyIncomplete: "My answer was cut off. Please ask again.",
     storageUnavailable: "I could not reach your refood data. Please try again.",
     timedOut: "That took too long. Please try again.",
-    actionFailed: "That change did not work."
+    actionFailed: "That change did not work.",
+    photoGone: "A photo did not arrive. Please send it again."
   },
   stage: {
     Validating: "Checking the link",
@@ -302,7 +303,8 @@ const uk: Messages = {
     replyIncomplete: "Відповідь обірвалася. Запитайте ще раз.",
     storageUnavailable: "Не вдалося отримати ваші дані refood. Спробуйте ще раз.",
     timedOut: "Це тривало надто довго. Спробуйте ще раз.",
-    actionFailed: "Цю зміну не вдалося внести."
+    actionFailed: "Цю зміну не вдалося внести.",
+    photoGone: "Фото не надійшло. Надішліть його ще раз."
   },
   stage: {
     Validating: "Перевіряю посилання",

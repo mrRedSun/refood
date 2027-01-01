@@ -129,7 +129,9 @@ describe("a photo found after the reply", () => {
     if (late._tag !== "Card") throw new Error("no card")
     const read = conversationReducer(shown, {
       _tag: "PhotosRead",
-      messages: [{ author: "agent", text: "", at: DateTime.makeUnsafe(0), holdsImported: false, cards: [late] }]
+      messages: [
+        { author: "agent", text: "", at: DateTime.makeUnsafe(0), holdsImported: false, photos: [], cards: [late] }
+      ]
     })
     expect(cardsWithoutPhoto(read)).toEqual([])
     expect(turnOf(read).text).toBe("Here.")

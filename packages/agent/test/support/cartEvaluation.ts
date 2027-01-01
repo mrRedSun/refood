@@ -27,6 +27,8 @@ const oneByOne = (shop: MadeUpShop): ToolDefinition => {
     readOnly: false,
     offeredTo: "both",
     risk: "none",
+    proposable: false,
+    heldAfterPhoto: false,
     execute: (input) =>
       Effect.gen(function* () {
         const { limit, query } = yield* Effect.orDie(Schema.decodeUnknownEffect(Input)(input))

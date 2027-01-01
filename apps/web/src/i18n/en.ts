@@ -155,6 +155,7 @@ export const en: Dictionary = {
       storageUnavailable: "Couldn't save the conversation. Try again.",
       timedOut: "The reply took too long. Try again.",
       actionFailed: "The change couldn't be applied.",
+      photoGone: "A photo of this message didn't arrive. Add it again and send.",
       replyIncomplete: "The reply was cut short. Ask again.",
       connectionLost: "The connection dropped before the reply finished."
     },

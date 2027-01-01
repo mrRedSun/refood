@@ -1,3 +1,4 @@
+import { ChatPhotoRepository } from "@refood/db"
 import { ProductMatcher } from "@refood/domain"
 import { GuardedFetch, PhotoSearch } from "@refood/importer"
 import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
@@ -96,6 +97,15 @@ export const UnusedTranslations = Layer.succeed(
 
 const unused = () => Effect.die(new Error("Media is not part of this test"))
 
+/** Chat photos that are never reached; `e2e/chatPhotos.test.ts` runs them against Postgres. */
+export const UnusedChatPhotos = Layer.succeed(ChatPhotoRepository, {
+  add: unused,
+  visibleTo: unused,
+  removeOfThread: unused,
+  expire: unused(),
+  all: unused()
+})
+
 /** Images that are never reached. */
 export const UnusedMedia = Layer.mergeAll(
   Layer.succeed(MediaAccess, { forScope: unused }),
@@ -106,8 +116,13 @@ export const UnusedMedia = Layer.mergeAll(
     saveAvatar: unused,
     readAvatar: unused,
     removeAvatar: unused,
-    avatars: unused()
+    avatars: unused(),
+    saveChatPhoto: unused,
+    readChatPhoto: unused,
+    removeChatPhoto: unused,
+    chatPhotos: unused()
   }),
+  UnusedChatPhotos,
   Layer.succeed(PhotoSearch, { find: unused, resolve: unused, preview: unused, download: unused })
 )
 
@@ -131,7 +146,7 @@ const testServices = (
   recipes: Layer.Layer<RecipeAccess>,
   translations: Layer.Layer<RecipeTranslations>,
   planning: Layer.Layer<PlanningAccess | SilpoClient | SilpoAccounts | ProductMatcher | TranslationLimiter>,
-  media: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>,
+  media: Layer.Layer<MediaAccess | MediaStore | ChatPhotoRepository | PhotoSearch, Config.ConfigError>,
   fetcher: Layer.Layer<GuardedFetch, Config.ConfigError>,
   legal?: LegalSettings
 ) => {
@@ -172,7 +187,7 @@ export const makeTestApp = (
     readonly recipes?: Layer.Layer<RecipeAccess>
     readonly translations?: Layer.Layer<RecipeTranslations>
     readonly planning?: Layer.Layer<PlanningAccess | SilpoClient | SilpoAccounts | ProductMatcher | TranslationLimiter>
-    readonly media?: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>
+    readonly media?: Layer.Layer<MediaAccess | MediaStore | ChatPhotoRepository | PhotoSearch, Config.ConfigError>
     /** Given, the request logger runs and every log line is pushed here as text. */
     readonly logLines?: string[]
     /** Client metadata documents the guarded fetcher serves, keyed by URL. */

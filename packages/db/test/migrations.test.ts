@@ -30,6 +30,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
             "agent_checkpoints",
             "chat_cards",
             "chat_messages",
+            "chat_photos",
             "chat_threads",
             "checkpoint_entries",
             "cooking_sessions",
@@ -129,11 +130,13 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           ALTER TABLE members
             DROP COLUMN whats_new_seen, DROP COLUMN tell_whats_new, DROP COLUMN predates_whats_new
         `
+        yield* sql`DROP TABLE chat_photos`
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 12`
         assert.deepStrictEqual(yield* migrate, [
           [12, "pantry"],
           [13, "photo_answers"],
-          [14, "whats_new"]
+          [14, "whats_new"],
+          [15, "chat_photos"]
         ])
       })
     )

@@ -280,6 +280,8 @@ export const silpoTools = Effect.gen(function* () {
       }),
       scopes: ["silpo:cart"],
       readOnly: false,
+      proposable: true,
+      heldAfterPhoto: true,
       risk: "mayDestroy",
       run: ({ items, mode = "fill" }, context) =>
         silpo.withSession(actor(context), (session) =>

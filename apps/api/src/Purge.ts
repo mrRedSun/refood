@@ -1,5 +1,5 @@
-import { AvatarRepository, purgeExpired } from "@refood/db"
-import { MediaStore, sweepAvatars } from "@refood/mcp-server"
+import { AvatarRepository, ChatPhotoRepository, purgeExpired } from "@refood/db"
+import { MediaStore, sweepAvatars, sweepChatPhotos } from "@refood/mcp-server"
 import { Cause, Effect, Layer, Predicate, Schedule } from "effect"
 
 const interval = "6 hours"
@@ -37,5 +37,14 @@ export const AvatarSweepSchedule = Layer.effectDiscard(
     const store = yield* MediaStore
     const records = yield* AvatarRepository
     yield* purgeOnSchedule(sweepAvatars({ store, records }))
+  })
+)
+
+/** Removes, on the same schedule, the chat photos never sent and the files of deleted chats. */
+export const ChatPhotoSweepSchedule = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const store = yield* MediaStore
+    const records = yield* ChatPhotoRepository
+    yield* purgeOnSchedule(sweepChatPhotos({ store, records }))
   })
 )

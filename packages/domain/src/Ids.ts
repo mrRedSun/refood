@@ -69,3 +69,7 @@ export type McpGrantId = typeof McpGrantId.Type
 
 export const PersonalTokenId = Uuid.pipe(Schema.brand("PersonalTokenId"))
 export type PersonalTokenId = typeof PersonalTokenId.Type
+
+/** One photo a Member put in a chat message. */
+export const ChatPhotoId = Uuid.pipe(Schema.brand("ChatPhotoId"))
+export type ChatPhotoId = typeof ChatPhotoId.Type

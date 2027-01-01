@@ -315,7 +315,9 @@ export const AgentFailure = Schema.Literals([
   "replyIncomplete",
   "storageUnavailable",
   "timedOut",
-  "actionFailed"
+  "actionFailed",
+  // A photo the message names is not there to send: gone, sent before or not the sender's.
+  "photoGone"
 ])
 export type AgentFailure = typeof AgentFailure.Type
 

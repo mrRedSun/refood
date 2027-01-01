@@ -1,6 +1,6 @@
 import type { McpScope } from "@refood/domain"
 import { Option } from "effect"
-import { MissingScope, TaintedTurnToolRefused } from "./Errors.ts"
+import { MissingScope, PhotoTurnToolRefused, TaintedTurnToolRefused } from "./Errors.ts"
 
 /**
  * What a call can harm: nothing lasting, data it removes or overwrites, the Household's memory, its
@@ -49,4 +49,37 @@ export const refusal = (
     case "Agent":
       return principal.tainted && risk !== "none" ? Option.some(new TaintedTurnToolRefused({ tool })) : Option.none()
   }
+}
+
+/**
+ * Which photos the turn looks at: none, those of an earlier message, or those just sent with this
+ * one.
+ */
+export type PhotosSeen = "none" | "earlier" | "new"
+
+/** What a tool says of itself to the rule for photos. */
+export interface PhotoStanding {
+  readonly name: string
+  readonly readOnly: boolean
+  /** The web app can put the call on a button that names what it changes. */
+  readonly proposable: boolean
+  /** Writes what a photo is likely to be about, so it waits for a tap while any photo is read. */
+  readonly heldAfterPhoto: boolean
+}
+
+/**
+ * Whether the photos a turn looks at hold a call back, on top of the rules of a marked turn. Text in
+ * a photo is outside content, and what is in a photo is a guess until a Member agrees: in the turn
+ * that receives photos nothing changes without a tap, and while an earlier photo is still read,
+ * neither does the Pantry or the cart.
+ */
+export const photoRefusal = (
+  photos: PhotosSeen,
+  { heldAfterPhoto, name, proposable, readOnly }: PhotoStanding
+): Option.Option<TaintedTurnToolRefused | PhotoTurnToolRefused> => {
+  const held = photos === "new" ? !readOnly : photos === "earlier" && heldAfterPhoto
+  if (!held) {
+    return Option.none()
+  }
+  return Option.some(proposable ? new TaintedTurnToolRefused({ tool: name }) : new PhotoTurnToolRefused({ tool: name }))
 }

@@ -1,7 +1,14 @@
-import { Context, Data, type Effect, type Option, Schema } from "effect"
+import { Context, Data, Effect, type Option, Schema } from "effect"
 import { ChatCard } from "./AgentEvent.ts"
 import type { HouseholdTarget, KitchenNote, MemberPrivateData, MemberProfile } from "./Household.ts"
-import type { ChatThreadId, HouseholdId, MemberId, RecipeRevisionId, SilpoConnectionId } from "./Ids.ts"
+import {
+  ChatPhotoId,
+  type ChatThreadId,
+  type HouseholdId,
+  type MemberId,
+  type RecipeRevisionId,
+  type SilpoConnectionId
+} from "./Ids.ts"
 import type { Dish } from "./DishSearch.ts"
 import type { Locale } from "./Locale.ts"
 import type { PantryItem } from "./Pantry.ts"
@@ -188,6 +195,11 @@ export const ChatMessage = Schema.Struct({
    * A later turn that reads it is marked too (docs/ARCHITECTURE.md, "Untrusted content in turns").
    */
   holdsImported: Schema.Boolean,
+  /** The photos sent with the message, in order. Only a Member's message has any. */
+  photos: Schema.Array(ChatPhotoId).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+    Schema.withConstructorDefault(Effect.succeed([]))
+  ),
   /** The cards shown with the message, in order. A Member's message has none. */
   cards: Schema.Array(ChatCard)
 })
@@ -201,6 +213,22 @@ export class ChatThreadNotFound extends Schema.TaggedError<ChatThreadNotFound>()
 
 /** An I/O failure. It stays in memory: its cause is never sent over HTTP or MCP, or logged as is. */
 export class ChatStoreUnavailable extends Data.TaggedError("ChatStoreUnavailable")<{ readonly cause: unknown }> {}
+
+/** A message names a photo that is not the Member's own to send: unknown, already sent or gone. */
+export class ChatPhotoNotFound extends Schema.TaggedError<ChatPhotoNotFound>()(
+  "ChatPhotoNotFound",
+  {},
+  { httpApiStatus: 404 }
+) {}
+
+/** Reads the stored image of a chat photo for a viewer. */
+export class ChatPhotoFiles extends Context.Service<
+  ChatPhotoFiles,
+  {
+    /** The stored WebP, or none when the photo was deleted or the viewer may not see it. */
+    readonly read: (viewer: ChatViewer, id: ChatPhotoId) => Effect.Effect<Option.Option<Uint8Array>>
+  }
+>()("@refood/domain/ChatPhotoFiles") {}
 
 /** Who is reading or writing a chat thread. */
 export interface ChatViewer {
@@ -221,11 +249,12 @@ export class ChatThreadStore extends Context.Service<
       id: ChatThreadId
     ) => Effect.Effect<ChatThread, ChatThreadNotFound | ChatStoreUnavailable>
     readonly create: (viewer: ChatViewer, thread: ChatThread) => Effect.Effect<void, ChatStoreUnavailable>
+    /** Keeps a message, and gives it the photos it names, which only their uploader's message takes. */
     readonly append: (
       viewer: ChatViewer,
       id: ChatThreadId,
       message: ChatMessage
-    ) => Effect.Effect<void, ChatThreadNotFound | ChatStoreUnavailable>
+    ) => Effect.Effect<void, ChatThreadNotFound | ChatPhotoNotFound | ChatStoreUnavailable>
     /**
      * Keeps one card of the reply that is still being written, so a suggestion can be saved and the
      * card survives a reload before the reply ends. Called again, it replaces the card. `append`
