@@ -71,12 +71,14 @@ describe.skipIf(!hasTestDatabase)("purgeExpired", () => {
 
             const oldTurn = yield* checkpoints.open
             const recipe = yield* Effect.provideService(recipes.create(salad), ChangeContext, {
-              checkpoint: Option.some(oldTurn), origin: "chef"
+              checkpoint: Option.some(oldTurn),
+              origin: "chef"
             })
             yield* checkpoints.close(oldTurn, Option.none())
             const recentTurn = yield* checkpoints.open
             yield* Effect.provideService(notes.create("Майонез домашній"), ChangeContext, {
-              checkpoint: Option.some(recentTurn), origin: "chef"
+              checkpoint: Option.some(recentTurn),
+              origin: "chef"
             })
             yield* checkpoints.close(recentTurn, Option.none())
             const abandoned = yield* checkpoints.open

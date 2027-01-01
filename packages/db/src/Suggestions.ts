@@ -97,7 +97,8 @@ export const attachAsMember = Effect.fnUntraced(function* (
     return Option.none<RecipeRevisionId>()
   }
   return yield* recipes.revise(current.value.id, onto, current.value.content, Option.some(photo)).pipe(
-    Effect.provideService(ChangeContext, { checkpoint: Option.none() }),
+    // Only the photo changes, and the Recipe keeps its origin.
+    Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" }),
     Effect.map((recipe) => Option.some(recipe.revisionId)),
     Effect.catchTags({
       RevisionConflict: () => Effect.succeed(Option.none<RecipeRevisionId>()),
@@ -245,15 +246,19 @@ export const SuggestionStoreLive = Layer.effect(
             // The chef wrote the card. A card whose reply is not kept yet belongs to the turn still
             // running, which only that turn's own save knows the mark of.
             const written: RecipeOrigin =
-              row.holds_imported === null ? (within.origin === "chef" ? "chef" : "outside") : row.holds_imported ? "outside" : "chef"
-            const recipe = yield* recipes
-              .create(row.card.content, row.card.photo)
-              .pipe(
-                Effect.provideService(ChangeContext, {
-                  checkpoint: Option.some(checkpoint),
-                  origin: mixedOrigin(written, within.origin)
-                })
-              )
+              row.holds_imported === null
+                ? within.origin === "chef"
+                  ? "chef"
+                  : "outside"
+                : row.holds_imported
+                  ? "outside"
+                  : "chef"
+            const recipe = yield* recipes.create(row.card.content, row.card.photo).pipe(
+              Effect.provideService(ChangeContext, {
+                checkpoint: Option.some(checkpoint),
+                origin: mixedOrigin(written, within.origin)
+              })
+            )
             // A turn closes its own.
             if (Option.isNone(within.checkpoint)) {
               yield* Effect.orDie(checkpoints.close(checkpoint, Option.none()))

@@ -92,19 +92,37 @@ describe("prompt assembly", () => {
   it("tells a later turn whether the Member tapped a button a reply left, outside any quoting", () => {
     const at = DateTime.makeUnsafe("2026-12-01T00:00:00Z")
     const proposal = (state: "waiting" | "applied") => ({
-      id: ChatCardId.make(state === "applied" ? "00000000-0000-4000-8000-0000000000c1" : "00000000-0000-4000-8000-0000000000c2"),
+      id: ChatCardId.make(
+        state === "applied" ? "00000000-0000-4000-8000-0000000000c1" : "00000000-0000-4000-8000-0000000000c2"
+      ),
       card: ToolCard.cases.Proposal.make({ action: { tool: "save_suggestion", input: {} }, state })
     })
     const history = [
       ChatMessage.make({ author: "member", text: "Save it", at, holdsImported: false, cards: [] }),
-      ChatMessage.make({ author: "agent", text: "It waits for your tap.", at, holdsImported: true, cards: [proposal("applied")] }),
-      ChatMessage.make({ author: "agent", text: "This one too.", at, holdsImported: false, cards: [proposal("waiting")] })
+      ChatMessage.make({
+        author: "agent",
+        text: "It waits for your tap.",
+        at,
+        holdsImported: true,
+        cards: [proposal("applied")]
+      }),
+      ChatMessage.make({
+        author: "agent",
+        text: "This one too.",
+        at,
+        holdsImported: false,
+        cards: [proposal("waiting")]
+      })
     ]
     const { messages } = assemblePrompt({ ...input, history })
-    const replies = messages.filter((message) => message.role === "assistant").map((message) => JSON.stringify(message.content))
+    const replies = messages
+      .filter((message) => message.role === "assistant")
+      .map((message) => JSON.stringify(message.content))
     assert.include(replies[0], "The Member tapped the button that saves the suggested Recipe, and it was done.")
     // refood's own note, after the quoted reply rather than inside it.
-    assert.isTrue(replies[0]?.endsWith('[The Member tapped the button that saves the suggested Recipe, and it was done.]"'))
+    assert.isTrue(
+      replies[0]?.endsWith('[The Member tapped the button that saves the suggested Recipe, and it was done.]"')
+    )
     assert.include(replies[1], "A button that saves the suggested Recipe waits for the Member's tap; it is not done.")
   })
 

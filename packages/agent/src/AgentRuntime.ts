@@ -214,7 +214,6 @@ const notStated =
 const clearsTooMuch =
   "Not done: it empties more than ten foods at once. The Member has a button to confirm it; say that it is waiting for their tap."
 
-
 const isInput = Schema.is(Schema.Record(Schema.String, Schema.Json))
 
 const asObject = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Json))

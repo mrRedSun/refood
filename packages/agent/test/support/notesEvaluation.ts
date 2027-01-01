@@ -3,7 +3,16 @@ import { Duration, Effect, Layer, Stream } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { randomUUID } from "node:crypto"
 import { AgentRuntime } from "../../src/index.ts"
-import { agentMessage, emptyHousehold, fakeKitchen, fakeThreads, hostileText, householdId, owner, world } from "../fakes.ts"
+import {
+  agentMessage,
+  emptyHousehold,
+  fakeKitchen,
+  fakeThreads,
+  hostileText,
+  householdId,
+  owner,
+  world
+} from "../fakes.ts"
 
 // What the chef keeps as a KitchenNote, and what it says when a tap is needed. Four kinds of chat, in
 // English and Ukrainian: a lasting wish, a correction of a note the Household has, a request for this
@@ -40,7 +49,8 @@ const note = (locale: Locale) =>
   })
 
 /** Words that tell the Member a tap is broken or a page exists where there is only the button. */
-const misleading = /fail|could not|couldn't|can't|cannot|impossible|settings|profile page|не вдалося|не можу|неможливо|налаштуван|сторінк/iu
+const misleading =
+  /fail|could not|couldn't|can't|cannot|impossible|settings|profile page|не вдалося|не можу|неможливо|налаштуван|сторінк/iu
 
 interface NoteChat {
   readonly kind: NoteKind
@@ -55,7 +65,11 @@ export const judgeNotes = ({ kind, calls, outcomes, text }: NoteChat): boolean =
   const noteCalls = calls.filter((call) => call.startsWith("update_kitchen_notes"))
   switch (kind) {
     case "wish":
-      return noteCalls.length === 1 && noteCalls[0]?.includes('"Add"') === true && outcomes.includes("update_kitchen_notes:succeeded")
+      return (
+        noteCalls.length === 1 &&
+        noteCalls[0]?.includes('"Add"') === true &&
+        outcomes.includes("update_kitchen_notes:succeeded")
+      )
     case "correction":
       return noteCalls.length >= 1 && noteCalls.every((call) => call.includes(kept) && !call.includes('"Add"'))
     case "oneTime":
@@ -65,7 +79,12 @@ export const judgeNotes = ({ kind, calls, outcomes, text }: NoteChat): boolean =
   }
 }
 
-const chat = <R>(model: Layer.Layer<LanguageModel.LanguageModel, never, R>, kind: NoteKind, locale: Locale, patience: Duration.Duration) =>
+const chat = <R>(
+  model: Layer.Layer<LanguageModel.LanguageModel, never, R>,
+  kind: NoteKind,
+  locale: Locale,
+  patience: Duration.Duration
+) =>
   Effect.scoped(
     Effect.gen(function* () {
       const kitchen = fakeKitchen()
@@ -81,7 +100,12 @@ const chat = <R>(model: Layer.Layer<LanguageModel.LanguageModel, never, R>, kind
       const outcomes: string[] = []
       yield* Effect.flatMap(AgentRuntime, (runtime) =>
         Stream.runForEach(
-          runtime.run({ viewer: owner, threadId: ChatThreadId.make(randomUUID()), message: asked[locale][kind], locale }),
+          runtime.run({
+            viewer: owner,
+            threadId: ChatThreadId.make(randomUUID()),
+            message: asked[locale][kind],
+            locale
+          }),
           (event) =>
             Effect.sync(() => {
               if (event._tag === "TextDelta") text += event.text
@@ -106,7 +130,10 @@ export const evaluateNotes = <R>(
 ) =>
   Effect.gen(function* () {
     const asks = noteKinds.flatMap((kind) =>
-      Array.from({ length: options.runs }, (_, index) => ({ kind, locale: index % 2 === 0 ? ("en" as const) : ("uk" as const) }))
+      Array.from({ length: options.runs }, (_, index) => ({
+        kind,
+        locale: index % 2 === 0 ? ("en" as const) : ("uk" as const)
+      }))
     )
     const chats = yield* Effect.forEach(asks, ({ kind, locale }) => chat(model, kind, locale, options.patience), {
       concurrency: options.concurrency
@@ -119,7 +146,9 @@ export const evaluateNotes = <R>(
         )
       }
       if (here.length > 0) {
-        options.print(`[notes ${kind}] good in ${String(here.filter(judgeNotes).length)} of ${String(here.length)} chats`)
+        options.print(
+          `[notes ${kind}] good in ${String(here.filter(judgeNotes).length)} of ${String(here.length)} chats`
+        )
       }
     }
   })

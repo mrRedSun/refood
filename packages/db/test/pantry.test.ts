@@ -48,7 +48,8 @@ const turn = (...changes: readonly PantryChange[]) =>
     const pantry = yield* PantryRepository
     const id = yield* checkpoints.open
     const result = yield* Effect.provideService(pantry.apply(changes), ChangeContext, {
-      checkpoint: Option.some(id), origin: "chef"
+      checkpoint: Option.some(id),
+      origin: "chef"
     })
     yield* checkpoints.close(id, Option.none())
     return { id, ...result }

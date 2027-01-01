@@ -58,7 +58,11 @@ const suggested = (id: string, holdsImported: boolean) =>
   Effect.gen(function* () {
     const threads = yield* ChatThreadStore
     const cardId = ChatCardId.make(id)
-    const card = ToolCard.cases.Suggestion.make({ content: content("Сирники"), photo: Option.none(), savedAs: Option.none() })
+    const card = ToolCard.cases.Suggestion.make({
+      content: content("Сирники"),
+      photo: Option.none(),
+      savedAs: Option.none()
+    })
     yield* threads.append(
       home,
       thread,
@@ -98,7 +102,9 @@ describe.skipIf(!hasTestDatabase)("Where a Recipe's words came from", () => {
           assert.strictEqual(created.origin, "member")
           const chef = yield* recipes.revise(created.id, created.revisionId, content("Борщ зелений")).pipe(by("chef"))
           assert.strictEqual(chef.origin, "chef")
-          const outside = yield* recipes.revise(created.id, chef.revisionId, content("Борщ з імпорту")).pipe(by("outside"))
+          const outside = yield* recipes
+            .revise(created.id, chef.revisionId, content("Борщ з імпорту"))
+            .pipe(by("outside"))
           const byHand = yield* recipes.revise(created.id, outside.revisionId, content("Борщ")).pipe(by("member"))
           assert.strictEqual(byHand.origin, "outside")
           assert.deepStrictEqual(

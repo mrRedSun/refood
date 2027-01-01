@@ -201,7 +201,10 @@ const historyMessage = (message: ChatMessage, photos: readonly PromptPhoto[]): P
   }
   // The notes are refood's own, so they stand outside any quoting.
   const note = wasCutShort(message) ? cutShort : ""
-  return { role: "assistant", content: [content, note, ...tapNotes(message)].filter((part) => part !== "").join("\n\n") }
+  return {
+    role: "assistant",
+    content: [content, note, ...tapNotes(message)].filter((part) => part !== "").join("\n\n")
+  }
 }
 
 /** The thread so far, with every request that got no reply closed by a note in the chef's place. */

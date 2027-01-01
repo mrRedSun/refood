@@ -205,7 +205,9 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
             [saved.revision, "chef"]
           ]
         )
-        const rewrite = yield* Effect.flip(sql`UPDATE recipe_revisions SET origin = 'member' WHERE id = ${saved.revision}`)
+        const rewrite = yield* Effect.flip(
+          sql`UPDATE recipe_revisions SET origin = 'member' WHERE id = ${saved.revision}`
+        )
         assert.strictEqual(rewrite._tag, "SqlError")
       })
     )

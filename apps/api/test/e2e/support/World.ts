@@ -1,6 +1,6 @@
 import { assert } from "@effect/vitest"
-import { HouseholdView, RecipeView, SignedInMember } from "@refood/domain"
-import { Context, Effect, Layer, Schema } from "effect"
+import { HouseholdView, ImportProgressView, RecipeView, SignedInMember, StartedImport } from "@refood/domain"
+import { Context, Effect, Layer, Option, Schema } from "effect"
 import type { FakePerson } from "../../support/FakeIssuer.ts"
 import { type Browser, json, type Page } from "./Browser.ts"
 import { type AppOptions, startApp } from "./E2eApp.ts"
@@ -71,6 +71,31 @@ export const createRecipe = (browser: Browser, title?: string) =>
     const created = yield* browser.request("POST", "/api/recipes", { json: beetSalad(title) })
     assert.strictEqual(created.status, 201)
     return yield* json(RecipeView, created)
+  })
+
+/**
+ * A Recipe imported from pasted text, whose words count as outside text in a chat. `model` is the
+ * app's scripted model, which reads the import.
+ */
+export const importedRecipe = (browser: Browser, model: { readonly extract: (extraction: unknown) => void }) =>
+  Effect.gen(function* () {
+    model.extract({
+      found: true,
+      title: "Beet salad",
+      locale: "en",
+      servings: 4,
+      ingredients: [{ name: "Beetroot", quantity: 400, unit: "g", quote: "400 g beetroot" }],
+      steps: ["Boil the beetroot."],
+      englishSearch: "beet salad"
+    })
+    const started = yield* browser.request("POST", "/api/imports", {
+      json: { _tag: "Text", text: "Beet salad: 400 g beetroot, boiled." }
+    })
+    assert.strictEqual(started.status, 202, started.text)
+    const { id } = yield* json(StartedImport, started)
+    const progress = yield* events(ImportProgressView, yield* browser.request("GET", `/api/imports/${id}/events`))
+    const recipeId = Option.getOrThrow(progress.at(-1)?.recipeId ?? Option.none())
+    return yield* json(RecipeView, yield* browser.request("GET", `/api/recipes/${recipeId}`))
   })
 
 /** Another Member, who joins the Household of `owner` through an invite. */
