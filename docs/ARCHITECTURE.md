@@ -330,7 +330,7 @@ Imported content is data in every turn, not only during extraction. Recipe text,
 
 Theme tokens (Light, Dark, Pretty Pink, Midnight Pink), one icon set (Phosphor or Lucide), Motion spring primitives, and components that receive their text from the caller's `en` or `uk` dictionary. Components take domain values and callbacks, and never fetch.
 
-The font is Fixel: its Text design (weights 400 to 600) everywhere, and its Display design (700) for the `title` and `display` text styles. `src/fonts/` holds WOFF2 subsets per script (Latin, Latin Extended, Cyrillic with ₴) and the OFL licence, `src/fonts.css` declares them with fallback faces of the same metrics, and `fonts/build.py` rebuilds the files from the upstream variable font. The build changes the font in one respect: tabular digits have a plain zero and one width.
+The font is Golos Text, weights 400 to 700, everywhere. `src/fonts/` holds WOFF2 subsets per script (Latin, Latin Extended, Cyrillic with ₴) and the OFL licence, `src/fonts.css` declares them with fallback faces of the same metrics, and `fonts/build.py` rebuilds the files from the variable font in google/fonts. The build changes the font in one respect: the tabular digits share one width.
 
 ### `apps/api`
 

@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
+    "better",
+    "golos-text",
+    "refood has a new font, Golos Text, across every screen.",
+    "У refood новий шрифт на всіх екранах: Golos Text."
+  ),
+  note(
+    "2027-01-01",
     "fixed",
     "proposed-cart-names",
     "A proposed Silpo cart change now names every product, so you can apply it, and Silpo lookups are no longer listed as changes.",

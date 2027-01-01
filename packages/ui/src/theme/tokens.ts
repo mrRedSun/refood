@@ -352,11 +352,9 @@ export const photoColors = {
 const systemSans =
   'ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'
 
-/** Fixel first; the `Fallback` faces of fonts.css stand in for it, at its size, while it loads. */
+/** Golos Text first; the `Fallback` faces of fonts.css stand in for it, at its size, while it loads. */
 export const fontFamily = {
-  sans: `"Fixel Text", "Fixel Text Fallback", "Fixel Text Fallback Android", ${systemSans}`,
-  /** Set on the `title` and `display` text styles, by styles.css. */
-  display: `"Fixel Display", "Fixel Display Fallback", "Fixel Display Fallback Android", ${systemSans}`,
+  sans: `"Golos Text", "Golos Text Fallback", "Golos Text Fallback Android", ${systemSans}`,
   mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace'
 } as const
 

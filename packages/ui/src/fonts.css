@@ -1,116 +1,90 @@
 /*
- * Fixel (MacPaw, SIL Open Font License: fonts/OFL.txt), served by the app itself because its policy is
+ * Golos Text (SIL Open Font License: fonts/OFL.txt), served by the app itself because its policy is
  * `font-src 'self'`. `fonts/build.py` writes the files, and its subsets are the ranges below, so a page
- * fetches only the scripts and faces it shows.
+ * fetches only the scripts it shows.
  */
 @font-face {
-  font-family: "Fixel Text";
+  font-family: "Golos Text";
   font-style: normal;
-  font-weight: 400 600;
+  font-weight: 400 700;
   font-display: swap;
-  src: url("./fonts/fixel-text-latin.woff2") format("woff2");
+  src: url("./fonts/golos-text-latin.woff2") format("woff2");
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193,
     U+2212, U+2215, U+2248, U+2264-2265;
 }
 @font-face {
-  font-family: "Fixel Text";
+  font-family: "Golos Text";
   font-style: normal;
-  font-weight: 400 600;
+  font-weight: 400 700;
   font-display: swap;
-  src: url("./fonts/fixel-text-latin-ext.woff2") format("woff2");
+  src: url("./fonts/golos-text-latin-ext.woff2") format("woff2");
   unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1EFF;
 }
 @font-face {
-  font-family: "Fixel Text";
+  font-family: "Golos Text";
   font-style: normal;
-  font-weight: 400 600;
+  font-weight: 400 700;
   font-display: swap;
-  src: url("./fonts/fixel-text-cyrillic.woff2") format("woff2");
-  unicode-range: U+0301, U+0400-052F, U+20B4, U+2116;
-}
-@font-face {
-  font-family: "Fixel Display";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("./fonts/fixel-display-latin.woff2") format("woff2");
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193,
-    U+2212, U+2215, U+2248, U+2264-2265;
-}
-@font-face {
-  font-family: "Fixel Display";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("./fonts/fixel-display-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1EFF;
-}
-@font-face {
-  font-family: "Fixel Display";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("./fonts/fixel-display-cyrillic.woff2") format("woff2");
+  src: url("./fonts/golos-text-cyrillic.woff2") format("woff2");
   unicode-range: U+0301, U+0400-052F, U+20B4, U+2116;
 }
 
 /*
- * What shows while Fixel loads: a local font scaled to Fixel's width and line box, so text does not
- * move when Fixel arrives. Arial (or its metric twins) on desktop and iOS, Roboto on Android.
+ * What shows while Golos Text loads: a local font scaled to its width and line box, so text does not
+ * move when it arrives. Arial (or its metric twins) on desktop and iOS, Roboto on Android.
  */
 @font-face {
-  font-family: "Fixel Text Fallback";
+  font-family: "Golos Text Fallback";
   font-weight: 400 500;
   src: local("Arial"), local("Liberation Sans"), local("Arimo");
-  size-adjust: 103.43%;
-  ascent-override: 87.01%;
-  descent-override: 18.37%;
-  line-gap-override: 28.04%;
+  size-adjust: 107.67%;
+  ascent-override: 91.02%;
+  descent-override: 20.43%;
+  line-gap-override: 0%;
 }
 @font-face {
-  font-family: "Fixel Text Fallback";
-  font-weight: 600 700;
+  font-family: "Golos Text Fallback";
+  font-weight: 600;
   src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Arimo Bold");
-  size-adjust: 97.72%;
-  ascent-override: 92.1%;
-  descent-override: 19.44%;
-  line-gap-override: 29.68%;
+  size-adjust: 100.77%;
+  ascent-override: 97.25%;
+  descent-override: 21.83%;
+  line-gap-override: 0%;
 }
 @font-face {
-  font-family: "Fixel Display Fallback";
+  font-family: "Golos Text Fallback";
   font-weight: 700;
   src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Arimo Bold");
-  size-adjust: 103.49%;
-  ascent-override: 86.96%;
-  descent-override: 18.36%;
-  line-gap-override: 28.02%;
+  size-adjust: 101.58%;
+  ascent-override: 96.48%;
+  descent-override: 21.66%;
+  line-gap-override: 0%;
 }
 @font-face {
-  font-family: "Fixel Text Fallback Android";
+  font-family: "Golos Text Fallback Android";
   font-weight: 400 500;
   src: local("Roboto");
-  size-adjust: 102.46%;
-  ascent-override: 87.84%;
-  descent-override: 18.54%;
-  line-gap-override: 28.31%;
+  size-adjust: 106.92%;
+  ascent-override: 91.66%;
+  descent-override: 20.58%;
+  line-gap-override: 0%;
 }
 @font-face {
-  font-family: "Fixel Text Fallback Android";
-  font-weight: 600 700;
+  font-family: "Golos Text Fallback Android";
+  font-weight: 600;
   src: local("Roboto Bold"), local("Roboto-Bold");
-  size-adjust: 103.1%;
-  ascent-override: 87.29%;
-  descent-override: 18.43%;
-  line-gap-override: 28.13%;
+  size-adjust: 106.22%;
+  ascent-override: 92.26%;
+  descent-override: 20.71%;
+  line-gap-override: 0%;
 }
 @font-face {
-  font-family: "Fixel Display Fallback Android";
+  font-family: "Golos Text Fallback Android";
   font-weight: 700;
   src: local("Roboto Bold"), local("Roboto-Bold");
-  size-adjust: 108.91%;
-  ascent-override: 82.64%;
-  descent-override: 17.45%;
-  line-gap-override: 26.63%;
+  size-adjust: 107.07%;
+  ascent-override: 91.53%;
+  descent-override: 20.55%;
+  line-gap-override: 0%;
 }
