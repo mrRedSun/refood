@@ -36,24 +36,6 @@ export const Totals = ({ total }: { readonly total: MacroTotalView }) => {
   )
 }
 
-/** The targets the week is compared with by eye, one line each. */
-export const useTargetLines = (targets: WeekView["targets"]): readonly string[] => {
-  const { t } = useI18n()
-  return [
-    ...targets.household.map((target) => {
-      switch (target._tag) {
-        case "DailyEnergy":
-          return t.plan.dailyEnergy(target.kcal)
-        case "DailyProtein":
-          return t.plan.dailyProtein(target.grams)
-        case "WeeklyBudget":
-          return t.plan.weeklyBudget(target.uah)
-      }
-    }),
-    ...targets.members.map((member) => t.plan.memberEnergy(member.displayName, member.dailyKcal))
-  ]
-}
-
 export const useRecipeTitle = (recipes: readonly RecipeSummary[]) => {
   const { t } = useI18n()
   const titles = useMemo(() => new Map(recipes.map((recipe) => [recipe.id, recipe.content.title])), [recipes])
@@ -65,8 +47,8 @@ export const useRecipeTitle = (recipes: readonly RecipeSummary[]) => {
 }
 
 /**
- * The week's figures, and only those there are: the average day, the targets it is compared with and
- * what is cooked once. `line` runs them along one line under a desktop's title.
+ * The week's figures, and only those there are: the average day and what is cooked once. `line` runs
+ * them along one line under a desktop's title.
  */
 export const WeekFigures = ({
   view,
@@ -80,9 +62,8 @@ export const WeekFigures = ({
   readonly className?: string
 }) => {
   const { t } = useI18n()
-  const targets = useTargetLines(view.targets)
   const planned = view.slots.length > 0
-  if (!planned && targets.length === 0 && view.batches.length === 0) return null
+  if (!planned && view.batches.length === 0) return null
   const section = line ? "flex flex-wrap items-baseline gap-x-2" : "flex flex-col gap-0.5"
   const heading = "text-footnote font-medium text-text-muted"
   return (
@@ -93,16 +74,6 @@ export const WeekFigures = ({
           <Totals total={view.week} />
         </section>
       ) : null}
-      {targets.length === 0 ? null : (
-        <section aria-label={t.plan.targets} className={section}>
-          <h2 className={heading}>{t.plan.targets}</h2>
-          {targets.map((target) => (
-            <p key={target} className="text-footnote tabular-nums text-text">
-              {target}
-            </p>
-          ))}
-        </section>
-      )}
       {view.batches.length === 0 ? null : (
         <section aria-label={t.plan.batchTitle} className={section}>
           <h2 className={heading}>{t.plan.batchTitle}</h2>

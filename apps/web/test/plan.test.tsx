@@ -29,11 +29,11 @@ describe("the weekly plan", () => {
     expect(await screen.findByText("Undone")).toBeDefined()
   })
 
-  it("shows totals against the target", async () => {
+  it("shows calories per person, and no household targets while nothing can set one", async () => {
     const week: WebApiShape["week"] = (weekStart) => Effect.succeed(weekView(weekStart, { planned: true }))
     renderApp(path, { api: fakeApi({ week }), kitchen: planKitchen() })
-    expect(await screen.findByText("About 2,100 kcal a day")).toBeDefined()
-    expect(screen.getAllByText("640 kcal per person").length).toBeGreaterThan(0)
+    expect((await screen.findAllByText("640 kcal per person")).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/target/iu)).toBeNull()
   })
 
   const planned: WebApiShape["week"] = (weekStart) => Effect.succeed(weekView(weekStart, { planned: true }))

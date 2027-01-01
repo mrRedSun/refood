@@ -214,11 +214,6 @@ export interface Dictionary {
     readonly meals: Readonly<Record<Meal, string>>
     readonly macros: (protein: number, fat: number, carbs: number) => string
     readonly weekAverage: string
-    readonly targets: string
-    readonly dailyEnergy: (kcal: number) => string
-    readonly dailyProtein: (grams: number) => string
-    readonly weeklyBudget: (uah: number) => string
-    readonly memberEnergy: (name: string, kcal: number) => string
     readonly addSlot: (meal: string, day: string) => string
     readonly editSlot: (meal: string, day: string, recipe: string) => string
     readonly openSlot: (meal: string, day: string, recipe: string) => string

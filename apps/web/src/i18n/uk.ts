@@ -273,11 +273,6 @@ export const uk: Dictionary = {
     macros: (protein, fat, carbs) =>
       `Б ${formatNumber("uk", protein)} · Ж ${formatNumber("uk", fat)} · В ${formatNumber("uk", carbs)} г`,
     weekAverage: "Середній день",
-    targets: "Цілі домогосподарства",
-    dailyEnergy: (kcal) => `Близько ${formatNumber("uk", kcal)} ккал на день`,
-    dailyProtein: (grams) => `Близько ${formatNumber("uk", grams)} г білка на день`,
-    weeklyBudget: (uah) => `Приблизно ${formatMoney("uk", uah)} на тиждень`,
-    memberEnergy: (name, kcal) => `${name}: ${formatNumber("uk", kcal)} ккал на день`,
     addSlot: (meal, day) => `Додати: ${meal}, ${day}`,
     editSlot: (meal, day, recipe) => `Змінити: ${meal}, ${day}: ${recipe}`,
     openSlot: (meal, day, recipe) => `Відкрити рецепт «${recipe}»: ${meal}, ${day}`,

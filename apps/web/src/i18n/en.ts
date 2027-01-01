@@ -273,11 +273,6 @@ export const en: Dictionary = {
     macros: (protein, fat, carbs) =>
       `P ${formatNumber("en", protein)} · F ${formatNumber("en", fat)} · C ${formatNumber("en", carbs)} g`,
     weekAverage: "Average day",
-    targets: "Household targets",
-    dailyEnergy: (kcal) => `About ${formatNumber("en", kcal)} kcal a day`,
-    dailyProtein: (grams) => `About ${formatNumber("en", grams)} g protein a day`,
-    weeklyBudget: (uah) => `Around ${formatMoney("en", uah)} a week`,
-    memberEnergy: (name, kcal) => `${name}: ${formatNumber("en", kcal)} kcal a day`,
     addSlot: (meal, day) => `Add ${meal} on ${day}`,
     editSlot: (meal, day, recipe) => `Change ${meal} on ${day}: ${recipe}`,
     openSlot: (meal, day, recipe) => `Open ${recipe}, ${meal} on ${day}`,
