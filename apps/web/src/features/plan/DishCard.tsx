@@ -143,7 +143,7 @@ export const DishCard = ({
   switch (shape) {
     case "hero":
       return (
-        <article className="relative isolate h-52 overflow-hidden rounded-sheet text-on-photo shadow-card [clip-path:inset(0_round_var(--rf-radius-sheet))] sm:h-60">
+        <article className="relative isolate h-[clamp(11rem,26dvh,15rem)] overflow-hidden rounded-sheet text-on-photo shadow-card [clip-path:inset(0_round_var(--rf-radius-sheet))]">
           <Dish {...dish} className="absolute inset-0 flex cursor-pointer flex-col justify-end text-left">
             <DishPicture recipe={recipe} name={name} className="absolute inset-0 -z-20" />
             <PhotoFoot
@@ -184,7 +184,7 @@ export const DishCard = ({
             <DishPicture
               recipe={recipe}
               name={name}
-              className={cx("size-18 shrink-0 rounded-control", past && "opacity-60 saturate-50")}
+              className={cx("size-18 shrink-0 rounded-control", past && "opacity-70 saturate-50")}
             />
             <span className="flex min-w-0 flex-col">
               <span
@@ -210,7 +210,7 @@ export const DishCard = ({
             <DishPicture
               recipe={recipe}
               name={name}
-              className={cx("aspect-[4/3] w-full shrink-0 rounded-control", past && "opacity-60 saturate-50")}
+              className={cx("aspect-[4/3] w-full shrink-0 rounded-control", past && "opacity-70 saturate-50")}
             />
             <span
               data-hero="title"
@@ -222,8 +222,14 @@ export const DishCard = ({
               {name}
             </span>
           </Dish>
-          <div className="flex items-end gap-1 pr-1 pb-1 pl-2.5">
-            <Facts slot={slot} macros={macros} stacked className="min-w-0 flex-1 pb-1 text-caption text-text-muted" />
+          {/* In a narrow column the menu takes a line of its own, so the facts keep their words whole. */}
+          <div className="flex flex-wrap items-end justify-end gap-x-1 pr-1 pb-1 pl-2.5">
+            <Facts
+              slot={slot}
+              macros={macros}
+              stacked
+              className="min-w-0 grow basis-20 pb-1 text-caption text-text-muted"
+            />
             <MoreButton label={menu} items={items} />
           </div>
         </article>

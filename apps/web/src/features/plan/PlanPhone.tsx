@@ -52,7 +52,8 @@ export const PlanPhone = ({ plan }: { readonly plan: PlanView }) => {
       >
         <div className="flex items-center">
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-title text-text">{week === thisWeek ? t.plan.title : t.plan.otherWeek}</h1>
+            {/* Another week leaves less room, beside the way back to this one. */}
+            <h1 className="truncate text-title text-text">{week === thisWeek ? t.plan.title : t.tabs.plan}</h1>
             <p aria-live="polite" className="text-footnote tabular-nums text-text-muted">
               {weekRange(locale, week)}
             </p>

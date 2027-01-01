@@ -110,14 +110,21 @@ export const WeekFigures = ({
             {view.batches.map((batch) => (
               <li
                 key={batch.recipeId}
+                title={line ? t.plan.batchSummary(batch.slotIds.length, batch.servings) : undefined}
                 className={cx(
-                  "text-footnote break-words text-text",
-                  line && "rounded-tag bg-surface-muted px-2 py-0.5"
+                  "text-footnote text-text",
+                  line ? "flex max-w-56 items-center gap-1 rounded-tag bg-surface-muted px-2 py-0.5" : "break-words"
                 )}
               >
-                {titleOf(Option.some(batch.recipeId))}
-                <span className="text-text-muted">
-                  {" · "}
+                <span className={line ? "truncate" : undefined}>{titleOf(Option.some(batch.recipeId))}</span>
+                {/* One line has room for the count of meals; the rest is read out and shown on hover. */}
+                {line ? (
+                  <span aria-hidden="true" className="shrink-0 text-text-muted tabular-nums">
+                    ×{batch.slotIds.length}
+                  </span>
+                ) : null}
+                <span className={line ? "sr-only" : "text-text-muted"}>
+                  {line ? null : " · "}
                   {t.plan.batchSummary(batch.slotIds.length, batch.servings)}
                 </span>
               </li>

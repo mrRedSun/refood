@@ -6,14 +6,20 @@ import { hasOwnDock } from "../../app/tabs.ts"
 import { dayAt } from "./dishes.ts"
 
 /**
- * Keeps the strip of days and the scrolled page in step. The page opens at `opensAt`, a tap goes to
- * a day, and scrolling moves the mark. `header` is what stays above the days.
+ * Keeps the strip of days and the scrolled page in step. The page opens at `opensAt`, unless it is
+ * the way back from a Recipe, which puts the dish where it was pressed; a tap goes to a day, and
+ * scrolling moves the mark. `header` is what stays above the days.
  */
 export const useDayScroll = (opensAt: number | undefined, header: RefObject<HTMLElement | null>) => {
   const router = useRouter()
   const reduced = usePrefersReducedMotion()
   const sections = useRef<(HTMLElement | null)[]>([])
-  const [opening] = useState(opensAt)
+  // Read as the page is first drawn, while the router still says where the reader was.
+  const [opening] = useState(() =>
+    hasOwnDock(router.state.resolvedLocation?.pathname ?? "") && travelOrigin()?.href === router.state.location.href
+      ? undefined
+      : opensAt
+  )
   const [active, setActive] = useState(opensAt ?? 0)
   /** Until the reader moves the page, the mark stays on the day it was sent to. */
   const held = useRef(true)
@@ -31,12 +37,9 @@ export const useDayScroll = (opensAt: number | undefined, header: RefObject<HTML
   useLayoutEffect(() => {
     if (opening === undefined) return
     scrollToDay(opening, "instant")
-    // The router puts a new page at its top once it has drawn it, so the day is found again then. A
-    // way back from a Recipe puts the dish where it was pressed instead.
-    return router.subscribe("onRendered", ({ fromLocation, toLocation }) => {
-      const back =
-        fromLocation !== undefined && hasOwnDock(fromLocation.pathname) && travelOrigin()?.href === toLocation.href
-      if (!back && held.current) scrollToDay(opening, "instant")
+    // The router puts a new page at its top once it has drawn it, so the day is found again then.
+    return router.subscribe("onRendered", () => {
+      if (held.current) scrollToDay(opening, "instant")
     })
   }, [opening, router, scrollToDay])
 

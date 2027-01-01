@@ -100,7 +100,7 @@ const Days = ({ week, view, recipes, reload, header, strip, batch }: Loaded) => 
               ) : null}
               {/* One dish says its own calories, so a day adds up only from two. */}
               {dishes.length > 1 && total !== undefined ? (
-                <span className="ml-auto text-footnote tabular-nums text-text-muted">
+                <span className="text-footnote tabular-nums text-text-muted">
                   <Energy total={total} />
                 </span>
               ) : null}
@@ -144,9 +144,9 @@ const Days = ({ week, view, recipes, reload, header, strip, batch }: Loaded) => 
                     onClick={() => {
                       editor.setTarget({ _tag: "Add", day, meal, choose: false })
                     }}
-                    className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-control border border-border px-2.5 text-footnote font-medium text-text-muted transition-[background-color,transform] hover:bg-surface-muted active:scale-[0.96] active:bg-surface-pressed"
+                    className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-0.5 rounded-control border border-border px-1.5 text-footnote font-medium whitespace-nowrap text-text-muted transition-[background-color,transform] hover:bg-surface-muted active:scale-[0.96] active:bg-surface-pressed sm:px-2.5"
                   >
-                    <Icon icon={Plus} size={14} />
+                    <Icon icon={Plus} size={12} />
                     {t.plan.meals[meal]}
                   </button>
                 ))}

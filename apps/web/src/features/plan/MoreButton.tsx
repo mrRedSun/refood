@@ -1,4 +1,4 @@
-import { cx, Ellipsis, FloatingButton, IconButton, Menu, type MenuItem } from "@refood/ui"
+import { Ellipsis, FloatingButton, IconButton, Menu, type MenuItem } from "@refood/ui"
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react"
 import { createPortal } from "react-dom"
 
@@ -40,10 +40,16 @@ export const MoreButton = ({
 
   useEffect(() => {
     if (at === undefined) return
-    window.addEventListener("scroll", close, true)
+    const from = button.current?.getBoundingClientRect().top ?? 0
+    // A scroll event can arrive for movement that ended before the menu opened, so it is the button
+    // having moved that closes the menu.
+    const onScroll = () => {
+      if (Math.abs((button.current?.getBoundingClientRect().top ?? from) - from) > 4) close()
+    }
+    window.addEventListener("scroll", onScroll, true)
     window.addEventListener("resize", close)
     return () => {
-      window.removeEventListener("scroll", close, true)
+      window.removeEventListener("scroll", onScroll, true)
       window.removeEventListener("resize", close)
     }
   }, [at, close])
@@ -64,7 +70,7 @@ export const MoreButton = ({
       {onPhoto ? (
         <FloatingButton {...props} icon={Ellipsis} tone="photo" className={className} />
       ) : (
-        <IconButton {...props} icon={Ellipsis} className={cx(className)} />
+        <IconButton {...props} icon={Ellipsis} className={className} />
       )}
       {at === undefined
         ? null

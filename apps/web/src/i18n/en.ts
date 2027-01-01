@@ -323,7 +323,7 @@ export const en: Dictionary = {
     addDish: "Add a dish",
     emptyStart: "Let the chef suggest a week, repeat the last one, or pick the dishes yourself.",
     askChef: "Ask the chef to plan it",
-    askDraft: (week) => `Plan our meals for ${week}.`,
+    askDraft: (week) => `Plan our meals for ${week}`,
     copyLast: "Copy last week",
     nothingLastWeek: "There's nothing in last week to copy."
   },
