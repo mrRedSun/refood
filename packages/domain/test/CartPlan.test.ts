@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
-import { DateTime, Option } from "effect"
+import { Option } from "effect"
 import {
+  AggregateVersion,
   type CartProduct,
   HouseholdId,
   compareCartWithPlan,
@@ -32,9 +33,7 @@ const stocked = (name: string, quantity?: number, unit: "g" | "ml" | "piece" = "
       quantity === undefined
         ? { _tag: "Staple", level: "onHand" }
         : { _tag: "Measured", amount: { quantity: PositiveQuantity.make(quantity), unit } },
-    version: 1,
-    createdAt: DateTime.makeUnsafe("2027-01-01T00:00:00Z"),
-    updatedAt: DateTime.makeUnsafe("2027-01-01T00:00:00Z")
+    version: AggregateVersion.make(1)
   })
 }
 

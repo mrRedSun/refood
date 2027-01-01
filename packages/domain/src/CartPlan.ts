@@ -15,8 +15,8 @@ import { coverFromPantry } from "./ShoppingPantry.ts"
 /** What Silpo says of a product in the cart. */
 export interface CartProductFacts {
   readonly title: string
-  /** A weighed product's quantity is in kilograms, any other's in packs or pieces. */
-  readonly unit: "kg" | "pcs"
+  /** A weighed product's quantity is in kilograms, any other's in packs or pieces; or not said. */
+  readonly unit: "kg" | "pcs" | "unknown"
   readonly size: Option.Option<PackSize>
   /** The least the quantity of a weighed product changes by, in kilograms. */
   readonly step: Option.Option<number>
@@ -181,14 +181,17 @@ const groupTitled = (groups: readonly Group[], title: string): Option.Option<Gro
 
 // How much a cart line holds, in the plan's measures.
 
-/** How much one of a line's quantity is. A product without a readable size is counted in pieces. */
-const perUnit = (facts: CartProductFacts): Amount =>
-  facts.unit === "kg"
-    ? amountOf(1000, "g")
-    : Option.match(facts.size, {
-        onNone: () => amountOf(1, "piece"),
-        onSome: ({ quantity, unit }) => amountOf(quantity, unit)
-      })
+/** How much one of a line's quantity is, or none for a product of unknown size. */
+const perUnit = (facts: CartProductFacts): Option.Option<Amount> => {
+  switch (facts.unit) {
+    case "kg":
+      return Option.some(amountOf(1000, "g"))
+    case "pcs":
+      return Option.map(facts.size, ({ quantity, unit }) => amountOf(quantity, unit))
+    case "unknown":
+      return Option.none()
+  }
+}
 
 /** The amount in `unit` (g, ml or piece), or none when this food cannot be measured so. */
 const measured = (amount: Amount, unit: Amount["unit"], food: Option.Option<Food>): Option.Option<number> => {
@@ -261,8 +264,12 @@ const verdictOf = (food: Option.Option<Food>, toBuy: readonly ShoppingNeed[], he
   if (amounts.length === 0) {
     return { _tag: "Enough" }
   }
-  const unit = perUnit(first.facts).unit
-  const sizes = held.map(({ facts }) => measured(perUnit(facts), unit, food))
+  const perLine = held.map(({ facts }) => perUnit(facts))
+  const unit = Option.getOrUndefined(Option.map(perLine[0] ?? Option.none(), (size) => size.unit))
+  if (unit === undefined) {
+    return { _tag: "Unsure", buy: amounts }
+  }
+  const sizes = perLine.map((size) => Option.flatMap(size, (amount) => measured(amount, unit, food)))
   const wanted = amounts.map((amount) => measured(amount, unit, food))
   if (sizes.some(Option.isNone) || wanted.some(Option.isNone)) {
     return { _tag: "Unsure", buy: amounts }

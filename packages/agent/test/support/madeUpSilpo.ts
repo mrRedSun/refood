@@ -128,6 +128,7 @@ export const madeUpShop = (latency: Duration.Duration = Duration.zero) => {
       }),
     productDetails: () => Effect.die("The made-up Silpo has no details"),
     readCart: answer(() => new Map(cart)),
+    readCartLines: answer(() => Array.from(cart, ([productId, quantity]) => ({ productId, quantity }))),
     applyCartChanges: (wanted, _meta, mode) =>
       answer(() => {
         requests.writes += 1

@@ -110,6 +110,7 @@ const session: SilpoSession = {
       : Effect.succeed({ found: queries.map(() => fakeProducts), slotPassed: false }),
   productDetails: () => Effect.die(new Error("Not used")),
   readCart: Effect.sync(() => silpo.cart),
+  readCartLines: Effect.sync(() => Array.from(silpo.cart, ([productId, quantity]) => ({ productId, quantity }))),
   applyCartChanges: (wanted) =>
     Effect.sync(() => {
       const next = new Map([...silpo.cart, ...wanted])

@@ -29,6 +29,8 @@ export const cardSubject = (card: ToolCard): Option.Option<string> => {
     case "Pantry":
       // A later reading replaces the earlier one; each change keeps a card of its own.
       return card.shows._tag === "Contents" ? Option.some("Pantry") : Option.none()
+    case "CartNames":
+      return Option.some("CartNames")
     case "Suggestion":
     case "RecipeList":
     case "Products":
@@ -73,7 +75,8 @@ export const makeTurnCards = () => {
     /** Holds back what was only looked up. A card already on screen is brought up to date: returned. */
     lookedUp: (card: ToolCard): Option.Option<ChatCard> => {
       const next = placed(card, Option.none())
-      if (cards.has(next.id)) {
+      // Nothing draws the cart's names, and a button may need them whatever the turn does next.
+      if (cards.has(next.id) || card._tag === "CartNames") {
         return Option.some(put(card))
       }
       held.set(next.id, next)

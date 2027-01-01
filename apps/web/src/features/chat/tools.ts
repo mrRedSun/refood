@@ -47,6 +47,7 @@ const kinds: Readonly<Record<string, ToolKind>> = {
   generate_shopping_list: "listWrite",
   update_shopping_list_items: "listWrite",
   silpo_get_cart: "cartRead",
+  silpo_compare_cart_with_plan: "cartRead",
   silpo_search_products: "cartRead",
   silpo_get_product_details: "cartRead",
   silpo_sync_cart: "cartWrite",

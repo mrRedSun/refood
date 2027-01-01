@@ -34,5 +34,5 @@ export {
   SilpoProduct,
   SilpoProductDetails,
   SilpoSpecialPrice
-} from "./Tools.ts"
+, type SilpoCartEntry } from "./Tools.ts"
 export { inspectLiveTools, type LiveTool, type LiveToolList } from "./LiveCheck.ts"

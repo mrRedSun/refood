@@ -242,6 +242,7 @@ const repositories = (world: World, scope: typeof home): Repositories => {
       setItems: unused,
       remove: unused
     },
+    products: { shownTo: () => Effect.succeed([]) },
     household: Effect.die("not used by these tests")
   }
 }
@@ -255,6 +256,7 @@ const session = (world: World): SilpoSession => ({
   searchProductsBatch: (queries) => Effect.succeed({ found: queries.map(() => []), slotPassed: false }),
   productDetails: unused,
   readCart: Effect.sync(() => new Map(world.cart)),
+  readCartLines: Effect.sync(() => Array.from(world.cart, ([productId, quantity]) => ({ productId, quantity }))),
   applyCartChanges: (wanted) =>
     Effect.sync((): CartChangeResult => {
       const changed = [...wanted].map(([productId, to]) => ({ productId, from: world.cart.get(productId) ?? 0, to }))

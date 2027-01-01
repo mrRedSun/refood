@@ -13,7 +13,9 @@ import {
   RecipeRepository,
   RecipeRepositoryLive,
   ShoppingListRepository,
-  ShoppingListRepositoryLive
+  ShoppingListRepositoryLive,
+  ShownProductRepository,
+  ShownProductRepositoryLive
 } from "@refood/db"
 import type { HouseholdView } from "@refood/domain"
 import { Context, Effect, Layer } from "effect"
@@ -27,6 +29,7 @@ export interface Repositories {
   readonly plans: PlanRepository["Service"]
   readonly lists: ShoppingListRepository["Service"]
   readonly pantry: PantryRepository["Service"]
+  readonly products: ShownProductRepository["Service"]
   /** The caller's Household and its current Members. */
   readonly household: Effect.Effect<HouseholdView>
 }
@@ -52,6 +55,7 @@ export class HouseholdData extends Context.Service<
           plans: yield* PlanRepository,
           lists: yield* ShoppingListRepository,
           pantry: yield* PantryRepository,
+          products: yield* ShownProductRepository,
           household: households.current
         }
       })
@@ -70,6 +74,7 @@ export class HouseholdData extends Context.Service<
                 PlanRepositoryLive,
                 ShoppingListRepositoryLive,
                 PantryRepositoryLive,
+                ShownProductRepositoryLive,
                 HouseholdRepositoryLive
               ).pipe(Layer.provide([Layer.succeed(HouseholdScope, scope), Layer.succeed(SqlClient.SqlClient, sql)])),
               { local: true }
