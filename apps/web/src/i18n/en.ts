@@ -1,4 +1,4 @@
-import { aiLimitText, modelFailureTexts } from "@refood/domain"
+import { aiLimitText, turnRefusalTexts, modelFailureTexts } from "@refood/domain"
 import type { Dictionary } from "./dictionary.ts"
 import { kitchenEn } from "./kitchen.en.ts"
 import { countOf, formatDate, formatMoney, formatNumber } from "./plural.ts"
@@ -178,6 +178,7 @@ export const en: Dictionary = {
       threadNotFound: "This chat is no longer available.",
       ...modelFailureTexts("en"),
       quotaExhausted: aiLimitText("en"),
+      ...turnRefusalTexts("en"),
       storageUnavailable: "Couldn't save the conversation. Try again.",
       timedOut: "The reply took too long. Try again.",
       actionFailed: "The change couldn't be applied.",

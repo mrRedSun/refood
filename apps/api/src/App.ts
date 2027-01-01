@@ -9,7 +9,8 @@ import {
   ModelProviderLive,
   ModelProviderSettings,
   ProductMatcherLive,
-  RecipeTranslatorLive
+  RecipeTranslatorLive,
+  TurnLimiter
 } from "@refood/agent"
 import {
   AvatarRepositoryLive,
@@ -185,10 +186,14 @@ export const liveParts = {
 /** ImportJobs over the whole importer. Needs the fetcher, the model, the catalogue and the stores. */
 const ImportsLive = ImportJobs.layerFor("api").pipe(Layer.provide(ImporterLive), Layer.provide(NodeServices.layer))
 
-/** What asks the model: imports, translations with their cache and rate limit, and Ask Chef. */
+/**
+ * What asks the model: imports, translations with their cache and rate limit, and Ask Chef. Chat
+ * turns and Ask Chef share each Member's limit.
+ */
 const ModelFeatures = Layer.mergeAll(
   ImportsLive,
   AskChef.layer,
+  TurnLimiter.layer,
   ProductMatcherLive,
   FoodEstimatorLive,
   RecipeTranslations.layer.pipe(Layer.provideMerge(TranslationLimiter.layer), Layer.provideMerge(RecipeTranslatorLive))

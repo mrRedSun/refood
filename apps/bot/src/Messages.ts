@@ -11,6 +11,7 @@ import {
   type StapleLevel,
   type Unit,
   aiLimitText,
+  turnRefusalTexts,
   modelFailureTexts,
   outageText,
   type ServiceCause
@@ -170,6 +171,7 @@ const en: Messages = {
     threadNotFound: "This conversation is gone. Send /reset to start over.",
     ...modelFailureTexts("en"),
     quotaExhausted: aiLimitText("en"),
+    ...turnRefusalTexts("en"),
     replyIncomplete: "My answer was cut off. Please ask again.",
     storageUnavailable: "I could not reach your refood data. Please try again.",
     timedOut: "That took too long. Please try again.",
@@ -311,6 +313,7 @@ const uk: Messages = {
     threadNotFound: "Ця розмова зникла. Надішліть /reset, щоб почати спочатку.",
     ...modelFailureTexts("uk"),
     quotaExhausted: aiLimitText("uk"),
+    ...turnRefusalTexts("uk"),
     replyIncomplete: "Відповідь обірвалася. Запитайте ще раз.",
     storageUnavailable: "Не вдалося отримати ваші дані refood. Спробуйте ще раз.",
     timedOut: "Це тривало надто довго. Спробуйте ще раз.",

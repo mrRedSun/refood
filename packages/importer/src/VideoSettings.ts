@@ -6,7 +6,12 @@ export interface VideoSettings {
   readonly maxVideoBytes: number
   /** Videos processed at once. */
   readonly concurrency: number
-  /** The tmpfs budget: `maxVideoBytes × concurrency` must fit in it. */
+  /**
+   * The most that photos of imports that have not ended may take in the same tmpfs together. Photos
+   * are written as soon as their job is started, also while it waits for a slot.
+   */
+  readonly photoSpaceBytes: number
+  /** The tmpfs budget: `maxVideoBytes × concurrency + photoSpaceBytes` must fit in it. */
   readonly tmpfsBytes: number
   /** Where job directories are made: a tmpfs mount. None for the system's temporary directory. */
   readonly tmpDirectory: Option.Option<string>
@@ -33,6 +38,7 @@ export const defaultVideoSettings: VideoSettings = {
   maxDurationSeconds: 240,
   maxVideoBytes: 200_000_000,
   concurrency: 2,
+  photoSpaceBytes: 100_000_000,
   tmpfsBytes: 512 * 1024 * 1024,
   tmpDirectory: Option.none(),
   nativeVideoBytes: 0,
@@ -66,6 +72,12 @@ export const videoConfig = Config.all({
     defaultVideoSettings.maxVideoBytes
   ),
   concurrency: bounded("REFOOD_IMPORT_CONCURRENCY", 1, 16, defaultVideoSettings.concurrency),
+  photoSpaceBytes: bounded(
+    "REFOOD_IMPORT_PHOTO_SPACE_BYTES",
+    10_000_000,
+    64 * 1024 ** 3,
+    defaultVideoSettings.photoSpaceBytes
+  ),
   tmpfsBytes: bounded("REFOOD_IMPORT_TMPFS_BYTES", 10_000_000, 64 * 1024 ** 3, defaultVideoSettings.tmpfsBytes),
   tmpDirectory: Config.option(Config.schema(Schema.NonEmptyString, "REFOOD_IMPORT_TMP_DIR")),
   nativeVideoBytes: bounded("REFOOD_IMPORT_NATIVE_VIDEO_BYTES", 0, 100_000_000, defaultVideoSettings.nativeVideoBytes),
@@ -78,16 +90,19 @@ export const videoConfig = Config.all({
 export class VideoBudgetExceeded extends Data.TaggedError("VideoBudgetExceeded")<{
   readonly maxVideoBytes: number
   readonly concurrency: number
+  readonly photoSpaceBytes: number
   readonly tmpfsBytes: number
 }> {}
 
+/** The largest videos of all concurrent jobs and the photos waiting to be read must fit together. */
 export const checkBudget = (settings: VideoSettings): Effect.Effect<void, VideoBudgetExceeded> =>
-  settings.maxVideoBytes * settings.concurrency <= settings.tmpfsBytes
+  settings.maxVideoBytes * settings.concurrency + settings.photoSpaceBytes <= settings.tmpfsBytes
     ? Effect.void
     : Effect.fail(
         new VideoBudgetExceeded({
           maxVideoBytes: settings.maxVideoBytes,
           concurrency: settings.concurrency,
+          photoSpaceBytes: settings.photoSpaceBytes,
           tmpfsBytes: settings.tmpfsBytes
         })
       )

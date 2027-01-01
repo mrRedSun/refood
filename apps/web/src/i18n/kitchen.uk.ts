@@ -1,4 +1,4 @@
-import { aiLimitText, importOutageTexts, modelFailureTexts, outageText } from "@refood/domain"
+import { aiLimitText, turnRefusalTexts, importOutageTexts, modelFailureTexts, outageText } from "@refood/domain"
 import type { KitchenStrings } from "./kitchen.ts"
 import { countOf, formatDateTime, formatNumber, formatTime, pluralForm } from "./plural.ts"
 
@@ -369,6 +369,7 @@ export const kitchenUk: KitchenStrings = {
       unavailable: "Шеф не зміг відповісти. Надішліть запитання ще раз.",
       ...modelFailureTexts("uk"),
       quotaExhausted: aiLimitText("uk"),
+      ...turnRefusalTexts("uk"),
       notFound: "Цей рецепт змінили або видалили. Вийдіть із режиму приготування й відкрийте його знову.",
       lost: "З’єднання перервалося. Надішліть запитання ще раз.",
       tooLong: "Запитання задовге. Сформулюйте його коротше."

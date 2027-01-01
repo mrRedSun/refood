@@ -3,7 +3,7 @@ import type { StoredImportJob } from "@refood/db"
 import { type ImportJobId, ImportSource, ImportStage, Servings } from "@refood/domain"
 import { ImportJob, type ImportDraft, ImportUpdate } from "@refood/importer"
 import { Deferred, Effect, Fiber, FileSystem, Layer, Option, Stream } from "effect"
-import { ImportJobs, type ImportStatus } from "../src/index.ts"
+import { ImportJobs, type ImportStatus, type PhotoSpace } from "../src/index.ts"
 import { fakeHouseholdData, fakeImportStore, home, makeWorld, neighbour, soup, type World } from "./support/Fakes.ts"
 
 const draft: ImportDraft = {
@@ -26,12 +26,13 @@ interface Setup {
   readonly rows?: Map<ImportJobId, StoredImportJob>
   readonly run: (source: ImportSource) => Stream.Stream<ImportUpdate>
   readonly files?: Partial<FileSystem.FileSystem>
+  readonly photos?: PhotoSpace
 }
 
 const inJobs = <A, E>(setup: Setup, effect: Effect.Effect<A, E, ImportJobs>) =>
   effect.pipe(
     Effect.provide(
-      ImportJobs.layerFor("api").pipe(
+      (setup.photos === undefined ? ImportJobs.layerFor("api") : ImportJobs.layerWith("api", setup.photos)).pipe(
         Layer.provide([
           Layer.succeed(ImportJob, { run: setup.run }),
           fakeImportStore(setup.rows),
@@ -187,5 +188,40 @@ describe("ImportJobs", () => {
         assert.deepStrictEqual([written, removed], [["/tmp/photo-1/photo"], ["/tmp/photo-1"]])
       })
     )
+  })
+
+  it.effect("keeps the photos waiting for their imports within their space, and frees it as each job ends", () => {
+    const directories: (string | undefined)[] = []
+    const files = {
+      makeTempDirectory: (options?: { readonly directory?: string | undefined }) =>
+        Effect.sync(() => {
+          directories.push(options?.directory)
+          return `/space/photo-${String(directories.length)}`
+        }),
+      writeFile: () => Effect.void,
+      remove: () => Effect.void
+    }
+    return Effect.gen(function* () {
+      const gate = yield* Deferred.make<undefined>()
+      const run = () =>
+        Stream.fromEffect(Deferred.await(gate)).pipe(
+          Stream.as(ImportUpdate.cases.Failed.make({ reason: "noRecipeFound" }))
+        )
+      yield* inJobs(
+        { files, run, photos: { bytes: 10, directory: Option.some("/space") } },
+        Effect.gen(function* () {
+          const jobs = yield* ImportJobs
+          const first = yield* jobs.startPhoto(home, new Uint8Array(6))
+          const refused = yield* Effect.flip(jobs.startPhoto(home, new Uint8Array(6)))
+          assert.strictEqual(refused._tag, "ImportJobsBusy")
+          const small = yield* jobs.startPhoto(home, new Uint8Array(4))
+          yield* Deferred.succeed(gate, undefined)
+          yield* follow(first)
+          yield* follow(small)
+          yield* jobs.startPhoto(home, new Uint8Array(10))
+          assert.deepStrictEqual(directories, ["/space", "/space", "/space"])
+        })
+      )
+    })
   })
 })
