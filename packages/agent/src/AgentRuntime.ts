@@ -1,4 +1,5 @@
 import {
+  type AgentCheckpointId,
   AgentEvent,
   type AgentFailure,
   type ChatCard,
@@ -714,7 +715,8 @@ export class AgentRuntime extends Context.Service<
           member: ChatViewer & { readonly threadId?: ChatThreadId; readonly locale?: Locale },
           about: Readonly<Record<string, string>>,
           body: (emit: Emit, session: Session) => Effect.Effect<void, TurnStopped, Scope.Scope>,
-          persist: Effect.Effect<void>
+          /** Keeps what came of it, with the checkpoint it recorded when it recorded one. */
+          persist: (checkpoint: Option.Option<AgentCheckpointId>) => Effect.Effect<void>
         ): Stream.Stream<AgentEvent> =>
           Stream.callback<AgentEvent>(
             (queue) =>
@@ -756,12 +758,12 @@ export class AgentRuntime extends Context.Service<
                         if (Option.isSome(checkpoint)) {
                           yield* emit(AgentEvent.cases.Checkpoint.make({ checkpointId: checkpoint.value }))
                         }
-                        yield* persist
+                        yield* persist(checkpoint)
                         yield* emit(terminal)
                       })
                     ),
                     // An interrupted turn skips the above: still keep what was said.
-                    Effect.ensuring(persist),
+                    Effect.ensuring(persist(Option.none())),
                     Effect.andThen(Queue.end(queue)),
                     Effect.annotateLogs(about)
                   )
@@ -774,33 +776,39 @@ export class AgentRuntime extends Context.Service<
             const state = turnState()
             // Cards stay after the reply is taken, so this keeps a turn of cards alone from being saved twice.
             let kept = false
-            const persist = Effect.suspend(() => {
-              const reply = state.takeReply()
-              const cards = state.cards.all()
-              if (reply === "" && (cards.length === 0 || kept)) {
-                return Effect.void
-              }
-              kept = true
-              return Effect.gen(function* () {
-                yield* stored(
-                  threads.append(
-                    request.viewer,
-                    request.threadId,
-                    ChatMessage.make({
-                      author: "agent",
-                      text: state.finished() ? clip(reply, maxReply) : brokenOff(reply, maxReply),
-                      at: yield* DateTime.now,
-                      holdsImported: state.mark() === "marked",
-                      cards
-                    })
+            const persist = (checkpoint: Option.Option<AgentCheckpointId>) =>
+              Effect.suspend(() => {
+                const reply = state.takeReply()
+                const cards = state.cards.all()
+                if (reply === "" && (cards.length === 0 || kept)) {
+                  return Effect.void
+                }
+                kept = true
+                return Effect.gen(function* () {
+                  yield* stored(
+                    threads.append(
+                      request.viewer,
+                      request.threadId,
+                      ChatMessage.make({
+                        author: "agent",
+                        text: state.finished() ? clip(reply, maxReply) : brokenOff(reply, maxReply),
+                        at: yield* DateTime.now,
+                        holdsImported: state.mark() === "marked",
+                        cards,
+                        // Undo of the turn survives a reload.
+                        changes: Option.match(checkpoint, {
+                          onNone: () => [],
+                          onSome: (checkpointId) => [{ checkpointId, of: { _tag: "Turn" } } as const]
+                        })
+                      })
+                    )
+                  )
+                }).pipe(
+                  Effect.catch((error) =>
+                    Effect.logError("A reply was not saved", { reason: error.reason, detail: error.detail })
                   )
                 )
-              }).pipe(
-                Effect.catch((error) =>
-                  Effect.logError("A reply was not saved", { reason: error.reason, detail: error.detail })
-                )
-              )
-            })
+              })
             return events(
               { ...request.viewer, threadId: request.threadId, locale: request.locale },
               { threadId: request.threadId },
@@ -822,8 +830,10 @@ export class AgentRuntime extends Context.Service<
           viewer: ChatViewer,
           proposal: ProposedAction,
           cardId: Option.Option<ChatCardId> = Option.none()
-        ): Stream.Stream<AgentEvent> =>
-          events(
+        ): Stream.Stream<AgentEvent> => {
+          // The cards this tap claimed, which keep the checkpoint of its call for Undo after a reload.
+          let claimedCards: readonly ChatCardId[] = []
+          return events(
             viewer,
             {},
             (emit, session) =>
@@ -833,6 +843,7 @@ export class AgentRuntime extends Context.Service<
                   stored(threads.claimProposal(viewer, proposal, cardId)),
                   (found) => Effect.fromOption(found, () => stop("actionFailed", "the proposal is no longer waiting"))
                 )
+                claimedCards = claimed.cardIds
                 const action = asProposed(claimed.action)
                 const release = stored(threads.releaseProposals(viewer, claimed.cardIds))
                 const tool = byName.get(action.tool)
@@ -857,8 +868,21 @@ export class AgentRuntime extends Context.Service<
                   orElse: () => Effect.fail(stop("timedOut", "the action reached its time limit"))
                 })
               ),
-            Effect.void
+            (checkpoint) =>
+              Option.match(checkpoint, {
+                onNone: () => Effect.void,
+                onSome: (checkpointId) =>
+                  stored(threads.recordApplied(viewer, claimedCards, checkpointId)).pipe(
+                    Effect.catch((error) =>
+                      Effect.logError("A tapped change's checkpoint was not kept", {
+                        reason: error.reason,
+                        detail: error.detail
+                      })
+                    )
+                  )
+              })
           )
+        }
 
         return AgentRuntime.of({ run, apply })
       })

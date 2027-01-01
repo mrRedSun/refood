@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
-import { AgentCheckpointId, ChatMessage, ImportStage, RecipeId, ShoppingList } from "@refood/domain"
+import { AgentCheckpointId, ChatHistoryMessage, ImportStage, RecipeId, ShoppingList } from "@refood/domain"
 import { Effect, Option, Schema } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { ApiUnavailable, type WebApiShape } from "../src/api/WebApi.ts"
@@ -18,7 +18,7 @@ const cardId = (n: number) => `5b0e2c9a-4f1d-4f7a-8b2e-6c9d1a3e5f7${String(n)}`
 
 /** A saved reply holding these cards, as the api answers it. */
 const replyWith = (...cards: readonly unknown[]): WebApiShape["messages"] => {
-  const message = Schema.decodeUnknownSync(ChatMessage)({
+  const message = Schema.decodeUnknownSync(ChatHistoryMessage)({
     author: "agent",
     text: "Here.",
     at: "2027-01-04T09:02:00.000Z",

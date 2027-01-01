@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { screen } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
-import { ChatMessage } from "@refood/domain"
+import { ChatHistoryMessage } from "@refood/domain"
 import { Effect, Schema } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { fakeApi, renderApp } from "./harness.tsx"
@@ -21,7 +21,7 @@ vi.mock("../src/features/chat/TurnView.tsx", () => ({
 
 describe("typing in a conversation", () => {
   it("does not draw the conversation again", async () => {
-    const reply = Schema.decodeUnknownSync(ChatMessage)({
+    const reply = Schema.decodeUnknownSync(ChatHistoryMessage)({
       author: "agent",
       text: "Cook beets.",
       at: "2027-01-04T09:02:00.000Z",
