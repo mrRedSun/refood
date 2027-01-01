@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "new",
+    "pantry-from-photo",
+    "Send the chef a photo of your fridge, shopping or receipt, check what would change in the Pantry, and apply it with one tap.",
+    "Надішліть шефу фото холодильника, покупок чи чека: перевірте, що зміниться в коморі, і застосуйте одним дотиком."
+  ),
+  note(
+    "2027-01-02",
+    "new",
     "dishes-for-some",
     "A planned dish can be for one or a few of you: tap For whom on it, and see each person's own week and calories.",
     "Страву в плані можна призначити комусь одному чи кільком: торкніться «Для кого» й дивіться тиждень і калорії кожного."
