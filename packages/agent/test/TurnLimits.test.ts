@@ -16,6 +16,7 @@ import {
   tags,
   world
 } from "./fakes.ts"
+import { omelette, suggest } from "./support/recipes.ts"
 
 const rename = ["update_recipe", { id: borshch, title: "Green borshch" }] as const
 const look = ["get_recipe", { id: borshch }] as const
@@ -125,6 +126,23 @@ describe("a turn at a limit", () => {
 
       assertClosed(events, /stays/u)
       assert.strictEqual(checkpointIds(events).length, 1)
+    })
+  )
+
+  it.effect("adds nothing to a finished answer that the time limit finds still waiting for a photo", () =>
+    Effect.gen(function* () {
+      const { run } = world({
+        model: scriptedModel(callsTools(suggest(omelette)), says("Here it is.")),
+        photoDelay: Duration.minutes(1),
+        limits: { turnTimeout: Duration.seconds(10), closingReserve: Duration.seconds(5) }
+      })
+
+      const turn = yield* Effect.forkChild(run("Dinner"))
+      yield* TestClock.adjust("2 minutes")
+      const events = yield* Fiber.join(turn)
+
+      assert.strictEqual(repliedText(events), "Here it is.")
+      assert.strictEqual(events.at(-1)?._tag, "Done")
     })
   )
 

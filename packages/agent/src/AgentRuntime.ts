@@ -642,9 +642,9 @@ export class AgentRuntime extends Context.Service<
               let prompt = Prompt.make(assembled.messages)
               let toolCalls = 0
               let lastStepTokens = 0
-              let passed = false
+              let overCallLimit = false
               for (let step = 1; ; step++) {
-                const limit = passed
+                const limit = overCallLimit
                   ? Option.some<Limit>("toolCalls")
                   : reachedLimit({ step, toolCalls, tokens, lastStepTokens, elapsedMillis: yield* elapsed }, limits)
                 if (Option.isSome(limit)) {
@@ -665,7 +665,7 @@ export class AgentRuntime extends Context.Service<
                   return yield* conclude
                 }
                 // All of a step's calls run, or none of them, so nothing is half asked for.
-                passed = toolCalls + calls.length > limits.maxToolCalls
+                overCallLimit = toolCalls + calls.length > limits.maxToolCalls
                 const results: Prompt.ToolMessagePartEncoded[] = []
                 const result = (call: ToolRequest, outcome: Outcome, content: string) =>
                   results.push({
@@ -676,7 +676,7 @@ export class AgentRuntime extends Context.Service<
                     result: content
                   })
                 for (const group of grouped(calls, (call) => byName.get(call.name)?.readOnly === true)) {
-                  if (passed || outOfTime(yield* elapsed, limits)) {
+                  if (overCallLimit || outOfTime(yield* elapsed, limits)) {
                     for (const call of group) {
                       // A suggestion handled as it arrived is already on screen.
                       const shown = early.get(call.id)
@@ -732,7 +732,13 @@ export class AgentRuntime extends Context.Service<
               Effect.timeoutOrElse({
                 duration: limits.turnTimeout,
                 orElse: () =>
-                  Effect.logWarning("A turn ran out of time").pipe(Effect.andThen(stopped), Effect.andThen(conclude))
+                  // A finished answer that was only waiting for photos is left as it is.
+                  state.finished()
+                    ? Effect.void
+                    : Effect.logWarning("A turn ran out of time").pipe(
+                        Effect.andThen(stopped),
+                        Effect.andThen(conclude)
+                      )
               })
             )
             // A failed turn still shows what it looked up. A stopped one has nobody to show it to.
