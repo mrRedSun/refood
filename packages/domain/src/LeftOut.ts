@@ -6,7 +6,7 @@ import { namesFood } from "./FoodMention.ts"
 export interface LeftOutPart {
   /** The Member's own words, without the mark that ended them. */
   readonly text: string
-  /** It names a food the Pantry holds, or gives a weighed amount: sure enough to tell the Member. */
+  /** It is no question, and names a food the Pantry holds or gives an amount with a unit. */
   readonly certain: boolean
 }
 
@@ -26,17 +26,22 @@ const endsSentence = (message: string, mark: RegExpExecArray): boolean => {
   return !abbreviations.has(before.toLowerCase()) || /^\s*\p{Lu}/u.test(message.slice(mark.index + 1))
 }
 
-const sentences = (message: string): readonly string[] => {
-  const parts: string[] = []
+interface Sentence {
+  readonly text: string
+  readonly asks: boolean
+}
+
+const sentences = (message: string): readonly Sentence[] => {
+  const parts: Sentence[] = []
   let start = 0
   for (const mark of message.matchAll(boundary)) {
     if (endsSentence(message, mark)) {
-      parts.push(message.slice(start, mark.index))
+      parts.push({ text: message.slice(start, mark.index), asks: mark[0].includes("?") })
       start = mark.index + mark[0].length
     }
   }
-  parts.push(message.slice(start))
-  return parts.map((part) => part.trim()).filter((part) => /\p{L}/u.test(part))
+  parts.push({ text: message.slice(start), asks: false })
+  return parts.map(({ text, asks }) => ({ text: text.trim(), asks })).filter(({ text }) => /\p{L}/u.test(text))
 }
 
 /** A number with a unit of weight, volume or count, such as "400 г" or "1.5kg". */
@@ -54,8 +59,11 @@ export const leftOutParts = (
   held: readonly string[]
 ): readonly LeftOutPart[] => {
   const parts = sentences(message)
-  const left = parts.filter((part) => !recorded.some((name) => namesFood(part, name)))
+  const left = parts.filter(({ text }) => !recorded.some((name) => namesFood(text, name)))
   return left.length === parts.length
     ? []
-    : left.map((text) => ({ text, certain: amount.test(text) || held.some((name) => namesFood(text, name)) }))
+    : left.map(({ text, asks }) => ({
+        text,
+        certain: !asks && (amount.test(text) || held.some((name) => namesFood(text, name)))
+      }))
 }

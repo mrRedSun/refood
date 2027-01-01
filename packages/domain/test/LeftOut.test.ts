@@ -38,6 +38,8 @@ describe("leftOutParts", () => {
   it.each([
     "Купили молоко. Дякую!",
     "Купили молоко. Це все.",
+    "Купили молоко. А паприка ще є?",
+    "Bought milk. Is there any paprika left?",
     "Купили молоко. Буду вдома о 7 годині.",
     "Bought milk. That is all. Thank you!",
     "Bought milk. See you in 10 minutes."
