@@ -1,7 +1,8 @@
 // An opt-in check against the real model, run by hand and never by `pnpm check` or CI. It asks the
 // chef to fill a cart with a week's shopping of 35 ingredients over a made-up Silpo: once as it is,
 // once with the search as it was before (one query per call), and once cut short by a limit and
-// then asked to go on. It needs no database and no Silpo account, and reads the model from the same
+// then asked to go on; and it asks the chef to take out of a cart of 45 products what is at home.
+// Name one or more of batch, oneByOne, limit and pantry to run only those. It needs no database and no Silpo account, and reads the model from the same
 // `MODEL_*` variables as the app (`.env.example`). The key is never printed. A run takes under four
 // minutes and spends some of the allowance.
 //
@@ -19,7 +20,9 @@ import { evaluateCart, type Variant } from "./support/cartEvaluation.ts"
 
 const Model = ModelProviderLive.pipe(Layer.provide(Layer.mergeAll(FetchHttpClient.layer, SecureRandom.layerWebCrypto)))
 
-const variants: readonly Variant[] = ["batch", "oneByOne", "limit"]
+const every: readonly Variant[] = ["batch", "oneByOne", "limit", "pantry"]
+const named = every.filter((variant) => process.argv.includes(variant))
+const variants = named.length > 0 ? named : every
 
 const program = Effect.gen(function* () {
   const settings = yield* ModelProviderSettings

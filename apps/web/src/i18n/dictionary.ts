@@ -131,6 +131,8 @@ export interface Dictionary {
       /** Said instead while a known tool runs. */
       readonly tools: Readonly<Record<ToolKind, string>>
       readonly seconds: (seconds: number) => string
+      /** How far a cart is filled. */
+      readonly progress: (done: number, total: number) => string
     }
     readonly failures: Readonly<Record<AgentFailure | "connectionLost", string>>
     /** Loads the open chat again after a dropped connection. */

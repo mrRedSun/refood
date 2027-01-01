@@ -347,6 +347,8 @@ export const AgentEvent = Schema.TaggedUnion({
     /** The dishes the call changed, for the list beside Undo. */
     changes: Schema.optionalKey(Schema.Array(DishChange))
   },
+  /** How far a cart is filled: `done` of the `total` products looked for this turn are in it. */
+  Progress: { done: Schema.Int, total: Schema.Int },
   // A Recipe is being written: a client holds the place of its card until the card with this id, or the
   // end of the turn. Sent again under the id when the Recipe is written again. It is not stored.
   Writing: { id: ChatCardId, title: ShortText },

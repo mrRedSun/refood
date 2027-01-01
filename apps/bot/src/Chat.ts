@@ -27,6 +27,8 @@ export const streamEvery = "1500 millis"
 
 interface Turn {
   readonly answer: string
+  /** Said in the status message until the answer starts. */
+  readonly progress: string
   /** In the order first shown; a card shown again under its id replaces itself. */
   readonly cards: readonly ChatCard[]
   readonly buttons: readonly Button[]
@@ -52,12 +54,12 @@ const saved = (cards: readonly ChatCard[], cardId: ChatCardId, recipeId: RecipeI
       : shownCard
   )
 
-const silent: Turn = { answer: "", cards: [], buttons: [], failure: Option.none() }
+const silent: Turn = { answer: "", progress: "", cards: [], buttons: [], failure: Option.none() }
 
-/** A private chat with the agent: the same one the web app talks to, with Undo. */
 /** Longer than the agent's own limit on a turn, which ends it with words of its own. */
 const turnPatience = Duration.sum(defaultTurnLimits.turnTimeout, Duration.minutes(1))
 
+/** A private chat with the agent: the same one the web app talks to, with Undo. */
 export class Chats extends Context.Service<
   Chats,
   {
@@ -100,6 +102,7 @@ export class Chats extends Context.Service<
           }),
           ToolStarted: () => turn,
           ToolFinished: () => turn,
+          Progress: ({ done, total }): Turn => ({ ...turn, progress: text.progress(done, total) }),
           // Telegram holds no place for a card still being written.
           Writing: () => turn,
           SuggestionSaved: ({ cardId, recipeId }): Turn => ({ ...turn, cards: saved(turn.cards, cardId, recipeId) }),
@@ -184,7 +187,7 @@ export class Chats extends Context.Service<
           )
           const show = Option.match(status, {
             onNone: () => Effect.void,
-            onSome: (ref) => stream(ref, () => heard.turn.answer, finished)
+            onSome: (ref) => stream(ref, () => heard.turn.answer || heard.turn.progress, finished)
           })
           const [turn] = yield* withApi(whileTyping(to, Effect.all([listen, show], { concurrency: 2 }))).pipe(
             Effect.onInterrupt(() =>

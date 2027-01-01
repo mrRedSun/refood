@@ -68,6 +68,8 @@ export interface AgentTurn {
   /** The tool that showed each card, by card id, where one was running: a write before a read. */
   readonly shownBy: Readonly<Record<string, string>>
   /** The Recipes being written, each holding the place of the card that will take its id. */
+  /** How far a cart is filled, once the chef has put something in it. */
+  readonly progress: Option.Option<{ readonly done: number; readonly total: number }>
   readonly writing: readonly Writing[]
   /** In the order first shown; a card shown again under its id replaces itself. */
   readonly cards: readonly ChatCard[]
@@ -102,6 +104,7 @@ export type Conversation = readonly Entry[]
 const emptyReply: Omit<AgentTurn, "status"> = {
   text: "",
   tools: [],
+  progress: Option.none(),
   writing: [],
   cards: [],
   shownBy: {},
@@ -227,6 +230,8 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
             : run
         )
       }
+    case "Progress":
+      return { ...turn, progress: Option.some({ done: event.done, total: event.total }) }
     case "Writing":
       return { ...turn, writing: shownUnderId(turn.writing, { id: event.id, title: event.title }) }
     case "Card":
@@ -271,6 +276,7 @@ const visible: Readonly<Record<AgentEvent["_tag"], boolean>> = {
   Checkpoint: true,
   ToolStarted: false,
   ToolFinished: false,
+  Progress: false,
   Done: false,
   Failed: false
 }
@@ -296,6 +302,7 @@ const onProposal = (proposal: Proposal, event: ProposalSignal): Proposal => {
     case "TextDelta":
     case "ToolStarted":
     case "ToolFinished":
+    case "Progress":
     case "Writing":
     case "Proposal":
     case "SuggestionSaved":

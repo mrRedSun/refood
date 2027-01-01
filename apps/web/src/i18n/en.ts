@@ -171,7 +171,8 @@ export const en: Dictionary = {
         pantryWrite: "Putting the shopping away",
         other: "Pottering about the kitchen"
       },
-      seconds: (seconds) => `${String(seconds)} s`
+      seconds: (seconds) => `${String(seconds)} s`,
+      progress: (done, total) => `Products in the cart: ${String(done)} of ${String(total)}`
     },
     failures: {
       threadNotFound: "This chat is no longer available.",

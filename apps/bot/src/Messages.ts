@@ -42,6 +42,8 @@ export interface Messages {
   readonly missingLink: string
   readonly missingQuestion: string
   readonly thinking: string
+  /** How far a cart is filled, shown until the answer starts. */
+  readonly progress: (done: number, total: number) => string
   readonly assistantUnavailable: string
   readonly agentFailed: Readonly<Record<AgentFailure, string>>
   readonly stage: Readonly<Record<StageName, string>>
@@ -159,6 +161,7 @@ const en: Messages = {
   missingLink: "Send one YouTube, Instagram or recipe page link after /recipe.",
   missingQuestion: "Write your question after /ask.",
   thinking: "Thinking…",
+  progress: (done, total) => `Products in the cart: ${String(done)} of ${String(total)}`,
   assistantUnavailable: "The assistant is unavailable right now. Please try again later.",
   agentFailed: {
     threadNotFound: "This conversation is gone. Send /reset to start over.",
@@ -295,6 +298,7 @@ const uk: Messages = {
   missingLink: "Після /recipe надішліть одне посилання на YouTube, Instagram чи сторінку рецепта.",
   missingQuestion: "Напишіть запитання після /ask.",
   thinking: "Думаю…",
+  progress: (done, total) => `Продуктів у кошику: ${String(done)} з ${String(total)}`,
   assistantUnavailable: "Помічник зараз недоступний. Спробуйте пізніше.",
   agentFailed: {
     threadNotFound: "Ця розмова зникла. Надішліть /reset, щоб почати спочатку.",

@@ -171,7 +171,8 @@ export const uk: Dictionary = {
         pantryWrite: "Розкладаю все по поличках",
         other: "Пораюся на кухні"
       },
-      seconds: (seconds) => `${String(seconds)} с`
+      seconds: (seconds) => `${String(seconds)} с`,
+      progress: (done, total) => `Продуктів у кошику: ${String(done)} з ${String(total)}`
     },
     failures: {
       threadNotFound: "Ця розмова більше недоступна.",
