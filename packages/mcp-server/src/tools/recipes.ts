@@ -232,7 +232,7 @@ export const recipeTools = Effect.gen(function* () {
           // The source page tells one photo from another, the current one included.
           const had = new Set([recipe.image, ...history.map((revision) => revision.image)].flatMap(sourcePages))
           const dish = query === undefined ? dishOf(recipe.content.title, dishName) : { title: query }
-          const { candidates, unavailable } = yield* photos.search(dish)
+          const { candidates, unavailable } = yield* photos.search(dish, query === undefined ? "picker" : "words")
           const offers = fittingPhotos(dish, candidates)
             .filter(({ credit, ref }) => !had.has(credit.sourceUrl) && !without.some((seen) => Equal.equals(seen, ref)))
             .slice(0, offered)

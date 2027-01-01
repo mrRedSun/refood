@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { DateTime, Duration, Option } from "effect"
-import { dishOf, fittingArticle, fittingPhotos, nextTry, searchNames, triesUsedUp } from "../src/index.ts"
+import { dishOf, fittingArticle, fittingPhotos, nextTry, searchNames, searchWords, triesUsedUp } from "../src/index.ts"
 import { CommonsFile, type PhotoCandidate } from "../src/Photo.ts"
 
 describe("the chef's plain dish names", () => {
@@ -135,5 +135,21 @@ describe("nextTry", () => {
     assert.deepStrictEqual(after(5, Duration.zero, DateTime.add(createdAt, { hours: 13 })), Option.none())
     assert.isFalse(triesUsedUp(6))
     assert.isTrue(triesUsedUp(7))
+  })
+})
+
+describe("searchWords", () => {
+  it("gives the words a photo's name has to hold", () => {
+    for (const [name, words] of [
+      ["lemon baked salmon with potatoes", "lemon baked salmon"],
+      ["garlic shrimp with rice", "garlic shrimp"],
+      ["Green Borscht", "green borscht"],
+      ["macaroni and cheese", "macaroni and cheese"],
+      ["pasta with tuna", "pasta with tuna"],
+      ["chicken soup with noodles", "chicken soup with noodles"],
+      ["", ""]
+    ] as const) {
+      assert.strictEqual(searchWords(name), words, name)
+    }
   })
 })

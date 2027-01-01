@@ -1010,6 +1010,39 @@ describe("PhotoSearch with a Pixabay key", () => {
     }).pipe(Effect.provide(layer))
   })
 
+  const salmon = { title: "Лосось", en: "lemon baked salmon with potatoes" }
+  const asked = (requests: readonly { readonly url: URL }[]) =>
+    pixabayRequests(requests).map(({ url }) => url.searchParams.get("q"))
+
+  it.effect("asks for the core of a dish's name, once, on every way a suggestion or picker takes", () => {
+    const { layer, requests } = withPixabay({
+      ...nothingBefore,
+      pixabaySearch: pixabayFound(
+        pixabayPhoto(1, "Grilled salmon fillet with salad Photo"),
+        pixabayPhoto(2, "Baked salmon with lemon and dill Photo")
+      )
+    })
+    return Effect.gen(function* () {
+      const suggested = yield* findDish(salmon, "suggestion")
+      for (const use of ["retry", "picker"] as const) {
+        assert.deepStrictEqual(idsOf((yield* findDish(salmon, use)).candidates), idsOf(suggested.candidates))
+      }
+      assert.deepStrictEqual(asked(requests), ["lemon baked salmon"])
+      assert.deepStrictEqual(idsOf(fittingPhotos(salmon, suggested.candidates)), [PixabayPhotoId.make(2)])
+      // The other sources are asked by the whole name.
+      const commons = requests.find(isCommonsSearch)
+      assert.strictEqual(commons?.url.searchParams.get("gsrsearch"), `filetype:bitmap ${salmon.en}`)
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("sends a Member's own words as they are", () => {
+    const { layer, requests } = withPixabay()
+    return Effect.gen(function* () {
+      yield* findDish({ title: "garlic shrimp with rice" }, "words")
+      assert.deepStrictEqual(asked(requests), ["garlic shrimp with rice"])
+    }).pipe(Effect.provide(layer))
+  })
+
   it.effect("puts fitting photos before Openverse and every other after it, wide ones first", () => {
     const { layer } = withPixabay({
       pixabaySearch: pixabayFound(
