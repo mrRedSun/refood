@@ -128,7 +128,10 @@ const energyLines = (recipe: ShownRecipe, locale: Locale, foods: FoodLookup): re
   if (recipe.ingredients.length === 0 || Option.isNone(recipe.servings)) {
     return []
   }
-  const serving = servingTotal({ ingredients: recipe.ingredients, servings: recipe.servings.value }, foods)
+  const serving = servingTotal(
+    { ingredients: recipe.ingredients, steps: recipe.steps, servings: recipe.servings.value },
+    foods
+  )
   const missing = uncountedLines(serving)
   return [
     [

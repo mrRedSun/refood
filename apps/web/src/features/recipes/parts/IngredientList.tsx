@@ -1,5 +1,5 @@
 import {
-  ingredientNutrition,
+  lineNutrition,
   type Ingredient,
   type NutritionTotals,
   type RecipeContent,
@@ -39,9 +39,20 @@ const useDetails = (servings: number) => {
       formatNumber(locale, Math.round(values.fatG)),
       formatNumber(locale, Math.round(values.carbsG))
     )
-  /** The lines on the figures of the ingredient as written, which the one on screen may translate. */
-  const figures = (written: Ingredient): readonly string[] => {
-    const found = ingredientNutrition(written, foods)
+  /**
+   * The lines on the figures of the ingredient as written, which the one on screen may translate,
+   * counted within its Recipe, so that oil for frying counts as the total does.
+   */
+  const figures = (content: RecipeContent, index: number, written: Ingredient): readonly string[] => {
+    const found = lineNutrition(
+      {
+        ingredients: content.ingredients.map((line, position) => (position === index ? written : line)),
+        steps: content.steps,
+        servings
+      },
+      index,
+      foods
+    )
     if (found._tag === "Uncounted") {
       return [
         ...Option.match(written.nutrition, {
@@ -77,7 +88,7 @@ const useDetails = (servings: number) => {
       lines.push(`${words.substitutes}: ${ingredient.substitutes.join(", ")}`)
     }
     if (ingredient.asWritten !== undefined) lines.push(`${words.source}: ${ingredient.asWritten}`)
-    lines.push(...figures(written))
+    lines.push(...figures(content, index, written))
     if (Option.isSome(ingredient.confidence)) {
       const { level, label, detail } = confidenceText(t, ingredient.confidence.value)
       // An unverified amount says so whether or not it is chosen.

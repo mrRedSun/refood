@@ -115,7 +115,8 @@ export const kitchenEn: KitchenStrings = {
       toTaste: () => "Approximate: no weight, counted as next to nothing",
       typicalFigures: () => "Approximate: not from a reference table",
       modelEstimate: () => "Approximate: the chef’s estimate, not from a reference table",
-      edibleShare: () => "Approximate: the weight includes bones, so only the usual edible part is counted"
+      edibleShare: () => "Approximate: the weight includes bones, so only the usual edible part is counted",
+      fryingOil: () => "Approximate: oil for frying, counted only for what the food takes up"
     },
     uncountedLine: {
       noFood: "Not counted: no data for this food",
