@@ -20,7 +20,15 @@ import {
 import { jsonSchemaOf } from "@refood/mcp-server"
 import { Option, Predicate, Result, Schema, SchemaIssue, Struct } from "effect"
 import { modelTool } from "./ModelStep.ts"
-import { inKitchenUnit, isWater, settled, tidied, withStepUses } from "./SuggestionRepair.ts"
+import {
+  inKitchenUnit,
+  isWater,
+  settled,
+  soleUsesSettled,
+  tidied,
+  usesNamedInSteps,
+  withStepUses
+} from "./SuggestionRepair.ts"
 
 // The chat-only tool that suggests a Recipe and saves nothing. The model names a step's ingredients
 // rather than counting them, which it gets right far more often.
@@ -221,8 +229,12 @@ const listed = (ingredients: Draft["ingredients"]): readonly Line[] => {
   return [...lines.values()]
 }
 
-/** The uses its sentences name added, then its references and written amounts settled. */
-const repaired = (content: RecipeContent): RecipeContent => linkStepReferences(addNamedUses(content), "settled")
+/**
+ * The uses its references and then its plain words name added, a sole use given the list's amount,
+ * then its references and written amounts settled.
+ */
+const repaired = (content: RecipeContent): RecipeContent =>
+  linkStepReferences(soleUsesSettled(usesNamedInSteps(addNamedUses(content))), "settled")
 
 /** The draft as a Recipe: kitchen units, steps that count their ingredients, times that agree. */
 const assembled = (draft: Draft): Result.Result<RecipeContent, readonly Problem[]> => {
