@@ -3,6 +3,7 @@ import { Option, Schema } from "effect"
 import {
   boughtProposals,
   coverFromPantry,
+  editedLine,
   Ingredient,
   listFromPlan,
   matchNeed,
@@ -215,6 +216,32 @@ describe("listFromPlan", () => {
     // Ticked before: it stays ticked, with less to buy, and starts saying what is at home.
     const next = only(generate([old], [flour], held(200)))
     assert.deepStrictEqual([next.id, next.checked, said(next)], [id(1), true, [400, "Part"]])
+  })
+})
+
+describe("editedLine", () => {
+  const covered = line({
+    id: id(1),
+    name: "Flour",
+    amount: grams(600),
+    checked: true,
+    source: "plan",
+    home: { _tag: "Covered" }
+  })
+
+  it("counts a covered line as bought once a Member has unticked it and ticked it again", () => {
+    const unticked = editedLine(covered, { ...covered, checked: false })
+    assert.deepStrictEqual(unticked.home, { _tag: "Covered", declined: true })
+    assert.deepStrictEqual(boughtProposals([unticked], []), [])
+    const bought = editedLine(unticked, { ...unticked, checked: true })
+    assert.strictEqual(boughtProposals([bought], []).length, 1)
+  })
+
+  it("drops what it knew of home once the line is another thing to buy", () => {
+    const added = { ...covered, addedToPantry: true as const }
+    const renamed = editedLine(added, { ...added, name: "Rye flour", source: "member" })
+    assert.deepStrictEqual([renamed.home, renamed.addedToPantry], [undefined, undefined])
+    assert.deepStrictEqual(editedLine(added, added), added)
   })
 })
 

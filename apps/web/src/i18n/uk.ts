@@ -374,7 +374,7 @@ export const uk: Dictionary = {
     saved: "Продукт збережено",
     saveFailed: "Не вдалося зберегти. Список оновлено.",
     atHome: "є вдома",
-    partAtHome: (amount) => `${amount} є вдома`,
+    partAtHome: (amount) => `вдома ${amount}`,
     sameAtHome: "стільки ж є вдома",
     maybeAtHome: (what) => `Можливо, є вдома: ${what}.`,
     useIt: "Врахувати",

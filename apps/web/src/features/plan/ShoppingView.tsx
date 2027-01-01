@@ -128,6 +128,8 @@ const Board = ({ week, list, replace, reload }: BoardProps) => {
               <div key={item.id} className="flex items-center gap-1 pr-2">
                 <div className="min-w-0 flex-1">
                   <CheckRow
+                    // The hint under it ends the line, so the row keeps no room of its own below.
+                    {...(hint._tag === "Maybe" ? { className: "!min-h-0 !pb-0" } : {})}
                     title={item.name}
                     {...(line === undefined ? {} : { description: line })}
                     checked={item.checked}
@@ -138,8 +140,8 @@ const Board = ({ week, list, replace, reload }: BoardProps) => {
                   {hint._tag === "Maybe" ? (
                     <button
                       type="button"
-                      // Under the line's words, and drawn up to them, so that it reads as part of the line.
-                      className="-mt-2 flex min-h-11 w-full cursor-pointer items-center pr-2 pb-1 pl-13 text-left text-footnote text-text-muted dense:-mt-1.5 dense:min-h-8 dense:pl-11.5"
+                      // Indented to the line's words, and tall enough for a finger.
+                      className="flex min-h-11 w-full cursor-pointer items-start pr-2 pb-2 pl-13 text-left text-footnote text-text-muted dense:min-h-8 dense:pb-1.5 dense:pl-11.5"
                       onClick={() => {
                         accept(item.id)
                       }}
