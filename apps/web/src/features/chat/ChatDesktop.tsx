@@ -19,6 +19,7 @@ import { useRoomy } from "../../app/layout.tsx"
 import { DesktopScreen, Toolbar } from "../../components/Toolbar.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { recipeBesideTalk } from "./context.ts"
+import { ChatDock } from "./ChatDock.tsx"
 import { ContextPanel } from "./ContextPanel.tsx"
 import { ChatImport, ChatInput, Transcript } from "./parts.tsx"
 import { threadTitle, useStartChat } from "./threads.ts"
@@ -230,12 +231,13 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
             aria-label={t.chat.conversation}
             aria-live="off"
             data-holds-end=""
+            tabIndex={-1}
             className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-6 py-5"
           >
             <Transcript view={view} />
             {view.empty ? <Start view={view} /> : null}
           </div>
-          <div data-dock="" className="sticky bottom-0 z-10 mx-auto w-full max-w-6xl px-5 pt-1 pb-3">
+          <ChatDock view={view} className="sticky bottom-0 z-10 mx-auto w-full max-w-6xl px-5 pt-1 pb-3" edge="right-6">
             <ChatInput view={view} />
             {/* The keys are explained once, before the conversation starts to scroll behind the composer. */}
             {view.readOnly || !view.empty ? null : (
@@ -243,7 +245,7 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
                 {t.desktop.sendHint}
               </p>
             )}
-          </div>
+          </ChatDock>
         </DesktopScreen>
       </div>
       {panel ? (

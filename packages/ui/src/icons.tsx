@@ -5,6 +5,7 @@ import type { LucideIcon } from "lucide-react"
  * where an emoji might be tempting. Import icons from here so the family stays single.
  */
 export {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,

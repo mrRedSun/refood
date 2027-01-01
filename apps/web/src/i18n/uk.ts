@@ -73,6 +73,8 @@ export const uk: Dictionary = {
     notSent: "Не вдалося надіслати повідомлення.",
     retry: "Повторити",
     conversation: "Розмова",
+    toNewest: "До найновішого повідомлення",
+    toReply: "До відповіді, яка ще пишеться",
     tools: {
       recipeRead: "Читання рецептів",
       recipeSuggest: "Складання рецепта",

@@ -73,6 +73,8 @@ export const en: Dictionary = {
     notSent: "Couldn't send the message.",
     retry: "Retry",
     conversation: "Conversation",
+    toNewest: "Scroll to the newest message",
+    toReply: "Scroll to the reply being written",
     tools: {
       recipeRead: "Reading recipes",
       recipeSuggest: "Writing a recipe",

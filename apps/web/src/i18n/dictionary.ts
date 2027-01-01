@@ -99,6 +99,8 @@ export interface Dictionary {
     readonly notSent: string
     readonly retry: string
     readonly conversation: string
+    readonly toNewest: string
+    readonly toReply: string
     readonly tools: Readonly<Record<ToolKind, string>>
     /** A change of a Recipe's photo, in the list of what an answer changed. */
     readonly photoOf: (title: string) => string
