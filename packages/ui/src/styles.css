@@ -24,6 +24,8 @@
   --color-surface: var(--rf-color-surface);
   --color-surface-muted: var(--rf-color-surface-muted);
   --color-surface-pressed: var(--rf-color-surface-pressed);
+  --color-selected: var(--rf-color-selected);
+  --color-on-selected: var(--rf-color-on-selected);
   --color-text: var(--rf-color-text);
   --color-text-muted: var(--rf-color-text-muted);
   --color-border: var(--rf-color-border);

@@ -4,7 +4,7 @@
  * that `themeRules` defines.
  */
 
-export const themeNames = ["light", "dark", "pink"] as const
+export const themeNames = ["light", "dark", "pink", "pink-dark"] as const
 export type ThemeName = (typeof themeNames)[number]
 
 /** Colour roles. Every theme gives each of them a value. */
@@ -17,6 +17,9 @@ export const colorTokens = [
   "surface-muted",
   /** A pressed or hovered filled control. */
   "surface-pressed",
+  /** The raised pill under the selected segment, tab or destination, and what is written on it. */
+  "selected",
+  "on-selected",
   "text",
   "text-muted",
   /** Hairline separators; decorative, so they carry no contrast requirement. */
@@ -84,6 +87,8 @@ const light: Theme = {
     surface: "#ffffff",
     "surface-muted": "#e8eeea",
     "surface-pressed": "#dce4de",
+    selected: "#ffffff",
+    "on-selected": "#16201a",
     text: "#16201a",
     "text-muted": "#4f5c55",
     border: "#d9e0da",
@@ -126,6 +131,8 @@ const dark: Theme = {
     surface: "#19201b",
     "surface-muted": "#222a25",
     "surface-pressed": "#2c3630",
+    selected: "#19201b",
+    "on-selected": "#ecf2ed",
     text: "#ecf2ed",
     "text-muted": "#adb9b1",
     border: "#29322c",
@@ -169,6 +176,8 @@ const pink: Theme = {
     surface: "#ffffff",
     "surface-muted": "#f9e4eb",
     "surface-pressed": "#f2d5df",
+    selected: "#ffffff",
+    "on-selected": "#2b1621",
     text: "#2b1621",
     "text-muted": "#6a3c50",
     border: "#f1d6df",
@@ -203,7 +212,49 @@ const pink: Theme = {
   }
 }
 
-export const themes: Readonly<Record<ThemeName, Theme>> = { light, dark, pink }
+/**
+ * Midnight Pink: Pretty Pink in the evening. Plum planes that lighten as they rise, blush text, and one
+ * rose for what is chosen or pressed. Danger leans orange and the focus ring lilac, so neither reads as it.
+ */
+const pinkDark: Theme = {
+  name: "pink-dark",
+  colorScheme: "dark",
+  colors: {
+    bg: "#1c0d19",
+    surface: "#2b1527",
+    "surface-muted": "#3c1f36",
+    "surface-pressed": "#4c2a45",
+    selected: "#652650",
+    "on-selected": "#ffdbea",
+    text: "#fcebf2",
+    "text-muted": "#d3aec2",
+    border: "#4b2a43",
+    "border-strong": "#a87694",
+    primary: "#ff9ec5",
+    "on-primary": "#38091f",
+    accent: "#ff9ec5",
+    "on-accent": "#38091f",
+    mark: "#735214",
+    track: "#703659",
+    "accent-soft": "#5f2349",
+    "on-accent-soft": "#ffd6e7",
+    success: "#86d6a4",
+    danger: "#ff9170",
+    "warning-soft": "#48340f",
+    "on-warning-soft": "#f7d78a",
+    focus: "#cdb0ff",
+    scrim: "rgb(12 2 10 / 0.6)"
+  },
+  materials: {
+    "surface-glass": "rgb(54 27 48 / 0.86)",
+    "surface-glass-strong": "rgb(48 23 43 / 0.94)",
+    "border-glass": "rgb(255 210 232 / 0.14)",
+    highlight: "rgb(255 210 232 / 0.24)"
+  },
+  shadows: dark.shadows
+}
+
+export const themes: Readonly<Record<ThemeName, Theme>> = { light, dark, pink, "pink-dark": pinkDark }
 
 /** Text and background pairs that must reach 4.5:1 (WCAG AA for body text). */
 export const textPairs: readonly (readonly [foreground: ColorToken, background: ColorToken])[] = [
@@ -214,6 +265,7 @@ export const textPairs: readonly (readonly [foreground: ColorToken, background: 
   ["text-muted", "bg"],
   ["text-muted", "surface"],
   ["text-muted", "surface-muted"],
+  ["on-selected", "selected"],
   ["on-primary", "primary"],
   ["on-accent", "accent"],
   ["on-accent-soft", "accent-soft"],

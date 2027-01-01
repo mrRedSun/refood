@@ -12,6 +12,7 @@ describe("stored preferences", () => {
     const chosen = { theme: "pink", locale: "uk" } as const
     expect(parseStoredPreferences(serializePreferences(chosen))).toEqual(chosen)
     expect(parseStoredPreferences(serializePreferences({ theme: "dark" }))).toEqual({ theme: "dark" })
+    expect(parseStoredPreferences(serializePreferences({ theme: "pink-dark" }))).toEqual({ theme: "pink-dark" })
   })
 
   it("treats nothing, garbage or an unknown value as no choice", () => {
@@ -25,6 +26,7 @@ describe("stored preferences", () => {
     expect(resolveTheme(undefined, false)).toBe("light")
     expect(resolveTheme(undefined, true)).toBe("dark")
     expect(resolveTheme("pink", true)).toBe("pink")
+    expect(resolveTheme("pink-dark", false)).toBe("pink-dark")
   })
 
   it.each(themeNames)("colours the browser chrome with %s's page background", (name) => {
