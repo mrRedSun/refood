@@ -38,10 +38,12 @@ export const failureText = (t: Dictionary, failure: ViewFailure): string => {
     case "RevisionConflict":
       return words.conflict
     case "PhotoRejected":
+      if (failure.outage !== undefined) return words.photoOutage(failure.outage)
       return {
         unsupported: words.photoUnsupported,
         tooLarge: words.photoTooLarge,
-        unavailable: words.photoUnavailable
+        unavailable: words.photoUnavailable,
+        blocked: words.photoBlocked
       }[failure.reason]
   }
 }

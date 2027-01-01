@@ -94,7 +94,9 @@ It also implements `RecipeCatalogue` over a read-only SQLite file of Food.com re
 
 ### Failures of outside services
 
-`packages/domain` holds one union of causes (`ServiceCause`) and one text for each cause, service and language (`outageText`), which the web app, the bot and the chef's tools all use. Each service maps its own errors to a cause once, at its edge: Silpo in `packages/silpo`, the model in `packages/agent` (`ModelFailure.ts`), Telegram in `apps/bot` and the sign-in provider in `apps/api`. Their requests name refood in `User-Agent`. The photo sources, recipe websites and video sites still word their own failures (#170).
+`packages/domain` holds one union of causes (`ServiceCause`) and one text for each cause, service and language (`outageText`), which the web app, the bot and the chef's tools all use. Each service maps its own errors to a cause once, at its edge: Silpo in `packages/silpo`, the model by `modelOutcomeOf` in `packages/domain`, which `packages/agent` and `packages/importer` share, Telegram in `apps/bot`, the sign-in provider in `apps/api`, and recipe websites, video sites and photo sources in `packages/importer`. Their requests name refood in `User-Agent`.
+
+A website that turns refood away is `Blocked`, its own choice, and the text says what the Member can do instead. An ImportJob saves its failure as an `ImportFailure`, a list that only grows, so that old rows decode; `importOutages` gives the service and cause behind the outside ones. A photo search names the sources that did not answer and one cause among them, which the picker shows only when it has no photo to offer.
 
 ### `packages/silpo`
 

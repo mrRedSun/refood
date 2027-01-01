@@ -1,7 +1,12 @@
 import {
+  causeOfStatus,
   type ImportFailure,
+  type ImportOutage,
+  importOutages,
   type ImportSource,
   ImportStage,
+  modelOutcomeOf,
+  outageAnnotations,
   RecipeCatalogue,
   linkStepReferences,
   usesFromMentions
@@ -59,23 +64,75 @@ class ImportStopped extends Data.TaggedError("ImportStopped")<{
 
 const stop = (reason: ImportFailure) => new ImportStopped({ reason })
 
-const fetchFailure = (error: FetchError): ImportFailure => {
-  switch (error._tag) {
-    case "FetchRefused":
-      return "unsupportedSource"
-    case "FetchTooLarge":
-      return "tooLarge"
-    case "FetchTimedOut":
-      return "timedOut"
-    case "FetchFailed":
-      return "sourceUnavailable"
+/** Logs one failed outside request, once, and stops the job with it. */
+const outside = (failure: ImportOutage, status?: number) => {
+  const { cause, service } = importOutages[failure]
+  return Effect.logWarning("import source failed").pipe(
+    Effect.annotateLogs(outageAnnotations(service, cause, status)),
+    Effect.andThen(Effect.fail(stop(failure)))
+  )
+}
+
+/** A website that answers with an error status: gone, having trouble, asking to slow down, or turning refood away. */
+const statusFailure = (status: number) => {
+  if (status === 404 || status === 410) {
+    return Effect.fail(stop("sourceUnavailable"))
+  }
+  switch (causeOfStatus(status)._tag) {
+    case "Busy":
+      return outside("siteBusy", status)
+    case "Silent":
+      return outside("siteSilent", status)
+    case "Broken":
+      return outside("siteBroken", status)
+    case "Refused":
+    case "Unclear":
+    case "Blocked":
+    case "Internal":
+    case "NeedsMember":
+      return outside("siteBlocked", status)
   }
 }
 
-const modelFailure = (error: AiError.AiError): ImportFailure =>
-  error.reason._tag === "InvalidOutputError" || error.reason._tag === "StructuredOutputError"
-    ? "noRecipeFound"
-    : "modelUnavailable"
+const pageFailure = (error: FetchError): Effect.Effect<never, ImportStopped> => {
+  switch (error._tag) {
+    case "FetchRefused":
+      return Effect.fail(stop("unsupportedSource"))
+    case "FetchTooLarge":
+      return Effect.fail(stop("tooLarge"))
+    case "FetchTimedOut":
+      return outside("siteSilent")
+    case "FetchFailed":
+      switch (error.reason) {
+        // A name that does not resolve is a link that leads nowhere.
+        case "dns":
+          return Effect.fail(stop("sourceUnavailable"))
+        case "network":
+          return outside("siteSilent")
+        case "status":
+          return error.status === undefined ? outside("siteBroken") : statusFailure(error.status)
+      }
+  }
+}
+
+const modelFailure = (error: AiError.AiError): Effect.Effect<never, ImportStopped> => {
+  const outcome = modelOutcomeOf(error.reason)
+  switch (outcome) {
+    case "quotaExhausted":
+      return Effect.logWarning("import source failed").pipe(
+        Effect.annotateLogs({ service: "model", cause: outcome }),
+        Effect.andThen(Effect.fail(stop(outcome)))
+      )
+    // The provider's rules kept the model from reading this one.
+    case "replyIncomplete":
+      return Effect.fail(stop("modelUnavailable"))
+    case "modelSilent":
+    case "modelBroken":
+    case "modelBusy":
+    case "modelRefused":
+      return outside(outcome)
+  }
+}
 
 /** Decodes a page in the charset its header or `<meta>` names, else UTF-8. */
 const decodePage = (body: Uint8Array, charset: string | undefined): string => {
@@ -219,8 +276,8 @@ export class ImportJob extends Context.Service<
           timeout: Duration.Input
         ) =>
           call.pipe(
-            Effect.mapError((error) => stop(modelFailure(error))),
-            Effect.timeoutOrElse({ duration: timeout, orElse: () => Effect.fail(stop("timedOut")) }),
+            Effect.catch(modelFailure),
+            Effect.timeoutOrElse({ duration: timeout, orElse: () => outside("modelSilent") }),
             Effect.flatMap((response) =>
               response.value.found ? Effect.succeed(response.value) : Effect.fail(stop("noRecipeFound"))
             )
@@ -269,13 +326,14 @@ export class ImportJob extends Context.Service<
           fetch
             .get(url, { timeout: limits.pageTimeout, maxBytes: limits.pageBytes, contentTypes: pageContentTypes })
             .pipe(
-              Effect.mapError((error) => stop(fetchFailure(error))),
+              Effect.catch(pageFailure),
               Effect.map((fetched) => ({ html: decodePage(fetched.body, fetched.charset), url: fetched.url.href }))
             )
 
         const readPhoto = (path: string) =>
           files.readFile(path).pipe(
-            Effect.mapError(() => stop("sourceUnavailable")),
+            // The upload is a file refood wrote itself.
+            Effect.mapError(() => stop("internal")),
             Effect.flatMap((bytes) =>
               bytes.length > limits.photoBytes
                 ? Effect.fail(stop("tooLarge"))

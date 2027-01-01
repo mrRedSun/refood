@@ -89,7 +89,23 @@ export const ImportFailure = Schema.Literals([
   "noRecipeFound",
   "modelUnavailable",
   "timedOut",
-  "cancelled"
+  "cancelled",
+  // Saved with ImportJobs: values are only ever added.
+  "siteSilent",
+  "siteBroken",
+  "siteBusy",
+  "siteBlocked",
+  "videoSiteSilent",
+  "videoSiteBroken",
+  "videoSiteBusy",
+  "videoSiteBlocked",
+  "videoSiteUnclear",
+  "modelSilent",
+  "modelBroken",
+  "modelBusy",
+  "modelRefused",
+  "quotaExhausted",
+  "internal"
 ])
 export type ImportFailure = typeof ImportFailure.Type
 

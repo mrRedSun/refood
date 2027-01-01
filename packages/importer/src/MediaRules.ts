@@ -142,6 +142,7 @@ export const ffmpegArgs = (
 
 export type ToolFailureReason =
   | "rateLimited"
+  | "serverError"
   | "forbidden"
   | "loginRequired"
   | "unavailable"
@@ -156,6 +157,8 @@ export const classifyStderr = (stderr: string): ToolFailureReason => {
   const text = stderr.toLowerCase()
   const rules: readonly (readonly [RegExp, ToolFailureReason])[] = [
     [/http error 429|rate.?limit|too many requests/u, "rateLimited"],
+    // Before "unavailable", which a 503 says too.
+    [/http error 5\d\d/u, "serverError"],
     [/http error 403|\bforbidden\b/u, "forbidden"],
     [/\blog ?in\b|login required|authentication|\bcookies\b/u, "loginRequired"],
     [/http error 404|\bnot found\b|\bunavailable\b|private video/u, "unavailable"],

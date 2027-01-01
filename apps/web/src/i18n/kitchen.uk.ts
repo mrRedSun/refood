@@ -1,4 +1,4 @@
-import { aiLimitText, modelFailureTexts } from "@refood/domain"
+import { aiLimitText, importOutageTexts, modelFailureTexts, outageText } from "@refood/domain"
 import type { KitchenStrings } from "./kitchen.ts"
 import { countOf, formatDateTime, formatNumber, formatTime, pluralForm } from "./plural.ts"
 
@@ -30,7 +30,9 @@ export const kitchenUk: KitchenStrings = {
     reload: "Завантажити свіжу",
     photoUnsupported: "Це не зображення JPEG, PNG чи WebP.",
     photoTooLarge: "Зображення завелике.",
-    photoUnavailable: "Не вдалося завантажити це фото. Спробуйте інше."
+    photoUnavailable: "Не вдалося завантажити це фото. Спробуйте інше.",
+    photoBlocked: "Той сайт не дозволяє refood прочитати це фото. Збережіть його на пристрій і завантажте як файл.",
+    photoOutage: (outage) => outageText("photos", outage, "uk")
   },
   library: {
     searchLabel: "Пошук рецептів",
@@ -196,13 +198,15 @@ export const kitchenUk: KitchenStrings = {
       Failed: "Імпорт зупинено"
     },
     failures: {
+      ...importOutageTexts("uk"),
       unsupportedSource: "Такі джерела не підтримуються.",
-      sourceUnavailable: "Не вдалося відкрити джерело.",
+      sourceUnavailable:
+        "За цим посиланням немає чого прочитати. Можливо, воно приватне або видалене. Перевірте посилання.",
       tooLarge: "Файл завеликий.",
       tooLong: "Відео задовге.",
       noRecipeFound: "Рецепта там не знайдено.",
-      modelUnavailable: "Шеф зараз недоступний. Спробуйте пізніше.",
-      timedOut: "Імпорт тривав надто довго.",
+      modelUnavailable: "Шефу не вдалося прочитати цей рецепт. Вставте його текст або додайте фото.",
+      timedOut: "Імпорт тривав надто довго. Спробуйте ще раз.",
       cancelled: "Ви скасували імпорт."
     },
     videoLimit: (length) => `Можна щонайбільше ${length}.`,
@@ -227,7 +231,6 @@ export const kitchenUk: KitchenStrings = {
     search: "Шукати",
     previewsFailed: "Фото не завантажилися.",
     none: "Фото з вільною ліцензією не знайдено. Завантажте своє або вставте посилання.",
-    unavailable: (sources) => `Не відповіли: ${sources}.`,
     englishOnly: (source) => `У ${source} шукаємо лише англійською.`,
     fromPixabay: "Фото надає Pixabay",
     choose: (title) => `Вибрати фото «${title}»`,

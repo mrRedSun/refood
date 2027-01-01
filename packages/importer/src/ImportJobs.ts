@@ -147,7 +147,7 @@ export class ImportJobs extends Context.Service<
               Stream.runForEach((update) => publish(id, job, update)),
               // A defect in the pipeline must not leave a subscriber waiting forever.
               Effect.catchDefect(() =>
-                publish(id, job, ImportUpdate.cases.Failed.make({ reason: "sourceUnavailable" })).pipe(
+                publish(id, job, ImportUpdate.cases.Failed.make({ reason: "internal" })).pipe(
                   Effect.andThen(Effect.logError("import job died"))
                 )
               ),

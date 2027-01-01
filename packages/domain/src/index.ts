@@ -1,4 +1,5 @@
 export * from "./AgentEvent.ts"
+export * from "./ImportOutage.ts"
 export * from "./Api.ts"
 export * from "./AvatarApi.ts"
 export * from "./Calendar.ts"

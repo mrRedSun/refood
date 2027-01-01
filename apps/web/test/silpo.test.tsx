@@ -74,7 +74,7 @@ describe("Silpo in Profile", () => {
     ],
     [
       new SilpoOAuthUnavailable({ failure: ServiceCause.cases.Refused.make({}) }),
-      "refood couldn't work with Silpo. This is a fault in refood, not in Silpo or your account. Trying again won't help for now."
+      "refood couldn't reach Silpo because of a fault on our side. Silpo and your account are not the cause. Trying again won't help until we fix it."
     ],
     [new SilpoNotConfigured(), "Silpo isn't set up on this server."]
   ])("says why connecting didn't start", async (failure, words) => {

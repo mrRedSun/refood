@@ -294,12 +294,13 @@ export const RecipeHandlers = HttpApiBuilder.group(
               : Option.none<string>()
           const dish =
             query.q === undefined ? dishOf(title, { en: Option.getOrUndefined(english) }) : { title: query.q }
-          const { candidates, unavailable, englishOnly } = yield* photos.find(
+          const { candidates, unavailable, outage, englishOnly } = yield* photos.find(
             dish,
             query.q === undefined ? "picker" : "words"
           )
           return {
             unavailable,
+            ...(outage === undefined ? {} : { outage }),
             englishOnly,
             // No source's image address reaches the browser: both are the preview refood serves.
             candidates: candidates.map((candidate) => {
@@ -320,7 +321,7 @@ export const RecipeHandlers = HttpApiBuilder.group(
           })
         }).pipe(
           Effect.catchTags({
-            SourceUnavailable: () => Effect.fail(new PhotoSourceUnavailable()),
+            SourceUnavailable: ({ outage }) => Effect.fail(new PhotoSourceUnavailable({ outage })),
             FetchRefused: (error) => Effect.fail(fetchFailure(error)),
             FetchTooLarge: (error) => Effect.fail(fetchFailure(error)),
             FetchTimedOut: (error) => Effect.fail(fetchFailure(error)),

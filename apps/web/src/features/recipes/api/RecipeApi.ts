@@ -10,6 +10,7 @@ import {
   type PhotoRef,
   type PhotoSearchResult,
   type PhotoSourceName,
+  type ServiceCause,
   type RecipeContent,
   type RecipeId,
   type RecipeImage,
@@ -67,6 +68,7 @@ export interface PhotoOffer {
 export interface PhotoSearch {
   readonly offers: readonly PhotoOffer[]
   readonly unavailable: readonly PhotoSourceName[]
+  readonly outage?: ServiceCause
   /** Not asked, because they search in English only. */
   readonly englishOnly: readonly PhotoSourceName[]
 }
@@ -101,7 +103,9 @@ export class TranslationLimited extends Data.TaggedError("TranslationLimited")<{
   readonly retryAfterSeconds: number
 }> {}
 export class PhotoRejected extends Data.TaggedError("PhotoRejected")<{
-  readonly reason: "unsupported" | "tooLarge" | "unavailable"
+  readonly reason: "unsupported" | "tooLarge" | "unavailable" | "blocked"
+  /** Why the photo service did not give the photo, when that is the reason. */
+  readonly outage?: ServiceCause
 }> {}
 
 export type RecipeFailure = ApiUnavailable | SignInRequired | HouseholdRequired | RecipeGone
@@ -218,6 +222,7 @@ const toPhotoSearch = (result: PhotoSearchResult): PhotoSearch => ({
     }
   })),
   unavailable: result.unavailable,
+  ...(result.outage === undefined ? {} : { outage: result.outage }),
   englishOnly: result.englishOnly
 })
 
@@ -401,9 +406,11 @@ export class RecipeApi extends Context.Service<RecipeApi, RecipeApiShape>()("@re
                 RecipeNotFound: gone,
                 ImageUnsupported: () => Effect.fail(new PhotoRejected({ reason: "unsupported" })),
                 ImageTooLarge: () => Effect.fail(new PhotoRejected({ reason: "tooLarge" })),
-                ImageUnavailable: () => Effect.fail(new PhotoRejected({ reason: "unavailable" })),
+                ImageUnavailable: ({ reason }) =>
+                  Effect.fail(new PhotoRejected({ reason: reason === "blocked" ? "blocked" : "unavailable" })),
                 PhotoNotFound: () => Effect.fail(new PhotoRejected({ reason: "unavailable" })),
-                PhotoSourceUnavailable: () => Effect.fail(new PhotoRejected({ reason: "unavailable" }))
+                PhotoSourceUnavailable: ({ outage }) =>
+                  Effect.fail(new PhotoRejected({ reason: "unavailable", outage }))
               })
             )
           },

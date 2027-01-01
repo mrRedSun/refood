@@ -120,7 +120,7 @@ export const describeFailure = (failure: ToolFailure): string => {
     case "PhotoNotFound":
       return "That photo is no longer at its source, or its licence is not one refood accepts. Set another offer."
     case "PhotoSourceUnavailable":
-      return "The photo sites are busy right now, so the photo was not set."
+      return `${outageText("photos", failure.outage, "en")} The photo was not set.`
     case "ImageUnavailable":
     case "ImageTooLarge":
     case "ImageUnsupported":

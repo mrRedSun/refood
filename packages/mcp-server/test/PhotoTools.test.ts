@@ -18,7 +18,8 @@ import {
   PhotoRef,
   type PhotoSourceName,
   RecipeContent,
-  RecipeId
+  RecipeId,
+  ServiceCause
 } from "@refood/domain"
 import { PhotoSearch, SourceUnavailable } from "@refood/importer"
 import { Duration, Effect, FileSystem, Layer, Option, Path, Match, Schema } from "effect"
@@ -99,7 +100,14 @@ const FakeSearch = Layer.effect(
           }),
         resolve: (wanted) =>
           sources.down
-            ? Effect.fail(new SourceUnavailable({ source: "wikimediaCommons", reason: "status-503", cause: "test" }))
+            ? Effect.fail(
+                new SourceUnavailable({
+                  source: "wikimediaCommons",
+                  reason: "status-503",
+                  outage: ServiceCause.cases.Broken.make({}),
+                  cause: "test"
+                })
+              )
             : Effect.sync(() =>
                 Match.valueTags(wanted, {
                   Commons: ({ file }) =>

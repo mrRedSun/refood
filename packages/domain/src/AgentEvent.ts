@@ -228,6 +228,66 @@ export const modelCauses: Readonly<Record<ModelFailure, ServiceCause>> = {
   modelRefused: ServiceCause.cases.Refused.make({})
 }
 
+/** Why a model call failed, by the tag of the provider library's reason. */
+export type ModelErrorReason =
+  | { readonly _tag: "NetworkError"; readonly reason: string }
+  | {
+      readonly _tag:
+        | "RateLimitError"
+        | "InternalProviderError"
+        | "UnknownError"
+        | "InvalidResponseError"
+        | "InvalidOutputError"
+        | "StructuredOutputError"
+        | "QuotaExhaustedError"
+        | "ContentPolicyError"
+        | "ToolNotFoundError"
+        | "ToolParameterValidationError"
+        | "AuthenticationError"
+        | "InvalidRequestError"
+        | "InvalidUserInputError"
+        | "RequestRejectedError"
+        | "UnsupportedSchemaError"
+        | "InvalidToolResultError"
+        | "ToolResultEncodingError"
+        | "ToolConfigurationError"
+        | "ToolkitRequiredError"
+    }
+
+/** The one place the model provider's errors become what a Member is told. */
+export const modelOutcomeOf = (reason: ModelErrorReason): ModelFailure | "quotaExhausted" | "replyIncomplete" => {
+  switch (reason._tag) {
+    case "NetworkError":
+      return reason.reason === "TransportError" ? "modelSilent" : "modelRefused"
+    case "RateLimitError":
+      return "modelBusy"
+    // An answer that cannot be read passes too: the turn asks again by itself.
+    case "InternalProviderError":
+    case "UnknownError":
+    case "InvalidResponseError":
+    case "InvalidOutputError":
+    case "StructuredOutputError":
+      return "modelBroken"
+    case "QuotaExhaustedError":
+      return "quotaExhausted"
+    // No answer worth having: refused by the provider's rules, or the model's own slip.
+    case "ContentPolicyError":
+    case "ToolNotFoundError":
+    case "ToolParameterValidationError":
+      return "replyIncomplete"
+    case "AuthenticationError":
+    case "InvalidRequestError":
+    case "InvalidUserInputError":
+    case "RequestRejectedError":
+    case "UnsupportedSchemaError":
+    case "InvalidToolResultError":
+    case "ToolResultEncodingError":
+    case "ToolConfigurationError":
+    case "ToolkitRequiredError":
+      return "modelRefused"
+  }
+}
+
 /** What a Member reads for each, the same in every client. */
 export const modelFailureTexts = (locale: Locale): Readonly<Record<ModelFailure, string>> => ({
   modelSilent: outageText("model", modelCauses.modelSilent, locale),
