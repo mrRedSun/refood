@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, screen, waitFor } from "@testing-library/react"
+import { userEvent } from "@testing-library/user-event"
 import { ChatMessage } from "@refood/domain"
 import { Effect, Schema, Stream } from "effect"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -111,5 +112,13 @@ describe("the button to the newest message", () => {
     await scroll()
     end("far")
     expect(button()).toBeNull()
+  })
+
+  it("comes with a reply written out of sight, though nothing was scrolled", async () => {
+    await open()
+    await userEvent.type(screen.getByRole("textbox", { name: "Message to the chef" }), "More")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    end("far")
+    expect(screen.queryByRole("button", { name: "Scroll to the reply being written" })).not.toBeNull()
   })
 })

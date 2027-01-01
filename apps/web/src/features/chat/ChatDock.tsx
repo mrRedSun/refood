@@ -31,7 +31,8 @@ export const ChatDock = ({
     end,
     dock,
     session.history === "ready" && session.conversation.length > 0,
-    session.conversation.length
+    session.conversation.length,
+    session.streaming
   )
 
   // A button that goes with the focus on it leaves the focus on the conversation it moved.

@@ -19,6 +19,24 @@ const endOf = (box: Element): number => box.scrollHeight - box.clientHeight
 /** A document's own scrolling is heard on the window. */
 const eventsOf = (box: Element): Window | Element => (box === document.scrollingElement ? window : box)
 
+/** Reports whether `mark` is within `margin` pixels below the scroller's bottom edge, on each change. */
+const watcher = (
+  box: Element,
+  mark: Element,
+  margin: number,
+  report: (inView: boolean) => void
+): IntersectionObserver => {
+  const observer = new IntersectionObserver(
+    (found) => {
+      const last = found.at(-1)
+      if (last !== undefined) report(last.isIntersecting)
+    },
+    { root: box === document.scrollingElement ? null : box, rootMargin: `0px 0px ${String(margin)}px 0px` }
+  )
+  observer.observe(mark)
+  return observer
+}
+
 export interface ToNewest {
   /** Whether the button belongs on the screen. */
   readonly shown: boolean
@@ -28,13 +46,15 @@ export interface ToNewest {
 /**
  * `end` is the mark just after the conversation and `dock` the composer's holder under it. `ready` is
  * false while a chat loads or has nothing in it, and `entries` counts its messages: a new one is the
- * Member's own, which the view is then taken to, so following ends.
+ * Member's own, which the view is then taken to, so following ends. While a reply is `writing`, the
+ * Member has sent here, so the button need not wait for them to move.
  */
 export const useToNewest = (
   end: RefObject<HTMLElement | null>,
   dock: RefObject<HTMLElement | null>,
   ready: boolean,
-  entries: number
+  entries: number,
+  writing: boolean
 ): ToNewest => {
   const [away, setAway] = useState(false)
   // A chat starts at its top, so the button waits for the Member to have moved.
@@ -42,6 +62,7 @@ export const useToNewest = (
   const motion = useRef<Motion>(still)
   const touching = useRef(false)
   const reduced = usePrefersReducedMotion()
+  if (ready && writing && !moved) setMoved(true)
 
   const stop = useCallback(() => {
     if (motion.current._tag === "Travelling") window.cancelAnimationFrame(motion.current.frame)
@@ -154,6 +175,14 @@ export const useToNewest = (
       },
       passive
     )
+    // Opening something in the conversation makes it grow, which is not the reply to keep up with.
+    events.addEventListener(
+      "click",
+      (event) => {
+        if (event.target instanceof Node && mark.previousElementSibling?.contains(event.target) === true) stop()
+      },
+      passive
+    )
     window.addEventListener(
       "keydown",
       (event) => {
@@ -197,22 +226,4 @@ export const useToNewest = (
   }, [end, stop, reduced])
 
   return { shown: ready && moved && away, go }
-}
-
-/** Reports whether `mark` is within `margin` pixels below the scroller's bottom edge, on each change. */
-const watcher = (
-  box: Element,
-  mark: Element,
-  margin: number,
-  report: (inView: boolean) => void
-): IntersectionObserver => {
-  const observer = new IntersectionObserver(
-    (found) => {
-      const last = found.at(-1)
-      if (last !== undefined) report(last.isIntersecting)
-    },
-    { root: box === document.scrollingElement ? null : box, rootMargin: `0px 0px ${String(margin)}px 0px` }
-  )
-  observer.observe(mark)
-  return observer
 }
