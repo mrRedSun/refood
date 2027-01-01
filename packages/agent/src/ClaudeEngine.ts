@@ -43,6 +43,8 @@ export type ClaudeEnding =
     }
 
 const serverName = "refood"
+/** Claude Code compacts a turn's session as it nears this many tokens, and not the model's whole window. */
+const autoCompactWindow = 250_000
 const prefix = `mcp__${serverName}__`
 
 class GaveUp extends Data.TaggedError("GaveUp")<{ readonly failure: ClaudeFailure }> {}
@@ -152,6 +154,7 @@ const environment = (
   CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK: "1",
   CLAUDE_CODE_MAX_RETRIES: "2",
   CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(maxOutputTokens),
+  CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(autoCompactWindow),
   CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY: String(readsAtOnce),
   // refood's descriptions and results are longer than Claude Code's defaults for MCP.
   CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH: "20000",
