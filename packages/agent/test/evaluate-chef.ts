@@ -18,16 +18,19 @@
 // EVAL_GO_ON_RUNS to go on, which must bring the stopped work back.
 // EVAL_SUGGEST_RUNS=1 asks the twenty fixed requests for new Recipes that many times and ends with
 // the refusals by rule and the seconds to the first and the last card, to compare a change to the
-// suggestions before and after.
+// suggestions before and after. With REFOOD_CHEF_ENGINE=claude-agent-sdk and REFOOD_CLAUDE_API_KEY
+// or REFOOD_CLAUDE_API_KEY_FILE set, as the live chef runs, these questions and the default ones are answered by Claude
+// (`REFOOD_CLAUDE_*`, `.env.example`); the other groups stay on the `MODEL_*` model.
 // EVAL_NOTE_RUNS=10 has that many chats each, half in each language, for a lasting wish (one note
 // added), a correction of a note the Household has (that note edited or removed, none added), a
 // request for this time only (no note) and a wish in a chat that read outside text (a button, and no
 // word of failure or of a page), and prints what was saved and what the chef said in each.
 import { todayAt } from "@refood/domain"
+import { NodeFileSystem } from "@effect/platform-node"
 import { Config, DateTime, Duration, Effect, Layer, Option } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
-import { ModelProviderLive, ModelProviderSettings } from "../src/index.ts"
+import { ChefEngineSettings, ClaudeCode, ModelProviderLive, ModelProviderSettings } from "../src/index.ts"
 import { evaluate, questions, saveQuestions, suggestionRequests, summary } from "./support/chefEvaluation.ts"
 import { evaluateGroup, type Group } from "./support/kitchenEvaluation.ts"
 import { evaluateNotes } from "./support/notesEvaluation.ts"
@@ -57,9 +60,21 @@ const program = Effect.gen(function* () {
     goOn: yield* Config.Int("EVAL_GO_ON_RUNS").pipe(Config.withDefault(0))
   }
   const noteRuns = yield* Config.Int("EVAL_NOTE_RUNS").pipe(Config.withDefault(0))
+  const engine = yield* ChefEngineSettings
+  const chef =
+    engine._tag === "Claude" && Option.isSome(engine.apiKey)
+      ? Option.some(Layer.merge(Layer.succeed(ChefEngineSettings, engine), ClaudeCode.layer))
+      : Option.none()
   console.log(
     `Model ${settings.primary.model}, reasoning effort ${Option.getOrElse(settings.primary.reasoningEffort, () => "the provider's default")}`
   )
+  if (engine._tag === "Claude") {
+    console.log(
+      Option.isSome(chef)
+        ? `Chef questions answered by Claude ${engine.model}, effort ${engine.effort}`
+        : "REFOOD_CHEF_ENGINE asks for Claude but no REFOOD_CLAUDE_API_KEY is set: the chef questions stay on the model above"
+    )
+  }
   if (noteRuns > 0) {
     yield* evaluateNotes(Model, {
       runs: noteRuns,
@@ -101,6 +116,7 @@ const program = Effect.gen(function* () {
   const measured = yield* evaluate(Model, {
     concurrency,
     patience: Duration.seconds(patience),
+    ...Option.match(chef, { onNone: () => ({}), onSome: (layer) => ({ chef: layer }) }),
     asked:
       suggestRuns > 0
         ? Array.from({ length: suggestRuns }, () => suggestionRequests).flat()
@@ -126,7 +142,9 @@ const program = Effect.gen(function* () {
   }
   return failed === 0 ? 0 : 1
 }).pipe(
-  Effect.provide(ModelProviderSettings.layer),
+  Effect.provide(
+    Layer.merge(ModelProviderSettings.layer, ChefEngineSettings.layer.pipe(Layer.provide(NodeFileSystem.layer)))
+  ),
   // A settings error may repeat a value, so it is not printed.
   Effect.catch(() =>
     Effect.sync(() => {

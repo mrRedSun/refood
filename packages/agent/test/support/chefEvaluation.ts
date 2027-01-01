@@ -4,7 +4,7 @@ import { Clock, Duration, Effect, Layer, Logger, Option, References, Schema, Str
 import type { LanguageModel } from "effect/ai"
 import { randomUUID } from "node:crypto"
 import { saveSuggestionTool } from "@refood/mcp-server"
-import { AgentRuntime } from "../../src/index.ts"
+import { AgentRuntime, type ChefEngineSettings, type ClaudeCode } from "../../src/index.ts"
 import { fakeKitchen, type fakeThreads, owner, world } from "../fakes.ts"
 
 // Asks the real chef a fixed set of questions over an empty kitchen, and measures what a Member
@@ -155,14 +155,17 @@ export const measure = <R>(
     definitions: [saveSuggestionTool({ save: () => Effect.die("unused") })]
   }).layer,
   // The thread the question is asked in; an empty one without it.
-  threads?: ReturnType<typeof fakeThreads>
+  threads?: ReturnType<typeof fakeThreads>,
+  // The engine that answers, Claude's with its settings; the OpenCode engine over `model` without it.
+  chef?: Layer.Layer<ChefEngineSettings | ClaudeCode>
 ) =>
   Effect.gen(function* () {
     const log = turnLog()
     const { layer } = world({
       model: { layer: Layer.succeedContext(yield* Layer.build(model)), asked: [] },
       mcp,
-      ...(threads === undefined ? {} : { threads })
+      ...(threads === undefined ? {} : { threads }),
+      ...(chef === undefined ? {} : { chef })
     })
     const started = yield* Clock.currentTimeMillis
     let firstText = Option.none<number>()
@@ -249,12 +252,13 @@ export const evaluate = <R>(
     readonly patience: Duration.Duration
     readonly print: (line: string) => void
     readonly asked?: readonly Question[]
+    readonly chef?: Layer.Layer<ChefEngineSettings | ClaudeCode>
   }
 ) =>
   Effect.forEach(
     options.asked ?? questions,
     (question) =>
-      Effect.tap(measure(model, question, options.patience), (measured) =>
+      Effect.tap(measure(model, question, options.patience, undefined, undefined, options.chef), (measured) =>
         Effect.sync(() => {
           options.print(report(measured))
         })

@@ -6,6 +6,7 @@ import { callsTools, says, scriptedModel } from "./fakes.ts"
 import { evaluate, measure, questions, report, suggestionRequests, summary } from "./support/chefEvaluation.ts"
 import { judge, namedDays, placesCardAbove } from "./support/kitchenEvaluation.ts"
 import { evaluateStops, judgeStop, stopKinds, stoppedThread, stopTools } from "./support/stopEvaluation.ts"
+import { fakeClaude } from "./support/fakeClaude.ts"
 import { omelette, suggest } from "./support/recipes.ts"
 
 const egg = { locale: "uk", message: "Запропонуй одну страву з яєць." } as const
@@ -53,6 +54,26 @@ describe("the chef's evaluation", () => {
       assert.notInclude(printed, "first card: never")
       assert.strictEqual(suggestionRequests.length, 20)
       assert.strictEqual(suggestionRequests.filter((request) => request.locale === "uk").length, 10)
+    })
+  )
+
+  it.effect("measures a turn the Claude engine answers, as the live chef runs", () =>
+    Effect.gen(function* () {
+      const claude = fakeClaude([callsTools(suggest(omelette())), says("Ось.")])
+
+      const measured = yield* measure(
+        scriptedModel(says("[the other engine]")).layer,
+        egg,
+        Duration.seconds(150),
+        undefined,
+        undefined,
+        claude.layer
+      )
+
+      assert.strictEqual(measured.outcome, "done")
+      assert.deepStrictEqual(measured.dishes, ["Omelette"])
+      assert.notInclude(measured.text, "the other engine")
+      assert.isTrue(Option.isSome(measured.lastCard))
     })
   )
 
