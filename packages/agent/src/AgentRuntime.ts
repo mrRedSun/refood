@@ -951,12 +951,12 @@ export class AgentRuntime extends Context.Service<
             (emit, session) =>
               Effect.gen(function* () {
                 // Claimed before it runs, so that a second tap, here or elsewhere, applies nothing.
-                const claimed = yield* stored(threads.claimProposal(viewer, proposal, cardId))
-                if (Option.isNone(claimed)) {
-                  return yield* Effect.fail(stop("actionFailed", "the proposal is no longer waiting"))
-                }
-                const action = asProposed(claimed.value.action)
-                const release = stored(threads.releaseProposals(viewer, claimed.value.cardIds))
+                const claimed = yield* Effect.flatMap(
+                  stored(threads.claimProposal(viewer, proposal, cardId)),
+                  (found) => Effect.fromOption(found, () => stop("actionFailed", "the proposal is no longer waiting"))
+                )
+                const action = asProposed(claimed.action)
+                const release = stored(threads.releaseProposals(viewer, claimed.cardIds))
                 const tool = byName.get(action.tool)
                 const input = action.input
                 if (tool === undefined || tool.readOnly || !isInput(input)) {
