@@ -10,6 +10,7 @@ import {
   type PantryUnitMismatch,
   type PantryUnitNotConvertible,
   type CatalogueUnavailable,
+  type ChatPhotoNotFound,
   type CheckpointNotUndoable,
   McpScope,
   outageText,
@@ -45,6 +46,11 @@ export class TaintedTurnToolRefused extends Schema.TaggedError<TaintedTurnToolRe
   tool: Schema.String
 }) {}
 
+/** A change asked for while a photo is being read, which has no button to offer in its place. */
+export class PhotoTurnToolRefused extends Schema.TaggedError<PhotoTurnToolRefused>()("PhotoTurnToolRefused", {
+  tool: Schema.String
+}) {}
+
 export class UnknownTool extends Schema.TaggedError<UnknownTool>()("UnknownTool", { tool: Schema.String }) {}
 
 /** The arguments do not match the tool's input schema. `detail` names fields, never stored data. */
@@ -62,10 +68,12 @@ export class ToolCrashed extends Schema.TaggedError<ToolCrashed>()("ToolCrashed"
 export type ToolFailure =
   | MissingScope
   | TaintedTurnToolRefused
+  | PhotoTurnToolRefused
   | UnknownTool
   | InvalidToolInput
   | TargetWeekNotEmpty
   | ImportJobsBusy
+  | ChatPhotoNotFound
   | PhotoRefusal
   | SuggestionNotFound
   | ToolCrashed
@@ -107,6 +115,10 @@ export const describeFailure = (failure: ToolFailure): string => {
       return `This token lacks the scope ${failure.scopes.join(", ")}. Ask the Member to connect again and grant it.`
     case "TaintedTurnToolRefused":
       return `${failure.tool} is refused because this turn read imported or outside content. Propose the change and let the Member apply it in the app.`
+    case "ChatPhotoNotFound":
+      return "That photo is no longer in the chat."
+    case "PhotoTurnToolRefused":
+      return `${failure.tool} is not done in the turn that looks at a new photo, and nothing was changed. Say so in a sentence: the Member can ask for it in their next message.`
     case "UnknownTool":
       return `There is no tool named ${failure.tool}. List the tools and pick one.`
     case "InvalidToolInput":

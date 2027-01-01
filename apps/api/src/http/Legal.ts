@@ -55,6 +55,7 @@ const privacyCopy: Readonly<Record<Locale, LegalDocument>> = {
           "A profile picture, if you set one. It is re-encoded on the server without its metadata and shown to your Household only.",
           "Optional private Member body metrics (age, sex, height, weight, and activity level), used only to compute local Mifflin-St Jeor daily energy targets. They are never logged, never shown to other Household members, and never sent to AI models.",
           "Household content: recipes, uploaded or imported photos, recipe revisions, weekly plans, shopping lists, chat threads, and KitchenNotes.",
+          "Photos you add to a chat message. Each is re-encoded on the server without its metadata, such as where it was taken, and is shown to whoever can read that chat.",
           "Encrypted Сільпо OAuth tokens (AES-256-GCM) when a Member links their Сільпо account.",
           "Optional Telegram account link identifier when you connect the Telegram bot.",
           "OAuth and MCP client grants and hashed access or refresh tokens."
@@ -64,6 +65,7 @@ const privacyCopy: Readonly<Record<Locale, LegalDocument>> = {
         heading: "Retention and your control",
         items: [
           "Soft-deleted items, closed agent checkpoints, and deleted chat content are automatically purged after 7 days.",
+          "Deleting a chat removes its photos at once. A photo uploaded and never sent is removed after a day.",
           "Leaving a Household clears your private body metrics.",
           "You can disconnect Сільпо, unlink Telegram, and revoke MCP client access or personal tokens at any time."
         ]
@@ -81,7 +83,7 @@ const privacyCopy: Readonly<Record<Locale, LegalDocument>> = {
         ],
         items: [
           "Authelia OIDC for authentication.",
-          "The configured AI model provider, which receives chat messages, recipe text or images, and calculated macro targets — never your raw private body measurements.",
+          "The configured AI model provider, which receives chat messages, the photos you add to them, recipe text or images, and calculated macro targets — never your raw private body measurements.",
           "Сільпо MCP for product search and shopping cart sync only. Checkout and payment never happen in refood.",
           "Telegram Bot API, only if you link your Telegram account.",
           "YouTube or Instagram, only when you submit a video link to import a recipe.",
@@ -111,6 +113,7 @@ const privacyCopy: Readonly<Record<Locale, LegalDocument>> = {
           "Фото профілю, якщо ви його додали. Сервер перекодовує його без метаданих і показує лише вашому домогосподарству.",
           "Необов’язкові приватні параметри тіла учасника (вік, стать, зріст, вага, рівень активності) — використовуються лише локально для розрахунку добової потреби в енергії за формулою Міффліна — Сан-Жеора. Вони ніколи не потрапляють у журнали, не показуються іншим учасникам домогосподарства і не передаються моделям ШІ.",
           "Дані домогосподарства: рецепти, завантажені чи імпортовані фото, історія змін рецептів, тижневі плани, списки покупок, чати та кухонні нотатки (KitchenNotes).",
+          "Фото, які ви додаєте до повідомлення в чаті. Сервер перекодовує кожне без метаданих, зокрема без місця зйомки, і показує тим, хто може читати цей чат.",
           "Зашифровані OAuth-токени Сільпо (AES-256-GCM), якщо учасник під’єднав обліковий запис Сільпо.",
           "Необов’язковий ідентифікатор прив’язки Telegram, якщо ви під’єднали бота Telegram.",
           "Дозволи OAuth/MCP-клієнтів і хешовані токени доступу та оновлення."
@@ -120,6 +123,7 @@ const privacyCopy: Readonly<Record<Locale, LegalDocument>> = {
         heading: "Зберігання даних і ваш контроль",
         items: [
           "М’яко видалені елементи, закриті контрольні точки агента та видалені повідомлення чатів автоматично остаточно видаляються через 7 днів.",
+          "Видалення чату одразу видаляє його фото. Завантажене, але не надіслане фото видаляється за добу.",
           "Вихід із домогосподарства очищає ваші приватні параметри тіла.",
           "Ви можете в будь-який момент від’єднати Сільпо, відв’язати Telegram і відкликати доступ MCP-клієнтів або персональні токени."
         ]
@@ -137,7 +141,7 @@ const privacyCopy: Readonly<Record<Locale, LegalDocument>> = {
         ],
         items: [
           "Authelia OIDC — для автентифікації.",
-          "Налаштований провайдер моделі ШІ — отримує повідомлення чату, текст або зображення рецептів і розраховані цілі за макронутрієнтами, але ніколи не отримує вихідні приватні параметри тіла.",
+          "Налаштований провайдер моделі ШІ — отримує повідомлення чату, додані до них фото, текст або зображення рецептів і розраховані цілі за макронутрієнтами, але ніколи не отримує вихідні приватні параметри тіла.",
           "Сільпо MCP — лише для пошуку товарів і синхронізації кошика покупок. Оформлення замовлення та оплата ніколи не відбуваються в refood.",
           "Telegram Bot API — лише якщо ви прив’язали обліковий запис Telegram.",
           "YouTube або Instagram — лише коли ви самі передаєте посилання на відео для імпорту рецепта.",

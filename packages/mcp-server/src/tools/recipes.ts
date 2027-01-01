@@ -11,6 +11,8 @@ import {
   Locale,
   ImageSource,
   imageSourceOf,
+  KnownFoods,
+  MacroTotal,
   PhotoRef,
   PhotoSourceName,
   RecipeCatalogue,
@@ -23,6 +25,7 @@ import {
   RecipeView,
   RevisionConflict,
   RevisionEntry,
+  servingMacros,
   stepSentence,
   translatableFields,
   TranslationUnavailable
@@ -85,6 +88,9 @@ const view = (recipe: StoredRecipe): RecipeView => ({
   revisedAt: recipe.revisedAt
 })
 
+/** One Recipe as `get_recipe` answers it: with what a serving holds, computed as every screen does. */
+const CountedRecipe = Schema.Struct({ ...RecipeView.fields, nutritionPerServing: MacroTotal })
+
 export const saveSuggestionToolName = "save_suggestion"
 
 /** What `save_suggestion` answers. */
@@ -104,6 +110,7 @@ export const saveSuggestionTool = (suggestions: Pick<SuggestionStore["Service"],
     scopes: ["recipes:write"],
     readOnly: false,
     offeredTo: "chef",
+    proposable: true,
     // The card may hold what a marked turn wrote, so such a turn proposes the save.
     risk: "adopt",
     run: ({ cardId }, { change, householdId, memberId, threadId }) =>
@@ -165,6 +172,7 @@ export const recipeTools = Effect.gen(function* () {
   const translator = yield* RecipeTranslator
   const photos = yield* RecipePhotos
   const suggestions = yield* SuggestionStore
+  const foods = yield* KnownFoods
 
   /** The Recipe as the result's data, with its card. */
   const shown = (recipe: StoredRecipe, result: typeof trusted) =>
@@ -174,12 +182,20 @@ export const recipeTools = Effect.gen(function* () {
     ...recipeListTools,
     defineTool({
       name: "get_recipe",
-      description: `One Recipe with its current content, revision id and version. ${stepReferences}`,
+      description: `One Recipe with its current content, revision id and version, and nutritionPerServing: the figures screens show, approximate ones marked, Partial ones a lower bound naming what is not counted. ${stepReferences}`,
       input: Schema.Struct({ id: RecipeId }),
       scopes: ["recipes:read"],
       readOnly: true,
       run: ({ id }, { repositories }) =>
-        repositories.recipes.get(id).pipe(Effect.flatMap((recipe) => shown(recipe, untrusted)))
+        Effect.gen(function* () {
+          const recipe = yield* repositories.recipes.get(id)
+          const known = yield* foods.forLines(recipe.content.ingredients)
+          const data = yield* encoded(CountedRecipe, {
+            ...view(recipe),
+            nutritionPerServing: servingMacros(recipe.content, Option.none(), known)
+          })
+          return untrusted(data, recipeCard(recipe))
+        })
     }),
     defineTool({
       name: "create_recipe",
@@ -275,6 +291,7 @@ export const recipeTools = Effect.gen(function* () {
       input: Schema.Struct({ id: RecipeId, version: AggregateVersion }),
       scopes: ["recipes:write"],
       readOnly: false,
+      proposable: true,
       risk: "destructive",
       run: ({ id, version }, { repositories, change }) =>
         change(repositories.recipes.remove(id, version)).pipe(Effect.as(trusted({ deleted: id })))

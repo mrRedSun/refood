@@ -2,6 +2,8 @@ import {
   ChatCard,
   ChatCardId,
   ChatMessage,
+  ChatPhotoId,
+  ChatPhotoNotFound,
   ChatStoreUnavailable,
   ChatThread,
   ChatThreadId,
@@ -11,6 +13,7 @@ import {
   clipText,
   HouseholdId,
   MemberId,
+  type ProposedAction,
   RecipeId,
   ToolCard
 } from "@refood/domain"
@@ -57,11 +60,18 @@ const toCard = (row: typeof CardRow.Type): ChatCard => ({
   card: row.card._tag === "Suggestion" ? { ...row.card, savedAs: Option.fromNullOr(row.saved) } : row.card
 })
 
-const toMessage = (row: typeof MessageRow.Type, cards: readonly (typeof CardRow.Type)[]): ChatMessage => ({
+const PhotoRow = Schema.Struct({ id: ChatPhotoId, position: Schema.Int })
+
+const toMessage = (
+  row: typeof MessageRow.Type,
+  cards: readonly (typeof CardRow.Type)[],
+  photos: readonly (typeof PhotoRow.Type)[]
+): ChatMessage => ({
   author: row.author,
   text: row.text,
   at: row.at,
   holdsImported: row.holds_imported,
+  photos: photos.filter((photo) => photo.position === row.position).map((photo) => photo.id),
   cards: cards.filter((card) => card.position === row.position).map(toCard)
 })
 
@@ -134,6 +144,8 @@ const makeChatStore = Effect.gen(function* () {
       VALUES (${id}, ${threadId}, ${position}, ${ordinal}, ${encoded}::jsonb)
       ON CONFLICT (id) DO UPDATE
       SET card = CASE
+            -- A proposal tapped while its reply was still being written stays applied.
+            WHEN chat_cards.card->>'state' = 'applied' THEN chat_cards.card
             WHEN EXCLUDED.card->>'photo' IS NULL AND chat_cards.card->>'photo' IS NOT NULL
             THEN jsonb_set(EXCLUDED.card, '{photo}', chat_cards.card->'photo')
             ELSE EXCLUDED.card
@@ -178,6 +190,20 @@ const makeChatStore = Effect.gen(function* () {
             )
             RETURNING position
           `
+          for (const [ordinal, photo] of message.photos.entries()) {
+            // Only the Member's own photo that no message has yet; anything else fails the append.
+            const taken = yield* sql`
+              UPDATE chat_photos SET thread_id = ${id}, position = ${inserted[0]?.position ?? 0}, ordinal = ${ordinal}
+              WHERE id = ${photo}
+                AND member_id = ${viewer.memberId}
+                AND household_id = ${viewer.householdId}
+                AND thread_id IS NULL
+              RETURNING id
+            `
+            if (taken.length === 0) {
+              yield* new ChatPhotoNotFound()
+            }
+          }
           for (const [ordinal, card] of message.cards.entries()) {
             yield* putCard(id, card, inserted[0]?.position ?? 0, ordinal)
           }
@@ -190,7 +216,11 @@ const makeChatStore = Effect.gen(function* () {
           }
         })
       )
-      .pipe(Effect.mapError((error) => (error._tag === "ChatThreadNotFound" ? error : unavailable(error))))
+      .pipe(
+        Effect.mapError((error) =>
+          error._tag === "ChatThreadNotFound" || error._tag === "ChatPhotoNotFound" ? error : unavailable(error)
+        )
+      )
   })
 
   const setShared = Effect.fn("ChatThreadStore.setShared")(function* (
@@ -238,7 +268,27 @@ const makeChatStore = Effect.gen(function* () {
       ORDER BY c.position, c.ordinal
     `.pipe(Effect.mapError(unavailable))
     const cards = yield* Schema.decodeUnknownEffect(Schema.Array(CardRow))(cardRows).pipe(Effect.orDie)
-    return decoded.map((row) => toMessage(row, cards))
+    const photoRows = yield* sql`
+      SELECT id, position FROM chat_photos
+      WHERE thread_id = ${id} AND position >= ${first.position}
+      ORDER BY position, ordinal
+    `.pipe(Effect.mapError(unavailable))
+    const photos = yield* Schema.decodeUnknownEffect(Schema.Array(PhotoRow))(photoRows).pipe(Effect.orDie)
+    return decoded.map((row) => toMessage(row, cards, photos))
+  })
+
+  /** Hides the chat for good; what it held is purged after the undo window, its photos at once. */
+  const remove = Effect.fn("ChatThreadRepository.remove")(function* (viewer: ChatViewer, id: ChatThreadId) {
+    const rows = yield* sql`
+      UPDATE chat_threads
+      SET deleted_at = now()
+      WHERE id = ${id}
+        AND member_id = ${viewer.memberId}
+        AND household_id = ${viewer.householdId}
+        AND deleted_at IS NULL
+      RETURNING id
+    `.pipe(Effect.mapError(unavailable))
+    yield* firstRow(rows)
   })
 
   const list = Effect.fn("ChatThreadRepository.list")(function* (viewer: ChatViewer) {
@@ -319,13 +369,78 @@ const makeChatStore = Effect.gen(function* () {
     `.pipe(Effect.mapError(unavailable))
   })
 
+  const ClaimedRow = Schema.Struct({ id: ChatCardId, card: ToolCard })
+
+  /** The waiting proposal cards of the viewer's own threads, as a condition on `chat_cards c`. */
+  const waitingOf = (viewer: ChatViewer) => sql`
+    c.thread_id = t.id
+    AND t.member_id = ${viewer.memberId}
+    AND t.household_id = ${viewer.householdId}
+    AND t.deleted_at IS NULL
+    AND c.card->>'_tag' = 'Proposal'
+    AND c.card->>'state' = 'waiting'
+  `
+
+  const claimProposal = Effect.fn("ChatThreadStore.claimProposal")(function* (
+    viewer: ChatViewer,
+    action: ProposedAction,
+    cardId: Option.Option<ChatCardId>
+  ) {
+    const which = Option.match(cardId, {
+      onNone: () => sql`c.card->'action' = ${JSON.stringify(action)}::jsonb`,
+      // A cart change that a later message's cart change or cart proposal overtook no longer fits.
+      onSome: (id) => sql`
+        c.id = ${id}
+        AND NOT (
+          c.card->'action'->>'tool' = 'silpo_sync_cart' AND EXISTS (
+            SELECT 1 FROM chat_cards n
+            WHERE n.thread_id = c.thread_id AND n.position > c.position
+              AND (n.card->>'_tag' = 'CartChange' OR n.card->'action'->>'tool' = 'silpo_sync_cart')
+          )
+        )
+      `
+    })
+    // The update locks the row, so of two taps at once one finds it no longer waiting.
+    const rows = yield* sql`
+      UPDATE chat_cards c SET card = jsonb_set(c.card, '{state}', '"applied"')
+      FROM chat_threads t
+      WHERE ${waitingOf(viewer)} AND ${which}
+      RETURNING c.id, c.card
+    `.pipe(Effect.mapError(unavailable))
+    const claimed = yield* Schema.decodeUnknownEffect(Schema.Array(ClaimedRow))(rows).pipe(Effect.mapError(unavailable))
+    const cardIds = claimed.map((row) => row.id)
+    return Option.match(cardId, {
+      onNone: () => Option.some({ action, cardIds }),
+      onSome: () =>
+        Option.flatMap(Option.fromUndefinedOr(claimed[0]?.card), (card) =>
+          card._tag === "Proposal" ? Option.some({ action: card.action, cardIds }) : Option.none()
+        )
+    })
+  })
+
+  const releaseProposals = Effect.fn("ChatThreadStore.releaseProposals")(function* (
+    viewer: ChatViewer,
+    cardIds: readonly ChatCardId[]
+  ) {
+    if (cardIds.length === 0) return
+    yield* sql`
+      UPDATE chat_cards c SET card = jsonb_set(c.card, '{state}', '"waiting"')
+      FROM chat_threads t
+      WHERE c.thread_id = t.id AND t.member_id = ${viewer.memberId} AND t.household_id = ${viewer.householdId}
+        AND c.id IN ${sql.in([...cardIds])}
+    `.pipe(Effect.mapError(unavailable))
+  })
+
   return {
     get,
     create,
+    claimProposal,
+    releaseProposals,
     append,
     showCard,
     setShared,
     recent,
+    remove,
     list,
     createNew,
     forConversation,
@@ -357,6 +472,11 @@ export class ChatThreadRepository extends Context.Service<
       id: ChatThreadId,
       shared: boolean
     ) => Effect.Effect<ChatThread, ChatThreadNotFound | ChatStoreUnavailable>
+    /** Deletes the Member's own chat. */
+    readonly remove: (
+      viewer: ChatViewer,
+      id: ChatThreadId
+    ) => Effect.Effect<void, ChatThreadNotFound | ChatStoreUnavailable>
     readonly forConversation: (
       viewer: ChatViewer,
       conversationKey: string
@@ -377,6 +497,8 @@ export const ChatThreadStoreLive = Layer.effect(
       create: store.create,
       append: store.append,
       showCard: store.showCard,
+      claimProposal: store.claimProposal,
+      releaseProposals: store.releaseProposals,
       setShared: (viewer, id, shared) => Effect.asVoid(store.setShared(viewer, id, shared)),
       recent: store.recent
     })
@@ -393,6 +515,7 @@ export const ChatThreadRepositoryLive = Layer.effect(
       get: store.get,
       messages: store.recent,
       setShared: store.setShared,
+      remove: store.remove,
       forConversation: store.forConversation,
       resetConversation: store.resetConversation
     })

@@ -2,6 +2,7 @@ import {
   AggregateVersion,
   ChatCardId,
   ingredientKey,
+  ChatPhotoId,
   KitchenNoteId,
   Meal,
   MealSlot,
@@ -66,6 +67,7 @@ const ProposedChange = Schema.Union([
     })
   }),
   call("import_recipe_from_url", { url: Schema.NonEmptyString }),
+  call("import_recipe_from_photo", { photoId: ChatPhotoId }),
   call("update_pantry", { changes: Schema.NonEmptyArray(NamedPantryChange) })
 ])
 export type ProposedChange = typeof ProposedChange.Type
@@ -120,6 +122,7 @@ export const knownFor = (
     case "generate_shopping_list":
     case "update_kitchen_notes":
     case "import_recipe_from_url":
+    case "import_recipe_from_photo":
     case "update_pantry":
       return Effect.succeed(nothingKnown)
   }
@@ -326,6 +329,8 @@ export const describeChange = (
       return describeNote(change.input.change, shown.notes, words)
     case "import_recipe_from_url":
       return Option.some(described(proposal.importUrl(change.input.url)))
+    case "import_recipe_from_photo":
+      return Option.some(described(proposal.importPhoto))
     case "update_pantry":
       return Option.some(describePantry(change.input.changes, words))
   }

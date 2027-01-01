@@ -8,7 +8,7 @@ import { en } from "../src/i18n/en.ts"
 import { uk } from "../src/i18n/uk.ts"
 
 const event = Schema.decodeUnknownSync(AgentEvent)
-const sent = conversationReducer([], { _tag: "Sent", key: 0, text: "Plan dinner", at: 1_000, seed: 7 })
+const sent = conversationReducer([], { _tag: "Sent", key: 0, text: "Plan dinner", photos: [], at: 1_000, seed: 7 })
 const after = (...events: readonly (readonly [number, unknown])[]): AgentTurn => {
   const state = events.reduce<Conversation>(
     (current, [at, next]) => conversationReducer(current, { _tag: "Event", key: 1, event: event(next), at }),

@@ -41,6 +41,7 @@ export const householdTools = [
     input: Schema.Struct({ change: NoteChange }),
     scopes: ["kitchen-notes:write"],
     readOnly: false,
+    proposable: true,
     risk: "memory",
     run: ({ change: note }, { repositories, change }) => {
       switch (note._tag) {

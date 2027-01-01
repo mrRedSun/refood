@@ -1,17 +1,33 @@
 import type { ChatThreadId, MemberId } from "@refood/domain"
-import { Button, Check, Icon, ListGroup, ListRow, RotateCcw, Sheet, Skeleton, SquarePen, Toggle } from "@refood/ui"
+import {
+  Button,
+  Check,
+  Icon,
+  IconButton,
+  ListGroup,
+  ListRow,
+  RotateCcw,
+  Sheet,
+  Skeleton,
+  SquarePen,
+  Toggle,
+  Trash2
+} from "@refood/ui"
+import { useState } from "react"
 import { outcomeOf } from "../../api/remote.ts"
 import { useRun } from "../../api/Run.tsx"
 import { withApi } from "../../api/WebApi.ts"
 import { useNotices } from "../../app/Notices.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { useChatSession } from "./ChatSession.tsx"
+import { DeleteChat } from "./DeleteChat.tsx"
 import { threadTitle, useStartChat } from "./threads.ts"
 
 export interface ThreadsProps {
   readonly me: MemberId
   readonly active: ChatThreadId | undefined
   readonly onSelect: (id: ChatThreadId) => void
+  readonly onDelete: (id: ChatThreadId) => Promise<void>
   readonly onClose: () => void
 }
 
@@ -33,11 +49,12 @@ export const useShareThread = () => {
   }
 }
 
-const ThreadList = ({ me, active, onSelect }: Omit<ThreadsProps, "onClose">) => {
+const ThreadList = ({ me, active, onSelect, onDelete }: Omit<ThreadsProps, "onClose">) => {
   const { t } = useI18n()
   const { threads } = useChatSession()
   const { start, starting } = useStartChat(onSelect)
   const share = useShareThread()
+  const [deleting, setDeleting] = useState<ChatThreadId | undefined>(undefined)
 
   return (
     <div className="flex flex-col gap-4">
@@ -70,18 +87,35 @@ const ThreadList = ({ me, active, onSelect }: Omit<ThreadsProps, "onClose">) => 
                 }}
               />
               {thread.memberId === me ? (
-                <Toggle
-                  checked={thread.sharedWithHousehold}
-                  label={t.chat.share(threadTitle(t, thread))}
-                  onChange={(shared) => {
-                    share(thread.id, shared)
-                  }}
-                />
+                <>
+                  <Toggle
+                    checked={thread.sharedWithHousehold}
+                    label={t.chat.share(threadTitle(t, thread))}
+                    onChange={(shared) => {
+                      share(thread.id, shared)
+                    }}
+                  />
+                  <IconButton
+                    icon={Trash2}
+                    label={t.chat.deleteChatNamed(threadTitle(t, thread))}
+                    className="text-text-muted"
+                    onClick={() => {
+                      setDeleting(thread.id)
+                    }}
+                  />
+                </>
               ) : null}
             </div>
           ))}
         </ListGroup>
       ) : null}
+      <DeleteChat
+        chat={deleting}
+        onDelete={onDelete}
+        onClose={() => {
+          setDeleting(undefined)
+        }}
+      />
     </div>
   )
 }

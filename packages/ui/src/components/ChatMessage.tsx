@@ -22,14 +22,19 @@ const Enter = ({ children, className }: { readonly children: ReactNode; readonly
 
 export interface UserMessageProps {
   readonly text: string
+  /** Shown above the words. A message of photos alone has no bubble. */
+  readonly photos?: ReactNode
 }
 
 /** What the Member wrote, in a bubble at the end of the line. */
-export const UserMessage = ({ text }: UserMessageProps) => (
-  <Enter className="flex justify-end">
-    <p className="max-w-[85%] whitespace-pre-wrap rounded-tall rounded-br-sm bg-primary px-4 py-2.5 text-body text-on-primary">
-      {text}
-    </p>
+export const UserMessage = ({ text, photos }: UserMessageProps) => (
+  <Enter className="flex flex-col items-end gap-1.5">
+    {photos}
+    {text === "" ? null : (
+      <p className="max-w-[85%] whitespace-pre-wrap rounded-tall rounded-br-sm bg-primary px-4 py-2.5 text-body text-on-primary">
+        {text}
+      </p>
+    )}
   </Enter>
 )
 

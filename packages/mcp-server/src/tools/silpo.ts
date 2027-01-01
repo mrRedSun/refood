@@ -1,6 +1,18 @@
-import { type Cart, type CartDiff, diffCart, packSize, SilpoProductId, ToolCard } from "@refood/domain"
+import {
+  addDays,
+  type Cart,
+  type CartDiff,
+  type CartProductFacts,
+  compareCartWithPlan,
+  diffCart,
+  IsoDate,
+  packSize,
+  SilpoProductId,
+  ToolCard
+} from "@refood/domain"
 import {
   type CartProductMeta,
+  type SilpoCartEntry,
   SilpoClient,
   type SilpoProduct,
   SilpoProductDetails,
@@ -9,11 +21,10 @@ import {
 } from "@refood/silpo"
 import { Effect, Option, Schema } from "effect"
 import { type CallContext, defineTool, encoded, untrusted } from "../Tool.ts"
+import { cartReport } from "./cartReport.ts"
+import { plannedNeeds } from "./planning.ts"
 
 const Quantity = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1000 }))
-
-const cartLines = (cart: ReadonlyMap<SilpoProductId, number>) =>
-  Array.from(cart, ([productId, quantity]) => ({ productId, quantity }))
 
 /**
  * What an interrupted sync changed, read from the cart. If the cart cannot be read, every planned
@@ -102,6 +113,9 @@ interface Seen {
   readonly title: string
   /** A weighed product's cart quantity is in kilograms, any other's in pieces or packs. */
   readonly unit: "kg" | "pcs"
+  /** The pack label of a product sold by the pack. */
+  readonly size: string | null
+  readonly step: number
   readonly meta: CartProductMeta
 }
 
@@ -118,12 +132,14 @@ const makeSeenProducts = () => {
   return {
     see: (memberId: CallContext["memberId"], products: readonly SilpoProduct[]) =>
       Effect.sync(() => {
-        for (const { branchId, companyId, id, title, weighted } of products) {
+        for (const { branchId, companyId, displayRatio, id, step, title, weighted } of products) {
           const entry = key(memberId, id)
           seen.delete(entry)
           seen.set(entry, {
             title,
             unit: weighted ? "kg" : "pcs",
+            size: weighted ? null : displayRatio,
+            step,
             meta: { ...(companyId === null ? {} : { companyId }), ...(branchId === null ? {} : { branchId }) }
           })
         }
@@ -142,6 +158,84 @@ const makeSeenProducts = () => {
       }))
   }
 }
+
+/** Up to this many article codes are looked up at once, as many as Silpo takes in one search. */
+const lookedUpAtOnce = maxQueries
+
+const factsOf = (
+  title: string,
+  unit: "kg" | "pcs",
+  size: string | null,
+  step: number | undefined
+): CartProductFacts => ({
+  title,
+  unit,
+  size: size === null ? Option.none() : packSize(size),
+  step: unit === "kg" ? Option.fromUndefinedOr(step) : Option.none()
+})
+
+/**
+ * Every line of the cart with what is known of its product: from this server's searches, then from
+ * the products the Member's chats have shown, then by the article code the cart gives, and last the
+ * bare name the cart gives. A line none of these names stays, without facts.
+ */
+const namedLines = (
+  products: ReturnType<typeof makeSeenProducts>,
+  context: CallContext,
+  session: SilpoSession,
+  entries: readonly SilpoCartEntry[]
+) =>
+  Effect.gen(function* () {
+    const unseen = () => entries.filter(({ productId }) => Option.isNone(products.find(context.memberId, productId)))
+    const shown = new Map(
+      (yield* context.repositories.products.shownTo(
+        context.memberId,
+        unseen().map(({ productId }) => productId)
+      )).map((product) => [product.productId, product])
+    )
+    const codes = unseen().flatMap(({ code, productId }) =>
+      code === undefined || shown.has(productId) ? [] : [String(code)]
+    )
+    for (let from = 0; from < codes.length; from += lookedUpAtOnce) {
+      // A lookup that fails leaves its lines unnamed; the cart is still read.
+      yield* session.searchProductsBatch(codes.slice(from, from + lookedUpAtOnce), offersPerQuery).pipe(
+        Effect.flatMap(({ found }) => products.see(context.memberId, found.flat())),
+        Effect.catch((error) =>
+          Effect.logWarning("cart lines not looked up").pipe(Effect.annotateLogs({ errorTag: error._tag }))
+        )
+      )
+    }
+    return entries.map(({ productId, quantity, title }) => {
+      const seen = Option.map(products.find(context.memberId, productId), (found) =>
+        factsOf(found.title, found.unit, found.size, found.step)
+      )
+      const carded = Option.map(Option.fromUndefinedOr(shown.get(productId)), (card) =>
+        factsOf(card.title, card.weighted === true ? "kg" : "pcs", card.displayRatio ?? null, card.step)
+      )
+      const known = Option.orElse(
+        Option.orElse(seen, () => carded),
+        () =>
+          Option.map(Option.fromUndefinedOr(title), (name): CartProductFacts => ({
+            title: name,
+            unit: "unknown",
+            size: Option.none(),
+            step: Option.none()
+          }))
+      )
+      return { productId, quantity, known }
+    })
+  })
+
+/** The names a confirm button uses for the cart's lines, kept with the chat. */
+const namesCard = (lines: Effect.Success<ReturnType<typeof namedLines>>) => {
+  const named = lines.flatMap(({ known, productId }) =>
+    Option.toArray(Option.map(known, ({ title }) => ({ productId, title })))
+  )
+  return named.length === 0 ? [] : [ToolCard.cases.CartNames.make({ products: named })]
+}
+
+/** The most days one comparison covers. */
+const longestRange = 31
 
 type CartItems = readonly {
   readonly productId: SilpoProductId
@@ -241,26 +335,76 @@ export const silpoTools = Effect.gen(function* () {
     }),
     defineTool({
       name: "silpo_get_cart",
-      description: "The products and quantities in the active Silpo cart, with the title where Silpo has named it.",
+      description:
+        "Every product in the active Silpo cart with its quantity, title, unit (kg or pcs) and pack size. A line that cannot be named says unnamed=true: tell the Member about it, never pass over it.",
       input: Schema.Struct({}),
       scopes: ["silpo:cart"],
       readOnly: true,
       run: (_input, context) =>
-        silpo
-          .withSession(actor(context), (session) => session.readCart)
-          .pipe(
-            Effect.map((cart) =>
-              untrusted(
-                cartLines(cart).map((line) => ({
-                  ...line,
-                  ...Option.match(products.find(context.memberId, line.productId), {
-                    onNone: () => ({}),
-                    onSome: ({ title }) => ({ title })
+        silpo.withSession(actor(context), (session) =>
+          Effect.gen(function* () {
+            const lines = yield* namedLines(products, context, session, yield* session.readCartLines)
+            return untrusted(
+              lines.map(({ known, productId, quantity }) => ({
+                productId,
+                quantity,
+                ...Option.match(known, {
+                  onNone: () => ({ unnamed: true }),
+                  onSome: ({ size, title, unit }) => ({
+                    title,
+                    ...(unit === "unknown" ? {} : { unit }),
+                    ...Option.match(size, {
+                      onNone: () => ({}),
+                      onSome: (pack) => ({ packSize: `${String(pack.quantity)} ${pack.unit}` })
+                    })
                   })
-                }))
-              )
+                })
+              })),
+              ...namesCard(lines)
             )
+          })
+        )
+    }),
+    defineTool({
+      name: "silpo_compare_cart_with_plan",
+      description:
+        "Compares the Silpo cart with what the meals planned from `from` to `to` need, at the planned servings, less the Pantry, and does all the adding up. missing: nothing in the cart, search for it. tooLittle: shortBy, and raiseWith to send to silpo_sync_cart. surplus: more than needed, and lowerWith to send to silpo_sync_cart, which takes out only the surplus. amountAtHomeUnknown and maybeAtHome are for the Member to check. notMatchedToThePlan lists cart products not recognised as a food of the plan: when one is such a food, call again with `matches` naming it (food as the plan names it; an empty string for a product wrongly matched), before calling that food missing. Never compare or add amounts yourself.",
+      input: Schema.Struct({
+        from: IsoDate,
+        to: IsoDate,
+        matches: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({ productId: SilpoProductId, food: Schema.String.check(Schema.isMaxLength(200)) })
+          ).check(Schema.isMaxLength(100))
+        )
+      }),
+      scopes: ["silpo:cart", "plan:read"],
+      readOnly: true,
+      run: ({ from, matches = [], to }, context) =>
+        Effect.gen(function* () {
+          const last = addDays(from, longestRange - 1)
+          const until = to < last ? to : last
+          const { items: needs, missingRecipes } = yield* plannedNeeds(context, from, until)
+          const pantry = yield* context.repositories.pantry.list
+          const lines = yield* silpo.withSession(actor(context), (session) =>
+            Effect.flatMap(session.readCartLines, (entries) => namedLines(products, context, session, entries))
           )
+          const compared = compareCartWithPlan(
+            needs,
+            pantry,
+            lines,
+            new Map(matches.map(({ food, productId }) => [productId, food]))
+          )
+          return untrusted(
+            {
+              from,
+              to: until,
+              ...(missingRecipes.length === 0 ? {} : { mealsWithDeletedRecipes: missingRecipes.length }),
+              ...cartReport(compared)
+            },
+            ...namesCard(lines)
+          )
+        })
     }),
     defineTool({
       name: "silpo_sync_cart",
@@ -280,6 +424,8 @@ export const silpoTools = Effect.gen(function* () {
       }),
       scopes: ["silpo:cart"],
       readOnly: false,
+      proposable: true,
+      heldAfterPhoto: true,
       risk: "mayDestroy",
       run: ({ items, mode = "fill" }, context) =>
         silpo.withSession(actor(context), (session) =>

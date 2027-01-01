@@ -4,12 +4,13 @@ import {
   type ChatCard,
   type ChatCardId,
   ChatMessage,
+  ChatPhotoFiles,
+  type ChatPhotoId,
   type ChatThreadId,
   ChatThreadStore,
   type ChatViewer,
   clipText,
   type Dish,
-  type DishChange,
   DishPhotos,
   HouseholdContextSource,
   type Locale,
@@ -39,7 +40,6 @@ import {
 import {
   Clock,
   Context,
-  Data,
   DateTime,
   Duration,
   Effect,
@@ -52,15 +52,36 @@ import {
   type Scope,
   Stream
 } from "effect"
-import { LanguageModel, Prompt, Toolkit } from "effect/ai"
+import { LanguageModel, Tool, Toolkit } from "effect/ai"
 import { cardEvent, makeTurnCards } from "./Cards.ts"
+import { chefEngine } from "./ChefEngine.ts"
+import { ChefEngineSettings } from "./ChefEngineSettings.ts"
+import { ClaudeCode } from "./ClaudeCode.ts"
+import type { ClaudeTool } from "./ClaudeEngine.ts"
 import { diagnose } from "./Diagnosis.ts"
 import { statesNote } from "./Guard.ts"
-import { askModel, type ModelTools, modelTool, type StepRequest, type ToolRequest } from "./ModelStep.ts"
+import {
+  type Emit,
+  type PlacedAnswer,
+  stop,
+  type SuggestionAnswer,
+  type ToolAnswer,
+  type TurnDesk,
+  type TurnStopped
+} from "./Engine.ts"
+import { type ModelTools, modelTool, type ToolRequest } from "./ModelStep.ts"
+import { openCodeAnswer } from "./OpenCodeEngine.ts"
 import { makePlaceholders, writtenTitle } from "./Placeholders.ts"
 import { alreadyRecorded, refusedAgainLog } from "./PantryPrompt.ts"
-import { assemblePrompt, brokenOff, quoteImported, type TurnMark } from "./PromptAssembly.ts"
-import { closingNote, grouped, type Limit, outOfTime, reachedLimit, stoppedWords } from "./TurnBudget.ts"
+import {
+  assemblePrompt,
+  brokenOff,
+  photoMessage,
+  type PromptPhoto,
+  quoteImported,
+  type TurnMark
+} from "./PromptAssembly.ts"
+import { stoppedWords } from "./TurnBudget.ts"
 import { dishFrom, linkedSave, readSuggestion, type Refusal, suggestTool, suggestToolName } from "./Suggestion.ts"
 
 export interface TurnLimits {
@@ -115,51 +136,14 @@ export const defaultTurnLimits: TurnLimits = {
 export interface TurnRequest {
   readonly viewer: ChatViewer
   readonly threadId: ChatThreadId
-  /** The Member's own words. Anything else goes in `imported`. */
+  /** The Member's own words, none for a message of photos alone. Anything else goes in `imported`. */
   readonly message: string
+  /** Photos the Member uploaded for this message. */
+  readonly photos?: readonly ChatPhotoId[]
   readonly locale: Locale
   /** Imported content the turn starts with, such as the Recipe a Member asks about. */
   readonly imported?: readonly string[]
 }
-
-/** Ends a turn early. It stays inside the runtime, which turns it into the `Failed` element. */
-class TurnStopped extends Data.TaggedError("TurnStopped")<{
-  readonly reason: AgentFailure
-  /** For the log only: codes and counts, never what was said or read. */
-  readonly detail: string
-}> {}
-
-const stop = (reason: AgentFailure, detail: string) => new TurnStopped({ reason, detail })
-
-type Outcome = "succeeded" | "failed" | "refused"
-
-interface ToolAnswer {
-  readonly outcome: Outcome
-  readonly result: string
-  readonly changes?: readonly DishChange[]
-}
-
-interface PlacedAnswer extends ToolAnswer {
-  /** Puts the cards of a call that only read on the turn, once the calls before it have. */
-  readonly place?: Effect.Effect<void>
-}
-
-interface SuggestionAnswer extends ToolAnswer {
-  readonly refusedByChecks: boolean
-}
-
-type Emit = (event: AgentEvent) => Effect.Effect<void>
-
-/** What ends an answer for which the model wrote no words at all, only cards. */
-const closingWords: Readonly<Record<Locale, string>> = {
-  en: "Done.",
-  uk: "Готово."
-}
-
-/** How many calls of one step that only read run at once. */
-const readsAtOnce = 4
-
-const notRun = "Not run: this turn has reached its limit."
 
 /** How long a finished answer waits for photos still being looked for. */
 const photoPatience = "20 seconds"
@@ -233,6 +217,9 @@ const awaitsTap =
 
 const isInput = Schema.is(Schema.Record(Schema.String, Schema.Json))
 
+const asObject = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Json))
+const withMode = (input: Readonly<Record<string, Schema.Json>>): Schema.Json => ({ mode: "set", ...input })
+
 /** What `update_kitchen_notes` may do without a new text to check: remove a note. */
 const isNoteRemoval = Schema.is(Schema.Struct({ change: Schema.TaggedStruct("Remove", {}) }))
 const isNoteText = Schema.is(Schema.Struct({ change: Schema.Struct({ text: Schema.String }) }))
@@ -297,7 +284,12 @@ export class AgentRuntime extends Context.Service<
      * Applies a proposed change the Member tapped: a new call outside the marked turn, with its own
      * checkpoint. Call it only for a Member's own tap, never with a model's output.
      */
-    readonly apply: (viewer: ChatViewer, action: ProposedAction) => Stream.Stream<AgentEvent>
+    /** Runs a proposed change. With `cardId` it runs only while that proposal is waiting. */
+    readonly apply: (
+      viewer: ChatViewer,
+      action: ProposedAction,
+      cardId?: Option.Option<ChatCardId>
+    ) => Stream.Stream<AgentEvent>
   }
 >()("@refood/agent/AgentRuntime") {
   static readonly layerWith = (limits: TurnLimits) =>
@@ -309,14 +301,42 @@ export class AgentRuntime extends Context.Service<
         const threads = yield* ChatThreadStore
         const context = yield* HouseholdContextSource
         const photos = yield* DishPhotos
+        const chatPhotos = yield* ChatPhotoFiles
         const offered = tools.definitions.filter((tool) => tool.offeredTo !== "outside")
         const byName = new Map(offered.map((tool) => [tool.name, tool]))
-        const toolkit = toolkitOf(offered)
+        /** The same tools for either engine: refood's own, and the chat's suggestion. */
+        const claudeTools: readonly ClaudeTool[] = [
+          ...offered.map(({ chatDescription, inputSchema, name, readOnly }) => ({
+            name,
+            description: chatDescription,
+            inputSchema,
+            readOnly
+          })),
+          {
+            name: suggestToolName,
+            description: suggestTool.description ?? suggestToolName,
+            inputSchema: { ...Tool.getJsonSchema(suggestTool) },
+            readOnly: false
+          }
+        ]
+        const engine = yield* chefEngine(
+          yield* ChefEngineSettings,
+          yield* ClaudeCode,
+          claudeTools,
+          openCodeAnswer(model, toolkitOf(offered))
+        )
 
         const stored = <A, E extends { readonly _tag: string }>(effect: Effect.Effect<A, E>) =>
           effect.pipe(
             Effect.mapError((error) =>
-              stop(error._tag === "ChatThreadNotFound" ? "threadNotFound" : "storageUnavailable", diagnose(error))
+              stop(
+                error._tag === "ChatThreadNotFound"
+                  ? "threadNotFound"
+                  : error._tag === "ChatPhotoNotFound"
+                    ? "photoGone"
+                    : "storageUnavailable",
+                diagnose(error)
+              )
             ),
             Effect.timeoutOrElse({
               duration: limits.toolTimeout,
@@ -381,6 +401,7 @@ export class AgentRuntime extends Context.Service<
             const thread = yield* stored(threads.get(viewer, threadId))
             const history = yield* stored(threads.recent(viewer, threadId, limits.historyMessages))
             const message = clip(request.message, maxReply)
+            const sent = request.photos ?? []
             // Appending first refuses anyone but the thread's owner before a model is asked.
             yield* stored(
               threads.append(
@@ -391,15 +412,38 @@ export class AgentRuntime extends Context.Service<
                   text: message,
                   at: yield* DateTime.now,
                   holdsImported: false,
+                  photos: sent,
                   cards: []
                 })
               )
             )
+            // Read after the message is kept, which is what shows that the photos are the Member's own.
+            const shownPhotos = yield* Effect.forEach(
+              photoMessage(sent, history).ids,
+              (id) =>
+                Effect.map(
+                  chatPhotos.read(viewer, id),
+                  Option.map((data): PromptPhoto => ({ id, data }))
+                ),
+              { concurrency: 4 }
+            ).pipe(
+              Effect.map((found) => found.flatMap(Option.toArray)),
+              Effect.timeoutOrElse({
+                duration: limits.toolTimeout,
+                orElse: () => Effect.fail(stop("storageUnavailable", "reading photos timed out"))
+              })
+            )
+            // A chef that cannot see a photo just sent must not answer as if it had.
+            if (shownPhotos.length < sent.length) {
+              yield* stop("photoGone", "a sent photo could not be read")
+            }
             const household = yield* stored(context.load(viewer))
             const assembled = assemblePrompt({
               viewer,
               locale: request.locale,
               message,
+              sent,
+              photos: shownPhotos,
               history,
               household,
               sharedThread: thread.sharedWithHousehold,
@@ -410,6 +454,7 @@ export class AgentRuntime extends Context.Service<
               state.markImported()
               yield* session.markUntrusted
             }
+            yield* session.markPhotos(assembled.photos)
 
             /** Shows a card and keeps it, so it can be saved and reloaded before the reply ends. */
             const keep = (placed: ChatCard) =>
@@ -480,11 +525,39 @@ export class AgentRuntime extends Context.Service<
                 return Effect.void
               }
               proposed.add(key)
-              return emit(event)
+              // Kept with the message at once, so a reload or another device offers it too.
+              const card = state.cards.put(ToolCard.cases.Proposal.make({ action: event.action, state: "waiting" }))
+              return stored(threads.showCard(viewer, threadId, card)).pipe(
+                Effect.catch((error) => Effect.logWarning("A proposal was not kept", { reason: error.reason })),
+                Effect.andThen(emit(AgentEvent.cases.Proposal.make({ action: event.action, cardId: card.id })))
+              )
             }
 
             /** What this turn's calls have written to the Pantry. */
             const recorded: NamedPantryChange[] = []
+            /** The products searched for and put into the cart, which is how far a cart is filled. */
+            const sought = new Set<string>()
+            const added = new Set<string>()
+            let told = ""
+            const count = (card: ToolCard) => {
+              if (card._tag === "Products" && card.query !== undefined) {
+                sought.add(card.query)
+              }
+              if (card._tag === "CartChange") {
+                for (const change of card.diff) {
+                  if (change.to > change.from) added.add(change.productId)
+                }
+              }
+            }
+            const progress = Effect.suspend(() => {
+              const done = added.size
+              const total = Math.max(sought.size, done)
+              const now = `${String(done)}/${String(total)}`
+              // Nothing to say before something was searched for a cart that is being filled.
+              if (done === 0 || now === told) return Effect.void
+              told = now
+              return emit(AgentEvent.cases.Progress.make({ done, total }))
+            })
             /** A call that was not handled early shows nothing an attempt has to know about. */
             const alreadyAnswered = (): void => undefined
             /** Whether a call of the step before was refused by the checks. */
@@ -526,11 +599,12 @@ export class AgentRuntime extends Context.Service<
                 }
                 // Reads run side by side, so their cards wait to be placed in the order asked.
                 const looked: ToolCard[] = []
-                const answered = yield* callTool(session, tool.name, input, emitOnce, (card) =>
-                  tool.readOnly
+                const answered = yield* callTool(session, tool.name, input, emitOnce, (card) => {
+                  count(card)
+                  return tool.readOnly
                     ? Effect.sync(() => looked.push(card))
                     : show(card, card._tag === "Recipe" ? placeholders.fill(call.id) : Option.none())
-                )
+                })
                 if (!tool.readOnly && answered.outcome === "succeeded") {
                   recorded.push(...asked)
                   state.cards.acted()
@@ -551,49 +625,6 @@ export class AgentRuntime extends Context.Service<
 
             const started = yield* Clock.currentTimeMillis
             const elapsed = Effect.map(Clock.currentTimeMillis, (now) => now - started)
-            let tokens = 0
-
-            /** One model call of the turn, with what it says streamed to the Member. */
-            const ask = (
-              prompt: Prompt.Prompt,
-              step: number,
-              offer: Pick<StepRequest<SuggestionAnswer>, "early" | "holdText" | "toolChoice">
-            ) =>
-              askModel(
-                {
-                  model,
-                  prompt,
-                  toolkit,
-                  sessionId: threadId,
-                  limits,
-                  voice: {
-                    length: state.length,
-                    rewrite: state.rewrite,
-                    say: (delta) => {
-                      state.say(delta)
-                      return emit(AgentEvent.cases.TextDelta.make({ text: delta }))
-                    }
-                  },
-                  hasCards: state.cards.any,
-                  ...offer,
-                  drafting: {
-                    begin: placeholders.begin,
-                    read: ({ id, name, text }) =>
-                      Option.match(writtenTitle(name, text), {
-                        onNone: () => Effect.succeed(false),
-                        onSome: (title) =>
-                          Effect.as(
-                            emit(AgentEvent.cases.Writing.make({ id: placeholders.write(id, title), title })),
-                            true
-                          )
-                      })
-                  },
-                  spent: (used) => {
-                    tokens += used
-                  }
-                },
-                step
-              )
 
             /** Says `words` as a paragraph of the reply. */
             const add = (words: string) =>
@@ -614,120 +645,47 @@ export class AgentRuntime extends Context.Service<
               add(stoppedWords(request.locale, Option.isSome(checkpoint)))
             )
 
-            /**
-             * The last step, without tools: the chef says how far the turn got. When it says nothing,
-             * or the call comes to nothing, refood says it.
-             */
-            const close = (prompt: Prompt.Prompt, step: number, limit: Limit) =>
-              Effect.gen(function* () {
-                yield* Effect.logInfo("A turn reached a limit", { limit, step, tokens })
-                const from = state.length()
-                const answered = yield* ask(Prompt.concat(prompt, [{ role: "system", content: closingNote }]), step, {
-                  toolChoice: "none",
-                  holdText: false,
-                  early: { name: "", handle: suggest }
-                }).pipe(
-                  Effect.as(true),
-                  Effect.catchTag("Fault", ({ detail, reason }) =>
-                    Effect.as(Effect.logWarning("The last step came to nothing", { reason, detail }), false)
-                  )
-                )
-                if (!answered || state.length() === from) {
-                  yield* stopped
+            const desk: TurnDesk = {
+              threadId,
+              locale: request.locale,
+              messages: assembled.messages,
+              limits,
+              tally: { steps: 0, toolCalls: 0, tokens: 0, lastStepTokens: 0 },
+              elapsed,
+              voice: {
+                length: state.length,
+                rewrite: state.rewrite,
+                say: (delta) => {
+                  state.say(delta)
+                  return emit(AgentEvent.cases.TextDelta.make({ text: delta }))
                 }
-                yield* conclude
-              })
-
-            const steps = Effect.gen(function* () {
-              let prompt = Prompt.make(assembled.messages)
-              let toolCalls = 0
-              let lastStepTokens = 0
-              let overCallLimit = false
-              for (let step = 1; ; step++) {
-                const limit = overCallLimit
-                  ? Option.some<Limit>("toolCalls")
-                  : reachedLimit({ step, toolCalls, tokens, lastStepTokens, elapsedMillis: yield* elapsed }, limits)
-                if (Option.isSome(limit)) {
-                  return yield* close(prompt, step, limit.value)
-                }
-                const holdText = correcting
-                correcting = false
-                const before = tokens
-                const { calls, early, text } = yield* ask(prompt, step, {
-                  holdText,
-                  early: { name: suggestToolName, handle: suggest }
-                }).pipe(Effect.mapError(({ detail, reason }) => stop(reason, detail)))
-                lastStepTokens = tokens - before
-                if (calls.length === 0) {
-                  if (state.length() === 0) {
-                    yield* add(closingWords[request.locale])
-                  }
-                  return yield* conclude
-                }
-                // All of a step's calls run, or none of them, so nothing is half asked for.
-                overCallLimit = toolCalls + calls.length > limits.maxToolCalls
-                const results: Prompt.ToolMessagePartEncoded[] = []
-                const result = (call: ToolRequest, outcome: Outcome, content: string) =>
-                  results.push({
-                    type: "tool-result",
-                    id: call.id,
-                    name: call.name,
-                    isFailure: outcome !== "succeeded",
-                    result: content
+              },
+              hasCards: state.cards.any,
+              drafting: {
+                begin: placeholders.begin,
+                read: ({ id, name, text }) =>
+                  Option.match(writtenTitle(name, text), {
+                    onNone: () => Effect.succeed(false),
+                    onSome: (title) =>
+                      Effect.as(emit(AgentEvent.cases.Writing.make({ id: placeholders.write(id, title), title })), true)
                   })
-                for (const group of grouped(calls, (call) => byName.get(call.name)?.readOnly === true)) {
-                  if (overCallLimit || outOfTime(yield* elapsed, limits)) {
-                    for (const call of group) {
-                      // A suggestion handled as it arrived is already on screen.
-                      const shown = early.get(call.id)
-                      result(call, shown?.outcome ?? "failed", shown?.result ?? notRun)
-                    }
-                    continue
-                  }
-                  for (const call of group) {
-                    yield* emit(AgentEvent.cases.ToolStarted.make({ callId: call.id, tool: call.name }))
-                  }
-                  toolCalls += group.length
-                  const answers = yield* Effect.forEach(
-                    group,
-                    (call) => Effect.map(answer(call, early), (given) => ({ call, given })),
-                    {
-                      concurrency: readsAtOnce
-                    }
-                  )
-                  for (const { call, given } of answers) {
-                    const { changes, outcome, place } = given
-                    if (place !== undefined) {
-                      yield* place
-                    }
-                    yield* emit(
-                      AgentEvent.cases.ToolFinished.make({
-                        callId: call.id,
-                        tool: call.name,
-                        outcome,
-                        ...(changes === undefined ? {} : { changes })
-                      })
-                    )
-                    result(call, outcome, given.result)
-                  }
-                }
-                prompt = Prompt.concat(prompt, [
-                  {
-                    role: "assistant",
-                    content: [
-                      ...(text === "" ? [] : [{ type: "text" as const, text }]),
-                      ...calls.map((call) => ({
-                        type: "tool-call" as const,
-                        id: call.id,
-                        name: call.name,
-                        params: call.params
-                      }))
-                    ]
-                  },
-                  { role: "tool", content: results }
-                ])
-              }
-            }).pipe(
+              },
+              emit,
+              suggest,
+              readsOnly: (name) => byName.get(name)?.readOnly === true,
+              answer,
+              takeCorrecting: () => {
+                const was = correcting
+                correcting = false
+                return was
+              },
+              add,
+              progress,
+              stopped,
+              conclude
+            }
+
+            const answered = engine(desk).pipe(
               // A backstop for a step that ran past the time kept for the last one.
               Effect.timeoutOrElse({
                 duration: limits.turnTimeout,
@@ -742,7 +700,7 @@ export class AgentRuntime extends Context.Service<
               })
             )
             // A failed turn still shows what it looked up. A stopped one has nobody to show it to.
-            yield* steps.pipe(Effect.tapError(() => release))
+            yield* answered.pipe(Effect.tapError(() => release))
           })
 
         /**
@@ -849,12 +807,32 @@ export class AgentRuntime extends Context.Service<
             )
           })
 
-        const apply = (viewer: ChatViewer, action: ProposedAction): Stream.Stream<AgentEvent> =>
+        /**
+         * A cart change waits for a tap only when it lowers, which takes `mode: "set"`. One proposed
+         * before there was a mode meant the same, and would otherwise be filled in and change nothing.
+         */
+        const asProposed = ({ input, tool }: ProposedAction): ProposedAction =>
+          tool === "silpo_sync_cart"
+            ? { tool, input: Option.match(asObject(input), { onNone: () => input, onSome: withMode }) }
+            : { tool, input }
+
+        const apply = (
+          viewer: ChatViewer,
+          proposal: ProposedAction,
+          cardId: Option.Option<ChatCardId> = Option.none()
+        ): Stream.Stream<AgentEvent> =>
           events(
             viewer,
             {},
             (emit, session) =>
               Effect.gen(function* () {
+                // Claimed before it runs, so that a second tap, here or elsewhere, applies nothing.
+                const claimed = yield* Effect.flatMap(
+                  stored(threads.claimProposal(viewer, proposal, cardId)),
+                  (found) => Effect.fromOption(found, () => stop("actionFailed", "the proposal is no longer waiting"))
+                )
+                const action = asProposed(claimed.action)
+                const release = stored(threads.releaseProposals(viewer, claimed.cardIds))
                 const tool = byName.get(action.tool)
                 const input = action.input
                 if (tool === undefined || tool.readOnly || !isInput(input)) {
@@ -867,6 +845,7 @@ export class AgentRuntime extends Context.Service<
                     return Effect.as(emit(cardEvent(placed)), placed)
                   })
                   if (outcome !== "succeeded") {
+                    yield* release
                     yield* stop("actionFailed", `${tool.name} ${outcome}`)
                   }
                 }

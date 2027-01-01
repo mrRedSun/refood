@@ -12,12 +12,15 @@ import {
   type AggregateRef,
   AggregateVersion,
   CatalogueUnavailable,
+  ChatPhotoFiles,
   type CheckpointCart,
   HouseholdId,
   type ImportJobId,
   type ImportSource,
   ImportStage,
   KitchenNoteId,
+  KnownFoods,
+  referenceFoods,
   type MealSlot,
   MealSlotId,
   MemberId,
@@ -241,6 +244,7 @@ const repositories = (world: World, scope: typeof home): Repositories => {
       setItems: unused,
       remove: unused
     },
+    products: { shownTo: () => Effect.succeed([]) },
     household: Effect.die("not used by these tests")
   }
 }
@@ -254,6 +258,7 @@ const session = (world: World): SilpoSession => ({
   searchProductsBatch: (queries) => Effect.succeed({ found: queries.map(() => []), slotPassed: false }),
   productDetails: unused,
   readCart: Effect.sync(() => new Map(world.cart)),
+  readCartLines: Effect.sync(() => Array.from(world.cart, ([productId, quantity]) => ({ productId, quantity }))),
   applyCartChanges: (wanted) =>
     Effect.sync((): CartChangeResult => {
       const changed = [...wanted].map(([productId, to]) => ({ productId, from: world.cart.get(productId) ?? 0, to }))
@@ -333,10 +338,14 @@ const endlessImport = (world: World) =>
     }
   })
 
+export const fakeFoods = Layer.succeed(KnownFoods, { forLines: () => Effect.succeed(referenceFoods) })
+
 export const fakeServices = (world: World, cartSession: Partial<SilpoSession> = {}) =>
   Layer.mergeAll(
     fakeHouseholdData(world),
+    fakeFoods,
     Layer.succeed(RecipePhotos, { search: unused, keep: unused }),
+    Layer.succeed(ChatPhotoFiles, { read: () => Effect.succeed(Option.none()) }),
     Layer.succeed(SuggestionStore, { save: unused, attachPhotos: () => Effect.void }),
     ImportJobs.layerFor("api").pipe(
       Layer.provide([endlessImport(world), fakeImportStore(), fakeHouseholdData(world), FileSystem.layerNoop({})])

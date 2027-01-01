@@ -1,18 +1,32 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { AgentEvent, ProposedAction, ModelFailure } from "./AgentEvent.ts"
-import { HouseholdRequired, RecipeView, SessionAuth } from "./Api.ts"
-import { AgentCheckpointId, ChatCardId, ChatThreadId, RecipeId, RecipeRevisionId } from "./Ids.ts"
+import { HouseholdRequired, ImageTooLarge, ImageUnsupported, RecipeView, SessionAuth } from "./Api.ts"
+import { AgentCheckpointId, ChatCardId, ChatPhotoId, ChatThreadId, RecipeId, RecipeRevisionId } from "./Ids.ts"
 import { Locale } from "./Locale.ts"
 import { ChatMessage, ChatThreadNotFound } from "./Ports.ts"
 import { Servings } from "./Recipe.ts"
 import { ChatThread } from "./Records.ts"
 
-/** What a chat turn is asked with: the Member's own words and their active language. */
+/** The most photos one message holds. */
+export const maxPhotosPerMessage = 4
+
+/** The photos of one message: at most `maxPhotosPerMessage`, each once. */
+export const MessagePhotos = Schema.Array(ChatPhotoId).check(Schema.isMaxLength(maxPhotosPerMessage), Schema.isUnique())
+
+/**
+ * What a chat turn is asked with: the Member's own words, the photos uploaded for this message, and
+ * their active language. Words or a photo, at least one of them.
+ */
 export const TurnPayload = Schema.Struct({
-  message: Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(20_000)),
+  message: Schema.Trim.check(Schema.isMaxLength(20_000)),
+  photos: Schema.optionalKey(MessagePhotos),
   locale: Locale
-})
+}).check(
+  Schema.makeFilter(
+    ({ message, photos }) => message !== "" || (photos?.length ?? 0) > 0 || "a message needs words or a photo"
+  )
+)
 export type TurnPayload = typeof TurnPayload.Type
 
 /** One mid-cook Ask Chef question, scoped to the Recipe revision and step on screen. */
@@ -49,6 +63,16 @@ export const sseKeepAlive = "15 seconds"
  * wrong once a stream has started, a thread that is not the caller's included, is its `Failed`
  * element.
  */
+/** The Member has too many photos uploaded and not sent yet. */
+export class TooManyUnsentPhotos extends Schema.TaggedError<TooManyUnsentPhotos>()(
+  "TooManyUnsentPhotos",
+  {},
+  { httpApiStatus: 429 }
+) {}
+
+export const UploadedChatPhoto = Schema.Struct({ id: ChatPhotoId })
+export type UploadedChatPhoto = typeof UploadedChatPhoto.Type
+
 /** No suggestion the caller can see has this card id. */
 export class SuggestionNotFound extends Schema.TaggedError<SuggestionNotFound>()(
   "SuggestionNotFound",
@@ -78,6 +102,18 @@ export class ChatGroup extends HttpApiGroup.make("chat")
       success: ChatThread,
       error: [HouseholdRequired, ChatThreadNotFound]
     }),
+    // Deletes the chat, its photos with it. Only its owner can.
+    HttpApiEndpoint.delete("removeThread", "/threads/:id", {
+      params: threadParams,
+      success: HttpApiSchema.NoContent,
+      error: [HouseholdRequired, ChatThreadNotFound]
+    }),
+    // Keeps one photo for a message still to be sent; a turn then names it. Never sent, it goes after a day.
+    HttpApiEndpoint.post("uploadPhoto", "/photos", {
+      payload: HttpApiSchema.StreamUint8Array({ contentType: "application/octet-stream" }),
+      success: UploadedChatPhoto.pipe(HttpApiSchema.status(201)),
+      error: [HouseholdRequired, ImageTooLarge, ImageUnsupported, TooManyUnsentPhotos]
+    }),
     HttpApiEndpoint.post("turn", "/threads/:id/turns", {
       params: threadParams,
       payload: TurnPayload,
@@ -86,7 +122,7 @@ export class ChatGroup extends HttpApiGroup.make("chat")
     }),
     // Applies a change the agent proposed, when the Member taps it.
     HttpApiEndpoint.post("apply", "/actions", {
-      payload: ProposedAction,
+      payload: Schema.Struct({ ...ProposedAction.fields, cardId: Schema.optionalKey(ChatCardId) }),
       success: HttpApiSchema.StreamSse({ data: AgentEvent, keepAlive: sseKeepAlive }),
       error: HouseholdRequired
     }),

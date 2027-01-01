@@ -119,6 +119,8 @@ describe("RefoodApi", () => {
       "POST /api/chat/threads",
       "GET /api/chat/threads/:id/messages",
       "PUT /api/chat/threads/:id/sharing",
+      "DELETE /api/chat/threads/:id",
+      "POST /api/chat/photos",
       "POST /api/chat/threads/:id/turns",
       "POST /api/chat/actions",
       "POST /api/chat/cards/:cardId/save",
@@ -135,6 +137,8 @@ describe("RefoodApi", () => {
       "DELETE /api/silpo/connection",
       "GET /media/:id",
       "GET /media/:id/thumbnail",
+      "GET /media/chat/:id",
+      "GET /media/chat/:id/thumbnail",
       "GET /media/avatars/:id",
       "GET /api/avatars",
       "PUT /api/avatar",
@@ -142,7 +146,8 @@ describe("RefoodApi", () => {
       "GET /api/telegram/links",
       "DELETE /api/telegram/links/:userId",
       "GET /api/whats-new",
-      "PATCH /api/whats-new"
+      "PATCH /api/whats-new",
+      "GET /api/foods/estimates"
     ])
   })
 })

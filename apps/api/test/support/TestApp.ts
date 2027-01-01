@@ -1,4 +1,5 @@
-import { ProductMatcher } from "@refood/domain"
+import { ChatPhotoRepository, FoodEstimateStore } from "@refood/db"
+import { KnownFoods, ProductMatcher, referenceFoods } from "@refood/domain"
 import { GuardedFetch, PhotoSearch } from "@refood/importer"
 import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
 import type { SilpoClient } from "@refood/silpo"
@@ -96,6 +97,15 @@ export const UnusedTranslations = Layer.succeed(
 
 const unused = () => Effect.die(new Error("Media is not part of this test"))
 
+/** Chat photos that are never reached; `e2e/chatPhotos.test.ts` runs them against Postgres. */
+export const UnusedChatPhotos = Layer.succeed(ChatPhotoRepository, {
+  add: unused,
+  visibleTo: unused,
+  removeOfThread: unused,
+  expire: unused(),
+  all: unused()
+})
+
 /** Images that are never reached. */
 export const UnusedMedia = Layer.mergeAll(
   Layer.succeed(MediaAccess, { forScope: unused }),
@@ -106,14 +116,34 @@ export const UnusedMedia = Layer.mergeAll(
     saveAvatar: unused,
     readAvatar: unused,
     removeAvatar: unused,
-    avatars: unused()
+    avatars: unused(),
+    saveChatPhoto: unused,
+    readChatPhoto: unused,
+    removeChatPhoto: unused,
+    chatPhotos: unused()
   }),
+  UnusedChatPhotos,
   Layer.succeed(PhotoSearch, { find: unused, resolve: unused, preview: unused, download: unused })
 )
 
 const noMatching = () => Effect.die(new Error("Matching is not part of this test"))
 
 /** Planning that is never reached; `planning.test.ts` runs it against Postgres. */
+/** No food has an estimate, and nothing asks for the store's other calls. */
+export const UnusedFoods = Layer.mergeAll(
+  Layer.succeed(KnownFoods, { forLines: () => Effect.succeed(referenceFoods) }),
+  Layer.succeed(FoodEstimateStore, {
+    visibleTo: () => Effect.succeed([]),
+    everyUse: Effect.succeed([]),
+    answered: () => Effect.succeed([]),
+    settled: () => Effect.die("The background job is not part of this test"),
+    keep: () => Effect.die("The background job is not part of this test"),
+    refuse: () => Effect.die("The background job is not part of this test"),
+    allow: () => Effect.die("The background job is not part of this test"),
+    used: () => Effect.die("The background job is not part of this test")
+  })
+)
+
 export const UnusedPlanning = Layer.mergeAll(
   Layer.succeed(
     PlanningAccess,
@@ -131,7 +161,7 @@ const testServices = (
   recipes: Layer.Layer<RecipeAccess>,
   translations: Layer.Layer<RecipeTranslations>,
   planning: Layer.Layer<PlanningAccess | SilpoClient | SilpoAccounts | ProductMatcher | TranslationLimiter>,
-  media: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>,
+  media: Layer.Layer<MediaAccess | MediaStore | ChatPhotoRepository | PhotoSearch, Config.ConfigError>,
   fetcher: Layer.Layer<GuardedFetch, Config.ConfigError>,
   legal?: LegalSettings
 ) => {
@@ -152,7 +182,8 @@ const testServices = (
     Layer.succeed(ApiSettings, { ...testSettings(issuer), ...(legal === undefined ? {} : { legal }) }),
     HttpServer.layerServices,
     Faults.layer,
-    Layer.succeed(Probes, [])
+    Layer.succeed(Probes, []),
+    UnusedFoods
   )
   return Layer.provideMerge(TestTools, services)
 }
@@ -172,7 +203,7 @@ export const makeTestApp = (
     readonly recipes?: Layer.Layer<RecipeAccess>
     readonly translations?: Layer.Layer<RecipeTranslations>
     readonly planning?: Layer.Layer<PlanningAccess | SilpoClient | SilpoAccounts | ProductMatcher | TranslationLimiter>
-    readonly media?: Layer.Layer<MediaAccess | MediaStore | PhotoSearch, Config.ConfigError>
+    readonly media?: Layer.Layer<MediaAccess | MediaStore | ChatPhotoRepository | PhotoSearch, Config.ConfigError>
     /** Given, the request logger runs and every log line is pushed here as text. */
     readonly logLines?: string[]
     /** Client metadata documents the guarded fetcher serves, keyed by URL. */

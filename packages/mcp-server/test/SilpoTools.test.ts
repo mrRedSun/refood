@@ -208,3 +208,36 @@ describe("filling the cart", () => {
     )
   })
 })
+
+describe("naming the cart's lines after a restart", () => {
+  it.effect("looks a line up by the article code the cart gives, and takes its bare name otherwise", () => {
+    const coded = SilpoProductId.make("id-milk")
+    const bare = SilpoProductId.make("id-bare")
+    return run(
+      makeWorld(),
+      Effect.gen(function* () {
+        const tools = yield* McpTools
+        const result = yield* tools.call(home, scopes, "silpo_get_cart", {})
+
+        assert.deepStrictEqual(result.content, {
+          notice: untrustedMarker,
+          data: [
+            { productId: "id-milk", quantity: 2, title: "milk", unit: "pcs", packSize: "400 g" },
+            { productId: "id-bare", quantity: 1, title: "Сир" }
+          ]
+        })
+      }),
+      {
+        readCartLines: Effect.succeed([
+          { productId: coded, quantity: 2, code: 7 },
+          { productId: bare, quantity: 1, title: "Сир" }
+        ]),
+        searchProductsBatch: (queries) =>
+          Effect.succeed({
+            found: queries.map((query) => (query === "7" ? [product("milk")] : [])),
+            slotPassed: false
+          })
+      }
+    )
+  })
+})

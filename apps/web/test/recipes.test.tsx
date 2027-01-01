@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-import { AggregateVersion, OpenverseImageId, PixabayPhotoId, RevisionConflict } from "@refood/domain"
+import { AggregateVersion, FoodKey, OpenverseImageId, PixabayPhotoId, RevisionConflict } from "@refood/domain"
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Effect, Option } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { TranslationLimited, type RecipeApiShape } from "../src/features/recipes/api/RecipeApi.ts"
 import { ApiUnavailable } from "../src/api/WebApi.ts"
-import { renderApp } from "./harness.tsx"
+import { fakeApi, renderApp } from "./harness.tsx"
 import { setupViewTests } from "./setup.ts"
 import { content, fakeKitchen, recipeIds, stage, syrnyky, syrnykyContent, type FakeKitchen } from "./kitchen.ts"
 
@@ -140,6 +140,40 @@ describe("the library", () => {
 })
 
 describe("a recipe", () => {
+  it("counts a food the list lacks with its estimate, and says it is one", async () => {
+    const user = userEvent.setup()
+    const recipe = {
+      ...syrnyky,
+      content: content({
+        title: "Natto bowl",
+        locale: "en",
+        servings: 1,
+        ingredients: [
+          { name: "natto", amount: { quantity: 100, unit: "g" }, confidence: null, grams: null, nutrition: null }
+        ],
+        steps: [{ text: "Serve.", timerSeconds: null }]
+      })
+    }
+    const figures = {
+      per100g: { kcal: 210, proteinG: 18, fatG: 11, carbsG: 13 },
+      gramsPerPiece: null,
+      gramsPerMl: null,
+      negligible: false
+    }
+    renderApp(detail, {
+      kitchen: fakeKitchen({ recipes: { get: () => Effect.succeed(recipe) } }),
+      api: fakeApi({
+        foodEstimates: Effect.succeed([{ key: FoodKey.make("natto"), name: "natto", figures }])
+      })
+    })
+    await waitFor(() => {
+      expect(document.body.textContent).toContain("≈\u00a0210")
+    })
+    await user.click(screen.getByRole("button", { name: /natto/ }))
+    expect(screen.getByText("Approximate: the chef’s estimate, not from a reference table")).toBeDefined()
+    expect(screen.getByText("Figures: the chef’s estimate")).toBeDefined()
+  })
+
   it("scales amounts with the servings and marks how far each can be trusted", async () => {
     const { user } = open(detail)
     expect(await screen.findByRole("button", { name: /^400 g curd cheese/ })).toBeDefined()

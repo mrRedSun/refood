@@ -50,7 +50,7 @@ const ofWeight = (nutrition: NutritionPer100g, grams: number): NutritionTotals =
  * The weight an ingredient line states: its amount when that is a mass, otherwise the weight stored
  * with it.
  */
-export const ingredientGrams = (ingredient: Ingredient): Option.Option<number> => {
+export const ingredientGrams = (ingredient: Pick<Ingredient, "amount" | "grams">): Option.Option<number> => {
   const fromAmount = Option.flatMap(ingredient.amount, (amount) =>
     dimensionOf(amount.unit) === "mass" ? Option.some(toBase(amount).quantity) : Option.none()
   )
@@ -73,6 +73,8 @@ export type Estimate =
   | "typicalFigures"
   /** The stated weight includes bones, so only the usual edible part of it is counted. */
   | "edibleShare"
+  /** The food's figures, or a weight of it, are the model's estimate. */
+  | "modelEstimate"
 
 /** Whose figures an ingredient is counted with: its own, or its food's. */
 export type FigureSource = { readonly _tag: "Written" } | { readonly _tag: "Food"; readonly food: Food }
@@ -130,7 +132,16 @@ const uncounted = (reason: "noFood" | "noWeight" | "noAmount"): IngredientNutrit
 const guessedAmount = (ingredient: Ingredient): readonly Estimate[] =>
   Option.exists(ingredient.confidence, (confidence) => confidence._tag === "Estimated") ? ["amount"] : []
 
-const byFood = (ingredient: Ingredient, { food, assumed, edibleShare }: FoodMatch): IngredientNutrition => {
+/** Whether a line was weighed with a weight that only an estimate gave. */
+const weighedByEstimate = (ingredient: Ingredient, { borrowed }: FoodMatch): boolean =>
+  Option.isNone(ingredientGrams(ingredient)) &&
+  Option.exists(ingredient.amount, ({ unit }) => {
+    const dimension = dimensionOf(unit)
+    return (dimension === "count" && borrowed.piece) || (dimension === "volume" && borrowed.ml)
+  })
+
+const byFood = (ingredient: Ingredient, match: FoodMatch): IngredientNutrition => {
+  const { food, assumed, edibleShare } = match
   const source: FigureSource = { _tag: "Food", food }
   const counted = (totals: NutritionTotals, estimates: readonly Estimate[]): IngredientNutrition => ({
     _tag: "Counted",
@@ -138,9 +149,10 @@ const byFood = (ingredient: Ingredient, { food, assumed, edibleShare }: FoodMatc
     source,
     estimates
   })
+  const modelled: readonly Estimate[] = food.source._tag === "Estimate" ? ["modelEstimate"] : []
   // Water and salt add nothing, whatever their amount.
   if (holdsNothing(food.per100g)) {
-    return counted(zeroTotals, [])
+    return counted(zeroTotals, modelled)
   }
   const weighed = weigh(ingredient, Option.some(food))
   if (Option.isNone(weighed)) {
@@ -152,7 +164,7 @@ const byFood = (ingredient: Ingredient, { food, assumed, edibleShare }: FoodMatc
         onSome: () => food.atMostG === undefined
       })
     if (pinch) {
-      return counted(zeroTotals, ["toTaste"])
+      return counted(zeroTotals, [...modelled, "toTaste"])
     }
     return uncounted(Option.isNone(ingredient.amount) ? "noAmount" : "noWeight")
   }
@@ -166,6 +178,7 @@ const byFood = (ingredient: Ingredient, { food, assumed, edibleShare }: FoodMatc
   return counted(ofWeight(food.per100g, eaten), [
     ...(assumed ? (["variety"] as const) : []),
     ...(food.source._tag === "Typical" ? (["typicalFigures"] as const) : []),
+    ...(food.source._tag === "Estimate" || weighedByEstimate(ingredient, match) ? (["modelEstimate"] as const) : []),
     ...(Option.isSome(share) ? (["edibleShare"] as const) : []),
     ...estimates,
     ...guessedAmount(ingredient)

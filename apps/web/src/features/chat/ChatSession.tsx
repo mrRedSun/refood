@@ -2,11 +2,11 @@ import type {
   AgentCheckpointId,
   AgentEvent,
   ChatCardId,
+  ChatPhotoId,
   ChatThread,
   ChatThreadId,
   Locale,
   MemberId,
-  ProposedAction,
   RecipeId
 } from "@refood/domain"
 import { Effect, Option, Stream } from "effect"
@@ -32,8 +32,17 @@ import type { Place } from "./place.ts"
 import { usePlace } from "./usePlace.ts"
 import { useUndo } from "../undo/useUndo.ts"
 import { createDraftStore, returnedToDraft, takenFromDraft, type DraftKey, type DraftStore } from "./drafts.ts"
+import { photoBytes, returnedPhotos, takenPhotos, type ReadyPhoto, type ShownPhoto } from "./photos.ts"
 import type { Description } from "./proposal.ts"
-import { cardsWithoutPhoto, conversationReducer, isStreaming, type Conversation, type ProposalSignal } from "./turn.ts"
+import {
+  cardsWithoutPhoto,
+  conversationReducer,
+  isStreaming,
+  type Conversation,
+  type Proposal,
+  type ProposalSignal,
+  type SendProblem
+} from "./turn.ts"
 
 export type History = "ready" | "loading" | "failed"
 
@@ -60,11 +69,13 @@ export interface ChatSession {
    * Sends a message, starting a thread first when none is open, and takes it out of the draft. One that
    * could not be sent, or was sent while a turn was running, goes back into its chat's draft.
    */
-  readonly send: (text: string, locale: Locale) => void
+  readonly send: (text: string, photos: readonly ReadyPhoto[], locale: Locale) => void
   /** Sends a message that could not be sent once more. */
-  readonly retry: (key: number, text: string, locale: Locale) => void
+  readonly retry: (key: number, text: string, photos: readonly ShownPhoto[], locale: Locale) => void
+  /** Deletes one of the Member's chats. Answers whether it was deleted. */
+  readonly remove: (id: ChatThreadId) => Promise<boolean>
   readonly stop: () => void
-  readonly apply: (key: number, index: number, action: ProposedAction, description: Description) => void
+  readonly apply: (key: number, index: number, proposal: Proposal, description: Description) => void
   readonly undo: (key: number, checkpointId: AgentCheckpointId) => void
   /** Saves a suggested Recipe from its card, answering with the Recipe. None when it could not be saved. */
   readonly saveSuggestion: (key: number, cardId: ChatCardId) => Promise<Option.Option<RecipeId>>
@@ -195,11 +206,36 @@ export const ChatSessionProvider = ({
     [run]
   )
 
+  /** Uploads a message's photos, answering the ids that name them or why they could not be sent. */
+  const upload = useCallback(
+    async (
+      photos: readonly ReadyPhoto[],
+      signal: AbortSignal
+    ): Promise<
+      | { readonly _tag: "Uploaded"; readonly ids: readonly ChatPhotoId[] }
+      | { readonly _tag: "Failed"; readonly problem: SendProblem }
+    > => {
+      const exit = await run(
+        withApi((api) =>
+          Effect.forEach(photos, (photo) => Effect.flatMap(photoBytes(photo), api.uploadPhoto), { concurrency: 2 })
+        ),
+        { signal }
+      )
+      const outcome = outcomeOf(exit)
+      if (outcome._tag === "Ok") return { _tag: "Uploaded", ids: outcome.value }
+      if (outcome._tag !== "Err") return { _tag: "Failed", problem: "failed" }
+      if (outcome.error._tag === "ChatPhotoRefused") return { _tag: "Failed", problem: outcome.error.reason }
+      return { _tag: "Failed", problem: outcome.error._tag === "ApiUnavailable" ? "unreachable" : "failed" }
+    },
+    [run]
+  )
+
   const send = useCallback(
-    (text: string, locale: Locale): void => {
+    (text: string, photos: readonly ReadyPhoto[], locale: Locale): void => {
       const typedIn: DraftKey = current.current ?? "new"
       const giveBack = (chat: DraftKey) => {
         drafts.write(chat, returnedToDraft(drafts.read(chat), text))
+        if (photos.length > 0) drafts.setPhotos(chat, returnedPhotos(drafts.photos(chat), photos))
       }
       if (running.current) {
         giveBack(typedIn)
@@ -207,38 +243,51 @@ export const ChatSessionProvider = ({
       }
       running.current = true
       drafts.write(typedIn, takenFromDraft(drafts.read(typedIn), text))
+      if (photos.length > 0) drafts.setPhotos(typedIn, takenPhotos(drafts.photos(typedIn), photos))
       const key = nextKey.current
       nextKey.current += 2
       scrollTarget.current = key
       // The clock and the chance are read here, so the reducer stays pure.
       const seed = Math.floor(Math.random() * 4_294_967_296)
+      const shown: readonly ShownPhoto[] = photos.map(({ key: photo, url }) => ({ _tag: "Local", key: photo, url }))
       // Sent from the field after it came back, it takes the place of the one marked as not sent.
-      dispatch({ _tag: "DroppedUnsent", text })
-      dispatch({ _tag: "Sent", key, text, at: performance.now(), seed })
+      dispatch({ _tag: "DroppedUnsent", text, photos: shown })
+      dispatch({ _tag: "Sent", key, text, photos: shown, at: performance.now(), seed })
       const controller = new AbortController()
       turnAbort.current = controller
-      const stream = (thread: ChatThreadId) => {
-        let answered = false
-        void consume(
-          (api) => api.turn(thread, text, locale),
+      const fail = (chat: DraftKey, problem: SendProblem) => {
+        running.current = false
+        giveBack(chat)
+        if ((current.current ?? "new") === chat) dispatch({ _tag: "NotSent", key, problem })
+      }
+      const stream = async (thread: ChatThreadId) => {
+        const uploaded =
+          photos.length === 0 ? ({ _tag: "Uploaded", ids: [] } as const) : await upload(photos, controller.signal)
+        if (uploaded._tag === "Failed") {
+          fail(thread, uploaded.problem)
+          return
+        }
+        const got = { answered: false, photoGone: false }
+        const how = await consume(
+          (api) => api.turn(thread, text, uploaded.ids, locale),
           (event) => {
-            answered = true
+            got.answered = true
+            if (event._tag === "Failed" && event.reason === "photoGone") got.photoGone = true
             if (current.current === thread) dispatch({ _tag: "Event", key: key + 1, event, at: performance.now() })
           },
           controller.signal
-        ).then((how) => {
-          running.current = false
-          const notSent = how === "connectionLost" && !answered
-          if (notSent) giveBack(thread)
-          if (current.current !== thread) return
-          if (notSent) dispatch({ _tag: "NotSent", key })
-          else dispatch({ _tag: "Cut", key: key + 1, how })
-          // The server names a chat from what was said in it.
-          reloadThreads()
-        })
+        )
+        running.current = false
+        const notSent = got.photoGone || (how === "connectionLost" && !got.answered)
+        if (notSent) giveBack(thread)
+        if (current.current !== thread) return
+        if (notSent) dispatch({ _tag: "NotSent", key, problem: got.photoGone ? "photoGone" : "failed" })
+        else dispatch({ _tag: "Cut", key: key + 1, how })
+        // The server names a chat from what was said in it.
+        reloadThreads()
       }
       if (current.current !== undefined) {
-        stream(current.current)
+        void stream(current.current)
         return
       }
       void run(withApi((api) => api.createThread)).then((exit) => {
@@ -251,32 +300,55 @@ export const ChatSessionProvider = ({
           return
         }
         if (created._tag !== "Ok") {
-          running.current = false
-          giveBack("new")
-          dispatch({ _tag: "NotSent", key })
+          fail("new", "failed")
           return
         }
         const { id } = created.value
         // What was typed while the chat was being started goes on in it.
         drafts.write(id, drafts.read("new"))
         drafts.write("new", "")
+        drafts.setPhotos(id, drafts.photos("new"))
+        drafts.setPhotos("new", [])
         current.current = id
         setThreadId(id)
         setHistory("ready")
         reloadThreads()
-        stream(id)
+        void stream(id)
       })
     },
-    [run, consume, reloadThreads, drafts]
+    [run, consume, upload, reloadThreads, drafts]
   )
 
   const retry = useCallback(
-    (key: number, text: string, locale: Locale) => {
+    (key: number, text: string, photos: readonly ShownPhoto[], locale: Locale) => {
       if (running.current) return
       dispatch({ _tag: "Dropped", key })
-      send(text, locale)
+      // Only a message sent from this page can fail, so its photos are the draft's own.
+      const ready = photos.flatMap((photo): readonly ReadyPhoto[] =>
+        photo._tag === "Local" ? [{ _tag: "Ready", key: photo.key, url: photo.url }] : []
+      )
+      send(text, ready, locale)
     },
     [send]
+  )
+
+  const remove = useCallback(
+    async (id: ChatThreadId): Promise<boolean> => {
+      // A reply still being written there would write into a chat that is gone.
+      if (current.current === id) turnAbort.current?.abort()
+      const outcome = outcomeOf(await run(withApi((api) => api.removeThread(id))))
+      const gone = outcome._tag === "Ok" || (outcome._tag === "Err" && outcome.error._tag === "ChatThreadNotFound")
+      if (!gone) return false
+      if (current.current === id) {
+        current.current = undefined
+        setThreadId(undefined)
+        setHistory("ready")
+        dispatch({ _tag: "Loaded", messages: [] })
+      }
+      reloadThreads()
+      return true
+    },
+    [run, reloadThreads]
   )
 
   const stop = useCallback(() => {
@@ -284,14 +356,14 @@ export const ChatSessionProvider = ({
   }, [])
 
   const apply = useCallback(
-    (key: number, index: number, action: ProposedAction, description: Description) => {
+    (key: number, index: number, { action, cardId }: Proposal, description: Description) => {
       const thread = current.current
       const report = (event: ProposalSignal) => {
         if (current.current === thread) dispatch({ _tag: "ProposalEvent", key, index, event })
       }
       report({ _tag: "Tapped", description })
       // Not tied to the chat's abort: a tapped change runs to its end.
-      void consume((api) => api.apply(action), report, new AbortController().signal).then(() => {
+      void consume((api) => api.apply(action, cardId), report, new AbortController().signal).then(() => {
         report("cut")
       })
     },
@@ -342,6 +414,7 @@ export const ChatSessionProvider = ({
       place,
       send,
       retry,
+      remove,
       stop,
       apply,
       undo,
@@ -361,6 +434,7 @@ export const ChatSessionProvider = ({
       place,
       send,
       retry,
+      remove,
       stop,
       apply,
       undo,

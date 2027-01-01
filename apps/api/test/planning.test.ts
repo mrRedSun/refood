@@ -3,6 +3,7 @@ import {
   AvatarRepositoryLive,
   HouseholdRepositoryLive,
   InviteRepositoryLive,
+  KnownFoodsLive,
   McpAuthRepositoryLive,
   MemberRepositoryLive,
   SessionRepository,
@@ -110,6 +111,7 @@ const session: SilpoSession = {
       : Effect.succeed({ found: queries.map(() => fakeProducts), slotPassed: false }),
   productDetails: () => Effect.die(new Error("Not used")),
   readCart: Effect.sync(() => silpo.cart),
+  readCartLines: Effect.sync(() => Array.from(silpo.cart, ([productId, quantity]) => ({ productId, quantity }))),
   applyCartChanges: (wanted) =>
     Effect.sync(() => {
       const next = new Map([...silpo.cart, ...wanted])
@@ -167,7 +169,8 @@ const untooled = (silpoLayer: Layer.Layer<SilpoClient>) =>
     TelegramLinkRepositoryLive.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
     fakeFetcher(new Map()),
     RecipeAccess.layer,
-    PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
+    PlanningAccess.layer.pipe(Layer.provide([HouseholdRepositoryLive, KnownFoodsLive])),
+    KnownFoodsLive,
     silpoLayer,
     HouseholdData.layer,
     SilpoAccounts.disabled,

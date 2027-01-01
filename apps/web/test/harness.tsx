@@ -28,6 +28,8 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       createThread: Effect.succeed(thread),
       messages: () => Effect.succeed([]),
       shareThread: notFaked,
+      removeThread: notFaked,
+      uploadPhoto: notFaked,
       turn: () => Stream.fail(new ApiUnavailable({ cause: "not faked" })),
       apply: () => Stream.fail(new ApiUnavailable({ cause: "not faked" })),
       saveSuggestion: notFaked,
@@ -59,6 +61,7 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       unlinkTelegram: notFaked,
       // Off, so no test of another screen meets a dialog; whatsNew.test.tsx turns it on.
       whatsNew: Effect.succeed({ since: { _tag: "NewMember" }, tell: false }),
+      foodEstimates: Effect.succeed([]),
       changeWhatsNew: () => Effect.void,
       appPage: notFaked(),
       silpoStatus: Effect.succeed(connectedStatus),

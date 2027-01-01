@@ -1,4 +1,4 @@
-import { referenceFoods, servingTotal, type MacroTotal, type RecipeContent } from "@refood/domain"
+import { servingTotal, type FoodLookup, type MacroTotal, type RecipeContent } from "@refood/domain"
 import { Option, Schema } from "effect"
 import type { RecipeRecord } from "../api/RecipeApi.ts"
 
@@ -21,8 +21,8 @@ export const timedMinutes = (content: RecipeContent): Option.Option<number> => {
  * Nutrition of one serving, or none for a Recipe that lists nothing. What cannot be counted leaves a
  * lower bound that says so.
  */
-export const perServing = (content: RecipeContent): Option.Option<MacroTotal> =>
-  content.ingredients.length === 0 ? Option.none() : Option.some(servingTotal(content, referenceFoods))
+export const perServing = (content: RecipeContent, foods: FoodLookup): Option.Option<MacroTotal> =>
+  content.ingredients.length === 0 ? Option.none() : Option.some(servingTotal(content, foods))
 
 /** How many of a Recipe's ingredients its nutrition counts. */
 export const countedIngredients = (content: RecipeContent, total: MacroTotal): number =>
@@ -32,14 +32,14 @@ export const countedIngredients = (content: RecipeContent, total: MacroTotal): n
 export const takesMinutes = (content: RecipeContent): Option.Option<number> =>
   Option.orElse(Option.fromUndefinedOr(content.totalMinutes), () => timedMinutes(content))
 
-const passes = (recipe: RecipeRecord, filter: LibraryFilter): boolean => {
+const passes = (recipe: RecipeRecord, filter: LibraryFilter, foods: FoodLookup): boolean => {
   switch (filter) {
     case "protein":
-      return Option.exists(perServing(recipe.content), (total) => total.totals.proteinG >= highProteinG)
+      return Option.exists(perServing(recipe.content, foods), (total) => total.totals.proteinG >= highProteinG)
     case "light":
       // A partial total is only a floor, so it cannot show that a serving is light.
       return Option.exists(
-        perServing(recipe.content),
+        perServing(recipe.content, foods),
         (total) => total._tag === "Complete" && total.totals.kcal < lightKcal
       )
     case "quick":
@@ -52,8 +52,9 @@ const passes = (recipe: RecipeRecord, filter: LibraryFilter): boolean => {
 /** The recipes that pass every selected filter. The search query is the server's job. */
 export const filterRecipes = (
   recipes: readonly RecipeRecord[],
-  filters: readonly LibraryFilter[]
-): readonly RecipeRecord[] => recipes.filter((recipe) => filters.every((filter) => passes(recipe, filter)))
+  filters: readonly LibraryFilter[],
+  foods: FoodLookup
+): readonly RecipeRecord[] => recipes.filter((recipe) => filters.every((filter) => passes(recipe, filter, foods)))
 
 export const toggleFilter = (
   filters: readonly LibraryFilter[],

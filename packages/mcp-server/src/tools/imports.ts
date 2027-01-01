@@ -1,4 +1,4 @@
-import { ImportJobId, ImportSource, ToolCard } from "@refood/domain"
+import { ChatPhotoFiles, ChatPhotoId, ChatPhotoNotFound, ImportJobId, ImportSource, ToolCard } from "@refood/domain"
 import { Effect, Schema } from "effect"
 import { type AfterImport, ImportJobs, ImportStatus } from "../ImportJobs.ts"
 import { stepReferences } from "./recipes.ts"
@@ -12,6 +12,8 @@ export const sourceOfUrl = (url: string): ImportSource =>
     ? ImportSource.cases.Video.make({ url })
     : ImportSource.cases.Page.make({ url })
 
+export const importFromPhotoToolName = "import_recipe_from_photo"
+
 /** What the chat agent reads with a job that saves itself. */
 const savesItself =
   "The Recipe is saved by itself when the job completes: do not save it again. A job that needs servings waits for the Member's answer on the import screen."
@@ -21,6 +23,7 @@ const started = (jobId: ImportJobId, after: AfterImport) =>
 
 export const importTools = Effect.gen(function* () {
   const jobs = yield* ImportJobs
+  const photos = yield* ChatPhotoFiles
 
   return [
     defineTool({
@@ -29,6 +32,7 @@ export const importTools = Effect.gen(function* () {
       input: Schema.Struct({ url: Schema.NonEmptyString.check(Schema.isMaxLength(2048)) }),
       scopes: ["import"],
       readOnly: false,
+      proposable: true,
       // Imported text could ask for a URL that carries Household data, which the server would fetch.
       risk: "egress",
       run: ({ url }, { afterImport, householdId, memberId }) =>
@@ -46,6 +50,23 @@ export const importTools = Effect.gen(function* () {
         jobs
           .start({ householdId, memberId }, ImportSource.cases.Text.make({ text }), afterImport)
           .pipe(Effect.map((jobId) => started(jobId, afterImport)))
+    }),
+    defineTool({
+      name: importFromPhotoToolName,
+      description:
+        "Starts importing the written recipe that one photo of this chat shows, by the photo's photoId. Returns a job id at once.",
+      input: Schema.Struct({ photoId: ChatPhotoId }),
+      scopes: ["import"],
+      readOnly: false,
+      // Photo ids are told to the chef alone.
+      offeredTo: "chef",
+      proposable: true,
+      run: ({ photoId }, { afterImport, householdId, memberId }) =>
+        photos.read({ householdId, memberId }, photoId).pipe(
+          Effect.flatMap((photo) => Effect.fromOption(photo, () => new ChatPhotoNotFound())),
+          Effect.flatMap((photo) => jobs.startPhoto({ householdId, memberId }, photo)),
+          Effect.map((jobId) => started(jobId, afterImport))
+        )
     }),
     defineTool({
       name: "get_import_job",

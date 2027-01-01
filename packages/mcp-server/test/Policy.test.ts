@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { SilpoProductId } from "@refood/domain"
 import { Effect, Option } from "effect"
 import { dropsItems, McpTools, refusal, sourceOfUrl } from "../src/index.ts"
+import { photoRefusal, type PhotosSeen } from "../src/Policy.ts"
 import { mergeCartChanges } from "../src/McpTools.ts"
 import { fakeTools, makeWorld } from "./support/Fakes.ts"
 
@@ -52,6 +53,40 @@ describe("scope and taint rules", () => {
     assert.strictEqual(sourceOfUrl("https://www.instagram.com/reel/abc/")._tag, "Video")
     assert.strictEqual(sourceOfUrl("https://notyoutube.com.example/x")._tag, "Page")
   })
+})
+
+describe("the photo rule", () => {
+  const held = (photos: PhotosSeen, readOnly: boolean, proposable: boolean, heldAfterPhoto: boolean) =>
+    Option.getOrUndefined(
+      Option.map(photoRefusal(photos, { name: "tool", readOnly, proposable, heldAfterPhoto }), (error) => error._tag)
+    )
+
+  it("lets reads run, and holds nothing in a turn without photos", () => {
+    for (const photos of ["none", "earlier", "new"] as const) {
+      assert.isUndefined(held(photos, true, false, false))
+    }
+    assert.isUndefined(held("none", false, true, true))
+  })
+
+  it("holds every change in the turn that receives photos, with a button where one can be made", () => {
+    assert.strictEqual(held("new", false, true, false), "TaintedTurnToolRefused")
+    assert.strictEqual(held("new", false, false, false), "PhotoTurnToolRefused")
+  })
+
+  it("holds only what a photo is likely to be about while an earlier one is still read", () => {
+    assert.isUndefined(held("earlier", false, true, false))
+    assert.strictEqual(held("earlier", false, true, true), "TaintedTurnToolRefused")
+  })
+
+  it.effect("names the tools that wait: every tool that changes something says how", () =>
+    Effect.gen(function* () {
+      const { definitions } = yield* McpTools
+      assert.deepStrictEqual(
+        definitions.filter((tool) => tool.heldAfterPhoto).map((tool) => tool.name),
+        ["update_pantry", "silpo_sync_cart"]
+      )
+    }).pipe(Effect.provide(fakeTools(makeWorld())))
+  )
 })
 
 describe("the tool list", () => {

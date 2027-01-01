@@ -5,6 +5,7 @@ import {
   mondayOf,
   type IsoDate,
   type ChatMessage,
+  type ChatPhotoId,
   type ChatViewer,
   type HouseholdSnapshot,
   type HouseholdTarget,
@@ -18,6 +19,30 @@ import { withoutRepetition } from "./Repetition.ts"
 import { coreInstructions } from "./skills/core.ts"
 import { selectSkills, type Skill } from "./skills/index.ts"
 
+/** One photo as a model is shown it: the stored WebP. */
+export interface PromptPhoto {
+  readonly id: ChatPhotoId
+  readonly data: Uint8Array
+}
+
+/**
+ * The photos a turn shows the model, by the one rule that keeps their cost down: each costs about a
+ * thousand input tokens in every call that carries it, so a model sees only the photos of the
+ * newest message that has any. That is this turn's message when it has some, and otherwise the
+ * newest earlier one within the history read. Older messages only say that they had photos.
+ */
+export const photoMessage = (
+  current: readonly ChatPhotoId[],
+  history: readonly ChatMessage[]
+): { readonly from: "none" | "new" | "earlier"; readonly at: number; readonly ids: readonly ChatPhotoId[] } => {
+  if (current.length > 0) {
+    return { from: "new", at: history.length, ids: current }
+  }
+  const at = history.findLastIndex((message) => message.photos.length > 0)
+  const ids = history[at]?.photos ?? []
+  return ids.length === 0 ? { from: "none", at: -1, ids } : { from: "earlier", at, ids }
+}
+
 /** Whether a turn has held imported content (docs/ARCHITECTURE.md, "Untrusted content in turns"). */
 export type TurnMark = "unmarked" | "marked"
 
@@ -26,6 +51,8 @@ export interface PromptInput {
   readonly locale: Locale
   /** The Member's own words in this turn. */
   readonly message: string
+  /** The photos sent with this message. */
+  readonly sent: readonly ChatPhotoId[]
   /** Earlier messages of the thread, oldest first. */
   readonly history: readonly ChatMessage[]
   readonly household: HouseholdSnapshot
@@ -33,6 +60,8 @@ export interface PromptInput {
   readonly sharedThread: boolean
   /** Imported content the turn starts with, such as the Recipe open on screen. */
   readonly imported: readonly string[]
+  /** The photos of the message `photoMessage` names, as far as they could be read. */
+  readonly photos: readonly PromptPhoto[]
   /** Today. */
   readonly today: IsoDate
 }
@@ -40,6 +69,8 @@ export interface PromptInput {
 export interface AssembledPrompt {
   readonly messages: readonly Prompt.MessageEncoded[]
   readonly mark: TurnMark
+  /** Which photos the prompt holds. */
+  readonly photos: "none" | "new" | "earlier"
   readonly skills: readonly Skill["id"][]
 }
 
@@ -139,11 +170,29 @@ const said = (message: ChatMessage): string => {
     : clip(`${text}\n\n[Shown as Recipe cards: ${shown.join(", ")}]`, maxHistoryMessage * 3)
 }
 
-const historyMessage = (message: ChatMessage): Prompt.MessageEncoded => {
+/** Each photo behind the label that names it, so that the model can say which one it means. */
+const photoParts = (photos: readonly PromptPhoto[]): readonly Prompt.UserMessagePartEncoded[] =>
+  photos.flatMap((photo, index) => [
+    { type: "text", text: `[Photo ${String(index + 1)}, photoId ${photo.id}]` },
+    { type: "file", mediaType: "image/webp", data: photo.data }
+  ])
+
+const withPhotos = (text: string, photos: readonly PromptPhoto[]): Prompt.MessageEncoded => ({
+  role: "user",
+  content:
+    photos.length === 0 ? text : [...photoParts(photos), ...(text === "" ? [] : [{ type: "text" as const, text }])]
+})
+
+/** What stands for the photos of a message that are not sent again. */
+const photosNote = (count: number): string =>
+  count === 0 ? "" : `[This message had ${String(count)} ${count === 1 ? "photo" : "photos"}, not shown again.]`
+
+const historyMessage = (message: ChatMessage, photos: readonly PromptPhoto[]): Prompt.MessageEncoded => {
   const text = said(message)
   const content = message.holdsImported ? quoteImported(text) : text
   if (message.author === "member") {
-    return { role: "user", content }
+    const note = photos.length === 0 ? photosNote(message.photos.length) : ""
+    return withPhotos([note, content].filter((part) => part !== "").join("\n"), photos)
   }
   // The note is refood's own, so it stands outside any quoting.
   const note = wasCutShort(message) ? cutShort : ""
@@ -151,12 +200,17 @@ const historyMessage = (message: ChatMessage): Prompt.MessageEncoded => {
 }
 
 /** The thread so far, with every request that got no reply closed by a note in the chef's place. */
-const historyMessages = (history: readonly ChatMessage[]): readonly Prompt.MessageEncoded[] =>
-  history.flatMap((message, index) =>
-    message.author === "member" && history[index + 1]?.author !== "agent"
-      ? [historyMessage(message), { role: "assistant", content: unanswered } as const]
-      : [historyMessage(message)]
-  )
+const historyMessages = (
+  history: readonly ChatMessage[],
+  carrier: number,
+  photos: readonly PromptPhoto[]
+): readonly Prompt.MessageEncoded[] =>
+  history.flatMap((message, index) => {
+    const shown = historyMessage(message, index === carrier ? photos : [])
+    return message.author === "member" && history[index + 1]?.author !== "agent"
+      ? [shown, { role: "assistant", content: unanswered } as const]
+      : [shown]
+  })
 
 /**
  * Builds a turn's prompt, and marks the turn when anything in it came from outside the Household.
@@ -167,6 +221,9 @@ export const assemblePrompt = (input: PromptInput): AssembledPrompt => {
   const skills = selectSkills([...recentMember.slice(-2).map((message) => message.text), input.message], input.locale)
   const ids = skills.map((skill) => skill.id)
   const language = input.locale === "uk" ? "Ukrainian" : "English"
+  // The ids say which message carries the photos; `input.photos` holds those that could be read.
+  const carrier = photoMessage(input.sent, input.history)
+  const seen = input.photos.length === 0 ? "none" : carrier.from
   const messages: readonly Prompt.MessageEncoded[] = [
     {
       role: "system",
@@ -176,10 +233,11 @@ export const assemblePrompt = (input: PromptInput): AssembledPrompt => {
       role: "system",
       content: `${householdBlock(input, ids)}\n\n${pantryBlock(input.household.pantry)}\n\n${calendar(input.today, input.locale)}\n\nThe Member's app is set to ${language}. Answer in the language they write in.`
     },
-    ...historyMessages(input.history),
+    ...historyMessages(input.history, carrier.from === "earlier" ? carrier.at : -1, input.photos),
     ...input.imported.map((text): Prompt.MessageEncoded => ({ role: "user", content: quoteImported(text) })),
-    { role: "user", content: input.message }
+    withPhotos(input.message, carrier.from === "new" ? input.photos : [])
   ]
-  const marked = input.imported.length > 0 || input.history.some((message) => message.holdsImported)
-  return { messages, mark: marked ? "marked" : "unmarked", skills: ids }
+  // Words in a photo are outside content, like a web page's.
+  const marked = seen !== "none" || input.imported.length > 0 || input.history.some((message) => message.holdsImported)
+  return { messages, mark: marked ? "marked" : "unmarked", photos: seen, skills: ids }
 }

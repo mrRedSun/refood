@@ -1,5 +1,5 @@
 import { Option, Schema } from "effect"
-import { CartChange } from "./Cart.ts"
+import { CartChange, SilpoProductId } from "./Cart.ts"
 import {
   AgentCheckpointId,
   ChatCardId,
@@ -111,6 +111,17 @@ export const PantryShown = Schema.TaggedUnion({
 export type PantryShown = typeof PantryShown.Type
 
 /**
+ * A change the agent wanted to make in a marked turn (docs/ARCHITECTURE.md, "Untrusted content in
+ * turns"). It has not happened. The Member applies it with a button, which runs it as a new call
+ * outside the marked turn, with its own AgentCheckpoint.
+ */
+export const ProposedAction = Schema.Struct({
+  tool: Schema.NonEmptyString,
+  input: Schema.Json
+})
+export type ProposedAction = typeof ProposedAction.Type
+
+/**
  * Something a tool did or found that the chat lays out as a card. Each carries what it shows, so a
  * client needs no other call to draw it.
  *
@@ -161,6 +172,13 @@ export const ToolCard = Schema.TaggedUnion({
       })
     )
   },
+  /**
+   * A change that waits for the Member's tap, kept with the message so that it survives a reload and
+   * shows on every device. Nothing draws it: the chat offers its button.
+   */
+  Proposal: { action: ProposedAction, state: Schema.Literals(["waiting", "applied"]) },
+  /** The names of the cart's products, for a confirm button to use. Nothing draws it. */
+  CartNames: { products: Schema.Array(Schema.Struct({ productId: SilpoProductId, title: Schema.String })) },
   KitchenNote: { noteId: KitchenNoteId, text: Schema.String },
   Pantry: { shows: PantryShown },
   ImportJob: { jobId: ImportJobId }
@@ -182,7 +200,7 @@ export type DrawnCard =
   | {
       readonly _tag: "Card"
       readonly id: ChatCardId
-      readonly card: Exclude<ToolCard, { readonly _tag: "Products" }>
+      readonly card: Exclude<ToolCard, { readonly _tag: "Products" | "CartNames" | "Proposal" }>
     }
   | { readonly _tag: "Searches"; readonly id: ChatCardId; readonly searches: readonly ProductSearch[] }
 
@@ -201,21 +219,11 @@ export const drawnCards = (cards: readonly ChatCard[]): readonly DrawnCard[] => 
   }, [])
   const first = cards.find(({ card }) => card._tag === "Products")?.id
   return cards.flatMap(({ card, id }): readonly DrawnCard[] => {
+    if (card._tag === "CartNames" || card._tag === "Proposal") return []
     if (card._tag !== "Products") return [{ _tag: "Card", id, card }]
     return id === first && !changedCart ? [{ _tag: "Searches", id, searches }] : []
   })
 }
-
-/**
- * A change the agent wanted to make in a marked turn (docs/ARCHITECTURE.md, "Untrusted content in
- * turns"). It has not happened. The Member applies it with a button, which runs it as a new call
- * outside the marked turn, with its own AgentCheckpoint.
- */
-export const ProposedAction = Schema.Struct({
-  tool: Schema.NonEmptyString,
-  input: Schema.Json
-})
-export type ProposedAction = typeof ProposedAction.Type
 
 /** The model provider did not serve a call: each names one `ServiceCause`. */
 export const ModelFailure = Schema.Literals(["modelSilent", "modelBroken", "modelBusy", "modelRefused"])
@@ -315,7 +323,9 @@ export const AgentFailure = Schema.Literals([
   "replyIncomplete",
   "storageUnavailable",
   "timedOut",
-  "actionFailed"
+  "actionFailed",
+  // A photo the message names is not there to send: gone, sent before or not the sender's.
+  "photoGone"
 ])
 export type AgentFailure = typeof AgentFailure.Type
 
@@ -342,6 +352,8 @@ export const AgentEvent = Schema.TaggedUnion({
     /** The dishes the call changed, for the list beside Undo. */
     changes: Schema.optionalKey(Schema.Array(DishChange))
   },
+  /** How far a cart is filled: `done` of the `total` products looked for this turn are in it. */
+  Progress: { done: Schema.Int, total: Schema.Int },
   // A Recipe is being written: a client holds the place of its card until the card with this id, or the
   // end of the turn. Sent again under the id when the Recipe is written again. It is not stored.
   Writing: { id: ChatCardId, title: ShortText },
@@ -352,9 +364,41 @@ export const AgentEvent = Schema.TaggedUnion({
    * marked where it stands instead of being sent again.
    */
   SuggestionSaved: { cardId: ChatCardId, recipeId: RecipeId },
-  Proposal: { action: ProposedAction },
+  /** `cardId` is the card that keeps the proposal, which a tap names so that it is applied once. */
+  Proposal: { action: ProposedAction, cardId: Schema.optionalKey(ChatCardId) },
   Checkpoint: { checkpointId: AgentCheckpointId },
   Done: {},
   Failed: { reason: AgentFailure }
 })
 export type AgentEvent = typeof AgentEvent.Type
+
+/** A proposal of a thread that a Member can still tap: which message it is under, and its card. */
+export interface WaitingProposal {
+  readonly message: number
+  readonly cardId: ChatCardId
+  readonly action: ProposedAction
+}
+
+const isCartProposal = (card: ToolCard): boolean => card._tag === "Proposal" && card.action.tool === "silpo_sync_cart"
+
+/**
+ * The proposals still to offer, of a thread's messages in order. An applied one is gone, and so is a
+ * cart change that a later message's cart change or cart proposal has overtaken, which no longer
+ * fits the cart.
+ */
+export const waitingProposals = (
+  messages: readonly { readonly cards: readonly ChatCard[] }[]
+): readonly WaitingProposal[] => {
+  const lastCart = messages.reduce(
+    (last, { cards }, index) =>
+      cards.some(({ card }) => card._tag === "CartChange" || isCartProposal(card)) ? index : last,
+    -1
+  )
+  return messages.flatMap(({ cards }, message) =>
+    cards.flatMap(({ card, id }) =>
+      card._tag !== "Proposal" || card.state !== "waiting" || (isCartProposal(card) && message < lastCart)
+        ? []
+        : [{ message, cardId: id, action: card.action }]
+    )
+  )
+}

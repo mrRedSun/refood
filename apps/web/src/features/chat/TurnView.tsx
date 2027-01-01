@@ -87,6 +87,8 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
       case "WeeklyPlan":
       case "ShoppingList":
       case "Products":
+      case "CartNames":
+      case "Proposal":
         return []
     }
   })
@@ -117,7 +119,7 @@ export const TurnView = ({
 }) => {
   const { t } = useI18n()
   const { undo, reload, streaming } = useChatSession()
-  // Reloading replaces the conversation with what was saved, which holds no Undo and no proposals.
+  // Reloading replaces the conversation with what was saved, which holds no Undo.
   const reloadable =
     turn.status._tag === "Failed" &&
     turn.status.reason === "connectionLost" &&

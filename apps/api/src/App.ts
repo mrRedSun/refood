@@ -2,6 +2,9 @@ import { NodeFileSystem, NodeHttpServer, NodeServices } from "@effect/platform-n
 import {
   AgentRuntime,
   AskChef,
+  ChefEngineSettings,
+  ClaudeCode,
+  FoodEstimatorLive,
   PantryTeller,
   ModelProviderLive,
   ModelProviderSettings,
@@ -10,6 +13,7 @@ import {
 } from "@refood/agent"
 import {
   AvatarRepositoryLive,
+  ChatPhotoRepository,
   ChatThreadRepositoryLive,
   ChatThreadStoreLive,
   DatabaseLive,
@@ -17,6 +21,7 @@ import {
   HouseholdRepositoryLive,
   ImportJobStoreLive,
   InviteRepositoryLive,
+  KnownFoodsLive,
   McpAuthRepositoryLive,
   MemberRepositoryLive,
   PhotoLookupStoreLive,
@@ -38,6 +43,7 @@ import {
   PhotoRetries,
   RecipePhotos,
   MediaSettings,
+  ChatPhotoFilesLive,
   MediaStore,
   PlanningAccess
 } from "@refood/mcp-server"
@@ -46,12 +52,13 @@ import type { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, type HttpClient, HttpRouter, HttpServer } from "effect/http"
 import { createServer } from "node:http"
+import { FoodEstimateSchedule } from "./FoodEstimates.ts"
 import { Faults } from "./health/Faults.ts"
 import { probesWith } from "./health/Probes.ts"
 import { ServiceHealthRoutes } from "./health/ServiceHealth.ts"
 import { ApiRoutes } from "./http/ApiHandlers.ts"
 import { RecipeAccess } from "./http/RecipeHandlers.ts"
-import { AvatarSweepSchedule, PurgeSchedule } from "./Purge.ts"
+import { AvatarSweepSchedule, ChatPhotoSweepSchedule, PurgeSchedule } from "./Purge.ts"
 import { RecipeTranslations, TranslationCacheAccess } from "./RecipeTranslations.ts"
 import { TranslationLimiter } from "./TranslationLimiter.ts"
 import { PageRoutes } from "./http/Pages.ts"
@@ -126,15 +133,19 @@ const repositoriesWith = (media: ReturnType<typeof mediaWith>) =>
     TranslationCacheAccess.layer,
     SilpoLive,
     SuggestionStoreLive,
+    KnownFoodsLive,
     Layer.mergeAll(DishPhotosLive, PhotoRetries, RecipePhotos.layer).pipe(
       Layer.provide([media, MediaSettingsLive, PhotoLookupStoreLive])
     ),
-    PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
+    PlanningAccess.layer.pipe(Layer.provide([HouseholdRepositoryLive, KnownFoodsLive])),
     HouseholdData.layer,
     MediaAccess.layer,
     AvatarRepositoryLive,
+    ChatPhotoRepository.layer,
+    ChatPhotoFilesLive.pipe(Layer.provide([media, ChatPhotoRepository.layer])),
     PurgeSchedule,
-    AvatarSweepSchedule.pipe(Layer.provide([media, AvatarRepositoryLive]))
+    AvatarSweepSchedule.pipe(Layer.provide([media, AvatarRepositoryLive])),
+    ChatPhotoSweepSchedule.pipe(Layer.provide([media, ChatPhotoRepository.layer]))
   ).pipe(Layer.provide(Layer.merge(DatabaseLive, SecureRandom.layerWebCrypto)))
 
 /** The model, given its settings, an `HttpClient` and secure randomness. */
@@ -178,7 +189,13 @@ const ModelFeatures = Layer.mergeAll(
   ImportsLive,
   AskChef.layer,
   ProductMatcherLive,
+  FoodEstimatorLive,
   RecipeTranslations.layer.pipe(Layer.provideMerge(TranslationLimiter.layer), Layer.provideMerge(RecipeTranslatorLive))
+)
+
+/** The chef, on the engine `REFOOD_CHEF_ENGINE` names. */
+const ChefLive = AgentRuntime.layer.pipe(
+  Layer.provide([ChefEngineSettings.layer.pipe(Layer.provide(NodeFileSystem.layer)), ClaudeCode.layer])
 )
 
 /**
@@ -189,7 +206,7 @@ const ModelFeatures = Layer.mergeAll(
  */
 export const servicesWith = <E>(parts: ServiceParts<E>) => {
   const media = mediaWith(parts.photoHttp)
-  return Layer.merge(AgentRuntime.layer, PantryTeller.layer).pipe(
+  return Layer.merge(ChefLive, PantryTeller.layer).pipe(
     Layer.provideMerge(McpTools.layer),
     Layer.provideMerge(probesWith(parts.silpoHttp).pipe(Layer.provide([parts.probeHttp, ModelProviderSettings.layer]))),
     Layer.provideMerge(ModelFeatures),
@@ -229,6 +246,7 @@ const StartLine = Layer.effectDiscard(
 export const makeServer = <E>(parts: ServiceParts<E>) =>
   HttpRouter.serve(AppRoutes, { disableListenLog: true }).pipe(
     Layer.merge(StartLine),
+    Layer.merge(FoodEstimateSchedule),
     Layer.provideMerge(NodeServer),
     Layer.provide(servicesWith(parts))
   )

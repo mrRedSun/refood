@@ -8,10 +8,12 @@ import {
   type ImportJobId,
   type ProposedAction,
   type RecipeId,
-  type DishChange
+  type DishChange,
+  waitingProposals
 } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { readyToUndo, type UndoState } from "../undo/undo.ts"
+import type { ShownPhoto } from "./photos.ts"
 import type { Description } from "./proposal.ts"
 
 export type ToolOutcome = Extract<AgentEvent, { readonly _tag: "ToolFinished" }>["outcome"]
@@ -46,6 +48,10 @@ export type ProposalStatus = "open" | "applying" | "applied" | "failed"
 
 export interface Proposal {
   readonly action: ProposedAction
+  /** The card that keeps it, which a tap names; none when it was not kept. */
+  readonly cardId: Option.Option<ChatCardId>
+  /** Read back with the thread; one that no longer fits what there is now is not shown. */
+  readonly restored: boolean
   readonly status: ProposalStatus
   /** The words of the button the Member tapped, which the applied change keeps. */
   readonly tapped: Option.Option<Description>
@@ -67,6 +73,8 @@ export interface AgentTurn {
   /** The tool that showed each card, by card id, where one was running: a write before a read. */
   readonly shownBy: Readonly<Record<string, string>>
   /** The Recipes being written, each holding the place of the card that will take its id. */
+  /** How far a cart is filled, once the chef has put something in it. */
+  readonly progress: Option.Option<{ readonly done: number; readonly total: number }>
   readonly writing: readonly Writing[]
   /** In the order first shown; a card shown again under its id replaces itself. */
   readonly cards: readonly ChatCard[]
@@ -83,8 +91,17 @@ export interface AgentTurn {
 /** What happens to a proposal: the Member's tap, the events of the call it starts, and its end. */
 export type ProposalSignal = AgentEvent | { readonly _tag: "Tapped"; readonly description: Description } | "cut"
 
+/** Why a message did not reach the chef. `failed` says no more than that. */
+export type SendProblem = "failed" | "unreachable" | "unsupported" | "tooLarge" | "tooManyUnsent" | "photoGone"
+
 export type Entry =
-  | { readonly _tag: "Member"; readonly key: number; readonly text: string; readonly delivery: "sent" | "failed" }
+  | {
+      readonly _tag: "Member"
+      readonly key: number
+      readonly text: string
+      readonly photos: readonly ShownPhoto[]
+      readonly delivery: "sent" | SendProblem
+    }
   | { readonly _tag: "Agent"; readonly key: number; readonly turn: AgentTurn }
 
 export type Conversation = readonly Entry[]
@@ -92,6 +109,7 @@ export type Conversation = readonly Entry[]
 const emptyReply: Omit<AgentTurn, "status"> = {
   text: "",
   tools: [],
+  progress: Option.none(),
   writing: [],
   cards: [],
   shownBy: {},
@@ -111,15 +129,16 @@ export type ConversationAction =
       readonly _tag: "Sent"
       readonly key: number
       readonly text: string
+      readonly photos: readonly ShownPhoto[]
       readonly at: number
       readonly seed: number
     }
   /** The message at `key` got no answer at all, so it may be sent again. Takes its empty reply away. */
-  | { readonly _tag: "NotSent"; readonly key: number }
+  | { readonly _tag: "NotSent"; readonly key: number; readonly problem: SendProblem }
   /** A message that was not sent is taken out, to be sent afresh. */
   | { readonly _tag: "Dropped"; readonly key: number }
-  /** Takes out a message with these words that was marked as not sent: it is being sent again. */
-  | { readonly _tag: "DroppedUnsent"; readonly text: string }
+  /** Takes out a message with these words and photos that was not sent: it is being sent again. */
+  | { readonly _tag: "DroppedUnsent"; readonly text: string; readonly photos: readonly ShownPhoto[] }
   | { readonly _tag: "Event"; readonly key: number; readonly event: AgentEvent; readonly at: number }
   /** The stream ended without `Done` or `Failed`: the connection dropped, or the Member stopped it. */
   | { readonly _tag: "Cut"; readonly key: number; readonly how: "connectionLost" | "stopped" }
@@ -198,6 +217,17 @@ const attributed = (turn: AgentTurn, cardId: ChatCardId): AgentTurn["shownBy"] =
     : { ...turn.shownBy, [cardId]: tool }
 }
 
+/** A proposal nobody has tapped. */
+const offered = (action: ProposedAction, cardId: Option.Option<ChatCardId>, restored = false): Proposal => ({
+  action,
+  cardId,
+  restored,
+  status: "open",
+  tapped: Option.none(),
+  recorded: Option.none(),
+  importJob: Option.none()
+})
+
 const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
   switch (event._tag) {
     case "TextDelta":
@@ -216,6 +246,8 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
             : run
         )
       }
+    case "Progress":
+      return { ...turn, progress: Option.some({ done: event.done, total: event.total }) }
     case "Writing":
       return { ...turn, writing: shownUnderId(turn.writing, { id: event.id, title: event.title }) }
     case "Card":
@@ -230,16 +262,7 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
     case "Proposal":
       return {
         ...turn,
-        proposals: [
-          ...turn.proposals,
-          {
-            action: event.action,
-            status: "open",
-            tapped: Option.none(),
-            recorded: Option.none(),
-            importJob: Option.none()
-          }
-        ]
+        proposals: [...turn.proposals, offered(event.action, Option.fromUndefinedOr(event.cardId))]
       }
     case "Checkpoint":
       return { ...turn, recorded: Option.some({ checkpointId: event.checkpointId, undo: readyToUndo }) }
@@ -260,6 +283,7 @@ const visible: Readonly<Record<AgentEvent["_tag"], boolean>> = {
   Checkpoint: true,
   ToolStarted: false,
   ToolFinished: false,
+  Progress: false,
   Done: false,
   Failed: false
 }
@@ -285,6 +309,7 @@ const onProposal = (proposal: Proposal, event: ProposalSignal): Proposal => {
     case "TextDelta":
     case "ToolStarted":
     case "ToolFinished":
+    case "Progress":
     case "Writing":
     case "Proposal":
     case "SuggestionSaved":
@@ -357,30 +382,52 @@ export const conversationReducer = (state: Conversation, action: ConversationAct
     : next
 }
 
+/** Whether two messages hold the same photos of a draft. */
+const sameLocal = (first: readonly ShownPhoto[], second: readonly ShownPhoto[]): boolean => {
+  const keys = (photos: readonly ShownPhoto[]) =>
+    photos.map((photo) => (photo._tag === "Local" ? String(photo.key) : photo.id)).join(" ")
+  return keys(first) === keys(second)
+}
+
+/** A saved thread as a conversation, with the proposals that still wait for a tap. */
+const loaded = (messages: readonly ChatMessage[]): Conversation => {
+  const waiting = waitingProposals(messages)
+  return messages.map((message, key): Entry =>
+    message.author === "member"
+      ? {
+          _tag: "Member",
+          key,
+          text: message.text,
+          photos: message.photos.map((id) => ({ _tag: "Stored", id })),
+          delivery: "sent"
+        }
+      : {
+          _tag: "Agent",
+          key,
+          turn: {
+            ...emptyReply,
+            text: message.text,
+            cards: message.cards,
+            proposals: waiting
+              .filter((proposal) => proposal.message === key)
+              .map(({ action, cardId }) => offered(action, Option.some(cardId), true)),
+            imported: message.holdsImported,
+            status: { _tag: "Done" }
+          }
+        }
+  )
+}
+
 const reduced = (state: Conversation, action: ConversationAction): Conversation => {
   switch (action._tag) {
     case "PhotosRead":
       return photographed(state, action.messages)
     case "Loaded":
-      return action.messages.map((message, key): Entry =>
-        message.author === "member"
-          ? { _tag: "Member", key, text: message.text, delivery: "sent" }
-          : {
-              _tag: "Agent",
-              key,
-              turn: {
-                ...emptyReply,
-                text: message.text,
-                cards: message.cards,
-                imported: message.holdsImported,
-                status: { _tag: "Done" }
-              }
-            }
-      )
+      return loaded(action.messages)
     case "Sent":
       return [
         ...state,
-        { _tag: "Member", key: action.key, text: action.text, delivery: "sent" },
+        { _tag: "Member", key: action.key, text: action.text, photos: action.photos, delivery: "sent" },
         {
           _tag: "Agent",
           key: action.key + 1,
@@ -393,11 +440,17 @@ const reduced = (state: Conversation, action: ConversationAction): Conversation 
     case "NotSent":
       return state.flatMap((entry): Conversation => {
         if (entry.key === action.key + 1) return []
-        return entry.key === action.key && entry._tag === "Member" ? [{ ...entry, delivery: "failed" }] : [entry]
+        return entry.key === action.key && entry._tag === "Member" ? [{ ...entry, delivery: action.problem }] : [entry]
       })
     case "DroppedUnsent":
       return state.filter(
-        (entry) => !(entry._tag === "Member" && entry.delivery === "failed" && entry.text === action.text)
+        (entry) =>
+          !(
+            entry._tag === "Member" &&
+            entry.delivery !== "sent" &&
+            entry.text === action.text &&
+            sameLocal(entry.photos, action.photos)
+          )
       )
     case "Dropped":
       return state.filter((entry) => entry.key !== action.key)

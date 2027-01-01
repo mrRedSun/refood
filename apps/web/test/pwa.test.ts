@@ -7,7 +7,7 @@ import maskableIcon from "../public/icon-maskable.svg?raw"
 import manifestText from "../public/manifest.webmanifest?raw"
 
 // The manifest, the page and the icons are static files, so they hold colours outright; these checks
-// keep them equal to the Light theme's tokens, which stay the only source of truth.
+// keep them equal to the themes' tokens, which stay the only source of truth.
 const manifest: unknown = JSON.parse(manifestText)
 const field = (name: string): unknown =>
   typeof manifest === "object" && manifest !== null ? Reflect.get(manifest, name) : undefined
@@ -21,10 +21,22 @@ describe("PWA shell", () => {
     expect(field("scope")).toBe("/")
   })
 
+  // One fixed `theme_color` would paint Android's navigation bar with it in dark mode too.
+  it("fixes no theme colour in the manifest", () => {
+    expect(field("theme_color")).toBeUndefined()
+  })
+
+  it("gives the page the system's light or dark colour before any script runs", () => {
+    for (const name of ["light", "dark"] as const) {
+      expect(indexHtml).toContain(
+        `<meta name="theme-color" media="(prefers-color-scheme: ${name})" content="${themes[name].colors.bg}" />`
+      )
+    }
+    expect(indexHtml.match(/name="theme-color"/gu)).toHaveLength(2)
+  })
+
   it("starts from the Light theme's colours", () => {
-    expect(field("theme_color")).toBe(themes.light.colors.bg)
     expect(field("background_color")).toBe(themes.light.colors.bg)
-    expect(indexHtml).toContain(`<meta name="theme-color" content="${themes.light.colors.bg}" />`)
     for (const svg of [icon, maskableIcon]) {
       expect(svg).toContain(`fill="${themes.light.colors.bg}"`)
       expect(svg).toContain(`stroke="${themes.light.colors.text}"`)

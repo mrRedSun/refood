@@ -56,6 +56,19 @@ Generate each one on a trusted machine, put it in `deploy/.env`, and keep that f
 | `MODEL_API_KEY` | See [Secrets](#secrets). `MODEL_BASE_URL` and `MODEL_MODEL` choose another endpoint, and `MODEL_REASONING_EFFORT` (optional, `low` for the primary endpoint when unset, `default` to send none) how hard it thinks. The default model, `kimi-k3.2-flash`, reads pictures and video; leave `REFOOD_IMPORT_NATIVE_VIDEO_BYTES` at 0 all the same. |
 | `TELEGRAM_BOT_TOKEN` | See [Secrets](#secrets). Without it the bot restarts over and over. |
 
+### The chef on Claude (optional)
+
+Chat turns can be answered by Claude instead of the `MODEL_*` endpoint, which stays required: it takes any turn Claude cannot answer, and does translation, product matching, food estimates and imports. [`deploy/.env.example`](../deploy/.env.example) lists the variables:
+
+| Setting | Value |
+| --- | --- |
+| `REFOOD_CHEF_ENGINE` | `claude-agent-sdk`. Unset or `opencode` keeps the chat on `MODEL_*`. |
+| `REFOOD_CLAUDE_API_KEY` or `REFOOD_CLAUDE_API_KEY_FILE` | An Anthropic API key, or the token of your gateway. One credential serves every Member, so it must be one whose terms allow that: a personal subscription plan does not. A file has to be mounted into both the api and the bot, readable by the `node` user; the variable wins when both are set. |
+| `REFOOD_CLAUDE_BASE_URL` | Optional: a gateway that speaks Anthropic's Messages API. It must use `https` (`http` only for localhost). For a gateway with its own certificate authority, mount the certificate and name it in `NODE_EXTRA_CA_CERTS`. |
+| `REFOOD_CLAUDE_MODEL`, `REFOOD_CLAUDE_EFFORT` | Optional: `claude-sonnet-5-6` and `medium` when unset. |
+
+The images carry the Claude Code binary that the SDK runs (about 310 MB of each image). Each answer in progress is a process of its own, and one server process runs at most four. Against a stand-in model they added about 135 MB of memory for one answer and 225 MB for four, with about 8 threads each, so plan for that on the host, for the api and the bot alike.
+
 Set `REFOOD_FETCH_DENY` to the host's own public addresses as well, so that a link someone imports cannot reach what listens on them.
 
 ### Telegram

@@ -1,9 +1,8 @@
-import { assert, describe, it } from "@effect/vitest"
+import { assert, it } from "@effect/vitest"
 import type { AgentEvent } from "@refood/domain"
 import { McpTools, type ToolDefinition, type ToolResult } from "@refood/mcp-server"
 import { Duration, Effect, Fiber, Layer, Stream } from "effect"
 import { AiError } from "effect/ai"
-import { TestClock } from "effect/testing"
 import {
   borshch,
   callsTools,
@@ -14,7 +13,9 @@ import {
   type Script,
   scriptedModel,
   tags,
-  world
+  world,
+  describeEngines,
+  passes
 } from "./fakes.ts"
 import { omelette, suggest } from "./support/recipes.ts"
 
@@ -31,7 +32,15 @@ const assertClosed = (events: readonly AgentEvent[], words: RegExp = goOn) => {
   assert.match(repliedText(events), words)
 }
 
-describe("a turn at a limit", () => {
+describeEngines("a turn at a limit", (engine) => {
+  /** The last step is asked for without tools, or, of Claude, said in words after the last results. */
+  const assertAskedLast = (asked: ReturnType<typeof scriptedModel>["asked"][number] | undefined) => {
+    if (engine === "opencode") {
+      assert.strictEqual(asked?.toolChoice, "none")
+    }
+    assert.include(asked?.prompt, "last step")
+  }
+
   it.effect("takes its last step without tools, and says what was done", () =>
     Effect.gen(function* () {
       const model = scriptedModel(callsTools(rename), callsTools(rename), says("Renamed. Say continue for the rest."))
@@ -39,11 +48,9 @@ describe("a turn at a limit", () => {
 
       const events = yield* run("Loop")
 
-      assert.deepStrictEqual(
-        model.asked.map(({ toolChoice }) => toolChoice),
-        ["auto", "auto", "none"]
-      )
-      assert.include(model.asked[2]?.prompt, "last step")
+      assert.strictEqual(model.asked.length, 3)
+      assert.notInclude(model.asked[1]?.prompt, "last step")
+      assertAskedLast(model.asked[2])
       assert.include(repliedText(events), "Renamed. Say continue for the rest.")
       assert.deepStrictEqual(tags(events).slice(-2), ["Checkpoint", "Done"])
     })
@@ -84,7 +91,7 @@ describe("a turn at a limit", () => {
       const events = yield* run("Loop")
 
       assert.strictEqual(model.asked.length, 2)
-      assert.strictEqual(model.asked[1]?.toolChoice, "none")
+      assertAskedLast(model.asked[1])
       assertClosed(events)
     })
   )
@@ -103,10 +110,10 @@ describe("a turn at a limit", () => {
       })
 
       const turn = yield* Effect.forkChild(run("Think long"))
-      yield* TestClock.adjust("25 seconds")
+      yield* passes("25 seconds")
       const events = yield* Fiber.join(turn)
 
-      assert.strictEqual(model.asked[1]?.toolChoice, "none")
+      assertAskedLast(model.asked[1])
       assertClosed(events)
     })
   )
@@ -121,7 +128,7 @@ describe("a turn at a limit", () => {
       })
 
       const turn = yield* Effect.forkChild(run("Loop"))
-      yield* TestClock.adjust("40 seconds")
+      yield* passes("40 seconds")
       const events = yield* Fiber.join(turn)
 
       assertClosed(events, /stays/u)
@@ -138,7 +145,7 @@ describe("a turn at a limit", () => {
       })
 
       const turn = yield* Effect.forkChild(run("Dinner"))
-      yield* TestClock.adjust("2 minutes")
+      yield* passes("2 minutes")
       const events = yield* Fiber.join(turn)
 
       assert.strictEqual(repliedText(events), "Here it is.")
@@ -183,6 +190,8 @@ const define = (name: string, readOnly: boolean): ToolDefinition => ({
   readOnly,
   offeredTo: "both",
   risk: "none",
+  proposable: false,
+  heldAfterPhoto: false,
   execute: () => Effect.die(new Error("The fake runs tools itself"))
 })
 
@@ -206,7 +215,8 @@ const timed = () => {
     McpTools,
     McpTools.of({
       definitions: [define("read", true), define("write", false)],
-      turn: (_member, use) => use({ call, markUntrusted: Effect.void, recorded: Effect.succeedNone }),
+      turn: (_member, use) =>
+        use({ call, markUntrusted: Effect.void, markPhotos: () => Effect.void, recorded: Effect.succeedNone }),
       call: () => Effect.die(new Error("Outside clients don't go through the agent"))
     })
   )
@@ -216,7 +226,7 @@ const timed = () => {
 const read = (id: string, seconds: number) => ["read", { id, seconds }] as const
 const write = (id: string, seconds: number) => ["write", { id, seconds }] as const
 
-describe("the calls of one step", () => {
+describeEngines("the calls of one step", () => {
   it.effect("read at the same time, a few at once, and answer in the order asked", () =>
     Effect.gen(function* () {
       const tools = timed()
@@ -227,7 +237,7 @@ describe("the calls of one step", () => {
       const { run } = world({ model, mcp: tools.layer })
 
       const turn = yield* Effect.forkChild(run("Read all"))
-      yield* TestClock.adjust("10 seconds")
+      yield* passes("10 seconds")
       const events = yield* Fiber.join(turn)
 
       assert.strictEqual(tools.running.most, 4)
@@ -251,7 +261,7 @@ describe("the calls of one step", () => {
       const { run } = world({ model, mcp: tools.layer })
 
       const turn = yield* Effect.forkChild(run("Change"))
-      yield* TestClock.adjust("10 seconds")
+      yield* passes("10 seconds")
       yield* Fiber.join(turn)
 
       assert.deepStrictEqual(tools.log, [

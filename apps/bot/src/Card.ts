@@ -18,7 +18,7 @@ import {
   type RecipeImage,
   type RecipeStep,
   recipeTotal,
-  referenceFoods,
+  type FoodLookup,
   servingTotal,
   stepSentence,
   type ToolCard,
@@ -119,16 +119,16 @@ const stepLines = (
 type ShownRecipe = Pick<ImportDraft, "title" | "locale" | "servings" | "ingredients" | "steps"> & RecipeDetails
 
 /** The calories of a serving, or of the whole dish when its servings are not known. */
-const energyLines = (recipe: ShownRecipe, locale: Locale): readonly string[] => {
+const energyLines = (recipe: ShownRecipe, locale: Locale, foods: FoodLookup): readonly string[] => {
   const text = messages[locale]
   if (recipe.ingredients.length === 0) {
     return []
   }
   const total = Option.match(recipe.servings, {
-    onNone: () => ({ per: "dish" as const, value: recipeTotal(recipe, referenceFoods) }),
+    onNone: () => ({ per: "dish" as const, value: recipeTotal(recipe, foods) }),
     onSome: (servings) => ({
       per: "serving" as const,
-      value: servingTotal({ ingredients: recipe.ingredients, servings }, referenceFoods)
+      value: servingTotal({ ingredients: recipe.ingredients, servings }, foods)
     })
   })
   const missing = uncountedLines(total.value)
@@ -140,7 +140,7 @@ const energyLines = (recipe: ShownRecipe, locale: Locale): readonly string[] => 
   ]
 }
 
-const headerLines = (recipe: ShownRecipe, locale: Locale): readonly string[] => {
+const headerLines = (recipe: ShownRecipe, locale: Locale, foods: FoodLookup): readonly string[] => {
   const text = messages[locale]
   const times = (
     [
@@ -154,7 +154,7 @@ const headerLines = (recipe: ShownRecipe, locale: Locale): readonly string[] => 
     ...(recipe.description === undefined ? [] : [safe(recipe.description, 600)]),
     ...(times.length === 0 ? [] : [escapeHtml(times.join(" · "))]),
     ...Option.match(recipe.servings, { onNone: () => [], onSome: (count) => [text.servings(count)] }),
-    ...energyLines(recipe, locale),
+    ...energyLines(recipe, locale, foods),
     ...((recipe.equipment?.length ?? 0) === 0 ? [] : [safe(text.equipment((recipe.equipment ?? []).join(", ")), 500)])
   ]
 }
@@ -183,9 +183,9 @@ const inMessages = (lines: readonly string[]): readonly string[] =>
   }, [])
 
 /** A chat card's Recipe, whole, as HTML messages. */
-export const renderRecipeMessages = (content: RecipeContent, locale: Locale): readonly string[] => {
+export const renderRecipeMessages = (content: RecipeContent, locale: Locale, foods: FoodLookup): readonly string[] => {
   const recipe: ShownRecipe = { ...content, servings: Option.some(content.servings) }
-  return inMessages([...headerLines(recipe, locale), ...bodyLines(recipe, locale)])
+  return inMessages([...headerLines(recipe, locale, foods), ...bodyLines(recipe, locale)])
 }
 
 /** An author and a link are required under an attribution license and optional otherwise. */
@@ -225,7 +225,10 @@ const dayName = (weekStart: string, day: number, locale: Locale): string =>
   )
 
 /** A card that reads as a few lines of plain text in the reply. A Recipe is sent on its own. */
-export type ShortCard = Exclude<ToolCard, { readonly _tag: "Recipe" | "Suggestion" | "Products" }>
+export type ShortCard = Exclude<
+  ToolCard,
+  { readonly _tag: "Recipe" | "Suggestion" | "Products" | "CartNames" | "Proposal" }
+>
 
 /** How many products of each search are listed when a reply made several, and when it made very many. */
 const perSearch = 3
@@ -360,9 +363,9 @@ export const cardText = (card: ShortCard, locale: Locale): string => {
  * A draft as one Telegram message in HTML. Whole lines are added while they fit, so markup is
  * never cut; the budget counts the markup too, which is stricter than Telegram's own count.
  */
-export const renderRecipeCard = (draft: ImportDraft, locale: Locale, footnote: string): string => {
+export const renderRecipeCard = (draft: ImportDraft, locale: Locale, footnote: string, foods: FoodLookup): string => {
   const text = messages[locale]
-  const header = headerLines(draft, locale)
+  const header = headerLines(draft, locale, foods)
   const body = bodyLines(draft, locale)
   // A link too long to keep whole is left out rather than cut.
   const link = Option.filter(draft.sourceUrl, (url) => url.length <= 500)

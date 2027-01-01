@@ -8,7 +8,8 @@ import {
   type Locale,
   type ProposedAction,
   type ChatCardId,
-  type RecipeId
+  type RecipeId,
+  KnownFoods
 } from "@refood/domain"
 import { Context, Deferred, Duration, Effect, Layer, Option, Stream } from "effect"
 import { cardText, photoCaption, renderRecipeMessages, searchesText } from "./Card.ts"
@@ -27,6 +28,8 @@ export const streamEvery = "1500 millis"
 
 interface Turn {
   readonly answer: string
+  /** Said in the status message until the answer starts. */
+  readonly progress: string
   /** In the order first shown; a card shown again under its id replaces itself. */
   readonly cards: readonly ChatCard[]
   readonly buttons: readonly Button[]
@@ -52,12 +55,12 @@ const saved = (cards: readonly ChatCard[], cardId: ChatCardId, recipeId: RecipeI
       : shownCard
   )
 
-const silent: Turn = { answer: "", cards: [], buttons: [], failure: Option.none() }
+const silent: Turn = { answer: "", progress: "", cards: [], buttons: [], failure: Option.none() }
 
-/** A private chat with the agent: the same one the web app talks to, with Undo. */
 /** Longer than the agent's own limit on a turn, which ends it with words of its own. */
 const turnPatience = Duration.sum(defaultTurnLimits.turnTimeout, Duration.minutes(1))
 
+/** A private chat with the agent: the same one the web app talks to, with Undo. */
 export class Chats extends Context.Service<
   Chats,
   {
@@ -73,15 +76,23 @@ export class Chats extends Context.Service<
       const agent = yield* ChatAgent
       const photos = yield* CardPhotos
       const api = yield* TelegramApi
+      const foods = yield* KnownFoods
       const withApi = Effect.provideService(TelegramApi, api)
       // Proposed changes waiting for a tap. Bounded and in memory: a restart forgets them.
-      const proposals = new Map<string, { readonly memberId: string; readonly action: ProposedAction }>()
+      const proposals = new Map<
+        string,
+        {
+          readonly memberId: string
+          readonly action: ProposedAction
+          readonly cardId: Option.Option<ChatCardId>
+        }
+      >()
       let proposed = 0
 
-      const remember = (actor: Actor, action: ProposedAction) => {
+      const remember = (actor: Actor, action: ProposedAction, cardId: Option.Option<ChatCardId>) => {
         proposed += 1
         const id = proposed.toString(36)
-        proposals.set(id, { memberId: actor.memberId, action })
+        proposals.set(id, { memberId: actor.memberId, action, cardId })
         for (const old of [...proposals.keys()].slice(0, Math.max(0, proposals.size - maxProposals))) {
           proposals.delete(old)
         }
@@ -100,13 +111,17 @@ export class Chats extends Context.Service<
           }),
           ToolStarted: () => turn,
           ToolFinished: () => turn,
+          Progress: ({ done, total }): Turn => ({ ...turn, progress: text.progress(done, total) }),
           // Telegram holds no place for a card still being written.
           Writing: () => turn,
           SuggestionSaved: ({ cardId, recipeId }): Turn => ({ ...turn, cards: saved(turn.cards, cardId, recipeId) }),
           Card: ({ card, id }): Turn => ({ ...turn, cards: shown(turn.cards, { id, card }) }),
-          Proposal: ({ action }): Turn => ({
+          Proposal: ({ action, cardId }): Turn => ({
             ...turn,
-            buttons: [...turn.buttons, { text: text.apply(action.tool), data: `a:${remember(actor, action)}` }]
+            buttons: [
+              ...turn.buttons,
+              { text: text.apply(action.tool), data: `a:${remember(actor, action, Option.fromUndefinedOr(cardId))}` }
+            ]
           }),
           Checkpoint: ({ checkpointId }): Turn => ({
             ...turn,
@@ -157,7 +172,8 @@ export class Chats extends Context.Service<
             card._tag === "Suggestion" && Option.isNone(card.savedAs)
               ? [{ text: messages[locale].save, data: `s:${id}` }]
               : []
-          const parts = renderRecipeMessages(card.content, locale)
+          const known = yield* foods.forLines(card.content.ingredients)
+          const parts = renderRecipeMessages(card.content, locale, known)
           for (const [index, part] of parts.entries()) {
             yield* withApi(reply(to, part, index === parts.length - 1 ? buttons : []))
           }
@@ -184,7 +200,7 @@ export class Chats extends Context.Service<
           )
           const show = Option.match(status, {
             onNone: () => Effect.void,
-            onSome: (ref) => stream(ref, () => heard.turn.answer, finished)
+            onSome: (ref) => stream(ref, () => heard.turn.answer || heard.turn.progress, finished)
           })
           const [turn] = yield* withApi(whileTyping(to, Effect.all([listen, show], { concurrency: 2 }))).pipe(
             Effect.onInterrupt(() =>
@@ -228,7 +244,7 @@ export class Chats extends Context.Service<
           }
           // Removed first, so a double tap applies it once.
           proposals.delete(actionId)
-          return Effect.as(deliver(to, actor, locale, agent.apply(actor, proposal.action)), true)
+          return Effect.as(deliver(to, actor, locale, agent.apply(actor, proposal.action, proposal.cardId)), true)
         })
 
       const reset = (to: Incoming, actor: Actor, locale: Locale) =>

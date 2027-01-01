@@ -1,6 +1,7 @@
 import {
   RefoodApi,
   type AlreadyInHousehold,
+  type EstimatedFood,
   type CreatedInvite,
   type HouseholdRequired,
   type SignInRequired,
@@ -33,6 +34,8 @@ export interface WebApiShape
     PlanApiShape,
     SilpoApiShape,
     WhatsNewApiShape {
+  /** The estimated figures of the foods in the Recipes the Member can see. */
+  readonly foodEstimates: Effect.Effect<readonly EstimatedFood[], SignInRequired | HouseholdRequired | ApiUnavailable>
   /** The signed-in Member, or `SignInRequired` when the session cookie is missing or expired. */
   readonly me: Effect.Effect<SignedInMember, SignInRequired | ApiUnavailable>
   readonly signOut: Effect.Effect<void, ApiUnavailable>
@@ -68,6 +71,9 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
           ...silpoApi(client),
           ...whatsNewApi(client, http),
           me: client.auth.me().pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+          foodEstimates: client.foods
+            .estimates()
+            .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
           signOut: client.auth
             .signOut()
             .pipe(Effect.asVoid, Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
@@ -104,6 +110,7 @@ export const withApi = <A, E>(f: (api: WebApiShape) => Effect.Effect<A, E>): Eff
 export const calls = {
   me: withApi((api) => api.me),
   signOut: withApi((api) => api.signOut),
+  foodEstimates: withApi((api) => api.foodEstimates),
   currentHousehold: withApi((api) => api.currentHousehold),
   createHousehold: (name: string) => withApi((api) => api.createHousehold(name)),
   createInvite: withApi((api) => api.createInvite),

@@ -29,6 +29,9 @@ export const cardSubject = (card: ToolCard): Option.Option<string> => {
     case "Pantry":
       // A later reading replaces the earlier one; each change keeps a card of its own.
       return card.shows._tag === "Contents" ? Option.some("Pantry") : Option.none()
+    case "CartNames":
+      return Option.some("CartNames")
+    case "Proposal":
     case "Suggestion":
     case "RecipeList":
     case "Products":
@@ -73,7 +76,8 @@ export const makeTurnCards = () => {
     /** Holds back what was only looked up. A card already on screen is brought up to date: returned. */
     lookedUp: (card: ToolCard): Option.Option<ChatCard> => {
       const next = placed(card, Option.none())
-      if (cards.has(next.id)) {
+      // Nothing draws the cart's names, and a button may need them whatever the turn does next.
+      if (cards.has(next.id) || card._tag === "CartNames") {
         return Option.some(put(card))
       }
       held.set(next.id, next)
@@ -93,7 +97,9 @@ export const makeTurnCards = () => {
       return released
     },
     /** Whether the answer has or will have a card. */
-    any: (): boolean => cards.size > 0 || (!acted && held.size > 0),
+    any: (): boolean =>
+      [...cards.values()].some(({ card }) => card._tag !== "CartNames" && card._tag !== "Proposal") ||
+      (!acted && held.size > 0),
     /** Adds the photo found for a suggestion. None when the card is no suggestion. */
     photograph: (id: ChatCardId, photo: RecipeImage): Option.Option<ChatCard> => {
       const card = cards.get(id)?.card

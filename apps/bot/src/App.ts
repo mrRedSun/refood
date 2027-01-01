@@ -1,12 +1,21 @@
-import { NodeHttpServer, NodeServices } from "@effect/platform-node"
-import { AgentRuntime, ModelProviderLive, ModelProviderSettings, RecipeTranslatorLive } from "@refood/agent"
+import { NodeFileSystem, NodeHttpServer, NodeServices } from "@effect/platform-node"
+import {
+  AgentRuntime,
+  ChefEngineSettings,
+  ClaudeCode,
+  ModelProviderLive,
+  ModelProviderSettings,
+  RecipeTranslatorLive
+} from "@refood/agent"
 import {
   AttachedDatabaseLive,
+  ChatPhotoRepository,
   ChatThreadRepositoryLive,
   ChatThreadStoreLive,
   HouseholdContextSourceLive,
   HouseholdRepositoryLive,
   ImportJobStoreLive,
+  KnownFoodsLive,
   PhotoLookupStoreLive,
   PhotoSourceAnswersLive,
   PhotoSourcePausesLive,
@@ -16,6 +25,7 @@ import {
 import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
 import {
   CatalogueLive,
+  ChatPhotoFilesLive,
   DishPhotosLive,
   HouseholdData,
   ImporterLive,
@@ -117,10 +127,17 @@ const storesWith = (media: ReturnType<typeof mediaWith>) =>
     ImportJobStoreLive,
     SilpoClientLive,
     SuggestionStoreLive,
+    ChatPhotoFilesLive.pipe(Layer.provide([media, ChatPhotoRepository.layer])),
+    KnownFoodsLive,
     Layer.merge(DishPhotosLive, RecipePhotos.layer).pipe(Layer.provide([media, PhotoLookupStoreLive])),
-    PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
+    PlanningAccess.layer.pipe(Layer.provide([HouseholdRepositoryLive, KnownFoodsLive])),
     HouseholdData.layer
   ).pipe(Layer.provide(Layer.merge(AttachedDatabaseLive, SecureRandom.layerWebCrypto)))
+
+/** The chef the api runs, on the engine `REFOOD_CHEF_ENGINE` names. */
+const ChefLive = AgentRuntime.layer.pipe(
+  Layer.provide([ChefEngineSettings.layer.pipe(Layer.provide(NodeFileSystem.layer)), ClaudeCode.layer])
+)
 
 /**
  * The bot's ports over the same agent, tool surface, threads and stores as the api. Configuration
@@ -129,7 +146,7 @@ const storesWith = (media: ReturnType<typeof mediaWith>) =>
 export const agentWith = (parts: AgentParts) => {
   const media = mediaWith(parts.photoHttp)
   return Layer.mergeAll(ChatAgentLive, CulinaryAssistantLive, HouseholdWritesLive, CardPhotosLive).pipe(
-    Layer.provideMerge(AgentRuntime.layer),
+    Layer.provideMerge(ChefLive),
     Layer.provideMerge(McpTools.layer),
     Layer.provideMerge(Layer.mergeAll(ImportJobs.layerFor("bot"), RecipeTranslatorLive)),
     // One importer for the bot's own imports and the agent's, so videos share one limit.

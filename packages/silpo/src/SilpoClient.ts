@@ -57,7 +57,9 @@ import {
   type SilpoProduct,
   type SilpoProductDetails,
   type SilpoSearch,
-  type SilpoTools
+  type SilpoTools,
+  cartEntries,
+  type SilpoCartEntry
 } from "./Tools.ts"
 
 /** The signed-in Member acting, with the Household they act in. */
@@ -105,6 +107,7 @@ export interface SilpoSession {
   ) => Effect.Effect<SilpoSearch<readonly (readonly SilpoProduct[])[]>, SilpoSessionError>
   readonly productDetails: (slug: string) => Effect.Effect<SilpoProductDetails, SilpoSessionError>
   readonly readCart: Effect.Effect<ReadonlyMap<SilpoProductId, number>, SilpoSessionError>
+  readonly readCartLines: Effect.Effect<readonly SilpoCartEntry[], SilpoSessionError>
   /**
    * Brings each product to its quantity, read by `mode` (`exact` unless given), and returns what
    * changed, for the checkpoint.
@@ -530,6 +533,7 @@ export class SilpoClient extends Context.Service<SilpoClient, SilpoClientShape>(
         searchProductsBatch: (queries, limit) => sessionCall(tools.searchProductsBatch(queries, limit)),
         productDetails: (slug) => sessionCall(tools.productDetails(slug)),
         readCart: sessionCall(tools.readCart),
+        readCartLines: sessionCall(Effect.map(tools.readCartSnapshot, cartEntries)),
         applyCartChanges: (wanted, meta, mode) => sessionCall(applyCartChanges(tools, wanted, meta, mode)),
         undoCartChanges: (recorded) => sessionCall(undoCartChanges(tools, recorded))
       })

@@ -1,5 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import {
+  ChatMessage,
+  ChatPhotoId,
   type HouseholdSnapshot,
   IsoDate,
   KitchenNote,
@@ -7,7 +9,7 @@ import {
   MemberProfile,
   PantryItem
 } from "@refood/domain"
-import { Option, Schema } from "effect"
+import { DateTime, Option, Schema } from "effect"
 import {
   assemblePrompt,
   type PromptInput,
@@ -17,6 +19,7 @@ import {
   selectSkills,
   statesNote
 } from "../src/index.ts"
+import { photoMessage } from "../src/PromptAssembly.ts"
 import { hostileText, householdId, other, owner } from "./fakes.ts"
 
 const profile = (memberId: string, displayName: string) =>
@@ -60,6 +63,8 @@ const input: PromptInput = {
   household,
   sharedThread: false,
   imported: [],
+  sent: [],
+  photos: [],
   today: IsoDate.make("2026-12-31")
 }
 
@@ -228,5 +233,53 @@ describe("the Pantry in the prompt", () => {
     assert.include(context, "food 119")
     assert.notInclude(context, "food 120")
     assert.include(context, "3 more items are not listed here; get_pantry has them all.")
+  })
+})
+
+describe("photos in a prompt", () => {
+  const first = ChatPhotoId.make("00000000-0000-4000-8000-0000000000f1")
+  const second = ChatPhotoId.make("00000000-0000-4000-8000-0000000000f2")
+  const at = DateTime.makeUnsafe("2026-12-01T00:00:00Z")
+  const said = (author: "member" | "agent", words: string, photos: readonly ChatPhotoId[] = []) =>
+    ChatMessage.make({ author, text: words, at, holdsImported: false, cards: [], photos })
+  const history = [
+    said("member", "Old shelf", [first]),
+    said("agent", "Rice."),
+    said("member", "", [second]),
+    said("agent", "A fridge.")
+  ]
+  const files = (prompt: PromptInput) =>
+    assemblePrompt(prompt).messages.flatMap((message) =>
+      typeof message.content === "string"
+        ? []
+        : message.content.flatMap((part) => (part.type === "file" ? [part.data] : []))
+    )
+
+  it("shows a new message's photos after none of the earlier ones, and marks the turn", () => {
+    const sent = { ...input, sent: [first], photos: [{ id: first, data: new Uint8Array([1]) }], history }
+    const assembled = assemblePrompt(sent)
+    assert.strictEqual(assembled.photos, "new")
+    assert.strictEqual(assembled.mark, "marked")
+    assert.deepStrictEqual(files(sent), [new Uint8Array([1])])
+    assert.include(JSON.stringify(assembled.messages), "This message had 1 photo, not shown again.")
+  })
+
+  it("shows again only the photos of the newest earlier message that has some", () => {
+    assert.deepStrictEqual(photoMessage([], history), { from: "earlier", at: 2, ids: [second] })
+    const later = { ...input, history, photos: [{ id: second, data: new Uint8Array([2]) }] }
+    const assembled = assemblePrompt(later)
+    assert.strictEqual(assembled.photos, "earlier")
+    assert.strictEqual(assembled.mark, "marked")
+    assert.deepStrictEqual(files(later), [new Uint8Array([2])])
+    const all = JSON.stringify(assembled.messages)
+    assert.include(all, `photoId ${second}`)
+    assert.notInclude(all, `photoId ${first}`)
+    assert.include(all, "This message had 1 photo, not shown again.")
+  })
+
+  it("marks nothing when no message has a photo", () => {
+    assert.strictEqual(photoMessage([], [said("member", "Hi")]).from, "none")
+    assert.strictEqual(assemblePrompt(input).photos, "none")
+    assert.strictEqual(assemblePrompt(input).mark, "unmarked")
   })
 })

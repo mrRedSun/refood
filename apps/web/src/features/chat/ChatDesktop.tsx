@@ -11,8 +11,12 @@ import {
   SquarePen,
   TextField,
   Toggle,
-  Info
+  Image,
+  Info,
+  Link,
+  Trash2
 } from "@refood/ui"
+import type { ChatThreadId } from "@refood/domain"
 import { Option } from "effect"
 import { useState } from "react"
 import { useRoomy } from "../../app/layout.tsx"
@@ -21,10 +25,12 @@ import { useI18n } from "../../i18n/I18n.tsx"
 import { recipeBesideTalk } from "./context.ts"
 import { ChatDock } from "./ChatDock.tsx"
 import { ContextPanel } from "./ContextPanel.tsx"
+import { DeleteChat } from "./DeleteChat.tsx"
 import { ChatImport, ChatInput, Transcript } from "./parts.tsx"
 import { threadTitle, useStartChat } from "./threads.ts"
 import { useShareThread } from "./ThreadsSheet.tsx"
 import type { ChatView } from "./useChatView.ts"
+import { useAddPhotos } from "./useAddPhotos.ts"
 import { useWeekBeside } from "./useWeekBeside.ts"
 
 const ThreadColumn = ({ view }: { readonly view: ChatView }) => {
@@ -180,12 +186,38 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
   // An empty week has nothing to say, so it does not take room from the conversation unasked.
   const panel = chosen ?? (roomy && (planned || Option.isSome(recipe)))
   const share = useShareThread()
+  const [deleting, setDeleting] = useState<ChatThreadId | undefined>(undefined)
+  const [dragging, setDragging] = useState(false)
+  const addPhotos = useAddPhotos(view)
   const title = active === undefined ? t.chat.title : threadTitle(t, active)
 
   return (
     <div className="relative flex h-full min-h-0">
       <ThreadColumn view={view} />
-      <div className="min-w-0 flex-1">
+      <div
+        className="relative min-w-0 flex-1"
+        onDragOver={(event) => {
+          if (view.readOnly || !event.dataTransfer.types.includes("Files")) return
+          event.preventDefault()
+          setDragging(true)
+        }}
+        onDragLeave={(event) => {
+          const to = event.relatedTarget
+          if (!(to instanceof Node) || !event.currentTarget.contains(to)) setDragging(false)
+        }}
+        onDrop={(event) => {
+          setDragging(false)
+          if (view.readOnly || !event.dataTransfer.types.includes("Files")) return
+          event.preventDefault()
+          addPhotos([...event.dataTransfer.files].filter((file) => file.type.startsWith("image/")))
+        }}
+      >
+        {dragging ? (
+          <div className="glass pointer-events-none absolute inset-3 z-20 flex items-center justify-center gap-3 rounded-tall border-2 border-dashed border-focus text-headline text-text">
+            <Icon icon={Image} size={24} />
+            {t.chat.dropPhotos}
+          </div>
+        ) : null}
         <DesktopScreen
           body="flow"
           toolbar={
@@ -207,13 +239,22 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
                 {view.readOnly ? null : (
                   <Button
                     variant="ghost"
-                    icon={Plus}
+                    icon={Link}
                     onClick={() => {
                       view.setImporting(true)
                     }}
                   >
-                    {t.chat.attach}
+                    {t.chat.importTitle}
                   </Button>
+                )}
+                {active === undefined || active.memberId !== member?.id ? null : (
+                  <IconButton
+                    icon={Trash2}
+                    label={t.chat.deleteChat}
+                    onClick={() => {
+                      setDeleting(active.id)
+                    }}
+                  />
                 )}
                 {panel ? null : (
                   <IconButton
@@ -256,6 +297,13 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
         />
       ) : null}
       <ChatImport view={view} />
+      <DeleteChat
+        chat={deleting}
+        onDelete={view.remove}
+        onClose={() => {
+          setDeleting(undefined)
+        }}
+      />
     </div>
   )
 }

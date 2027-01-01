@@ -280,7 +280,7 @@ describe("an outside client's call", () => {
         assert.isTrue(details.untrusted)
       }),
       {
-        readCart: Effect.fail(new SilpoNoActiveCart()),
+        readCartLines: Effect.fail(new SilpoNoActiveCart()),
         productDetails: (slug) =>
           Effect.succeed({
             id: milk,

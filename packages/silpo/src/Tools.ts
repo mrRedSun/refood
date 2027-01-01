@@ -137,6 +137,9 @@ export interface SilpoCartLine {
   readonly quantity: number
   /** Current line comment; resent on update so Silpo does not erase it. */
   readonly comment: string | undefined
+  /** The product's name and article code, should the cart answer carry them. */
+  readonly title?: string | undefined
+  readonly code?: number | undefined
 }
 
 /** Full cart snapshot read from `silpo_get_my_shopping_cart` + `silpo_get_shopping_cart_by_id`. */
@@ -145,6 +148,14 @@ export interface SilpoCartSnapshot {
   readonly context: Option.Option<SilpoCartContext>
   readonly defaultCompanyId: string | undefined
   readonly lines: ReadonlyMap<SilpoProductId, SilpoCartLine>
+}
+
+/** One product of the cart, with what the cart's own answer says of it. */
+export interface SilpoCartEntry {
+  readonly productId: SilpoProductId
+  readonly quantity: number
+  readonly title?: string
+  readonly code?: number
 }
 
 export interface AddCartProduct {
@@ -187,7 +198,11 @@ const RawCartProduct = Schema.Struct({
   companyId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   branchId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   quantity: Quantity,
-  comment: Schema.optionalKey(Schema.NullOr(Schema.String))
+  comment: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  // Silpo publishes no shape for its cart, so these are read only when they are there.
+  title: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  name: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  externalProductId: Schema.optionalKey(Schema.NullOr(Schema.Finite))
 })
 
 const RawCartShipment = Schema.Struct({
@@ -389,6 +404,14 @@ const mapProduct = (raw: RawProduct, forceUnavailable = false): SilpoProduct => 
   }
 }
 
+export const cartEntries = (snapshot: SilpoCartSnapshot): readonly SilpoCartEntry[] =>
+  Array.from(snapshot.lines.values(), ({ code, productId, quantity, title }) => ({
+    productId,
+    quantity,
+    ...(title === undefined ? {} : { title }),
+    ...(code === undefined ? {} : { code })
+  }))
+
 export const cartOfSnapshot = (snapshot: SilpoCartSnapshot): Cart =>
   new Map([...snapshot.lines].map(([productId, line]) => [productId, line.quantity]))
 
@@ -515,7 +538,9 @@ export const makeTools = (
             companyId,
             branchId,
             quantity: item.quantity,
-            comment
+            comment,
+            title: nonEmpty(item.title) ?? nonEmpty(item.name),
+            code: item.externalProductId ?? undefined
           })
           rememberMeta(item.productId, companyId, branchId)
         }
