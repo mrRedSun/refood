@@ -1,3 +1,4 @@
+import type { MemberId } from "@refood/domain"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useState } from "react"
 import type { Week } from "../../api/planApi.ts"
@@ -14,12 +15,14 @@ export const usePlanView = () => {
   // Bumped to load a week again after something outside it changed it.
   const [revision, setRevision] = useState(0)
 
-  const show = (next: Week, nextView: "meals" | "shopping") => {
+  const person = search.for
+  const show = (next: Week, nextView: "meals" | "shopping", nextPerson: MemberId | undefined = person) => {
     void navigate({
       to: "/plan",
       search: {
         ...(next === thisWeek ? {} : { week: next }),
-        ...(nextView === "shopping" ? { view: "shopping" as const } : {})
+        ...(nextView === "shopping" ? { view: "shopping" as const } : {}),
+        ...(nextPerson === undefined ? {} : { for: nextPerson })
       }
     })
   }
@@ -29,6 +32,11 @@ export const usePlanView = () => {
     thisWeek,
     view,
     show,
+    /** Whose week is shown: one Member's, or the whole Household's. */
+    person,
+    setPerson: (next: MemberId | undefined) => {
+      show(week, view, next)
+    },
     previous: () => {
       show(addWeeks(week, -1), view)
     },

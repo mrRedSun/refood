@@ -1,7 +1,10 @@
 import { assert, describe, layer } from "@effect/vitest"
 import {
   AggregateVersion,
+  Eaters,
+  everyone,
   HouseholdId,
+  type MealSlot,
   type RevisionConflict,
   MemberId,
   MondayDate,
@@ -12,7 +15,7 @@ import { Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import {
   ChangeContext,
-  type NotFound,
+  NotFound,
   CheckpointRepository,
   CheckpointRepositoryLive,
   HouseholdRepository,
@@ -221,6 +224,96 @@ describe.skipIf(!hasTestDatabase)("KitchenNote, WeeklyPlan, MealSlot, ShoppingLi
       )
     )
 
+    it.effect("a slot is for everyone or for the Household's own live Members, and undo restores who", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const partner = MemberId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2b21")
+        const gone = MemberId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2b22")
+        yield* sql`
+          INSERT INTO members (id, household_id, oidc_subject, display_name, locale, left_at)
+          VALUES (${partner}, ${home.householdId}, 'subject-partner', 'Partner', 'uk', NULL),
+            (${gone}, ${home.householdId}, 'subject-gone', 'Gone', 'uk', now())
+        `
+        const week = Schema.decodeUnknownSync(MondayDate)("2027-05-03")
+        yield* as(
+          home,
+          Effect.gen(function* () {
+            const plans = yield* PlanRepository
+            const checkpoints = yield* CheckpointRepository
+            const plan = yield* inApp(plans.create(week))
+            const shared = yield* inApp(
+              plans.addSlot(plan.id, { day: 1, meal: "breakfast", recipeId: Option.none(), servings: 2 })
+            )
+            assert.deepStrictEqual(shared.eatenBy, everyone)
+            const forPartner = Eaters.cases.Members.make({ memberIds: [partner] })
+            const eggs = yield* inApp(
+              plans.addSlot(plan.id, {
+                day: 1,
+                meal: "breakfast",
+                recipeId: Option.none(),
+                servings: 1,
+                eatenBy: forPartner
+              })
+            )
+            assert.deepStrictEqual(eggs.eatenBy, forPartner)
+            for (const memberIds of [[gone], [neighbour.memberId], [partner, gone]]) {
+              const refused = yield* Effect.flip(
+                inApp(
+                  plans.addSlot(plan.id, {
+                    day: 2,
+                    meal: "lunch",
+                    recipeId: Option.none(),
+                    servings: 1,
+                    eatenBy: Eaters.cases.Members.make({ memberIds })
+                  })
+                )
+              )
+              assert.deepStrictEqual(refused, new NotFound({ kind: "Member" }))
+            }
+
+            const { id } = yield* turn(
+              plans.updateSlot(shared.id, shared.version, {
+                day: 1,
+                meal: "breakfast",
+                recipeId: Option.none(),
+                servings: 1,
+                eatenBy: Eaters.cases.Members.make({ memberIds: [home.memberId] })
+              })
+            )
+            const eaters = (found: Option.Option<{ readonly slots: readonly MealSlot[] }>) =>
+              Option.map(found, ({ slots }) => [
+                slots.find((slot) => slot.id === shared.id)?.eatenBy,
+                slots.find((slot) => slot.id === eggs.id)?.eatenBy
+              ])
+            assert.deepStrictEqual(
+              eaters(yield* plans.forWeek(week)),
+              Option.some([Eaters.cases.Members.make({ memberIds: [home.memberId] }), forPartner])
+            )
+            // A change that leaves Eaters out keeps them.
+            const kept = yield* inApp(
+              plans.updateSlot(eggs.id, eggs.version, {
+                day: 1,
+                meal: "breakfast",
+                recipeId: Option.none(),
+                servings: 2
+              })
+            )
+            assert.deepStrictEqual(kept.eatenBy, forPartner)
+            yield* inApp(
+              plans.updateSlot(kept.id, kept.version, {
+                day: 1,
+                meal: "breakfast",
+                recipeId: Option.none(),
+                servings: 1
+              })
+            )
+            yield* checkpoints.undo(id)
+            assert.deepStrictEqual(eaters(yield* plans.forWeek(week)), Option.some([everyone, forPartner]))
+          })
+        )
+      })
+    )
+
     it.effect("undo of two item changes in one turn restores the list as it was", () =>
       as(
         home,
@@ -299,7 +392,7 @@ describe.skipIf(!hasTestDatabase)("KitchenNote, WeeklyPlan, MealSlot, ShoppingLi
 
     it.effect("another Household can read or change none of the plans, slots, lists or notes", () =>
       Effect.gen(function* () {
-        const week = Schema.decodeUnknownSync(MondayDate)("2027-01-04")
+        const week = Schema.decodeUnknownSync(MondayDate)("2027-03-01")
         const owned = yield* as(
           home,
           Effect.gen(function* () {

@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "new",
+    "dishes-for-some",
+    "A planned dish can be for one or a few of you: tap For whom on it, and see each person's own week and calories.",
+    "Страву в плані можна призначити комусь одному чи кільком: торкніться «Для кого» й дивіться тиждень і калорії кожного."
+  ),
+  note(
+    "2027-01-02",
+    "new",
     "kitchen-notes-edit",
     "You can now add and edit kitchen notes in Profile yourself, and each one shows who added it and when.",
     "Тепер нотатки кухні можна самим додавати й змінювати в профілі, і біля кожної видно, хто й коли її додав."

@@ -31,6 +31,7 @@ import {
   RecipeRevisionId,
   RecipeTranslator,
   Servings,
+  everyone,
   SilpoConnectionId,
   SilpoProductId,
   type WeeklyPlan,
@@ -56,6 +57,7 @@ export const soup: RecipeContent = {
 /** What the fakes record, for tests to assert on. */
 export const makeWorld = () => {
   const notes: string[] = []
+  const members: MemberId[] = []
   const undone: AgentCheckpointId[] = []
   const imports: ImportSource[] = []
   return {
@@ -72,7 +74,9 @@ export const makeWorld = () => {
     notes,
     pantries: new Map<HouseholdId, ReturnType<typeof memoryPantry>>(),
     cart: new Map<SilpoProductId, number>(),
-    undone
+    undone,
+    /** The Household's Members beside the caller. */
+    members
   }
 }
 export type World = ReturnType<typeof makeWorld>
@@ -228,6 +232,7 @@ const repositories = (world: World, scope: typeof home): Repositories => {
             id: MealSlotId.make(randomUUID()),
             weeklyPlanId,
             servings: Servings.make(input.servings),
+            eatenBy: input.eatenBy ?? everyone,
             version: AggregateVersion.make(0)
           }
           world.slots.set(slot.id, slot)
@@ -239,7 +244,12 @@ const repositories = (world: World, scope: typeof home): Repositories => {
           if (found === undefined) {
             return Effect.fail(new NotFound({ kind: "MealSlot" }))
           }
-          const slot: MealSlot = { ...found, ...input, servings: Servings.make(input.servings) }
+          const slot: MealSlot = {
+            ...found,
+            ...input,
+            servings: Servings.make(input.servings),
+            eatenBy: input.eatenBy ?? found.eatenBy
+          }
           world.slots.set(id, slot)
           return Effect.succeed(slot)
         }),
@@ -254,7 +264,18 @@ const repositories = (world: World, scope: typeof home): Repositories => {
       remove: unused
     },
     products: { shownTo: () => Effect.succeed([]), proposedPhoto: () => Effect.succeedNone },
-    household: Effect.die("not used by these tests")
+    household: Effect.sync(() => ({
+      household: { id: scope.householdId, name: "Home", version: AggregateVersion.make(0) },
+      members: [scope.memberId, ...world.members].map((id) => ({
+        id,
+        householdId: scope.householdId,
+        displayName: "Member",
+        locale: "uk" as const,
+        theme: "light" as const,
+        food: { allergies: [], dislikes: [] },
+        dailyKcalTarget: Option.none()
+      }))
+    }))
   }
 }
 

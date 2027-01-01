@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { cx } from "../cx.ts"
 
-export type AvatarSize = "sm" | "md" | "lg" | "xl"
+export type AvatarSize = "xs" | "sm" | "md" | "lg" | "xl"
 
 export interface AvatarProps {
   /** The Member's display name; its first letter stands in when there is no photo. */
@@ -12,6 +12,7 @@ export interface AvatarProps {
 }
 
 const sizeClass: Readonly<Record<AvatarSize, string>> = {
+  xs: "size-6 text-caption",
   sm: "size-8 text-caption",
   md: "size-10 text-callout",
   lg: "size-16 text-title",

@@ -23,6 +23,12 @@ import {
   ShoppingListItemId,
   ToolCard,
   AggregateVersion,
+  Eaters,
+  everyone,
+  followingServings,
+  keptBy,
+  sameEaters,
+  SharedDishes,
   WeeklyPlan
 } from "@refood/domain"
 import { Effect, Option, Schema } from "effect"
@@ -196,24 +202,30 @@ export const planningTools = [
   }),
   defineTool({
     name: "set_meal_slot",
-    description: "Puts a Recipe in one meal of one day (0 is Monday), creating the week's plan if needed.",
+    description:
+      "Puts a Recipe in one meal of one day (0 is Monday), creating the week's plan if needed. A meal can hold several dishes, each for everyone or for some Members only (`forMemberIds`, ids from get_household_context; left out, for everyone). This sets the meal's dish for those same people. Servings usually equal the number of people the dish is for. When some Members get a dish in a meal that has a dish for everyone, `shared` says whether they have it instead of the shared one (`instead`, the default, which gives the shared dish to everyone else) or in addition (`alongside`); ask the Member when their words leave it open.",
     input: Schema.Struct({
       weekStart: MondayDate,
       day: Day,
       meal: Meal,
       recipeId: Schema.NullOr(RecipeIdSchema),
-      servings: Servings
+      servings: Servings,
+      forMemberIds: Schema.optionalKey(Eaters.cases.Members.fields.memberIds),
+      shared: Schema.optionalKey(SharedDishes)
     }),
     scopes: ["plan:write"],
     readOnly: false,
     proposable: true,
     risk: "mayDestroy",
-    run: ({ weekStart, day, meal, recipeId, servings }, context) =>
+    run: ({ weekStart, day, meal, recipeId, servings, forMemberIds, shared }, context) =>
       Effect.gen(function* () {
         const { plan, slots } = yield* ensurePlan(context, weekStart)
-        const input = { day, meal, recipeId: Option.fromNullOr(recipeId), servings }
+        const eatenBy = forMemberIds === undefined ? everyone : Eaters.cases.Members.make({ memberIds: forMemberIds })
+        const input = { day, meal, recipeId: Option.fromNullOr(recipeId), servings, eatenBy }
         const before = yield* weekCard(context, weekStart, slots)
-        const existing = slots.find((slot) => slot.day === day && slot.meal === meal)
+        const existing = slots.find(
+          (slot) => slot.day === day && slot.meal === meal && sameEaters(slot.eatenBy, eatenBy)
+        )
         // Emptying a slot, or putting another Recipe in it, drops a planned meal.
         if (existing !== undefined && Option.isSome(existing.recipeId) && existing.recipeId.value !== recipeId) {
           yield* context.authorize([], "destructive")
@@ -223,6 +235,31 @@ export const planningTools = [
             ? context.repositories.plans.addSlot(plan.id, input)
             : context.repositories.plans.updateSlot(existing.id, existing.version, input)
         )
+        if (eatenBy._tag === "Members" && (shared ?? "instead") === "instead") {
+          const { members } = yield* context.repositories.household
+          const rest = keptBy(
+            eatenBy,
+            members.map((member) => member.id)
+          )
+          if (Option.isSome(rest)) {
+            const others = slots.filter(
+              (other) =>
+                other.id !== slot.id && other.day === day && other.meal === meal && other.eatenBy._tag === "Everyone"
+            )
+            yield* Effect.forEach(
+              others,
+              (other) =>
+                context.change(
+                  context.repositories.plans.updateSlot(other.id, other.version, {
+                    ...other,
+                    eatenBy: rest.value,
+                    servings: followingServings(other.servings, other.eatenBy, rest.value, members.length)
+                  })
+                ),
+              { concurrency: 1 }
+            )
+          }
+        }
         const card = yield* currentWeekCard(context, weekStart)
         const [dated] = yield* datedSlots(context, weekStart, [slot])
         // What stood there before: nothing makes the new dish an addition.
@@ -285,7 +322,8 @@ export const planningTools = [
               day: slot.day,
               meal: slot.meal,
               recipeId: Option.filter(slot.recipeId, (id) => live.has(id)),
-              servings: slot.servings
+              servings: slot.servings,
+              eatenBy: slot.eatenBy
             })
           )
         )

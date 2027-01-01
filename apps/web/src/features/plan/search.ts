@@ -1,14 +1,20 @@
-import { Option } from "effect"
+import { MemberId } from "@refood/domain"
+import { Option, Schema } from "effect"
 import type { Week } from "../../api/planApi.ts"
 import { parseWeek } from "./week.ts"
 
-/** The week shown and whether the shopping list is open, both part of the URL. */
+/** The week shown, whether the shopping list is open and whose week it is, all part of the URL. */
 export interface PlanSearch {
   readonly week?: Week
   readonly view?: "shopping"
+  /** One Member's week; left out, the whole Household's. */
+  readonly for?: MemberId
 }
+
+const parseMember = Schema.decodeUnknownOption(MemberId)
 
 export const planSearch = (search: Readonly<Record<string, unknown>>): PlanSearch => ({
   ...Option.match(parseWeek(search["week"]), { onNone: () => ({}), onSome: (week) => ({ week }) }),
-  ...(search["view"] === "shopping" ? { view: "shopping" as const } : {})
+  ...(search["view"] === "shopping" ? { view: "shopping" as const } : {}),
+  ...Option.match(parseMember(search["for"]), { onNone: () => ({}), onSome: (person) => ({ for: person }) })
 })

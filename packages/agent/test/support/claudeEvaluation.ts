@@ -3,6 +3,7 @@ import {
   addDays,
   type AgentEvent,
   IsoDate,
+  everyone,
   MealSlot,
   MealSlotId,
   mondayOf,
@@ -304,6 +305,7 @@ const kitchen = (today: IsoDate) => {
         Effect.sync(() => {
           const slot = Schema.decodeUnknownSync(Schema.toType(MealSlot))({
             ...input,
+            eatenBy: input.eatenBy ?? everyone,
             id: MealSlotId.make(uuid(400 + slots.length)),
             weeklyPlanId: planId,
             version: 0

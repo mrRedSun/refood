@@ -4,7 +4,15 @@ import {
   batchPrepTray,
   type GenerateList,
   type IsoDate,
+  EaterNotFound,
+  followingServings,
+  keptBy,
   type KitchenNoteId,
+  type MemberId,
+  Servings,
+  type SharedDishes,
+  sameEaters,
+  slotsEatenBy,
   KitchenNoteNotFound,
   type ItemPatch,
   type MealSlot,
@@ -136,14 +144,26 @@ export const weekView = Effect.fn("Planning.weekView")(function* (weekStart: Iso
   const lines = slots.flatMap((slot) =>
     Option.toArray(Option.flatMap(slot.recipeId, recipeOf)).flatMap(({ content }) => content.ingredients)
   )
-  const macros = planMacros(slots, recipeOf, yield* store.foods.forLines(lines))
+  const foods = yield* store.foods.forLines(lines)
+  const macros = planMacros(slots, recipeOf, foods)
   const { members } = yield* store.household
+  const personal = (memberId: MemberId) => planMacros(slotsEatenBy(slots, memberId), recipeOf, foods)
+  const own = personal(store.actor.memberId)
   const view: WeekView = {
     weekStart,
     planId: Option.map(week, ({ plan }) => plan.id),
     slots: slots.map((slot) => ({ slot, macros: Option.fromNullishOr(macros.slots.get(slot.id)) })),
-    days: macros.days,
-    week: macros.dailyAverage,
+    days: own.days,
+    week: own.dailyAverage,
+    people: members.map((member) => {
+      const figures = personal(member.id)
+      return {
+        memberId: member.id,
+        displayName: member.displayName,
+        days: figures.days,
+        week: figures.dailyAverage
+      }
+    }),
     batches: batchPrepTray(slots).map((batch) => ({
       recipeId: batch.recipeId,
       slotIds: batch.slots.map((slot) => slot.id),
@@ -180,8 +200,42 @@ const ensurePlan = Effect.fnUntraced(function* (weekStart: IsoDate) {
   )
 })
 
-const slotMissing = (error: NotFound): Effect.Effect<never, RecipeNotFound | SlotNotFound> =>
-  error.kind === "Recipe" ? Effect.fail(new RecipeNotFound()) : Effect.fail(new SlotNotFound())
+const slotMissing = (error: NotFound): Effect.Effect<never, RecipeNotFound | SlotNotFound | EaterNotFound> =>
+  error.kind === "Recipe"
+    ? Effect.fail(new RecipeNotFound())
+    : error.kind === "Member"
+      ? Effect.fail(new EaterNotFound())
+      : Effect.fail(new SlotNotFound())
+
+/**
+ * Gives the meal's dishes for everyone to the rest of the Household, when `slot` is for some
+ * Members only and has them `instead`. Their servings follow the number of people.
+ */
+const shareTheRest = Effect.fnUntraced(function* (weekStart: IsoDate, slot: MealSlot, shared: SharedDishes) {
+  const store = yield* PlanningStore
+  const { members } = yield* store.household
+  const rest = keptBy(
+    slot.eatenBy,
+    members.map((member) => member.id)
+  )
+  if (shared === "alongside" || Option.isNone(rest)) {
+    return []
+  }
+  const others = slotsOf(yield* store.plans.forWeek(weekStart)).filter(
+    (other) =>
+      other.id !== slot.id && other.day === slot.day && other.meal === slot.meal && other.eatenBy._tag === "Everyone"
+  )
+  return yield* Effect.forEach(
+    others,
+    (other) =>
+      store.plans.updateSlot(other.id, other.version, {
+        ...other,
+        eatenBy: rest.value,
+        servings: followingServings(other.servings, other.eatenBy, rest.value, members.length)
+      }),
+    { concurrency: 1 }
+  )
+})
 
 /** The slot, only when it is on the caller's plan for that week. */
 const slotOfWeek = Effect.fnUntraced(function* (weekStart: IsoDate, slotId: MealSlotId) {
@@ -197,7 +251,8 @@ export const putSlots = Effect.fn("Planning.putSlots")(function* (weekStart: Iso
       switch (write._tag) {
         case "Add": {
           const plan = yield* ensurePlan(weekStart)
-          return [yield* store.plans.addSlot(plan.id, write)]
+          const slot = yield* store.plans.addSlot(plan.id, write)
+          return [slot, ...(yield* shareTheRest(weekStart, slot, write.shared ?? "instead"))]
         }
         case "Batch": {
           const plan = yield* ensurePlan(weekStart)
@@ -209,8 +264,21 @@ export const putSlots = Effect.fn("Planning.putSlots")(function* (weekStart: Iso
           )
         }
         case "Update": {
-          yield* slotOfWeek(weekStart, write.slotId)
-          return [yield* store.plans.updateSlot(write.slotId, write.version, write)]
+          const current = yield* slotOfWeek(weekStart, write.slotId)
+          const eatenBy = write.eatenBy ?? current.eatenBy
+          const { members } = yield* store.household
+          // Servings left as they were follow the new number of people, unless set by hand before.
+          const servings =
+            write.servings === current.servings
+              ? followingServings(current.servings, current.eatenBy, eatenBy, members.length)
+              : write.servings
+          const slot = yield* store.plans.updateSlot(write.slotId, write.version, {
+            ...write,
+            eatenBy,
+            servings: Servings.make(servings)
+          })
+          const regiven = write.eatenBy !== undefined && !sameEaters(write.eatenBy, current.eatenBy)
+          return [slot, ...(regiven ? yield* shareTheRest(weekStart, slot, write.shared ?? "instead") : [])]
         }
       }
     }).pipe(Effect.catchTag("NotFound", slotMissing))

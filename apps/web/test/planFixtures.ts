@@ -67,7 +67,12 @@ export const mondaySlot = {
 
 export const weekView = (
   weekStart: Week,
-  options: { readonly planned?: boolean; readonly servings?: number; readonly recipeId?: string | null } = {}
+  options: {
+    readonly planned?: boolean
+    readonly servings?: number
+    readonly recipeId?: string | null
+    readonly people?: readonly { readonly memberId: string; readonly displayName: string }[]
+  } = {}
 ): WeekView => {
   const slot = {
     ...mondaySlot,
@@ -80,6 +85,11 @@ export const weekView = (
     slots: options.planned === true ? [{ slot, macros: soup }] : [],
     days: [options.planned === true ? soup : zero, zero, zero, zero, zero, zero, zero],
     week: options.planned === true ? soup : zero,
+    people: (options.people ?? []).map((person) => ({
+      ...person,
+      days: [options.planned === true ? soup : zero, zero, zero, zero, zero, zero, zero],
+      week: options.planned === true ? soup : zero
+    })),
     batches: [],
     targets: { household: [{ _tag: "DailyEnergy", kcal: 2100 }], members: [] }
   })

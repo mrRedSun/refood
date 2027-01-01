@@ -35,6 +35,7 @@ import type {
   SilpoCartDown,
   SilpoCartRefused,
   SlotNotFound,
+  EaterNotFound,
   SlotWrite,
   UndoConflict,
   UndoExpired,
@@ -66,7 +67,7 @@ interface ListWrite extends Undoable {
 }
 type ListError = Common | ShoppingListNotFound | RevisionConflict
 
-export type SlotError = Common | SlotNotFound | RecipeNotFound | RevisionConflict
+export type SlotError = Common | SlotNotFound | RecipeNotFound | EaterNotFound | RevisionConflict
 export type CopyError = Common | PlanNotFound | WeekNotEmpty | RecipeNotFound
 export type CartError = ListError | ShoppingItemNotFound | SilpoCartRefused | SilpoCartDown
 export type UndoError = Common | CheckpointNotFound | CheckpointNotUndoable | UndoConflict | UndoExpired

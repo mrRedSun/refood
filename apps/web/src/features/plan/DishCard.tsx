@@ -1,5 +1,5 @@
 import { energyFigure, uncountedLines, type Meal, type MealSlot } from "@refood/domain"
-import { ArrowLeftRight, CalendarDays, cx, PhotoFoot, Trash2, Users, type MenuItem } from "@refood/ui"
+import { ArrowLeftRight, CalendarDays, cx, PhotoFoot, Trash2, User, Users, type MenuItem } from "@refood/ui"
 import { Option } from "effect"
 import type { MacroTotalView, Week } from "../../api/planApi.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
@@ -7,6 +7,7 @@ import type { RecipeRecord } from "../recipes/api/RecipeApi.ts"
 import { Dish, DishPicture } from "./Dish.tsx"
 import type { PlannedDish } from "./dishes.ts"
 import { MoreButton } from "./MoreButton.tsx"
+import { EatersBadge, usePeople } from "./people.tsx"
 import type { WeekEditor } from "./useWeekEditor.ts"
 
 /** A day's or a dish's calories for one person, and how many ingredients the figure lacks. */
@@ -50,6 +51,7 @@ const Facts = ({
   const between = stacked ? null : " · "
   return (
     <span id={`slot-${slot.id}`} className={cx("block text-footnote tabular-nums", className)}>
+      <EatersBadge eaters={slot.eatenBy} className={cx("mr-1.5 align-middle", stacked && "mb-0.5 flex")} />
       {meal === undefined ? null : (
         <>
           <span className={line}>{t.plan.meals[meal]}</span>
@@ -106,8 +108,20 @@ export const DishCard = ({
   const swap = () => {
     editor.setTarget({ _tag: "Swap", slot })
   }
+  const people = usePeople()
   const items: readonly MenuItem[] = [
     { label: t.plan.swap, icon: ArrowLeftRight, onSelect: swap },
+    ...(people.length < 2
+      ? []
+      : [
+          {
+            label: t.plan.forWhom,
+            icon: User,
+            onSelect: () => {
+              editor.setTarget({ _tag: "Eaters", slot })
+            }
+          }
+        ]),
     {
       label: t.plan.servings,
       icon: Users,

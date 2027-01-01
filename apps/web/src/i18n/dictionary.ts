@@ -277,6 +277,18 @@ export interface Dictionary {
     readonly chooseDish: (meal: string, day: string) => string
     readonly swap: string
     readonly move: string
+    /** Who a dish is for: everyone, or some Members only. */
+    readonly forWhom: string
+    readonly everyone: string
+    /** Read out for the pictures on a dish that is not for everyone. */
+    readonly forPeople: (names: string) => string
+    /** Asked when a dish goes to some Members in a meal that has a dish for everyone. */
+    readonly sharedQuestion: (names: string, shared: string) => string
+    readonly instead: (shared: string) => string
+    readonly alongside: (shared: string) => string
+    /** The filter that shows one Member's week. */
+    readonly whoseWeek: string
+    readonly wholeHousehold: string
     readonly moveTo: (meal: string, day: string) => string
     readonly remove: string
     readonly cook: string
