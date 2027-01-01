@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { CartDiff } from "./Cart.ts"
 import { CheckpointEntry, CheckpointState } from "./Checkpoint.ts"
 import {
@@ -173,7 +173,32 @@ export type WeeklyPlan = typeof WeeklyPlan.Type
 export const Meal = Schema.Literals(["breakfast", "lunch", "dinner", "snack"])
 export type Meal = typeof Meal.Type
 
-/** One place in a WeeklyPlan, a given meal on a given day. */
+/**
+ * Who a MealSlot is for: everyone in the Household, whoever joins later included, or some of its
+ * Members, at least one and each once.
+ */
+export const Eaters = Schema.TaggedUnion({
+  Everyone: {},
+  Members: { memberIds: Schema.Array(MemberId).check(Schema.isMinLength(1), Schema.isUnique()) }
+})
+export type Eaters = typeof Eaters.Type
+
+export const everyone: Eaters = Eaters.cases.Everyone.make({})
+
+/** Whether two Eaters are the same people, in whatever order. */
+export const sameEaters = (left: Eaters, right: Eaters): boolean =>
+  left._tag === "Everyone" || right._tag === "Everyone"
+    ? left._tag === right._tag
+    : left.memberIds.length === right.memberIds.length && left.memberIds.every((id) => right.memberIds.includes(id))
+
+/** Whether a Member eats a MealSlot's dish. */
+export const eats = (eaters: Eaters, memberId: MemberId): boolean =>
+  eaters._tag === "Everyone" || eaters.memberIds.includes(memberId)
+
+/**
+ * One place in a WeeklyPlan, a given meal on a given day. A meal may hold several, each for
+ * everyone or for some Members only.
+ */
 export const MealSlot = Schema.Struct({
   id: MealSlotId,
   weeklyPlanId: WeeklyPlanId,
@@ -181,6 +206,10 @@ export const MealSlot = Schema.Struct({
   meal: Meal,
   recipeId: Schema.OptionFromNullOr(RecipeId),
   servings: Servings,
+  eatenBy: Eaters.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(everyone)),
+    Schema.withConstructorDefault(Effect.succeed(everyone))
+  ),
   version: AggregateVersion
 })
 export type MealSlot = typeof MealSlot.Type

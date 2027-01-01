@@ -19,7 +19,7 @@ import { NutritionTotals } from "./Macros.ts"
 import { PantryAmountTooLarge, PantryFull, PantryPlace, PantryStockInput, PantryUnitNotConvertible } from "./Pantry.ts"
 import { Amount } from "./Quantity.ts"
 import { Servings } from "./Recipe.ts"
-import { Meal, MealSlot, MondayDate, ShoppingList } from "./Records.ts"
+import { Eaters, Meal, MealSlot, MondayDate, ShoppingList } from "./Records.ts"
 import { AggregateVersion } from "./Version.ts"
 
 /** The week has no plan, or none with a slot in it. */
@@ -27,6 +27,9 @@ export class PlanNotFound extends Schema.TaggedError<PlanNotFound>()("PlanNotFou
 
 /** No slot of the caller's plan for that week has this id. */
 export class SlotNotFound extends Schema.TaggedError<SlotNotFound>()("SlotNotFound", {}, { httpApiStatus: 404 }) {}
+
+/** A Member a slot names is not in the Household, or has left it. */
+export class EaterNotFound extends Schema.TaggedError<EaterNotFound>()("EaterNotFound", {}, { httpApiStatus: 404 }) {}
 
 /** A week is copied only into one with no slots, so nothing planned is overwritten. */
 export class WeekNotEmpty extends Schema.TaggedError<WeekNotEmpty>()("WeekNotEmpty", {}, { httpApiStatus: 409 }) {}
@@ -79,10 +82,20 @@ export const MacroTotalView = Schema.TaggedUnion({
   Partial: { totals: NutritionTotals, approximate: Schema.Boolean, missing: Schema.Array(Schema.String) }
 })
 
+/** One Member's own figures for a week: one serving of each dish they eat, by day and on average. */
+export const PersonWeek = Schema.Struct({
+  memberId: MemberId,
+  displayName: Schema.String,
+  days: Schema.Array(MacroTotalView),
+  week: MacroTotalView
+})
+export type PersonWeek = typeof PersonWeek.Type
+
 /**
  * One week: its slots, the Recipes worth cooking once, and the targets to compare with by eye. Every
- * nutrition figure is per person: one serving of each planned dish, and `week` is an average day of
- * the week. The targets are only those the Household already sees; no body data is part of this.
+ * nutrition figure is per person: one serving of each dish that person eats, and `week` is an
+ * average day of the week. `days` and `week` are the reading Member's own, and `people` has every
+ * Member's. The targets are only those the Household already sees; no body data is part of this.
  */
 export const WeekView = Schema.Struct({
   weekStart: MondayDate,
@@ -90,6 +103,7 @@ export const WeekView = Schema.Struct({
   slots: Schema.Array(Schema.Struct({ slot: MealSlot, macros: Schema.OptionFromNullOr(MacroTotalView) })),
   days: Schema.Array(MacroTotalView),
   week: MacroTotalView,
+  people: Schema.Array(PersonWeek),
   batches: Schema.Array(Schema.Struct({ recipeId: RecipeId, slotIds: Schema.Array(MealSlotId), servings: Schema.Int })),
   targets: Schema.Struct({
     household: Schema.Array(HouseholdTarget),
@@ -98,11 +112,22 @@ export const WeekView = Schema.Struct({
 })
 export type WeekView = typeof WeekView.Type
 
+/**
+ * What becomes of a meal's dishes for everyone when a dish is given to some Members only: they keep
+ * them `alongside` it, or have it `instead`, so the shared dishes go to everyone else.
+ */
+export const SharedDishes = Schema.Literals(["instead", "alongside"])
+export type SharedDishes = typeof SharedDishes.Type
+
 const slotFields = {
   day: MealSlot.fields.day,
   meal: Meal,
   recipeId: Schema.OptionFromNullOr(RecipeId),
-  servings: Servings
+  servings: Servings,
+  /** Everyone when a slot is added without it; left out of a change, it stays as it was. */
+  eatenBy: Schema.optionalKey(Eaters),
+  /** For a slot for some Members in a meal with a dish for everyone. `instead` when left out. */
+  shared: Schema.optionalKey(SharedDishes)
 }
 
 /**
@@ -134,7 +159,7 @@ export class PlansGroup extends HttpApiGroup.make("plans")
       params: weekParams,
       payload: SlotWrite,
       success: Schema.Struct({ ...undoable, slots: Schema.Array(MealSlot) }),
-      error: [HouseholdRequired, SlotNotFound, RecipeNotFound, RevisionConflict]
+      error: [HouseholdRequired, SlotNotFound, RecipeNotFound, EaterNotFound, RevisionConflict]
     }),
     HttpApiEndpoint.delete("removeSlot", "/:weekStart/slots/:slotId", {
       params: { ...weekParams, slotId: MealSlotId },

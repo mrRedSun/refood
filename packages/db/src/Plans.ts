@@ -1,7 +1,10 @@
 import {
   AggregateVersion,
+  Eaters,
+  everyone,
   MealSlot,
   MealSlotId,
+  MemberId,
   type IsoDate,
   MondayDate,
   RecipeId,
@@ -21,15 +24,23 @@ type Db = SqlClient.SqlClient | HouseholdScope
 const PlanState = Schema.Struct({ weekStart: MondayDate })
 type PlanState = typeof PlanState.Type
 
-/** What a MealSlot's checkpoint entries store. */
+/** What a MealSlot's checkpoint entries store. One stored before slots had Eaters is for everyone. */
 export const SlotState = Schema.Struct({
   weeklyPlanId: WeeklyPlanId,
   day: MealSlot.fields.day,
   meal: MealSlot.fields.meal,
   recipeId: MealSlot.fields.recipeId,
-  servings: MealSlot.fields.servings
+  servings: MealSlot.fields.servings,
+  eatenBy: Eaters.pipe(Schema.withDecodingDefaultKey(Effect.succeed(everyone)))
 })
 export type SlotState = typeof SlotState.Type
+
+/** The `eaten_by` column: null for everyone, else a Postgres array literal of the Members' ids. */
+const eatersColumn = (eaters: Eaters): string | null =>
+  eaters._tag === "Everyone" ? null : `{${eaters.memberIds.join(",")}}`
+
+const eatersOf = (column: readonly string[] | null): Eaters =>
+  column === null ? everyone : Eaters.cases.Members.make({ memberIds: column.map((id) => MemberId.make(id)) })
 
 const lockedRow = (row: { version: number; deleted: boolean } | undefined) =>
   Option.map(Option.fromNullishOr(row), (value) => ({
@@ -93,8 +104,9 @@ const slotSql: AggregateSql<SlotState, Db> = {
       meal: string
       recipe_id: string | null
       servings: number
+      eaten_by: readonly string[] | null
     }>`
-      SELECT s.weekly_plan_id, s.day, s.meal, s.recipe_id, s.servings
+      SELECT s.weekly_plan_id, s.day, s.meal, s.recipe_id, s.servings, s.eaten_by::text[] AS eaten_by
       FROM meal_slots s JOIN weekly_plans p ON p.id = s.weekly_plan_id
       WHERE s.id = ${id} AND p.household_id = ${scope.householdId}
     `
@@ -103,7 +115,8 @@ const slotSql: AggregateSql<SlotState, Db> = {
       day: row.day,
       meal: row.meal,
       recipeId: row.recipe_id,
-      servings: row.servings
+      servings: row.servings,
+      eatenBy: eatersOf(row.eaten_by)
     }))
   }),
   write: Effect.fnUntraced(function* (id, state, version, deleted) {
@@ -111,7 +124,8 @@ const slotSql: AggregateSql<SlotState, Db> = {
     const scope = yield* HouseholdScope
     yield* sql`
       UPDATE meal_slots s SET day = ${state.day}, meal = ${state.meal},
-        recipe_id = ${Option.getOrNull(state.recipeId)}, servings = ${state.servings}, version = ${version},
+        recipe_id = ${Option.getOrNull(state.recipeId)}, servings = ${state.servings},
+        eaten_by = ${eatersColumn(state.eatenBy)}::uuid[], version = ${version},
         deleted_at = CASE WHEN ${deleted} THEN coalesce(s.deleted_at, now()) ELSE NULL END
       FROM weekly_plans p
       WHERE s.id = ${id} AND p.id = s.weekly_plan_id AND p.household_id = ${scope.householdId}
@@ -133,6 +147,8 @@ export interface SlotInput {
   readonly meal: MealSlot["meal"]
   readonly recipeId: Option.Option<RecipeId>
   readonly servings: number
+  /** Everyone when left out. */
+  readonly eatenBy?: Eaters | undefined
 }
 
 /** A WeeklyPlan with its live MealSlots, by day and then by meal. */
@@ -143,7 +159,7 @@ export interface PlanWithSlots {
 
 /**
  * The Household's WeeklyPlans and their MealSlots. A Household has at most one live plan per week.
- * A slot may name only a live Recipe of the same Household.
+ * A slot may name only a live Recipe and live Members of the same Household.
  */
 export class PlanRepository extends Context.Service<
   PlanRepository,
@@ -184,7 +200,10 @@ export const makePlanRepository = Effect.gen(function* () {
     )
 
   const planColumns = sql`id, household_id AS "householdId", to_char(week_start, 'YYYY-MM-DD') AS "weekStart", version`
-  const slotColumns = sql`s.id, s.weekly_plan_id AS "weeklyPlanId", s.day, s.meal, s.recipe_id AS "recipeId", s.servings, s.version`
+  const slotColumns = sql`s.id, s.weekly_plan_id AS "weeklyPlanId", s.day, s.meal, s.recipe_id AS "recipeId", s.servings,
+    CASE WHEN s.eaten_by IS NULL THEN jsonb_build_object('_tag', 'Everyone')
+      ELSE jsonb_build_object('_tag', 'Members', 'memberIds', to_jsonb(s.eaten_by::text[])) END AS "eatenBy",
+    s.version`
 
   const readSlots = (planId: string) =>
     Effect.flatMap(
@@ -210,7 +229,11 @@ export const makePlanRepository = Effect.gen(function* () {
    * Checks that a slot's plan and Recipe are live and in the caller's Household. `FOR SHARE`
    * holds both until the write commits, so a concurrent delete can't slip in between.
    */
-  const checkReferences = Effect.fnUntraced(function* (planId: string, recipeId: Option.Option<RecipeId>) {
+  const checkReferences = Effect.fnUntraced(function* (
+    planId: string,
+    recipeId: Option.Option<RecipeId>,
+    eaters: Eaters = everyone
+  ) {
     const plans = yield* sql`
         SELECT 1 FROM weekly_plans WHERE id = ${planId} AND household_id = ${scope.householdId} AND deleted_at IS NULL
         FOR SHARE
@@ -226,6 +249,16 @@ export const makePlanRepository = Effect.gen(function* () {
         `
       if (recipes.length === 0) {
         yield* Effect.fail(new NotFound({ kind: "Recipe" }))
+      }
+    }
+    if (eaters._tag === "Members") {
+      const members = yield* sql`
+          SELECT 1 FROM members
+          WHERE id = ANY(${eatersColumn(eaters)}::uuid[]) AND household_id = ${scope.householdId} AND left_at IS NULL
+          FOR SHARE
+        `
+      if (members.length !== eaters.memberIds.length) {
+        yield* Effect.fail(new NotFound({ kind: "Member" }))
       }
     }
   })
@@ -284,14 +317,15 @@ export const makePlanRepository = Effect.gen(function* () {
             day: input.day,
             meal: input.meal,
             recipeId: Option.getOrNull(input.recipeId),
-            servings: input.servings
+            servings: input.servings,
+            eatenBy: Schema.encodeSync(Eaters)(input.eatenBy ?? everyone)
           })
-          yield* checkReferences(planId, state.recipeId)
+          yield* checkReferences(planId, state.recipeId, state.eatenBy)
           const rows = yield* sql<{ id: string }>`
-              INSERT INTO meal_slots (id, weekly_plan_id, day, meal, recipe_id, servings, version)
+              INSERT INTO meal_slots (id, weekly_plan_id, day, meal, recipe_id, servings, eaten_by, version)
               VALUES (
                 gen_random_uuid(), ${planId}, ${state.day}, ${state.meal},
-                ${Option.getOrNull(state.recipeId)}, ${state.servings}, 0
+                ${Option.getOrNull(state.recipeId)}, ${state.servings}, ${eatersColumn(state.eatenBy)}::uuid[], 0
               )
               RETURNING id
             `
@@ -314,9 +348,10 @@ export const makePlanRepository = Effect.gen(function* () {
               day: input.day,
               meal: input.meal,
               recipeId: Option.getOrNull(input.recipeId),
-              servings: input.servings
+              servings: input.servings,
+              eatenBy: Schema.encodeSync(Eaters)(input.eatenBy ?? current.eatenBy)
             })
-            yield* checkReferences(current.weeklyPlanId, state.recipeId)
+            yield* checkReferences(current.weeklyPlanId, state.recipeId, state.eatenBy)
             yield* updateState(slotSql, id, expected, state)
             return yield* Effect.orDie(readSlot(id))
           })

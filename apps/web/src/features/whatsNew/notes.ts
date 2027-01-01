@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "new",
+    "dishes-for-some",
+    "A planned dish can be for one or a few of you: tap For whom on it, and see each person's own week and calories.",
+    "Страву в плані можна призначити комусь одному чи кільком: торкніться «Для кого» й дивіться тиждень і калорії кожного."
+  ),
+  note(
+    "2027-01-02",
     "fixed",
     "frying-oil-calories",
     "Calories no longer count all the oil a dish is fried in, only what the food takes up, and the figure is marked as approximate.",

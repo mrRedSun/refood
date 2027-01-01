@@ -3,7 +3,8 @@ import type { FoodLookup } from "./Foods.ts"
 import type { RecipeId } from "./Ids.ts"
 import { average, combine, MacroTotal, type NutritionTotals, servingMacros, zeroTotals } from "./Macros.ts"
 import type { Ingredient, RecipeContent } from "./Recipe.ts"
-import type { Meal, MealSlot } from "./Records.ts"
+import type { MemberId } from "./Ids.ts"
+import { type Eaters, eats, type Meal, type MealSlot } from "./Records.ts"
 import { scaleRecipe } from "./Scaling.ts"
 import { aggregateShoppingList, type ShoppingNeed } from "./Shopping.ts"
 
@@ -120,4 +121,33 @@ export const batchPrepTray = (slots: readonly MealSlot[]): readonly BatchPrep[] 
     slots: group,
     servings: group.reduce((sum, slot) => sum + slot.servings, 0)
   })).filter((batch) => batch.slots.length > 1)
+}
+
+/** The MealSlots a Member eats: those for everyone, and those for them. */
+export const slotsEatenBy = (slots: readonly MealSlot[], memberId: MemberId): readonly MealSlot[] =>
+  slots.filter((slot) => eats(slot.eatenBy, memberId))
+
+/** How many people Eaters are, in a Household of `householdSize`. */
+export const eaterCount = (eaters: Eaters, householdSize: number): number =>
+  eaters._tag === "Everyone" ? householdSize : eaters.memberIds.length
+
+/**
+ * A slot's servings once its Eaters change. They follow the number of people while they match it,
+ * and stay as they are once somebody set them by hand.
+ */
+export const followingServings = (servings: number, before: Eaters, after: Eaters, householdSize: number): number => {
+  const people = eaterCount(after, householdSize)
+  return servings === eaterCount(before, householdSize) && people >= 1 ? people : servings
+}
+
+/**
+ * Who keeps a shared dish when some Members get a dish of their own instead: everyone else in the
+ * Household. None when nobody would be left.
+ */
+export const keptBy = (chosen: Eaters, members: readonly MemberId[]): Option.Option<Eaters> => {
+  if (chosen._tag === "Everyone") {
+    return Option.none()
+  }
+  const rest = members.filter((member) => !chosen.memberIds.includes(member))
+  return rest.length === 0 ? Option.none() : Option.some({ _tag: "Members", memberIds: rest })
 }

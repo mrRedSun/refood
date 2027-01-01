@@ -83,8 +83,12 @@ The meals a Household intends to eat in one week.
 _Avoid_: Menu, schedule
 
 **MealSlot**:
-One place in a WeeklyPlan, a given meal on a given day.
+One place in a WeeklyPlan, a given meal on a given day. A meal can hold several, each for its own Eaters.
 _Avoid_: Meal, entry
+
+**Eaters**:
+Who a MealSlot is for: everyone in the Household, including whoever joins later, or some of its Members.
+_Avoid_: Guests, diners
 
 **ShoppingList**:
 The ingredients a Household needs to buy.

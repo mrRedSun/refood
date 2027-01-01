@@ -32,6 +32,7 @@ const circles: Readonly<Record<string, number>> = {
   "web/profile/picture/ProfilePicture.tsx": 2,
   "web/profile/picture/Cropper.tsx": 1,
   "web/profile/HouseholdSection.tsx": 1,
+  "web/features/plan/people.tsx": 1,
   // Check and radio marks, and the switch with its knob.
   "ui/components/CheckRow.tsx": 1,
   "ui/components/Chip.tsx": 2,

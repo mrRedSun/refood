@@ -91,6 +91,7 @@ describe("the chef's tools, as the provider gets them", () => {
           "list_recipes",
           "search_foodcom_reference",
           "search_recipes",
+          "set_meal_slot",
           "silpo_compare_cart_with_plan",
           "silpo_search_products",
           "silpo_sync_cart",
