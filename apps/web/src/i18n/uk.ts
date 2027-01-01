@@ -1,3 +1,4 @@
+import { aiLimitText, modelFailureTexts } from "@refood/domain"
 import type { Dictionary } from "./dictionary.ts"
 import { kitchenUk } from "./kitchen.uk.ts"
 import { countOf, formatDate, formatMoney, formatNumber } from "./plural.ts"
@@ -73,6 +74,8 @@ export const uk: Dictionary = {
     notSent: "Не вдалося надіслати повідомлення.",
     retry: "Повторити",
     conversation: "Розмова",
+    toNewest: "До найновішого повідомлення",
+    toReply: "До відповіді, яка ще пишеться",
     tools: {
       recipeRead: "Читання рецептів",
       recipeSuggest: "Складання рецепта",
@@ -147,8 +150,8 @@ export const uk: Dictionary = {
     },
     failures: {
       threadNotFound: "Ця розмова більше недоступна.",
-      modelUnavailable: "Шеф зараз не може відповісти. Спробуйте трохи згодом.",
-      quotaExhausted: "Шеф вичерпав ліміт. Спробуйте пізніше.",
+      ...modelFailureTexts("uk"),
+      quotaExhausted: aiLimitText("uk"),
       storageUnavailable: "Не вдалося зберегти розмову. Спробуйте ще раз.",
       stepLimit: "Не вдалося завершити: забагато кроків. Спробуйте ще раз або попросіть про менше.",
       tokenLimit: "Забагато для однієї відповіді. Попросіть про менше.",
@@ -220,7 +223,7 @@ export const uk: Dictionary = {
     cart: {
       restored: "Кошик Сільпо відновлено.",
       partly: "Товари, які ви відтоді змінювали, залишено в кошику Сільпо як є.",
-      notRestored: "Сільпо не відповідає, тому кошик не відновлено."
+      notRestored: "Кошик Сільпо не відновлено. Перевірте його в Сільпо."
     }
   },
   recipes: {
@@ -411,7 +414,8 @@ export const uk: Dictionary = {
     tellPlaceholder: "Що купили чи спожили?",
     tellSend: "Надіслати кухареві",
     tellWorking: "Кухар розкладає все по місцях",
-    tellFailed: "Не вдалося запитати кухаря. Текст збережено, спробуйте ще раз."
+    tellFailed: "Шеф не зміг це зробити. Текст збережено, спробуйте ще раз.",
+    textKept: "Текст збережено."
   },
   shopping: {
     emptyTitle: "Списку покупок ще немає",
@@ -493,8 +497,6 @@ export const uk: Dictionary = {
     reconnectHint: "Сільпо просить увійти ще раз.",
     noActiveCart:
       "Спершу відкрийте Сільпо й оберіть магазин або час доставки, щоб створити кошик, а потім спробуйте ще раз.",
-    toolChanged: "У Сільпо щось змінилося, тому з міркувань безпеки це призупинено.",
-    unreachable: "Сільпо не відповідає. Спробуйте трохи згодом.",
     openSilpo: "Відкрити Сільпо",
     orderHint: "Оформлюєте й оплачуєте замовлення ви самі в Сільпо."
   },
@@ -514,7 +516,7 @@ export const uk: Dictionary = {
     sharedConflict: "Інший учасник уже ділиться своїм кошиком із домогосподарством.",
     householdNeeded: "Спершу створіть домогосподарство або приєднайтеся до нього.",
     statusFailed: "Не вдалося перевірити під’єднання до Сільпо.",
-    unreachable: "Сільпо не відповідає. Спробуйте трохи згодом.",
+    refoodUnreachable: "Не вдалося з’єднатися з refood. Перевірте з’єднання і спробуйте ще раз.",
     returned: {
       connected: "Сільпо під’єднано.",
       declined: "Сільпо не під’єднано: доступ відхилено.",

@@ -16,6 +16,8 @@ import { ProductCandidate } from "./PlanningApi.ts"
 import { RecipeContent, Servings, ShortText } from "./Recipe.ts"
 import { Meal, MealSlot, MondayDate, IsoDate } from "./Records.ts"
 import { ShoppingListItem } from "./Shopping.ts"
+import type { Locale } from "./Locale.ts"
+import { outageText, ServiceCause } from "./Outage.ts"
 
 // What one agent turn tells the client, shared by the agent, apps/api (over SSE), apps/bot and
 // apps/web.
@@ -215,10 +217,39 @@ export const ProposedAction = Schema.Struct({
 })
 export type ProposedAction = typeof ProposedAction.Type
 
+/** The model provider did not serve a call: each names one `ServiceCause`. */
+export const ModelFailure = Schema.Literals(["modelSilent", "modelBroken", "modelBusy", "modelRefused"])
+export type ModelFailure = typeof ModelFailure.Type
+
+export const modelCauses: Readonly<Record<ModelFailure, ServiceCause>> = {
+  modelSilent: ServiceCause.cases.Silent.make({}),
+  modelBroken: ServiceCause.cases.Broken.make({}),
+  modelBusy: ServiceCause.cases.Busy.make({}),
+  modelRefused: ServiceCause.cases.Refused.make({})
+}
+
+/** What a Member reads for each, the same in every client. */
+export const modelFailureTexts = (locale: Locale): Readonly<Record<ModelFailure, string>> => ({
+  modelSilent: outageText("model", modelCauses.modelSilent, locale),
+  modelBroken: outageText("model", modelCauses.modelBroken, locale),
+  modelBusy: outageText("model", modelCauses.modelBusy, locale),
+  modelRefused: outageText("model", modelCauses.modelRefused, locale)
+})
+
+/** refood's own allowance with the model provider is used up. */
+export const aiLimitText = (locale: Locale): string => {
+  switch (locale) {
+    case "en":
+      return "refood has used up its AI allowance for now. That's on refood's side, not yours. Try again later."
+    case "uk":
+      return "refood вичерпав свій ліміт запитів до ШІ. Ви тут ні до чого. Спробуйте пізніше."
+  }
+}
+
 /** Why a turn ended without finishing. A client shows each one as a fixed message. */
 export const AgentFailure = Schema.Literals([
   "threadNotFound",
-  "modelUnavailable",
+  ...ModelFailure.literals,
   "quotaExhausted",
   // The model's answer was cut off, blocked or empty. Whatever text arrived before stays.
   "replyIncomplete",

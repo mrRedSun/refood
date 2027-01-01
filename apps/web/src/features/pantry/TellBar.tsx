@@ -1,3 +1,4 @@
+import { outageText } from "@refood/domain"
 import { Composer, cx, IconButton, useSpring, X } from "@refood/ui"
 import { motion } from "motion/react"
 import { useState } from "react"
@@ -25,7 +26,7 @@ const Working = ({ since }: { readonly since: number }) => {
 
 /** What there is to say over the field: the chef at work, a question, or that it failed. */
 const Answer = ({ bar, view }: { readonly bar: Bar; readonly view: PantryView }) => {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const { reduced, transition } = useSpring("gentle")
   const { status } = bar
   if (status._tag === "Idle") return null
@@ -46,7 +47,11 @@ const Answer = ({ bar, view }: { readonly bar: Bar; readonly view: PantryView })
             role={status._tag === "Failed" ? "alert" : "status"}
             className={cx("py-2.5 text-callout whitespace-pre-line text-text dense:py-1.5")}
           >
-            {status._tag === "Failed" ? t.pantry.tellFailed : status.words}
+            {status._tag !== "Failed"
+              ? status.words
+              : status.failure === undefined
+                ? t.pantry.tellFailed
+                : `${outageText("model", status.failure, locale)} ${t.pantry.textKept}`}
           </p>
         )}
       </div>

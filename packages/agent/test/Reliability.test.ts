@@ -157,7 +157,7 @@ describe("an attempt that comes to nothing", () => {
       const fiber = yield* Effect.forkChild(built.run("Hi"))
       yield* TestClock.adjust("61 seconds")
 
-      assert.deepStrictEqual(yield* Fiber.join(fiber), [{ _tag: "Failed", reason: "modelUnavailable" }])
+      assert.deepStrictEqual(yield* Fiber.join(fiber), [{ _tag: "Failed", reason: "modelSilent" }])
       assert.strictEqual(model.asked.length, 2)
     })
   )

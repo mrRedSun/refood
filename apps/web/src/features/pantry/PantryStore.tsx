@@ -300,7 +300,9 @@ export const PantryProvider = ({ children }: { readonly children: ReactNode }) =
           return
         }
         if (outcome._tag === "Err") {
-          dispatch({ _tag: "Bar", bar: { text: latest.current.bar.text, status: { _tag: "Failed" } } })
+          const why = outcome.error._tag === "PantryChefUnavailable" ? outcome.error.failure : undefined
+          const status = { _tag: "Failed" as const, ...(why === undefined ? {} : { failure: why }) }
+          dispatch({ _tag: "Bar", bar: { text: latest.current.bar.text, status } })
           // It is not known whether anything was changed before the answer was lost.
           void enqueue(read)
           return

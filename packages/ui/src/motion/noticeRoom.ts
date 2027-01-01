@@ -16,7 +16,8 @@ const motionOf = (): string => String(spring({ keyframes: [0, 1], ...springs.gen
 /** Marks content whose end stays in view while the room changes, such as a conversation. */
 const holdsEnd = "[data-holds-end]"
 
-const scrollerOf = (element: Element): Element => {
+/** The box that scrolls `element`: its nearest scrolling ancestor, or the document. */
+export const scrollerOf = (element: Element): Element => {
   for (let box = element.parentElement; box !== null; box = box.parentElement) {
     const { overflowY } = getComputedStyle(box)
     if (overflowY === "auto" || overflowY === "scroll") return box

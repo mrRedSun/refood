@@ -13,7 +13,11 @@ import {
   type PantryItemChange,
   type PantryTell,
   PantryTold,
-  rewrittenPantryFoods
+  rewrittenPantryFoods,
+  ModelFailure,
+  modelCauses,
+  outageAnnotations,
+  type ServiceCause
 } from "@refood/domain"
 import {
   getPantryToolName,
@@ -303,18 +307,23 @@ export class PantryTeller extends Context.Service<
           ])
           const held = pantry.map((item) => item.name)
           const heard = hearing()
+          /** Whose side a failed model call was on, when that is what stopped the run. */
+          let failure: ServiceCause | undefined
           const { failed, checkpoint } = yield* tools.turn({ ...viewer, locale: told.locale }, (session) =>
             converse(session, prompt, told.text, held, heard).pipe(
               Effect.timeout(limits.turnTimeout),
               Effect.as(false),
-              Effect.catch((error) =>
-                Effect.as(
+              Effect.catch((error) => {
+                const told = error._tag === "Fault" ? error.reason : undefined
+                failure = Schema.is(ModelFailure)(told) ? modelCauses[told] : undefined
+                return Effect.as(
                   Effect.logWarning("Telling the Pantry stopped", {
-                    reason: error._tag === "Fault" ? error.detail : diagnose(error)
+                    reason: error._tag === "Fault" ? error.detail : diagnose(error),
+                    ...(failure === undefined ? {} : outageAnnotations("model", failure))
                   }),
                   true
                 )
-              ),
+              }),
               Effect.flatMap((failed) =>
                 Effect.map(session.recorded, (checkpoint: Option.Option<AgentCheckpointId>) => ({ failed, checkpoint }))
               )
@@ -324,7 +333,7 @@ export class PantryTeller extends Context.Service<
           if (Option.isNone(checkpoint)) {
             // A model that fell silent over its refused calls was reached: it is the run that did not work.
             if (failed && !heard.wasRefused()) {
-              yield* new PantryChefUnavailable()
+              yield* new PantryChefUnavailable(failure === undefined ? {} : { failure })
             }
             // Words written before a call the run never got back to are no answer.
             const fallback = heard.gaveUp() ? didNotWork[told.locale] : nothingChanged[told.locale]

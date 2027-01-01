@@ -1,4 +1,12 @@
-import { SilpoReturn, type MemberId, type SilpoStatusView } from "@refood/domain"
+import {
+  outageText,
+  ServiceCause,
+  SilpoReturn,
+  type Locale,
+  type MemberId,
+  type SilpoOAuthUnavailable,
+  type SilpoStatusView
+} from "@refood/domain"
 import { Option, Schema } from "effect"
 
 /** Where the Member stands with Silpo, as Profile and Plan show it. */
@@ -29,6 +37,14 @@ export const hasCart = (link: SilpoLink): boolean =>
   link._tag === "Connected" || (link._tag !== "NotConfigured" && link.householdCart)
 
 const decodeReturn = Schema.decodeUnknownOption(SilpoReturn)
+const decodeCause = Schema.decodeUnknownOption(ServiceCause)
+
+/** What went wrong with a request: Silpo's side or refood's, or refood not answering this browser. */
+export const silpoFailureText = (
+  error: SilpoOAuthUnavailable | { readonly _tag: string },
+  locale: Locale,
+  refoodUnreachable: string
+): string => ("failure" in error ? outageText("silpo", error.failure, locale) : refoodUnreachable)
 
 /**
  * How connecting ended, when `/silpo/callback` has just sent the browser back to this address, and
@@ -36,10 +52,17 @@ const decodeReturn = Schema.decodeUnknownOption(SilpoReturn)
  */
 export const readSilpoReturn = (
   href: string
-): Option.Option<{ readonly result: SilpoReturn; readonly rest: string }> => {
+): Option.Option<{
+  readonly result: SilpoReturn
+  /** Why it failed, when a request to Silpo or refood's own store did. */
+  readonly cause: Option.Option<ServiceCause>
+  readonly rest: string
+}> => {
   const url = new URL(href, "http://refood.invalid")
   return Option.map(decodeReturn(url.searchParams.get("silpo")), (result) => {
+    const cause = decodeCause({ _tag: url.searchParams.get("silpoCause") })
     url.searchParams.delete("silpo")
-    return { result, rest: `${url.pathname}${url.search}${url.hash}` }
+    url.searchParams.delete("silpoCause")
+    return { result, cause, rest: `${url.pathname}${url.search}${url.hash}` }
   })
 }

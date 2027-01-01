@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
-import { AgentEvent, ProposedAction } from "./AgentEvent.ts"
+import { AgentEvent, ProposedAction, ModelFailure } from "./AgentEvent.ts"
 import { HouseholdRequired, RecipeView, SessionAuth } from "./Api.ts"
 import { AgentCheckpointId, ChatCardId, ChatThreadId, RecipeId, RecipeRevisionId } from "./Ids.ts"
 import { Locale } from "./Locale.ts"
@@ -26,11 +26,15 @@ export const ChefQuestionPayload = Schema.Struct({
 })
 export type ChefQuestionPayload = typeof ChefQuestionPayload.Type
 
+/** Why an Ask Chef answer did not arrive. */
+export const ChefFailure = Schema.Literals(["unavailable", "notFound", "quotaExhausted", ...ModelFailure.literals])
+export type ChefFailure = typeof ChefFailure.Type
+
 /** One element of an Ask Chef answer. `Done` and `Failed` are terminal, and a stream ends with one of them. */
 export const ChefEvent = Schema.TaggedUnion({
   TextDelta: { text: Schema.String },
   Done: {},
-  Failed: { reason: Schema.Literals(["unavailable", "notFound"]) }
+  Failed: { reason: ChefFailure }
 })
 export type ChefEvent = typeof ChefEvent.Type
 

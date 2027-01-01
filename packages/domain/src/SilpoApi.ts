@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { HouseholdRequired, SessionAuth } from "./Api.ts"
+import { ServiceCause } from "./Outage.ts"
 import { SilpoConnection } from "./Records.ts"
 
 /** Silpo OAuth is not configured on this deployment (`SILPO_TOKEN_KEYS` unset). */
@@ -10,10 +11,10 @@ export class SilpoNotConfigured extends Schema.TaggedError<SilpoNotConfigured>()
   { httpApiStatus: 503 }
 ) {}
 
-/** Silpo's authorization server, or the store of connections, could not be reached. */
+/** A request about the Silpo connection failed, at Silpo or in refood's own store. */
 export class SilpoOAuthUnavailable extends Schema.TaggedError<SilpoOAuthUnavailable>()(
   "SilpoOAuthUnavailable",
-  {},
+  { failure: ServiceCause },
   { httpApiStatus: 502 }
 ) {}
 

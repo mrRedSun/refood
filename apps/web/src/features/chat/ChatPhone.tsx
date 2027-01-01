@@ -2,6 +2,7 @@ import { Button, ChefHat, IconButton, MessageCircle, TopBar } from "@refood/ui"
 import { useState } from "react"
 import { EmptyState } from "../../components/EmptyState.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
+import { ChatDock } from "./ChatDock.tsx"
 import { ChatImport, ChatInput, Transcript } from "./parts.tsx"
 import { ThreadsSheet } from "./ThreadsSheet.tsx"
 import type { ChatView } from "./useChatView.ts"
@@ -35,6 +36,7 @@ export const ChatPhone = ({ view }: { readonly view: ChatView }) => {
         aria-label={t.chat.conversation}
         aria-live="off"
         data-holds-end=""
+        tabIndex={-1}
         className="flex flex-1 flex-col gap-5 px-4 py-4"
       >
         <Transcript view={view} />
@@ -58,9 +60,13 @@ export const ChatPhone = ({ view }: { readonly view: ChatView }) => {
           </div>
         ) : null}
       </div>
-      <div data-dock="" className="notice-motion sticky bottom-(--nav-bottom) z-10 w-full px-3 pt-1 pb-2">
+      <ChatDock
+        view={view}
+        className="notice-motion sticky bottom-(--nav-bottom) z-10 w-full px-3 pt-1 pb-2"
+        edge="right-4"
+      >
         <ChatInput view={view} />
-      </div>
+      </ChatDock>
       <ThreadsSheet
         open={listing}
         onClose={() => {

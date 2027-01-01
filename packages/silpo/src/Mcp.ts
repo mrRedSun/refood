@@ -1,8 +1,9 @@
+import { clientVersion } from "@refood/domain"
 import { Data, Effect, Option, Redacted, Schema, type Scope } from "effect"
 import { Sse } from "effect/encoding"
 import { type HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
 import { SilpoUnavailable } from "./Errors.ts"
-import { CLIENT_VERSION, exchange, mcpBounds, parseJson, readBody } from "./Http.ts"
+import { exchange, mcpBounds, parseJson, readBody, turnedAway } from "./Http.ts"
 import { required } from "./Require.ts"
 
 // A small MCP client over Streamable HTTP: JSON-RPC 2.0 posted to one endpoint, answered with
@@ -25,7 +26,7 @@ export type McpProtocolVersion = (typeof SUPPORTED_PROTOCOL_VERSIONS)[number]
 /** Silpo answered 401: the access token is expired or revoked. */
 export class McpUnauthorized extends Data.TaggedError("McpUnauthorized") {}
 
-const clientInfo = { name: "refood", version: CLIENT_VERSION }
+const clientInfo = { name: "refood", version: clientVersion }
 
 /** JSON-RPC codes 2026-07-28 reserves for itself; only a 2026-07-28 server answers with them. */
 const HEADER_MISMATCH = -32020
@@ -190,7 +191,7 @@ const readReply = (response: HttpClientResponse.HttpClientResponse, id: number):
     )
   }
   if (response.status < 200 || response.status >= 300) {
-    return Effect.fail(new SilpoUnavailable({ reason: "HttpStatus", status: response.status }))
+    return Effect.fail(turnedAway("HttpStatus", response))
   }
   switch (contentType(response)) {
     case "application/json":
@@ -504,7 +505,7 @@ const legacySession = (
           ? Effect.fail(new McpUnauthorized())
           : response.status >= 200 && response.status < 300
             ? Effect.void
-            : Effect.fail(new SilpoUnavailable({ reason: "HttpStatus", status: response.status }))
+            : Effect.fail(turnedAway("HttpStatus", response))
     )
 
     const session: McpSession = {

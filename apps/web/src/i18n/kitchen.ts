@@ -1,4 +1,5 @@
 import type {
+  ChefFailure,
   Estimate,
   Heat,
   ImportAsk,
@@ -312,6 +313,6 @@ export interface KitchenStrings {
     readonly send: string
     readonly stop: string
     readonly intro: (step: number) => string
-    readonly failures: Readonly<Record<"unavailable" | "notFound" | "lost" | "tooLong", string>>
+    readonly failures: Readonly<Record<ChefFailure | "lost" | "tooLong", string>>
   }
 }

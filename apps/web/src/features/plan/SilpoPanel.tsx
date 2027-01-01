@@ -1,4 +1,12 @@
-import type { CartSyncResult, ItemMatch, ShoppingList, ShoppingListItemId, SilpoProductId } from "@refood/domain"
+import {
+  type CartSyncResult,
+  type ItemMatch,
+  outageText,
+  type ServiceCause,
+  type ShoppingList,
+  type ShoppingListItemId,
+  type SilpoProductId
+} from "@refood/domain"
 import { Button, Icon, ListGroup, ListRow, RotateCcw, Sheet, ShoppingBasket, Skeleton, type Change } from "@refood/ui"
 import { Option } from "effect"
 import { useState } from "react"
@@ -19,7 +27,8 @@ import { UndoableCard } from "../undo/UndoableCard.tsx"
 import { useUndo } from "../undo/useUndo.ts"
 import { cartLines, diffLines, estimatedTotal, matchedItems, type Choices, type Matched } from "./shopping.ts"
 
-export type SilpoProblem = "notConnected" | "reauthorize" | "noActiveCart" | "toolChanged" | "unreachable" | "failed"
+/** What stands between the Member and a filled cart. A `ServiceCause` is Silpo, or refood, failing. */
+export type SilpoProblem = "notConnected" | "reauthorize" | "noActiveCart" | "failed" | ServiceCause
 
 export const silpoProblem = (error: CartError | { readonly _tag: "UnexpectedFailure" }): SilpoProblem => {
   switch (error._tag) {
@@ -30,7 +39,7 @@ export const silpoProblem = (error: CartError | { readonly _tag: "UnexpectedFail
           ? "reauthorize"
           : "noActiveCart"
     case "SilpoCartDown":
-      return error.reason === "ToolUnavailable" ? "toolChanged" : "unreachable"
+      return error.failure
     case "SignInRequired":
     case "HouseholdRequired":
     case "ShoppingListNotFound":
@@ -71,7 +80,14 @@ const Connect = ({ again }: { readonly again: boolean }) => {
 }
 
 const Problem = ({ problem }: { readonly problem: SilpoProblem }) => {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  if (typeof problem !== "string") {
+    return (
+      <p role="alert" className="text-callout text-danger">
+        {outageText("silpo", problem, locale)}
+      </p>
+    )
+  }
   switch (problem) {
     case "notConnected":
     case "reauthorize":
@@ -82,16 +98,10 @@ const Problem = ({ problem }: { readonly problem: SilpoProblem }) => {
           {t.shopping.noActiveCart}
         </p>
       )
-    case "toolChanged":
-    case "unreachable":
     case "failed":
       return (
         <p role="alert" className="text-callout text-danger">
-          {problem === "toolChanged"
-            ? t.shopping.toolChanged
-            : problem === "unreachable"
-              ? t.shopping.unreachable
-              : t.shopping.saveFailed}
+          {t.shopping.saveFailed}
         </p>
       )
   }

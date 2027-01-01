@@ -12,19 +12,22 @@ import {
   type CatalogueUnavailable,
   type CheckpointNotUndoable,
   McpScope,
+  outageText,
+  ServiceCause,
   type RevisionConflict,
   type TranslationUnavailable,
   type UndoConflict,
   type SuggestionNotFound
 } from "@refood/domain"
 import type { ImportJobsBusy } from "@refood/importer"
-import type {
-  SilpoInvalidInput,
-  SilpoNoActiveCart,
-  SilpoNotConnected,
-  SilpoReauthorizationRequired,
-  SilpoToolChanged,
-  SilpoUnavailable
+import {
+  silpoCause,
+  type SilpoInvalidInput,
+  type SilpoNoActiveCart,
+  type SilpoNotConnected,
+  type SilpoReauthorizationRequired,
+  type SilpoToolChanged,
+  type SilpoUnavailable
 } from "@refood/silpo"
 import { Option, Schema } from "effect"
 import type { PhotoRefusal } from "./RecipePhotos.ts"
@@ -141,7 +144,7 @@ export const describeFailure = (failure: ToolFailure): string => {
     case "CatalogueUnavailable":
       return "The reference catalogue is unavailable right now."
     case "SilpoUnavailable":
-      return "Silpo is unavailable right now. Try again later."
+      return outageText("silpo", silpoCause(failure), "en")
     case "SilpoNotConnected":
       return "No Silpo account is connected or shared. Ask the Member to connect one in Profile."
     case "SilpoNoActiveCart":
@@ -149,7 +152,7 @@ export const describeFailure = (failure: ToolFailure): string => {
     case "SilpoReauthorizationRequired":
       return "The Silpo connection expired. Ask its owner to connect again in Profile."
     case "SilpoToolChanged":
-      return "Silpo changed this operation, so it is switched off until it is reviewed. Do not retry."
+      return `${outageText("silpo", ServiceCause.cases.Refused.make({}), "en")} This operation is switched off until it is reviewed. Do not retry.`
     case "SilpoInvalidInput":
       return "Silpo input is invalid. Check the query, product ids and quantities."
     case "PantryNameNotFound":

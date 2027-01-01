@@ -1,8 +1,15 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Fiber, Layer, Option, Redacted } from "effect"
+import { Duration, Effect, Fiber, Layer, Option, Redacted } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
-import { TelegramApi, TelegramApiLive } from "../src/telegram/TelegramApi.ts"
+import {
+  TelegramApi,
+  TelegramApiLive,
+  telegramCause,
+  TelegramRateLimited,
+  TelegramRejected,
+  TelegramUnreachable
+} from "../src/telegram/TelegramApi.ts"
 
 /** A Telegram that gives the queued answers in order and records which methods were called. */
 const fakeTelegram = (answers: unknown[], calls: string[], bodies: unknown[] = []) =>
@@ -96,5 +103,46 @@ describe("the Telegram client", () => {
       assert.strictEqual(calls.length, 2)
       assert.notInclude(JSON.stringify(bodies[1]), "message_thread_id")
     }).pipe(Effect.provide(fakeTelegram([gone, sent], calls, bodies)))
+  })
+})
+
+describe("a failed Telegram call", () => {
+  it("names whose side it is on", () => {
+    const table = [
+      [new TelegramUnreachable({}), "Silent"],
+      [new TelegramUnreachable({ status: 502 }), "Broken"],
+      [new TelegramUnreachable({ status: 200 }), "Refused"],
+      [new TelegramRateLimited({ retryAfter: Duration.seconds(7) }), "Busy"],
+      [new TelegramRejected({ code: 403, reason: "forbidden" }), "NeedsMember"],
+      [new TelegramRejected({ code: 400, reason: "other" }), "Refused"],
+      [new TelegramRejected({ code: 500, reason: "other" }), "Broken"]
+    ] as const
+    for (const [error, cause] of table) {
+      assert.strictEqual(telegramCause(error)._tag, cause, error._tag)
+    }
+  })
+
+  it.effect("names refood on calls and file downloads", () => {
+    const agents: (string | undefined)[] = []
+    const layer = TelegramApiLive({ apiUrl: "https://telegram.test", token: Redacted.make("123:secret") }).pipe(
+      Layer.provide(
+        Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((request) =>
+            Effect.sync(() => {
+              agents.push(request.headers["user-agent"])
+              return HttpClientResponse.fromWeb(
+                request,
+                Response.json({ ok: true, result: { file_path: "photo.jpg" } })
+              )
+            })
+          )
+        )
+      )
+    )
+    return Effect.gen(function* () {
+      yield* (yield* TelegramApi).download("file", 1_000)
+      assert.deepStrictEqual(agents, ["refood/1.0.0", "refood/1.0.0"])
+    }).pipe(Effect.provide(layer))
   })
 })

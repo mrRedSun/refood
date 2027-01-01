@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { SilpoNotConfigured, SilpoOAuthUnavailable, SilpoSharedConflict } from "@refood/domain"
+import { SilpoNotConfigured, SilpoOAuthUnavailable, SilpoSharedConflict, ServiceCause } from "@refood/domain"
 import { screen, waitFor } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Effect, Option } from "effect"
@@ -41,7 +41,9 @@ describe("where a Member stands with Silpo", () => {
 
   it("reads how connecting ended from the address, and takes the note off", () => {
     const read = readSilpoReturn("/plan?view=shopping&silpo=connected")
-    expect(Option.getOrThrow(read)).toEqual({ result: "connected", rest: "/plan?view=shopping" })
+    expect(Option.getOrThrow(read)).toEqual({ result: "connected", cause: Option.none(), rest: "/plan?view=shopping" })
+    const refused = readSilpoReturn("/profile?silpo=failed&silpoCause=Refused")
+    expect(Option.getOrThrow(refused).cause).toEqual(Option.some(ServiceCause.cases.Refused.make({})))
     expect(Option.isNone(readSilpoReturn("/profile?silpo=anything"))).toBe(true)
   })
 })
@@ -66,7 +68,14 @@ describe("Silpo in Profile", () => {
   })
 
   it.each([
-    [new SilpoOAuthUnavailable(), "Silpo isn't answering. Try again shortly."],
+    [
+      new SilpoOAuthUnavailable({ failure: ServiceCause.cases.Silent.make({}) }),
+      "Silpo isn't answering right now. Try again in a few minutes."
+    ],
+    [
+      new SilpoOAuthUnavailable({ failure: ServiceCause.cases.Refused.make({}) }),
+      "refood couldn't work with Silpo. This is a fault in refood, not in Silpo or your account. Trying again won't help for now."
+    ],
     [new SilpoNotConfigured(), "Silpo isn't set up on this server."]
   ])("says why connecting didn't start", async (failure, words) => {
     const silpoConnect = () => Effect.fail(failure)

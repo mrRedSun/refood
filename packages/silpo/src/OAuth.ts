@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto"
 import { Data, Effect, Option, Redacted, Schema } from "effect"
 import { type HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
 import { SilpoUnavailable } from "./Errors.ts"
-import { exchange, oauthBounds, parseJson, readBody } from "./Http.ts"
+import { exchange, oauthBounds, parseJson, readBody, turnedAway } from "./Http.ts"
 import { required } from "./Require.ts"
 
 // OAuth 2.1 for one public client: metadata discovery (RFC 9728, RFC 8414), Dynamic Client
@@ -59,11 +59,14 @@ export interface IssuedTokens {
  */
 export class TokenRequestFailed extends Data.TaggedError("TokenRequestFailed")<{
   readonly kind: "InvalidGrant" | "Rejected" | "Ambiguous"
+  /** What happened, for the log and the Member. */
+  readonly failure: SilpoUnavailable
 }> {}
 
 const metadataError = new SilpoUnavailable({ reason: "Metadata" })
-const refusedMetadata = ({ status }: HttpClientResponse.HttpClientResponse) =>
-  new SilpoUnavailable({ reason: "Metadata", status })
+/** Only a document that is not there or not readable is worth looking for at the other address. */
+const notThere = (error: SilpoUnavailable) =>
+  error.reason === "Metadata" && (error.status === undefined || error.status === 404)
 
 const isHttps = (value: string): boolean => {
   try {
@@ -89,7 +92,7 @@ const getJson = <S extends Schema.Decoder<unknown>>(
   schema: S
 ): Effect.Effect<S["Type"], SilpoUnavailable> =>
   exchange(http, HttpClientRequest.get(url).pipe(HttpClientRequest.acceptJson), oauthBounds, (response) =>
-    isOk(response) ? readBody(response, oauthBounds.maxBytes) : Effect.fail(refusedMetadata(response))
+    isOk(response) ? readBody(response, oauthBounds.maxBytes) : Effect.fail(turnedAway("Metadata", response))
   ).pipe(
     Effect.flatMap(parseJson),
     Effect.flatMap((json) => Schema.decodeUnknownEffect(schema)(json).pipe(Effect.mapError(() => metadataError)))
@@ -110,7 +113,7 @@ export const discoverAuthorizationServer = (
       wellKnownUrl(resource, "oauth-protected-resource"),
       ProtectedResourceMetadata
     ).pipe(
-      Effect.catch(() =>
+      Effect.catchIf(notThere, () =>
         getJson(http, `${new URL(resource).origin}/.well-known/oauth-protected-resource`, ProtectedResourceMetadata)
       )
     )
@@ -121,7 +124,7 @@ export const discoverAuthorizationServer = (
       wellKnownUrl(issuer, "oauth-authorization-server"),
       AuthorizationServerMetadata
     ).pipe(
-      Effect.catch(() =>
+      Effect.catchIf(notThere, () =>
         getJson(http, `${issuer.replace(/\/$/, "")}/.well-known/openid-configuration`, AuthorizationServerMetadata)
       )
     )
@@ -178,9 +181,7 @@ export const registerClient = (
       ),
       oauthBounds,
       (response) =>
-        isOk(response)
-          ? readBody(response, oauthBounds.maxBytes)
-          : Effect.fail(new SilpoUnavailable({ reason: "Registration", status: response.status }))
+        isOk(response) ? readBody(response, oauthBounds.maxBytes) : Effect.fail(turnedAway("Registration", response))
     ).pipe(Effect.flatMap(parseJson))
     const registration = yield* Schema.decodeUnknownEffect(RegistrationResponse)(json).pipe(
       Effect.mapError(() => registrationError)
@@ -223,18 +224,24 @@ export const authorizationUrl = (metadata: AuthorizationServerMetadata, request:
 }
 
 const tokenError = (response: HttpClientResponse.HttpClientResponse, text: string): TokenRequestFailed => {
+  const failure = turnedAway("TokenEndpoint", response)
   if (response.status === 400 || response.status === 401) {
     try {
       const error = Schema.decodeUnknownOption(TokenErrorResponse)(JSON.parse(text))
       if (Option.isSome(error) && error.value.error === "invalid_grant") {
-        return new TokenRequestFailed({ kind: "InvalidGrant" })
+        return new TokenRequestFailed({ kind: "InvalidGrant", failure })
       }
     } catch {
       // Not JSON: an error all the same.
     }
   }
-  return new TokenRequestFailed({ kind: "Rejected" })
+  return new TokenRequestFailed({ kind: "Rejected", failure })
 }
+
+const unreadableTokens = new TokenRequestFailed({
+  kind: "Ambiguous",
+  failure: new SilpoUnavailable({ reason: "MalformedResponse" })
+})
 
 /** Posts a grant to the token endpoint once. No retry: a refresh token may be good for one use only. */
 export const requestTokens = (
@@ -254,12 +261,14 @@ export const requestTokens = (
         Effect.flatMap((text) => (isOk(response) ? Effect.succeed(text) : Effect.fail(tokenError(response, text))))
       )
   ).pipe(
-    Effect.catchTag("SilpoUnavailable", () => Effect.fail(new TokenRequestFailed({ kind: "Ambiguous" }))),
+    Effect.catchTag("SilpoUnavailable", (failure) =>
+      Effect.fail(new TokenRequestFailed({ kind: "Ambiguous", failure }))
+    ),
     Effect.flatMap((text) =>
       parseJson(text).pipe(
         Effect.flatMap((json) => Schema.decodeUnknownEffect(TokenResponse)(json)),
         // A success that cannot be read may still have rotated the refresh token.
-        Effect.mapError(() => new TokenRequestFailed({ kind: "Ambiguous" }))
+        Effect.mapError(() => unreadableTokens)
       )
     ),
     Effect.flatMap((body) =>
@@ -270,7 +279,7 @@ export const requestTokens = (
             expiresIn: Option.fromUndefinedOr(body.expires_in),
             scope: Option.fromUndefinedOr(body.scope)
           })
-        : Effect.fail(new TokenRequestFailed({ kind: "Ambiguous" }))
+        : Effect.fail(unreadableTokens)
     )
   )
 
