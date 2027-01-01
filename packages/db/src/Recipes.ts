@@ -1,10 +1,12 @@
 import {
   AggregateVersion,
   MemberId,
+  mixedOrigin,
   nextVersion,
   RecipeContent,
   RecipeId,
   RecipeImage,
+  RecipeOrigin,
   RecipeRevisionId,
   RevisionConflict
 } from "@refood/domain"
@@ -24,7 +26,13 @@ export interface StoredRecipe {
   readonly image: Option.Option<RecipeImage>
   readonly authorId: MemberId
   readonly revisedAt: DateTime.Utc
+  /** Where the current revision's words came from. A revision from before origins were kept is `outside`. */
+  readonly origin: RecipeOrigin
 }
+
+/** A revision written before origins were kept has none, and counts as outside. */
+const StoredOrigin = Schema.NullOr(RecipeOrigin)
+const originOf = (stored: RecipeOrigin | null): RecipeOrigin => stored ?? "outside"
 
 const CurrentRow = Schema.Struct({
   id: RecipeId,
@@ -34,7 +42,8 @@ const CurrentRow = Schema.Struct({
   content: RecipeContent,
   image: Schema.NullOr(RecipeImage),
   author_id: MemberId,
-  created_at: Schema.DateTimeUtcFromDate
+  created_at: Schema.DateTimeUtcFromDate,
+  origin: StoredOrigin
 })
 
 /** One entry of a Recipe's history. A purged revision keeps its place but no content. */
@@ -44,6 +53,7 @@ export interface RevisionSummary {
   readonly content: Option.Option<RecipeContent>
   readonly image: Option.Option<RecipeImage>
   readonly createdAt: DateTime.Utc
+  readonly origin: RecipeOrigin
 }
 
 const HistoryRow = Schema.Struct({
@@ -51,7 +61,8 @@ const HistoryRow = Schema.Struct({
   number: Schema.Int,
   content: Schema.NullOr(RecipeContent),
   image: Schema.NullOr(RecipeImage),
-  created_at: Schema.DateTimeUtcFromDate
+  created_at: Schema.DateTimeUtcFromDate,
+  origin: StoredOrigin
 })
 
 const encodeContent = Schema.encodeEffect(RecipeContent)
@@ -128,7 +139,8 @@ const toStored = (row: typeof CurrentRow.Type): StoredRecipe => ({
   content: row.content,
   image: Option.fromNullOr(row.image),
   authorId: row.author_id,
-  revisedAt: row.created_at
+  revisedAt: row.created_at,
+  origin: originOf(row.origin)
 })
 
 /** Reads the current row inside a transaction, locking it, whether or not it is deleted. */
@@ -161,7 +173,7 @@ const readCurrent = Effect.fnUntraced(function* (id: RecipeId) {
   const sql = yield* SqlClient.SqlClient
   const scope = yield* HouseholdScope
   const rows = yield* sql`
-    SELECT r.id, v.id AS revision_id, v.number, r.version, v.content, v.image, v.author_id, v.created_at
+    SELECT r.id, v.id AS revision_id, v.number, r.version, v.content, v.image, v.author_id, v.created_at, v.origin
     FROM recipes r JOIN recipe_revisions v ON v.id = r.current_revision_id
     WHERE r.id = ${id} AND r.household_id = ${scope.householdId} AND r.deleted_at IS NULL
   `
@@ -180,15 +192,23 @@ const appendRevision = Effect.fnUntraced(function* (
   content: RecipeContent,
   version: AggregateVersion,
   undelete: boolean,
+  writer: RecipeOrigin,
   image?: Option.Option<RecipeImage>
 ) {
   const sql = yield* SqlClient.SqlClient
   const scope = yield* HouseholdScope
+  // Words from outside stay outside, whoever edits them later: the new revision is never cleaner
+  // than the one it follows.
+  const previous = yield* sql<{ origin: unknown }>`
+    SELECT v.origin FROM recipes r JOIN recipe_revisions v ON v.id = r.current_revision_id WHERE r.id = ${id}
+  `
+  const kept = yield* Schema.decodeUnknownEffect(StoredOrigin)(previous[0]?.origin ?? null)
+  const origin = mixedOrigin(originOf(kept), writer)
   const encoded = yield* encodeContent(content)
   const encodedImage = image === undefined ? undefined : yield* Effect.transposeOption(Option.map(image, encodeImage))
   const replaced = encodedImage === undefined ? Option.none() : Option.some(Option.getOrNull(encodedImage))
   const inserted = yield* sql<{ id: string; image: unknown }>`
-    INSERT INTO recipe_revisions (id, recipe_id, number, content, image, author_id)
+    INSERT INTO recipe_revisions (id, recipe_id, number, content, image, author_id, origin)
     VALUES (
       gen_random_uuid(),
       ${id},
@@ -199,7 +219,8 @@ const appendRevision = Effect.fnUntraced(function* (
           sql`(SELECT v.image FROM recipes r JOIN recipe_revisions v ON v.id = r.current_revision_id WHERE r.id = ${id})`,
         onSome: (value) => sql`${value === null ? null : JSON.stringify(value)}::jsonb`
       })},
-      ${scope.memberId}
+      ${scope.memberId},
+      ${origin}
     )
     RETURNING id, image
   `
@@ -245,6 +266,8 @@ export const restoreRecipe = Effect.fnUntraced(function* (
     content,
     basedOn,
     Option.isNone(current),
+    // Undo brings back words the Recipe had before, and its origin never gets cleaner.
+    "member",
     Option.fromUndefinedOr(image)
   )
   return { before: currentState, after: Option.some(state), versionAfter: after }
@@ -290,15 +313,16 @@ export const makeRecipeRepository = Effect.gen(function* () {
             const revisionId = ids[0]?.revision ?? ""
             const encoded = yield* encodeContent(content)
             const encodedImage = yield* Effect.transposeOption(Option.map(image, encodeImage))
+            const { origin } = yield* ChangeContext
             yield* sql`
               INSERT INTO recipes (id, household_id, current_revision_id, version)
               VALUES (${recipeId}, ${scope.householdId}, ${revisionId}, 0)
             `
             yield* sql`
-              INSERT INTO recipe_revisions (id, recipe_id, number, content, image, author_id)
+              INSERT INTO recipe_revisions (id, recipe_id, number, content, image, author_id, origin)
               VALUES (${revisionId}, ${recipeId}, 1, ${JSON.stringify(encoded)}::jsonb,
                 ${Option.match(encodedImage, { onNone: () => null, onSome: (value) => JSON.stringify(value) })}::jsonb,
-                ${scope.memberId})
+                ${scope.memberId}, ${origin})
             `
             yield* recordChange({
               ref: { kind: "Recipe", id: recipeId },
@@ -326,7 +350,8 @@ export const makeRecipeRepository = Effect.gen(function* () {
             const beforeState = yield* Effect.transposeOption(
               Option.map(before, (recipe) => snapshot(recipe.content, recipe.image))
             )
-            const { after, state } = yield* appendRevision(id, content, locked.version, false, image)
+            const { origin } = yield* ChangeContext
+            const { after, state } = yield* appendRevision(id, content, locked.version, false, origin, image)
             yield* recordChange({
               ref: { kind: "Recipe", id },
               before: beforeState,
@@ -380,7 +405,7 @@ export const makeRecipeRepository = Effect.gen(function* () {
     run(
       Effect.gen(function* () {
         const rows = yield* sql`
-            SELECT v.id, v.number, v.content, v.image, v.created_at
+            SELECT v.id, v.number, v.content, v.image, v.created_at, v.origin
             FROM recipe_revisions v JOIN recipes r ON r.id = v.recipe_id
             WHERE r.id = ${id} AND r.household_id = ${scope.householdId} AND r.deleted_at IS NULL
             ORDER BY v.number
@@ -394,7 +419,8 @@ export const makeRecipeRepository = Effect.gen(function* () {
           number: row.number,
           content: Option.fromNullishOr(row.content),
           image: Option.fromNullOr(row.image),
-          createdAt: row.created_at
+          createdAt: row.created_at,
+          origin: originOf(row.origin)
         }))
       })
     )
@@ -408,7 +434,7 @@ export const makeRecipeRepository = Effect.gen(function* () {
           // The query is matched as text: LIKE's own wildcards in it are escaped.
           const pattern = Option.map(options.query, (query) => `%${query.replace(/[\\%_]/gu, (char) => `\\${char}`)}%`)
           const rows = yield* sql`
-              SELECT r.id, v.id AS revision_id, v.number, r.version, v.content, v.image, v.author_id, v.created_at
+              SELECT r.id, v.id AS revision_id, v.number, r.version, v.content, v.image, v.author_id, v.created_at, v.origin
               FROM recipes r JOIN recipe_revisions v ON v.id = r.current_revision_id
               WHERE r.household_id = ${scope.householdId} AND r.deleted_at IS NULL
                 ${Option.match(pattern, { onNone: () => sql``, onSome: (value) => sql`AND v.content->>'title' ILIKE ${value}` })}
@@ -426,7 +452,7 @@ export const makeRecipeRepository = Effect.gen(function* () {
       Effect.gen(function* () {
         const limit = Math.min(100, Math.max(0, Math.trunc(options?.limit ?? 50)))
         const rows = yield* sql`
-            SELECT r.id, v.id AS revision_id, v.number, r.version, v.content, v.image, v.author_id, v.created_at
+            SELECT r.id, v.id AS revision_id, v.number, r.version, v.content, v.image, v.author_id, v.created_at, v.origin
             FROM recipes r JOIN recipe_revisions v ON v.id = r.current_revision_id
             WHERE r.household_id = ${scope.householdId}
               AND r.deleted_at IS NOT NULL
@@ -459,7 +485,8 @@ export const makeRecipeRepository = Effect.gen(function* () {
             yield* Effect.fail(new NotFound({ kind: "RecipeRevision" }))
           }
           const content = yield* Schema.decodeUnknownEffect(RecipeContent)(kept)
-          const { after, state } = yield* appendRevision(id, content, locked.version, true)
+          const { origin } = yield* ChangeContext
+          const { after, state } = yield* appendRevision(id, content, locked.version, true, origin)
           yield* recordChange({
             ref: { kind: "Recipe", id },
             before: Option.none(),

@@ -48,6 +48,7 @@ const current = (id: RecipeId, row: StoredRow): StoredRecipe => {
     content: revision.content,
     image: revision.image,
     authorId: revision.authorId,
+    origin: "member",
     revisedAt: revision.createdAt
   }
 }
@@ -130,7 +131,8 @@ export const fakeRecipeAccess = (state: FakeRecipeState) =>
                   number: revision.number,
                   content: Option.some(revision.content),
                   image: revision.image,
-                  createdAt: revision.createdAt
+                  createdAt: revision.createdAt,
+                  origin: "member" as const
                 }))
               ),
             list: ({ query, limit }) =>

@@ -72,14 +72,14 @@ const as = <A, E, R>(who: typeof home, effect: Effect.Effect<A, E, R>) =>
     )
   )
 
-const inApp = Effect.provideService(ChangeContext, { checkpoint: Option.none() })
+const inApp = Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" })
 
 /** Runs `effect` as one agent turn: opens a checkpoint, runs, closes it and returns its id. */
 const turn = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const checkpoints = yield* CheckpointRepository
     const id = yield* checkpoints.open
-    const result = yield* Effect.provideService(effect, ChangeContext, { checkpoint: Option.some(id) })
+    const result = yield* Effect.provideService(effect, ChangeContext, { checkpoint: Option.some(id), origin: "chef" })
     yield* checkpoints.close(id, Option.none())
     return { id, result }
   })

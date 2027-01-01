@@ -126,7 +126,8 @@ const kitchenWith = (locale: Locale, today: IsoDate) => {
     content: Schema.decodeUnknownSync(RecipeContent)({ title, locale, servings: 4, ingredients: [], steps: [] }),
     image: Option.none(),
     authorId: owner.memberId,
-    revisedAt: DateTime.makeUnsafe(0)
+    revisedAt: DateTime.makeUnsafe(0),
+    origin: "member" as const
   }))
   const plan = Schema.decodeUnknownSync(Schema.toType(WeeklyPlan))({
     id: WeeklyPlanId.make(uuid(200)),

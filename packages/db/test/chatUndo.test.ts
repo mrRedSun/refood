@@ -60,11 +60,11 @@ const renamedInTurn = (title: string) =>
     const checkpoints = yield* CheckpointRepository
     const created = yield* recipes
       .create(content(title))
-      .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.none() }))
+      .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" }))
     const turn = yield* checkpoints.open
     const revised = yield* recipes
       .revise(created.id, created.revisionId, content(`${title} зелений`))
-      .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.some(turn) }))
+      .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.some(turn), origin: "chef" }))
     yield* checkpoints.close(turn, Option.none())
     return { turn, recipe: revised }
   })
@@ -137,7 +137,7 @@ describe.skipIf(!hasTestDatabase)("Undo kept with a chat", () => {
           const changed = yield* renamedInTurn("Деруни")
           yield* recipes
             .revise(changed.recipe.id, changed.recipe.revisionId, content("Деруни з грибами"))
-            .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.none() }))
+            .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" }))
           const old = yield* renamedInTurn("Пампушки")
           yield* sql`UPDATE agent_checkpoints SET closed_at = now() - interval '30 days' WHERE id = ${old.turn}`
           const open = yield* checkpoints.open

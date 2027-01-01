@@ -81,8 +81,8 @@ const decodeDraft = Schema.decodeUnknownEffect(Schema.toCodecJson(ImportDraft))
 
 const cancelled = ImportStage.cases.Failed.make({ reason: "cancelled" })
 
-/** A Member's own import: authored by them, recorded in no AgentCheckpoint. */
-const byMember = Effect.provideService(ChangeContext, { checkpoint: Option.none() })
+/** A Member's own import: authored by them, recorded in no AgentCheckpoint, and from outside. */
+const byMember = Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "outside" })
 
 /**
  * ImportJobs by handle, stored in Postgres: starting one returns at once, and its progress is read

@@ -4,7 +4,7 @@ import { Deferred, Effect, Fiber, Option, Schema, Stream } from "effect"
 import { type Browser, json } from "./support/Browser.ts"
 import { hasTestDatabase } from "./support/Database.ts"
 import { callsTool, says } from "./support/ScriptedModel.ts"
-import { createRecipe, E2e, events, inHousehold, joining, person, Tagged } from "./support/World.ts"
+import { createRecipe, E2e, events, importedRecipe, inHousehold, joining, person, Tagged } from "./support/World.ts"
 
 const newThread = (browser: Browser) =>
   Effect.flatMap(browser.request("POST", "/api/chat/threads"), (page) => json(ChatThread, page))
@@ -149,7 +149,7 @@ describe.skipIf(!hasTestDatabase)("chat end to end", () => {
       Effect.gen(function* () {
         const { model } = yield* E2e
         const { browser } = yield* inHousehold(person("Olena"), "Kovals")
-        const recipe = yield* createRecipe(browser)
+        const recipe = yield* importedRecipe(browser, model)
         const thread = yield* newThread(browser)
         model.script(
           callsTool("get_recipe", { id: recipe.id }),
@@ -173,6 +173,28 @@ describe.skipIf(!hasTestDatabase)("chat end to end", () => {
         )
         assert.deepStrictEqual(tags(applied), ["SuggestionSaved", "Checkpoint", "Done"])
         assert.include(yield* titles(), "Buttered beets")
+      })
+    )
+
+    it.effect("saves a suggestion by itself after reading the Household's own Recipe", () =>
+      Effect.gen(function* () {
+        const { model } = yield* E2e
+        const { browser } = yield* inHousehold(person("Olena"), "Kovals")
+        const recipe = yield* createRecipe(browser)
+        const thread = yield* newThread(browser)
+        model.script(
+          callsTool("get_recipe", { id: recipe.id }),
+          callsTool("suggest_recipe", suggestion),
+          saveShown(model),
+          says("Saved.")
+        )
+        const answered = yield* turn(browser, thread, "Read the salad, suggest beets and save that")
+        assert.notInclude(tags(answered), "Proposal")
+        assert.include(tags(answered), "SuggestionSaved")
+        assert.deepStrictEqual(
+          (yield* messagesOf(browser, thread)).map((message) => message.holdsImported),
+          [false, false]
+        )
       })
     )
 
@@ -209,11 +231,11 @@ describe.skipIf(!hasTestDatabase)("chat end to end", () => {
       })
     )
 
-    it.effect("proposes a deletion once a Recipe's text was read, in later turns too, and applies it on a tap", () =>
+    it.effect("proposes a deletion once an imported Recipe was read, in later turns too, and applies it on a tap", () =>
       Effect.gen(function* () {
         const { model } = yield* E2e
         const { browser } = yield* inHousehold(person("Olena"), "Kovals")
-        const recipe = yield* createRecipe(browser)
+        const recipe = yield* importedRecipe(browser, model)
         const thread = yield* newThread(browser)
         const deletion = callsTool("delete_recipe", { id: recipe.id, version: recipe.version })
 

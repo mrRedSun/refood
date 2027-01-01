@@ -154,7 +154,13 @@ export class McpTools extends Context.Service<
           afterImport,
           repositories,
           change: (effect) =>
-            Effect.flatMap(open, (id) => Effect.provideService(effect, ChangeContext, { checkpoint: Option.some(id) })),
+            Effect.flatMap(Effect.zip(open, Ref.get(marked)), ([id, tainted]) =>
+              Effect.provideService(effect, ChangeContext, {
+                checkpoint: Option.some(id),
+                // What an outside client or a turn that read outside text writes may carry it.
+                origin: kind._tag === "External" || tainted ? "outside" : "chef"
+              })
+            ),
           authorize: (scopes, risk) => authorize(tool.name, scopes, risk),
           recordCart: (connectionId, diff) =>
             diff.length === 0

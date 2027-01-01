@@ -65,7 +65,7 @@ export class RecipeAccess extends Context.Service<
 }
 
 /** A Member's own edit in the app: authored by them, recorded in no agent checkpoint. */
-const asMember = Effect.provideService(ChangeContext, { checkpoint: Option.none() })
+const asMember = Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" })
 
 const notFound = (error: NotFound) => (error.kind === "Recipe" ? Effect.fail(new RecipeNotFound()) : Effect.die(error))
 

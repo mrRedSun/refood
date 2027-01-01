@@ -155,7 +155,8 @@ export const madeUpKitchen = (): Repositories => {
           content,
           image: Option.none(),
           authorId: owner.memberId,
-          revisedAt: DateTime.makeUnsafe("2027-01-01T00:00:00Z")
+          revisedAt: DateTime.makeUnsafe("2027-01-01T00:00:00Z"),
+          origin: "member"
         })
     },
     products: {
