@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { AgentCheckpointId, CartDiff, ItemMatch, ShoppingListItemId, SilpoCartRefused } from "@refood/domain"
+import { AgentCheckpointId, CartDiff, ItemMatch, MealSlot, ShoppingListItemId, SilpoCartRefused } from "@refood/domain"
 import { screen, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Effect, Option, Schema } from "effect"
@@ -60,6 +60,58 @@ describe("the weekly plan", () => {
     await user.click(screen.getByRole("menuitem", { name: entry }))
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: choice }))
     expect(putSlots.mock.calls[0]?.[1]).toMatchObject({ _tag: "Update", slotId: planIds.slot, version: 1, ...changed })
+  })
+
+  const olena = "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d5a01"
+  const taras = "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d5a02"
+  const people = [
+    { memberId: olena, displayName: "Olena" },
+    { memberId: taras, displayName: "Taras" }
+  ]
+  /** Monday's dinner with Borshch for everyone and a second dish, for Olena only when `split`. */
+  const twoDishes =
+    (split: boolean): WebApiShape["week"] =>
+    (weekStart) => {
+      const view = weekView(weekStart, { planned: true, people })
+      const [borshch] = view.slots
+      if (borshch === undefined) throw new Error("the fixture plans a dish")
+      const other = Schema.decodeUnknownSync(MealSlot)({
+        ...Schema.encodeSync(MealSlot)(borshch.slot),
+        id: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d5a09",
+        recipeId: null,
+        servings: 1,
+        eatenBy: split ? { _tag: "Members", memberIds: [olena] } : { _tag: "Everyone" }
+      })
+      return Effect.succeed({ ...view, slots: [borshch, { slot: other, macros: Option.none() }] })
+    }
+
+  it("gives a dish to one Member, asking once whether it is instead of the shared one", async () => {
+    const user = userEvent.setup()
+    const putSlots = vi.fn<WebApiShape["putSlots"]>(() => Effect.succeed({ checkpointId }))
+    renderApp(path, { api: fakeApi({ week: twoDishes(false), putSlots }), kitchen: planKitchen() })
+    await user.click(await screen.findByRole("button", { name: dishMenu }))
+    await user.click(screen.getByRole("menuitem", { name: "For whom" }))
+    const dialog = within(await screen.findByRole("dialog"))
+    await user.click(dialog.getByRole("button", { name: "Taras" }))
+    await user.click(dialog.getByRole("button", { name: "Save" }))
+    expect(dialog.getByText(/instead of .* for Taras, or as well/iu)).toBeDefined()
+    await user.click(dialog.getByRole("button", { name: /^Instead of/u }))
+    expect(putSlots.mock.calls[0]?.[1]).toMatchObject({
+      _tag: "Update",
+      slotId: planIds.slot,
+      eatenBy: { _tag: "Members", memberIds: [taras] },
+      shared: "instead"
+    })
+  })
+
+  it("marks a dish that is not for everyone, and shows one Member's week", async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp(path, { api: fakeApi({ week: twoDishes(true) }), kitchen: planKitchen() })
+    expect(await screen.findByRole("img", { name: "For Olena" })).toBeDefined()
+    await user.click(within(screen.getByRole("group", { name: "Whose week" })).getByRole("button", { name: "Taras" }))
+    expect(router.state.location.search).toMatchObject({ for: taras })
+    expect(screen.queryByRole("img", { name: "For Olena" })).toBeNull()
+    expect(screen.getByRole("button", { name: dishMenu })).toBeDefined()
   })
 
   it("offers the three ways to start an empty week, and copies the last one", async () => {

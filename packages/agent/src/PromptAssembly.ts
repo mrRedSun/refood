@@ -108,6 +108,7 @@ const householdBlock = (input: PromptInput, skills: readonly Skill["id"][]): str
   const { household, viewer } = input
   const data = {
     members: household.members.map((member) => ({
+      id: member.id,
       name: member.displayName,
       isWriting: member.id === viewer.memberId,
       allergies: member.food.allergies,

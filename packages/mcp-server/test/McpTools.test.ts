@@ -1,8 +1,18 @@
 import { assert, describe, it } from "@effect/vitest"
-import { IsoDate, type McpScope, SilpoProductId, PositiveQuantity, RecipeContent } from "@refood/domain"
+import {
+  Eaters,
+  everyone,
+  IsoDate,
+  type McpScope,
+  MemberId,
+  SilpoProductId,
+  PositiveQuantity,
+  RecipeContent
+} from "@refood/domain"
 import { SilpoNoActiveCart, type SilpoSession, SilpoUnavailable } from "@refood/silpo"
 import { Deferred, Fiber, Option, Schema, Effect } from "effect"
 import { TestClock } from "effect/testing"
+import { randomUUID } from "node:crypto"
 import { McpTools, type ToolResult } from "../src/index.ts"
 import { fakeTools, home, makeWorld, milk, neighbour, soup, type World } from "./support/Fakes.ts"
 
@@ -496,6 +506,43 @@ describe("an outside client's call", () => {
         assert.deepStrictEqual(plannedRecipes(world), [first ?? null])
         yield* tools.call(home, everyScope, "set_meal_slot", dinner(null))
         assert.deepStrictEqual(plannedRecipes(world), [null])
+      })
+    )
+  })
+
+  it.effect("plans a dish for some Members instead of the shared one, or alongside it", () => {
+    const world = makeWorld()
+    const partner = MemberId.make(randomUUID())
+    world.members.push(partner)
+    return inTools(
+      world,
+      Effect.gen(function* () {
+        const tools = yield* McpTools
+        yield* tools.call(home, everyScope, "create_recipe", { content })
+        yield* tools.call(home, everyScope, "create_recipe", { content })
+        const [first, second] = recipeIds(world)
+        const breakfast = (meal: string, recipeId: string | undefined, extra: object = {}) =>
+          tools.call(home, everyScope, "set_meal_slot", { weekStart, day: 1, meal, recipeId, servings: 2, ...extra })
+        const slotsOf = (meal: string): readonly (readonly unknown[])[] =>
+          [...world.slots.values()]
+            .filter((slot) => slot.meal === meal)
+            .map((slot) => [Option.getOrNull(slot.recipeId), slot.servings, slot.eatenBy])
+        const only = (memberId: MemberId) => Eaters.cases.Members.make({ memberIds: [memberId] })
+
+        yield* breakfast("breakfast", first)
+        const mine = yield* breakfast("breakfast", second, { servings: 1, forMemberIds: [home.memberId] })
+        assert.strictEqual(errorOf(mine), "none")
+        assert.deepStrictEqual(slotsOf("breakfast"), [
+          [first, 1, only(partner)],
+          [second, 1, only(home.memberId)]
+        ])
+
+        yield* breakfast("lunch", first)
+        yield* breakfast("lunch", second, { servings: 1, forMemberIds: [home.memberId], shared: "alongside" })
+        assert.deepStrictEqual(slotsOf("lunch"), [
+          [first, 2, everyone],
+          [second, 1, only(home.memberId)]
+        ])
       })
     )
   })

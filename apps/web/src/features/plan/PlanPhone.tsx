@@ -94,6 +94,8 @@ export const PlanPhone = ({ plan }: { readonly plan: PlanView }) => {
             header={header}
             strip={strip}
             batch={{ open: batching, setOpen: setBatching }}
+            person={plan.person}
+            onPerson={plan.setPerson}
           />
         ) : (
           <ShoppingView week={week} />

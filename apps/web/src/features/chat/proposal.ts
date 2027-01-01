@@ -6,6 +6,8 @@ import {
   KitchenNoteId,
   Meal,
   MealSlot,
+  MemberId,
+  SharedDishes,
   MondayDate,
   proposedLines,
   NamedPantryChange,
@@ -45,7 +47,13 @@ const call = <const Tool extends string, Fields extends Schema.Struct.Fields>(to
 const ProposedChange = Schema.Union([
   call("save_suggestion", { cardId: ChatCardId }),
   call("delete_recipe", { id: RecipeId, version: AggregateVersion }),
-  call("set_meal_slot", { ...slotFields, recipeId: Schema.NullOr(RecipeId), servings: Servings }),
+  call("set_meal_slot", {
+    ...slotFields,
+    recipeId: Schema.NullOr(RecipeId),
+    servings: Servings,
+    forMemberIds: Schema.optionalKey(Schema.Array(MemberId)),
+    shared: Schema.optionalKey(SharedDishes)
+  }),
   call("remove_meal_slot", slotFields),
   call("generate_shopping_list", { weekStart: MondayDate }),
   call("update_shopping_list_items", {

@@ -137,6 +137,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         yield* sql`ALTER TABLE chat_messages DROP COLUMN checkpoint_id`
         yield* sql`ALTER TABLE chat_cards DROP COLUMN applied_checkpoint_id`
         yield* sql`ALTER TABLE recipe_revisions DROP COLUMN origin CASCADE`
+        yield* sql`ALTER TABLE meal_slots DROP COLUMN eaten_by`
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 12`
         assert.deepStrictEqual(yield* migrate, [
           [12, "pantry"],
@@ -145,7 +146,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [15, "chat_photos"],
           [16, "food_estimates"],
           [17, "chat_checkpoints"],
-          [18, "recipe_origins"]
+          [18, "recipe_origins"],
+          [19, "meal_slot_eaters"]
         ])
       })
     )
@@ -161,6 +163,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           checkpoint: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a64"
         }
         yield* sql`ALTER TABLE recipe_revisions DROP COLUMN origin CASCADE`
+        yield* sql`ALTER TABLE meal_slots DROP COLUMN eaten_by`
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 18`
         yield* sql.withTransaction(
           Effect.gen(function* () {
@@ -194,7 +197,10 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           INSERT INTO chat_cards (id, thread_id, position, card, saved_recipe_id, saved_checkpoint_id)
           VALUES (${saved.card}, ${saved.thread}, 0, '{"_tag": "Suggestion"}', ${saved.recipe}, ${saved.checkpoint})
         `
-        assert.deepStrictEqual(yield* migrate, [[18, "recipe_origins"]])
+        assert.deepStrictEqual(yield* migrate, [
+          [18, "recipe_origins"],
+          [19, "meal_slot_eaters"]
+        ])
         const origins = yield* sql<{ id: string; origin: string | null }>`
           SELECT id, origin FROM recipe_revisions WHERE id IN (${saved.revision}, ${ids.revision}) ORDER BY id
         `
@@ -209,6 +215,29 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           sql`UPDATE recipe_revisions SET origin = 'member' WHERE id = ${saved.revision}`
         )
         assert.strictEqual(rewrite._tag, "SqlError")
+      })
+    )
+
+    it.effect("keep every MealSlot from before for everyone, as it was", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const slot = "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a70"
+        yield* sql`ALTER TABLE meal_slots DROP COLUMN eaten_by`
+        yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 19`
+        yield* sql`
+          INSERT INTO meal_slots (id, weekly_plan_id, day, meal, recipe_id, servings, version)
+          VALUES (${slot}, ${ids.plan}, 2, 'dinner', NULL, 3, 4)
+        `
+        assert.deepStrictEqual(yield* migrate, [[19, "meal_slot_eaters"]])
+        const rows = yield* sql<{ day: number; meal: string; servings: number; version: number; everyone: boolean }>`
+          SELECT day, meal, servings, version, eaten_by IS NULL AS everyone FROM meal_slots WHERE id = ${slot}
+        `
+        assert.deepStrictEqual(rows, [{ day: 2, meal: "dinner", servings: 3, version: 4, everyone: true }])
+        for (const eaters of ["{}", `{${ids.member},NULL}`]) {
+          const refused = yield* Effect.flip(sql`UPDATE meal_slots SET eaten_by = ${eaters}::uuid[] WHERE id = ${slot}`)
+          assert.strictEqual(refused._tag, "SqlError")
+        }
+        yield* sql`DELETE FROM meal_slots WHERE id = ${slot}`
       })
     )
 

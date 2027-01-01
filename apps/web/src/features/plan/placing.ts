@@ -1,4 +1,4 @@
-import { SlotWrite, type Meal, type MealSlot, type RecipeId, type Servings } from "@refood/domain"
+import { SlotWrite, type Meal, type MealSlot, type RecipeId, type Servings, type SharedDishes } from "@refood/domain"
 import { Option } from "effect"
 
 /** What is being put on the week: a Recipe from the picker, or a meal that is already planned. */
@@ -14,7 +14,9 @@ export type Carried =
 /** The change that alters some of a planned dish and keeps the rest, at the version read. */
 export const rewrite = (
   slot: MealSlot,
-  change: Partial<Pick<MealSlot, "day" | "meal" | "recipeId" | "servings">>
+  change: Partial<Pick<MealSlot, "day" | "meal" | "recipeId" | "servings" | "eatenBy">> & {
+    readonly shared?: SharedDishes
+  }
 ): SlotWrite =>
   SlotWrite.cases.Update.make({
     slotId: slot.id,

@@ -4,6 +4,7 @@ import {
   dateInWords,
   IsoDate,
   type Locale,
+  everyone,
   MealSlot,
   MealSlotId,
   mondayOf,
@@ -143,6 +144,7 @@ const kitchenWith = (locale: Locale, today: IsoDate) => {
       meal: "dinner",
       recipeId: Option.some(RecipeId.make(uuid(index + 2))),
       servings: 4,
+      eatenBy: everyone,
       version: 0
     })
   )
@@ -166,6 +168,7 @@ const kitchenWith = (locale: Locale, today: IsoDate) => {
       addSlot: (_plan: WeeklyPlanId, input: object) =>
         Effect.sync(() => {
           const slot = Schema.decodeUnknownSync(Schema.toType(MealSlot))({
+            eatenBy: everyone,
             ...input,
             id: MealSlotId.make(uuid(400 + slots.length)),
             weeklyPlanId: plan.id,

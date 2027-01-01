@@ -2,7 +2,15 @@ import { assert, describe, it } from "@effect/vitest"
 import { Option, Schema } from "effect"
 import {
   batchPrepTray,
+  Eaters,
+  eaterCount,
+  everyone,
+  followingServings,
+  keptBy,
   MealSlot,
+  MemberId,
+  sameEaters,
+  slotsEatenBy,
   planMacros,
   type PlannedRecipe,
   planShopping,
@@ -141,4 +149,60 @@ describe("batchPrepTray", () => {
       return slots.length < 2 ? tray.length === 0 : tray.length === 1 && tray[0]?.servings === total
     }
   )
+})
+
+describe("Eaters", () => {
+  const roman = MemberId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3b01")
+  const olena = MemberId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3b02")
+  const taras = MemberId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3b03")
+  const only = (...memberIds: readonly MemberId[]) => Eaters.cases.Members.make({ memberIds })
+  const forSome = (planned: MealSlot, eaters: Eaters): MealSlot => ({ ...planned, eatenBy: eaters })
+
+  it("reads a slot stored without Eaters as for everyone", () => {
+    assert.deepStrictEqual(slot(0, "dinner", null, 2).eatenBy, everyone)
+  })
+
+  it("gives each Member the dishes for everyone and their own, and counts only those", () => {
+    const shared = slot(1, "breakfast", ids.borshch, 2)
+    const eggs = forSome(slot(1, "breakfast", ids.syrnyky, 1), only(roman))
+    const plan = [shared, eggs]
+    assert.deepStrictEqual(
+      slotsEatenBy(plan, roman).map((planned) => planned.id),
+      [shared.id, eggs.id]
+    )
+    assert.deepStrictEqual(
+      slotsEatenBy(plan, olena).map((planned) => planned.id),
+      [shared.id]
+    )
+    const olenas = planMacros(slotsEatenBy(plan, olena), recipeOf, referenceFoods)
+    assert.approximately(olenas.days[1]?.totals.kcal ?? 0, 235 / 4, 1e-9)
+    const romans = planMacros(slotsEatenBy(plan, roman), recipeOf, referenceFoods)
+    assert.approximately(romans.days[1]?.totals.kcal ?? 0, 235 / 4 + 500, 1e-9)
+    // The shopping list still has every dish.
+    assert.deepStrictEqual(
+      planShopping(plan, recipeOf).items.map((item) => item.name),
+      ["Буряк", "Капуста", "Сир"]
+    )
+  })
+
+  it("lets servings follow the number of people until somebody set them by hand", () => {
+    assert.strictEqual(eaterCount(everyone, 3), 3)
+    assert.strictEqual(followingServings(3, everyone, only(roman), 3), 1)
+    assert.strictEqual(followingServings(2, only(roman, olena), everyone, 3), 3)
+    assert.strictEqual(followingServings(6, everyone, only(roman), 3), 6)
+  })
+
+  it("gives a shared dish to everyone else when some Members have theirs instead", () => {
+    const household = [roman, olena, taras]
+    assert.deepStrictEqual(keptBy(only(roman), household), Option.some(only(olena, taras)))
+    assert.deepStrictEqual(keptBy(only(roman, olena, taras), household), Option.none())
+    assert.deepStrictEqual(keptBy(everyone, household), Option.none())
+  })
+
+  it("compares Eaters as people, in any order", () => {
+    assert.isTrue(sameEaters(only(roman, olena), only(olena, roman)))
+    assert.isFalse(sameEaters(only(roman), only(roman, olena)))
+    assert.isFalse(sameEaters(everyone, only(roman, olena, taras)))
+    assert.isTrue(sameEaters(everyone, everyone))
+  })
 })
