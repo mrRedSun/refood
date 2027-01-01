@@ -27,3 +27,6 @@ export const alreadyRecorded = (names: readonly string[]): string =>
 /** What the model reads when a later call could be an `Add` or a `Use` (`sayableByAddOrUse`). */
 export const onlyAddOrUse = (names: readonly string[]): string =>
   `Refused: after a recorded call, ${quoted(names)} may only be added, or used, with "all" for what ran out. Nothing in this call was changed. Send only what the Member's message says that is not recorded yet; if that is nothing, you are done.`
+
+/** The log line of a call these two refuse, which the Pantry evaluation counts. */
+export const refusedAgainLog = "A Pantry call was refused after a recorded one"

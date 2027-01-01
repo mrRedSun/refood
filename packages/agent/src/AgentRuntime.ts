@@ -53,7 +53,7 @@ import { diagnose } from "./Diagnosis.ts"
 import { statesNote } from "./Guard.ts"
 import { askModel, type ModelTools, modelTool, type ToolRequest } from "./ModelStep.ts"
 import { makePlaceholders, writtenTitle } from "./Placeholders.ts"
-import { alreadyRecorded } from "./PantryPrompt.ts"
+import { alreadyRecorded, refusedAgainLog } from "./PantryPrompt.ts"
 import { assemblePrompt, brokenOff, quoteImported, type TurnMark } from "./PromptAssembly.ts"
 import { dishFrom, linkedSave, readSuggestion, type Refusal, suggestTool, suggestToolName } from "./Suggestion.ts"
 
@@ -490,6 +490,7 @@ export class AgentRuntime extends Context.Service<
                 const asked = tool.name === updatePantryToolName ? pantryChangesIn(input) : []
                 const rewritten = rewrittenPantryFoods(recorded, asked)
                 if (rewritten.length > 0) {
+                  yield* Effect.logInfo(refusedAgainLog, { tool: tool.name })
                   return { outcome: "refused", result: alreadyRecorded(rewritten) }
                 }
                 // A marked turn's note goes on to `mcp-server`, which refuses it and gets it proposed.

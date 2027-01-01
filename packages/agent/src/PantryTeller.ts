@@ -28,7 +28,7 @@ import { randomUUID } from "node:crypto"
 import { defaultTurnLimits, type TurnLimits } from "./AgentRuntime.ts"
 import { diagnose } from "./Diagnosis.ts"
 import { askModel, type ModelTools, modelTool, type ToolRequest } from "./ModelStep.ts"
-import { alreadyRecorded, onlyAddOrUse, pantryBlock } from "./PantryPrompt.ts"
+import { alreadyRecorded, onlyAddOrUse, pantryBlock, refusedAgainLog } from "./PantryPrompt.ts"
 import { quotingRule } from "./Quoting.ts"
 import { pantryRules } from "./skills/pantry.ts"
 
@@ -113,6 +113,9 @@ const hearing = () => {
 
 const refused = (result: string): Effect.Effect<Answer> => Effect.succeed({ isFailure: true, result })
 
+const refusedAgain = (result: string): Effect.Effect<Answer> =>
+  Effect.andThen(Effect.logInfo(refusedAgainLog, { tool: updatePantryToolName }), refused(result))
+
 export class PantryTeller extends Context.Service<
   PantryTeller,
   {
@@ -163,12 +166,12 @@ export class PantryTeller extends Context.Service<
               const asked = call.name === updatePantryToolName ? pantryChangesIn(input) : []
               const rewritten = rewrittenPantryFoods(heard.recorded(), asked)
               if (rewritten.length > 0) {
-                return refused(alreadyRecorded(rewritten))
+                return refusedAgain(alreadyRecorded(rewritten))
               }
               // One message has been recorded, so a further call is only for what it left out.
               const edits = heard.recorded().length > 0 ? sayableByAddOrUse(asked) : []
               if (edits.length > 0) {
-                return refused(onlyAddOrUse(edits))
+                return refusedAgain(onlyAddOrUse(edits))
               }
               return session.call(call.name, input).pipe(
                 Effect.map((result) => {
