@@ -241,12 +241,6 @@ export interface Dictionary {
     readonly meals: Readonly<Record<Meal, string>>
     readonly macros: (protein: number, fat: number, carbs: number) => string
     readonly weekAverage: string
-    readonly targets: string
-    readonly noTargets: string
-    readonly dailyEnergy: (kcal: number) => string
-    readonly dailyProtein: (grams: number) => string
-    readonly weeklyBudget: (uah: number) => string
-    readonly memberEnergy: (name: string, kcal: number) => string
     readonly addSlot: (meal: string, day: string) => string
     readonly editSlot: (meal: string, day: string, recipe: string) => string
     readonly openSlot: (meal: string, day: string, recipe: string) => string
@@ -263,7 +257,6 @@ export interface Dictionary {
     readonly day: string
     readonly meal: string
     readonly save: string
-    readonly clear: string
     readonly saved: string
     readonly cleared: string
     readonly conflict: string
@@ -275,10 +268,24 @@ export interface Dictionary {
     readonly weekNotEmpty: string
     readonly nothingToCopy: string
     readonly batchTitle: string
-    readonly batchEmpty: string
     readonly batchAdd: string
     readonly batchDays: string
     readonly batchSummary: (meals: number, servings: number) => string
+    readonly weekActions: string
+    readonly dayStrip: string
+    readonly stripDay: (day: string, dishes: number) => string
+    readonly chooseDish: (meal: string, day: string) => string
+    readonly swap: string
+    readonly move: string
+    readonly moveTo: (meal: string, day: string) => string
+    readonly remove: string
+    readonly cook: string
+    readonly addDish: string
+    readonly emptyStart: string
+    readonly askChef: string
+    readonly askDraft: (week: string) => string
+    readonly copyLast: string
+    readonly nothingLastWeek: string
   }
   /** The cards of the chat that list, tabulate or follow something. */
   readonly chatCards: {

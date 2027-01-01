@@ -20,7 +20,7 @@ export const SignInDesktop = ({ children }: { readonly children: ReactNode }) =>
       <div className="flex flex-col px-12 py-10 xl:px-20">
         <div className="my-auto flex max-w-md flex-col items-start gap-6">
           <h1 className="text-display text-text">{t.appName}</h1>
-          <p className="font-sans text-title font-normal text-text-muted">{t.signIn.tagline}</p>
+          <p className="text-title font-normal text-text-muted">{t.signIn.tagline}</p>
           {children}
         </div>
         <LegalLinks className="justify-start" />

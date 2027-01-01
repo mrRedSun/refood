@@ -28,7 +28,7 @@ const apiPaths = [
 ]
 
 /** The faces every screen draws first: running text, in both of the app's scripts. */
-const preloadedFonts = ["fixel-text-latin.woff2", "fixel-text-cyrillic.woff2"]
+const preloadedFonts = ["golos-text-latin.woff2", "golos-text-cyrillic.woff2"]
 
 /**
  * Asks for those files along with the page instead of after the stylesheet. Their names carry a

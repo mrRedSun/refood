@@ -15,7 +15,7 @@ import {
 } from "@refood/ui"
 import { useEffect, useState } from "react"
 import type { Week } from "../../api/planApi.ts"
-import { useRoomy, useVast } from "../../app/layout.tsx"
+import { useVast } from "../../app/layout.tsx"
 import { EmptyState } from "../../components/EmptyState.tsx"
 import { DesktopScreen, Toolbar } from "../../components/Toolbar.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
@@ -203,16 +203,22 @@ const DesktopWeek = ({ week, panel, initialTab, batching, onBatchingChange, onCl
           {tab === "shopping" ? shopping : picker}
         </aside>
       )}
-      <WeekDialogs week={week} recipes={recipes.state._tag === "Ready" ? recipes.state.value : []} editor={editor} />
+      <WeekDialogs
+        week={week}
+        recipes={recipes.state._tag === "Ready" ? recipes.state.value : []}
+        dishes={view.state._tag === "Ready" ? view.state.value.slots : []}
+        editor={editor}
+      />
     </div>
   )
 }
 
 export const PlanDesktop = ({ plan }: { readonly plan: PlanView }) => {
   const { t, locale } = useI18n()
-  const roomy = useRoomy()
+  const vast = useVast()
   const [chosen, setChosen] = useState<boolean | undefined>(undefined)
-  const panel = chosen ?? (roomy || plan.view === "shopping")
+  // The week has the window to itself unless it is wide enough for both, or shopping was asked for.
+  const panel = chosen ?? (vast || plan.view === "shopping")
   const [batching, setBatching] = useState(false)
   const { week, thisWeek, view, show } = plan
 

@@ -1,4 +1,4 @@
-import { BookOpen, CalendarDays, MessageCircle, Refrigerator, TabBar, User, type IconGlyph } from "@refood/ui"
+import { BookOpen, CalendarDays, cx, MessageCircle, Refrigerator, TabBar, User, type IconGlyph } from "@refood/ui"
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
 import { useEffect, type ReactNode } from "react"
 import { ChatSessionProvider } from "../features/chat/ChatSession.tsx"
@@ -92,7 +92,11 @@ export const Shell = () => {
   return (
     <Signed>
       <div
-        className="notice-motion mx-auto min-h-dvh max-w-lg bg-bg pr-[env(safe-area-inset-right)] pb-[var(--notice-room,0px)] pl-[env(safe-area-inset-left)] data-[tabs]:pb-(--nav-bottom)"
+        // The plan lays its week out in as many columns as fit; the other screens are one column.
+        className={cx(
+          "notice-motion mx-auto min-h-dvh bg-bg pr-[env(safe-area-inset-right)] pb-[var(--notice-room,0px)] pl-[env(safe-area-inset-left)] data-[tabs]:pb-(--nav-bottom)",
+          active !== "plan" && "max-w-lg"
+        )}
         data-tabs={page ? undefined : ""}
       >
         <main key={active}>

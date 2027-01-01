@@ -10,11 +10,12 @@ const isoOf = (date: Date): string => date.toISOString().slice(0, 10)
 /** A week taken from the URL, or none when it is not a real Monday. */
 export const parseWeek = (value: unknown): Option.Option<Week> => decodeWeek(value)
 
+const localIso = (date: Date): string =>
+  `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+
 /** The week holding `today`, by the device's own calendar. */
 export const weekOf = (today: Date): Week => {
-  const day = utc(
-    `${String(today.getFullYear())}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
-  )
+  const day = utc(localIso(today))
   day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7))
   return Schema.decodeUnknownSync(MondayDate)(isoOf(day))
 }
@@ -32,12 +33,12 @@ export const dayOfWeek = (week: Week, day: number): Date => {
   return date
 }
 
-/** Whether a day of a week is `today` by the device's own calendar. */
-export const isToday = (week: Week, day: number, today: Date): boolean => {
-  const date = dayOfWeek(week, day)
-  return (
-    date.getUTCFullYear() === today.getFullYear() &&
-    date.getUTCMonth() === today.getMonth() &&
-    date.getUTCDate() === today.getDate()
-  )
+/** Where a day of a week stands, by the device's own calendar. */
+export const standingOf = (week: Week, day: number, today: Date): "past" | "today" | "ahead" => {
+  const date = isoOf(dayOfWeek(week, day))
+  const now = localIso(today)
+  return date < now ? "past" : date === now ? "today" : "ahead"
 }
+
+/** Whether a day of a week is `today` by the device's own calendar. */
+export const isToday = (week: Week, day: number, today: Date): boolean => standingOf(week, day, today) === "today"
