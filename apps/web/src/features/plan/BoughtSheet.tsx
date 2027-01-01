@@ -14,6 +14,7 @@ import { calls } from "../../api/WebApi.ts"
 import { confirmable, edited, reviewed, type ReviewEdits, type ReviewRow } from "../../components/review.ts"
 import { ReviewList } from "../../components/ReviewList.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
+import { Select } from "./Fields.tsx"
 
 interface Props {
   readonly items: readonly ShoppingListItem[]
@@ -38,7 +39,7 @@ const Review = ({
     chosen: true,
     amount:
       proposal.stock._tag === "Staple"
-        ? { _tag: "Fixed", text: t.shopping.onHand }
+        ? { _tag: "Fixed", text: t.pantry.levels.onHand }
         : { _tag: "Editable", unit: proposal.stock.amount.unit, initial: number.format(proposal.stock.amount.quantity) }
   }))
   const entries = reviewed(rows, edits)
@@ -55,25 +56,18 @@ const Review = ({
           proposals
             .filter((proposal) => proposal.itemId === id)
             .map(({ name, place }) => (
-              <select
+              <Select
                 key={id}
+                size="line"
                 aria-label={t.shopping.placeOf(name)}
                 value={places.get(id) ?? place}
-                onChange={(event) => {
-                  const picked = PantryPlace.literals.find((value) => value === event.target.value)
-                  if (picked === undefined) return
+                options={PantryPlace.literals.map((value) => ({ value, label: t.pantry.places[value] }))}
+                onChange={(picked) => {
                   setPlaces((current) => new Map(current).set(id, picked))
                   // Choosing where it goes says the row counts.
                   setEdits((current) => edited(current, id, { chosen: true }))
                 }}
-                className="h-11 max-w-full rounded-md bg-surface-muted px-2 text-footnote text-text focus-visible:outline-2 focus-visible:outline-focus dense:h-9"
-              >
-                {PantryPlace.literals.map((value) => (
-                  <option key={value} value={value}>
-                    {t.chatCards.pantry.places[value]}
-                  </option>
-                ))}
-              </select>
+              />
             ))
         }
       />

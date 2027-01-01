@@ -21,3 +21,5 @@ export const transportFailures = { ...requestFailures, TimeoutError: unavailable
 export const callTimeout = "10 seconds"
 /** For calls the api answers only after it has been to Silpo. */
 export const silpoTimeout = "60 seconds"
+/** For calls the api answers only after the chef, a model, has thought about them. */
+export const chefTimeout = "90 seconds"

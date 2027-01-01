@@ -7,6 +7,7 @@ describe("tabFromPath", () => {
     expect(tabFromPath("/recipes")).toBe("recipes")
     expect(tabFromPath("/recipes/abc")).toBe("recipes")
     expect(tabFromPath("/plan")).toBe("plan")
+    expect(tabFromPath("/pantry")).toBe("pantry")
     expect(tabFromPath("/profile")).toBe("profile")
   })
 

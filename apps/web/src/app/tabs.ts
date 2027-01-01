@@ -1,5 +1,5 @@
-/** The four destinations of the bottom navigation, in their order. */
-export const tabs = ["chat", "recipes", "plan", "profile"] as const
+/** The five destinations of the bottom navigation, in their order. */
+export const tabs = ["chat", "recipes", "plan", "pantry", "profile"] as const
 export type Tab = (typeof tabs)[number]
 
 /** Each tab's path. The tab is part of the URL, so Back and shared links land on it. */
@@ -7,6 +7,7 @@ export const tabPaths = {
   chat: "/chat",
   recipes: "/recipes",
   plan: "/plan",
+  pantry: "/pantry",
   profile: "/profile"
 } as const satisfies Readonly<Record<Tab, string>>
 

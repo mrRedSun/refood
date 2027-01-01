@@ -8,8 +8,10 @@ import {
   type ToolCard
 } from "@refood/domain"
 import { Option } from "effect"
+import type { ReactNode } from "react"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { formatNumber } from "../../../i18n/plural.ts"
+import { LevelMark } from "../../pantry/level.tsx"
 import { CardSection, Nothing, useCapped } from "./Section.tsx"
 
 type Card = Extract<ToolCard, { readonly _tag: "Pantry" }>
@@ -21,23 +23,25 @@ const useStockText = () => {
     const { quantity, unit } = pantryDisplayAmount(kept)
     return `${formatNumber(locale, quantity)} ${t.shopping.units[unit]}`
   }
-  const stock = (held: PantryStock) =>
-    held._tag === "Staple" ? t.chatCards.pantry.levels[held.level] : amount(held.amount)
-  return { amount, stock }
+  const stock = (held: PantryStock) => (held._tag === "Staple" ? t.pantry.levels[held.level] : amount(held.amount))
+  /** As `stock`, with what runs low marked as it is on the Pantry's screen. */
+  const figure = (held: PantryStock) =>
+    held._tag === "Staple" && held.level === "low" ? <LevelMark level="low" /> : stock(held)
+  return { amount, stock, figure }
 }
 
 const ChangeRow = ({ change }: { readonly change: PantryLineChange }) => {
   const { t } = useI18n()
   const words = t.chatCards.pantry
-  const { amount, stock } = useStockText()
-  const line = (): { readonly name: string; readonly figure: string; readonly notes: readonly string[] } => {
+  const { amount, stock, figure: shownStock } = useStockText()
+  const line = (): { readonly name: string; readonly figure: ReactNode; readonly notes: readonly string[] } => {
     switch (change._tag) {
       case "Added":
-        return { name: change.after.name, figure: stock(change.after.stock), notes: [] }
+        return { name: change.after.name, figure: shownStock(change.after.stock), notes: [] }
       case "Removed":
         return {
           name: change.before.name,
-          figure: stock(change.before.stock),
+          figure: shownStock(change.before.stock),
           notes: Option.toArray(Option.map(change.shortBy, (short) => words.short(amount(short))))
         }
       case "Changed": {
@@ -45,8 +49,16 @@ const ChangeRow = ({ change }: { readonly change: PantryLineChange }) => {
         const [was, is] = [stock(before.stock), stock(after.stock)]
         return {
           name: before.name === after.name ? after.name : `${before.name} → ${after.name}`,
-          figure: was === is ? is : `${was} → ${is}`,
-          notes: before.place === after.place ? [] : [`${words.places[before.place]} → ${words.places[after.place]}`]
+          figure:
+            was === is ? (
+              shownStock(after.stock)
+            ) : (
+              <>
+                {was} → {shownStock(after.stock)}
+              </>
+            ),
+          notes:
+            before.place === after.place ? [] : [`${t.pantry.places[before.place]} → ${t.pantry.places[after.place]}`]
         }
       }
     }
@@ -92,7 +104,7 @@ const Changes = ({ changes }: { readonly changes: readonly PantryLineChange[] })
 const Contents = ({ items }: { readonly items: readonly PantryLine[] }) => {
   const { t } = useI18n()
   const words = t.chatCards.pantry
-  const { stock } = useStockText()
+  const { figure } = useStockText()
   const ordered = PantryPlace.literals.flatMap((place) => items.filter((item) => item.place === place))
   const { shown, toggle } = useCapped(ordered, 12)
   return (
@@ -103,12 +115,12 @@ const Contents = ({ items }: { readonly items: readonly PantryLine[] }) => {
           const held = shown.filter((item) => item.place === place)
           return held.length === 0 ? null : (
             <div key={place} className="break-inside-avoid pb-2">
-              <h4 className="py-1 text-footnote font-semibold text-text-muted">{words.places[place]}</h4>
+              <h4 className="py-1 text-footnote font-semibold text-text-muted">{t.pantry.places[place]}</h4>
               <ul>
                 {held.map((item, index) => (
                   <li key={index} className="flex items-baseline gap-3 border-t border-border py-2">
                     <span className="min-w-0 flex-1 text-callout break-words text-text">{item.name}</span>
-                    <span className="text-callout text-text-muted tabular-nums">{stock(item.stock)}</span>
+                    <span className="text-callout text-text-muted tabular-nums">{figure(item.stock)}</span>
                   </li>
                 ))}
               </ul>
