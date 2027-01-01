@@ -39,10 +39,10 @@ const need = (name: string, amount: { quantity: number; unit: string } | null) =
 const line = Schema.decodeUnknownSync(ShoppingListItem)
 
 /** What a line asks to buy, and what it says about home. */
-const said = (covered: { readonly amount: ShoppingNeed["amount"]; readonly home?: { readonly _tag: string } }) => [
-  Option.getOrNull(Option.map(covered.amount, ({ quantity }) => quantity)),
-  covered.home?._tag ?? "none"
-]
+const said = (covered: {
+  readonly amount: ShoppingNeed["amount"]
+  readonly home?: { readonly _tag: string }
+}): unknown => [Option.getOrNull(Option.map(covered.amount, ({ quantity }) => quantity)), covered.home?._tag ?? "none"]
 
 describe("coverFromPantry", () => {
   it("asks for the rest of what is partly at home, and says how much is there", () => {
@@ -260,7 +260,7 @@ describe("usedInCooking", () => {
   const ingredient = (name: string, amount: { quantity: number; unit: string } | null) =>
     Schema.decodeUnknownSync(Ingredient)({ name, amount, confidence: null, grams: null, nutrition: null })
   const rows = (ingredients: readonly Ingredient[], pantry: readonly PantryItem[]) =>
-    usedInCooking(ingredients, pantry).map((row) => [row.item.name, row.match, Option.getOrNull(row.quantity)])
+    usedInCooking(ingredients, pantry).map((row): unknown => [row.item.name, row.match, Option.getOrNull(row.quantity)])
 
   it("takes what the Recipe takes from clear matches, and lists the unsure ones", () => {
     const pantry = [
