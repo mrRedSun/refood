@@ -294,7 +294,10 @@ export const RecipeHandlers = HttpApiBuilder.group(
               : Option.none<string>()
           const dish =
             query.q === undefined ? dishOf(title, { en: Option.getOrUndefined(english) }) : { title: query.q }
-          const { candidates, unavailable, englishOnly } = yield* photos.find(dish, "picker")
+          const { candidates, unavailable, englishOnly } = yield* photos.find(
+            dish,
+            query.q === undefined ? "picker" : "words"
+          )
           return {
             unavailable,
             englishOnly,

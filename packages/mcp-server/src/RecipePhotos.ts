@@ -51,7 +51,10 @@ export class RecipePhotos extends Context.Service<
   RecipePhotos,
   {
     /** Everything the sources offer for a dish, and the sources that did not answer. */
-    readonly search: (dish: Dish) => Effect.Effect<Pick<PhotoSearchResult, "candidates" | "unavailable">>
+    readonly search: (
+      dish: Dish,
+      use: "picker" | "words"
+    ) => Effect.Effect<Pick<PhotoSearchResult, "candidates" | "unavailable">>
     /**
      * Stores an offered photo for the Household and hands it to `revise`. Its files are removed
      * again when that fails.
@@ -72,8 +75,8 @@ export class RecipePhotos extends Context.Service<
       const sql = yield* SqlClient.SqlClient
 
       return RecipePhotos.of({
-        search: (dish) =>
-          Effect.map(photos.find(dish, "picker"), ({ candidates, unavailable }) => ({ candidates, unavailable })),
+        search: (dish, use) =>
+          Effect.map(photos.find(dish, use), ({ candidates, unavailable }) => ({ candidates, unavailable })),
         keep: (scope, ref, revise) =>
           Effect.gen(function* () {
             const { attribution, bytes } = yield* foundPhoto(photos, ref, maxImageBytes)

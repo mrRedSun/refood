@@ -13,7 +13,8 @@ import {
   PhotoSourceName,
   type PixabayPhotoId,
   type SearchName,
-  searchNames
+  searchNames,
+  searchWords
 } from "@refood/domain"
 import {
   Cache,
@@ -309,11 +310,13 @@ const refKey = (ref: PhotoRef): string =>
   })
 
 /**
- * Who a search is for. A Member's own search asks every source. A suggestion asks Pixabay only when
+ * Who a search is for, and what it is by. A Member who looks for a Recipe's photo asks every source:
+ * `picker` by the dish's names, `words` by words typed for it. A suggestion asks Pixabay only when
  * the sources before it have no fitting photo, and a later try, which no person asked for, only
- * reads what Pixabay already answered.
+ * reads what Pixabay already answered. Pixabay is asked for the core of a dish's name, and for typed
+ * words as they are.
  */
-export type PhotoUse = "picker" | "suggestion" | "retry"
+export type PhotoUse = "picker" | "words" | "suggestion" | "retry"
 
 /** What the finder found: its candidates, and how long until a source that refused may be asked. */
 export interface Found extends PhotoSearchResult {
@@ -789,7 +792,12 @@ export class PhotoSearch extends Context.Service<
       }
 
       /** The answers of the sources that need no order among them, and then Pixabay's, as `use` allows. */
-      const asked = Effect.fnUntraced(function* (dish: Dish, use: PhotoUse, search: SearchText) {
+      const asked = Effect.fnUntraced(function* (
+        dish: Dish,
+        use: PhotoUse,
+        search: SearchText,
+        pixabayFor: SearchText
+      ) {
         const others = Effect.all(
           [
             linked(searchNames(dish), search),
@@ -800,9 +808,10 @@ export class PhotoSearch extends Context.Service<
         )
         const none = { found: new Array<PhotoCandidate>(), unavailable: new Array<PhotoSourceName>() }
         switch (use) {
-          case "picker": {
+          case "picker":
+          case "words": {
             const [[links, wikimediaCommons, openverse], pixabay] = yield* Effect.all(
-              [others, answered("pixabay", Cache.get(pixabaySearch, search))],
+              [others, answered("pixabay", Cache.get(pixabaySearch, pixabayFor))],
               { concurrency: 2 }
             )
             return { links, wikimediaCommons, openverse, pixabay }
@@ -816,7 +825,9 @@ export class PhotoSearch extends Context.Service<
                 ? none
                 : yield* answered(
                     "pixabay",
-                    use === "suggestion" ? Cache.get(pixabaySearch, search) : pixabayPhotos(search.text, "never")
+                    use === "suggestion"
+                      ? Cache.get(pixabaySearch, pixabayFor)
+                      : pixabayPhotos(pixabayFor.text, "never")
                   )
             return { links, wikimediaCommons, openverse, pixabay }
           }
@@ -827,7 +838,8 @@ export class PhotoSearch extends Context.Service<
         const names = searchNames(dish)
         // Most files and recipe collections are named in English.
         const search = new SearchText(dish.en ?? names[0].text)
-        const { links, wikimediaCommons, openverse, pixabay } = yield* asked(dish, use, search)
+        const pixabayFor = use === "words" ? search : new SearchText(searchWords(search.text))
+        const { links, wikimediaCommons, openverse, pixabay } = yield* asked(dish, use, search, pixabayFor)
         // Pixabay answers with whatever is near the words, so only what names the dish goes ahead.
         const ranked = rankedPixabay(dish, pixabay.found, perSource)
         const candidates = unique([
@@ -847,7 +859,7 @@ export class PhotoSearch extends Context.Service<
         const unavailable = PhotoSourceName.literals.filter((source) => unanswered.has(source))
         const retryAfter = yield* limits.waitFor(unavailable.map((source) => hostOf[source]))
         const englishOnly: readonly PhotoSourceName[] =
-          Option.isSome(settings.pixabayKey) && Option.isNone(pixabaySearchParams(search.text)) ? ["pixabay"] : []
+          Option.isSome(settings.pixabayKey) && Option.isNone(pixabaySearchParams(pixabayFor.text)) ? ["pixabay"] : []
         return { candidates, unavailable, englishOnly, retryAfter }
       })
 

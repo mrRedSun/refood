@@ -146,6 +146,10 @@ interface Wanted {
   readonly core: readonly string[]
   /** The noun of the core. */
   readonly head: string
+  /** The name's own words for what a photo must show: the core, or all of them. */
+  readonly words: readonly string[]
+  /** Those words as they are compared. */
+  readonly shown: readonly string[]
 }
 
 const wantedOf = (name: string): Option.Option<Wanted> => {
@@ -154,10 +158,31 @@ const wantedOf = (name: string): Option.Option<Wanted> => {
   const coreWords = (at === -1 ? words : words.slice(0, at)).filter((word) => !fillers.has(word))
   // English puts the noun last. So does Ukrainian, unless an adjective follows it.
   const head = coreWords.findLast((word) => !/(?:ий|ій)$/u.test(word)) ?? coreWords.at(-1)
-  return head === undefined
-    ? Option.none()
-    : Option.some({ all: stemsOf(words), core: coreWords.map(stem), head: stem(head) })
+  if (head === undefined) {
+    return Option.none()
+  }
+  const all = stemsOf(words)
+  const core = coreWords.map(stem)
+  // A kind of food alone, as in "pasta with tuna", needs the rest of the name too.
+  const whole = at === -1 || core.every((word) => generic.has(word))
+  return Option.some({
+    all,
+    core,
+    head: stem(head),
+    words: whole ? words : words.slice(0, at),
+    shown: whole ? all : core
+  })
 }
+
+/**
+ * The words to search a photo of a dish by, where a source weighs every word: those a file's name
+ * has to hold to count, in lower case. A name with no word that names something is left as it is.
+ */
+export const searchWords = (name: string): string =>
+  Option.match(wantedOf(name), {
+    onNone: () => name,
+    onSome: ({ words }) => words.join(" ")
+  })
 
 const includesAll = (whole: readonly string[], part: readonly string[]): boolean =>
   part.every((word) => whole.includes(word))
@@ -201,10 +226,8 @@ const fittingFile = (name: string, file: string): boolean => {
   const found = stemsOf(wordsOf(file.replace(/\.[a-z]{3,4}$/iu, "")))
   return Option.match(wantedOf(name), {
     onNone: () => false,
-    onSome: ({ all, core }) =>
-      !found.some((word) => notFood.has(word) && !all.includes(word)) &&
-      // A kind of food alone, as in "pasta with tuna", needs the rest of the name too.
-      includesAll(found, core.every((word) => generic.has(word)) ? all : core)
+    onSome: ({ all, shown }) =>
+      !found.some((word) => notFood.has(word) && !all.includes(word)) && includesAll(found, shown)
   })
 }
 
