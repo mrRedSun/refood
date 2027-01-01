@@ -91,6 +91,7 @@ const FakeSearch = Layer.effect(
             sources.searched.push(dish.title)
             return {
               candidates: sources.files.map(candidate),
+              fitting: sources.files.map(candidate),
               unavailable: sources.silent,
               englishOnly: [],
               retryAfter: Duration.zero

@@ -1,6 +1,16 @@
 import { assert, describe, it } from "@effect/vitest"
 import { DateTime, Duration, Option } from "effect"
-import { dishOf, fittingArticle, fittingPhotos, nextTry, searchNames, searchWords, triesUsedUp } from "../src/index.ts"
+import {
+  dishOf,
+  fittingArticle,
+  fittingPhotos,
+  fittingPlainPhotos,
+  nextTry,
+  searchNames,
+  searchWords,
+  triesUsedUp,
+  unusedFirst
+} from "../src/index.ts"
 import { CommonsFile, type PhotoCandidate } from "../src/Photo.ts"
 
 describe("the chef's plain dish names", () => {
@@ -25,6 +35,36 @@ describe("the chef's plain dish names", () => {
       { en: "12" }
     ]) {
       assert.deepStrictEqual(dishOf("Рис", names), { title: "Рис" }, JSON.stringify(names))
+    }
+  })
+
+  it.each([
+    [
+      ["baked cod", "fish gratin"],
+      ["baked cod", "fish gratin"]
+    ],
+    [
+      [" chia pudding ", "pudding", "overnight oats"],
+      ["chia pudding", "overnight oats"]
+    ],
+    [
+      ["meatballs", "turkey meatballs", "meat balls"],
+      ["meatballs", "turkey meatballs"]
+    ],
+    [["pasta", "fish fillet", "chicken breast", "buckwheat", "cottage cheese", "chicken soup"], ["chicken soup"]],
+    [["Cod Gratin", "cod gratin", "Parmesan cod"], ["Cod Gratin"]],
+    [[7, "", "тріска", "a\nb", "x".repeat(61), "fish cakes"], ["fish cakes"]]
+  ])("keeps up to two usable plainer names of %j", (plainer, kept) => {
+    assert.deepStrictEqual<readonly string[] | undefined>(dishOf("Cod", { en: "parmesan cod", plainer }).plainer, kept)
+  })
+
+  it("has no plainer names when none can be used", () => {
+    for (const plainer of [undefined, null, "baked cod", [], ["pasta", 3], {}]) {
+      assert.deepStrictEqual(
+        dishOf("Cod", { en: "cod", plainer }),
+        { title: "Cod", en: "cod" },
+        JSON.stringify(plainer)
+      )
     }
   })
 
@@ -115,6 +155,52 @@ describe("fittingPhotos", () => {
       ).map(({ title }) => title),
       ["Penne with tuna - pasta.jpg"]
     )
+  })
+})
+
+describe("fittingPlainPhotos", () => {
+  const titles = (name: string, ...files: string[]) =>
+    fittingPlainPhotos(
+      name,
+      files.map((file) => candidate(file))
+    ).map(({ title }) => title)
+
+  it.each([
+    ["fusilli pasta", "Uncooked fusilli pasta"],
+    ["buckwheat porridge", "Raw buckwheat porridge"],
+    ["fish fillets", "Raw frozen fish fillets"],
+    ["chocolate cookies", "Chocolate cookie dough cookies"],
+    ["pancakes", "Pancake batter for pancakes"],
+    ["vegetable soup", "Vegetable soup ingredients"],
+    ["meatballs", "Unbaked meatballs"],
+    ["dumplings", "Preparing dumplings"]
+  ])("refuses for %s the heading %s", (name, heading) => {
+    assert.deepStrictEqual(titles(name, heading), [])
+  })
+
+  it("takes such a heading when the name says the same", () => {
+    assert.deepStrictEqual(titles("cookie dough", "Cookie dough.jpg"), ["Cookie dough.jpg"])
+    assert.deepStrictEqual(titles("frozen yogurt", "Frozen yogurt.jpg"), ["Frozen yogurt.jpg"])
+  })
+
+  it("keeps the strict rule, and refuses a raw lead image too", () => {
+    assert.deepStrictEqual(titles("chicken curry", "Curry.jpg", "Green chicken curry.jpg"), ["Green chicken curry.jpg"])
+    assert.deepStrictEqual(fittingPlainPhotos("dumplings", [candidate("Raw dumplings.jpg", true)]), [])
+  })
+})
+
+describe("unusedFirst", () => {
+  const from = (page: string): PhotoCandidate => ({
+    ...candidate(`${page}.jpg`),
+    credit: { license: "CC0", sourceUrl: page, author: Option.none() }
+  })
+  const order = (used: string[], ...pages: string[]) =>
+    unusedFirst(pages.map(from), new Set(used)).map(({ credit }) => credit.sourceUrl)
+
+  it("lets a photo already shown give way to another, and keeps it when there is no other", () => {
+    assert.deepStrictEqual(order(["a", "c"], "a", "b", "c", "d"), ["b", "d", "a", "c"])
+    assert.deepStrictEqual(order(["a"], "a"), ["a"])
+    assert.deepStrictEqual(order([], "a", "b"), ["a", "b"])
   })
 })
 

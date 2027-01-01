@@ -58,7 +58,14 @@ const recipeFields = {
 }
 
 /** What a photo is searched by. It is no part of the Recipe. */
-const dishName = Schema.Struct({ en: ShortText, uk: ShortText }).annotate({
+const dishName = Schema.Struct({
+  en: ShortText,
+  uk: ShortText,
+  plainer: Schema.Array(ShortText).annotate({
+    description:
+      "up to two plainer English names, the closest first: what a photo collection would call what is on the plate. No method, appliance, brand or side dish, and never a bare ingredient. Such as turkey meatballs, then meatballs; chicken curry for a chicken chickpea coconut curry; baked salmon for a honey mustard salmon; chia pudding for a protein chia pudding. Never pasta, buckwheat or fish fillet. Empty when en is already that plain"
+  })
+}).annotate({
   description: "the dish's short common name, such as fried rice and смажений рис, used to find its photo"
 })
 

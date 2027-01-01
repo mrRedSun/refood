@@ -368,8 +368,13 @@ describe("suggesting in a turn", () => {
       { en: "omelette", uk: "омлет" },
       { en: "omelette", uk: "омлет" }
     ],
+    [
+      "passes the chef's plainer names on, without those that cannot be used",
+      { en: "cheese omelette", uk: "омлет", plainer: ["omelette", "egg", 7] },
+      { en: "cheese omelette", uk: "омлет", plainer: ["omelette"] }
+    ],
     ["searches by the title when the plain names are missing", undefined, {}],
-    ["never refuses a Recipe for an odd plain name", { en: 7, uk: "" }, {}]
+    ["never refuses a Recipe for an odd plain name", { en: 7, uk: "", plainer: "omelette" }, {}]
   ] as const) {
     it.effect(name, () =>
       Effect.gen(function* () {

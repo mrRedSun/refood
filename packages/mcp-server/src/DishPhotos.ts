@@ -3,17 +3,18 @@ import {
   type ChatViewer,
   type Dish,
   DishPhotos,
-  fittingPhotos,
   imageSourceOf,
   MediaId,
   nextTry,
   type PhotoCandidate,
   type PhotoRef,
+  PhotoTarget,
   type RecipeImage,
-  triesUsedUp
+  triesUsedUp,
+  unusedFirst
 } from "@refood/domain"
 import { PhotoSearch, type PhotoUse } from "@refood/importer"
-import { Data, DateTime, Duration, Effect, Layer, Option, Schedule } from "effect"
+import { Clock, Data, DateTime, Duration, Effect, Layer, Option, Ref, Schedule } from "effect"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
 import { trimBands } from "./media/Images.ts"
@@ -41,6 +42,21 @@ const downloadsAtMost = 3
 /** How long one try at a photo takes at most. */
 const lookupTimeout = "20 seconds"
 
+/** How long a chosen photo counts as taken, by when the card or Recipe that got it shows it. */
+const claimedFor = Duration.minutes(1)
+
+/** Who a photo was chosen for, and until when that counts. */
+interface Claim {
+  readonly target: string
+  readonly until: number
+}
+
+const targetKey = (target: PhotoTarget): string =>
+  PhotoTarget.match(target, {
+    Card: ({ cardId }) => `card:${cardId}`,
+    Recipe: ({ recipeId }) => `recipe:${recipeId}`
+  })
+
 /** How long a try is left to whoever took it, before another process takes it up. */
 const lease = Duration.minutes(5)
 
@@ -57,13 +73,49 @@ const Attempt = Data.taggedEnum<Attempt>()
 
 /**
  * One try at a photo of a dish: the search, and the first fitting file that downloads, decodes and
- * is not mostly border, kept for the Household with its credit.
+ * is not mostly border, kept for the Household with its credit. A photo another card of the thread
+ * or another Recipe shows is tried after the others.
  */
 const makeAttempt = Effect.gen(function* () {
   const photos = yield* PhotoSearch
   const store = yield* MediaStore
   const { maxImageBytes } = yield* MediaSettings
   const sql = yield* SqlClient.SqlClient
+  const lookups = yield* PhotoLookupStore
+  /** Photos chosen a moment ago, which dishes looked up at the same time do not see as shown yet. */
+  const claims = yield* Ref.make<ReadonlyMap<string, Claim>>(new Map())
+
+  /** The files to try, in order, claiming the first for `target`. */
+  const choose = (viewer: ChatViewer, target: PhotoTarget, fitting: readonly PhotoCandidate[]) =>
+    Effect.gen(function* () {
+      // Looking alike is better than no photo, so without the list the order is the search's own.
+      const shown = yield* lookups
+        .shownPhotos(viewer, target)
+        .pipe(
+          Effect.catchDefect(() =>
+            Effect.as(Effect.logWarning("The photos already shown were not read"), new Set<string>())
+          )
+        )
+      const now = yield* Clock.currentTimeMillis
+      const own = targetKey(target)
+      const keyOf = ({ credit }: PhotoCandidate) => `${viewer.householdId}\n${credit.sourceUrl}`
+      return yield* Ref.modify(claims, (held) => {
+        const live = new Map([...held].filter(([, claim]) => claim.until > now))
+        const taken = new Set(shown)
+        for (const candidate of fitting) {
+          const claim = live.get(keyOf(candidate))
+          if (claim !== undefined && claim.target !== own) {
+            taken.add(candidate.credit.sourceUrl)
+          }
+        }
+        const ordered = unusedFirst(fitting, taken)
+        const [first] = ordered
+        if (first !== undefined) {
+          live.set(keyOf(first), { target: own, until: now + Duration.toMillis(claimedFor) })
+        }
+        return [ordered, live]
+      })
+    })
 
   const keep = (viewer: ChatViewer, candidate: PhotoCandidate) =>
     Effect.gen(function* () {
@@ -80,11 +132,14 @@ const makeAttempt = Effect.gen(function* () {
     })
 
   /** Never fails: whatever goes wrong is a lookup to repeat, or nothing to be had. */
-  return (viewer: ChatViewer, dish: Dish, use: PhotoUse): Effect.Effect<Attempt> =>
+  return (viewer: ChatViewer, dish: Dish, use: PhotoUse, target: PhotoTarget): Effect.Effect<Attempt> =>
     photos.find(dish, use).pipe(
-      Effect.flatMap(({ candidates, retryAfter, unavailable }) => {
+      Effect.flatMap(({ fitting, retryAfter, unavailable }) =>
+        Effect.map(choose(viewer, target, fitting), (ordered) => ({ ordered, retryAfter, unavailable }))
+      ),
+      Effect.flatMap(({ ordered, retryAfter, unavailable }) => {
         const none = unavailable.length === 0 ? Attempt.Nothing() : Attempt.Busy({ wait: retryAfter })
-        const [first, ...others] = fittingPhotos(dish, candidates).slice(0, downloadsAtMost)
+        const [first, ...others] = ordered.slice(0, downloadsAtMost)
         if (first === undefined) {
           return Effect.succeed(none)
         }
@@ -135,7 +190,7 @@ export const DishPhotosLive = Layer.effect(
           onSome: (first) =>
             lookups.open({ viewer, target, dish, now, due: first }).pipe(unrecorded(Option.none<string>()))
         })
-        const result = yield* attempt(viewer, dish, "suggestion")
+        const result = yield* attempt(viewer, dish, "suggestion", target)
         if (Option.isSome(id)) {
           yield* Attempt.$match(result, {
             Found: () => lookups.settle(id.value),
@@ -168,7 +223,7 @@ export const retryDuePhotos = Effect.gen(function* () {
     if (triesUsedUp(lookup.attempts) || !(yield* lookups.wanted(lookup))) {
       return yield* lookups.settle(lookup.id)
     }
-    const result = yield* attempt(lookup.viewer, lookup.dish, "retry")
+    const result = yield* attempt(lookup.viewer, lookup.dish, "retry", lookup.target)
     yield* Attempt.$match(result, {
       Found: ({ image }) => Effect.andThen(lookups.deliver(lookup, image), lookups.settle(lookup.id)),
       Nothing: () => lookups.settle(lookup.id),

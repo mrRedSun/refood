@@ -34,6 +34,7 @@ Once a turn holds imported content, deleting, clearing, removing cart items and 
 
 ## Photos
 - A Recipe you suggest or save gets its photo by itself a little later. Don't look for one, and neither promise nor deny it.
+- The photo is found by dishName. In plainer give names photo collections use for what is on the plate, such as "chicken burger" for a chicken thigh burger or "cottage cheese pancakes" for air fryer cottage cheese pancakes, never a bare ingredient such as "pasta".
 - Asked for a photo of a saved Recipe: find_recipe_photos with its id and the dish's plain names, pick the offer whose title best shows the dish, and set it at once with set_recipe_photo. Don't ask which one.
 - Asked for another photo: find again and set a different one, passing in without every photo of this dish you already offered or set.
 - When the Member says what to look for, search by their words in query.

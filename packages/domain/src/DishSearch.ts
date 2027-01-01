@@ -12,15 +12,27 @@ export const DishName = Schema.String.check(
   Schema.isPattern(/^[^\p{Cc}]*\p{L}[^\p{Cc}]*$/u)
 )
 
+/** The most names a dish has besides its exact one. */
+const mostPlainer = 2
+
 /** The dish a photo is looked for: its title, and the plain names the chef gave for it. */
 export const Dish = Schema.Struct({
   title: Schema.String,
   en: Schema.optionalKey(DishName),
-  uk: Schema.optionalKey(DishName)
+  uk: Schema.optionalKey(DishName),
+  /**
+   * Plainer English names, the closest first, each looked by only when the names before it have no
+   * fitting photo.
+   */
+  plainer: Schema.optionalKey(Schema.NonEmptyArray(DishName).check(Schema.isMaxLength(mostPlainer)))
 })
 export type Dish = typeof Dish.Type
 
-const GivenNames = Schema.Struct({ en: Schema.optional(Schema.Unknown), uk: Schema.optional(Schema.Unknown) })
+const GivenNames = Schema.Struct({
+  en: Schema.optional(Schema.Unknown),
+  uk: Schema.optional(Schema.Unknown),
+  plainer: Schema.optional(Schema.Unknown)
+})
 const decodeGiven = Schema.decodeUnknownOption(GivenNames)
 const decodeName = Schema.decodeUnknownOption(DishName)
 
@@ -31,21 +43,6 @@ const plainName = (value: unknown, isCyrillic: boolean): Option.Option<string> =
     decodeName(typeof value === "string" ? value.trim() : value),
     (name) => cyrillic.test(name) === isCyrillic
   )
-
-/**
- * A dish with whatever of the model's names can be used. A missing or odd name is left out, never
- * refused: the search then goes by the title.
- */
-export const dishOf = (title: string, names: unknown): Dish => {
-  const given = Option.getOrElse(decodeGiven(names), (): typeof GivenNames.Type => ({}))
-  const en = plainName(given.en, false)
-  const uk = plainName(given.uk, true)
-  return {
-    title,
-    ...(Option.isSome(en) ? { en: en.value } : {}),
-    ...(Option.isSome(uk) ? { uk: uk.value } : {})
-  }
-}
 
 export type SearchLanguage = "en" | "uk"
 
@@ -138,6 +135,58 @@ const notFood = new Set(
 )
 
 const stemsOf = (words: readonly string[]): readonly string[] => words.filter((word) => !fillers.has(word)).map(stem)
+
+/** Words for what food is made of: a name of these alone names no dish, such as "fish fillet". */
+const ingredientWords = new Set(
+  [
+    ...["meat", "fish", "chicken", "beef", "pork", "turkey", "salmon", "cod", "tuna", "shrimp", "tofu"],
+    ...["fillet", "breast", "thigh", "mince", "egg", "potato", "vegetable", "mushroom", "cheese", "cottage"],
+    ...["pasta", "rice", "buckwheat", "oat", "quinoa", "lentil", "chickpea", "bean"]
+  ].map(stem)
+)
+
+/** Further words that alone name a kind of food, and too little to look for. */
+const kinds = new Set(["pudding", "bowl", "dish"].map(stem))
+
+const isBare = (name: string): boolean => {
+  const words = stemsOf(wordsOf(name))
+  const [only, ...more] = words
+  return (
+    (more.length === 0 && only !== undefined && (generic.has(only) || kinds.has(only))) ||
+    words.every((w) => ingredientWords.has(w))
+  )
+}
+
+/** The plainer names that can be used, in the order given, without repeats of each other or `exact`. */
+const plainerNames = (value: unknown, exact: string | undefined): readonly string[] => {
+  const seen = new Set(exact === undefined ? [] : [exact.toLowerCase()])
+  return (Array.isArray(value) ? value : [])
+    .flatMap((given: unknown) => Option.toArray(plainName(given, false)))
+    .filter((name) => {
+      const key = name.toLowerCase()
+      const usable = !seen.has(key) && !isBare(name)
+      seen.add(key)
+      return usable
+    })
+    .slice(0, mostPlainer)
+}
+
+/**
+ * A dish with whatever of the model's names can be used. A missing or odd name is left out, never
+ * refused: the search then goes by the title.
+ */
+export const dishOf = (title: string, names: unknown): Dish => {
+  const given = Option.getOrElse(decodeGiven(names), (): typeof GivenNames.Type => ({}))
+  const en = plainName(given.en, false)
+  const uk = plainName(given.uk, true)
+  const [first, ...others] = plainerNames(given.plainer, Option.getOrUndefined(en))
+  return {
+    title,
+    ...(Option.isSome(en) ? { en: en.value } : {}),
+    ...(Option.isSome(uk) ? { uk: uk.value } : {}),
+    ...(first === undefined ? {} : { plainer: [first, ...others] })
+  }
+}
 
 interface Wanted {
   /** Every word of the name that names something. */
@@ -245,3 +294,34 @@ export const fittingPhotos = (dish: Dish, candidates: readonly PhotoCandidate[])
     )
   ]
 }
+
+/** Words of a file's name that say the food is not yet a dish. */
+const unready = new Set(
+  [
+    ...["raw", "uncooked", "unbaked", "unprepared", "frozen", "dough", "batter", "ingredient"],
+    ...["preparation", "preparing"]
+  ].map(stem)
+)
+
+/**
+ * The candidates that show the dish by one of its plainer names. Such a name is broad enough to find
+ * raw food and dough too, so those count only when the name says so.
+ */
+export const fittingPlainPhotos = (name: string, candidates: readonly PhotoCandidate[]): readonly PhotoCandidate[] => {
+  const said = new Set(stemsOf(wordsOf(name)))
+  return fittingPhotos({ title: name, en: name }, candidates).filter(
+    ({ title }) => !stemsOf(wordsOf(title)).some((word) => unready.has(word) && !said.has(word))
+  )
+}
+
+/**
+ * The same candidates, those already shown elsewhere last, so that two dishes do not look the same.
+ * `used` holds the source pages of the photos shown.
+ */
+export const unusedFirst = (
+  candidates: readonly PhotoCandidate[],
+  used: ReadonlySet<string>
+): readonly PhotoCandidate[] =>
+  candidates.toSorted(
+    (left, right) => Number(used.has(left.credit.sourceUrl)) - Number(used.has(right.credit.sourceUrl))
+  )
