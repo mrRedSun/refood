@@ -30,7 +30,7 @@ import {
   ToolCard
 } from "@refood/domain"
 import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
-import { DateTime, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
+import { DateTime, Effect, FileSystem, Layer, Option, Path, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
@@ -57,7 +57,31 @@ let firstIsBordered = false
 
 const files = () => (firstIsBordered ? ["Borscht.jpg", "Borscht again.jpg"] : ["Borscht.jpg"])
 
+/** What Pexels' descriptions say of its one photo; empty, it has none. */
+let pexelsAlt = ""
+
+const pexelsFound = () => ({
+  photos:
+    pexelsAlt === ""
+      ? []
+      : [
+          {
+            id: 11,
+            width: 4000,
+            height: 3000,
+            url: "https://www.pexels.com/photo/invented-11/",
+            photographer: "Invented Photographer",
+            alt: pexelsAlt,
+            src: {
+              large2x: "https://images.pexels.com/photos/11/a.jpg?dpr=2",
+              medium: "https://images.pexels.com/photos/11/a.jpg?h=350"
+            }
+          }
+        ]
+})
+
 const found = (url: URL): unknown => {
+  if (url.hostname === "api.pexels.com") return pexelsFound()
   if (sources === "empty") return {}
   if (url.hostname === "uk.wikipedia.org") {
     return {
@@ -143,7 +167,8 @@ const Photos = Layer.fresh(
           Layer.succeed(PhotoSearchSettings, {
             userAgent: "refood-test",
             theMealDbKey: Option.none(),
-            openverse: Option.none()
+            openverse: Option.none(),
+            pexelsKey: Option.some(Redacted.make("invented-pexels-key"))
           })
         ])
       )
@@ -251,6 +276,35 @@ describe.skipIf(!hasTestDatabase)("dish photos that are tried again", () => {
         assert.strictEqual(yield* waiting, 0)
       })
     )
+
+    for (const [alt, taken] of [
+      ["A bowl of borscht", true],
+      ["A wooden table", false]
+    ] as const) {
+      it.effect(`give a dish only Pexels has "${alt}": ${taken ? "its photo" : "nothing"}`, () =>
+        Effect.gen(function* () {
+          const { target } = yield* suggestion
+          sources = "empty"
+          pexelsAlt = alt
+
+          const image = yield* Effect.flatMap(DishPhotos, (photos) =>
+            photos.find(olia, { title: "Борщ", en: "borscht" }, target)
+          ).pipe(Effect.provide(Photos), Effect.ensuring(Effect.sync(() => (pexelsAlt = ""))))
+
+          assert.deepStrictEqual(
+            Option.map(image, ({ source, license, author, sourceUrl }) => [
+              source,
+              license,
+              String(author),
+              String(sourceUrl)
+            ]),
+            taken
+              ? Option.some(["pexels", "Pexels", "Invented Photographer", "https://www.pexels.com/photo/invented-11/"])
+              : Option.none()
+          )
+        })
+      )
+    }
 
     it.effect("pass over a photo that is mostly border for the next one", () =>
       Effect.gen(function* () {

@@ -9,6 +9,7 @@ import {
   type PhotoRef,
   type PhotoSearchResult,
   PhotoSourceName,
+  type PexelsPhotoId,
   type SearchName,
   searchNames
 } from "@refood/domain"
@@ -30,11 +31,20 @@ import {
   Semaphore,
   Stream
 } from "effect"
-import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
+import { FetchHttpClient, HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
 import { commonsFileName, smallThumbnail } from "./CommonsFile.ts"
 import { type FetchError, FetchFailed, type FetchLimits, GuardedFetch } from "./GuardedFetch.ts"
 import { textOfHtml } from "./Html.ts"
 import { commonsLicense, type FoundLicense, openverseLicense } from "./License.ts"
+import {
+  PexelsAnswer,
+  pexelsCandidate,
+  pexelsMediaHost,
+  PexelsPhoto,
+  pexelsSearchParams,
+  rankedPexels,
+  wideFirst
+} from "./Pexels.ts"
 import { makeSourceLimits, retryAfterOf } from "./SourceLimits.ts"
 
 /** Image types accepted from the web. The app sniffs the bytes again before decoding them. */
@@ -47,15 +57,25 @@ export const imageFetchLimits = (maxBytes: number): FetchLimits => ({
   contentTypes: imageContentTypes
 })
 
-/** The only hosts a found photo is downloaded from, after redirects too. */
+/** The only hosts an openly licensed photo is downloaded from, after redirects too. */
 export const photoMediaHosts: ReadonlySet<string> = new Set([
   "upload.wikimedia.org",
   "thumb.wikimedia.org",
   "live.staticflickr.com"
 ])
 
-/** The only hosts a preview is fetched from: the media hosts, and Openverse's thumbnail service. */
+/** The only hosts such a preview is fetched from: those, and Openverse's thumbnail service. */
 const photoPreviewHosts: ReadonlySet<string> = new Set([...photoMediaHosts, "api.openverse.org"])
+
+const pexelsHosts: ReadonlySet<string> = new Set([pexelsMediaHost])
+
+/** The hosts one photo's files may come from. A Pexels photo's come from Pexels alone. */
+const hostsOf = (ref: PhotoRef) =>
+  Match.valueTags(ref, {
+    Commons: () => ({ preview: photoPreviewHosts, download: photoMediaHosts }),
+    Openverse: () => ({ preview: photoPreviewHosts, download: photoMediaHosts }),
+    Pexels: () => ({ preview: pexelsHosts, download: pexelsHosts })
+  })
 
 /** How long a source's complete answer to a search is kept and given to the next equal search. */
 const answersKeptFor = Duration.days(1)
@@ -154,6 +174,8 @@ export interface PhotoSearchSettingsShape {
     readonly clientId: Redacted.Redacted
     readonly clientSecret: Redacted.Redacted
   }>
+  /** Pexels API key. Without one that source is not asked. */
+  readonly pexelsKey: Option.Option<Redacted.Redacted>
 }
 
 export class PhotoSearchSettings extends Context.Service<PhotoSearchSettings, PhotoSearchSettingsShape>()(
@@ -211,8 +233,8 @@ const Meal = Schema.Struct({ strImageSource: Schema.String })
 const readItems = <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S, items: readonly unknown[]) =>
   items.flatMap((item) => Option.toArray(Schema.decodeUnknownOption(schema)(item)))
 
-/** The credit a license needs, or none when CC BY or CC BY-SA names no author. */
-const creditFor = (license: FoundLicense, sourceUrl: string, author: string): PhotoCredit | undefined => {
+/** The credit a license needs, or none when one that needs an author names none. */
+const creditFor = (license: FoundLicense | "Pexels", sourceUrl: string, author: string): PhotoCredit | undefined => {
   const name = clipText(author.replace(/\s+/gu, " ").trim(), 200, { ellipsis: "…" })
   if (license === "CC0" || license === "PD") {
     return { license, sourceUrl, author: name === "" ? Option.none() : Option.some(name) }
@@ -262,10 +284,16 @@ const openverseCandidate = (image: typeof OpenverseImage.Type): PhotoCandidate |
       }
 }
 
+const pexelsCredited = (photo: PexelsPhoto): PhotoCandidate | undefined => {
+  const credit = creditFor("Pexels", photo.url, photo.photographer)
+  return credit === undefined ? undefined : pexelsCandidate(photo, credit)
+}
+
 const refKey = (ref: PhotoRef): string =>
   Match.valueTags(ref, {
     Commons: ({ file }) => `commons:${file}`,
-    Openverse: ({ imageId }) => `openverse:${imageId}`
+    Openverse: ({ imageId }) => `openverse:${imageId}`,
+    Pexels: ({ photoId }) => `pexels:${photoId.toString()}`
   })
 
 /** What the finder found: its candidates, and how long until a source that refused may be asked. */
@@ -308,7 +336,7 @@ const unique = (candidates: readonly PhotoCandidate[]): readonly PhotoCandidate[
 ]
 
 /**
- * Finds openly licensed photos of a dish. One source failing or timing out does not fail the
+ * Finds freely licensed photos of a dish. One source failing or timing out does not fail the
  * search: it is named in `unavailable`. Search terms and URLs are kept out of spans and logs.
  */
 export class PhotoSearch extends Context.Service<
@@ -526,6 +554,43 @@ export class PhotoSearch extends Context.Service<
           })
       })
 
+      /**
+       * One read of the Pexels API, the only request that carries its key. No redirect is followed,
+       * and a failure keeps no cause, which could hold the request and with it the key.
+       */
+      const pexelsRead = <S extends Schema.Top & { readonly DecodingServices: never }>(
+        schema: S,
+        key: Redacted.Redacted,
+        request: HttpClientRequest.HttpClientRequest
+      ) =>
+        read(schema, HttpClientRequest.setHeader(request, "authorization", Redacted.value(key))).pipe(
+          Effect.mapError(({ reason, retryAfter }) => new AnswerFailed({ reason, retryAfter })),
+          Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" })
+        )
+      const pexelsApi = "https://api.pexels.com/v1"
+
+      const pexelsPhotos = (text: string) =>
+        Option.match(settings.pexelsKey, {
+          onNone: () => Effect.succeed(new Array<PhotoCandidate>()),
+          onSome: (key) =>
+            pexelsRead(PexelsAnswer, key, get(`${pexelsApi}/search`, pexelsSearchParams(text))).pipe(
+              Effect.flatMap((answer) => Effect.fromOption(answer, () => unusable("status-404"))),
+              Effect.map(({ photos }) =>
+                wideFirst(readItems(PexelsPhoto, photos)).flatMap((photo) => pexelsCredited(photo) ?? [])
+              )
+            )
+        })
+
+      const pexelsPhoto = (photoId: PexelsPhotoId) =>
+        Option.match(settings.pexelsKey, {
+          onNone: () => Effect.succeed(Option.none<PhotoCandidate>()),
+          onSome: (key) =>
+            pexelsRead(PexelsPhoto, key, get(`${pexelsApi}/photos/${photoId.toString()}`)).pipe(
+              Effect.map(Option.flatMap((photo) => Option.fromNullishOr(pexelsCredited(photo))))
+            )
+        })
+
+      const pexelsSearch = yield* kept((search: SearchText) => pexelsPhotos(search.text))
       const commonsSearch = yield* kept((search: SearchText) =>
         commons({
           generator: "search",
@@ -596,7 +661,8 @@ export class PhotoSearch extends Context.Service<
               openverseRead(OpenverseImage, get(`${openverseImages}${encodeURIComponent(imageId)}/`)).pipe(
                 Effect.map(Option.flatMap((image) => Option.fromNullishOr(openverseCandidate(image))))
               )
-            )
+            ),
+          Pexels: ({ photoId }) => bounded("pexels", pexelsPhoto(photoId))
         })
       )
 
@@ -666,26 +732,39 @@ export class PhotoSearch extends Context.Service<
         wikipedia: "uk.wikipedia.org",
         wikimediaCommons: "commons.wikimedia.org",
         theMealDb: "www.themealdb.com",
-        openverse: "api.openverse.org"
+        openverse: "api.openverse.org",
+        pexels: "api.pexels.com"
       }
 
       const find = Effect.fn("PhotoSearch.find")(function* (dish: Dish) {
         const names = searchNames(dish)
         // Most files and recipe collections are named in English.
         const search = new SearchText(dish.en ?? names[0].text)
-        const [links, wikimediaCommons, openverse] = yield* Effect.all(
+        const [links, wikimediaCommons, openverse, pexels] = yield* Effect.all(
           [
             linked(names, search),
             answered("wikimediaCommons", Cache.get(commonsSearch, search)),
-            answered("openverse", Cache.get(openverseSearch, search))
+            answered("openverse", Cache.get(openverseSearch, search)),
+            answered("pexels", Cache.get(pexelsSearch, search))
           ],
-          { concurrency: 3 }
+          { concurrency: 4 }
         )
-        const candidates = unique([...links.first, ...wikimediaCommons.found, ...links.rest, ...openverse.found])
+        // Pexels answers with whatever is near the words, so only what names the dish goes ahead.
+        const ranked = rankedPexels(dish, pexels.found, perSource)
+        const candidates = unique([
+          ...links.first,
+          ...wikimediaCommons.found,
+          ...ranked.fitting,
+          ...links.rest,
+          ...openverse.found,
+          ...ranked.others
+        ])
         yield* Effect.forEach(candidates, (candidate) => Cache.set(remembered, candidate.ref, Option.some(candidate)), {
           discard: true
         })
-        const unanswered = new Set([...links.unavailable, ...wikimediaCommons.unavailable, ...openverse.unavailable])
+        const unanswered = new Set(
+          [links, wikimediaCommons, openverse, pexels].flatMap(({ unavailable }) => unavailable)
+        )
         const unavailable = PhotoSourceName.literals.filter((source) => unanswered.has(source))
         const retryAfter = yield* limits.waitFor(unavailable.map((source) => hostOf[source]))
         return { candidates, unavailable, retryAfter }
@@ -719,7 +798,7 @@ export class PhotoSearch extends Context.Service<
           if (Option.isNone(found)) {
             return Option.none<Uint8Array>()
           }
-          const fetched = fetchImage(found.value.thumbnailUrl, photoPreviewHosts, maxBytes)
+          const fetched = fetchImage(found.value.thumbnailUrl, hostsOf(ref).preview, maxBytes)
           return Option.some(yield* previews.withPermit(fetched))
         },
         // The error's tag and codes only: its cause holds URLs.
@@ -733,7 +812,7 @@ export class PhotoSearch extends Context.Service<
       )
 
       const download = Effect.fn("PhotoSearch.download")((candidate: PhotoCandidate, maxBytes: number) =>
-        fetchImage(candidate.imageUrl, photoMediaHosts, maxBytes)
+        fetchImage(candidate.imageUrl, hostsOf(candidate.ref).download, maxBytes)
       )
 
       return PhotoSearch.of({ find, resolve, preview, download })

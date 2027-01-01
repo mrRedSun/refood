@@ -85,7 +85,7 @@ const privacyCopy: Readonly<Record<Locale, LegalDocument>> = {
           "Сільпо MCP for product search and shopping cart sync only. Checkout and payment never happen in refood.",
           "Telegram Bot API, only if you link your Telegram account.",
           "YouTube or Instagram, only when you submit a video link to import a recipe.",
-          "Wikipedia, Wikimedia Commons, and Openverse, only when you search for dish photos; CC-BY attribution is preserved."
+          "Wikipedia, Wikimedia Commons, Openverse, TheMealDB, and Pexels, only to find dish photos. They receive the dish name or your search words and nothing about your household; photo attribution is preserved."
         ]
       }
     ]
@@ -141,7 +141,7 @@ const privacyCopy: Readonly<Record<Locale, LegalDocument>> = {
           "Сільпо MCP — лише для пошуку товарів і синхронізації кошика покупок. Оформлення замовлення та оплата ніколи не відбуваються в refood.",
           "Telegram Bot API — лише якщо ви прив’язали обліковий запис Telegram.",
           "YouTube або Instagram — лише коли ви самі передаєте посилання на відео для імпорту рецепта.",
-          "Wikipedia, Wikimedia Commons та Openverse — лише під час пошуку фото страв; атрибуція CC-BY зберігається."
+          "Wikipedia, Wikimedia Commons, Openverse, TheMealDB та Pexels — лише для пошуку фото страв. Вони отримують назву страви або ваш пошуковий запит і нічого про ваше домогосподарство; авторство фото зберігається."
         ]
       }
     ]

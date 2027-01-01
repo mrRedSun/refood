@@ -41,7 +41,12 @@ const Sources = PhotoSearch.layer.pipe(
     ),
     Layer.succeed(GuardedFetch, GuardedFetch.of({ get: () => Effect.die("no image is downloaded here") })),
     Layer.succeed(PhotoSourcePauses, { read: Effect.sync(() => new Map<string, number>()), keep: () => Effect.void }),
-    Layer.succeed(PhotoSearchSettings, { userAgent: "test", theMealDbKey: Option.none(), openverse: Option.none() })
+    Layer.succeed(PhotoSearchSettings, {
+      userAgent: "test",
+      theMealDbKey: Option.none(),
+      openverse: Option.none(),
+      pexelsKey: Option.none()
+    })
   ])
 )
 

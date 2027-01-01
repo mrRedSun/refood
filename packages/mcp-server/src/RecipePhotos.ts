@@ -32,7 +32,7 @@ export const fetchFailure = (error: FetchError) =>
 
 /**
  * The bytes and credit of an offered photo. Its licence and author are read from the source again,
- * never taken from the caller, so a photo that is gone or not openly licensed is `PhotoNotFound`. Its
+ * never taken from the caller, so a photo that is gone or not freely licensed is `PhotoNotFound`. Its
  * plain bands are cut away; one that is mostly border was chosen as it is, and is kept whole.
  */
 export const foundPhoto = (photos: PhotoSearch["Service"], ref: PhotoRef, maxBytes: number) =>

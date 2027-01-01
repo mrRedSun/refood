@@ -1,8 +1,8 @@
-import { Equal, type Option, Schema } from "effect"
+import { Equal, Match, type Option, Schema } from "effect"
 import { MediaId } from "./Ids.ts"
 
 /** A service the dish photo finder asks. */
-export const PhotoSourceName = Schema.Literals(["wikipedia", "wikimediaCommons", "theMealDb", "openverse"])
+export const PhotoSourceName = Schema.Literals(["wikipedia", "wikimediaCommons", "theMealDb", "openverse", "pexels"])
 export type PhotoSourceName = typeof PhotoSourceName.Type
 
 /**
@@ -10,12 +10,13 @@ export type PhotoSourceName = typeof PhotoSourceName.Type
  * vouches for its license. Wikipedia and TheMealDB only lead to Commons files, so a photo found
  * through them is a Commons photo.
  */
-export const ImageSource = Schema.Literals(["upload", "link", "wikimediaCommons", "openverse"])
+export const ImageSource = Schema.Literals(["upload", "link", "wikimediaCommons", "openverse", "pexels"])
 export type ImageSource = typeof ImageSource.Type
 
 const credit = {
   openLicense: Schema.Literals(["CC0", "PD"]),
-  attributionLicense: Schema.Literals(["CC-BY", "CC-BY-SA"])
+  /** `Pexels` is the Pexels license, which is not a Creative Commons one. */
+  attributionLicense: Schema.Literals(["CC-BY", "CC-BY-SA", "Pexels"])
 }
 
 /** Licenses that need no attribution. */
@@ -23,7 +24,8 @@ const UnattributedLicense = Schema.Literals(["CC0", "PD", "uploaded"])
 
 /**
  * Licenses a dish photo may have, made from the two that `RecipeImage` uses so they can't drift
- * apart. Non-commercial and no-derivatives licenses are refused.
+ * apart. Non-commercial and no-derivatives licenses are refused. The Pexels license asks for no
+ * credit, but its API does, so a Pexels photo is credited like a CC BY one.
  */
 export const ImageLicense = Schema.Literals([...UnattributedLicense.literals, ...credit.attributionLicense.literals])
 export type ImageLicense = typeof ImageLicense.Type
@@ -53,15 +55,27 @@ export type CommonsFile = typeof CommonsFile.Type
 export const OpenverseImageId = Schema.String.check(Schema.isUUID()).pipe(Schema.brand("OpenverseImageId"))
 export type OpenverseImageId = typeof OpenverseImageId.Type
 
+export const PexelsPhotoId = Schema.Int.check(Schema.isGreaterThan(0)).pipe(Schema.brand("PexelsPhotoId"))
+export type PexelsPhotoId = typeof PexelsPhotoId.Type
+
 /**
  * Names a found photo to its source. A client picks a photo by this alone, so the license and
  * author are always read from the source again and never taken from the client.
  */
 export const PhotoRef = Schema.TaggedUnion({
   Commons: { file: CommonsFile },
-  Openverse: { imageId: OpenverseImageId }
+  Openverse: { imageId: OpenverseImageId },
+  Pexels: { photoId: PexelsPhotoId }
 })
 export type PhotoRef = typeof PhotoRef.Type
+
+/** The source that vouches for a found photo's license, stored with the photo. */
+export const imageSourceOf = (ref: PhotoRef) =>
+  Match.valueTags(ref, {
+    Commons: () => "wikimediaCommons" as const,
+    Openverse: () => "openverse" as const,
+    Pexels: () => "pexels" as const
+  })
 
 /** A photo the finder offers for a Recipe. */
 export const PhotoCandidate = Schema.Struct({
@@ -85,8 +99,8 @@ export type PhotoSearchResult = typeof PhotoSearchResult.Type
 const stored = { mediaId: MediaId, source: ImageSource }
 
 /**
- * A dish photo, with the attribution shown beside it. CC-BY and CC-BY-SA require the author and
- * the source to be named, so a photo under those licenses cannot be stored without them; an
+ * A dish photo, with the attribution shown beside it. CC-BY, CC-BY-SA and Pexels require the
+ * author and the source to be named, so a photo under those licenses cannot be stored without them; an
  * uploaded, CC0 or public-domain photo may leave them out.
  */
 export const RecipeImage = Schema.Union([

@@ -78,7 +78,7 @@ export interface AgentParts {
   readonly fetcher: Layer.Layer<GuardedFetch, Config.ConfigError>
   /** The HTTP client toward Silpo's authorization server and MCP endpoint. */
   readonly silpoHttp: Layer.Layer<HttpClient.HttpClient>
-  /** The HTTP client toward the openly licensed photo sources. */
+  /** The HTTP client toward the freely licensed photo sources. */
   readonly photoHttp: Layer.Layer<HttpClient.HttpClient>
 }
 

@@ -4,6 +4,7 @@ import {
   type Dish,
   DishPhotos,
   fittingPhotos,
+  imageSourceOf,
   MediaId,
   nextTry,
   type PhotoCandidate,
@@ -22,13 +23,14 @@ type Stored<Image> = Image extends RecipeImage ? Omit<Image, "mediaId"> : never
 
 /** The credit of a photo a source vouches for, before it has a stored file. */
 export const foundAttribution = (ref: PhotoRef, credit: PhotoCandidate["credit"]): Stored<RecipeImage> => {
-  const source = ref._tag === "Commons" ? "wikimediaCommons" : "openverse"
+  const source = imageSourceOf(ref)
   switch (credit.license) {
     case "CC0":
     case "PD":
       return { source, license: credit.license, sourceUrl: Option.some(credit.sourceUrl), author: credit.author }
     case "CC-BY":
     case "CC-BY-SA":
+    case "Pexels":
       return { source, license: credit.license, sourceUrl: credit.sourceUrl, author: credit.author }
   }
 }
@@ -111,7 +113,7 @@ const makeAttempt = Effect.gen(function* () {
 })
 
 /**
- * `DishPhotos` over the openly licensed photo sources. Each lookup is written down before it starts,
+ * `DishPhotos` over the freely licensed photo sources. Each lookup is written down before it starts,
  * so that one a busy source or a restart cut short is taken up again by `PhotoRetries`.
  */
 export const DishPhotosLive = Layer.effect(
