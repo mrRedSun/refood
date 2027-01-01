@@ -127,7 +127,36 @@ const shares: readonly Case[] = (["tell", "chat"] as const).flatMap((via): reado
   }
 ])
 
+// A second sentence that a model has left out, over a Pantry of that one food.
+const oneFood: readonly Case[] = [
+  {
+    via: "tell",
+    locale: "uk",
+    message: "Купили пачку сметани 300 г, 5 помідорів і 400 г креветок в морозилку. Паприка закінчується",
+    start: [["паприка", "spices", "onHand"]],
+    after: [
+      { name: /^паприка$/iu, has: "low", place: "spices" },
+      added(/^сметана$/iu, "300 g", "fridge"),
+      added(/^помідори$/iu, "5 piece"),
+      added(/^креветки$/iu, "400 g", "freezer")
+    ]
+  },
+  {
+    via: "tell",
+    locale: "en",
+    message: "bought a 300 g tub of sour cream, 5 tomatoes and 400 g of shrimp for the freezer. Paprika is running low",
+    start: [["paprika", "spices", "onHand"]],
+    after: [
+      { name: /^paprika$/iu, has: "low", place: "spices" },
+      added(/^sour cream$/iu, "300 g", "fridge"),
+      added(/^tomatoes$/iu, "5 piece"),
+      added(/shrimp/iu, "400 g", "freezer")
+    ]
+  }
+]
+
 export const cases: readonly Case[] = [
+  ...oneFood,
   ...shares,
   {
     via: "tell",
