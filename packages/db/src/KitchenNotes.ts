@@ -74,76 +74,76 @@ export class KitchenNoteRepository extends Context.Service<
   }
 >()("@refood/db/KitchenNoteRepository") {}
 
-export const KitchenNoteRepositoryLive = Layer.effect(
-  KitchenNoteRepository,
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient
-    const scope = yield* HouseholdScope
+/** One Household's notes, bound to the `HouseholdScope` it is built in. */
+export const makeKitchenNoteRepository = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient
+  const scope = yield* HouseholdScope
 
-    const run = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      effect.pipe(
-        Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die }),
-        Effect.provideService(HouseholdScope, scope),
-        Effect.provideService(SqlClient.SqlClient, sql)
+  const run = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die }),
+      Effect.provideService(HouseholdScope, scope),
+      Effect.provideService(SqlClient.SqlClient, sql)
+    )
+
+  const toNotes = Schema.decodeUnknownEffect(Schema.Array(KitchenNote))
+
+  const select = (id: Option.Option<KitchenNoteId>) =>
+    Effect.flatMap(
+      sql`
+        SELECT id, household_id AS "householdId", text, author_id AS "authorId", version FROM kitchen_notes
+        WHERE household_id = ${scope.householdId} AND deleted_at IS NULL
+          ${Option.match(id, { onNone: () => sql``, onSome: (value) => sql`AND id = ${value}` })}
+        ORDER BY created_at, id
+      `,
+      toNotes
+    )
+
+  const one = (id: KitchenNoteId) =>
+    select(Option.some(id)).pipe(
+      Effect.flatMap((notes) =>
+        Effect.fromOption(Option.fromNullishOr(notes[0]), () => new NotFound({ kind: "KitchenNote" }))
       )
+    )
 
-    const toNotes = Schema.decodeUnknownEffect(Schema.Array(KitchenNote))
+  const list = run(select(Option.none())).pipe(Effect.withSpan("KitchenNoteRepository.list"))
 
-    const select = (id: Option.Option<KitchenNoteId>) =>
-      Effect.flatMap(
-        sql`
-          SELECT id, household_id AS "householdId", text, author_id AS "authorId", version FROM kitchen_notes
-          WHERE household_id = ${scope.householdId} AND deleted_at IS NULL
-            ${Option.match(id, { onNone: () => sql``, onSome: (value) => sql`AND id = ${value}` })}
-          ORDER BY created_at, id
-        `,
-        toNotes
+  const create = Effect.fn("KitchenNoteRepository.create")((text: string) =>
+    run(
+      sql.withTransaction(
+        Effect.gen(function* () {
+          const state = yield* Schema.decodeUnknownEffect(NoteState)({ text })
+          const rows = yield* sql<{ id: string }>`
+            INSERT INTO kitchen_notes (id, household_id, author_id, text, version)
+            VALUES (gen_random_uuid(), ${scope.householdId}, ${scope.memberId}, ${state.text}, 0)
+            RETURNING id
+          `
+          const id = KitchenNoteId.make(rows[0]?.id ?? "")
+          yield* recordCreate(noteSql, id, state)
+          return yield* Effect.orDie(one(id))
+        })
       )
+    )
+  )
 
-    const one = (id: KitchenNoteId) =>
-      select(Option.some(id)).pipe(
-        Effect.flatMap((notes) =>
-          Effect.fromOption(Option.fromNullishOr(notes[0]), () => new NotFound({ kind: "KitchenNote" }))
-        )
-      )
-
-    const list = run(select(Option.none())).pipe(Effect.withSpan("KitchenNoteRepository.list"))
-
-    const create = Effect.fn("KitchenNoteRepository.create")((text: string) =>
+  const update = Effect.fn("KitchenNoteRepository.update")(
+    (id: KitchenNoteId, expected: AggregateVersion, text: string) =>
       run(
         sql.withTransaction(
           Effect.gen(function* () {
             const state = yield* Schema.decodeUnknownEffect(NoteState)({ text })
-            const rows = yield* sql<{ id: string }>`
-              INSERT INTO kitchen_notes (id, household_id, author_id, text, version)
-              VALUES (gen_random_uuid(), ${scope.householdId}, ${scope.memberId}, ${state.text}, 0)
-              RETURNING id
-            `
-            const id = KitchenNoteId.make(rows[0]?.id ?? "")
-            yield* recordCreate(noteSql, id, state)
+            yield* updateState(noteSql, id, expected, state)
             return yield* Effect.orDie(one(id))
           })
         )
       )
-    )
+  )
 
-    const update = Effect.fn("KitchenNoteRepository.update")(
-      (id: KitchenNoteId, expected: AggregateVersion, text: string) =>
-        run(
-          sql.withTransaction(
-            Effect.gen(function* () {
-              const state = yield* Schema.decodeUnknownEffect(NoteState)({ text })
-              yield* updateState(noteSql, id, expected, state)
-              return yield* Effect.orDie(one(id))
-            })
-          )
-        )
-    )
+  const remove = Effect.fn("KitchenNoteRepository.remove")((id: KitchenNoteId, expected: AggregateVersion) =>
+    run(sql.withTransaction(removeRow(noteSql, id, expected)))
+  )
 
-    const remove = Effect.fn("KitchenNoteRepository.remove")((id: KitchenNoteId, expected: AggregateVersion) =>
-      run(sql.withTransaction(removeRow(noteSql, id, expected)))
-    )
+  return KitchenNoteRepository.of({ list, create, update, remove })
+})
 
-    return KitchenNoteRepository.of({ list, create, update, remove })
-  })
-)
+export const KitchenNoteRepositoryLive = Layer.effect(KitchenNoteRepository, makeKitchenNoteRepository)
