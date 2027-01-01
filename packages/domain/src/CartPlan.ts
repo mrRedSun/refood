@@ -220,8 +220,7 @@ const measured = (amount: Amount, unit: Amount["unit"], food: Option.Option<Food
   )
 }
 
-const stepOf = (facts: CartProductFacts): number =>
-  facts.unit === "kg" ? Option.getOrElse(facts.step, () => 0.1) : 1
+const stepOf = (facts: CartProductFacts): number => (facts.unit === "kg" ? Option.getOrElse(facts.step, () => 0.1) : 1)
 
 interface Held {
   readonly line: CartProduct

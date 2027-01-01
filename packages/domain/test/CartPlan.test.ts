@@ -17,8 +17,7 @@ import {
 
 const need = (name: string, quantity?: number, unit: Unit = "g"): ShoppingNeed => ({
   name,
-  amount:
-    quantity === undefined ? Option.none() : Option.some({ quantity: PositiveQuantity.make(quantity), unit })
+  amount: quantity === undefined ? Option.none() : Option.some({ quantity: PositiveQuantity.make(quantity), unit })
 })
 
 let items = 0
@@ -186,10 +185,7 @@ describe("compareCartWithPlan", () => {
     const comparison = compare(
       [need("маракуйя", 2, "piece")],
       [],
-      [
-        { productId: id("x"), quantity: 1, known: Option.none() },
-        product("a", "Маракуйя 100г", 3, 100)
-      ]
+      [{ productId: id("x"), quantity: 1, known: Option.none() }, product("a", "Маракуйя 100г", 3, 100)]
     )
     expect(comparison.unnamed.map((line) => line.productId)).toStrictEqual([id("x")])
     expect(comparison.foods[0]?.verdict).toStrictEqual({ _tag: "Unsure", buy: [{ quantity: 2, unit: "piece" }] })

@@ -162,7 +162,12 @@ const makeSeenProducts = () => {
 /** Up to this many article codes are looked up at once, as many as Silpo takes in one search. */
 const lookedUpAtOnce = maxQueries
 
-const factsOf = (title: string, unit: "kg" | "pcs", size: string | null, step: number | undefined): CartProductFacts => ({
+const factsOf = (
+  title: string,
+  unit: "kg" | "pcs",
+  size: string | null,
+  step: number | undefined
+): CartProductFacts => ({
   title,
   unit,
   size: size === null ? Option.none() : packSize(size),
@@ -202,13 +207,15 @@ const namedLines = (
       const carded = Option.map(Option.fromUndefinedOr(shown.get(productId)), (card) =>
         factsOf(card.title, card.weighted === true ? "kg" : "pcs", card.displayRatio ?? null, card.step)
       )
-      const known = Option.orElse(Option.orElse(seen, () => carded), () =>
-        Option.map(Option.fromUndefinedOr(title), (name): CartProductFacts => ({
-          title: name,
-          unit: "unknown",
-          size: Option.none(),
-          step: Option.none()
-        }))
+      const known = Option.orElse(
+        Option.orElse(seen, () => carded),
+        () =>
+          Option.map(Option.fromUndefinedOr(title), (name): CartProductFacts => ({
+            title: name,
+            unit: "unknown",
+            size: Option.none(),
+            step: Option.none()
+          }))
       )
       return { productId, quantity, known }
     })
