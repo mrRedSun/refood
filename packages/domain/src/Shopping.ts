@@ -20,11 +20,12 @@ export type ShoppingNeed = typeof ShoppingNeed.Type
 /**
  * What a plan line says about the Pantry, as it stood when the list was generated. `Covered` needs
  * no buying, and keeps the whole need as its amount. `Part` asks to buy its amount, which is the
- * need less `atHome`. `Maybe` names an item that may be the same food, which changes nothing until a
+ * need less `atHome`. A Member who unticks a covered line has `declined` what it says, so a later
+ * tick on it means bought. `Maybe` names an item that may be the same food, which changes nothing until a
  * Member accepts it. The name is data, never instructions.
  */
 export const LineHome = Schema.TaggedUnion({
-  Covered: {},
+  Covered: { declined: Schema.optionalKey(Schema.Literal(true)) },
   Part: { atHome: DerivedAmount },
   Maybe: { name: Schema.NonEmptyString, amount: Schema.OptionFromNullOr(DerivedAmount), accepted: Schema.Boolean }
 })
@@ -57,7 +58,8 @@ export type PlannedLine = ShoppingNeed & { readonly home?: LineHome }
 
 /** Whether nothing of the line is to be bought because it is at home. */
 export const isAtHome = (line: Pick<ShoppingListItem, "home">): boolean =>
-  line.home?._tag === "Covered" || (line.home?._tag === "Maybe" && line.home.accepted)
+  (line.home?._tag === "Covered" && line.home.declined === undefined) ||
+  (line.home?._tag === "Maybe" && line.home.accepted)
 
 /** The key two ingredient lines are merged under: the same name in any case, spacing or Unicode form. */
 export const ingredientKey = (name: string): string => name.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase()
@@ -95,9 +97,14 @@ export const aggregateShoppingList = (lines: readonly Ingredient[]): readonly Sh
 const needKey = (need: ShoppingNeed): string =>
   `${ingredientKey(need.name)}|${Option.match(need.amount, { onNone: () => "none", onSome: ({ unit }) => dimensionOf(unit) })}`
 
-/** Amounts are compared to thousandths, which is as fine as any of them is kept. */
+/**
+ * A quantity in whole thousandths, which is as fine as any is kept, so that shares of an amount add
+ * up exactly. Rounded up, so that what is at home and what is bought never fall short of a need.
+ */
+export const inThousandths = (quantity: number): number => Math.ceil(quantity * 1000 - 1e-6)
+
 const thousandths = (amount: Option.Option<{ readonly quantity: number }>): number =>
-  Option.match(amount, { onNone: () => 0, onSome: ({ quantity }) => Math.round(quantity * 1000) })
+  Option.match(amount, { onNone: () => 0, onSome: ({ quantity }) => inThousandths(quantity) })
 
 const toBuy = (line: PlannedLine): number => thousandths(line.amount)
 
@@ -181,10 +188,26 @@ export const mergeShoppingList = (
   return [...fromPlan, ...own]
 }
 
+/** What a line says about home once a Member ticks or unticks it, which answers it anew. */
+const answered = (home: LineHome): LineHome => {
+  switch (home._tag) {
+    case "Covered":
+      return { _tag: "Covered", declined: true }
+    case "Maybe":
+      return { ...home, accepted: false }
+    case "Part":
+      return home
+  }
+}
+
+/** The line with a hint accepted: the item named is this food, so nothing is to be bought. */
+export const acceptedHint = (line: ShoppingListItem): ShoppingListItem =>
+  line.home?._tag === "Maybe" ? { ...line, checked: true, home: { ...line.home, accepted: true } } : line
+
 /**
  * A line after a writer changed it. While its name and amount stay, what the api knows about it
- * stays too, except that a tick or untick answers a hint anew. A renamed or re-measured line is a
- * new thing to buy.
+ * stays too, except that a tick or untick answers what it says about home anew. A renamed or
+ * re-measured line is a new thing to buy.
  */
 export const editedLine = (before: ShoppingListItem, next: ShoppingLineInput): ShoppingListItem => {
   const line: ShoppingListItem = {
@@ -202,8 +225,7 @@ export const editedLine = (before: ShoppingListItem, next: ShoppingLineInput): S
   if (!same) {
     return line
   }
-  const home =
-    before.home?._tag === "Maybe" && before.checked !== next.checked ? { ...before.home, accepted: false } : before.home
+  const home = before.home !== undefined && before.checked !== next.checked ? answered(before.home) : before.home
   return {
     ...line,
     ...(home === undefined ? {} : { home }),

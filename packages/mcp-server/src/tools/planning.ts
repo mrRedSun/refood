@@ -6,7 +6,8 @@ import {
   ingredientKey,
   Meal,
   MealSlot,
-  mergeShoppingList,
+  editedLine,
+  listFromPlan,
   MondayDate,
   type PlannedRecipe,
   planShopping,
@@ -15,7 +16,8 @@ import {
   Servings,
   ShoppingList,
   ShoppingListId,
-  ShoppingListItem,
+  type ShoppingListItem,
+  ShoppingLineInput,
   ShoppingListItemId,
   ToolCard,
   AggregateVersion,
@@ -261,7 +263,7 @@ export const planningTools = [
   defineTool({
     name: "generate_shopping_list",
     description:
-      "Builds the week's ShoppingList from its meals, replacing the earlier one. Only when the Member asks to make or update the list, never to show it.",
+      "Builds the week's ShoppingList from its meals, less what is in the Pantry, replacing the earlier one. A line's `home` says what is at home. Only when the Member asks to make or update the list, never to show it.",
     input: Schema.Struct({ weekStart: MondayDate }),
     scopes: ["plan:write"],
     readOnly: false,
@@ -276,9 +278,10 @@ export const planningTools = [
         const { items: needs, missingRecipes } = planShopping(slots, (id) => Option.fromNullishOr(recipes.get(id)))
         const existing = yield* context.repositories.lists.forPlan(plan.id)
         // Members' own lines and ticks stay, as when the app regenerates the list.
-        const items = mergeShoppingList(
+        const items = listFromPlan(
           Option.match(existing, { onNone: () => [], onSome: (list) => list.items }),
           needs,
+          yield* context.repositories.pantry.list,
           yield* Effect.forEach(needs, () => Effect.sync(() => ShoppingListItemId.make(randomUUID())))
         )
         if (Option.isSome(existing) && dropsItems(existing.value.items, items)) {
@@ -305,7 +308,7 @@ export const planningTools = [
     input: Schema.Struct({
       listId: ShoppingListId,
       version: AggregateVersion,
-      items: Schema.Array(ShoppingListItem).check(Schema.isMaxLength(500))
+      items: Schema.Array(ShoppingLineInput).check(Schema.isMaxLength(500))
     }),
     scopes: ["plan:write"],
     readOnly: false,
@@ -316,7 +319,13 @@ export const planningTools = [
         if (dropsItems(current.items, items)) {
           yield* context.authorize([], "destructive")
         }
-        const list = yield* context.change(context.repositories.lists.setItems(listId, version, items))
+        const before = new Map(current.items.map((item) => [item.id, item]))
+        // What the api knows of a line the chef sends back stays with it.
+        const lines = items.map((item) => {
+          const known = before.get(item.id)
+          return known === undefined ? item : editedLine(known, item)
+        })
+        const list = yield* context.change(context.repositories.lists.setItems(listId, version, lines))
         return untrusted(yield* encoded(ShoppingList, list), listCard(list))
       })
   })

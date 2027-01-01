@@ -228,6 +228,7 @@ const repositories = (world: World, scope: typeof home): Repositories => {
       setItems: unused,
       remove: unused
     },
+    pantry: { list: Effect.succeed([]), get: unused, apply: unused },
     household: Effect.die("not used by these tests")
   }
 }

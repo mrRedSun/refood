@@ -14,6 +14,7 @@ import { PositiveQuantity } from "./Quantity.ts"
 import type { Ingredient } from "./Recipe.ts"
 import {
   aggregateShoppingList,
+  inThousandths,
   isAtHome,
   mergeShoppingList,
   needsBesideOwn,
@@ -24,9 +25,6 @@ import {
 import { clipText } from "./Text.ts"
 
 // Where the ShoppingList and cooking meet the Pantry. Only a clear match counts by itself.
-
-/** Amounts are counted in whole thousandths, so that shares of one item add up exactly. */
-const inThousandths = (quantity: number): number => Math.round(quantity * 1000)
 
 const quantityOf = (thousandths: number): PositiveQuantity => PositiveQuantity.make(thousandths / 1000)
 
@@ -87,8 +85,7 @@ export const coverFromPantry = (
       return clear.length > 0 ? covered : hint(need)
     }
     const { quantity, unit } = need.amount.value
-    // Rounded up, so that what is at home and what is bought never fall short of the need.
-    const wanted = Math.ceil(quantity * 1000 - 1e-6)
+    const wanted = inThousandths(quantity)
     const atHome = take(clear, wanted)
     if (atHome === 0) {
       return hint(need)
