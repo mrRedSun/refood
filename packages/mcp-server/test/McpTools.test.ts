@@ -255,7 +255,7 @@ describe("an outside client's call", () => {
         const [id, recorded] = Option.getOrThrow(Option.fromNullishOr([...world.checkpoints][0]))
         assert.deepStrictEqual(Option.getOrThrow(recorded.cart).diff, [{ productId: milk, from: 0, to: 2 }])
 
-        const lowering = yield* tools.call(home, ["silpo:cart"], "silpo_sync_cart", items(1))
+        const lowering = yield* tools.call(home, ["silpo:cart"], "silpo_sync_cart", { ...items(1), mode: "set" })
         assert.strictEqual(errorOf(lowering), "MissingScope")
         const revert = yield* tools.call(home, without, "revert_checkpoint", { checkpointId: id })
         assert.strictEqual(errorOf(revert), "MissingScope")
@@ -334,13 +334,16 @@ describe("an outside client's call", () => {
       makeWorld(),
       Effect.gen(function* () {
         const tools = yield* McpTools
-        const search = (query: string) => tools.call(home, everyScope, "silpo_search_products", { query })
+        const search = (query: string) => tools.call(home, everyScope, "silpo_search_products", { queries: [query] })
         const found = yield* search("буряк")
         const nothing = yield* search("трюфель")
         assert.match(JSON.stringify(found.content), /slotNote.*next possible delivery/)
         assert.notMatch(JSON.stringify(nothing.content), /slot/i)
       }),
-      { searchProducts: (query) => Effect.succeed({ found: query === "буряк" ? [beet] : [], slotPassed: true }) }
+      {
+        searchProductsBatch: (queries) =>
+          Effect.succeed({ found: queries.map((query) => (query === "буряк" ? [beet] : [])), slotPassed: true })
+      }
     )
   })
 
@@ -352,7 +355,7 @@ describe("an outside client's call", () => {
         const sync = tools.call(home, everyScope, "silpo_sync_cart", { items: [{ productId: milk, quantity: 1 }] })
         const unnamed = yield* sync
         assert.deepStrictEqual(unnamed.cards, [{ _tag: "CartChange", diff: [{ productId: milk, from: 0, to: 1 }] }])
-        yield* tools.call(home, everyScope, "silpo_search_products", { query: "молоко" })
+        yield* tools.call(home, everyScope, "silpo_search_products", { queries: ["молоко"] })
         const named = yield* tools.call(home, everyScope, "silpo_sync_cart", {
           items: [{ productId: milk, quantity: 2 }]
         })
@@ -361,29 +364,31 @@ describe("an outside client's call", () => {
         ])
       }),
       {
-        searchProducts: () =>
+        searchProductsBatch: () =>
           Effect.succeed({
             slotPassed: false,
             found: [
-              {
-                id: milk,
-                title: "Молоко 2.5%",
-                slug: "milk-1",
-                price: 42,
-                displayPrice: 42,
-                oldPrice: null,
-                unit: "900г",
-                displayRatio: "900г",
-                weighted: false,
-                step: 1,
-                stock: 5,
-                inStock: true,
-                companyId: null,
-                branchId: null,
-                image: null,
-                specialPrices: null,
-                externalProductId: null
-              }
+              [
+                {
+                  id: milk,
+                  title: "Молоко 2.5%",
+                  slug: "milk-1",
+                  price: 42,
+                  displayPrice: 42,
+                  oldPrice: null,
+                  unit: "900г",
+                  displayRatio: "900г",
+                  weighted: false,
+                  step: 1,
+                  stock: 5,
+                  inStock: true,
+                  companyId: null,
+                  branchId: null,
+                  image: null,
+                  specialPrices: null,
+                  externalProductId: null
+                }
+              ]
             ]
           })
       }
