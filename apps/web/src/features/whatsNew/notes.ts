@@ -32,6 +32,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
     "new",
+    "calories",
+    "Recipes show calories per serving, marked when the figure is rough or something is missing from it.",
+    "У рецептах видно калорії на порцію, із позначкою, коли цифра приблизна або чогось у ній бракує."
+  ),
+  note(
+    "2027-01-01",
+    "new",
     "pantry-tab",
     "The Pantry: what you have at home, where it is kept and how much is left.",
     "Комора: що є вдома, де воно лежить і скільки лишилося."
@@ -98,6 +105,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "pantry-forms",
     "The Pantry knows different forms of a food's name, and no longer writes one food down twice.",
     "Комора впізнає різні форми назви продукту й більше не записує те саме двічі."
+  ),
+  note(
+    "2027-01-01",
+    "fixed",
+    "silpo-week-cart",
+    "The chef can fill a whole week's Silpo cart in one go instead of giving up halfway.",
+    "Шеф збирає кошик Сільпо на цілий тиждень за один раз і більше не кидає справу на півдорозі."
   ),
   note(
     "2027-01-01",
