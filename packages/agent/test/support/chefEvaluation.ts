@@ -156,7 +156,7 @@ export const measure = <R>(
   }).layer,
   // The thread the question is asked in; an empty one without it.
   threads?: ReturnType<typeof fakeThreads>,
-  // The engine, when not the OpenCode one the model stands behind.
+  // The engine that answers, Claude's with its settings; the OpenCode engine over `model` without it.
   chef?: Layer.Layer<ChefEngineSettings | ClaudeCode>
 ) =>
   Effect.gen(function* () {
@@ -164,8 +164,8 @@ export const measure = <R>(
     const { layer } = world({
       model: { layer: Layer.succeedContext(yield* Layer.build(model)), asked: [] },
       mcp,
-      ...(chef === undefined ? {} : { chef }),
-      ...(threads === undefined ? {} : { threads })
+      ...(threads === undefined ? {} : { threads }),
+      ...(chef === undefined ? {} : { chef })
     })
     const started = yield* Clock.currentTimeMillis
     let firstText = Option.none<number>()
@@ -252,12 +252,13 @@ export const evaluate = <R>(
     readonly patience: Duration.Duration
     readonly print: (line: string) => void
     readonly asked?: readonly Question[]
+    readonly chef?: Layer.Layer<ChefEngineSettings | ClaudeCode>
   }
 ) =>
   Effect.forEach(
     options.asked ?? questions,
     (question) =>
-      Effect.tap(measure(model, question, options.patience), (measured) =>
+      Effect.tap(measure(model, question, options.patience, undefined, undefined, options.chef), (measured) =>
         Effect.sync(() => {
           options.print(report(measured))
         })
