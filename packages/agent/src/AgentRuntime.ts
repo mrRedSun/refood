@@ -88,9 +88,10 @@ export interface TurnLimits {
 }
 
 export const defaultTurnLimits: TurnLimits = {
-  maxSteps: 8,
-  maxToolCalls: 24,
-  maxTokens: 200_000,
+  maxSteps: 60,
+  // A week of meals takes a product search for each ingredient, then the cart.
+  maxToolCalls: 250,
+  maxTokens: 2_000_000,
   // Three complete Recipes in one answer, and the model's reasoning.
   maxOutputTokens: 16_000,
   silenceTimeout: Duration.seconds(30),
@@ -100,7 +101,7 @@ export const defaultTurnLimits: TurnLimits = {
   textStallTimeout: Duration.seconds(8),
   // Two attempts that show nothing take 200 seconds at most, well inside the turn's limit.
   unshownTimeout: Duration.seconds(100),
-  turnTimeout: Duration.minutes(5),
+  turnTimeout: Duration.minutes(20),
   stepTimeout: Duration.minutes(3),
   toolTimeout: Duration.seconds(60),
   historyMessages: 20
