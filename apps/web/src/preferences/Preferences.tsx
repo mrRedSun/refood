@@ -58,7 +58,10 @@ const subscribeToScheme = (onChange: () => void): (() => void) => {
 const systemPrefersDark = (): boolean =>
   typeof window.matchMedia === "function" ? window.matchMedia(darkQuery).matches : false
 
-/** Puts a theme on the page: the `data-theme` packages/ui reads, and the browser chrome's colour. */
+/**
+ * Puts a theme on the page: the `data-theme` packages/ui reads, and the browser chrome's colour. Every
+ * theme-color tag gets it, whatever scheme its `media` names, so a chosen theme wins on either system.
+ */
 export const applyTheme = (theme: ThemeName): void => {
   document.documentElement.dataset["theme"] = theme
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
