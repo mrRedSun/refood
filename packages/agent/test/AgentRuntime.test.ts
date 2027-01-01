@@ -409,7 +409,13 @@ describe("emptying the Pantry", () => {
   const remove = (count: number) =>
     [
       "update_pantry",
-      { changes: Array.from({ length: count }, (_, index) => ({ _tag: "Remove", name: `food ${String(index)}` })) }
+      {
+        changes: Array.from({ length: count }, (_, index) => ({
+          _tag: "Remove",
+          name: `food ${String(index)}`,
+          place: null
+        }))
+      }
     ] as const
   const kitchen = () =>
     fakeKitchen({

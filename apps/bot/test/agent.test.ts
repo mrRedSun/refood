@@ -200,7 +200,9 @@ describe.skipIf(!hasTestDatabase)("the bot on the real agent and database", () =
         yield* linked(world, memberId)
 
         model.scripts.push(
-          callsTool("update_kitchen_notes", { change: { _tag: "Add", text: "I am allergic to peanuts" } }),
+          callsTool("update_kitchen_notes", {
+            change: { _tag: "Add", text: "I am allergic to peanuts" }
+          }),
           says("Noted, no peanuts.")
         )
         yield* deliver(message(olena, "Remember that I am allergic to peanuts.", inThread(5)))
@@ -349,9 +351,9 @@ describe.skipIf(!hasTestDatabase)("the bot on the real agent and database", () =
         model.scripts.push(
           callsTool("update_pantry", {
             changes: [
-              { _tag: "Add", name: "eggs", amount: { quantity: 10, unit: "piece" } },
-              { _tag: "Add", name: "chicken", amount: { quantity: 1, unit: "kg" } },
-              { _tag: "Add", name: "salt" }
+              { _tag: "Add", name: "eggs", amount: { quantity: 10, unit: "piece" }, level: null, place: null },
+              { _tag: "Add", name: "chicken", amount: { quantity: 1, unit: "kg" }, level: null, place: null },
+              { _tag: "Add", name: "salt", amount: null, level: null, place: null }
             ]
           }),
           says("All put away.")

@@ -23,19 +23,29 @@ import { Amount, dimensionOf } from "./Quantity.ts"
 /** A food's name as a tool takes it: shorter than the Pantry allows, since it is one food. */
 export const FoodName = PantryName.check(Schema.isMaxLength(80))
 
+// Every key is required, and `null` stands for what was not said. A model held to a tool's schema
+// writes the keys in the order the schema lists them, so a key it may leave out is one it can skip
+// past and then no longer write.
+const orNull = <S extends Schema.Top>(schema: S) => Schema.NullOr(schema)
+
+const place = (description: string) => orNull(PantryPlace).annotate({ description })
+const whichPlace = place("Where the item is, when two share a name; otherwise null.")
+
 const selected = {
   name: FoodName.annotate({ description: "The food's name, exactly as the Pantry lists it." }),
-  place: Schema.optionalKey(PantryPlace.annotate({ description: "Where the item is, when two share a name." }))
+  place: whichPlace
 }
+
+const level = orNull(StapleLevel).annotate({
+  description: "For a food kept without an amount, such as salt or oil; otherwise null."
+})
 
 export const NamedPantryChange = Schema.TaggedUnion({
   Add: {
     name: FoodName,
-    amount: Schema.optionalKey(Amount),
-    level: Schema.optionalKey(
-      StapleLevel.annotate({ description: "For a food kept without an amount, such as salt or oil." })
-    ),
-    place: Schema.optionalKey(PantryPlace)
+    amount: orNull(Amount).annotate({ description: "How much was bought; null when it was not said." }),
+    level,
+    place: place("Where it is kept; null for a food already listed.")
   },
   Use: {
     ...selected,
@@ -45,10 +55,10 @@ export const NamedPantryChange = Schema.TaggedUnion({
   },
   Set: {
     ...selected,
-    rename: Schema.optionalKey(FoodName),
-    amount: Schema.optionalKey(Amount),
-    level: Schema.optionalKey(StapleLevel),
-    moveTo: Schema.optionalKey(PantryPlace)
+    rename: orNull(FoodName),
+    amount: orNull(Amount),
+    level,
+    moveTo: orNull(PantryPlace)
   },
   Remove: selected
 })
@@ -89,7 +99,7 @@ const takes = (item: PantryItem, amount: Amount): boolean =>
 const find = (
   items: readonly PantryItem[],
   name: string,
-  place: PantryPlace | undefined,
+  place: PantryPlace | null,
   amount: Option.Option<Amount>
 ): Result.Result<PantryItem, PantryNameRefusal> => {
   const named = sameName(items, name)
@@ -128,12 +138,12 @@ const added = (
     Change.cases.Add.make({
       name: change.name,
       stock,
-      ...(change.place === undefined ? {} : { place: change.place })
+      ...(change.place === null ? {} : { place: change.place })
     })
-  if (change.amount !== undefined) {
+  if (change.amount !== null) {
     return Result.succeed(add(onlyStaples ? staple(change.level ?? "onHand") : measured(change.amount)))
   }
-  if (change.level === undefined && named.some((item) => item.stock._tag === "Measured")) {
+  if (change.level === null && named.some((item) => item.stock._tag === "Measured")) {
     return Result.fail(new PantryAmountNeeded({ itemName: change.name }))
   }
   return Result.succeed(add(staple(change.level ?? "onHand")))
@@ -158,16 +168,12 @@ const resolveOne = (
         })
       case "Set": {
         const stock =
-          change.amount !== undefined
-            ? measured(change.amount)
-            : change.level === undefined
-              ? undefined
-              : staple(change.level)
+          change.amount !== null ? measured(change.amount) : change.level === null ? undefined : staple(change.level)
         return Change.cases.Set.make({
           itemId,
           version,
-          ...(change.rename === undefined ? {} : { name: change.rename }),
-          ...(change.moveTo === undefined ? {} : { place: change.moveTo }),
+          ...(change.rename === null ? {} : { name: change.rename }),
+          ...(change.moveTo === null ? {} : { place: change.moveTo }),
           ...(stock === undefined ? {} : { stock })
         })
       }
@@ -203,6 +209,27 @@ const clears = (change: NamedPantryChange): boolean => {
 /** Whether changes empty so much that a Member should confirm them (docs/ARCHITECTURE.md). */
 export const clearsMany = (changes: readonly NamedPantryChange[]): boolean =>
   changes.filter(clears).length > maxClearedAtOnce
+
+/**
+ * The foods a call would add to, or take from, once more after an earlier call of the same run did.
+ * A run records one message, so such a call is the model sending it again, which would count twice.
+ */
+export const repeatedPantryFoods = (
+  done: readonly NamedPantryChange[],
+  next: readonly NamedPantryChange[]
+): readonly string[] =>
+  next
+    .filter(
+      (change) =>
+        (change._tag === "Add" || change._tag === "Use") &&
+        done.some(
+          (earlier) =>
+            earlier._tag === change._tag &&
+            matchNames(earlier.name, change.name) === "same" &&
+            (earlier.place === null || change.place === null || earlier.place === change.place)
+        )
+    )
+    .map((change) => change.name)
 
 /** Changes of several lists as what they came to, one entry for each item, in the order first touched. */
 export const mergePantryChanges = (changes: readonly PantryItemChange[]): readonly PantryItemChange[] => {

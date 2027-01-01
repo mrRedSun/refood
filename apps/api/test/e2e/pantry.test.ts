@@ -26,9 +26,9 @@ const undo = (browser: Browser, checkpointId: string) =>
 
 const shopping = callsTool("update_pantry", {
   changes: [
-    { _tag: "Add", name: "eggs", amount: { quantity: 10, unit: "piece" } },
-    { _tag: "Add", name: "chicken", amount: { quantity: 1, unit: "kg" } },
-    { _tag: "Add", name: "salt" }
+    { _tag: "Add", name: "eggs", amount: { quantity: 10, unit: "piece" }, level: null, place: null },
+    { _tag: "Add", name: "chicken", amount: { quantity: 1, unit: "kg" }, level: null, place: null },
+    { _tag: "Add", name: "salt", amount: null, level: null, place: null }
   ]
 })
 
@@ -86,7 +86,9 @@ describe.skipIf(!hasTestDatabase)("the Pantry in plain words, end to end", () =>
         const { model } = yield* E2e
         const { browser } = yield* inHousehold(person("Olena"), "Kovals")
         model.script(
-          callsTool("update_kitchen_notes", { change: { _tag: "Add", text: "No dill" } }),
+          callsTool("update_kitchen_notes", {
+            change: { _tag: "Add", text: "No dill", amount: null, level: null, place: null }
+          }),
           says("I only keep the Pantry.")
         )
         const answer = yield* told(browser, "remember: no dill")

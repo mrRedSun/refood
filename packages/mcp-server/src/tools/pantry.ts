@@ -10,7 +10,7 @@ import {
   resolvePantryChanges,
   ToolCard
 } from "@refood/domain"
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { defineTool, encoded, trusted } from "../Tool.ts"
 
 /** The tool that writes the Pantry, which the chat and `/api/pantry/tell` treat with care. */
@@ -21,8 +21,19 @@ const UpdatePantry = Schema.Struct({
   changes: Schema.Array(NamedPantryChange).check(Schema.isMinLength(1), Schema.isMaxLength(100))
 })
 
+const decodeUpdate = Schema.decodeUnknownOption(UpdatePantry)
+
+/** The changes arguments of `update_pantry` ask for; none for arguments the tool would refuse. */
+export const pantryChangesIn = (input: unknown): readonly NamedPantryChange[] =>
+  Option.match(decodeUpdate(input, { onExcessProperty: "error" }), {
+    onNone: () => [],
+    onSome: ({ changes }) => changes
+  })
+
 /** Whether arguments of `update_pantry` empty so much that a Member should confirm them. */
-export const pantryClearsMany = (input: unknown): boolean => Schema.is(UpdatePantry)(input) && clearsMany(input.changes)
+export const pantryClearsMany = (input: unknown): boolean => clearsMany(pantryChangesIn(input))
+
+const correction = `Nothing was changed. Call again. Write every key of each change, with null for what was not said, and no other key. Add has _tag, name, amount, level, place. Use has _tag, name, place, used. Set has _tag, name, place, rename, amount, level, moveTo. Remove has _tag, name, place. A correct call: {"changes":[{"_tag":"Add","name":"lemon","amount":{"quantity":3,"unit":"piece"},"level":null,"place":"fridge"}]}`
 
 const byPlace = (items: readonly PantryItem[]) =>
   Object.fromEntries(
@@ -76,6 +87,7 @@ export const pantryTools = [
     scopes: ["plan:write"],
     readOnly: false,
     risk: "mayDestroy",
+    correction,
     run: ({ changes }, context) =>
       Effect.gen(function* () {
         if (clearsMany(changes)) {

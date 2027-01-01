@@ -22,7 +22,7 @@ describe("the Pantry evaluation", () => {
     Effect.gen(function* () {
       const half = callsTools([
         "update_pantry",
-        { changes: [{ _tag: "Use", name: "milk", used: { quantity: 500, unit: "ml" } }] }
+        { changes: [{ _tag: "Use", name: "milk", used: { quantity: 500, unit: "ml" }, place: null }] }
       ])
       const told = yield* judge(scriptedModel(half, says("")).layer, asked("used half the milk"), patience)
       assert.deepStrictEqual(told.problems, [])
@@ -37,7 +37,7 @@ describe("the Pantry evaluation", () => {
 
   it.live("says what is wrong and what was called when a sentence fails", () =>
     Effect.gen(function* () {
-      const all = callsTools(["update_pantry", { changes: [{ _tag: "Use", name: "milk", used: "all" }] }])
+      const all = callsTools(["update_pantry", { changes: [{ _tag: "Use", name: "milk", used: "all", place: null }] }])
       const judged = yield* judge(scriptedModel(all, says("Done.")).layer, asked("used half the milk"), patience)
       const printed = report(judged)
       assert.include(printed, "FAIL [tell en] used half the milk")
