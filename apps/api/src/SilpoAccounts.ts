@@ -7,7 +7,8 @@ import {
   SilpoOwnNotConnected,
   type SilpoReturn,
   SilpoSharedConflict,
-  type SilpoStatusView
+  type SilpoStatusView,
+  type SilpoStoreUnavailable
 } from "@refood/domain"
 import {
   clientMetadata,
@@ -15,7 +16,8 @@ import {
   type SilpoAuthorizationCallback,
   SilpoClient,
   SilpoSettings,
-  SilpoSettingsInvalid
+  SilpoSettingsInvalid,
+  type SilpoUnavailable
 } from "@refood/silpo"
 import { Context, DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
 import { returnPath } from "./oidc/Flow.ts"
@@ -110,6 +112,17 @@ export class SilpoAccounts extends Context.Service<
       const clientDocument = yield* ownDocument(origin, settings.clientMetadataUrl, settings.redirectUri)
 
       const unavailable = () => new SilpoOAuthUnavailable()
+      /** One warning per failed request, with no address, token or code. */
+      const warn =
+        (operation: "status" | "connect" | "setShared" | "disconnect") =>
+        (error: SilpoUnavailable | SilpoStoreUnavailable) =>
+          Effect.logWarning("Silpo request failed").pipe(
+            Effect.annotateLogs(
+              error._tag === "SilpoUnavailable"
+                ? { operation, reason: error.reason, ...(error.status === undefined ? {} : { status: error.status }) }
+                : { operation, reason: "Store" }
+            )
+          )
       const inHousehold = (actor: SilpoActor, connection: SilpoConnection) =>
         connection.householdId === actor.householdId
 
@@ -117,7 +130,7 @@ export class SilpoAccounts extends Context.Service<
         const [own, shared] = yield* Effect.all([
           connections.forMember(actor.memberId),
           connections.sharedFor(actor.householdId)
-        ]).pipe(Effect.mapError(unavailable))
+        ]).pipe(Effect.tapError(warn("status")), Effect.mapError(unavailable))
         const visible = (found: typeof own) =>
           found.pipe(
             Option.map((stored) => stored.connection),
@@ -131,7 +144,9 @@ export class SilpoAccounts extends Context.Service<
         sessionToken: string,
         returnTo: Option.Option<string>
       ) {
-        const { authorizationUrl, pending } = yield* client.startAuthorization(actor).pipe(Effect.mapError(unavailable))
+        const { authorizationUrl, pending } = yield* client
+          .startAuthorization(actor)
+          .pipe(Effect.tapError(warn("connect")), Effect.mapError(unavailable))
         yield* attempts.save({
           stateHash: hashToken(pending.state),
           sessionHash: hashToken(sessionToken),
@@ -194,10 +209,11 @@ export class SilpoAccounts extends Context.Service<
             Effect.catchTags({
               SilpoNotConnected: () => Effect.fail(new SilpoOwnNotConnected()),
               SilpoCartAlreadyShared: () => Effect.fail(new SilpoSharedConflict()),
-              SilpoUnavailable: () => Effect.fail(unavailable())
+              SilpoUnavailable: (error) => Effect.andThen(warn("setShared")(error), Effect.fail(unavailable()))
             })
           ),
-        disconnect: (actor) => client.disconnect(actor).pipe(Effect.mapError(unavailable)),
+        disconnect: (actor) =>
+          client.disconnect(actor).pipe(Effect.tapError(warn("disconnect")), Effect.mapError(unavailable)),
         clientDocument
       })
     })

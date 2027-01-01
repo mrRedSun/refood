@@ -62,6 +62,8 @@ export class TokenRequestFailed extends Data.TaggedError("TokenRequestFailed")<{
 }> {}
 
 const metadataError = new SilpoUnavailable({ reason: "Metadata" })
+const refusedMetadata = ({ status }: HttpClientResponse.HttpClientResponse) =>
+  new SilpoUnavailable({ reason: "Metadata", status })
 
 const isHttps = (value: string): boolean => {
   try {
@@ -87,7 +89,7 @@ const getJson = <S extends Schema.Decoder<unknown>>(
   schema: S
 ): Effect.Effect<S["Type"], SilpoUnavailable> =>
   exchange(http, HttpClientRequest.get(url).pipe(HttpClientRequest.acceptJson), oauthBounds, (response) =>
-    isOk(response) ? readBody(response, oauthBounds.maxBytes) : Effect.fail(metadataError)
+    isOk(response) ? readBody(response, oauthBounds.maxBytes) : Effect.fail(refusedMetadata(response))
   ).pipe(
     Effect.flatMap(parseJson),
     Effect.flatMap((json) => Schema.decodeUnknownEffect(schema)(json).pipe(Effect.mapError(() => metadataError)))
@@ -175,7 +177,10 @@ export const registerClient = (
         HttpClientRequest.bodyJsonUnsafe(clientMetadata(redirectUri))
       ),
       oauthBounds,
-      (response) => (isOk(response) ? readBody(response, oauthBounds.maxBytes) : Effect.fail(registrationError))
+      (response) =>
+        isOk(response)
+          ? readBody(response, oauthBounds.maxBytes)
+          : Effect.fail(new SilpoUnavailable({ reason: "Registration", status: response.status }))
     ).pipe(Effect.flatMap(parseJson))
     const registration = yield* Schema.decodeUnknownEffect(RegistrationResponse)(json).pipe(
       Effect.mapError(() => registrationError)
