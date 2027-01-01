@@ -290,8 +290,78 @@ const batch = (recipeId: string) => ({
   ]
 })
 
+const Pantry = Schema.Array(
+  Schema.Struct({ id: Schema.String, name: Schema.String, version: Schema.Number, place: Schema.String })
+)
+const PantryWritten = Schema.Struct({
+  checkpointId: Schema.String,
+  items: Pantry,
+  changed: Schema.Array(Schema.Struct({ _tag: Schema.String }))
+})
+const Refused = Schema.Struct({ _tag: Schema.String })
+const measured = (quantity: number, unit: string) => ({ _tag: "Measured", amount: { quantity, unit } })
+const addFood = (name: string, quantity: number, unit: string) => ({
+  _tag: "Add",
+  name,
+  stock: measured(quantity, unit)
+})
+
 describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
   layer(TestDatabase)((it) => {
+    it.effect("the Pantry is changed all at once, with versions, and undone", () =>
+      Effect.gen(function* () {
+        const { call, stranger } = yield* setup()
+        const change = (
+          changes: readonly unknown[],
+          who?: { readonly householdId: HouseholdId; readonly session: string }
+        ) => call("POST", "/api/pantry/changes", { changes }, who)
+        assert.deepStrictEqual(yield* read(Pantry, yield* call("GET", "/api/pantry")), [])
+
+        const added = yield* read(
+          PantryWritten,
+          yield* change([
+            addFood("flour", 1, "kg"),
+            { ...addFood("milk", 1, "l"), place: "fridge" },
+            addFood("Flour", 1, "kg")
+          ])
+        )
+        assert.deepStrictEqual(
+          added.changed.map((each) => each._tag),
+          ["Added", "Added"]
+        )
+        assert.deepStrictEqual(
+          added.items.map((item) => [item.name, item.place]),
+          [
+            ["milk", "fridge"],
+            ["flour", "pantry"]
+          ]
+        )
+        assert.deepStrictEqual(yield* entryKinds(added.checkpointId), ["PantryItem", "PantryItem"])
+        const milk = added.items[0]
+        assert.isDefined(milk)
+        const drop = { _tag: "Remove", itemId: milk.id, version: milk.version }
+
+        const foreign = yield* read(Refused, yield* change([drop], stranger), 404)
+        assert.strictEqual(foreign._tag, "PantryItemNotFound")
+        assert.deepStrictEqual(yield* read(Pantry, yield* call("GET", "/api/pantry", undefined, stranger)), [])
+        const stale = yield* read(Refused, yield* change([{ ...drop, version: 7 }]), 409)
+        assert.strictEqual(stale._tag, "RevisionConflict")
+        const unknown = yield* read(Refused, yield* change([drop, addFood("jackfruit", 1, "cup")]), 422)
+        assert.strictEqual(unknown._tag, "PantryUnitNotConvertible")
+        assert.strictEqual((yield* change([])).status, 400)
+        assert.strictEqual((yield* read(Pantry, yield* call("GET", "/api/pantry"))).length, 2)
+
+        const removed = yield* read(PantryWritten, yield* change([drop]))
+        assert.strictEqual(removed.items.length, 1)
+        const undone = yield* call("POST", `/api/checkpoints/${removed.checkpointId}/undo`)
+        assert.strictEqual(undone.status, 200)
+        assert.strictEqual((yield* read(Pantry, yield* call("GET", "/api/pantry"))).length, 2)
+
+        const conflict = yield* read(Refused, yield* call("POST", `/api/checkpoints/${added.checkpointId}/undo`), 409)
+        assert.strictEqual(conflict._tag, "UndoConflict")
+      })
+    )
+
     it.effect("a week is written with checkpoints, versions, a batch tray and copies", () =>
       Effect.gen(function* () {
         const { app, call, recipeId, stranger } = yield* setup()

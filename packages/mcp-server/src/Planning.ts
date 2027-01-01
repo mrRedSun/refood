@@ -9,6 +9,7 @@ import {
   type MealSlotId,
   mergeShoppingList,
   type NewItem,
+  type PantryChange,
   type PlannedRecipe,
   PlanNotFound,
   planMacros,
@@ -54,6 +55,11 @@ export const recorded = <A, E, R>(work: Effect.Effect<A, E, R | ChangeContext>) 
       })
     )
   })
+
+export const pantryItems = Effect.flatMap(PlanningStore, (store) => store.pantry.list)
+
+export const changePantry = (changes: readonly PantryChange[]) =>
+  Effect.flatMap(PlanningStore, (store) => store.pantry.apply(changes))
 
 /** Reads the live Recipes the slots name. A deleted or foreign one is left out of the lookup. */
 const recipeLookup = Effect.fnUntraced(function* (slots: readonly MealSlot[]) {
