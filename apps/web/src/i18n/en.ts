@@ -334,8 +334,6 @@ export const en: Dictionary = {
       empty: "The Pantry is empty.",
       count: (count) => countOf("en", count, { one: "item", other: "items" }),
       kinds: { added: "Added", used: "Used", set: "Changed", removed: "Removed" },
-      places: { fridge: "Fridge", freezer: "Freezer", pantry: "Cupboard", spices: "Spices" },
-      levels: { onHand: "On hand", low: "Low", out: "Out" },
       short: (amount) => `${amount} more was used than there was`
     },
     note: {

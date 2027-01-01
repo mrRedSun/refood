@@ -1,6 +1,5 @@
-import type { Locale, PantryItem, PantryItemChange, PantryStock } from "@refood/domain"
+import { type Locale, pantryScaled, type PantryItem, type PantryItemChange, type PantryStock } from "@refood/domain"
 import type { Dictionary } from "../../../i18n/dictionary.ts"
-import { displayAmount } from "./stock.ts"
 
 // How the Pantry is written in the Member's language.
 
@@ -16,7 +15,7 @@ export const formatQuantity = (locale: Locale, value: number): string =>
 /** "1,5 kg", "10 pcs", or a staple's level. */
 export const stockText = ({ locale, t }: Words, stock: PantryStock): string => {
   if (stock._tag === "Staple") return t.pantry.levels[stock.level]
-  const { quantity, unit } = displayAmount(stock.amount)
+  const { quantity, unit } = pantryScaled(stock.amount)
   return `${formatQuantity(locale, quantity)} ${t.shopping.units[unit]}`
 }
 

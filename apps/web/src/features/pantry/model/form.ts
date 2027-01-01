@@ -2,6 +2,7 @@ import {
   Amount,
   type Locale,
   type PantryChange,
+  pantryScaled,
   type PantryItem,
   PantryName,
   type PantryPlace,
@@ -10,12 +11,11 @@ import {
   type StapleLevel
 } from "@refood/domain"
 import { Option, Schema } from "effect"
-import { displayAmount, type ShownAmount } from "./stock.ts"
 
 // The form that adds an item or edits one, and the change it comes to.
 
 export type StockKind = "amount" | "staple"
-export type FormUnit = ShownAmount["unit"]
+export type FormUnit = ReturnType<typeof pantryScaled>["unit"]
 export const formUnits: readonly FormUnit[] = ["g", "kg", "ml", "l", "piece"]
 
 export interface Draft {
@@ -43,7 +43,7 @@ export const emptyDraft = (place: PantryPlace | undefined): Draft => ({
 })
 
 export const draftOf = (item: PantryItem, locale: Locale): Draft => {
-  const shown = item.stock._tag === "Measured" ? displayAmount(item.stock.amount) : undefined
+  const shown = item.stock._tag === "Measured" ? pantryScaled(item.stock.amount) : undefined
   return {
     name: item.name,
     place: item.place,

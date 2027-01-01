@@ -1,4 +1,4 @@
-import type { PantryItem, StapleLevel } from "@refood/domain"
+import { pantryScaled, type PantryItem, type StapleLevel } from "@refood/domain"
 import {
   Button,
   CircleDashed,
@@ -15,7 +15,7 @@ import {
 import { AnimatePresence, motion } from "motion/react"
 import { useEffect, useRef } from "react"
 import { useI18n } from "../../i18n/I18n.tsx"
-import { displayAmount, nextLevel } from "./model/stock.ts"
+import { nextLevel } from "./model/stock.ts"
 import { formatQuantity, itemText } from "./model/words.ts"
 import type { PantryView } from "./usePantryView.ts"
 
@@ -100,7 +100,7 @@ const AmountControl = ({ item, view }: { readonly item: PantryItem; readonly vie
   if (item.stock._tag !== "Measured") return null
   const amount = taps?.target._tag === "Amount" ? taps.target : item.stock.amount
   const usedUp = amount.quantity === 0
-  const shown = displayAmount(amount)
+  const shown = pantryScaled(amount)
   const text = `${formatQuantity(locale, shown.quantity)} ${t.shopping.units[shown.unit]}`
 
   if (!open) {

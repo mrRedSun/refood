@@ -32,22 +32,5 @@ export const stepQuantity = (quantity: number, unit: PantryAmount["unit"], direc
   return Math.min(largestAmount, Math.max(0, next))
 }
 
-export interface ShownAmount {
-  readonly quantity: number
-  readonly unit: "g" | "kg" | "ml" | "l" | "piece"
-}
-
-/** From a thousand, grams read as kilograms and millilitres as litres. */
-export const displayAmount = ({
-  quantity,
-  unit
-}: {
-  readonly quantity: number
-  readonly unit: PantryAmount["unit"]
-}): ShownAmount => {
-  if (unit === "piece" || quantity < 1000) return { quantity, unit }
-  return { quantity: quantity / 1000, unit: unit === "g" ? "kg" : "l" }
-}
-
 /** What one tap on a staple turns its level into. */
 export const nextLevel: Readonly<Record<StapleLevel, StapleLevel>> = { onHand: "low", low: "out", out: "onHand" }

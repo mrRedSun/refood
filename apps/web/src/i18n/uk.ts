@@ -337,8 +337,6 @@ export const uk: Dictionary = {
       empty: "Комора порожня.",
       count: (count) => countOf("uk", count, { one: "позиція", few: "позиції", many: "позицій", other: "позиції" }),
       kinds: { added: "Додано", used: "Використано", set: "Змінено", removed: "Прибрано" },
-      places: { fridge: "Холодильник", freezer: "Морозилка", pantry: "Шафа", spices: "Спеції" },
-      levels: { onHand: "Є", low: "Закінчується", out: "Немає" },
       short: (amount) => `використано на ${amount} більше, ніж було`
     },
     note: {

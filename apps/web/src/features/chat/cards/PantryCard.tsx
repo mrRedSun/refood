@@ -21,8 +21,7 @@ const useStockText = () => {
     const { quantity, unit } = pantryDisplayAmount(kept)
     return `${formatNumber(locale, quantity)} ${t.shopping.units[unit]}`
   }
-  const stock = (held: PantryStock) =>
-    held._tag === "Staple" ? t.chatCards.pantry.levels[held.level] : amount(held.amount)
+  const stock = (held: PantryStock) => (held._tag === "Staple" ? t.pantry.levels[held.level] : amount(held.amount))
   return { amount, stock }
 }
 
@@ -46,7 +45,8 @@ const ChangeRow = ({ change }: { readonly change: PantryLineChange }) => {
         return {
           name: before.name === after.name ? after.name : `${before.name} → ${after.name}`,
           figure: was === is ? is : `${was} → ${is}`,
-          notes: before.place === after.place ? [] : [`${words.places[before.place]} → ${words.places[after.place]}`]
+          notes:
+            before.place === after.place ? [] : [`${t.pantry.places[before.place]} → ${t.pantry.places[after.place]}`]
         }
       }
     }
@@ -103,7 +103,7 @@ const Contents = ({ items }: { readonly items: readonly PantryLine[] }) => {
           const held = shown.filter((item) => item.place === place)
           return held.length === 0 ? null : (
             <div key={place} className="break-inside-avoid pb-2">
-              <h4 className="py-1 text-footnote font-semibold text-text-muted">{words.places[place]}</h4>
+              <h4 className="py-1 text-footnote font-semibold text-text-muted">{t.pantry.places[place]}</h4>
               <ul>
                 {held.map((item, index) => (
                   <li key={index} className="flex items-baseline gap-3 border-t border-border py-2">

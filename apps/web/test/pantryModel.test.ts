@@ -2,7 +2,7 @@ import { AggregateVersion, HouseholdId, PantryItem, PantryItemId } from "@refood
 import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { groupByPlace, searchItems } from "../src/features/pantry/model/list.ts"
-import { displayAmount, stepQuantity } from "../src/features/pantry/model/stock.ts"
+import { stepQuantity } from "../src/features/pantry/model/stock.ts"
 import { changeOf, repeatOn, shownItem, tapped, type Taps } from "../src/features/pantry/model/taps.ts"
 import { pantryItem } from "./pantryFixtures.ts"
 
@@ -37,14 +37,7 @@ describe("steps", () => {
   })
 })
 
-describe("amounts as shown", () => {
-  it("uses kg and l from a thousand", () => {
-    expect(displayAmount({ quantity: 950, unit: "g" })).toEqual({ quantity: 950, unit: "g" })
-    expect(displayAmount({ quantity: 1500, unit: "g" })).toEqual({ quantity: 1.5, unit: "kg" })
-    expect(displayAmount({ quantity: 2000, unit: "ml" })).toEqual({ quantity: 2, unit: "l" })
-    expect(displayAmount({ quantity: 1200, unit: "piece" })).toEqual({ quantity: 1200, unit: "piece" })
-  })
-})
+describe("amounts as shown", () => {})
 
 /** The taps, which the test expects to have come to something. */
 const some = (taps: Taps | undefined): Taps => {

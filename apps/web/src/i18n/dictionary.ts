@@ -279,8 +279,6 @@ export interface Dictionary {
       readonly empty: string
       readonly count: (count: number) => string
       readonly kinds: Readonly<Record<PantryChangeKind, string>>
-      readonly places: Readonly<Record<PantryPlace, string>>
-      readonly levels: Readonly<Record<StapleLevel, string>>
       /** How much more was used than there was. */
       readonly short: (amount: string) => string
     }

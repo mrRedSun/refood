@@ -80,10 +80,25 @@ export const pantryChangeKind = (change: PantryLineChange): PantryChangeKind => 
   }
 }
 
-/** A kept amount as a card writes it: from a thousand grams or millilitres on, in kilograms or litres. */
-export const pantryDisplayAmount = ({ quantity, unit }: PantryAmount): Amount => {
+/**
+ * A Pantry amount as people read it: from a thousand grams or millilitres on, in kilograms or litres.
+ * Takes a plain number, since an amount being stepped down may have reached zero.
+ */
+export const pantryScaled = ({
+  quantity,
+  unit
+}: {
+  readonly quantity: number
+  readonly unit: PantryAmount["unit"]
+}) => {
   if (unit === "piece" || quantity < 1000) return { quantity, unit }
-  return { quantity: PositiveQuantity.make(quantity / 1000), unit: unit === "g" ? "kg" : "l" }
+  return { quantity: quantity / 1000, unit: unit === "g" ? ("kg" as const) : ("l" as const) }
+}
+
+/** A kept amount as a card writes it. */
+export const pantryDisplayAmount = (amount: PantryAmount): Amount => {
+  const { quantity, unit } = pantryScaled(amount)
+  return { quantity: PositiveQuantity.make(quantity), unit }
 }
 
 /** What a `Pantry` card shows: what a call changed, or what there is. */
