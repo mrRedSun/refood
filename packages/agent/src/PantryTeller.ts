@@ -4,6 +4,7 @@ import {
   clipText,
   HouseholdContextSource,
   type HouseholdSnapshot,
+  leftOutParts,
   type Locale,
   mergePantryChanges,
   type NamedPantryChange,
@@ -28,7 +29,7 @@ import { randomUUID } from "node:crypto"
 import { defaultTurnLimits, type TurnLimits } from "./AgentRuntime.ts"
 import { diagnose } from "./Diagnosis.ts"
 import { askModel, type ModelTools, modelTool, type ToolRequest } from "./ModelStep.ts"
-import { alreadyRecorded, notNamed, pantryBlock, recordedNote, refusedAgainLog } from "./PantryPrompt.ts"
+import { alreadyRecorded, notNamed, notRecorded, pantryBlock, recordedNote, refusedAgainLog } from "./PantryPrompt.ts"
 import { quotingRule } from "./Quoting.ts"
 import { pantryRules } from "./skills/pantry.ts"
 
@@ -122,6 +123,12 @@ const hearing = () => {
   }
 }
 
+/** The names a run wrote foods under. */
+const namesOf = (recorded: readonly NamedPantryChange[]): readonly string[] =>
+  recorded.flatMap((change) =>
+    change._tag === "Set" && change.rename !== null ? [change.name, change.rename] : [change.name]
+  )
+
 const refused = (result: string): Effect.Effect<Answer> => Effect.succeed({ isFailure: true, result })
 
 const refusedAgain = (heard: ReturnType<typeof hearing>, result: string): Effect.Effect<Answer> =>
@@ -166,6 +173,7 @@ export class PantryTeller extends Context.Service<
           session: Session,
           assembled: Prompt.Prompt,
           message: string,
+          held: readonly string[],
           heard: ReturnType<typeof hearing>
         ) =>
           Effect.gen(function* () {
@@ -186,7 +194,7 @@ export class PantryTeller extends Context.Service<
                 return refused(clearsTooMuch)
               }
               const asked = call.name === updatePantryToolName ? pantryChangesIn(input) : []
-              const recorded = heard.recorded().map((change) => change.name)
+              const recorded = namesOf(heard.recorded())
               const rewritten = rewrittenPantryFoods(heard.recorded(), asked)
               if (rewritten.length > 0) {
                 return refusedAgain(heard, alreadyRecorded(rewritten))
@@ -208,11 +216,12 @@ export class PantryTeller extends Context.Service<
                     return { isFailure: true, result: content }
                   }
                   heard.record(asked, result.pantry ?? [])
-                  const written = heard.recorded().map((change) => change.name)
-                  return {
-                    isFailure: false,
-                    result: written.length === 0 ? content : `${content}${recordedNote(written)}`
+                  const written = namesOf(heard.recorded())
+                  if (written.length === 0) {
+                    return { isFailure: false, result: content }
                   }
+                  const left = leftOutParts(message, written, held).map((part) => part.text)
+                  return { isFailure: false, result: `${content}${recordedNote(written, left)}` }
                 }),
                 Effect.timeoutOrElse({
                   duration: limits.toolTimeout,
@@ -292,9 +301,10 @@ export class PantryTeller extends Context.Service<
             },
             { role: "user", content: told.text }
           ])
+          const held = pantry.map((item) => item.name)
           const heard = hearing()
           const { failed, checkpoint } = yield* tools.turn({ ...viewer, locale: told.locale }, (session) =>
-            converse(session, prompt, told.text, heard).pipe(
+            converse(session, prompt, told.text, held, heard).pipe(
               Effect.timeout(limits.turnTimeout),
               Effect.as(false),
               Effect.catch((error) =>
@@ -322,12 +332,17 @@ export class PantryTeller extends Context.Service<
             return PantryTold.cases.Unchanged.make({ words: heard.gaveUp() || words === "" ? fallback : words })
           }
           const { pantry: items } = yield* load(viewer).pipe(Effect.orDie)
-          const remark = clipped(heard.remark())
+          const remark = failed ? "" : clipped(heard.remark())
+          // The chef's own words win; without them code says what it is sure was left out.
+          const missed = leftOutParts(told.text, namesOf(heard.recorded()), held).flatMap((part) =>
+            part.certain ? [part.text] : []
+          )
+          const words = remark !== "" ? remark : missed.length === 0 ? "" : notRecorded(missed, told.locale)
           return PantryTold.cases.Changed.make({
             checkpointId: checkpoint.value,
             items,
             changed: mergePantryChanges(heard.changed()),
-            words: remark === "" || failed ? Option.none() : Option.some(remark)
+            words: words === "" ? Option.none() : Option.some(words)
           })
         })
 
