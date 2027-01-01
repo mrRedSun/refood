@@ -75,6 +75,8 @@ export type Estimate =
   | "edibleShare"
   /** The food's figures, or a weight of it, are the model's estimate. */
   | "modelEstimate"
+  /** Oil or fat the food is fried in, counted only for what the food takes up. */
+  | "fryingOil"
 
 /** Whose figures an ingredient is counted with: its own, or its food's. */
 export type FigureSource = { readonly _tag: "Written" } | { readonly _tag: "Food"; readonly food: Food }
@@ -187,7 +189,8 @@ const byFood = (ingredient: Ingredient, match: FoodMatch): IngredientNutrition =
 
 /**
  * The nutrition of one ingredient line. Figures written on the line itself stand; else those of the
- * food it names. Amounts are counted as listed, oil for frying included.
+ * food it names. Amounts are counted as listed, oil for frying included: `lineNutrition` counts a
+ * line within its Recipe.
  */
 export const ingredientNutrition = (ingredient: Ingredient, foods: FoodLookup): IngredientNutrition => {
   const match = foods(ingredient)
@@ -212,6 +215,48 @@ export const ingredientNutrition = (ingredient: Ingredient, foods: FoodLookup): 
   )
 }
 
+/** Fat that fried food plausibly takes up, per serving: about a tablespoon. */
+export const fryingOilTakenUpG = 15
+
+/**
+ * More fat per serving than a dish that is only sautéed in it or dressed with it holds; past it, a
+ * line that a frying step uses is the medium the food is fried in.
+ */
+const fryingMediumOverG = 40
+
+/** A step that fries, in English or Ukrainian: fry, deep-fry, smazhyty, obsmazhyty, fryt'yur. */
+const frying = /\bfr(?:y|ies|ied|ying)\b|deep[- ]?fr|фритюр|смаж/iu
+
+/** Whether a counted line is nearly all fat, as oil, lard, ghee and tallow are. */
+const isFat = ({ kcal, fatG }: NutritionTotals): boolean => fatG > 0 && fatG * 9 >= kcal * 0.95
+
+/**
+ * The nutrition of the line at `index` of a Recipe. Oil or fat that a frying step uses, in more than
+ * a dish holds, counts only for what the food takes up, `fryingOilTakenUpG` a serving, and is
+ * marked as an estimate. The amount itself stays as listed, for the ingredients and the shopping.
+ */
+export const lineNutrition = (
+  content: Pick<RecipeContent, "ingredients" | "steps"> & { readonly servings: number },
+  index: number,
+  foods: FoodLookup
+): IngredientNutrition => {
+  const ingredient = content.ingredients[index]
+  if (ingredient === undefined) {
+    return uncounted("noFood")
+  }
+  const found = ingredientNutrition(ingredient, foods)
+  if (found._tag === "Uncounted" || !isFat(found.totals)) {
+    return found
+  }
+  const using = content.steps.filter((step) => (step.uses ?? []).some((use) => use.ingredient === index))
+  const fried = (using.length > 0 ? using : content.steps).some((step) => frying.test(step.text))
+  const keep = (fryingOilTakenUpG * content.servings) / found.totals.fatG
+  if (!fried || found.totals.fatG <= fryingMediumOverG * content.servings) {
+    return found
+  }
+  return { ...found, totals: scaleTotals(found.totals, keep), estimates: [...found.estimates, "fryingOil"] }
+}
+
 const totalOf = (totals: NutritionTotals, approximate: boolean, missing: readonly string[]): MacroTotal => {
   const [first, ...rest] = missing
   return first === undefined
@@ -230,10 +275,13 @@ export const combine = (parts: readonly MacroTotal[]): MacroTotal =>
   )
 
 /** The whole Recipe's nutrition, computed from its ingredients. */
-export const recipeTotal = (content: Pick<RecipeContent, "ingredients">, foods: FoodLookup): MacroTotal =>
+export const recipeTotal = (
+  content: Pick<RecipeContent, "ingredients" | "steps" | "servings">,
+  foods: FoodLookup
+): MacroTotal =>
   combine(
-    content.ingredients.map((ingredient) => {
-      const line = ingredientNutrition(ingredient, foods)
+    content.ingredients.map((ingredient, index) => {
+      const line = lineNutrition(content, index, foods)
       return line._tag === "Counted"
         ? totalOf(line.totals, line.estimates.length > 0, [])
         : totalOf(zeroTotals, false, [ingredient.name])
@@ -255,7 +303,7 @@ export const average = (parts: readonly MacroTotal[]): MacroTotal =>
  * `servingMacros`, which applies it.
  */
 export const servingTotal = (
-  content: Pick<RecipeContent, "ingredients" | "servings">,
+  content: Pick<RecipeContent, "ingredients" | "steps" | "servings">,
   foods: FoodLookup,
   servings: PositiveQuantity = oneServing
 ): MacroTotal => portionOf(recipeTotal(content, foods), servings / content.servings)

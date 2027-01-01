@@ -7,6 +7,8 @@ import {
   ingredientGrams,
   Ingredient,
   ingredientNutrition,
+  lineNutrition,
+  fryingOilTakenUpG,
   MacroTotal,
   type NutritionTotals,
   PositiveQuantity,
@@ -295,5 +297,80 @@ describe("what a stated weight and a hand-written figure are worth", () => {
       referenceFoods
     )
     assert.deepStrictEqual(estimates(line), ["amount"])
+  })
+})
+
+describe("oil for frying", () => {
+  const reference = referenceFoods
+  const dish = (
+    oil: { quantity: number; unit: string },
+    steps: readonly { text: string; uses?: readonly { ingredient: number }[] }[],
+    servings = 4
+  ) =>
+    Schema.decodeUnknownSync(RecipeContent)({
+      title: "Fried potatoes",
+      locale: "en",
+      servings,
+      ingredients: [
+        { name: "potatoes", amount: { quantity: 800, unit: "g" }, confidence: null, grams: null, nutrition: null },
+        { name: "sunflower oil", amount: oil, confidence: null, grams: null, nutrition: null }
+      ],
+      steps: steps.map((step) => ({ timerSeconds: null, ...step }))
+    })
+  const oilOf = (content: RecipeContent) => lineNutrition(content, 1, reference)
+  const eaten = (content: RecipeContent) => {
+    const found = oilOf(content)
+    return found._tag === "Counted" ? { fatG: found.totals.fatG, estimates: found.estimates } : undefined
+  }
+
+  it("counts only what the food takes up of a deep-frying medium, and marks it", () => {
+    const fried = dish({ quantity: 500, unit: "ml" }, [
+      { text: "Deep-fry the potatoes in hot oil.", uses: [{ ingredient: 1 }] }
+    ])
+    const found = eaten(fried)
+    close(found?.fatG ?? 0, fryingOilTakenUpG * 4)
+    assert.include(found?.estimates ?? [], "fryingOil")
+    const whole = recipeTotal(fried, reference)
+    assert.isTrue(whole.approximate)
+    // A serving holds the potatoes and about a tablespoon of oil, not a quarter of half a litre.
+    assert.isBelow(servingTotal(fried, reference).totals.kcal, 400)
+  })
+
+  it("reads a Ukrainian step, and steps with no uses recorded", () => {
+    const fried = dish({ quantity: 300, unit: "ml" }, [{ text: "Обсмажте картоплю в олії до золотистого кольору." }])
+    close(eaten(fried)?.fatG ?? 0, fryingOilTakenUpG * 4)
+  })
+
+  it("counts oil that stays in the dish in full: a little for sautéing, a dressing, or no frying at all", () => {
+    const sauteed = dish({ quantity: 2, unit: "tbsp" }, [
+      { text: "Fry the potatoes in the oil.", uses: [{ ingredient: 1 }] }
+    ])
+    assert.notInclude(eaten(sauteed)?.estimates ?? [], "fryingOil")
+    const dressing = dish({ quantity: 200, unit: "ml" }, [
+      { text: "Whisk the oil into a dressing.", uses: [{ ingredient: 1 }] }
+    ])
+    assert.notInclude(eaten(dressing)?.estimates ?? [], "fryingOil")
+    const full = ingredientNutrition(dressing.ingredients[1] ?? line("x", null), reference)
+    assert.deepStrictEqual(oilOf(dressing), full)
+    // Only the steps that use the oil say what it is for.
+    const elsewhere = dish({ quantity: 200, unit: "ml" }, [
+      { text: "Fry the onion.", uses: [{ ingredient: 0 }] },
+      { text: "Pour the oil over the salad.", uses: [{ ingredient: 1 }] }
+    ])
+    assert.notInclude(eaten(elsewhere)?.estimates ?? [], "fryingOil")
+  })
+
+  it("leaves a fatty food that is not nearly all fat alone", () => {
+    const content = Schema.decodeUnknownSync(RecipeContent)({
+      title: "Fried eggs",
+      locale: "en",
+      servings: 1,
+      ingredients: [
+        { name: "egg", amount: { quantity: 500, unit: "g" }, confidence: null, grams: null, nutrition: null }
+      ],
+      steps: [{ text: "Fry the eggs.", timerSeconds: null, uses: [{ ingredient: 0 }] }]
+    })
+    const found = lineNutrition(content, 0, reference)
+    assert.isTrue(found._tag === "Counted" && !found.estimates.includes("fryingOil"))
   })
 })

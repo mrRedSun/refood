@@ -23,6 +23,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
+    "2027-01-02",
+    "fixed",
+    "frying-oil-calories",
+    "Calories no longer count all the oil a dish is fried in, only what the food takes up, and the figure is marked as approximate.",
+    "Калорії більше не враховують усю олію, у якій смажать, а лише ту, що вбирає їжа, і таке число позначено як приблизне."
+  ),
+  note(
     "2027-01-01",
     "better",
     "cart-change-details",
