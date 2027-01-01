@@ -131,6 +131,15 @@ describe("offering to install", () => {
     expect(prompt).toHaveBeenCalledOnce()
   })
 
+  it("is the row alone on Profile", async () => {
+    const { store, offer } = browser()
+    const { router } = await open(store)
+    offer()
+    await act(() => router.navigate({ to: "/profile" }))
+    await screen.findByRole("button", { name: /^Install refood/ })
+    await gone()
+  })
+
   it("is only in Profile on a desktop", async () => {
     mediaQueries({ desktop: true })
     const { store, offer } = browser()

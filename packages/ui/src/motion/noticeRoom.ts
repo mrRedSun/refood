@@ -29,16 +29,26 @@ const isAtEnd = (box: Element): boolean => box.scrollHeight - box.clientHeight -
 
 let following: number | undefined
 
-/** Keeps each box at its end, frame by frame until `until`, unless its reader scrolls away. */
-const follow = (held: ReadonlyMap<Element, number>, until: number) => {
-  const still = new Map<Element, number>()
-  for (const [box, left] of held) {
-    if (box.scrollTop < left - 1 && !isAtEnd(box)) continue
+/** A box that was at its end: where it was left, and the content that holds it there. */
+interface Held {
+  readonly box: Element
+  readonly content: Element
+  readonly left: number
+}
+
+/**
+ * Keeps each box at its end, frame by frame until `until`, unless its reader scrolls away or the
+ * content leaves the page: the document stays the scroller of whatever screen comes next.
+ */
+const follow = (held: readonly Held[], until: number) => {
+  const still: Held[] = []
+  for (const { box, content, left } of held) {
+    if (!content.isConnected || (box.scrollTop < left - 1 && !isAtEnd(box))) continue
     box.scrollTop = box.scrollHeight
-    still.set(box, box.scrollTop)
+    still.push({ box, content, left: box.scrollTop })
   }
   following =
-    still.size > 0 && performance.now() < until
+    still.length > 0 && performance.now() < until
       ? window.requestAnimationFrame(() => {
           follow(still, until)
         })
@@ -50,12 +60,10 @@ export type Room = "--notice-room" | "--card-room"
 
 /** Takes room for something `height` pixels high, or gives all of it back for none. */
 export const setRoom = (room: Room, height: number) => {
-  const held = new Map(
-    [...document.querySelectorAll(holdsEnd)]
-      .map(scrollerOf)
-      .filter(isAtEnd)
-      .map((box) => [box, box.scrollTop])
-  )
+  const held = [...document.querySelectorAll(holdsEnd)].flatMap((content): Held[] => {
+    const box = scrollerOf(content)
+    return isAtEnd(box) ? [{ box, content, left: box.scrollTop }] : []
+  })
   const motion = motionOf()
   const { style } = document.documentElement
   style.setProperty("--notice-motion", motion)

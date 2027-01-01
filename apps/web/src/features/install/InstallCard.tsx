@@ -38,7 +38,7 @@ export const InstallCard = () => {
   const away = reduced ? { opacity: 0 } : { opacity: 0, y: 16 }
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-(--tabs-room) z-20 px-3">
+    <div className="pointer-events-none fixed inset-x-0 bottom-(--tabs-room) z-20 px-3 pb-2">
       <AnimatePresence>
         {shown ? (
           <motion.div

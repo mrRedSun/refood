@@ -232,6 +232,41 @@ describe("Toast", () => {
     reading.remove()
   })
 
+  it("lets go of a box once its conversation has left it, as for another screen", async () => {
+    cardHeight(52)
+    // The document stays the scroller from screen to screen. This conversation is too short to scroll.
+    const box = document.createElement("div")
+    box.style.overflowY = "auto"
+    box.innerHTML = "<div data-holds-end></div>"
+    let height = 400
+    Object.defineProperty(box, "clientHeight", { get: () => 400 })
+    Object.defineProperty(box, "scrollHeight", { get: () => height })
+    // As a browser does, which happy-dom does not: no scrolling past the end.
+    let top = 0
+    Object.defineProperty(box, "scrollTop", {
+      get: () => top,
+      set: (to: number) => {
+        top = Math.min(to, height - 400)
+      }
+    })
+    document.body.append(box)
+
+    render(<Toast open id={1} message="Готово" onDismiss={() => undefined} />)
+    // The next screen is longer, and opens at its top.
+    box.replaceChildren()
+    height = 1400
+    box.scrollTop = 0
+    await act(
+      () =>
+        new Promise((done) => {
+          window.setTimeout(done, 80)
+        })
+    )
+
+    expect(box.scrollTop).toBe(0)
+    box.remove()
+  })
+
   it("dismisses itself after its duration", () => {
     vi.useFakeTimers()
     const onDismiss = vi.fn()

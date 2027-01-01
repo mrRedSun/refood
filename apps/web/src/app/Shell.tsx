@@ -93,7 +93,8 @@ export const Shell = () => {
           <Outlet />
         </main>
       </div>
-      {page ? null : <InstallCard />}
+      {/* Profile has its own row for it, and one offer on a screen is enough. */}
+      {page || active === "profile" ? null : <InstallCard />}
       {page ? null : (
         <TabBar
           className="fixed inset-x-0 bottom-0 z-30"
