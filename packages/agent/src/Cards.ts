@@ -40,6 +40,13 @@ export const cardSubject = (card: ToolCard): Option.Option<string> => {
   }
 }
 
+/** The cart's names add up over a turn: a button may need any product that any of them named. */
+const withNamed = (before: ToolCard | undefined, next: ToolCard): ToolCard => {
+  if (before?._tag !== "CartNames" || next._tag !== "CartNames") return next
+  const products = new Map([...before.products, ...next.products].map((product) => [product.productId, product]))
+  return { ...next, products: [...products.values()] }
+}
+
 /**
  * A turn's cards. What a read-only tool found is held back until the answer is complete, and dropped
  * when the turn changed or suggested something, so a card never appears and then vanishes.
@@ -61,7 +68,7 @@ export const makeTurnCards = () => {
     if (Option.isSome(subject)) {
       subjects.set(subject.value, id)
     }
-    return ChatCard.make({ id, card })
+    return ChatCard.make({ id, card: withNamed(cards.get(id)?.card, card) })
   }
   /** Shows a card now. `placeholder` is an id a client already holds a place under. */
   const put = (card: ToolCard, placeholder: Option.Option<ChatCardId> = Option.none()): ChatCard => {

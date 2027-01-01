@@ -46,6 +46,11 @@ export class TaintedTurnToolRefused extends Schema.TaggedError<TaintedTurnToolRe
   tool: Schema.String
 }) {}
 
+/** A cart change that would wait for a tap, with a product refood cannot name to the Member. */
+export class ProposalUnnamed extends Schema.TaggedError<ProposalUnnamed>()("ProposalUnnamed", {
+  productIds: Schema.Array(Schema.String)
+}) {}
+
 /** A change asked for while a photo is being read, which has no button to offer in its place. */
 export class PhotoTurnToolRefused extends Schema.TaggedError<PhotoTurnToolRefused>()("PhotoTurnToolRefused", {
   tool: Schema.String
@@ -69,6 +74,7 @@ export type ToolFailure =
   | MissingScope
   | TaintedTurnToolRefused
   | PhotoTurnToolRefused
+  | ProposalUnnamed
   | UnknownTool
   | InvalidToolInput
   | TargetWeekNotEmpty
@@ -115,6 +121,8 @@ export const describeFailure = (failure: ToolFailure): string => {
       return `This token lacks the scope ${failure.scopes.join(", ")}. Ask the Member to connect again and grant it.`
     case "TaintedTurnToolRefused":
       return `${failure.tool} is refused because this turn read imported or outside content. Propose the change and let the Member apply it in the app.`
+    case "ProposalUnnamed":
+      return `Not proposed, and nothing was changed: there is no name for ${listed(failure.productIds)}, so the Member cannot be told what would change. Find these products with silpo_search_products and call again with the ids it answers. If you cannot, tell the Member so.`
     case "ChatPhotoNotFound":
       return "That photo is no longer in the chat."
     case "PhotoTurnToolRefused":

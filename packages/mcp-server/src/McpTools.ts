@@ -182,6 +182,18 @@ export class McpTools extends Context.Service<
             return yield* tool.execute(input, context(tool))
           })
 
+        const failed = (failure: ToolFailure, cards: readonly ToolCard[] = []): ToolResult => ({
+          isError: true,
+          content: { error: failure._tag, message: describeFailure(failure) },
+          untrusted: false,
+          cards
+        })
+
+        const proposalCards = (name: string, input: unknown): Effect.Effect<readonly ToolCard[], ToolFailure> => {
+          const tool = byName.get(name)
+          return tool?.proposal === undefined ? Effect.succeed([]) : tool.proposal(input, context(tool))
+        }
+
         const call = (name: string, input: unknown): Effect.Effect<ToolResult> =>
           run(name, input).pipe(
             Effect.tap((output) => (output.untrusted ? Ref.set(marked, true) : Effect.void)),
@@ -193,6 +205,9 @@ export class McpTools extends Context.Service<
               ...(output.changes === undefined ? {} : { changes: output.changes }),
               ...(output.pantry === undefined ? {} : { pantry: output.pantry })
             })),
+            Effect.catchTag("TaintedTurnToolRefused", (refused) =>
+              Effect.map(proposalCards(name, input), (cards) => failed(refused, cards))
+            ),
             // Defects (a database that is down, a bug) become one opaque failure, logged by name only.
             Effect.catchCauseIf(
               (cause) => !Cause.hasFails(cause) && !Cause.hasInterrupts(cause),
@@ -205,14 +220,7 @@ export class McpTools extends Context.Service<
                   Effect.andThen(Effect.fail(new ToolCrashed()))
                 )
             ),
-            Effect.catch((failure) =>
-              Effect.succeed({
-                isError: true,
-                content: { error: failure._tag, message: describeFailure(failure) },
-                untrusted: false,
-                cards: []
-              })
-            ),
+            Effect.catch((failure) => Effect.succeed(failed(failure))),
             Effect.withSpan("McpTools.call", { attributes: { tool: name } })
           )
 

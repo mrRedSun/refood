@@ -68,6 +68,11 @@ export interface ToolDefinition {
   /** The web app can offer a refused call as a button (see `photoRefusal`). */
   readonly proposable: boolean
   readonly heldAfterPhoto: boolean
+  /**
+   * For a refused call the Member may still tap: the cards that name what it would change. It fails
+   * when that cannot be named, and then nothing is proposed.
+   */
+  readonly proposal?: (input: unknown, context: CallContext) => Effect.Effect<readonly ToolCard[], ToolFailure>
   readonly execute: (input: unknown, context: CallContext) => Effect.Effect<ToolOutput, ToolFailure>
 }
 
@@ -124,8 +129,10 @@ export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definiti
    */
   readonly correction?: string
   readonly run: (input: S["Type"], context: CallContext) => Effect.Effect<ToolOutput, ToolFailure>
+  /** `ToolDefinition.proposal`, over the decoded input. */
+  readonly proposal?: (input: S["Type"], context: CallContext) => Effect.Effect<readonly ToolCard[], ToolFailure>
 }): ToolDefinition => {
-  const { correction } = definition
+  const { correction, proposal } = definition
   const decode = Schema.decodeUnknownEffect(definition.input)
   /** A model that wrote a hundred wrong keys is told of the first few. */
   const refusedInput = (error: Schema.SchemaError) =>
@@ -133,6 +140,10 @@ export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definiti
       detail:
         correction === undefined ? error.message : `${clipText(error.message, 600, { ellipsis: "…" })}\n${correction}`
     })
+  const parsed = (input: unknown) =>
+    decode(input, { onExcessProperty: "error", errors: correction === undefined ? "first" : "all" }).pipe(
+      Effect.mapError(refusedInput)
+    )
   return {
     name: definition.name,
     description: definition.description,
@@ -144,11 +155,13 @@ export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definiti
     proposable: definition.proposable ?? false,
     heldAfterPhoto: definition.heldAfterPhoto ?? false,
     offeredTo: definition.offeredTo ?? "both",
-    execute: (input, context) =>
-      decode(input, { onExcessProperty: "error", errors: correction === undefined ? "first" : "all" }).pipe(
-        Effect.mapError(refusedInput),
-        Effect.flatMap((decoded) => definition.run(decoded, context))
-      )
+    ...(proposal === undefined
+      ? {}
+      : {
+          proposal: (input: unknown, context: CallContext) =>
+            Effect.flatMap(parsed(input), (decoded) => proposal(decoded, context))
+        }),
+    execute: (input, context) => Effect.flatMap(parsed(input), (decoded) => definition.run(decoded, context))
   }
 }
 

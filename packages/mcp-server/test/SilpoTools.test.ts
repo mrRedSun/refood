@@ -209,6 +209,64 @@ describe("filling the cart", () => {
   })
 })
 
+describe("a cart change that waits for a tap", () => {
+  const proposed = (productIds: readonly string[]) =>
+    Effect.flatMap(McpTools, (tools) =>
+      tools.turn(home, (session) =>
+        Effect.gen(function* () {
+          yield* session.call("silpo_search_products", { queries: ["молоко"] })
+          yield* session.markUntrusted
+          return yield* session.call("silpo_sync_cart", {
+            items: productIds.map((productId) => ({ productId, quantity: 1 })),
+            mode: "set"
+          })
+        })
+      )
+    )
+  /** A cart that holds more than is asked for, so the change lowers it and waits. */
+  const lowering = () => {
+    const world = makeWorld()
+    world.cart.set(SilpoProductId.make("id-milk"), 5)
+    return world
+  }
+  const searched = {
+    searchProductsBatch: (queries: readonly string[]) =>
+      Effect.succeed({ found: queries.map(() => [product("milk")]), slotPassed: false })
+  }
+
+  it.effect("carries the name of a product only a search answered with, and writes nothing", () => {
+    const world = lowering()
+    return run(
+      world,
+      Effect.gen(function* () {
+        const result = yield* proposed(["id-milk"])
+
+        assert.include(JSON.stringify(result.content), "TaintedTurnToolRefused")
+        assert.deepStrictEqual(result.cards, [
+          { _tag: "CartNames", products: [{ productId: SilpoProductId.make("id-milk"), title: "milk" }] }
+        ])
+        assert.deepStrictEqual([...world.cart.values()], [5])
+      }),
+      searched
+    )
+  })
+
+  it.effect("is not proposed while a product of it has no name", () =>
+    run(
+      lowering(),
+      Effect.gen(function* () {
+        const result = yield* proposed(["id-milk", "id-unknown"])
+
+        assert.isTrue(result.isError)
+        assert.include(JSON.stringify(result.content), "ProposalUnnamed")
+        assert.include(JSON.stringify(result.content), "id-unknown")
+        assert.deepStrictEqual(result.cards, [])
+      }),
+      searched
+    )
+  )
+})
+
 describe("naming the cart's lines after a restart", () => {
   it.effect("looks a line up by the article code the cart gives, and takes its bare name otherwise", () => {
     const coded = SilpoProductId.make("id-milk")

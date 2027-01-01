@@ -69,6 +69,9 @@ export interface Messages {
   readonly undo: string
   /** A button that applies a change the agent proposed, by the tool that would make it. */
   readonly apply: (tool: string) => string
+  readonly cartProposed: string
+  readonly cartRemove: (product: string) => string
+  readonly cartUnnamed: string
   readonly expiredAction: string
   readonly undone: Readonly<Record<UndoOutcome, string>>
   readonly units: Readonly<Record<Unit, string>>
@@ -211,6 +214,10 @@ const en: Messages = {
   shortened: "Shortened to fit Telegram.",
   undo: "Undo",
   apply: (tool) => `Apply: ${actionsEn.get(tool) ?? "the proposed change"}`,
+  cartProposed: "Proposed for the Silpo cart, not changed yet:",
+  cartRemove: (product) => `remove “${product}”`,
+  cartUnnamed:
+    "The proposed Silpo cart change has a product without a name, so it cannot be applied. Ask me to find the products again.",
   expiredAction: "This button is no longer active.",
   undone: {
     undone: "Undone.",
@@ -349,6 +356,10 @@ const uk: Messages = {
   shortened: "Скорочено, щоб уміститися в Telegram.",
   undo: "Скасувати",
   apply: (tool) => `Застосувати: ${actionsUk.get(tool) ?? "запропоновану зміну"}`,
+  cartProposed: "Пропозиція для кошика Silpo, ще нічого не змінено:",
+  cartRemove: (product) => `прибрати «${product}»`,
+  cartUnnamed:
+    "У запропонованій зміні кошика Silpo є товар без назви, тому застосувати її не можна. Попросіть мене знайти товари ще раз.",
   expiredAction: "Ця кнопка вже не діє.",
   undone: {
     undone: "Скасовано.",
