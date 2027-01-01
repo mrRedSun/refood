@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
     "better",
+    "chef-saves-own-recipes",
+    "The chef now saves the notes and recipes you ask for by itself, and asks you to tap a button only after reading an imported recipe.",
+    "Шеф тепер сам зберігає нотатки й рецепти, про які ви просите, і просить натиснути кнопку лише після того, як прочитав імпортований рецепт."
+  ),
+  note(
+    "2027-01-01",
+    "better",
     "photo-when-opened",
     "A Recipe without a photo now gets one when you open it, unless you removed its photo yourself.",
     "Рецепт без фото тепер отримує його, коли ви його відкриваєте, якщо тільки ви не прибрали фото самі."

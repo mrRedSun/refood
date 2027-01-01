@@ -4,7 +4,7 @@ import { Effect, Option, Schema } from "effect"
 import { type Browser, json } from "./support/Browser.ts"
 import { hasTestDatabase } from "./support/Database.ts"
 import { callsTool, says } from "./support/ScriptedModel.ts"
-import { createRecipe, E2e, events, inHousehold, person } from "./support/World.ts"
+import { E2e, events, importedRecipe, inHousehold, person } from "./support/World.ts"
 
 // An import that refood's own chat starts saves its Recipe by itself; one an outside client starts
 // over `/mcp` keeps the draft for that client to save.
@@ -114,7 +114,7 @@ describe.skipIf(!hasTestDatabase)("imports started from a chat or over /mcp", ()
       Effect.gen(function* () {
         const { model } = yield* E2e
         const { browser } = yield* inHousehold(person("Olena"), "Kovals")
-        const recipe = yield* createRecipe(browser)
+        const recipe = yield* importedRecipe(browser, model)
         model.script(
           callsTool("get_recipe", { id: recipe.id }),
           callsTool("import_recipe_from_url", { url: page }),

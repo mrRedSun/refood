@@ -78,7 +78,7 @@ const seed = Effect.gen(function* () {
     `
   }
   yield* Effect.flatMap(RecipeRepository, (recipes) => recipes.create(content)).pipe(
-    Effect.provideService(ChangeContext, { checkpoint: Option.none() }),
+    Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" }),
     Effect.provide(RecipeRepositoryLive.pipe(Layer.provide(Layer.succeed(HouseholdScope, home))))
   )
 })

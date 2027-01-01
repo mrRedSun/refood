@@ -265,7 +265,8 @@ const kitchen = (today: IsoDate) => {
         : Schema.decodeUnknownSync(RecipeContent)({ title, locale: "uk", servings: 4, ingredients: [], steps: [] }),
     image: Option.none(),
     authorId: owner.memberId,
-    revisedAt: DateTime.makeUnsafe(0)
+    revisedAt: DateTime.makeUnsafe(0),
+    origin: "member" as const
   }))
   const revised: RecipeContent[] = []
   const plans: WeeklyPlan[] = []

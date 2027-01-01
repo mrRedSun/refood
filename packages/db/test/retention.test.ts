@@ -51,7 +51,7 @@ const seedHousehold = (scope: typeof home, subject: string) =>
     `
   })
 
-const inApp = Effect.provideService(ChangeContext, { checkpoint: Option.none() })
+const inApp = Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" })
 
 describe.skipIf(!hasTestDatabase)("purgeExpired", () => {
   layer(TestDatabase)((it) => {
@@ -71,12 +71,14 @@ describe.skipIf(!hasTestDatabase)("purgeExpired", () => {
 
             const oldTurn = yield* checkpoints.open
             const recipe = yield* Effect.provideService(recipes.create(salad), ChangeContext, {
-              checkpoint: Option.some(oldTurn)
+              checkpoint: Option.some(oldTurn),
+              origin: "chef"
             })
             yield* checkpoints.close(oldTurn, Option.none())
             const recentTurn = yield* checkpoints.open
             yield* Effect.provideService(notes.create("Майонез домашній"), ChangeContext, {
-              checkpoint: Option.some(recentTurn)
+              checkpoint: Option.some(recentTurn),
+              origin: "chef"
             })
             yield* checkpoints.close(recentTurn, Option.none())
             const abandoned = yield* checkpoints.open
@@ -202,7 +204,7 @@ describe.skipIf(!hasTestDatabase)("purgeExpired", () => {
             const note = yield* inApp(notes.create("Духовка гріє сильніше справа"))
             const recipe = yield* inApp(recipes.create(salad))
             const turn = yield* checkpoints.open
-            const inTurn = Effect.provideService(ChangeContext, { checkpoint: Option.some(turn) })
+            const inTurn = Effect.provideService(ChangeContext, { checkpoint: Option.some(turn), origin: "chef" })
             yield* inTurn(notes.remove(note.id, note.version))
             yield* inTurn(recipes.remove(recipe.id, recipe.version))
             yield* checkpoints.close(turn, Option.none())

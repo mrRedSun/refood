@@ -136,6 +136,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         yield* sql`DROP TABLE food_estimates, food_estimate_asks`
         yield* sql`ALTER TABLE chat_messages DROP COLUMN checkpoint_id`
         yield* sql`ALTER TABLE chat_cards DROP COLUMN applied_checkpoint_id`
+        yield* sql`ALTER TABLE recipe_revisions DROP COLUMN origin CASCADE`
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 12`
         assert.deepStrictEqual(yield* migrate, [
           [12, "pantry"],
@@ -143,8 +144,71 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [14, "whats_new"],
           [15, "chat_photos"],
           [16, "food_estimates"],
-          [17, "chat_checkpoints"]
+          [17, "chat_checkpoints"],
+          [18, "recipe_origins"]
         ])
+      })
+    )
+
+    it.effect("give a kept Recipe an origin only where the history proves it", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const saved = {
+          recipe: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a60",
+          revision: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a61",
+          thread: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a62",
+          card: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a63",
+          checkpoint: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a64"
+        }
+        yield* sql`ALTER TABLE recipe_revisions DROP COLUMN origin CASCADE`
+        yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 18`
+        yield* sql.withTransaction(
+          Effect.gen(function* () {
+            yield* sql`
+              INSERT INTO recipes (id, household_id, current_revision_id)
+              VALUES (${saved.recipe}, ${ids.household}, ${saved.revision})
+            `
+            yield* sql`
+              INSERT INTO recipe_revisions (id, recipe_id, number, content, author_id)
+              VALUES (${saved.revision}, ${saved.recipe}, 1, '{"title": "Сирники"}', ${ids.member})
+            `
+          })
+        )
+        yield* sql`
+          INSERT INTO agent_checkpoints (id, household_id, author_id, state, closed_at)
+          VALUES (${saved.checkpoint}, ${ids.household}, ${ids.member}, 'Closed', now())
+        `
+        yield* sql`
+          INSERT INTO checkpoint_entries (checkpoint_id, position, kind, aggregate_id, after, version_after)
+          VALUES (${saved.checkpoint}, 0, 'Recipe', ${saved.recipe}, '{}', 0)
+        `
+        yield* sql`
+          INSERT INTO chat_threads (id, member_id, household_id, provider_session_id)
+          VALUES (${saved.thread}, ${ids.member}, ${ids.household}, ${saved.thread})
+        `
+        yield* sql`
+          INSERT INTO chat_messages (thread_id, position, author, text, at, holds_imported)
+          VALUES (${saved.thread}, 0, 'agent', 'Ось ідея.', now(), false)
+        `
+        yield* sql`
+          INSERT INTO chat_cards (id, thread_id, position, card, saved_recipe_id, saved_checkpoint_id)
+          VALUES (${saved.card}, ${saved.thread}, 0, '{"_tag": "Suggestion"}', ${saved.recipe}, ${saved.checkpoint})
+        `
+        assert.deepStrictEqual(yield* migrate, [[18, "recipe_origins"]])
+        const origins = yield* sql<{ id: string; origin: string | null }>`
+          SELECT id, origin FROM recipe_revisions WHERE id IN (${saved.revision}, ${ids.revision}) ORDER BY id
+        `
+        assert.deepStrictEqual(
+          origins.map((row) => [row.id, row.origin]),
+          [
+            [ids.revision, null],
+            [saved.revision, "chef"]
+          ]
+        )
+        const rewrite = yield* Effect.flip(
+          sql`UPDATE recipe_revisions SET origin = 'member' WHERE id = ${saved.revision}`
+        )
+        assert.strictEqual(rewrite._tag, "SqlError")
       })
     )
 

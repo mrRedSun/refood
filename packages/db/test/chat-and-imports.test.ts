@@ -75,7 +75,7 @@ const said = (text: string, author: "member" | "agent" = "member", holdsImported
 const saveSoup = (scope: typeof olia) =>
   Effect.flatMap(RecipeRepository, (recipes) => recipes.create(soup)).pipe(
     Effect.map((recipe) => recipe.id),
-    Effect.provideService(ChangeContext, { checkpoint: Option.none() }),
+    Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" }),
     Effect.provide(RecipeRepositoryLive.pipe(Layer.provide(Layer.succeed(HouseholdScope, scope))))
   )
 
@@ -432,7 +432,7 @@ describe.skipIf(!hasTestDatabase)("chat threads, ImportJobs, Household context a
             recipes
               .revise(saved.recipe.id, saved.recipe.revisionId, { ...soup, title: "My soup" })
               .pipe(
-                Effect.provideService(ChangeContext, { checkpoint: Option.none() }),
+                Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" }),
                 Effect.andThen(Deferred.succeed(edited, true)),
                 Effect.andThen(Deferred.await(commit))
               )
