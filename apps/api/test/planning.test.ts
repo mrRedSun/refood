@@ -29,6 +29,8 @@ import { SecureRandom } from "effect/crypto"
 import { HttpServer } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { randomBytes, randomUUID } from "node:crypto"
+import { Faults } from "../src/health/Faults.ts"
+import { Probes } from "../src/health/Probes.ts"
 import { RecipeAccess } from "../src/http/RecipeHandlers.ts"
 import { ApiSettings } from "../src/Settings.ts"
 import { SilpoDisabled } from "../src/Silpo.ts"
@@ -179,7 +181,9 @@ const untooled = (silpoLayer: Layer.Layer<SilpoClient>) =>
     TranslationLimiter.layer,
     SecureRandom.layerWebCrypto,
     Layer.succeed(ApiSettings, testSettings("https://auth.test")),
-    HttpServer.layerServices
+    HttpServer.layerServices,
+    Faults.layer,
+    Layer.succeed(Probes, [])
   )
 
 const services = (silpoLayer: Layer.Layer<SilpoClient>) => Layer.provideMerge(TestTools, untooled(silpoLayer))

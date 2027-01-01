@@ -10,7 +10,8 @@ import {
   stepSentence,
   ModelFailure,
   modelCauses,
-  outageAnnotations
+  outageAnnotations,
+  quotaAnnotations
 } from "@refood/domain"
 import { Context, Data, Duration, Effect, Layer, Option, Queue, Stream, Schema } from "effect"
 import { LanguageModel, type Response, type AiError } from "effect/ai"
@@ -155,7 +156,8 @@ export class AskChef extends Context.Service<
               onFailure: ({ reason, told }) =>
                 Effect.logWarning("Ask Chef stopped", {
                   reason,
-                  ...(Schema.is(ModelFailure)(told) ? outageAnnotations("model", modelCauses[told]) : {})
+                  ...(Schema.is(ModelFailure)(told) ? outageAnnotations("model", modelCauses[told]) : {}),
+                  ...(told === "quotaExhausted" ? quotaAnnotations : {})
                 }).pipe(Effect.andThen(emit(ChefEvent.cases.Failed.make({ reason: told }))))
             })
           )

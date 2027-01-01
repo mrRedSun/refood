@@ -1,6 +1,6 @@
 import { NodeFileSystem } from "@effect/platform-node"
 import { ConfigProvider, Context, Duration, Effect, FileSystem, Layer, Option, Redacted, References } from "effect"
-import { HttpClient, HttpServer } from "effect/http"
+import { HttpClient, HttpClientResponse, HttpServer } from "effect/http"
 import { makeServer } from "../../../src/App.ts"
 import { ApiSettings, type ApiSettingsShape } from "../../../src/Settings.ts"
 import { makeIssuer, testClient } from "../../support/FakeIssuer.ts"
@@ -64,6 +64,12 @@ const NoSilpo = Layer.succeed(
   HttpClient.make(() => Effect.die(new Error("Silpo is not part of this suite")))
 )
 
+/** The model and sign-in providers answer every health probe. */
+const AnsweredProbes = Layer.succeed(
+  HttpClient.HttpClient,
+  HttpClient.make((request) => Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 200 }))))
+)
+
 /** Every photo source is out of reach, so a suggestion's card has no photo. */
 const NoPhotoSources = Layer.succeed(
   HttpClient.HttpClient,
@@ -90,7 +96,8 @@ export const startApp = Effect.fnUntraced(function* (options: AppOptions = {}) {
     model: model.layer,
     fetcher: fakeFetcher(options.documents ?? new Map()),
     silpoHttp: options.silpoHttp ?? NoSilpo,
-    photoHttp: NoPhotoSources
+    photoHttp: NoPhotoSources,
+    probeHttp: AnsweredProbes
   }).pipe(
     Layer.provide(
       ConfigProvider.layer(

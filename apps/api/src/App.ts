@@ -46,6 +46,9 @@ import type { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, type HttpClient, HttpRouter, HttpServer } from "effect/http"
 import { createServer } from "node:http"
+import { Faults } from "./health/Faults.ts"
+import { probesWith } from "./health/Probes.ts"
+import { ServiceHealthRoutes } from "./health/ServiceHealth.ts"
 import { ApiRoutes } from "./http/ApiHandlers.ts"
 import { RecipeAccess } from "./http/RecipeHandlers.ts"
 import { AvatarSweepSchedule, PurgeSchedule } from "./Purge.ts"
@@ -72,6 +75,7 @@ import { WebSessions } from "./WebSessions.ts"
  */
 export const AppRoutes = Layer.mergeAll(
   ApiRoutes,
+  ServiceHealthRoutes,
   PageRoutes,
   SilpoRoutes,
   McpRoutes,
@@ -152,6 +156,8 @@ export interface ServiceParts<E> {
   readonly silpoHttp: Layer.Layer<HttpClient.HttpClient>
   /** The HTTP client toward the openly licensed photo sources. */
   readonly photoHttp: Layer.Layer<HttpClient.HttpClient>
+  /** The HTTP client that asks the model provider and the sign-in provider how they are. */
+  readonly probeHttp: Layer.Layer<HttpClient.HttpClient>
 }
 
 /** The parts main.ts runs with. */
@@ -160,7 +166,8 @@ export const liveParts = {
   model: ModelProviderLive,
   fetcher: GuardedFetch.layerLive,
   silpoHttp: FetchHttpClient.layer,
-  photoHttp: FetchHttpClient.layer
+  photoHttp: FetchHttpClient.layer,
+  probeHttp: FetchHttpClient.layer
 } satisfies ServiceParts<Config.ConfigError>
 
 /** ImportJobs over the whole importer. Needs the fetcher, the model, the catalogue and the stores. */
@@ -184,6 +191,7 @@ export const servicesWith = <E>(parts: ServiceParts<E>) => {
   const media = mediaWith(parts.photoHttp)
   return Layer.merge(AgentRuntime.layer, PantryTeller.layer).pipe(
     Layer.provideMerge(McpTools.layer),
+    Layer.provideMerge(probesWith(parts.silpoHttp).pipe(Layer.provide([parts.probeHttp, ModelProviderSettings.layer]))),
     Layer.provideMerge(ModelFeatures),
     Layer.provideMerge(
       Layer.mergeAll(
@@ -195,7 +203,9 @@ export const servicesWith = <E>(parts: ServiceParts<E>) => {
       )
     ),
     Layer.provideMerge(Layer.mergeAll(parts.fetcher, SecureRandom.layerWebCrypto)),
-    Layer.provideMerge(parts.settings)
+    Layer.provideMerge(parts.settings),
+    // Outermost, so that it hears what every layer above logs.
+    Layer.provideMerge(Faults.layer)
   )
 }
 

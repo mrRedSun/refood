@@ -6,6 +6,8 @@ import { type Config, Duration, Effect, Layer, Logger, Option, Redacted } from "
 import { SecureRandom } from "effect/crypto"
 import { HttpRouter, HttpServer } from "effect/http"
 import { AppRoutes } from "../../src/App.ts"
+import { Faults } from "../../src/health/Faults.ts"
+import { Probes } from "../../src/health/Probes.ts"
 import { RecipeAccess } from "../../src/http/RecipeHandlers.ts"
 import { MediaAccess } from "../../src/media/MediaAccess.ts"
 import { MediaStore } from "@refood/mcp-server"
@@ -148,7 +150,9 @@ const testServices = (
     media,
     SecureRandom.layerWebCrypto,
     Layer.succeed(ApiSettings, { ...testSettings(issuer), ...(legal === undefined ? {} : { legal }) }),
-    HttpServer.layerServices
+    HttpServer.layerServices,
+    Faults.layer,
+    Layer.succeed(Probes, [])
   )
   return Layer.provideMerge(TestTools, services)
 }

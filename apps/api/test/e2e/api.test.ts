@@ -37,6 +37,17 @@ describe.skipIf(!hasTestDatabase)(
   () => {
     // Real clock and randomness: sessions, invites and the database all run on wall time.
     layer(E2e.layer, { timeout: "30 seconds", excludeTestServices: true })((it) => {
+      it.effect("tells monitoring how the services are, without a sign-in", () =>
+        Effect.gen(function* () {
+          const page = yield* (yield* E2e).browser().request("GET", "/health/services")
+          assert.strictEqual(page.status, 200, page.text)
+          assert.deepStrictEqual(JSON.parse(page.text), {
+            status: "ok",
+            services: { model: "ok", signIn: "ok", photos: "ok" }
+          })
+        })
+      )
+
       it.effect("answers its health check", () =>
         Effect.gen(function* () {
           const page = yield* (yield* E2e).browser().request("GET", "/health")
