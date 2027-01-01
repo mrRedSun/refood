@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
-import { AgentEvent, ProposedAction, ModelFailure } from "./AgentEvent.ts"
+import { AgentEvent, ProposedAction, ModelFailure, TurnRefusal } from "./AgentEvent.ts"
 import {
   HouseholdRequired,
   ImageTooLarge,
@@ -51,7 +51,13 @@ export const ChefQuestionPayload = Schema.Struct({
 export type ChefQuestionPayload = typeof ChefQuestionPayload.Type
 
 /** Why an Ask Chef answer did not arrive. */
-export const ChefFailure = Schema.Literals(["unavailable", "notFound", "quotaExhausted", ...ModelFailure.literals])
+export const ChefFailure = Schema.Literals([
+  "unavailable",
+  "notFound",
+  "quotaExhausted",
+  ...ModelFailure.literals,
+  ...TurnRefusal.literals
+])
 export type ChefFailure = typeof ChefFailure.Type
 
 /** One element of an Ask Chef answer. `Done` and `Failed` are terminal, and a stream ends with one of them. */

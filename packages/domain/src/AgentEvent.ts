@@ -331,11 +331,35 @@ export const aiLimitText = (locale: Locale): string => {
   }
 }
 
+/**
+ * Why a chat turn or an Ask Chef question was not started: too many of the Member's own are still
+ * running, or they asked too many lately. The model allowance is shared, so each Member has a part.
+ */
+export const TurnRefusal = Schema.Literals(["turnsRunning", "turnsLimited"])
+export type TurnRefusal = typeof TurnRefusal.Type
+
+/** What a Member is told when their turn or question was not started. */
+export const turnRefusalTexts = (locale: Locale): Readonly<Record<TurnRefusal, string>> => {
+  switch (locale) {
+    case "en":
+      return {
+        turnsRunning: "The chef is still answering you elsewhere. Send this again once that answer is done.",
+        turnsLimited: "You have asked the chef a lot in the last hour. Try again in a few minutes."
+      }
+    case "uk":
+      return {
+        turnsRunning: "Шеф ще відповідає вам в іншому місці. Надішліть це знову, коли та відповідь завершиться.",
+        turnsLimited: "За останню годину ви багато запитали в шефа. Спробуйте знову за кілька хвилин."
+      }
+  }
+}
+
 /** Why a turn ended without finishing. A client shows each one as a fixed message. */
 export const AgentFailure = Schema.Literals([
   "threadNotFound",
   ...ModelFailure.literals,
   "quotaExhausted",
+  ...TurnRefusal.literals,
   // The model's answer was cut off, blocked or empty. Whatever text arrived before stays.
   "replyIncomplete",
   "storageUnavailable",

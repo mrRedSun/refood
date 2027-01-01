@@ -355,7 +355,7 @@ export const fakeServices = (world: World, cartSession: Partial<SilpoSession> = 
     Layer.succeed(RecipePhotos, { search: unused, keep: unused }),
     Layer.succeed(ChatPhotoFiles, { read: () => Effect.succeed(Option.none()) }),
     Layer.succeed(SuggestionStore, { save: unused, attachPhotos: () => Effect.void }),
-    ImportJobs.layerFor("api").pipe(
+    ImportJobs.layerWith("api", { bytes: 100_000_000, directory: Option.none() }).pipe(
       Layer.provide([endlessImport(world), fakeImportStore(), fakeHouseholdData(world), FileSystem.layerNoop({})])
     ),
     Layer.succeed(RecipeCatalogue, {

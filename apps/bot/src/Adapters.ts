@@ -1,4 +1,4 @@
-import { AgentRuntime, diagnose, modelFailureOf } from "@refood/agent"
+import { AgentRuntime, diagnose, modelFailureOf, TurnLimiter, withinTurnLimits } from "@refood/agent"
 import { ChangeContext, ChatThreadRepository, SuggestionStore } from "@refood/db"
 import { AgentEvent, type CartUndo, ModelFailure, modelCauses, outageAnnotations } from "@refood/domain"
 import { HouseholdData, MediaStore, PlanningAccess, PlanningStore, undo } from "@refood/mcp-server"
@@ -7,17 +7,28 @@ import { Effect, Layer, Option, Stream, Schema } from "effect"
 import { LanguageModel } from "effect/ai"
 import { AssistantUnavailable, CardPhotos, ChatAgent, CulinaryAssistant, HouseholdWrites } from "./Ports.ts"
 
-/** The agent the web app talks to, on a thread of the Member's per Telegram conversation. */
+/**
+ * The agent the web app talks to, on a thread of the Member's per Telegram conversation. Its turns
+ * run within the Member's share of the model, counted by this process.
+ */
 export const ChatAgentLive = Layer.effect(
   ChatAgent,
   Effect.gen(function* () {
     const runtime = yield* AgentRuntime
     const threads = yield* ChatThreadRepository
+    const limiter = yield* TurnLimiter
     return ChatAgent.of({
       run: ({ actor, conversation, message, locale }) =>
         Stream.unwrap(
           threads.forConversation(actor, conversation).pipe(
-            Effect.map((thread) => runtime.run({ viewer: actor, threadId: thread.id, message, locale })),
+            Effect.map((thread) =>
+              withinTurnLimits(
+                limiter,
+                actor.memberId,
+                runtime.run({ viewer: actor, threadId: thread.id, message, locale }),
+                (reason) => AgentEvent.cases.Failed.make({ reason })
+              )
+            ),
             Effect.catchTag("ChatStoreUnavailable", () =>
               Effect.as(
                 Effect.logWarning("A conversation's thread could not be read"),

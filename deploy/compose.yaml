@@ -66,8 +66,9 @@ services:
         bind:
           create_host_path: false
     tmpfs:
-      # Video import jobs. Keep REFOOD_IMPORT_TMPFS_BYTES at this size: the importer refuses settings
-      # when REFOOD_IMPORT_MAX_VIDEO_BYTES times REFOOD_IMPORT_CONCURRENCY does not fit.
+      # Video import jobs and uploaded photos. Keep REFOOD_IMPORT_TMPFS_BYTES at this size: the importer
+      # refuses settings when REFOOD_IMPORT_MAX_VIDEO_BYTES times REFOOD_IMPORT_CONCURRENCY, plus
+      # REFOOD_IMPORT_PHOTO_SPACE_BYTES, does not fit.
       - /tmp:size=512m,mode=0700,uid=1000,gid=1000
     networks:
       - database

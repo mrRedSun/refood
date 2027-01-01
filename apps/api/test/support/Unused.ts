@@ -1,4 +1,4 @@
-import { AgentRuntime, AskChef, PantryTeller } from "@refood/agent"
+import { AgentRuntime, AskChef, PantryTeller, TurnLimiter } from "@refood/agent"
 import { ChatThreadRepository, SuggestionStore } from "@refood/db"
 import { ChatPhotoFiles, HouseholdContextSource, RecipeTranslator, TranslationUnavailable } from "@refood/domain"
 import { CatalogueOff, ImportJobs, McpTools, RecipePhotos } from "@refood/mcp-server"
@@ -23,6 +23,7 @@ export const UnusedChat = Layer.mergeAll(
   Layer.succeed(HouseholdContextSource, { load: unused }),
   Layer.succeed(AgentRuntime, { run: unusedStream, apply: unusedStream }),
   Layer.succeed(AskChef, { ask: unusedStream }),
+  TurnLimiter.layer,
   Layer.succeed(PantryTeller, { tell: unused })
 )
 

@@ -382,5 +382,38 @@ describe.skipIf(!hasTestDatabase)("chat end to end", () => {
         assert.strictEqual(model.streamed.length, asked)
       })
     )
+
+    it.effect("refuses a Member's third turn while two of theirs run, and another Member's still runs", () =>
+      Effect.gen(function* () {
+        const { model } = yield* E2e
+        const { browser } = yield* inHousehold(person("Marta"), "Bondarenky")
+        const { browser: neighbour } = yield* inHousehold(person("Taras"), "Melnyky")
+        const gate = yield* Deferred.make<undefined>()
+        const waiting = Stream.unwrap(Effect.as(Deferred.await(gate), says("Here it is.")))
+        const before = model.streamed.length
+        model.script(waiting, waiting)
+        const threads = [yield* newThread(browser), yield* newThread(browser), yield* newThread(browser)] as const
+        const running = yield* Effect.forkChild(
+          Effect.all([turn(browser, threads[0], "First"), turn(browser, threads[1], "Second")], { concurrency: 2 })
+        )
+        while (model.streamed.length < before + 2) {
+          yield* Effect.sleep("10 millis")
+        }
+
+        const refused = yield* turn(browser, threads[2], "Third")
+        assert.deepStrictEqual(refused, [AgentEvent.cases.Failed.make({ reason: "turnsRunning" })])
+        assert.strictEqual(model.streamed.length, before + 2)
+
+        model.script(says("Hello."))
+        assert.strictEqual((yield* turn(neighbour, yield* newThread(neighbour), "Hi")).at(-1)?._tag, "Done")
+
+        yield* Deferred.succeed(gate, undefined)
+        const answered = yield* Fiber.join(running)
+        assert.deepStrictEqual(
+          answered.map((events) => events.at(-1)?._tag),
+          ["Done", "Done"]
+        )
+      })
+    )
   })
 })

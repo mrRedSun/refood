@@ -1,6 +1,7 @@
 import { NodeFileSystem, NodeHttpServer, NodeServices } from "@effect/platform-node"
 import {
   AgentRuntime,
+  TurnLimiter,
   ChefEngineSettings,
   ClaudeCode,
   ModelProviderLive,
@@ -134,9 +135,12 @@ const storesWith = (media: ReturnType<typeof mediaWith>) =>
     HouseholdData.layer
   ).pipe(Layer.provide(Layer.merge(AttachedDatabaseLive, SecureRandom.layerWebCrypto)))
 
-/** The chef the api runs, on the engine `REFOOD_CHEF_ENGINE` names. */
-const ChefLive = AgentRuntime.layer.pipe(
-  Layer.provide([ChefEngineSettings.layer.pipe(Layer.provide(NodeFileSystem.layer)), ClaudeCode.layer])
+/** The chef the api runs, on the engine `REFOOD_CHEF_ENGINE` names, with each Member's turn limit. */
+const ChefLive = Layer.merge(
+  AgentRuntime.layer.pipe(
+    Layer.provide([ChefEngineSettings.layer.pipe(Layer.provide(NodeFileSystem.layer)), ClaudeCode.layer])
+  ),
+  TurnLimiter.layer
 )
 
 /**

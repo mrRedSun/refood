@@ -154,6 +154,14 @@ describe("VideoCollector", () => {
     })
   )
 
+  it.live("counts the space of waiting photos in the tmpfs budget", () =>
+    Effect.gen(function* () {
+      const tools = yield* fakeTools({})
+      const videos = tools.settings.maxVideoBytes * tools.settings.concurrency
+      assert.strictEqual(yield* rejection({ ...tools.settings, tmpfsBytes: videos }), "VideoBudgetExceeded")
+    })
+  )
+
   it.live("logs stages without the URL, the caption, the title or a tool's stderr", () => {
     const logs: string[] = []
     const logger = Logger.layer([Logger.map(Logger.formatJson, (line) => void logs.push(line))])

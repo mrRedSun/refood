@@ -19,11 +19,12 @@ import {
   ImportDraft,
   ImportJob,
   ImportJobs as ImporterJobs,
-  type ImportJobsBusy,
+  ImportJobsBusy,
   type ImportRecorder,
   type ImportUpdate,
   stageOf,
-  toRecipeContent
+  toRecipeContent,
+  videoConfig
 } from "@refood/importer"
 import { Context, Effect, FileSystem, Layer, Option, Schedule, Schema, Semaphore, Stream } from "effect"
 import { HouseholdData } from "./HouseholdData.ts"
@@ -53,6 +54,16 @@ const runningAtMostTwo = Layer.effect(
 
 /** The Member who asks, with the Household they act in. */
 type Caller = HouseholdScope["Service"]
+
+/**
+ * Where uploaded photos wait for their import, and how many bytes they may take there together. The
+ * video importer counts the same bytes in the tmpfs it shares with them, so the two cannot overflow it.
+ */
+export interface PhotoSpace {
+  readonly bytes: number
+  /** None for the system's temporary directory. */
+  readonly directory: Option.Option<string>
+}
 
 /**
  * What becomes of a finished draft. A job a Member starts in the app or in refood's chat saves its
@@ -118,12 +129,22 @@ export class ImportJobs extends Context.Service<
   /**
    * Runs the jobs in this process, stored under `runner`. As it starts it ends the jobs an earlier
    * run of the same process left running, so only one instance per runner may hold this layer.
-   * Needs `ImportJob`, `ImportJobStore`, `HouseholdData` and a file system.
+   * Needs `ImportJob`, `ImportJobStore`, `HouseholdData` and a file system. The photos' space is
+   * the one the video import settings give.
    */
-  static readonly layerFor = (runner: ImportRunner) => runningAs(runner)
+  static readonly layerFor = (runner: ImportRunner) =>
+    Layer.unwrap(
+      Effect.gen(function* () {
+        const settings = yield* videoConfig
+        return runningAs(runner, { bytes: settings.photoSpaceBytes, directory: settings.tmpDirectory })
+      })
+    )
+
+  /** As `layerFor`, with the photos' space given. */
+  static readonly layerWith = (runner: ImportRunner, photos: PhotoSpace) => runningAs(runner, photos)
 }
 
-const runningAs = (runner: ImportRunner) =>
+const runningAs = (runner: ImportRunner, photos: PhotoSpace) =>
   Layer.effect(
     ImportJobs,
     Effect.gen(function* () {
@@ -205,13 +226,37 @@ const runningAs = (runner: ImportRunner) =>
         jobs.start(caller.householdId, source, recorder(caller, source, after, Effect.void))
       )
 
+      /** Bytes of photos whose jobs have not ended. A restart starts from none, as tmpfs does. */
+      let photoBytes = 0
+
       // Uninterruptible, so a client that hangs up cannot leave a photo that no job will delete.
       const startPhoto = Effect.fn("ImportJobs.startPhoto")((caller: Caller, photo: Uint8Array) =>
         Effect.gen(function* () {
-          const directory = yield* Effect.orDie(files.makeTempDirectory({ prefix: "refood-photo-" }))
-          const release = files
-            .remove(directory, { recursive: true, force: true })
-            .pipe(Effect.catch(() => Effect.logWarning("an imported photo was not deleted")))
+          // One synchronous step, so concurrent uploads cannot pass the limit together.
+          yield* Effect.suspend(() => {
+            if (photoBytes + photo.length > photos.bytes) {
+              return Effect.fail(new ImportJobsBusy())
+            }
+            photoBytes += photo.length
+            return Effect.void
+          })
+          const held = { photo: true }
+          const free = Effect.sync(() => {
+            if (held.photo) {
+              held.photo = false
+              photoBytes -= photo.length
+            }
+          })
+          const directory = yield* Effect.orDie(
+            files.makeTempDirectory({
+              prefix: "refood-photo-",
+              ...Option.match(photos.directory, { onNone: () => ({}), onSome: (at) => ({ directory: at }) })
+            })
+          ).pipe(Effect.onError(() => free))
+          const release = files.remove(directory, { recursive: true, force: true }).pipe(
+            Effect.catch(() => Effect.logWarning("an imported photo was not deleted")),
+            Effect.ensuring(free)
+          )
           const path = `${directory}/photo`
           const source = ImportSource.cases.Photo.make({ path })
           return yield* files.writeFile(path, photo, { mode: 0o600 }).pipe(

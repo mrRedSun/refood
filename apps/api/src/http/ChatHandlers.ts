@@ -1,6 +1,7 @@
-import { AgentRuntime, AskChef } from "@refood/agent"
+import { AgentRuntime, AskChef, TurnLimiter, withinTurnLimits } from "@refood/agent"
 import { ChatPhotoRepository, ChatThreadRepository, type HouseholdScope, SuggestionStore } from "@refood/db"
 import {
+  AgentEvent,
   type ChatHistoryMessage,
   type ChatMessage,
   ChefEvent,
@@ -37,7 +38,8 @@ const productPhotosAtOnce = 6
 /**
  * Chat threads, turns and Ask Chef for the signed-in Member. A turn lives as long as its response:
  * when the browser goes away, the stream closes, which interrupts the turn, and the runtime still
- * keeps what was said and closes the checkpoint.
+ * keeps what was said and closes the checkpoint. Turns and questions run within the Member's share
+ * of the model (`TurnLimiter`); one refused is a stream of its `Failed` element.
  */
 export const ChatHandlers = HttpApiBuilder.group(
   RefoodApi,
@@ -55,6 +57,7 @@ export const ChatHandlers = HttpApiBuilder.group(
     const fetcher = yield* GuardedFetch
     const productPhotos = yield* Semaphore.make(productPhotosAtOnce)
     const planning = yield* PlanningAccess
+    const limiter = yield* TurnLimiter
 
     const viewer = Effect.flatMap(Effect.service(CurrentMember), householdScope)
 
@@ -161,13 +164,18 @@ export const ChatHandlers = HttpApiBuilder.group(
       )
       .handle("turn", ({ params, payload }) =>
         Effect.map(viewer, (scope) =>
-          agent.run({
-            viewer: scope,
-            threadId: params.id,
-            message: payload.message,
-            photos: payload.photos ?? [],
-            locale: payload.locale
-          })
+          withinTurnLimits(
+            limiter,
+            scope.memberId,
+            agent.run({
+              viewer: scope,
+              threadId: params.id,
+              message: payload.message,
+              photos: payload.photos ?? [],
+              locale: payload.locale
+            }),
+            (reason) => AgentEvent.cases.Failed.make({ reason })
+          )
         )
       )
       .handle("apply", ({ payload }) =>
@@ -181,6 +189,12 @@ export const ChatHandlers = HttpApiBuilder.group(
           return { recipe: view(saved.recipe), checkpointId: saved.checkpointId }
         })
       )
-      .handle("chef", ({ payload }) => Effect.flatMap(viewer, (scope) => ask(scope, payload)))
+      .handle("chef", ({ payload }) =>
+        Effect.flatMap(viewer, (scope) =>
+          Effect.map(ask(scope, payload), (answer) =>
+            withinTurnLimits(limiter, scope.memberId, answer, (reason) => ChefEvent.cases.Failed.make({ reason }))
+          )
+        )
+      )
   })
 )
