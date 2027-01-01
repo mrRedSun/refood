@@ -21,6 +21,9 @@ export type RecipeId = typeof RecipeId.Type
 export const RecipeRevisionId = Uuid.pipe(Schema.brand("RecipeRevisionId"))
 export type RecipeRevisionId = typeof RecipeRevisionId.Type
 
+export const PantryItemId = Uuid.pipe(Schema.brand("PantryItemId"))
+export type PantryItemId = typeof PantryItemId.Type
+
 export const AgentCheckpointId = Uuid.pipe(Schema.brand("AgentCheckpointId"))
 export type AgentCheckpointId = typeof AgentCheckpointId.Type
 
