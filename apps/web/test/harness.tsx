@@ -38,6 +38,8 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       removeSlot: notFaked,
       copyWeek: notFaked,
       currentList: Effect.succeed(Option.none()),
+      kitchenNotes: Effect.succeed([]),
+      removeKitchenNote: notFaked,
       pantry: Effect.succeed([]),
       changePantry: notFaked,
       tellPantry: notFaked,

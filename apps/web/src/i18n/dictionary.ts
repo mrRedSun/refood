@@ -513,12 +513,17 @@ export interface Dictionary {
     readonly copyLink: string
     readonly linkCopied: string
     readonly copyFailed: string
-    readonly targets: string
-    readonly targetsEmpty: string
-    readonly targetsHint: string
     readonly kitchenNotes: string
     readonly kitchenNotesEmpty: string
     readonly kitchenNotesHint: string
+    readonly kitchenNotesFailed: string
+    readonly deleteNoteNamed: (text: string) => string
+    readonly deleteNoteTitle: string
+    readonly deleteNoteHint: string
+    readonly deleteNoteConfirm: string
+    readonly noteDeleted: string
+    readonly noteChanged: string
+    readonly noteDeleteFailed: string
     readonly connections: string
     readonly silpo: string
     readonly mcpClients: string
