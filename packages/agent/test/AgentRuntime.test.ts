@@ -235,6 +235,20 @@ describeEngines("imported content", () => {
     })
   )
 
+  it.effect("tells the chef what the button does and that nothing failed", () =>
+    Effect.gen(function* () {
+      const threads = fakeThreads([agentMessage(hostileText, true)])
+      const model = scriptedModel(callsTools(["delete_recipe", { id: borshch }]), says("It waits for your tap."))
+      const { run } = world({ model, threads })
+
+      yield* run("Delete borshch")
+
+      const read = model.asked[1]?.prompt ?? ""
+      assert.include(read, "a button under your answer deletes the Recipe when they tap it")
+      assert.include(read, "Never say that it failed")
+    })
+  )
+
   it.effect("is applied by the Member's tap, as a new call with its own checkpoint", () =>
     Effect.gen(function* () {
       const { layer, kitchen } = world({ model: scriptedModel(says("unused")) })

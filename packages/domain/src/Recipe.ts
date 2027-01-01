@@ -89,6 +89,19 @@ export const Servings = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum:
 export type Servings = typeof Servings.Type
 
 /**
+ * Where a RecipeRevision's words came from: a Member, the chef in a turn that read nothing from
+ * outside, or outside. Only an `outside` Recipe marks a turn that reads it.
+ */
+export const RecipeOrigin = Schema.Literals(["member", "chef", "outside"])
+export type RecipeOrigin = typeof RecipeOrigin.Type
+
+const originRank: Readonly<Record<RecipeOrigin, number>> = { member: 0, chef: 1, outside: 2 }
+
+/** The origin of words that mix both: outside wins over the chef, and the chef over a Member. */
+export const mixedOrigin = (...origins: readonly RecipeOrigin[]): RecipeOrigin =>
+  origins.reduce<RecipeOrigin>((worst, origin) => (originRank[origin] > originRank[worst] ? origin : worst), "member")
+
+/**
  * The content of one RecipeRevision, written in its canonical language. A reader in the other
  * language gets a cached translation of the text fields; amounts, units and ids stay structured.
  */

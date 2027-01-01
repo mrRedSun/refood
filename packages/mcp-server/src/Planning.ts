@@ -57,7 +57,10 @@ export const recorded = <A, E, R>(work: Effect.Effect<A, E, R | ChangeContext>) 
     return yield* store.atomically(
       Effect.gen(function* () {
         const checkpointId = yield* store.checkpoints.open
-        const value = yield* Effect.provideService(work, ChangeContext, { checkpoint: Option.some(checkpointId) })
+        const value = yield* Effect.provideService(work, ChangeContext, {
+          checkpoint: Option.some(checkpointId),
+          origin: "member"
+        })
         yield* Effect.orDie(store.checkpoints.close(checkpointId, Option.none()))
         return { checkpointId, value }
       })

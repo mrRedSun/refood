@@ -45,7 +45,7 @@ const as = <A, E, R>(who: typeof home, effect: Effect.Effect<A, E, R>) =>
     )
   )
 
-const inApp = Effect.provideService(ChangeContext, { checkpoint: Option.none() })
+const inApp = Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" })
 
 const seed = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient

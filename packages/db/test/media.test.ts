@@ -39,7 +39,7 @@ const scoped = Layer.mergeAll(RecipeRepositoryLive, CheckpointRepositoryLive).pi
   Layer.provideMerge(Layer.succeed(HouseholdScope, home))
 )
 
-const inApp = Effect.provideService(ChangeContext, { checkpoint: Option.none() })
+const inApp = Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" })
 
 describe.skipIf(!hasTestDatabase)("media and Recipe photos", () => {
   layer(TestDatabase)((it) => {
@@ -77,7 +77,7 @@ describe.skipIf(!hasTestDatabase)("media and Recipe photos", () => {
         const turn = yield* checkpoints.open
         const pictured = yield* recipes
           .revise(created.id, created.revisionId, content, Option.some(image))
-          .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.some(turn) }))
+          .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.some(turn), origin: "chef" }))
         assert.strictEqual(pictured.revisionNumber, 2)
         assert.deepStrictEqual(pictured.image, Option.some(image))
         yield* checkpoints.close(turn, Option.none())

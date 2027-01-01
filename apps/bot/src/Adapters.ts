@@ -63,7 +63,8 @@ export const HouseholdWritesLive = Layer.effect(
           const { checkpoints, recipes } = yield* data.forScope(actor)
           const id = yield* checkpoints.open
           yield* recipes.create(content).pipe(
-            Effect.provideService(ChangeContext, { checkpoint: Option.some(id) }),
+            // The bot saves only what an import read from outside.
+            Effect.provideService(ChangeContext, { checkpoint: Option.some(id), origin: "outside" }),
             // Closed however the write ends, so what it changed can still be undone.
             Effect.ensuring(Effect.orDie(checkpoints.close(id, Option.none())))
           )

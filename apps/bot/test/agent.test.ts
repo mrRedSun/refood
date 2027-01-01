@@ -300,7 +300,7 @@ describe.skipIf(!hasTestDatabase)("the bot on the real agent and database", () =
               steps: []
             })
           )
-          .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.none() }))
+          .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" }))
 
         model.scripts.push(
           callsTool("find_recipe_photos", { id: recipe.id }),
