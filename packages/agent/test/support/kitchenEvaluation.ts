@@ -188,6 +188,7 @@ const kitchenWith = (locale: Locale, today: IsoDate) => {
       undo: unused
     },
     notes: { list: Effect.succeed([]), create: unused, update: unused, remove: unused },
+    pantry: { list: Effect.succeed([]), get: unused, apply: unused },
     household: Effect.die("not used by the evaluation")
   }
 

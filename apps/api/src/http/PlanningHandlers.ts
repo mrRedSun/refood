@@ -1,5 +1,6 @@
 import { CurrentMember, ProductMatcher, ProductMatcherUnavailable, RefoodApi } from "@refood/domain"
 import {
+  addBought,
   addItem,
   changePantry,
   copyWeek,
@@ -106,6 +107,7 @@ const ShoppingListHandlers = HttpApiBuilder.group(
       .handle("addItem", ({ params, payload }) => inStore(listOf(addItem(params.id, payload))))
       .handle("patchItem", ({ params, payload }) => inStore(listOf(patchItem(params.id, params.itemId, payload))))
       .handle("removeItem", ({ params, query }) => inStore(listOf(removeItem(params.id, params.itemId, query.version))))
+      .handle("addBought", ({ params, payload }) => inStore(listOf(addBought(params.id, payload))))
       .handle("match", ({ params }) =>
         Effect.flatMap(allowedMatcher, (allowed) =>
           inStore(

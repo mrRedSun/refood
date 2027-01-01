@@ -18,6 +18,7 @@ import {
   ServingsControl,
   WakeLine
 } from "./cookingParts.tsx"
+import { UsedSheet } from "./UsedSheet.tsx"
 import type { CookingControls } from "./useCooking.ts"
 
 const focusOf = (target: EventTarget | null): KeyPress["focus"] => {
@@ -156,7 +157,7 @@ export const CookingDesktop = ({ cooking }: { readonly cooking: CookingControls 
                 size="lg"
                 icon={ChevronRight}
                 onClick={() => {
-                  if (last) cooking.onExit()
+                  if (last) cooking.finish()
                   else go(session.step + 1)
                 }}
               >
@@ -178,6 +179,7 @@ export const CookingDesktop = ({ cooking }: { readonly cooking: CookingControls 
       </div>
       <HelpSheet cooking={cooking} text={`${words.helpText} ${words.keyHint}`} />
       <ChefSheet cooking={cooking} />
+      <UsedSheet cooking={cooking} />
     </div>
   )
 }

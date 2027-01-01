@@ -9,6 +9,8 @@ export interface CheckRowProps {
   /** A value set at the end of the row, in a column of figures. */
   readonly figure?: string
   readonly disabled?: boolean
+  /** Off where a tick chooses the row rather than finishes it. */
+  readonly strike?: boolean
   readonly checked: boolean
   readonly onChange: (checked: boolean) => void
   readonly className?: string
@@ -20,6 +22,7 @@ export const CheckRow = ({
   description,
   figure,
   disabled = false,
+  strike = true,
   checked,
   onChange,
   className
@@ -58,7 +61,7 @@ export const CheckRow = ({
         <span
           className={cx(
             "text-body transition-colors dense:text-callout",
-            checked ? "text-text-muted line-through" : "text-text"
+            checked && strike ? "text-text-muted line-through" : "text-text"
           )}
         >
           {title}
@@ -67,7 +70,10 @@ export const CheckRow = ({
       </span>
       {figure === undefined ? null : (
         <span
-          className={cx("shrink-0 text-right text-body tabular-nums dense:text-callout", checked && "text-text-muted")}
+          className={cx(
+            "shrink-0 text-right text-body tabular-nums dense:text-callout",
+            checked && strike && "text-text-muted"
+          )}
         >
           {figure}
         </span>

@@ -14,6 +14,7 @@ import { avatarApi, type AvatarApiShape } from "./avatarApi.ts"
 import { chatApi, type ChatApiShape } from "./chatApi.ts"
 import { connectionsApi, type ConnectionsApiShape } from "./connectionsApi.ts"
 import { ApiUnavailable, callTimeout, transportFailures } from "./errors.ts"
+import { pantryApi, type PantryApiShape } from "./pantryApi.ts"
 import { planApi, type PlanApiShape } from "./planApi.ts"
 import { silpoApi, type SilpoApiShape } from "./silpoApi.ts"
 import { wholeBodies } from "./wholeBodies.ts"
@@ -21,7 +22,8 @@ import { wholeBodies } from "./wholeBodies.ts"
 export { ApiUnavailable } from "./errors.ts"
 
 /** Everything the web app asks of apps/api. Views reach it through hooks, never by fetching. */
-export interface WebApiShape extends AvatarApiShape, ChatApiShape, ConnectionsApiShape, PlanApiShape, SilpoApiShape {
+export interface WebApiShape
+  extends AvatarApiShape, ChatApiShape, ConnectionsApiShape, PantryApiShape, PlanApiShape, SilpoApiShape {
   /** The signed-in Member, or `SignInRequired` when the session cookie is missing or expired. */
   readonly me: Effect.Effect<SignedInMember, SignInRequired | ApiUnavailable>
   readonly signOut: Effect.Effect<void, ApiUnavailable>
@@ -48,6 +50,7 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
           ...avatarApi(client),
           ...chatApi(client),
           ...connectionsApi(client),
+          ...pantryApi(client),
           ...planApi(client),
           ...silpoApi(client),
           me: client.auth.me().pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
@@ -94,6 +97,7 @@ export const calls = {
   threads: withApi((api) => api.threads),
   createThread: withApi((api) => api.createThread),
   currentList: withApi((api) => api.currentList),
+  pantry: withApi((api) => api.pantry),
   pictures: withApi((api) => api.pictures),
   removePicture: withApi((api) => api.removePicture),
   silpoStatus: withApi((api) => api.silpoStatus),

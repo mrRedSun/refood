@@ -19,9 +19,10 @@ import {
   ProductMatcher,
   ProductMatcherUnavailable,
   SilpoConnectionId,
-  SilpoProductId
+  SilpoProductId,
+  ToolCard
 } from "@refood/domain"
-import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
+import { HouseholdData, McpTools, PlanningAccess } from "@refood/mcp-server"
 import { SilpoClient, SilpoNotConnected, type SilpoSession, SilpoToolChanged } from "@refood/silpo"
 import { DateTime, Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -200,7 +201,7 @@ const member = Effect.gen(function* () {
     memberId,
     expiresAt: DateTime.makeUnsafe("2099-01-01T00:00:00Z")
   })
-  return { householdId, session: token }
+  return { householdId, memberId, session: token }
 })
 
 const Slot = Schema.Struct({ id: Schema.String, version: Schema.Number, day: Schema.Number })
@@ -213,6 +214,8 @@ const Week = Schema.Struct({
   targets: Schema.Struct({ members: Schema.Array(Schema.Struct({ dailyKcal: Schema.Number })) })
 })
 const Item = Schema.Struct({
+  home: Schema.optionalKey(Schema.Json),
+  addedToPantry: Schema.optionalKey(Schema.Boolean),
   id: Schema.String,
   name: Schema.String,
   amount: Schema.NullOr(Schema.Struct({ quantity: Schema.Number, unit: Schema.String })),
@@ -268,7 +271,7 @@ const setup = (silpoLayer: Layer.Layer<SilpoClient> = FakeSilpo) =>
       }),
       201
     )
-    return { app, olena, stranger, call, recipeId: recipe.id }
+    return { app, context, olena, stranger, call, recipeId: recipe.id }
   })
 
 const entryKinds = (checkpointId: string) =>
@@ -299,6 +302,12 @@ const PantryWritten = Schema.Struct({
   changed: Schema.Array(Schema.Struct({ _tag: Schema.String }))
 })
 const Refused = Schema.Struct({ _tag: Schema.String })
+/** What a line says, without its id. */
+const said = (items: readonly (typeof Item.Type)[]) =>
+  items.map(({ name, amount, checked, home }) => [name, amount?.quantity ?? null, checked, home ?? null])
+
+const Cards = Schema.Array(Schema.Struct({ _tag: Schema.String, items: Schema.optionalKey(Schema.Array(Schema.Json)) }))
+
 const measured = (quantity: number, unit: string) => ({ _tag: "Measured", amount: { quantity, unit } })
 const addFood = (name: string, quantity: number, unit: string) => ({
   _tag: "Add",
@@ -311,10 +320,8 @@ describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
     it.effect("the Pantry is changed all at once, with versions, and undone", () =>
       Effect.gen(function* () {
         const { call, stranger } = yield* setup()
-        const change = (
-          changes: readonly unknown[],
-          who?: { readonly householdId: HouseholdId; readonly session: string }
-        ) => call("POST", "/api/pantry/changes", { changes }, who)
+        const change = (changes: readonly unknown[], who?: Effect.Success<typeof member>) =>
+          call("POST", "/api/pantry/changes", { changes }, who)
         assert.deepStrictEqual(yield* read(Pantry, yield* call("GET", "/api/pantry")), [])
 
         const added = yield* read(
@@ -479,6 +486,206 @@ describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
         )
         assert.strictEqual(removed.list.items.length, 1)
         assert.deepStrictEqual(yield* entryKinds(removed.checkpointId), ["ShoppingList"])
+      })
+    )
+
+    it.effect("the app and the chef's tool leave out what is in the Pantry alike", () =>
+      Effect.gen(function* () {
+        const { context, olena, call, recipeId } = yield* setup()
+        yield* read(Written, yield* call("PUT", `${week}/slots`, batch(recipeId)))
+        const request = { weekStart: "2026-12-28" }
+        const generate = Effect.flatMap(call("POST", "/api/shopping-lists/generate", request), (response) =>
+          read(Listed, response)
+        )
+        // A list saved before the Pantry existed: no line says anything about home.
+        const old = yield* generate
+        const [line] = old.list.items
+        assert.isDefined(line)
+        assert.deepStrictEqual(said(old.list.items), [["Буряк", 400, false, null]])
+        const base = `/api/shopping-lists/${old.list.id}`
+
+        yield* read(
+          PantryWritten,
+          yield* call("POST", "/api/pantry/changes", { changes: [addFood("буряк", 100, "g")] })
+        )
+        const part = yield* generate
+        assert.strictEqual(part.list.items[0]?.id, line.id)
+        assert.deepStrictEqual(said(part.list.items), [
+          ["Буряк", 300, false, { _tag: "Part", atHome: { quantity: 100, unit: "g" } }]
+        ])
+        yield* read(
+          Listed,
+          yield* call("PATCH", `${base}/items/${line.id}`, { version: part.list.version, checked: true })
+        )
+
+        yield* read(PantryWritten, yield* call("POST", "/api/pantry/changes", { changes: [addFood("Буряк", 1, "kg")] }))
+        const covered = yield* generate
+        assert.deepStrictEqual(said(covered.list.items), [["Буряк", 400, true, { _tag: "Covered" }]])
+
+        const tool = yield* Effect.flatMap(Effect.service(McpTools), (tools) =>
+          tools.call(olena, ["plan:write"], "generate_shopping_list", request)
+        ).pipe(Effect.provide(services(FakeSilpo).pipe(Layer.provide(Layer.succeedContext(context)))))
+        assert.isFalse(tool.isError, JSON.stringify(tool.content))
+        const [card] = yield* Schema.decodeUnknownEffect(Cards)(
+          yield* Schema.encodeEffect(Schema.Array(ToolCard))(tool.cards)
+        )
+        const chefs = yield* Schema.decodeUnknownEffect(Schema.Array(Item))(card?.items)
+        assert.deepStrictEqual(said(chefs), said(covered.list.items))
+      })
+    )
+
+    it.effect("bought lines go into the Pantry once, and one undo takes both back", () =>
+      Effect.gen(function* () {
+        const { call, recipeId, stranger } = yield* setup()
+        yield* read(Written, yield* call("PUT", `${week}/slots`, batch(recipeId)))
+        yield* read(
+          PantryWritten,
+          yield* call("POST", "/api/pantry/changes", { changes: [addFood("Буряк", 100, "g")] })
+        )
+        const { list } = yield* read(
+          Listed,
+          yield* call("POST", "/api/shopping-lists/generate", { weekStart: "2026-12-28" })
+        )
+        const [line] = list.items
+        assert.isDefined(line)
+        const base = `/api/shopping-lists/${list.id}`
+        const ticked = yield* read(
+          Listed,
+          yield* call("PATCH", `${base}/items/${line.id}`, { version: list.version, checked: true })
+        )
+        const bought = {
+          version: ticked.list.version,
+          lines: [{ itemId: line.id, stock: measured(500, "g"), place: "fridge", move: true }]
+        }
+        const held = Effect.flatMap(call("GET", "/api/pantry"), (response) =>
+          read(Schema.Array(Schema.Struct({ name: Schema.String, stock: Schema.Json })), response)
+        )
+
+        assert.strictEqual((yield* call("POST", `${base}/pantry`, bought, stranger)).status, 404)
+        const unknown = { ...bought, lines: [{ ...bought.lines[0], itemId: list.id }] }
+        assert.strictEqual((yield* call("POST", `${base}/pantry`, unknown)).status, 404)
+
+        // Two taps at once, as two Members might: one is taken, the other was based on an old list.
+        const both = yield* Effect.all(
+          [call("POST", `${base}/pantry`, bought), call("POST", `${base}/pantry`, bought)],
+          {
+            concurrency: 2
+          }
+        )
+        assert.deepStrictEqual(both.map((response) => response.status).sort(), [200, 409])
+        const won = both.find((response) => response.status === 200)
+        assert.isDefined(won)
+        const added = yield* read(Listed, won)
+        assert.strictEqual(added.list.items[0]?.addedToPantry, true)
+        assert.deepStrictEqual(yield* entryKinds(added.checkpointId), ["ShoppingList", "PantryItem"])
+        assert.deepStrictEqual(yield* held, [{ name: "Буряк", stock: measured(600, "g") }])
+        // The Member chose the fridge for a food that was in the cupboard, so it moved there.
+        const placed = yield* read(Pantry, yield* call("GET", "/api/pantry"))
+        assert.deepStrictEqual(
+          placed.map((item) => item.place),
+          ["fridge"]
+        )
+
+        const again = yield* read(
+          Listed,
+          yield* call("POST", `${base}/pantry`, { ...bought, version: added.list.version })
+        )
+        assert.strictEqual(again.list.version, added.list.version)
+        assert.deepStrictEqual(yield* held, [{ name: "Буряк", stock: measured(600, "g") }])
+
+        // Generating again keeps the mark while the line stays covered.
+        const regenerated = yield* read(
+          Listed,
+          yield* call("POST", "/api/shopping-lists/generate", { weekStart: "2026-12-28" })
+        )
+        assert.deepStrictEqual(
+          regenerated.list.items.map((each) => [each.checked, each.addedToPantry]),
+          [[true, true]]
+        )
+        // The list has changed since, so undoing the addition alone would lose that.
+        assert.strictEqual((yield* call("POST", `/api/checkpoints/${added.checkpointId}/undo`)).status, 409)
+        assert.strictEqual((yield* call("POST", `/api/checkpoints/${regenerated.checkpointId}/undo`)).status, 200)
+        assert.strictEqual((yield* call("POST", `/api/checkpoints/${added.checkpointId}/undo`)).status, 409)
+      })
+    )
+
+    it.effect("undoing an addition restores the Pantry and the marks", () =>
+      Effect.gen(function* () {
+        const { call } = yield* setup()
+        yield* read(
+          PantryWritten,
+          yield* call("POST", "/api/pantry/changes", { changes: [addFood("молоко", 200, "ml")] })
+        )
+        const request = { weekStart: "2026-12-28" }
+        const other = yield* read(
+          Id,
+          yield* call("POST", "/api/recipes", {
+            title: "Каша",
+            locale: "uk",
+            servings: 1,
+            ingredients: [{ name: "Молоко", amount: null, confidence: null, grams: null, nutrition: null }],
+            steps: [{ text: "Зваріть.", timerSeconds: null }]
+          }),
+          201
+        )
+        yield* read(Written, yield* call("PUT", `${week}/slots`, batch(other.id)))
+        const { list } = yield* read(Listed, yield* call("POST", "/api/shopping-lists/generate", request))
+        const base = `/api/shopping-lists/${list.id}`
+        const mine = yield* read(
+          Listed,
+          yield* call("POST", `${base}/items`, { version: list.version, name: "Сіль", amount: null })
+        )
+        const salt = mine.list.items.at(-1)
+        assert.isDefined(salt)
+        const ticked = yield* read(
+          Listed,
+          yield* call("PATCH", `${base}/items/${salt.id}`, { version: mine.list.version, checked: true })
+        )
+        const added = yield* read(
+          Listed,
+          yield* call("POST", `${base}/pantry`, {
+            version: ticked.list.version,
+            lines: [{ itemId: salt.id, stock: { _tag: "Staple", level: "onHand" }, place: "spices" }]
+          })
+        )
+        assert.strictEqual(added.list.items.at(-1)?.addedToPantry, true)
+        assert.strictEqual((yield* read(Pantry, yield* call("GET", "/api/pantry"))).length, 2)
+
+        assert.strictEqual((yield* call("POST", `/api/checkpoints/${added.checkpointId}/undo`)).status, 200)
+        const restored = yield* read(List, yield* call("GET", "/api/shopping-lists/current"))
+        assert.isUndefined(restored.items.at(-1)?.addedToPantry)
+        assert.isTrue(restored.items.at(-1)?.checked)
+        assert.strictEqual((yield* read(Pantry, yield* call("GET", "/api/pantry"))).length, 1)
+      })
+    )
+
+    it.effect("a hint is accepted with one change, and an untick takes it back", () =>
+      Effect.gen(function* () {
+        const { call, recipeId } = yield* setup()
+        yield* read(Written, yield* call("PUT", `${week}/slots`, batch(recipeId)))
+        yield* read(
+          PantryWritten,
+          yield* call("POST", "/api/pantry/changes", { changes: [addFood("буряк печений", 500, "g")] })
+        )
+        const request = { weekStart: "2026-12-28" }
+        const generate = Effect.flatMap(call("POST", "/api/shopping-lists/generate", request), (response) =>
+          read(Listed, response)
+        )
+        const { list } = yield* generate
+        const [line] = list.items
+        assert.isDefined(line)
+        const hint = { _tag: "Maybe", name: "буряк печений", amount: { quantity: 500, unit: "g" }, accepted: false }
+        assert.deepStrictEqual(said(list.items), [["Буряк", 400, false, hint]])
+        const path = `/api/shopping-lists/${list.id}/items/${line.id}`
+        const accepted = yield* read(Listed, yield* call("PATCH", path, { version: list.version, acceptHint: true }))
+        assert.deepStrictEqual(said(accepted.list.items), [["Буряк", 400, true, { ...hint, accepted: true }]])
+        const again = yield* generate
+        assert.deepStrictEqual(said(again.list.items), said(accepted.list.items))
+        const unticked = yield* read(
+          Listed,
+          yield* call("PATCH", path, { version: again.list.version, checked: false })
+        )
+        assert.deepStrictEqual(said(unticked.list.items), [["Буряк", 400, false, hint]])
       })
     )
 

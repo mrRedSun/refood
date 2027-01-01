@@ -252,6 +252,17 @@ export interface KitchenStrings {
     readonly previous: string
     readonly next: string
     readonly finish: string
+    /** The offer to take what was cooked with out of the Pantry. */
+    readonly usedTitle: string
+    readonly usedHint: string
+    readonly takeOut: string
+    readonly skip: string
+    readonly takenOut: string
+    readonly takeFailed: string
+    readonly pantryChanged: string
+    readonly maybeFor: (ingredient: string) => string
+    readonly hasAtHome: (amount: string) => string
+    readonly allAtHome: string
     readonly ingredients: string
     readonly askChef: string
     /** The list of steps beside the current one, on a desktop. */

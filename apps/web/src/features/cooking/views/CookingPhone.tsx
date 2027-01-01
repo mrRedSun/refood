@@ -24,6 +24,7 @@ import {
   WakeLine
 } from "./cookingParts.tsx"
 import { Option } from "effect"
+import { UsedSheet } from "./UsedSheet.tsx"
 import type { CookingControls } from "./useCooking.ts"
 
 export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls }) => {
@@ -104,7 +105,7 @@ export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls })
             className="flex-1"
             icon={ChevronRight}
             onClick={() => {
-              if (last) cooking.onExit()
+              if (last) cooking.finish()
               else go(session.step + 1)
             }}
           >
@@ -128,6 +129,7 @@ export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls })
       </Sheet>
       <HelpSheet cooking={cooking} text={words.helpText} />
       <ChefSheet cooking={cooking} />
+      <UsedSheet cooking={cooking} />
     </div>
   )
 }

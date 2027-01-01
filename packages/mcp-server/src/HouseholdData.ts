@@ -6,6 +6,8 @@ import {
   HouseholdScope,
   KitchenNoteRepository,
   KitchenNoteRepositoryLive,
+  PantryRepository,
+  PantryRepositoryLive,
   PlanRepository,
   PlanRepositoryLive,
   RecipeRepository,
@@ -24,6 +26,7 @@ export interface Repositories {
   readonly notes: KitchenNoteRepository["Service"]
   readonly plans: PlanRepository["Service"]
   readonly lists: ShoppingListRepository["Service"]
+  readonly pantry: PantryRepository["Service"]
   /** The caller's Household and its current Members. */
   readonly household: Effect.Effect<HouseholdView>
 }
@@ -48,6 +51,7 @@ export class HouseholdData extends Context.Service<
           notes: yield* KitchenNoteRepository,
           plans: yield* PlanRepository,
           lists: yield* ShoppingListRepository,
+          pantry: yield* PantryRepository,
           household: households.current
         }
       })
@@ -65,6 +69,7 @@ export class HouseholdData extends Context.Service<
                 KitchenNoteRepositoryLive,
                 PlanRepositoryLive,
                 ShoppingListRepositoryLive,
+                PantryRepositoryLive,
                 HouseholdRepositoryLive
               ).pipe(Layer.provide([Layer.succeed(HouseholdScope, scope), Layer.succeed(SqlClient.SqlClient, sql)])),
               { local: true }

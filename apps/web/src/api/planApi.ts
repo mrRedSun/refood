@@ -1,6 +1,7 @@
 import type {
   AgentCheckpointId,
   AggregateVersion,
+  BoughtLines,
   CartLine,
   CartSyncResult,
   CheckpointNotFound,
@@ -13,6 +14,9 @@ import type {
   MealSlotId,
   MondayDate,
   NewItem,
+  PantryAmountTooLarge,
+  PantryFull,
+  PantryUnitNotConvertible,
   PlanNotFound,
   PlansGroup,
   ProductCandidate as ProductCandidateSchema,
@@ -99,6 +103,14 @@ export interface PlanApiShape {
     itemId: ShoppingListItemId,
     version: AggregateVersion
   ) => Effect.Effect<ListWrite, ListError | ShoppingItemNotFound>
+  /** Puts bought lines into the Pantry and marks them, as one checkpoint. */
+  readonly addBought: (
+    id: ShoppingListId,
+    bought: BoughtLines
+  ) => Effect.Effect<
+    ListWrite,
+    ListError | ShoppingItemNotFound | PantryUnitNotConvertible | PantryAmountTooLarge | PantryFull
+  >
   readonly matchList: (id: ShoppingListId) => Effect.Effect<readonly ItemMatch[], CartError>
   readonly syncCart: (
     id: ShoppingListId,
@@ -149,6 +161,10 @@ export const planApi = (client: Client): PlanApiShape => ({
   removeItem: (id, itemId, version) =>
     client.shoppingLists
       .removeItem({ params: { id, itemId }, query: { version } })
+      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+  addBought: (id, payload) =>
+    client.shoppingLists
+      .addBought({ params: { id }, payload })
       .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   matchList: (id) =>
     client.shoppingLists
