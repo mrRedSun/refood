@@ -143,7 +143,8 @@ export type PantryMatch = "clear" | "maybe" | "none"
 /** A name as it is compared: in one case, spacing, Unicode form and apostrophe. */
 export const pantryNameKey = (name: string): string => ingredientKey(name).replace(/[’‘ʼ`]/gu, "'")
 
-const wordsOf = (name: string): readonly string[] => {
+/** The words of a name as they are compared, in the order written, without the signs around them. */
+export const wordsOf = (name: string): readonly string[] => {
   const key = pantryNameKey(name)
   const words = key
     .split(" ")
