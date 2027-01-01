@@ -451,7 +451,6 @@ export const en: Dictionary = {
     addedToPantry: "Added to the Pantry",
     pantryFull: "The Pantry is full.",
     pantryUnread: "Couldn't read the Pantry.",
-    onHand: "On hand",
     amountOf: (name) => `Amount of ${name}`,
     placeOf: (name) => `Place for ${name}`,
     silpo: "Silpo",

@@ -1,4 +1,4 @@
-import { ChevronDown, Icon, IconButton, Minus, Plus } from "@refood/ui"
+import { ChevronDown, cx, Icon, IconButton, Minus, Plus } from "@refood/ui"
 import { useId } from "react"
 import { useI18n } from "../../i18n/I18n.tsx"
 
@@ -48,46 +48,70 @@ export interface SelectOption<Value extends string> {
   readonly label: string
 }
 
-/** A native picker, which every phone and screen reader already knows. */
-export const SelectField = <Value extends string>({
-  label,
-  value,
-  options,
-  onChange
-}: {
-  readonly label: string
+interface SelectProps<Value extends string> {
   readonly value: Value
   readonly options: readonly SelectOption<Value>[]
   readonly onChange: (value: Value) => void
-}) => {
+}
+
+const selectSizes = {
+  /** As tall as the text fields beside it. */
+  field: "h-12 w-full pl-4 pr-10 text-body dense:h-9 dense:pl-3 dense:pr-9 dense:text-callout",
+  /** As small as a line of a list, and as wide as its words. */
+  line: "h-11 max-w-full pl-3 pr-9 text-footnote dense:h-9"
+} as const
+
+/** A native picker, which every phone and screen reader already knows, in the one style they all have. */
+export const Select = <Value extends string>({
+  value,
+  options,
+  onChange,
+  size = "field",
+  ...named
+}: SelectProps<Value> & {
+  readonly size?: keyof typeof selectSizes
+  readonly id?: string
+  readonly "aria-label"?: string
+}) => (
+  <div className="relative max-w-full">
+    <select
+      {...named}
+      value={value}
+      onChange={(event) => {
+        const picked = options.find((option) => option.value === event.target.value)
+        if (picked !== undefined) onChange(picked.value)
+      }}
+      className={cx(
+        "appearance-none rounded-md border border-border bg-surface text-text outline-none transition-shadow focus-visible:shadow-[0_0_0_2px_var(--rf-color-focus)]",
+        selectSizes[size]
+      )}
+    >
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+    <Icon
+      icon={ChevronDown}
+      size={18}
+      className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-text-muted"
+    />
+  </div>
+)
+
+/** A `Select` under its label. */
+export const SelectField = <Value extends string>({
+  label,
+  ...select
+}: SelectProps<Value> & { readonly label: string }) => {
   const id = useId()
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
       <label htmlFor={id} className="text-footnote font-medium text-text-muted">
         {label}
       </label>
-      <div className="relative">
-        <select
-          id={id}
-          value={value}
-          onChange={(event) => {
-            const picked = options.find((option) => option.value === event.target.value)
-            if (picked !== undefined) onChange(picked.value)
-          }}
-          className="h-12 w-full appearance-none rounded-md border border-border bg-surface pr-10 pl-4 text-body text-text outline-none transition-shadow focus-visible:shadow-[0_0_0_2px_var(--rf-color-focus)] dense:h-9 dense:pr-9 dense:pl-3 dense:text-callout"
-        >
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <Icon
-          icon={ChevronDown}
-          size={18}
-          className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-text-muted dense:right-3"
-        />
-      </div>
+      <Select id={id} {...select} />
     </div>
   )
 }

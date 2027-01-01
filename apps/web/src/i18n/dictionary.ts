@@ -396,7 +396,6 @@ export interface Dictionary {
     readonly addedToPantry: string
     readonly pantryFull: string
     readonly pantryUnread: string
-    readonly onHand: string
     readonly amountOf: (name: string) => string
     readonly placeOf: (name: string) => string
     readonly silpo: string

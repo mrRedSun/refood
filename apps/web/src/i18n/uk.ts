@@ -463,7 +463,6 @@ export const uk: Dictionary = {
     addedToPantry: "Додано в Комору",
     pantryFull: "Комора повна.",
     pantryUnread: "Не вдалося прочитати Комору.",
-    onHand: "Є",
     amountOf: (name) => `Кількість: ${name}`,
     placeOf: (name) => `Місце: ${name}`,
     listFull: "Список заповнений.",
