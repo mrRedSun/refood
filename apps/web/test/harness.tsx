@@ -28,6 +28,8 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       createThread: Effect.succeed(thread),
       messages: () => Effect.succeed([]),
       shareThread: notFaked,
+      removeThread: notFaked,
+      uploadPhoto: notFaked,
       turn: () => Stream.fail(new ApiUnavailable({ cause: "not faked" })),
       apply: () => Stream.fail(new ApiUnavailable({ cause: "not faked" })),
       saveSuggestion: notFaked,

@@ -74,14 +74,20 @@ export const drawCrop = (canvas: HTMLCanvasElement, photo: Photo, crop: Crop): v
   context.drawImage(photo.source, x, y, edge, edge, 0, 0, canvas.width, canvas.height)
 }
 
-/** The kept square as a JPEG, which carries none of the file's metadata. */
-export const cropPhoto = (photo: Photo, crop: Crop): Effect.Effect<Uint8Array, PhotoUnopened> =>
+const blankCanvas = (width: number, height: number): HTMLCanvasElement => {
+  const canvas = document.createElement("canvas")
+  canvas.setAttribute("width", String(width))
+  canvas.setAttribute("height", String(height))
+  return canvas
+}
+
+const unreadable = () => new PhotoUnopened({ problem: "unreadable" })
+
+/** What was drawn on a canvas as a JPEG, which carries none of the file's metadata. */
+const asJpeg = (draw: () => HTMLCanvasElement): Effect.Effect<Uint8Array, PhotoUnopened> =>
   Effect.tryPromise({
     try: async () => {
-      const canvas = document.createElement("canvas")
-      canvas.width = Math.min(uploadEdge, Math.round(sourceSquare(photo.size, crop).edge))
-      canvas.height = canvas.width
-      drawCrop(canvas, photo, crop)
+      const canvas = draw()
       const blob = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(
           (made) => {
@@ -94,8 +100,34 @@ export const cropPhoto = (photo: Photo, crop: Crop): Effect.Effect<Uint8Array, P
       })
       return new Uint8Array(await blob.arrayBuffer())
     },
-    catch: () => new PhotoUnopened({ problem: "unreadable" })
+    catch: unreadable
   }).pipe(
     Effect.timeout(readTimeout),
-    Effect.catchTag("TimeoutError", () => Effect.fail(new PhotoUnopened({ problem: "unreadable" })))
+    Effect.catchTag("TimeoutError", () => Effect.fail(unreadable()))
   )
+
+/** The kept square of a profile picture, ready to upload. */
+export const cropPhoto = (photo: Photo, crop: Crop): Effect.Effect<Uint8Array, PhotoUnopened> =>
+  asJpeg(() => {
+    const edge = Math.min(uploadEdge, Math.round(sourceSquare(photo.size, crop).edge))
+    const canvas = blankCanvas(edge, edge)
+    drawCrop(canvas, photo, crop)
+    return canvas
+  })
+
+/** The whole photo with its longer side at most `edge`, on white where it is transparent. */
+export const shrinkPhoto = (photo: Photo, edge: number): Effect.Effect<Uint8Array, PhotoUnopened> =>
+  asJpeg(() => {
+    const scale = Math.min(1, edge / Math.max(photo.size.width, photo.size.height))
+    const width = Math.max(1, Math.round(photo.size.width * scale))
+    const height = Math.max(1, Math.round(photo.size.height * scale))
+    const canvas = blankCanvas(width, height)
+    const context = canvas.getContext("2d")
+    if (context !== null) {
+      context.imageSmoothingQuality = "high"
+      context.fillStyle = "white"
+      context.fillRect(0, 0, width, height)
+      context.drawImage(photo.source, 0, 0, width, height)
+    }
+    return canvas
+  })

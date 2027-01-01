@@ -36,6 +36,7 @@ const kinds: Readonly<Record<string, ToolKind>> = {
   import_recipe: "importRecipe",
   import_recipe_from_url: "importRecipe",
   import_recipe_from_text: "importRecipe",
+  import_recipe_from_photo: "importRecipe",
   get_import_job: "importRecipe",
   get_weekly_plan: "planRead",
   get_household_context: "planRead",

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import {
+  Plus,
   AssistantMessage,
   ChangesAppliedCard,
   Composer,
@@ -179,7 +180,7 @@ export const ChatScreen = ({ t, locale, notify, openRecipe, onOpenAppearance }: 
           placeholder={t.chat.placeholder}
           sendLabel={t.chat.send}
           attachLabel={t.chat.attach}
-          onAttach={() => undefined}
+          attachments={[{ label: t.chat.attach, icon: Plus, onSelect: () => undefined }]}
           streaming={streaming}
           stopLabel={t.chat.stop}
           onStop={stop}

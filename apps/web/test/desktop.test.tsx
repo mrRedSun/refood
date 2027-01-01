@@ -71,7 +71,14 @@ describe("what was dropped on the add form", () => {
 
 describe("what a chat is about", () => {
   it("is the Recipe a reply proposes to change, and not one a card already shows", () => {
-    const sent = conversationReducer([], { _tag: "Sent", key: 0, text: "What is for dinner?", at: 0, seed: 1 })
+    const sent = conversationReducer([], {
+      _tag: "Sent",
+      key: 0,
+      text: "What is for dinner?",
+      photos: [],
+      at: 0,
+      seed: 1
+    })
     expect(recipeBesideTalk(sent)).toEqual(Option.none())
     const card = Schema.decodeUnknownSync(AgentEvent)({
       _tag: "Card",

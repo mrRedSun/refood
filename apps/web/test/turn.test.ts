@@ -14,7 +14,7 @@ import { recipeIds } from "./kitchen.ts"
 import { planIds } from "./planFixtures.ts"
 
 const event = Schema.decodeUnknownSync(AgentEvent)
-const sent = conversationReducer([], { _tag: "Sent", key: 0, text: "Plan dinner", at: 0, seed: 1 })
+const sent = conversationReducer([], { _tag: "Sent", key: 0, text: "Plan dinner", photos: [], at: 0, seed: 1 })
 const after = (state: Conversation, ...events: readonly unknown[]) =>
   events.reduce<Conversation>(
     (current, next) => conversationReducer(current, { _tag: "Event", key: 1, event: event(next), at: 100 }),
@@ -55,8 +55,8 @@ describe("conversationReducer", () => {
 
 describe("a message that got no answer", () => {
   it("is marked unsent without its empty reply, and can be taken out", () => {
-    const failed = conversationReducer(sent, { _tag: "NotSent", key: 0 })
-    expect(failed).toEqual([{ _tag: "Member", key: 0, text: "Plan dinner", delivery: "failed" }])
+    const failed = conversationReducer(sent, { _tag: "NotSent", key: 0, problem: "failed" })
+    expect(failed).toEqual([{ _tag: "Member", key: 0, text: "Plan dinner", photos: [], delivery: "failed" }])
     expect(isStreaming(failed)).toBe(false)
     expect(conversationReducer(failed, { _tag: "Dropped", key: 0 })).toEqual([])
   })
