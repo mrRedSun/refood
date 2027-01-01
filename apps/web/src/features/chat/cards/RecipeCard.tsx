@@ -8,6 +8,7 @@ import { leaveFrom, travelMark } from "../../../app/transitions/travel.ts"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { AddToPlanSheet, type Planned } from "../../plan/AddToPlanSheet.tsx"
 import { toPhoto, type RecipePhoto } from "../../recipes/api/RecipeApi.ts"
+import { useFoods } from "../../foods/Foods.tsx"
 import { perServing } from "../../recipes/model/library.ts"
 import { useMinutesText } from "../../recipes/parts/Facts.tsx"
 import { HeroPhoto } from "../../recipes/parts/HeroPhoto.tsx"
@@ -27,7 +28,8 @@ const energyStyle = "text-footnote tabular-nums opacity-90 @xs:text-callout"
 /** What a serving holds, and how many ingredients that leaves out, on a line across the card. */
 const ServingEnergy = ({ content }: { readonly content: RecipeContent }) => {
   const { t, locale } = useI18n()
-  return Option.match(perServing(content), {
+  const foods = useFoods()
+  return Option.match(perServing(content, foods), {
     onNone: () => null,
     onSome: (serving) => (
       <p className={energyStyle}>

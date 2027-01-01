@@ -242,6 +242,48 @@ describeEngines("imported content", () => {
     })
   )
 
+  it.effect("is kept with the reply, and applied by one tap only", () =>
+    Effect.gen(function* () {
+      const threads = fakeThreads([agentMessage(hostileText, true)])
+      const model = scriptedModel(callsTools(["delete_recipe", { id: borshch }]), says("Tap the button"))
+      const { layer, run, kitchen } = world({ model, threads })
+
+      const [proposed] = (yield* run("Delete borshch")).flatMap((event) => (event._tag === "Proposal" ? [event] : []))
+      const cardId = Option.fromUndefinedOr(proposed?.cardId)
+      assert.deepStrictEqual(
+        threads.messages.at(-1)?.cards.map(({ card }) => card._tag),
+        ["Proposal"]
+      )
+
+      const tap = Effect.flatMap(AgentRuntime, (runtime) =>
+        Stream.runCollect(runtime.apply(owner, { tool: "delete_recipe", input: { id: borshch } }, cardId))
+      ).pipe(Effect.provide(layer))
+      const first = yield* tap
+      const second = yield* tap
+
+      assert.deepStrictEqual(tags(first), ["Checkpoint", "Done"])
+      assert.deepStrictEqual(second, [{ _tag: "Failed", reason: "actionFailed" }])
+      assert.deepStrictEqual(kitchen.executed, ["delete_recipe"])
+    })
+  )
+
+  it.effect("sets the cart for a proposal made before there was a mode, which filling would ignore", () =>
+    Effect.gen(function* () {
+      const { layer, kitchen } = world({ model: scriptedModel(says("unused")) })
+
+      yield* Effect.flatMap(AgentRuntime, (runtime) =>
+        Stream.runCollect(
+          runtime.apply(owner, { tool: "silpo_sync_cart", input: { items: [{ productId: "milk", quantity: 1 }] } })
+        )
+      ).pipe(Effect.provide(layer))
+
+      assert.deepStrictEqual(
+        kitchen.calls.map((call) => call.input),
+        [{ items: [{ productId: "milk", quantity: 1 }], mode: "set" }]
+      )
+    })
+  )
+
   it.effect("has no tap for reading, or for a tool that doesn't exist", () =>
     Effect.gen(function* () {
       const { layer, kitchen } = world({ model: scriptedModel(says("unused")) })

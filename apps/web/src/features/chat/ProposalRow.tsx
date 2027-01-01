@@ -83,7 +83,7 @@ const Described = ({ turnKey, index, proposal, description }: RowProps & { reado
           disabled={proposal.status === "applying"}
           aria-busy={proposal.status === "applying"}
           onClick={() => {
-            apply(turnKey, index, proposal.action, description)
+            apply(turnKey, index, proposal, description)
           }}
         >
           {description.label}
@@ -171,11 +171,13 @@ const Untapped = (props: RowProps) => {
       return Option.match(
         Option.flatMap(change, (parsed) => describeChange(parsed, state.value, shown, { t, locale })),
         {
-          onNone: () => (
-            <Frame>
-              <p className="text-callout text-text">{t.chat.proposal.unknown}</p>
-            </Frame>
-          ),
+          onNone: () =>
+            // Read back with the thread and naming nothing there is now: it no longer fits.
+            props.proposal.restored ? null : (
+              <Frame>
+                <p className="text-callout text-text">{t.chat.proposal.unknown}</p>
+              </Frame>
+            ),
           onSome: (description) => <Described {...props} description={description} />
         }
       )

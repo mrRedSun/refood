@@ -32,7 +32,11 @@ export class ChatAgent extends Context.Service<
       readonly message: string
       readonly locale: Locale
     }) => Stream.Stream<AgentEvent>
-    readonly apply: (actor: Actor, action: ProposedAction) => Stream.Stream<AgentEvent>
+    readonly apply: (
+      actor: Actor,
+      action: ProposedAction,
+      cardId: Option.Option<ChatCardId>
+    ) => Stream.Stream<AgentEvent>
     /** Leaves the conversation's thread behind, so the next message starts a new one. */
     readonly reset: (actor: Actor, conversation: string) => Effect.Effect<void, AssistantUnavailable>
   }

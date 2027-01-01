@@ -9,7 +9,9 @@ import {
   type SignedInMember,
   type TelegramAccount,
   TelegramLinkNotFound,
-  TelegramUserId
+  TelegramUserId,
+  KnownFoods,
+  referenceFoods
 } from "@refood/domain"
 import { ImportJob, type ImportUpdate } from "@refood/importer"
 import { Duration, Effect, FileSystem, Layer, Option, Schema, Stream } from "effect"
@@ -203,6 +205,7 @@ const fakes = (world: World) =>
         })
     }),
     Layer.succeed(CardPhotos, { read: () => Effect.succeed(Option.some(new Uint8Array([1, 2, 3]))) }),
+    Layer.succeed(KnownFoods, { forLines: () => Effect.succeed(referenceFoods) }),
     FileSystem.layerNoop({})
   )
 

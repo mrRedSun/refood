@@ -17,6 +17,7 @@ import {
   UnusedMedia,
   UnusedOidc,
   UnusedPlanning,
+  UnusedFoods,
   UnusedRecipes,
   UnusedTranslations
 } from "./support/TestApp.ts"
@@ -55,6 +56,7 @@ const appServing = (webDir: string) =>
       UnusedRecipes,
       UnusedTranslations,
       UnusedPlanning,
+      UnusedFoods,
       Layer.succeed(HouseholdData, { forScope: () => Effect.die("no Household data in api tests") }),
       UnusedChat,
       UnusedImports,
@@ -248,6 +250,7 @@ describe("apps/api web app", () => {
                   UnusedRecipes,
                   UnusedTranslations,
                   UnusedPlanning,
+                  UnusedFoods,
                   Layer.succeed(HouseholdData, { forScope: () => Effect.die("no Household data in api tests") }),
                   UnusedChat,
                   UnusedImports,

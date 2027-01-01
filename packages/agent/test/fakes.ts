@@ -108,6 +108,33 @@ export const fakeThreads = (history: readonly ChatMessage[] = []) => {
             shown.set(card.id, card)
           })
         ),
+      claimProposal: (viewer, action, cardId) =>
+        Effect.sync(() => {
+          const waiting = [...shown.values()].filter(
+            ({ card, id }) =>
+              viewer.memberId === thread.memberId &&
+              card._tag === "Proposal" &&
+              card.state === "waiting" &&
+              Option.match(cardId, {
+                onNone: () => JSON.stringify(card.action) === JSON.stringify(action),
+                onSome: (wanted) => wanted === id
+              })
+          )
+          for (const { card, id } of waiting) {
+            if (card._tag === "Proposal") shown.set(id, { id, card: { ...card, state: "applied" } })
+          }
+          const cardIds = waiting.map(({ id }) => id)
+          const [first] = waiting
+          if (Option.isNone(cardId)) return Option.some({ action, cardIds })
+          return first?.card._tag === "Proposal" ? Option.some({ action: first.card.action, cardIds }) : Option.none()
+        }),
+      releaseProposals: (_viewer, cardIds) =>
+        Effect.sync(() => {
+          for (const id of cardIds) {
+            const found = shown.get(id)
+            if (found?.card._tag === "Proposal") shown.set(id, { id, card: { ...found.card, state: "waiting" } })
+          }
+        }),
       setShared: (viewer) => owned(viewer),
       recent: (viewer, _id, limit) => Effect.as(owned(viewer), messages.slice(-limit))
     })

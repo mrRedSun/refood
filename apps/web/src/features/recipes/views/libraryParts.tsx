@@ -7,6 +7,7 @@ import { useRouter } from "@tanstack/react-router"
 import { useKept } from "../../../app/transitions/kept.tsx"
 import { leaveFrom, travelMark } from "../../../app/transitions/travel.ts"
 import { useI18n } from "../../../i18n/I18n.tsx"
+import { useFoods } from "../../foods/Foods.tsx"
 import type { RecipeRecord } from "../api/RecipeApi.ts"
 import { useMinutesText } from "../parts/Facts.tsx"
 import { filterRecipes, libraryFilters, perServing, takesMinutes, type LibraryFilter } from "../model/library.ts"
@@ -45,8 +46,9 @@ export const Failed = ({ failure, onRetry }: { readonly failure: ViewFailure; re
 const useDetails = () => {
   const { t, locale } = useI18n()
   const minutes = useMinutesText()
+  const foods = useFoods()
   return (recipe: RecipeRecord): { readonly details: readonly string[]; readonly note: string | undefined } => {
-    const serving = perServing(recipe.content)
+    const serving = perServing(recipe.content, foods)
     const energy = Option.flatMap(serving, (total) => energyFigure(locale, total))
     const missing = Option.match(serving, { onNone: () => 0, onSome: uncountedLines })
     return {
@@ -86,6 +88,7 @@ export const FilterChips = ({ library, className }: { readonly library: Library;
 
 /** The Recipes in a grid, or why there are none. */
 export const LibraryBody = ({ library, className }: { readonly library: Library; readonly className: string }) => {
+  const foods = useFoods()
   const { t } = useI18n()
   const words = t.kitchen.library
   const details = useDetails()
@@ -98,7 +101,7 @@ export const LibraryBody = ({ library, className }: { readonly library: Library;
     case "Failed":
       return <Failed failure={state.error} onRetry={library.reload} />
     case "Ready": {
-      const shown = filterRecipes(state.value, library.filters)
+      const shown = filterRecipes(state.value, library.filters, foods)
       if (shown.length === 0) {
         return library.narrowed ? (
           <EmptyState

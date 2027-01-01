@@ -15,6 +15,7 @@ import {
   HouseholdContextSourceLive,
   HouseholdRepositoryLive,
   ImportJobStoreLive,
+  KnownFoodsLive,
   PhotoLookupStoreLive,
   PhotoSourceAnswersLive,
   PhotoSourcePausesLive,
@@ -127,8 +128,9 @@ const storesWith = (media: ReturnType<typeof mediaWith>) =>
     SilpoClientLive,
     SuggestionStoreLive,
     ChatPhotoFilesLive.pipe(Layer.provide([media, ChatPhotoRepository.layer])),
+    KnownFoodsLive,
     Layer.merge(DishPhotosLive, RecipePhotos.layer).pipe(Layer.provide([media, PhotoLookupStoreLive])),
-    PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
+    PlanningAccess.layer.pipe(Layer.provide([HouseholdRepositoryLive, KnownFoodsLive])),
     HouseholdData.layer
   ).pipe(Layer.provide(Layer.merge(AttachedDatabaseLive, SecureRandom.layerWebCrypto)))
 

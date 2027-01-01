@@ -13,6 +13,7 @@ import {
   clipText,
   HouseholdId,
   MemberId,
+  type ProposedAction,
   RecipeId,
   ToolCard
 } from "@refood/domain"
@@ -143,6 +144,8 @@ const makeChatStore = Effect.gen(function* () {
       VALUES (${id}, ${threadId}, ${position}, ${ordinal}, ${encoded}::jsonb)
       ON CONFLICT (id) DO UPDATE
       SET card = CASE
+            -- A proposal tapped while its reply was still being written stays applied.
+            WHEN chat_cards.card->>'state' = 'applied' THEN chat_cards.card
             WHEN EXCLUDED.card->>'photo' IS NULL AND chat_cards.card->>'photo' IS NOT NULL
             THEN jsonb_set(EXCLUDED.card, '{photo}', chat_cards.card->'photo')
             ELSE EXCLUDED.card
@@ -366,9 +369,73 @@ const makeChatStore = Effect.gen(function* () {
     `.pipe(Effect.mapError(unavailable))
   })
 
+  const ClaimedRow = Schema.Struct({ id: ChatCardId, card: ToolCard })
+
+  /** The waiting proposal cards of the viewer's own threads, as a condition on `chat_cards c`. */
+  const waitingOf = (viewer: ChatViewer) => sql`
+    c.thread_id = t.id
+    AND t.member_id = ${viewer.memberId}
+    AND t.household_id = ${viewer.householdId}
+    AND t.deleted_at IS NULL
+    AND c.card->>'_tag' = 'Proposal'
+    AND c.card->>'state' = 'waiting'
+  `
+
+  const claimProposal = Effect.fn("ChatThreadStore.claimProposal")(function* (
+    viewer: ChatViewer,
+    action: ProposedAction,
+    cardId: Option.Option<ChatCardId>
+  ) {
+    const which = Option.match(cardId, {
+      onNone: () => sql`c.card->'action' = ${JSON.stringify(action)}::jsonb`,
+      // A cart change that a later message's cart change or cart proposal overtook no longer fits.
+      onSome: (id) => sql`
+        c.id = ${id}
+        AND NOT (
+          c.card->'action'->>'tool' = 'silpo_sync_cart' AND EXISTS (
+            SELECT 1 FROM chat_cards n
+            WHERE n.thread_id = c.thread_id AND n.position > c.position
+              AND (n.card->>'_tag' = 'CartChange' OR n.card->'action'->>'tool' = 'silpo_sync_cart')
+          )
+        )
+      `
+    })
+    // The update locks the row, so of two taps at once one finds it no longer waiting.
+    const rows = yield* sql`
+      UPDATE chat_cards c SET card = jsonb_set(c.card, '{state}', '"applied"')
+      FROM chat_threads t
+      WHERE ${waitingOf(viewer)} AND ${which}
+      RETURNING c.id, c.card
+    `.pipe(Effect.mapError(unavailable))
+    const claimed = yield* Schema.decodeUnknownEffect(Schema.Array(ClaimedRow))(rows).pipe(Effect.mapError(unavailable))
+    const cardIds = claimed.map((row) => row.id)
+    return Option.match(cardId, {
+      onNone: () => Option.some({ action, cardIds }),
+      onSome: () =>
+        Option.flatMap(Option.fromUndefinedOr(claimed[0]?.card), (card) =>
+          card._tag === "Proposal" ? Option.some({ action: card.action, cardIds }) : Option.none()
+        )
+    })
+  })
+
+  const releaseProposals = Effect.fn("ChatThreadStore.releaseProposals")(function* (
+    viewer: ChatViewer,
+    cardIds: readonly ChatCardId[]
+  ) {
+    if (cardIds.length === 0) return
+    yield* sql`
+      UPDATE chat_cards c SET card = jsonb_set(c.card, '{state}', '"waiting"')
+      FROM chat_threads t
+      WHERE c.thread_id = t.id AND t.member_id = ${viewer.memberId} AND t.household_id = ${viewer.householdId}
+        AND c.id IN ${sql.in([...cardIds])}
+    `.pipe(Effect.mapError(unavailable))
+  })
+
   return {
     get,
     create,
+    claimProposal,
+    releaseProposals,
     append,
     showCard,
     setShared,
@@ -430,6 +497,8 @@ export const ChatThreadStoreLive = Layer.effect(
       create: store.create,
       append: store.append,
       showCard: store.showCard,
+      claimProposal: store.claimProposal,
+      releaseProposals: store.releaseProposals,
       setShared: (viewer, id, shared) => Effect.asVoid(store.setShared(viewer, id, shared)),
       recent: store.recent
     })

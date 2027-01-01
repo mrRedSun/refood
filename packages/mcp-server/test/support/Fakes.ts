@@ -19,6 +19,8 @@ import {
   type ImportSource,
   ImportStage,
   KitchenNoteId,
+  KnownFoods,
+  referenceFoods,
   type MealSlot,
   MealSlotId,
   MemberId,
@@ -336,9 +338,12 @@ const endlessImport = (world: World) =>
     }
   })
 
+export const fakeFoods = Layer.succeed(KnownFoods, { forLines: () => Effect.succeed(referenceFoods) })
+
 export const fakeServices = (world: World, cartSession: Partial<SilpoSession> = {}) =>
   Layer.mergeAll(
     fakeHouseholdData(world),
+    fakeFoods,
     Layer.succeed(RecipePhotos, { search: unused, keep: unused }),
     Layer.succeed(ChatPhotoFiles, { read: () => Effect.succeed(Option.none()) }),
     Layer.succeed(SuggestionStore, { save: unused, attachPhotos: () => Effect.void }),

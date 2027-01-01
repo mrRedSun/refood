@@ -2,6 +2,7 @@ import { type RecipeContent, energyFigure, uncountedLines } from "@refood/domain
 import { Option } from "effect"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { splitDuration } from "../../cooking/model/duration.ts"
+import { useFoods } from "../../foods/Foods.tsx"
 import { perServing, timedMinutes } from "../model/library.ts"
 
 export const useMinutesText = () => {
@@ -24,11 +25,12 @@ export const Facts = ({
   const { t, locale } = useI18n()
   const words = t.kitchen.cards
   const minutes = useMinutesText()
+  const foods = useFoods()
   const total = content.totalMinutes
   const facts: (readonly [value: string, label: string])[] = []
   if (total !== undefined) facts.push([minutes(total), ""])
   if (content.prepMinutes !== undefined) facts.push([minutes(content.prepMinutes), words.handsOnLabel])
-  Option.map(perServing(counted), (serving) => {
+  Option.map(perServing(counted, foods), (serving) => {
     Option.map(energyFigure(locale, serving), (figure) => facts.push([figure, t.kitchen.facts.kcalPerServing]))
     if (uncountedLines(serving) > 0) facts.push(["", t.kitchen.facts.notCounted(uncountedLines(serving))])
   })

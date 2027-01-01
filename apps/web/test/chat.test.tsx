@@ -370,8 +370,37 @@ describe("a chat turn", () => {
     const button = await screen.findByRole("button", { name: "Delete recipe “Borshch”" })
     expect(apply).not.toHaveBeenCalled()
     await user.click(button)
-    expect(apply).toHaveBeenCalledWith(action)
+    expect(apply).toHaveBeenCalledWith(action, Option.none())
     expect(await screen.findByText("Applied")).toBeDefined()
+  })
+
+  it("offers a waiting proposal again after a reload, and names its card in the tap", async () => {
+    const apply = vi.fn(() => Stream.fromIterable([event({ _tag: "Done" })]))
+    const action = { tool: "delete_recipe", input: { id: planIds.recipe, version: 1 } }
+    const gone = { tool: "delete_recipe", input: { id: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3aff", version: 1 } }
+    const history = [
+      Schema.decodeUnknownSync(ChatMessage)({
+        author: "agent",
+        text: "Tap to delete.",
+        at: "2027-01-01T10:00:00Z",
+        holdsImported: true,
+        cards: [
+          { id: cardId, card: { _tag: "Proposal", action, state: "waiting" } },
+          {
+            id: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3c02",
+            card: { _tag: "Proposal", action: gone, state: "waiting" }
+          }
+        ]
+      })
+    ]
+    renderApp(`/chat?thread=${planIds.thread}`, {
+      api: fakeApi({ apply, messages: () => Effect.succeed(history) }),
+      kitchen: planKitchen()
+    })
+    await userEvent.click(await screen.findByRole("button", { name: "Delete recipe “Borshch”" }))
+    expect(apply).toHaveBeenCalledWith(action, Option.some(cardId))
+    // The other names a Recipe that is no longer there.
+    expect(screen.queryByText("The app can't show what this would change, so it can't be applied here.")).toBeNull()
   })
 
   it("says a tapped import has started and links to its progress", async () => {
