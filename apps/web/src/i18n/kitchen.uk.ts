@@ -57,7 +57,7 @@ export const kitchenUk: KitchenStrings = {
     resumeImport: "Переглянути перебіг імпорту"
   },
   facts: {
-    perServing: "На порцію",
+    perPerson: "На людину",
     kcal: "ккал",
     protein: "Білки",
     fat: "Жири",
@@ -67,7 +67,7 @@ export const kitchenUk: KitchenStrings = {
     counted: (counted, total) =>
       `Пораховано ${String(counted)} з ${String(total)} ${pluralForm("uk", total, { one: "інгредієнта", few: "інгредієнтів", many: "інгредієнтів", other: "інгредієнтів" })}`,
     uncounted: (names) => `Не враховано: ${names}.`,
-    kcalPerServing: "ккал на порцію",
+    kcalPerPerson: "ккал на людину",
     notCounted: (count) =>
       `Не враховано ${countOf("uk", count, { one: "інгредієнт", few: "інгредієнти", many: "інгредієнтів", other: "інгредієнта" })}`,
     asListed: "Кількості враховано повністю, як у списку, разом з олією для смаження й маринадом.",
@@ -106,7 +106,7 @@ export const kitchenUk: KitchenStrings = {
     preparation: "Підготовка",
     substitutes: "Заміна",
     source: "У джерелі",
-    nutritionForAmount: "Поживність",
+    nutritionPerPerson: "Поживність на людину",
     nutritionPer100g: "На 100 г",
     nutritionLine: (kcal, protein, fat, carbs) =>
       `${kcal}\u00a0ккал · білки ${protein}\u00a0г · жири ${fat}\u00a0г · вуглеводи ${carbs}\u00a0г`,

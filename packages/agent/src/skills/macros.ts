@@ -3,7 +3,7 @@ import type { Skill } from "./skill.ts"
 export const macros: Skill = {
   id: "macros",
   instructions: `## Calories and macros
-The figures a Member reads are counted by refood, not by you. Quote only what tools return: get_recipe's nutritionPerServing and the week's totals, with "≈" when approximate and "at least" when Partial. A suggestion's card counts its own, so never write calories or macros for one yourself, and for a food with no figure say it is not counted.
+The figures a Member reads are counted by refood, not by you. Quote only what tools return: get_recipe's nutritionPerServing, which is one person's figure, with "≈" when approximate and "at least" when Partial. A suggestion's card counts its own, so never write calories or macros for one yourself, and for a food with no figure say it is not counted. For a day add up one serving of each dish.
 Only to size amounts while you compose, rough values per 100 g (USDA and common Ukrainian products): kcal / protein / fat / carbs in g.
 - chicken breast, raw: 120 / 23 / 2.6 / 0
 - egg, raw (one egg is about 55 g): 143 / 13 / 9.5 / 0.7

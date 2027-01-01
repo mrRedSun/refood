@@ -21,7 +21,7 @@ const Energy = ({ total }: { readonly total: MacroTotalView }) => {
         onNone: () => null,
         onSome: (figure) => (
           <span className="block">
-            {figure} {t.kitchen.facts.kcal}
+            {figure} {t.kitchen.facts.kcalPerPerson}
           </span>
         )
       })}
@@ -55,7 +55,7 @@ const DayTotals = ({ total }: { readonly total: MacroTotalView }) => {
   )
 }
 
-/** The week's total, the targets to compare it with and what is worth cooking once, side by side. */
+/** The week's average day, the targets to compare it with and what is worth cooking once, side by side. */
 const Summary = ({
   view,
   titleOf
@@ -67,8 +67,8 @@ const Summary = ({
   const lines = useTargetLines(view.targets)
   return (
     <div className="mx-4 mt-3 grid shrink-0 grid-cols-[minmax(0,4fr)_minmax(0,3fr)_minmax(0,5fr)] gap-4 rounded-xl border border-border bg-surface px-4 py-3 shadow-card">
-      <section aria-label={t.plan.weekTotal}>
-        <h2 className="text-caption text-text-muted">{t.plan.weekTotal}</h2>
+      <section aria-label={t.plan.weekAverage}>
+        <h2 className="text-caption text-text-muted">{t.plan.weekAverage}</h2>
         {view.slots.length === 0 ? (
           <p className="text-footnote text-text">{t.plan.emptyTitle}</p>
         ) : (

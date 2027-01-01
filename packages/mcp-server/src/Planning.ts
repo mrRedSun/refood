@@ -122,7 +122,7 @@ export const weekView = Effect.fn("Planning.weekView")(function* (weekStart: Iso
     planId: Option.map(week, ({ plan }) => plan.id),
     slots: slots.map((slot) => ({ slot, macros: Option.fromNullishOr(macros.slots.get(slot.id)) })),
     days: macros.days,
-    week: macros.week,
+    week: macros.dailyAverage,
     batches: batchPrepTray(slots).map((batch) => ({
       recipeId: batch.recipeId,
       slotIds: batch.slots.map((slot) => slot.id),

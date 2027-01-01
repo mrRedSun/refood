@@ -24,6 +24,20 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
+    "new",
+    "kitchen-notes-in-profile",
+    "Profile now lists the kitchen notes the chef keeps, and you can delete any of them.",
+    "У профілі тепер видно нотатки кухні, які зберігає шеф, і будь-яку можна видалити."
+  ),
+  note(
+    "2027-01-01",
+    "better",
+    "nutrition-per-person",
+    "Calories and macros are now always for one person: a serving of a recipe, your day in the plan, an average day of the week.",
+    "Калорії, білки, жири й вуглеводи тепер завжди на одну людину: порція рецепта, ваш день у плані, середній день тижня."
+  ),
+  note(
+    "2027-01-01",
     "better",
     "plan-dishes-open-recipes",
     "Tap a dish in the plan to open its recipe, at the servings you planned. Every dish shows its photo, and the “…” button changes the meal.",

@@ -272,7 +272,7 @@ export const en: Dictionary = {
     meals: { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack" },
     macros: (protein, fat, carbs) =>
       `P ${formatNumber("en", protein)} · F ${formatNumber("en", fat)} · C ${formatNumber("en", carbs)} g`,
-    weekTotal: "Whole week",
+    weekAverage: "Average day",
     targets: "Household targets",
     noTargets: "No targets set",
     dailyEnergy: (kcal) => `About ${formatNumber("en", kcal)} kcal a day`,

@@ -272,7 +272,7 @@ export const uk: Dictionary = {
     meals: { breakfast: "Сніданок", lunch: "Обід", dinner: "Вечеря", snack: "Перекус" },
     macros: (protein, fat, carbs) =>
       `Б ${formatNumber("uk", protein)} · Ж ${formatNumber("uk", fat)} · В ${formatNumber("uk", carbs)} г`,
-    weekTotal: "Увесь тиждень",
+    weekAverage: "Середній день",
     targets: "Цілі домогосподарства",
     noTargets: "Цілей не задано",
     dailyEnergy: (kcal) => `Близько ${formatNumber("uk", kcal)} ккал на день`,

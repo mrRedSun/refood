@@ -1,8 +1,7 @@
 import { Option } from "effect"
 import type { FoodLookup } from "./Foods.ts"
 import type { RecipeId } from "./Ids.ts"
-import { combine, MacroTotal, type NutritionTotals, servingMacros, zeroTotals } from "./Macros.ts"
-import { PositiveQuantity } from "./Quantity.ts"
+import { average, combine, MacroTotal, type NutritionTotals, servingMacros, zeroTotals } from "./Macros.ts"
 import type { Ingredient, RecipeContent } from "./Recipe.ts"
 import type { Meal, MealSlot } from "./Records.ts"
 import { scaleRecipe } from "./Scaling.ts"
@@ -52,19 +51,19 @@ export const planShopping = (slots: readonly MealSlot[], recipeOf: RecipeLookup)
   return { items: aggregateShoppingList(lines), missingRecipes }
 }
 
-/** Nutrition for one MealSlot, one day and the whole week. */
+/** What one person eats: for one MealSlot, for one day and on an average day of the week. */
 export interface PlanMacros {
   readonly slots: ReadonlyMap<MealSlot["id"], MacroTotal>
-  /** One total per day, Monday (0) to Sunday (6); a day with no Recipes is a complete zero. */
+  /** One figure per day, Monday (0) to Sunday (6); a day with no Recipes is a complete zero. */
   readonly days: readonly MacroTotal[]
-  readonly week: MacroTotal
+  /** The mean of the days that have a Recipe, so that days not planned yet do not pull it down. */
+  readonly dailyAverage: MacroTotal
 }
 
 /**
- * The nutrition a WeeklyPlan serves: each slot's Recipe for the slot's servings (the Recipe's
- * override when it has one), rolled up into days and the week. A slot whose Recipe is missing
- * counts as a partial total naming that Recipe, so no total hides it. These are totals for the
- * whole Household, not per person.
+ * The nutrition of a WeeklyPlan per person: one serving of each slot's Recipe (the Recipe's
+ * override when it has one), whatever number of servings the slot cooks. A slot whose Recipe is
+ * missing counts as a partial figure naming that Recipe, so no figure hides it.
  */
 export const planMacros = (slots: readonly MealSlot[], recipeOf: RecipeLookup, foods: FoodLookup): PlanMacros => {
   const bySlot = new Map<MealSlot["id"], MacroTotal>()
@@ -79,19 +78,17 @@ export const planMacros = (slots: readonly MealSlot[], recipeOf: RecipeLookup, f
       Option.match(recipe, {
         onNone: () =>
           MacroTotal.cases.Partial.make({ totals: zeroTotals, approximate: false, missing: [`recipe ${recipeId}`] }),
-        onSome: ({ content, macroOverride }) =>
-          servingMacros(content, macroOverride, foods, PositiveQuantity.make(slot.servings))
+        onSome: ({ content, macroOverride }) => servingMacros(content, macroOverride, foods)
       })
     )
   }
-  const days = Array.from({ length: 7 }, (_, day) =>
-    combine(
-      slots
-        .filter((slot) => slot.day === day)
-        .flatMap((slot) => Option.toArray(Option.fromNullishOr(bySlot.get(slot.id))))
-    )
+  const dishes = Array.from({ length: 7 }, (_, day) =>
+    slots
+      .filter((slot) => slot.day === day)
+      .flatMap((slot) => Option.toArray(Option.fromNullishOr(bySlot.get(slot.id))))
   )
-  return { slots: bySlot, days, week: combine(days) }
+  const days = dishes.map(combine)
+  return { slots: bySlot, days, dailyAverage: average(days.filter((_, day) => (dishes[day]?.length ?? 0) > 0)) }
 }
 
 /** One Recipe that a plan cooks for more than one slot, so it can be made once and portioned. */

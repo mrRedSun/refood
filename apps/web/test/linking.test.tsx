@@ -83,7 +83,7 @@ const Parts = () => {
   const chosen = useChosen()
   return (
     <I18nProvider locale="en">
-      <IngredientList content={content} counted={content} chosen={chosen} />
+      <IngredientList content={content} written={content} chosen={chosen} />
       <MethodList content={content} chosen={chosen} timerKey="test" writtenFor={Option.none()} />
     </I18nProvider>
   )
@@ -145,8 +145,8 @@ describe("the ingredients and method of a Recipe", () => {
     expect(eggs.getAttribute("aria-expanded")).toBe("true")
     expect(within(eggs).getByText("Instead: tofu")).toBeDefined()
     expect(within(eggs).getByText("Weight: 150 g")).toBeDefined()
-    // 150 g as stated, so nothing of it is an estimate.
-    expect(within(eggs).getByText("Nutrition: 215 kcal · protein 19 g · fat 14 g · carbs 1 g")).toBeDefined()
+    // 150 g as stated, so nothing of it is an estimate, shared by the two the Recipe serves.
+    expect(within(eggs).getByText("Nutrition per person: 107 kcal · protein 9 g · fat 7 g · carbs 1 g")).toBeDefined()
     expect(within(eggs).getByText("Figures: USDA FoodData Central")).toBeDefined()
     expect(within(eggs).queryByText(/Approximate/)).toBeNull()
     expect(marked("Eggs")).toBe(true)
@@ -178,7 +178,7 @@ describe("the facts under a title", () => {
     const content = omelette(names)
     render(
       <I18nProvider locale="en">
-        <Facts content={content} counted={content} />
+        <Facts content={content} written={content} />
       </I18nProvider>
     )
   }
@@ -186,7 +186,7 @@ describe("the facts under a title", () => {
 
   it("say how many ingredients a lower bound leaves out, and never show nothing", () => {
     show(["Butter", "Stardust"])
-    expect(facts()).toEqual(["359+ kcal per serving", "1 ingredient not counted"])
+    expect(facts()).toEqual(["359+ kcal per person", "1 ingredient not counted"])
     cleanup()
     show(["Stardust", "Moonmilk"])
     expect(facts()).toEqual(["2 ingredients not counted"])
@@ -196,7 +196,7 @@ describe("the facts under a title", () => {
   it("mark a total with an estimate in it", () => {
     // Milk of no stated fat content is counted as a typical one.
     show(["Milk"])
-    expect(facts()).toEqual(["≈\u00a031 kcal per serving"])
+    expect(facts()).toEqual(["≈\u00a031 kcal per person"])
     cleanup()
   })
 })

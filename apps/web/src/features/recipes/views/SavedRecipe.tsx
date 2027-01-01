@@ -34,8 +34,7 @@ export const SavedRecipe = ({ detail }: { readonly detail: Detail }) => {
     <>
       <RecipePage
         content={{ ...shown, locale: detail.textLang }}
-        counted={detail.counted}
-        writtenServings={recipe.content.servings}
+        written={recipe.content}
         onServings={detail.setServings}
         photo={recipe.photo}
         timerKey={`recipe:${recipe.id}`}

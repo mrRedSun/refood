@@ -50,8 +50,8 @@ const Days = ({ week, view, recipes, reload }: Loaded) => {
           <p className="text-callout text-text-muted">{t.plan.emptyHint}</p>
         </div>
       ) : (
-        <section aria-label={t.plan.weekTotal} className="px-4">
-          <h2 className="text-footnote font-medium text-text-muted">{t.plan.weekTotal}</h2>
+        <section aria-label={t.plan.weekAverage} className="px-4">
+          <h2 className="text-footnote font-medium text-text-muted">{t.plan.weekAverage}</h2>
           <Totals total={view.week} />
         </section>
       )}

@@ -245,6 +245,10 @@ const oneServing = PositiveQuantity.make(1)
 const portionOf = (whole: MacroTotal, factor: number): MacroTotal =>
   totalOf(scaleTotals(whole.totals, factor), whole.approximate, missingOf(whole))
 
+/** The mean of several figures, still naming everything they lack; a complete zero for none. */
+export const average = (parts: readonly MacroTotal[]): MacroTotal =>
+  portionOf(combine(parts), 1 / Math.max(1, parts.length))
+
 /**
  * The nutrition computed from a Recipe's ingredients for one serving, or for `servings` servings
  * (which may be a fraction). It ignores a Member's override, so a plan or a day rolls up with

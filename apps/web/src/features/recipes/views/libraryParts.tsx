@@ -54,7 +54,10 @@ const useDetails = () => {
     return {
       details: [
         ...Option.match(takesMinutes(recipe.content), { onNone: () => [], onSome: (value) => [minutes(value)] }),
-        ...Option.match(energy, { onNone: () => [], onSome: (figure) => [`${figure} ${t.kitchen.facts.kcal}`] })
+        ...Option.match(energy, {
+          onNone: () => [],
+          onSome: (figure) => [`${figure} ${t.kitchen.facts.kcalPerPerson}`]
+        })
       ],
       note: missing === 0 ? undefined : t.kitchen.facts.notCounted(missing)
     }

@@ -78,8 +78,7 @@ const Previewed = ({
       </p>
       <RecipePage
         content={shown}
-        counted={shown}
-        writtenServings={content.servings}
+        written={content}
         onServings={nothing}
         photo={photo}
         timerKey="preview"
