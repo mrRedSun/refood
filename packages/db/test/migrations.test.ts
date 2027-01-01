@@ -52,6 +52,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
             "pantry_items",
             "personal_tokens",
             "photo_lookups",
+            "photo_source_answers",
             "photo_source_pauses",
             "recipe_revisions",
             "recipe_translations",
@@ -123,8 +124,12 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           ALTER TABLE checkpoint_entries ADD CONSTRAINT checkpoint_entries_kind_check
             CHECK (kind IN ('Recipe', 'WeeklyPlan', 'MealSlot', 'ShoppingList', 'KitchenNote', 'Household'))
         `
-        yield* sql`DELETE FROM refood_migrations WHERE migration_id = 12`
-        assert.deepStrictEqual(yield* migrate, [[12, "pantry"]])
+        yield* sql`DROP TABLE photo_source_answers`
+        yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 12`
+        assert.deepStrictEqual(yield* migrate, [
+          [12, "pantry"],
+          [13, "photo_answers"]
+        ])
       })
     )
 

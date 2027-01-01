@@ -100,20 +100,20 @@ export const PhotoCreditLine = ({ photo }: { readonly photo: RecipePhoto }) => {
         )
       })}
       <p className="flex items-start gap-1">
-        {/* Pexels asks for its name to be the link to the photo. */}
-        {photo.license === "Pexels" ? null : <span className="shrink-0">{photo.license}</span>}
+        {/* Pixabay is credited with its name to be the link to the photo. */}
+        {photo.license === "Pixabay" ? null : <span className="shrink-0">{photo.license}</span>}
         {Option.match(photo.sourceUrl, {
           onNone: () => null,
           onSome: (url) => (
             <>
-              {photo.license === "Pexels" ? null : <span aria-hidden="true">·</span>}
+              {photo.license === "Pixabay" ? null : <span aria-hidden="true">·</span>}
               <a
                 className="inline-flex min-h-11 min-w-11 items-start text-accent underline"
                 href={url}
                 target="_blank"
                 rel="noreferrer"
               >
-                {photo.license === "Pexels" ? photo.license : words.photoSource}
+                {photo.license === "Pixabay" ? photo.license : words.photoSource}
               </a>
             </>
           )

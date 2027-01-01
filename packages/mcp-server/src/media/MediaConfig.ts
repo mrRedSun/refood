@@ -34,5 +34,5 @@ export const mediaConfig = Config.all({
   userAgent: Config.NonEmptyString("PHOTO_SEARCH_USER_AGENT").pipe(Config.withDefault("refood-photo-finder/1.0")),
   theMealDbKey: Config.option(Config.Redacted("THEMEALDB_API_KEY")),
   openverse: openverseClient,
-  pexelsKey: Config.option(Config.Redacted("PEXELS_API_KEY"))
+  pixabayKey: Config.option(Config.Redacted("PIXABAY_API_KEY"))
 })

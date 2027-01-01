@@ -261,13 +261,14 @@ export const RecipeHandlers = HttpApiBuilder.group(
         Effect.gen(function* () {
           const recipes = yield* repository
           const recipe = yield* recipes.get(params.id)
-          const { candidates, unavailable } = yield* photos.find({ title: query.q ?? recipe.content.title })
+          const { candidates, unavailable } = yield* photos.find({ title: query.q ?? recipe.content.title }, "picker")
           return {
             unavailable,
-            candidates: candidates.map((candidate) => ({
-              ...candidate,
-              thumbnailUrl: paths.recipes.previewPhoto({ query: { ref: candidate.ref } })
-            }))
+            // No source's image address reaches the browser: both are the preview refood serves.
+            candidates: candidates.map((candidate) => {
+              const preview = paths.recipes.previewPhoto({ query: { ref: candidate.ref } })
+              return { ...candidate, thumbnailUrl: preview, imageUrl: preview }
+            })
           }
         }).pipe(Effect.catchTag("NotFound", notFound))
       )

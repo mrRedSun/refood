@@ -63,9 +63,11 @@ const PhotoOffers = Schema.Struct({
     Schema.Struct({
       photo: PhotoRef,
       title: Schema.String,
-      source: ImageSource.pick(["wikimediaCommons", "openverse", "pexels"]),
+      source: ImageSource.pick(["wikimediaCommons", "openverse", "pixabay"]),
       license: Schema.String,
-      author: Schema.NullOr(Schema.String)
+      author: Schema.NullOr(Schema.String),
+      /** The photo's own page, which its credit links to. No image address is handed out. */
+      sourceUrl: Schema.String
     })
   ),
   /** The photo sources that did not answer. */
@@ -239,6 +241,7 @@ export const recipeTools = Effect.gen(function* () {
               title,
               source: imageSourceOf(ref),
               license: credit.license,
+              sourceUrl: credit.sourceUrl,
               author: typeof credit.author === "string" ? credit.author : Option.getOrNull(credit.author)
             }))
           // Titles and authors are the sources' own words.

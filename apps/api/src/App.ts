@@ -20,6 +20,7 @@ import {
   McpAuthRepositoryLive,
   MemberRepositoryLive,
   PhotoLookupStoreLive,
+  PhotoSourceAnswersLive,
   PhotoSourcePausesLive,
   SessionRepositoryLive,
   SignInAttemptRepositoryLive,
@@ -94,7 +95,12 @@ const mediaWith = (photoHttp: Layer.Layer<HttpClient.HttpClient>) =>
   Layer.mergeAll(
     MediaStore.layer.pipe(Layer.provide([NodeFileSystem.layer, Path.layer, MediaSettingsLive])),
     PhotoSearch.layer.pipe(
-      Layer.provide([photoHttp, PhotoSettingsLive, PhotoSourcePausesLive.pipe(Layer.provide(DatabaseLive))])
+      Layer.provide([
+        photoHttp,
+        PhotoSettingsLive,
+        PhotoSourcePausesLive.pipe(Layer.provide(DatabaseLive)),
+        PhotoSourceAnswersLive.pipe(Layer.provide(DatabaseLive))
+      ])
     )
   )
 

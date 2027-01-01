@@ -4,6 +4,7 @@ import {
   Dish,
   HouseholdId,
   MemberId,
+  PhotoSourceAnswers,
   PhotoSourcePauses,
   PhotoTarget,
   RecipeId,
@@ -294,5 +295,43 @@ export const PhotoSourcePausesLive = Layer.effect(
       )
 
     return PhotoSourcePauses.of({ read, keep })
+  })
+)
+
+const AnswerRows = Schema.Array(Schema.Struct({ answer: Schema.String }))
+const decodeAnswers = Schema.decodeUnknownEffect(AnswerRows)
+
+export const PhotoSourceAnswersLive = Layer.effect(
+  PhotoSourceAnswers,
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+
+    const unkept = (action: "read" | "keep") => Effect.logWarning("Kept photo answers are unavailable", { action })
+    const timestamp = (millis: number) => new Date(millis).toISOString()
+
+    const read = (request: string, now: number) =>
+      sql`
+        SELECT answer FROM photo_source_answers
+        WHERE request = ${request} AND expires_at > ${timestamp(now)}::timestamptz
+      `.pipe(
+        Effect.flatMap(decodeAnswers),
+        Effect.map((rows) => Option.fromNullishOr(rows[0]?.answer)),
+        Effect.catch(() => Effect.as(unkept("read"), Option.none<string>()))
+      )
+
+    const keep = (request: string, answer: string, until: number, now: number) =>
+      Effect.andThen(
+        sql`DELETE FROM photo_source_answers WHERE expires_at <= ${timestamp(now)}::timestamptz`,
+        sql`
+          INSERT INTO photo_source_answers (request, answer, expires_at)
+          VALUES (${request}, ${answer}, ${timestamp(until)}::timestamptz)
+          ON CONFLICT (request) DO UPDATE SET answer = EXCLUDED.answer, expires_at = EXCLUDED.expires_at
+        `
+      ).pipe(
+        Effect.asVoid,
+        Effect.catch(() => unkept("keep"))
+      )
+
+    return PhotoSourceAnswers.of({ read, keep })
   })
 )

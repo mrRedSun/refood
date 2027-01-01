@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { type Dish, fittingPhotos, PhotoSourcePauses } from "@refood/domain"
+import { type Dish, fittingPhotos, PhotoSourceAnswers, PhotoSourcePauses } from "@refood/domain"
 import { Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { readFileSync } from "node:fs"
@@ -41,11 +41,12 @@ const Sources = PhotoSearch.layer.pipe(
     ),
     Layer.succeed(GuardedFetch, GuardedFetch.of({ get: () => Effect.die("no image is downloaded here") })),
     Layer.succeed(PhotoSourcePauses, { read: Effect.sync(() => new Map<string, number>()), keep: () => Effect.void }),
+    Layer.succeed(PhotoSourceAnswers, { read: () => Effect.succeedNone, keep: () => Effect.void }),
     Layer.succeed(PhotoSearchSettings, {
       userAgent: "test",
       theMealDbKey: Option.none(),
       openverse: Option.none(),
-      pexelsKey: Option.none()
+      pixabayKey: Option.none()
     })
   ])
 )
@@ -79,7 +80,7 @@ const dishes: readonly (readonly [en: string, uk: string, english: string | null
 
 const photoOf = (dish: Dish) =>
   Effect.gen(function* () {
-    const { candidates } = yield* (yield* PhotoSearch).find(dish)
+    const { candidates } = yield* (yield* PhotoSearch).find(dish, "picker")
     return fittingPhotos(dish, candidates)[0]?.title ?? null
   })
 

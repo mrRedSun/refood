@@ -204,8 +204,8 @@ export interface KitchenStrings {
     readonly none: string
     readonly previewsFailed: string
     readonly unavailable: (sources: string) => string
-    /** The link to Pexels shown with its photos. */
-    readonly fromPexels: string
+    /** The link to Pixabay shown with its photos. */
+    readonly fromPixabay: string
     readonly choose: (title: string) => string
     readonly linkLabel: string
     readonly useLink: string

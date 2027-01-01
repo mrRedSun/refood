@@ -120,13 +120,13 @@ The proxy terminates TLS for `refood.example.com` and forwards every path to the
 
 ## Photo sources
 
-The dish photo finder works without settings, within tight limits. It keeps answers for a day and leaves a source alone after it refuses, two optional settings raise the limits, and a key adds Pexels:
+The dish photo finder works without settings, within tight limits. It keeps answers for a day and leaves a source alone after it refuses, two optional settings raise the limits, and a key adds Pixabay:
 
 | Setting | Without it | With it |
 | --- | --- | --- |
 | `PHOTO_SEARCH_USER_AGENT` with a way to reach you in it, as [Wikimedia's policy](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy) asks | Wikipedia and Commons together allow 10 requests a minute from your address | 200 a minute |
 | `OPENVERSE_CLIENT_ID` and `OPENVERSE_CLIENT_SECRET` of a [registered client](https://api.openverse.org/v1/#tag/auth) | Openverse allows a few anonymous searches a day | its higher limits for a registered client |
-| `PEXELS_API_KEY`, a [Pexels API key](https://www.pexels.com/api/) | Pexels is not asked | [Pexels](https://www.pexels.com/api/documentation/) is searched too: 200 requests an hour and 20,000 a month. It receives the dish name or the Member's search words, and the key |
+| `PIXABAY_API_KEY`, a [Pixabay API key](https://pixabay.com/api/docs/) | Pixabay is not asked | [Pixabay](https://pixabay.com/api/docs/) is searched too: 100 requests a minute. It receives the dish's English name or the Member's search words, unless they are in Ukrainian, and the key. Each operator needs a key of their own. Answers are kept in the database for 24 hours |
 
 The default User-Agent names no operator. Whatever you put in it is sent to every photo source.
 

@@ -10,6 +10,7 @@ import {
   HouseholdScope,
   PhotoLookupStore,
   PhotoLookupStoreLive,
+  PhotoSourceAnswersLive,
   PhotoSourcePausesLive,
   RecipeRepository,
   RecipeRepositoryLive,
@@ -57,31 +58,35 @@ let firstIsBordered = false
 
 const files = () => (firstIsBordered ? ["Borscht.jpg", "Borscht again.jpg"] : ["Borscht.jpg"])
 
-/** What Pexels' descriptions say of its one photo; empty, it has none. */
-let pexelsAlt = ""
+/** What Pixabay's heading says of its one photo; empty, it has none to answer. */
+let pixabayHeading = ""
 
-const pexelsFound = () => ({
-  photos:
-    pexelsAlt === ""
+/** The requests that went to Pixabay. */
+let pixabayRequests = 0
+
+const pixabayFound = () => ({
+  hits:
+    pixabayHeading === ""
       ? []
       : [
           {
             id: 11,
-            width: 4000,
-            height: 3000,
-            url: "https://www.pexels.com/photo/invented-11/",
-            photographer: "Invented Photographer",
-            alt: pexelsAlt,
-            src: {
-              large2x: "https://images.pexels.com/photos/11/a.jpg?dpr=2",
-              medium: "https://images.pexels.com/photos/11/a.jpg?h=350"
-            }
+            imageWidth: 4000,
+            imageHeight: 3000,
+            pageURL: "https://pixabay.com/photos/invented-11/",
+            user: "Invented Photographer",
+            heading: pixabayHeading,
+            webformatURL: "https://pixabay.com/get/invented-web_640.jpg",
+            largeImageURL: "https://pixabay.com/get/invented-large_1280.jpg"
           }
         ]
 })
 
 const found = (url: URL): unknown => {
-  if (url.hostname === "api.pexels.com") return pexelsFound()
+  if (url.hostname === "pixabay.com") {
+    pixabayRequests += 1
+    return pixabayFound()
+  }
   if (sources === "empty") return {}
   if (url.hostname === "uk.wikipedia.org") {
     return {
@@ -164,11 +169,12 @@ const Photos = Layer.fresh(
           FakeSources,
           FakeFetcher,
           PhotoSourcePausesLive,
+          PhotoSourceAnswersLive,
           Layer.succeed(PhotoSearchSettings, {
             userAgent: "refood-test",
             theMealDbKey: Option.none(),
             openverse: Option.none(),
-            pexelsKey: Option.some(Redacted.make("invented-pexels-key"))
+            pixabayKey: Option.some(Redacted.make("invented-pixabay-key"))
           })
         ])
       )
@@ -277,20 +283,27 @@ describe.skipIf(!hasTestDatabase)("dish photos that are tried again", () => {
       })
     )
 
-    for (const [alt, taken] of [
-      ["A bowl of borscht", true],
-      ["A wooden table", false]
+    for (const [heading, dish, taken] of [
+      ["Bowl of borscht Photo", "borscht", true],
+      ["Wooden table Photo", "green borscht", false]
     ] as const) {
-      it.effect(`give a dish only Pexels has "${alt}": ${taken ? "its photo" : "nothing"}`, () =>
+      it.effect(`give a dish only Pixabay has "${heading}": ${taken ? "its photo" : "nothing"}`, () =>
         Effect.gen(function* () {
-          const { target } = yield* suggestion
           sources = "empty"
-          pexelsAlt = alt
+          pixabayHeading = heading
+          const before = pixabayRequests
+          const search = (target: PhotoTarget) =>
+            Effect.flatMap(DishPhotos, (photos) => photos.find(olia, { title: "Борщ", en: dish }, target)).pipe(
+              Effect.provide(Photos)
+            )
 
-          const image = yield* Effect.flatMap(DishPhotos, (photos) =>
-            photos.find(olia, { title: "Борщ", en: "borscht" }, target)
-          ).pipe(Effect.provide(Photos), Effect.ensuring(Effect.sync(() => (pexelsAlt = ""))))
+          const image = yield* search((yield* suggestion).target)
+          // Another process, as after a restart, takes the answer the first one kept.
+          const again = yield* search((yield* suggestion).target)
+          pixabayHeading = ""
 
+          assert.strictEqual(pixabayRequests, before + 1)
+          assert.strictEqual(Option.isSome(again), taken)
           assert.deepStrictEqual(
             Option.map(image, ({ source, license, author, sourceUrl }) => [
               source,
@@ -299,7 +312,7 @@ describe.skipIf(!hasTestDatabase)("dish photos that are tried again", () => {
               String(sourceUrl)
             ]),
             taken
-              ? Option.some(["pexels", "Pexels", "Invented Photographer", "https://www.pexels.com/photo/invented-11/"])
+              ? Option.some(["pixabay", "Pixabay", "Invented Photographer", "https://pixabay.com/photos/invented-11/"])
               : Option.none()
           )
         })

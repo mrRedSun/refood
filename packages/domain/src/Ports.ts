@@ -361,6 +361,22 @@ export class PhotoSourcePauses extends Context.Service<
 >()("@refood/domain/PhotoSourcePauses") {}
 
 /**
+ * What a photo source answered to requests whose answers its terms ask to keep. Kept where every
+ * process sees it and a restart does not lose it. `request` is a digest that names no key and no
+ * search words. Neither call fails: without the store, the source is asked again. Times are in epoch
+ * milliseconds.
+ */
+export class PhotoSourceAnswers extends Context.Service<
+  PhotoSourceAnswers,
+  {
+    /** The answer kept for `request`, unless it has expired at `now`. */
+    readonly read: (request: string, now: number) => Effect.Effect<Option.Option<string>>
+    /** Keeps `answer` until `until`, and forgets every answer that has expired at `now`. */
+    readonly keep: (request: string, answer: string, until: number, now: number) => Effect.Effect<void>
+  }
+>()("@refood/domain/PhotoSourceAnswers") {}
+
+/**
  * What shapes a turn: the Household's KitchenNotes, targets and Members, and the viewer's own
  * private data. It never holds another Member's private data.
  */

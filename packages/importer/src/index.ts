@@ -44,6 +44,7 @@ export {
   PhotoSearch,
   PhotoSearchSettings,
   type PhotoSearchSettingsShape,
+  type PhotoUse,
   photoSourceTimeout,
   SourceUnavailable
 } from "./PhotoSearch.ts"

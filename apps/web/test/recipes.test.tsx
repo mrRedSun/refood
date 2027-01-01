@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { AggregateVersion, OpenverseImageId, PexelsPhotoId, RevisionConflict } from "@refood/domain"
+import { AggregateVersion, OpenverseImageId, PixabayPhotoId, RevisionConflict } from "@refood/domain"
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Effect, Option } from "effect"
@@ -297,35 +297,35 @@ describe("choosing a photo", () => {
     expect(await screen.findByText("Photo updated")).toBeDefined()
   })
 
-  it("credits a Pexels photo with its photographer and a link named Pexels, and links to Pexels", async () => {
-    const page = "https://www.pexels.com/photo/invented-11/"
+  it("credits a Pixabay photo with its photographer and a link named Pixabay, and links to Pixabay", async () => {
+    const page = "https://pixabay.com/photos/invented-11/"
     const found = {
-      ref: { _tag: "Pexels" as const, photoId: PexelsPhotoId.make(11) },
+      ref: { _tag: "Pixabay" as const, photoId: PixabayPhotoId.make(11) },
       title: "Syrnyky on a plate",
       photo: {
-        url: "/offer/pexels",
-        thumbnailUrl: "/preview/pexels",
-        license: "Pexels" as const,
+        url: "/offer/pixabay",
+        thumbnailUrl: "/preview/pixabay",
+        license: "Pixabay" as const,
         author: Option.some("Invented Photographer"),
         sourceUrl: Option.some(page)
       }
     }
     const { sheet } = await openSheet({
-      findPhotos: () => Effect.succeed({ offers: [found], unavailable: ["pexels"] })
+      findPhotos: () => Effect.succeed({ offers: [found], unavailable: ["pixabay"] })
     })
     expect(await within(sheet).findByText("Photo by Invented Photographer")).toBeDefined()
-    expect(within(sheet).getByRole("link", { name: "Pexels" }).getAttribute("href")).toBe(page)
+    expect(within(sheet).getByRole("link", { name: "Pixabay" }).getAttribute("href")).toBe(page)
     expect(within(sheet).queryByRole("link", { name: "Source" })).toBeNull()
-    expect(within(sheet).getByRole("link", { name: "Photos provided by Pexels" }).getAttribute("href")).toBe(
-      "https://www.pexels.com"
+    expect(within(sheet).getByRole("link", { name: "Photos provided by Pixabay" }).getAttribute("href")).toBe(
+      "https://pixabay.com"
     )
-    expect(within(sheet).getByText("Didn't answer: Pexels.")).toBeDefined()
+    expect(within(sheet).getByText("Didn't answer: Pixabay.")).toBeDefined()
   })
 
-  it("names Pexels only where it has photos on show", async () => {
+  it("names Pixabay only where it has photos on show", async () => {
     const { sheet } = await openSheet({ findPhotos: () => Effect.succeed({ offers: [fried], unavailable: [] }) })
     await tile(sheet, "Fried syrnyky")
-    expect(within(sheet).queryByRole("link", { name: "Photos provided by Pexels" })).toBeNull()
+    expect(within(sheet).queryByRole("link", { name: "Photos provided by Pixabay" })).toBeNull()
   })
 
   it("holds a place for each preview, and takes out a photo whose preview fails", async () => {
