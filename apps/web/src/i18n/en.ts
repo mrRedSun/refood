@@ -270,6 +270,7 @@ export const en: Dictionary = {
     done: "Undone",
     failed: {
       conflict: "Something changed since, so nothing was undone.",
+      changedSince: "Something has changed since, so this can't be undone here.",
       expired: "It's been more than 7 days, so this can't be undone.",
       stillRunning: "This is still in progress. Try again in a moment.",
       unreachable: "Couldn't undo. Try again."

@@ -9,6 +9,15 @@ import { AggregateVersion } from "./Version.ts"
 export const CheckpointState = Schema.Literals(["Open", "Closed", "Undone"])
 export type CheckpointState = typeof CheckpointState.Type
 
+/**
+ * Whether Undo of a checkpoint would go through now, as a history shows it before anyone taps:
+ * `ready`, already `undone`, `changedSince` when a later change to one of its aggregates stands in
+ * the way, or `expired` once the undo window has passed. An open checkpoint reads as `ready`: its
+ * Undo says that it is still running.
+ */
+export const UndoStanding = Schema.Literals(["ready", "undone", "changedSince", "expired"])
+export type UndoStanding = typeof UndoStanding.Type
+
 /** A checkpoint that is not `Closed` cannot be undone. Crosses HTTP and MCP, so it is a schema. */
 export class CheckpointNotUndoable extends Schema.TaggedError<CheckpointNotUndoable>()(
   "CheckpointNotUndoable",

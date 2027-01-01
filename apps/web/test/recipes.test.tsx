@@ -8,7 +8,16 @@ import { TranslationLimited, type RecipeApiShape } from "../src/features/recipes
 import { ApiUnavailable } from "../src/api/WebApi.ts"
 import { fakeApi, renderApp } from "./harness.tsx"
 import { setupViewTests } from "./setup.ts"
-import { content, fakeKitchen, recipeIds, stage, syrnyky, syrnykyContent, type FakeKitchen } from "./kitchen.ts"
+import {
+  borshch,
+  content,
+  fakeKitchen,
+  recipeIds,
+  stage,
+  syrnyky,
+  syrnykyContent,
+  type FakeKitchen
+} from "./kitchen.ts"
 
 setupViewTests()
 
@@ -300,6 +309,28 @@ describe("a recipe", () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(detail)
     })
+  })
+})
+
+describe("a Recipe opened without a photo", () => {
+  it("asks for one once, without waiting, and shows the one that comes", async () => {
+    const lookForPhoto = vi.fn<RecipeApiShape["lookForPhoto"]>(() =>
+      Effect.succeed(Option.some({ ...borshch, photo: syrnyky.photo }))
+    )
+    open(`/recipes/${recipeIds.borshch}`, { recipes: { lookForPhoto } })
+    expect(await screen.findByRole("heading", { name: "Борщ" })).toBeDefined()
+    await waitFor(() => {
+      expect(document.querySelector('img[src="/media/full"]')).not.toBeNull()
+    })
+    expect(lookForPhoto).toHaveBeenCalledTimes(1)
+    expect(lookForPhoto).toHaveBeenCalledWith(recipeIds.borshch)
+  })
+
+  it("asks nothing for a Recipe that has its photo", async () => {
+    const lookForPhoto = vi.fn<RecipeApiShape["lookForPhoto"]>(() => Effect.succeed(Option.none()))
+    open(detail, { recipes: { lookForPhoto } })
+    expect(await screen.findByRole("heading", { name: "Syrnyky" })).toBeDefined()
+    expect(lookForPhoto).not.toHaveBeenCalled()
   })
 })
 

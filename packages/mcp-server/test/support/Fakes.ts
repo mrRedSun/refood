@@ -163,6 +163,7 @@ const repositories = (world: World, scope: typeof home): Repositories => {
       state: unused,
       summary,
       recent: () => Effect.succeed([]),
+      standings: () => Effect.succeed(new Map()),
       undo: (id) =>
         Effect.sync(() => {
           world.undone.push(id)

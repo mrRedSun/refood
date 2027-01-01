@@ -2,7 +2,8 @@ import { Context, Data, Effect, type Option, Schema } from "effect"
 import { ChatCard, type ProposedAction } from "./AgentEvent.ts"
 import type { HouseholdTarget, KitchenNote, MemberPrivateData, MemberProfile } from "./Household.ts"
 import {
-  type ChatCardId,
+  AgentCheckpointId,
+  ChatCardId,
   ChatPhotoId,
   type ChatThreadId,
   type HouseholdId,
@@ -188,6 +189,20 @@ export class SilpoClientStore extends Context.Service<
   }
 >()("@refood/domain/SilpoClientStore") {}
 
+/**
+ * A change a message holds, which Undo names by its AgentCheckpoint: the reply's own turn, the save
+ * of one of its suggestion cards, or one of its proposals the Member tapped.
+ */
+export const MessageChange = Schema.Struct({
+  checkpointId: AgentCheckpointId,
+  of: Schema.Union([
+    Schema.TaggedStruct("Turn", {}),
+    Schema.TaggedStruct("Save", { cardId: ChatCardId }),
+    Schema.TaggedStruct("Applied", { cardId: ChatCardId })
+  ])
+})
+export type MessageChange = typeof MessageChange.Type
+
 /** One message in a ChatThread. */
 export const ChatMessage = Schema.Struct({
   author: Schema.Literals(["member", "agent"]),
@@ -204,7 +219,15 @@ export const ChatMessage = Schema.Struct({
     Schema.withConstructorDefault(Effect.succeed([]))
   ),
   /** The cards shown with the message, in order. A Member's message has none. */
-  cards: Schema.Array(ChatCard)
+  cards: Schema.Array(ChatCard),
+  /**
+   * What the message changed that can be undone, so Undo survives a reload. A Member's message has
+   * none, and a reply kept before checkpoints were stored has none either.
+   */
+  changes: Schema.Array(MessageChange).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+    Schema.withConstructorDefault(Effect.succeed([]))
+  )
 })
 export type ChatMessage = typeof ChatMessage.Type
 
@@ -285,6 +308,15 @@ export class ChatThreadStore extends Context.Service<
       action: ProposedAction,
       cardId: Option.Option<ChatCardId>
     ) => Effect.Effect<Option.Option<ClaimedProposal>, ChatStoreUnavailable>
+    /**
+     * Keeps the AgentCheckpoint of the call that claimed proposals ran, so their Undo survives a
+     * reload. Only the owner's cards take it.
+     */
+    readonly recordApplied: (
+      viewer: ChatViewer,
+      cardIds: readonly ChatCardId[],
+      checkpointId: AgentCheckpointId
+    ) => Effect.Effect<void, ChatStoreUnavailable>
     /** Puts claimed proposals back to waiting, as when applying one failed. */
     readonly releaseProposals: (
       viewer: ChatViewer,
@@ -395,7 +427,8 @@ export class DishPhotos extends Context.Service<
     /**
      * A fitting photo of `dish` from the openly licensed photo sources, or none. It never fails:
      * a source that does not answer, or nothing that fits, is none. When a source was busy, the
-     * lookup is kept and tried again later for `target`, which then gets the photo.
+     * lookup is kept and tried again later for `target`, which then gets the photo. A Recipe that
+     * gets nothing keeps its lookup for a day, so that opening it again asks nothing.
      */
     readonly find: (viewer: ChatViewer, dish: Dish, target: PhotoTarget) => Effect.Effect<Option.Option<RecipeImage>>
   }

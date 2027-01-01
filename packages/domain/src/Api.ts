@@ -309,6 +309,10 @@ export const WebpBytes = Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ con
 const recipeParams = { id: RecipeId }
 const recipeErrors = [HouseholdRequired, RecipeNotFound] as const
 
+/** What looking for an opened Recipe's photo came to: the Recipe, once it has taken the photo. */
+export const PhotoLookedFor = Schema.Struct({ recipe: Schema.OptionFromNullOr(RecipeView) })
+export type PhotoLookedFor = typeof PhotoLookedFor.Type
+
 /**
  * The Household's Recipes. Every change appends a RecipeRevision, a write names the revision or
  * version it was based on, and a stale one is `RevisionConflict`. A revision can be read in the
@@ -393,6 +397,14 @@ export class RecipesGroup extends HttpApiGroup.make("recipes")
       params: recipeParams,
       query: { q: Schema.optional(PhotoSearchTerm) },
       success: PhotoSearchResult,
+      error: recipeErrors
+    }),
+    // Opening a Recipe without a photo looks for one, at most once a day, never for a photo removed on
+    // purpose. It answers within a short wait; a lookup still running goes on, and a busy source is
+    // tried again later.
+    HttpApiEndpoint.post("lookForPhoto", "/:id/photo/look", {
+      params: recipeParams,
+      success: PhotoLookedFor,
       error: recipeErrors
     }),
     HttpApiEndpoint.get("previewPhoto", "/photos/preview", {

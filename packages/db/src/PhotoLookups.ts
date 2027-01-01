@@ -14,7 +14,7 @@ import {
 } from "@refood/domain"
 import { Context, DateTime, Effect, Layer, Match, Option, Schema } from "effect"
 import { SqlClient, type Statement } from "effect/sql"
-import { attachInCheckpoint, attachSavedPhoto } from "./Suggestions.ts"
+import { attachAsMember, attachInCheckpoint, attachSavedPhoto } from "./Suggestions.ts"
 
 /** A dish that is still without its photo, and who it is looked for. */
 export interface PhotoLookup {
@@ -47,6 +47,13 @@ export class PhotoLookupStore extends Context.Service<
     }) => Effect.Effect<Option.Option<string>>
     /** Ends a lookup: its photo arrived, nothing was found, or it is given up. */
     readonly settle: (id: string) => Effect.Effect<void>
+    /**
+     * Keeps a lookup that found nothing until `until` without trying it again, so that a Recipe
+     * opened again that day starts none. It is settled once due.
+     */
+    readonly rest: (id: string, until: DateTime.Utc) => Effect.Effect<void>
+    /** Whether a lookup for the Recipe is kept: one is waiting to be tried, or found nothing lately. */
+    readonly heldFor: (viewer: ChatViewer, recipeId: RecipeId) => Effect.Effect<boolean>
     readonly postpone: (id: string, due: DateTime.Utc) => Effect.Effect<void>
     /**
      * Takes the lookup that has been due longest, counting the try. No other process gets it before
@@ -68,6 +75,16 @@ export class PhotoLookupStore extends Context.Service<
      * no longer waits for one. A Recipe takes it as a revision in the AgentCheckpoint that saved it.
      */
     readonly deliver: (lookup: PhotoLookup, photo: RecipeImage) => Effect.Effect<void>
+    /**
+     * Gives a Recipe that a Member opened the photo found for it, as their own change, unless it is
+     * no longer at `revisionId` or has a photo. Answers whether it took it.
+     */
+    readonly give: (
+      viewer: ChatViewer,
+      recipeId: RecipeId,
+      revisionId: RecipeRevisionId,
+      photo: RecipeImage
+    ) => Effect.Effect<boolean>
   }
 >()("@refood/db/PhotoLookupStore") {}
 
@@ -101,6 +118,9 @@ const encodeCard = Schema.encodeEffect(ToolCard)
 const decodeCard = Schema.decodeUnknownEffect(ToolCard)
 
 const at = (time: DateTime.Utc) => DateTime.toDateUtc(time).toISOString()
+
+/** Past every later try, so that the retry job settles a resting lookup without a search. */
+const restingAttempts = 100
 
 export const PhotoLookupStoreLive = Layer.effect(
   PhotoLookupStore,
@@ -174,6 +194,24 @@ export const PhotoLookupStoreLive = Layer.effect(
 
     const postpone = Effect.fn("PhotoLookupStore.postpone")((id: string, due: DateTime.Utc) =>
       Effect.asVoid(run(sql`UPDATE photo_lookups SET due_at = ${at(due)}::timestamptz WHERE id = ${id}`))
+    )
+
+    // Tries past the last one: once due, the retry job settles it without a search.
+    const rest = Effect.fn("PhotoLookupStore.rest")((id: string, until: DateTime.Utc) =>
+      Effect.asVoid(
+        run(
+          sql`UPDATE photo_lookups SET due_at = ${at(until)}::timestamptz, attempts = ${restingAttempts} WHERE id = ${id}`
+        )
+      )
+    )
+
+    const heldFor = Effect.fn("PhotoLookupStore.heldFor")((viewer: ChatViewer, recipeId: RecipeId) =>
+      Effect.map(
+        run(sql`
+          SELECT 1 FROM photo_lookups WHERE recipe_id = ${recipeId} AND household_id = ${viewer.householdId}
+        `),
+        (rows) => rows.length > 0
+      )
     )
 
     const claim = Effect.fn("PhotoLookupStore.claim")(function* (now: DateTime.Utc, leasedUntil: DateTime.Utc) {
@@ -252,11 +290,12 @@ export const PhotoLookupStoreLive = Layer.effect(
     })
 
     const toRecipe = Effect.fnUntraced(function* (
-      household: HouseholdId,
+      viewer: ChatViewer,
       recipeId: RecipeId,
       revisionId: RecipeRevisionId,
       photo: RecipeImage
     ) {
+      const household = viewer.householdId
       if ((yield* waitingRecipe(household, recipeId, revisionId)).length === 0) return
       // The checkpoint of the turn that saved this revision, once that turn has closed it.
       const rows = yield* sql`
@@ -268,8 +307,12 @@ export const PhotoLookupStoreLive = Layer.effect(
         LIMIT 1
         FOR UPDATE OF k
       `
-      if (rows[0] === undefined) return
-      const revised = yield* attachInCheckpoint(rows[0], recipeId, revisionId, photo)
+      // A Recipe no turn ever changed, as one a Member wrote or one opened for its photo, takes it as
+      // the Member's own change.
+      const revised =
+        rows[0] === undefined
+          ? yield* attachAsMember(viewer, recipeId, revisionId, photo)
+          : yield* attachInCheckpoint(rows[0], recipeId, revisionId, photo)
       if (Option.isNone(revised)) return
       // The chat's card of that Recipe shows the photo too.
       const cards = yield* sql<{ id: string; card: unknown }>`
@@ -294,13 +337,18 @@ export const PhotoLookupStoreLive = Layer.effect(
         sql.withTransaction(
           Match.valueTags(lookup.target, {
             Card: ({ cardId }) => toCard(cardId, photo),
-            Recipe: ({ recipeId, revisionId }) => toRecipe(lookup.viewer.householdId, recipeId, revisionId, photo)
+            Recipe: ({ recipeId, revisionId }) => toRecipe(lookup.viewer, recipeId, revisionId, photo)
           })
         )
       )
     )
 
-    return PhotoLookupStore.of({ open, settle, postpone, claim, wanted, shownPhotos, deliver })
+    const give = Effect.fn("PhotoLookupStore.give")(
+      (viewer: ChatViewer, recipeId: RecipeId, revisionId: RecipeRevisionId, photo: RecipeImage) =>
+        Effect.map(run(attachAsMember(viewer, recipeId, revisionId, photo)), Option.isSome)
+    )
+
+    return PhotoLookupStore.of({ open, settle, rest, heldFor, postpone, claim, wanted, shownPhotos, deliver, give })
   })
 )
 

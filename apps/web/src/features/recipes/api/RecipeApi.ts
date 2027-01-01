@@ -140,6 +140,11 @@ export interface RecipeApiShape {
     revisionId: RecipeRevisionId,
     locale: Locale
   ) => Effect.Effect<RecipeContent, RecipeFailure | TranslationLimited>
+  /**
+   * Looks for a photo of a Recipe opened without one, as the server allows: the Recipe once it has
+   * taken a photo, else none.
+   */
+  readonly lookForPhoto: (id: RecipeId) => Effect.Effect<Option.Option<RecipeRecord>, RecipeFailure>
   /** Photos for the text the Member typed, or for the Recipe's title when there is none. */
   readonly findPhotos: (id: RecipeId, search: Option.Option<string>) => Effect.Effect<PhotoSearch, RecipeFailure>
   readonly choosePhoto: (
@@ -170,6 +175,9 @@ export interface RecipeApiShape {
 const gone = () => Effect.fail(new RecipeGone())
 const importGone = () => Effect.fail(new ImportGone())
 const photoTimeout = "30 seconds"
+
+/** The server answers within 25 seconds, and goes on looking without the page. */
+const lookForPhotoTimeout = "35 seconds"
 // A first read in a language waits for the model.
 const translationTimeout = "60 seconds"
 /** How often in a row a dropped progress stream is opened again, waiting twice as long each time. */
@@ -307,6 +315,12 @@ export class RecipeApi extends Context.Service<RecipeApi, RecipeApiShape>()("@re
                 Effect.timeout(callTimeout),
                 Effect.catchTags({ ...transportFailures, RecipeNotFound: gone })
               ),
+          lookForPhoto: (id) =>
+            client.recipes.lookForPhoto({ params: { id } }).pipe(
+              Effect.map(({ recipe }) => Option.map(recipe, toRecord)),
+              Effect.timeout(lookForPhotoTimeout),
+              Effect.catchTags({ ...transportFailures, RecipeNotFound: gone })
+            ),
           create: (content) =>
             client.recipes
               .create({ payload: content })
@@ -480,6 +494,7 @@ export const recipeCalls = {
     withRecipes((api) => api.restore(id, revisionId, basedOn)),
   translate: (id: RecipeId, revisionId: RecipeRevisionId, locale: Locale) =>
     withRecipes((api) => api.translate(id, revisionId, locale)),
+  lookForPhoto: (id: RecipeId) => withRecipes((api) => api.lookForPhoto(id)),
   findPhotos: (id: RecipeId, search: Option.Option<string>) => withRecipes((api) => api.findPhotos(id, search)),
   choosePhoto: (id: RecipeId, basedOn: RecipeRevisionId, pick: PhotoPick) =>
     withRecipes((api) => api.choosePhoto(id, basedOn, pick)),

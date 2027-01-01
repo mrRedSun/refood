@@ -4,16 +4,18 @@ import {
   type AgentFailure,
   type ChatCard,
   ChatCardId,
+  type ChatHistoryMessage,
   type ChatMessage,
   type ImportJobId,
   type ProposedAction,
   type RecipeId,
   type DishChange,
   waitingProposals,
-  type CartPreview
+  type CartPreview,
+  type StandingChange
 } from "@refood/domain"
 import { Option, Schema } from "effect"
-import { readyToUndo, type UndoState } from "../undo/undo.ts"
+import { readyToUndo, undoStateOfStanding, type UndoState } from "../undo/undo.ts"
 import type { ShownPhoto } from "./photos.ts"
 import type { Description } from "./proposal.ts"
 
@@ -124,7 +126,7 @@ const emptyReply: Omit<AgentTurn, "status"> = {
 }
 
 export type ConversationAction =
-  | { readonly _tag: "Loaded"; readonly messages: readonly ChatMessage[] }
+  | { readonly _tag: "Loaded"; readonly messages: readonly ChatHistoryMessage[] }
   /** The thread as the server has it now, read for photos that were found after their cards. */
   | { readonly _tag: "PhotosRead"; readonly messages: readonly ChatMessage[] }
   /** The Member's message takes `key`, and the reply to it `key + 1`. */
@@ -398,33 +400,78 @@ const sameLocal = (first: readonly ShownPhoto[], second: readonly ShownPhoto[]):
   return keys(first) === keys(second)
 }
 
-/** A saved thread as a conversation, with the proposals that still wait for a tap. */
-const loaded = (messages: readonly ChatMessage[]): Conversation => {
+const recordedOf = (change: StandingChange): Recorded => ({
+  checkpointId: change.checkpointId,
+  undo: undoStateOfStanding(change.standing)
+})
+
+/** A proposal tapped before the thread was read back, with the Undo of the call it ran. */
+const appliedBefore = (
+  action: ProposedAction,
+  cardId: ChatCardId,
+  cart: CartPreview | undefined,
+  change: StandingChange
+): Proposal => ({
+  ...offered(action, Option.some(cardId), cart, true),
+  status: "applied",
+  recorded: Option.some(recordedOf(change))
+})
+
+/**
+ * A saved thread as a conversation, with the proposals that still wait for a tap and the Undo of
+ * each change its replies kept: a turn's, a suggestion's save, and a tapped proposal's call.
+ */
+const loaded = (messages: readonly ChatHistoryMessage[]): Conversation => {
   const waiting = waitingProposals(messages)
-  return messages.map((message, key): Entry =>
-    message.author === "member"
-      ? {
-          _tag: "Member",
-          key,
-          text: message.text,
-          photos: message.photos.map((id) => ({ _tag: "Stored", id })),
-          delivery: "sent"
-        }
-      : {
-          _tag: "Agent",
-          key,
-          turn: {
-            ...emptyReply,
-            text: message.text,
-            cards: message.cards,
-            proposals: waiting
-              .filter((proposal) => proposal.message === key)
-              .map(({ action, cardId, cart }) => offered(action, Option.some(cardId), cart, true)),
-            imported: message.holdsImported,
-            status: { _tag: "Done" }
-          }
-        }
-  )
+  const changes = messages.flatMap((message) => message.changes)
+  const checkpointsOf = (tag: StandingChange["of"]["_tag"]) =>
+    new Set(changes.filter((change) => change.of._tag === tag).map((change) => change.checkpointId))
+  const turns = checkpointsOf("Turn")
+  const applied = checkpointsOf("Applied")
+  // A save made inside a turn or a tapped call is undone with it, so it has no Undo of its own.
+  const ownSave = (change: StandingChange) => !turns.has(change.checkpointId) && !applied.has(change.checkpointId)
+  const savedBy = (checkpointId: AgentCheckpointId): readonly ChatCardId[] =>
+    changes.flatMap((change) =>
+      change.of._tag === "Save" && change.checkpointId === checkpointId ? [change.of.cardId] : []
+    )
+  return messages.map((message, key): Entry => {
+    if (message.author === "member") {
+      return {
+        _tag: "Member",
+        key,
+        text: message.text,
+        photos: message.photos.map((id) => ({ _tag: "Stored", id })),
+        delivery: "sent"
+      }
+    }
+    const turn = Option.fromUndefinedOr(message.changes.find((change) => change.of._tag === "Turn"))
+    const proposals = message.cards.flatMap(({ card, id }): readonly Proposal[] => {
+      if (card._tag !== "Proposal") return []
+      const still = waiting.find((proposal) => proposal.message === key && proposal.cardId === id)
+      if (still !== undefined) return [offered(still.action, Option.some(id), still.cart, true)]
+      const call = message.changes.find((change) => change.of._tag === "Applied" && change.of.cardId === id)
+      return call === undefined ? [] : [appliedBefore(card.action, id, card.cart, call)]
+    })
+    return {
+      _tag: "Agent",
+      key,
+      turn: {
+        ...emptyReply,
+        text: message.text,
+        cards: message.cards,
+        proposals,
+        saves: message.changes.flatMap((change) =>
+          change.of._tag === "Save" && ownSave(change)
+            ? [{ cardId: change.of.cardId, recorded: recordedOf(change) }]
+            : []
+        ),
+        chefSaved: Option.match(turn, { onNone: () => [], onSome: (change) => savedBy(change.checkpointId) }),
+        recorded: Option.map(turn, recordedOf),
+        imported: message.holdsImported,
+        status: { _tag: "Done" }
+      }
+    }
+  })
 }
 
 const reduced = (state: Conversation, action: ConversationAction): Conversation => {

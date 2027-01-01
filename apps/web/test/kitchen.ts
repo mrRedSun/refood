@@ -103,6 +103,7 @@ export const fakeKitchen = ({ recipes = {}, chef = {} }: FakeKitchen = {}): Laye
         history: () => unused,
         restore: () => unused,
         translate: () => unused,
+        lookForPhoto: () => Effect.succeed(Option.none()),
         findPhotos: () => unused,
         choosePhoto: () => unused,
         startImport: () => unused,

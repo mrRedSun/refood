@@ -1,4 +1,11 @@
-import { AgentCheckpointId, AgentEvent, ChatCardId, CheckpointNotUndoable, UndoConflict } from "@refood/domain"
+import {
+  AgentCheckpointId,
+  AgentEvent,
+  ChatCardId,
+  ChatHistoryMessage,
+  CheckpointNotUndoable,
+  UndoConflict
+} from "@refood/domain"
 import { DateTime, Option, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import {
@@ -145,7 +152,15 @@ describe("a photo found after the reply", () => {
     const read = conversationReducer(shown, {
       _tag: "PhotosRead",
       messages: [
-        { author: "agent", text: "", at: DateTime.makeUnsafe(0), holdsImported: false, photos: [], cards: [late] }
+        {
+          author: "agent",
+          text: "",
+          at: DateTime.makeUnsafe(0),
+          holdsImported: false,
+          photos: [],
+          cards: [late],
+          changes: []
+        }
       ]
     })
     expect(cardsWithoutPhoto(read)).toEqual([])
@@ -195,5 +210,95 @@ describe("what an answer changed", () => {
   it("lists no read among the changes that show no card", () => {
     const turn = turnOf(after(sent, ...run("a", "find_recipe_photos"), ...run("b", "set_recipe_photo")))
     expect(changedWithoutCard(turn)).toEqual([])
+  })
+})
+
+describe("a thread read back", () => {
+  const turnCheckpoint = AgentCheckpointId.make(planIds.checkpoint)
+  const saveCheckpoint = AgentCheckpointId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3bb1")
+  const tapCheckpoint = AgentCheckpointId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3bb2")
+  const ownSave = ChatCardId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3bc1")
+  const chefSave = ChatCardId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3bc2")
+  const tapped = ChatCardId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3bc3")
+  const suggestion = (id: ChatCardId) => ({
+    id,
+    card: {
+      _tag: "Suggestion",
+      content: {
+        title: "Syrnyky",
+        locale: "en",
+        servings: 2,
+        ingredients: [],
+        steps: [{ text: "Fry.", timerSeconds: null }]
+      },
+      photo: null,
+      savedAs: recipeIds.syrnyky
+    }
+  })
+  const history = Schema.decodeUnknownSync(Schema.Array(ChatHistoryMessage))([
+    { author: "member", text: "Plan dinner", at: "2027-01-01T10:00:00Z", holdsImported: false, cards: [] },
+    {
+      author: "agent",
+      text: "Planned, and saved syrnyky.",
+      at: "2027-01-01T10:00:01Z",
+      holdsImported: false,
+      cards: [suggestion(ownSave), suggestion(chefSave)],
+      changes: [
+        { checkpointId: turnCheckpoint, of: { _tag: "Turn" }, standing: "ready" },
+        { checkpointId: saveCheckpoint, of: { _tag: "Save", cardId: ownSave }, standing: "undone" },
+        // The chef saved this one inside the turn, so the turn's Undo takes it back.
+        { checkpointId: turnCheckpoint, of: { _tag: "Save", cardId: chefSave }, standing: "ready" }
+      ]
+    },
+    {
+      author: "agent",
+      text: "Tap to delete.",
+      at: "2027-01-01T10:00:02Z",
+      holdsImported: true,
+      cards: [
+        { id: tapped, card: { _tag: "Proposal", action: { tool: "delete_recipe", input: {} }, state: "applied" } }
+      ],
+      changes: [{ checkpointId: tapCheckpoint, of: { _tag: "Applied", cardId: tapped }, standing: "changedSince" }]
+    },
+    {
+      author: "agent",
+      text: "Kept before checkpoints were.",
+      at: "2027-01-01T10:00:03Z",
+      holdsImported: false,
+      cards: []
+    }
+  ])
+  const state = conversationReducer([], { _tag: "Loaded", messages: history })
+  const turns = state.flatMap((entry) => (entry._tag === "Agent" ? [entry.turn] : []))
+
+  it("offers each reply's Undo where it stands", () => {
+    expect(turns.map((turn) => Option.map(turn.recorded, ({ undo }) => undo._tag))).toEqual([
+      Option.some("Ready"),
+      Option.none(),
+      Option.none()
+    ])
+  })
+
+  it("gives a suggestion's own save its Undo, and leaves the chef's save to the turn", () => {
+    expect(turns[0]?.saves).toEqual([
+      { cardId: ownSave, recorded: { checkpointId: saveCheckpoint, undo: { _tag: "Undone", cart: Option.none() } } }
+    ])
+    expect(turns[0]?.chefSaved).toEqual([chefSave])
+    const undone = conversationReducer(state, {
+      _tag: "UndoChanged",
+      key: 1,
+      checkpointId: turnCheckpoint,
+      undo: { _tag: "Undone", cart: Option.none() }
+    })
+    const card = undone
+      .flatMap((entry) => (entry._tag === "Agent" ? entry.turn.cards : []))
+      .find((c) => c.id === chefSave)
+    expect(card?.card._tag === "Suggestion" ? card.card.savedAs : undefined).toEqual(Option.none())
+  })
+
+  it("keeps a tapped proposal applied, with why its Undo can't go through", () => {
+    expect(turns[1]?.proposals.map((proposal) => [proposal.status, proposal.recorded])).toEqual([
+      ["applied", Option.some({ checkpointId: tapCheckpoint, undo: { _tag: "Failed", reason: "changedSince" } })]
+    ])
   })
 })

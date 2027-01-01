@@ -100,6 +100,11 @@ describe("a proposed change", () => {
   it.each([
     [{ items: [{ productId: "plain", quantity: 0 }] }, "Remove from the Silpo cart", ["Removed Plain milk 0"]],
     [
+      { items: [{ productId: "plain", quantity: 0 }], mode: "set" },
+      "Remove from the Silpo cart",
+      ["Removed Plain milk 0"]
+    ],
+    [
       { items: [{ productId: "plain", quantity: 3, companyId: "co-1", branchId: "br-1" }] },
       "Change the Silpo cart",
       ["Set Plain milk 3"]

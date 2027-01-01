@@ -8,6 +8,7 @@ import { formatAmount } from "../model/amounts.ts"
 import { stepsStateAmounts } from "../model/linking.ts"
 import { unnamedUses } from "../model/steps.ts"
 import { useRecipeTimer } from "./timers.tsx"
+import { UnverifiedMark } from "./UnverifiedMark.tsx"
 import { stepId, type Chosen } from "./useChosen.ts"
 
 export const useDurationText = () => {
@@ -66,6 +67,9 @@ const Named = ({
           ? words
           : `${words}\u00a0${formatAmount(t, locale, use.amount).replaceAll(" ", "\u00a0")}`}
       </span>
+      {use.amount === undefined || again ? null : (
+        <UnverifiedMark ingredient={content.ingredients[use.ingredient]} className="ml-1" />
+      )}
     </button>
   )
 }

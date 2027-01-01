@@ -27,7 +27,9 @@ import {
   MemberId,
   PhotoTarget,
   RecipeContent,
+  type RecipeId,
   type RecipeImage,
+  type RecipeRevisionId,
   ToolCard
 } from "@refood/domain"
 import { GuardedFetch, PhotoSearch, PhotoSearchSettings } from "@refood/importer"
@@ -248,6 +250,27 @@ const chefSaved = Effect.gen(function* () {
     target: PhotoTarget.cases.Recipe.make({ recipeId: recipe.id, revisionId: recipe.revisionId })
   }
 })
+
+/** A Recipe a Member wrote in the app, in no AgentCheckpoint. */
+const written = Effect.flatMap(RecipeRepository, (recipes) =>
+  recipes.create(soup).pipe(Effect.provideService(ChangeContext, { checkpoint: Option.none() }))
+)
+
+const recipeTarget = (recipe: { readonly id: RecipeId; readonly revisionId: RecipeRevisionId }) =>
+  PhotoTarget.cases.Recipe.make({ recipeId: recipe.id, revisionId: recipe.revisionId })
+
+const lookups = <A>(use: (store: PhotoLookupStore["Service"]) => Effect.Effect<A>) =>
+  Effect.flatMap(PhotoLookupStore, use).pipe(Effect.provide(PhotoLookupStoreLive))
+
+/** How many checkpoint entries name the Recipe. */
+const entriesFor = (id: RecipeId) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    const rows = yield* sql<{ count: number }>`
+      SELECT count(*)::int AS count FROM checkpoint_entries WHERE aggregate_id = ${id}
+    `
+    return rows[0]?.count
+  })
 
 const seed = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
@@ -540,6 +563,67 @@ describe.skipIf(!hasTestDatabase)("dish photos that are tried again", () => {
         }
         yield* retry
         assert.strictEqual(yield* waiting, 0)
+      })
+    )
+
+    it.effect("give a Recipe a Member opened the photo found for it, as their own change", () =>
+      Effect.gen(function* () {
+        const recipe = yield* written
+        sources = "answering"
+        const found = yield* find(recipeTarget(recipe))
+        assert.isTrue(Option.isSome(found))
+        const given = yield* lookups((store) =>
+          store.give(olia, recipe.id, recipe.revisionId, Option.getOrThrow(found))
+        )
+        assert.isTrue(given)
+        const after = yield* (yield* RecipeRepository).get(recipe.id)
+        assert.strictEqual(after.revisionNumber, 2)
+        assert.isTrue(Option.isSome(after.image))
+        assert.strictEqual(yield* entriesFor(recipe.id), 0)
+        assert.isFalse(yield* lookups((store) => store.heldFor(olia, recipe.id)))
+      })
+    )
+
+    it.effect("leave a Recipe changed meanwhile as the Member changed it", () =>
+      Effect.gen(function* () {
+        const recipe = yield* written
+        sources = "answering"
+        const found = Option.getOrThrow(yield* find(recipeTarget(recipe)))
+        yield* (yield* RecipeRepository)
+          .revise(recipe.id, recipe.revisionId, { ...soup, title: "Борщ зелений" })
+          .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.none() }))
+        assert.isFalse(yield* lookups((store) => store.give(olia, recipe.id, recipe.revisionId, found)))
+        const after = yield* (yield* RecipeRepository).get(recipe.id)
+        assert.strictEqual(after.content.title, "Борщ зелений")
+        assert.isTrue(Option.isNone(after.image))
+      })
+    )
+
+    it.effect("look for a Recipe that got nothing no more that day, and let it go after", () =>
+      Effect.gen(function* () {
+        const recipe = yield* written
+        sources = "empty"
+        assert.deepStrictEqual(yield* find(recipeTarget(recipe)), Option.none())
+        assert.isTrue(yield* lookups((store) => store.heldFor(olia, recipe.id)))
+        // A day on, the job lets it go without asking any source.
+        const before = requests
+        yield* retry
+        assert.strictEqual(requests, before)
+        assert.isFalse(yield* lookups((store) => store.heldFor(olia, recipe.id)))
+      })
+    )
+
+    it.effect("give a Member's Recipe the photo a busy source had later, as their own change", () =>
+      Effect.gen(function* () {
+        const recipe = yield* written
+        sources = "busy"
+        assert.deepStrictEqual(yield* find(recipeTarget(recipe)), Option.none())
+        assert.isTrue(yield* lookups((store) => store.heldFor(olia, recipe.id)))
+        sources = "answering"
+        yield* retry
+        const after = yield* (yield* RecipeRepository).get(recipe.id)
+        assert.isTrue(Option.isSome(after.image))
+        assert.strictEqual(yield* entriesFor(recipe.id), 0)
       })
     )
   })

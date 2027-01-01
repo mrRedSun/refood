@@ -39,7 +39,14 @@ import { SilpoAccounts } from "../src/SilpoAccounts.ts"
 import { TranslationLimiter } from "../src/TranslationLimiter.ts"
 import { hashToken } from "../src/Tokens.ts"
 import { fakeFetcher } from "./support/FakeMcp.ts"
-import { serve, testSettings, UnusedMedia, UnusedOidc, UnusedTranslations } from "./support/TestApp.ts"
+import {
+  serve,
+  testSettings,
+  UnusedDishPhotos,
+  UnusedMedia,
+  UnusedOidc,
+  UnusedTranslations
+} from "./support/TestApp.ts"
 import { hasTestDatabase, TestDatabase } from "./support/TestDatabase.ts"
 import { TestTools, UnusedChat, UnusedImports } from "./support/Unused.ts"
 
@@ -177,6 +184,7 @@ const untooled = (silpoLayer: Layer.Layer<SilpoClient>) =>
     UnusedChat,
     UnusedImports,
     UnusedMedia,
+    UnusedDishPhotos,
     AvatarRepositoryLive,
     UnusedOidc,
     UnusedTranslations,
