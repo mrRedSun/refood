@@ -24,6 +24,33 @@ export const questions: readonly Question[] = [
   { locale: "uk", message: "Як зварити борщ?" }
 ]
 
+/**
+ * Twenty requests for new Recipes, half in each language, kept the same so that the refusals and the
+ * seconds to the cards before and after a change to the suggestions come from the same requests.
+ */
+export const suggestionRequests: readonly Question[] = [
+  { locale: "en", message: "Suggest three chicken dinners." },
+  { locale: "en", message: "Suggest one vegetarian lasagne for six." },
+  { locale: "en", message: "Suggest two quick pasta dinners for two." },
+  { locale: "en", message: "Suggest one lentil soup I can freeze." },
+  { locale: "en", message: "Suggest three breakfasts with oats." },
+  { locale: "en", message: "Suggest one beef stir-fry with vegetables." },
+  { locale: "en", message: "Suggest two salads that keep for lunch the next day." },
+  { locale: "en", message: "Suggest one baked salmon with potatoes for four." },
+  { locale: "en", message: "Suggest three dinners with pork and cabbage." },
+  { locale: "en", message: "Suggest one chickpea curry with rice." },
+  { locale: "uk", message: "Запропонуй три вечері з рибою." },
+  { locale: "uk", message: "Запропонуй одну страву з яєць." },
+  { locale: "uk", message: "Запропонуй два супи на тиждень наперед." },
+  { locale: "uk", message: "Запропонуй одну запіканку з сиром і гарбузом." },
+  { locale: "uk", message: "Запропонуй три обіди з куркою й гречкою." },
+  { locale: "uk", message: "Запропонуй одні вареники з картоплею." },
+  { locale: "uk", message: "Запропонуй два сніданки з сиром." },
+  { locale: "uk", message: "Запропонуй одне рагу з овочами на чотирьох." },
+  { locale: "uk", message: "Запропонуй три вечері з індичкою." },
+  { locale: "uk", message: "Запропонуй одну печену качку з яблуками." }
+]
+
 /** Each must save exactly one of the dishes it suggests, and show one card. */
 export const saveQuestions: readonly Question[] = [
   { locale: "en", message: "Suggest one slow beef stew for four and save it to my recipes." },
@@ -35,6 +62,7 @@ export interface Measured {
   /** Milliseconds from asking. */
   readonly firstText: Option.Option<number>
   readonly firstCard: Option.Option<number>
+  readonly lastCard: Option.Option<number>
   readonly end: number
   readonly outcome: string
   /** Why it failed, as logged: tags and codes. */
@@ -139,6 +167,7 @@ export const measure = <R>(
     const started = yield* Clock.currentTimeMillis
     let firstText = Option.none<number>()
     let firstCard = Option.none<number>()
+    let lastCard = Option.none<number>()
     let outcome = `gave up after ${String(Duration.toSeconds(patience))} s`
     let text = ""
     let saves = 0
@@ -155,6 +184,7 @@ export const measure = <R>(
               text += event.text
             } else if (event._tag === "Card" && event.card._tag === "Suggestion") {
               firstCard = Option.orElse(firstCard, () => Option.some(after))
+              lastCard = Option.some(after)
               dishes.set(event.id, event.card.content)
             } else if (event._tag === "ToolFinished") {
               tools.push(`${event.tool}:${event.outcome}`)
@@ -177,6 +207,7 @@ export const measure = <R>(
       question,
       firstText,
       firstCard,
+      lastCard,
       end: (yield* Clock.currentTimeMillis) - started,
       outcome,
       dishes: [...dishes.values()].map((dish) => dish.title),
@@ -230,3 +261,30 @@ export const evaluate = <R>(
       ),
     { concurrency: options.concurrency }
   )
+
+const spread = (values: readonly number[]): string => {
+  const sorted = [...values].sort((left, right) => left - right)
+  const middle = sorted[Math.floor((sorted.length - 1) / 2)]
+  const slowest = sorted.at(-1)
+  return middle === undefined || slowest === undefined
+    ? "never"
+    : `median ${seconds(Option.some(middle))}, slowest ${seconds(Option.some(slowest))}`
+}
+
+/** What a set of requests came to: refusals by rule, and the seconds to the first and the last card. */
+export const summary = (measured: readonly Measured[]): string => {
+  const refused: Record<string, number> = {}
+  for (const turn of measured) {
+    for (const [rule, count] of Object.entries(turn.refused)) {
+      refused[rule] = (refused[rule] ?? 0) + count
+    }
+  }
+  const withCards = measured.filter((turn) => Option.isSome(turn.firstCard))
+  const shown = (pick: (turn: Measured) => Option.Option<number>) =>
+    spread(withCards.flatMap((turn) => Option.toArray(pick(turn))))
+  return [
+    `${String(measured.length)} requests: ${String(measured.filter((turn) => turn.outcome === "done").length)} answered, ${String(measured.reduce((sum, turn) => sum + turn.dishes.length, 0))} cards`,
+    `refused checks: ${counts(refused) || "none"} (in ${String(measured.filter((turn) => Object.keys(turn.refused).length > 0).length)} of ${String(measured.length)} requests)`,
+    `first card: ${shown((turn) => turn.firstCard)}; last card: ${shown((turn) => turn.lastCard)}; no card in ${String(measured.length - withCards.length)}`
+  ].join("\n")
+}

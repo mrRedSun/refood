@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Duration, Effect, Fiber, Option, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { callsTools, says, scriptedModel } from "./fakes.ts"
-import { evaluate, measure, questions, report } from "./support/chefEvaluation.ts"
+import { evaluate, measure, questions, report, suggestionRequests, summary } from "./support/chefEvaluation.ts"
 import { judge, namedDays, placesCardAbove } from "./support/kitchenEvaluation.ts"
 import { evaluateStops, judgeStop, stopKinds, stoppedThread, stopTools } from "./support/stopEvaluation.ts"
 import { omelette, suggest } from "./support/recipes.ts"
@@ -29,6 +29,30 @@ describe("the chef's evaluation", () => {
       assert.isTrue(Option.isSome(measured.firstCard))
       assert.include(report(measured), "refused checks: unused-ingredient ×1")
       assert.include(report(measured), "steps per dish: 1; dishes without tips: 1")
+    })
+  )
+
+  it.effect("sums refusals by rule and the seconds to the first and last card over a set of requests", () =>
+    Effect.gen(function* () {
+      const unused = {
+        ...omelette(),
+        ingredients: [...omelette().ingredients, { name: "dill", quantity: 5, unit: "g" }]
+      }
+      const refusedOnce = yield* measure(
+        scriptedModel(callsTools(suggest(unused)), callsTools(suggest(omelette())), says("Ось.")).layer,
+        egg,
+        Duration.seconds(150)
+      )
+      const plain = yield* measure(scriptedModel(says("Hello.")).layer, egg, Duration.seconds(150))
+
+      const printed = summary([refusedOnce, refusedOnce, plain])
+
+      assert.include(printed, "3 requests: 3 answered, 2 cards")
+      assert.include(printed, "refused checks: unused-ingredient ×2 (in 2 of 3 requests)")
+      assert.include(printed, "no card in 1")
+      assert.notInclude(printed, "first card: never")
+      assert.strictEqual(suggestionRequests.length, 20)
+      assert.strictEqual(suggestionRequests.filter((request) => request.locale === "uk").length, 10)
     })
   )
 
