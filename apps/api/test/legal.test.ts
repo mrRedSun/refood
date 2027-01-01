@@ -64,7 +64,7 @@ describe("public legal pages", () => {
       })
       const termsUkHtml = yield* Effect.promise(() => termsUkHeader.text())
       assert.include(termsUkHtml, '<html lang="uk">')
-      assert.include(termsUkHtml, "Умови використання")
+      assert.include(termsUkHtml, "Умови користування")
       assert.include(termsUkHtml, 'href="/privacy?lang=uk"')
       assert.include(termsUkHtml, 'href="/terms?lang=en"')
       assert.include(termsUkHtml, "не є медичною чи дієтологічною порадою")

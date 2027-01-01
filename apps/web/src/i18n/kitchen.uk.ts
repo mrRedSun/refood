@@ -19,19 +19,19 @@ export const kitchenUk: KitchenStrings = {
     piece: (count) => pluralForm("uk", count, { one: "шт.", few: "шт.", many: "шт.", other: "шт." })
   },
   failures: {
-    unreachable: "Не вдалося з'єднатися з refood. Перевірте з'єднання і спробуйте ще раз.",
+    unreachable: "Не вдалося з’єднатися з refood. Перевірте з’єднання й спробуйте ще раз.",
     importGone: "Цей імпорт більше недоступний.",
     importsBusy: "Уже триває кілька імпортів. Спробуйте за кілька хвилин.",
-    importMovedOn: "Цей імпорт уже пішов далі.",
+    importMovedOn: "Цей імпорт уже перейшов до наступного етапу.",
     gone: "Цього рецепта вже немає в бібліотеці домогосподарства.",
     signedOut: "Сеанс завершився. Перезавантажте сторінку, щоб увійти.",
     householdRequired: "Щоб зберігати рецепти, створіть домогосподарство в профілі або приєднайтеся до нього.",
-    conflict: "Відколи ви відкрили рецепт, його хтось змінив. Завантажте свіжу версію і спробуйте ще раз.",
+    conflict: "Відколи ви відкрили рецепт, його хтось змінив. Завантажте свіжу версію й спробуйте ще раз.",
     reload: "Завантажити свіжу",
     photoUnsupported: "Це не зображення JPEG, PNG чи WebP.",
     photoTooLarge: "Зображення завелике.",
     photoUnavailable: "Не вдалося завантажити це фото. Спробуйте інше.",
-    photoBlocked: "Той сайт не дозволяє refood прочитати це фото. Збережіть його на пристрій і завантажте як файл.",
+    photoBlocked: "Цей сайт не дозволяє refood прочитати це фото. Збережіть його на пристрій і завантажте як файл.",
     photoOutage: (outage) => outageText("photos", outage, "uk")
   },
   library: {
@@ -106,7 +106,7 @@ export const kitchenUk: KitchenStrings = {
     preparation: "Підготовка",
     substitutes: "Заміна",
     source: "У джерелі",
-    nutritionPerPerson: "Поживність на людину",
+    nutritionPerPerson: "Поживна цінність на людину",
     nutritionPer100g: "На 100 г",
     nutritionLine: (kcal, protein, fat, carbs) =>
       `${kcal}\u00a0ккал · білки ${protein}\u00a0г · жири ${fat}\u00a0г · вуглеводи ${carbs}\u00a0г`,
@@ -114,12 +114,12 @@ export const kitchenUk: KitchenStrings = {
       variety: (food) => `Приблизно: враховано як «${food}»`,
       pieceWeight: () => "Приблизно: за звичайною вагою однієї штуки",
       spoonMeasure: () => "Приблизно: за звичайною вагою ложки чи склянки",
-      amount: () => "Приблизно: сама кількість є оцінкою",
+      amount: () => "Приблизно: кількість оцінено на око",
       toTaste: () => "Приблизно: без ваги, враховано як майже нуль",
       typicalFigures: () => "Приблизно: не з довідкової таблиці",
       modelEstimate: () => "Приблизно: оцінка шефа, не з довідкової таблиці",
       edibleShare: () => "Приблизно: вагу з кістками перераховано на їстівну частину",
-      fryingOil: () => "Приблизно: олію для смаження враховано лише ту, що вбирає їжа"
+      fryingOil: () => "Приблизно: враховано лише ту олію для смаження, що вбирає їжа"
     },
     uncountedLine: {
       noFood: "Не враховано: немає даних про цей продукт",
@@ -135,8 +135,8 @@ export const kitchenUk: KitchenStrings = {
     stepNumber: (position) => `Крок ${String(position)}`,
     handsOnLabel: "роботи",
     timeByStep: "Час за кроками",
-    working: "робота руками",
-    waiting: "вариться саме",
+    working: "активна робота",
+    waiting: "готується без вас",
     timePart: (position, title, duration) =>
       [`Крок ${String(position)}`, title, duration].filter((part) => part !== "").join(", "),
     stepRef: (position) => `крок ${String(position)}`,
@@ -192,9 +192,9 @@ export const kitchenUk: KitchenStrings = {
     errorTitle: "Дайте рецепту назву до 200 символів.",
     errorServings: "Кількість порцій має бути цілим числом від 1 до 100.",
     errorName: (position) => `Назвіть інгредієнт ${String(position)} або приберіть його.`,
-    errorAmount: (position) => `Для інгредієнта ${String(position)} вкажіть і число, і одиницю, або нічого.`,
+    errorAmount: (position) => `Для інгредієнта ${String(position)} вкажіть і число, і одиницю або не вказуйте нічого.`,
     errorStep: (position) => `Напишіть крок ${String(position)} або приберіть його.`,
-    errorTimer: (position) => `Таймер кроку ${String(position)} задають цілими хвилинами.`,
+    errorTimer: (position) => `Вкажіть таймер кроку ${String(position)} цілими хвилинами.`,
     discardAndReload: "Відкинути мої зміни й завантажити свіжу версію"
   },
   importing: {
@@ -242,11 +242,11 @@ export const kitchenUk: KitchenStrings = {
       enterServings: "Не вказано кількість порцій. Введіть її."
     },
     cancel: "Скасувати імпорт",
-    connectionLost: "Зв'язок перервався. Імпорт триває.",
+    connectionLost: "Зв’язок перервався. Імпорт триває.",
     saveServings: "Зберегти рецепт",
     finished: "Імпорт завершено",
     notSaved: "Рецепт з нього не збережено. Якщо його немає в рецептах, імпортуйте ще раз.",
-    reconnect: "Під'єднатися знову",
+    reconnect: "Під’єднатися знову",
     open: "Відкрити рецепт",
     another: "Імпортувати щось інше"
   },
@@ -319,12 +319,12 @@ export const kitchenUk: KitchenStrings = {
     previous: "Попередній крок",
     next: "Наступний крок",
     finish: "Готово",
-    usedTitle: "Списати використане?",
+    usedTitle: "Прибрати використане з комори?",
     usedHint: "Кількості на стільки порцій, скільки ви готували.",
-    takeOut: "Списати з Комори",
+    takeOut: "Прибрати з комори",
     skip: "Пропустити",
-    takenOut: "Списано з Комори",
-    takeFailed: "Не вдалося оновити Комору.",
+    takenOut: "Прибрано з комори",
+    takeFailed: "Не вдалося оновити комору.",
     pantryChanged: "Комора тим часом змінилася. Перевірте кількості ще раз.",
     maybeFor: (ingredient) => `Можливо, для «${ingredient}»`,
     hasAtHome: (amount) => `є ${amount}`,

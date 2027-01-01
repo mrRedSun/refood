@@ -117,7 +117,7 @@ export const recipes: readonly SampleRecipe[] = [
       { name: { uk: "Морква", en: "Carrot" }, amount: { value: 1, unit: "pcs" } },
       { name: { uk: "Цибуля", en: "Onion" }, amount: { value: 1, unit: "pcs" } },
       { name: { uk: "Томатна паста", en: "Tomato paste" }, amount: { value: 2, unit: "tbsp" } },
-      { name: { uk: "Кріп і часник", en: "Dill and garlic" }, note: { uk: "до смаку", en: "to taste" } }
+      { name: { uk: "Кріп і часник", en: "Dill and garlic" }, note: { uk: "за смаком", en: "to taste" } }
     ],
     steps: [
       {
@@ -254,7 +254,7 @@ export const recipes: readonly SampleRecipe[] = [
   },
   {
     id: "beet-salad",
-    title: { uk: "Салат з буряком і бринзою", en: "Beetroot and feta salad" },
+    title: { uk: "Салат із буряком і бринзою", en: "Beetroot and feta salad" },
     icon: Salad,
     minutes: 15,
     servings: 2,

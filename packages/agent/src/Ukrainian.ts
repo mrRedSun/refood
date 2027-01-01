@@ -14,10 +14,10 @@ export const frequentSlips: readonly { readonly say: string; readonly never: rea
   { say: "квасоля", never: ["фасоль", "фасолі", "фасолю"] },
   { say: "дрібка", never: ["щепотка", "щепотку"] },
   { say: "нут", never: ["чікпіс", "чикпі"] },
-  { say: "кабачок", never: ["цуккіні"] },
+  { say: "цукіні або кабачок", never: ["цуккіні", "цукини"] },
   { say: "за смаком", never: ["по вкусу"] },
   { say: "для подавання", never: ["для подачі"] },
-  { say: "на малому вогні", never: ["на медленному вогні"] },
+  { say: "на малому вогні", never: ["на повільному вогні", "на медленному вогні"] },
   { say: "протягом 10 хвилин", never: ["на протязі"] },
   { say: "наступний", never: ["слідуючий", "слідуюча", "слідуюче"] },
   { say: "будь-який", never: ["любий", "любу"] }
@@ -62,12 +62,16 @@ export const mixesScripts = (word: string): boolean => latinLetter.test(word) &&
 const swapped = (word: string, table: ReadonlyMap<string, string>): string =>
   Array.from(word, (letter) => table.get(letter) ?? letter).join("")
 
+/** A Latin name or abbreviation with a Ukrainian ending, as people write it: Tefal'а, SMSка. */
+const endedName = /^\p{Script=Latin}+['’ʼ](?![яюєї])\p{Script=Cyrillic}+$/iu
+const endedAbbreviation = /^(?:(?=\p{Lu})\p{Script=Latin}){2,}(?:(?=\p{Ll})\p{Script=Cyrillic})+$/u
+
 /**
  * A mixed word in one script, when only look-alike letters stand in the way. The letters with no
  * twin say which script the word is; when both have none, the word stays as it is.
  */
 const repairedWord = (word: string): string => {
-  if (!mixesScripts(word)) {
+  if (!mixesScripts(word) || endedName.test(word)) {
     return word
   }
   const letters = Array.from(word)
@@ -82,7 +86,7 @@ const repairedWord = (word: string): string => {
   if (asCyrillic) {
     return swapped(word, toCyrillic)
   }
-  return asLatin ? swapped(word, toLatin) : word
+  return asLatin && !endedAbbreviation.test(word) ? swapped(word, toLatin) : word
 }
 
 /** Repairs look-alike letters. Words in one script, such as units and brands, are left alone. */
@@ -111,6 +115,8 @@ const weekdayForms: readonly (readonly string[])[] = [
   ["субота", "суботу", "суботи", "сб"],
   ["неділя", "неділю", "неділі", "нд"]
 ]
+/** «Понеділок», «вівторок» and «четвер» are masculine, the other days feminine. */
+const isMasculine = (day: number): boolean => day === 0 || day === 1 || day === 3
 const months: readonly string[] = [
   "січня",
   "лютого",
@@ -138,75 +144,174 @@ const weekday = `(?<![\\p{L}'’ʼ])(?:${[...new Set(weekdayForms.flat())]
   .sort((a, b) => b.length - a.length)
   .join("|")
   .replaceAll("'", "['’ʼ]")})(?![\\p{L}'’ʼ])`
+const space = "[^\\S\\n]"
+const monthName = `(?:${months.join("|")})(?![\\p{L}'’ʼ])`
+/** What makes "5.01" an amount rather than a date. */
+const measured = `(?!${space}*(?:[%₴]|(?:грн|кг|г|мл|л|шт|ккал|год|хв)(?!\\p{L})))`
+const date = `(?<!\\d)(?<!\\d[.,:])\\d{1,2}(?:${space}+${monthName}(?:${space}+\\d{4}(?!\\d))?|\\.(?:0[1-9]|1[0-2])(?:\\.\\d{4}|\\.\\d{2})?(?![\\d\\p{L}])${measured})`
+/** Several days under one month, such as "28–30 грудня". */
+const dateRange = `(?<!\\d)\\d{1,2}(?:${space}*[-–—]${space}*|${space}+(?:і|й|та|чи|або|по|до)${space}+)${date}`
 /** What may stand between a weekday and its date, on one line, a table's cell border included. */
-const gap = "(?:[^\\S\\n]|[,|*_:()–—-]){1,8}"
-const date = `(?<!\\d)\\d{1,2}(?:[^\\S\\n]+(?:${months.join("|")})(?![\\p{L}'’ʼ])|\\.(?:0[1-9]|1[0-2])(?![\\d\\p{L}]))`
-const pairs = new RegExp(`(${weekday})(${gap})(${date})|(${date})(${gap})(${weekday})`, "giu")
+const gapMark = `(?:${space}|[,|*_:()–—-])`
+const gap = `${gapMark}{1,8}`
+const joiner = "(?:і|й|та|чи|або|по|до)(?![\\p{L}'’ʼ])"
+const link = `${gap}(?:${joiner}(?:${space}|[*_]){1,3})?`
 
-/** The weekday (0 is Monday), day and month of a date in this week or the next. */
+const preposition = "(?:у|в|на|про|через|за|під)"
+/** A word that agrees with the weekday after it, which another weekday may not fit. */
+const agreeing =
+  "(?:цей|цього|ця|цю|цієї|той|того|та|ту|тієї|кожен|(?:наступн|минул|найближч|кожн|перш|друг|останн)(?:ий|ій|ого|ього|а|я|у|ю|ої|ьої))"
+const lead = `(?<![\\p{L}'’ʼ])(?:${preposition}|${agreeing})(?![\\p{L}'’ʼ])`
+const quoteMark = '[«"“„][*_]*'
+
+const token = `(?:${dateRange}|${date}|${weekday})`
+/** Weekdays and dates that follow one another, with the word or quotation mark before them. */
+const runs = new RegExp(
+  `(?<quoted>${quoteMark})?(?:(?<before>${lead})(?:${space}|[*_]){1,4})?(?<days>${token}(?:${link}${token})*)`,
+  "giu"
+)
+const tokens = new RegExp(`(?<range>${dateRange})|(?<date>${date})|(?<weekday>${weekday})`, "giu")
+const onlyGap = new RegExp(`^${gap}$`, "u")
+const isPreposition = new RegExp(`^${preposition}$`, "iu")
+
+/** A date in this week or the next, with its weekday (0 is Monday). */
 interface CalendarDay {
+  readonly at: IsoDate
   readonly weekday: number
   readonly day: number
   readonly month: number
 }
 
+const dayOf = (at: IsoDate): number => Number(at.slice(8, 10))
+const monthOf = (at: IsoDate): number => Number(at.slice(5, 7))
+
 /** The dates the chef is told of: no day of the month comes twice among them. */
 const calendarOf = (today: IsoDate): readonly CalendarDay[] =>
   Array.from({ length: 14 }, (_, offset) => {
     const at = addDays(mondayOf(today), offset)
-    return { weekday: offset % 7, day: Number(at.slice(8, 10)), month: Number(at.slice(5, 7)) }
+    return { at, weekday: offset % 7, day: dayOf(at), month: monthOf(at) }
   })
 
-const likeCase = (written: string, word: string): string =>
-  written.startsWith(written.charAt(0).toUpperCase()) ? word.charAt(0).toUpperCase() + word.slice(1) : word
+const likeCase = (written: string, word: string): string => {
+  if (written === written.toUpperCase()) {
+    return word.toUpperCase()
+  }
+  return written.startsWith(written.charAt(0).toUpperCase()) ? word.charAt(0).toUpperCase() + word.slice(1) : word
+}
+
+/** The `right` weekday in the form `written` has after `before`, or none when the sentence would break. */
+const inPlaceOf = (written: string, right: number, before: string): string | undefined => {
+  const named = weekdayAt(written)
+  if (named === undefined) {
+    return undefined
+  }
+  const afterPreposition = isPreposition.test(before)
+  if (before !== "" && !afterPreposition && isMasculine(named.day) !== isMasculine(right)) {
+    return undefined
+  }
+  // «Понеділок» reads the same as a subject and after «у»; «середа» does not.
+  const form = named.form === 0 && afterPreposition ? 1 : named.form
+  const word = weekdayForms[right]?.[form]
+  return word === undefined ? undefined : likeCase(written, word)
+}
+
+interface Pair {
+  readonly weekday: string
+  readonly date: string
+}
 
 /**
  * A weekday and a date as the calendar has them. A date of the calendar with another weekday gets
  * its own; the right weekday with a month next to the right one gets the right month. Dates outside
  * the calendar say nothing, and stay.
  */
-const checked = (
-  calendar: readonly CalendarDay[],
-  writtenWeekday: string,
-  writtenDate: string
-): { readonly weekday: string; readonly date: string } => {
-  const same = { weekday: writtenWeekday, date: writtenDate }
-  const named = weekdayAt(writtenWeekday)
-  const [, dayText = "", between = "", monthText = ""] = /^(\d+)(\.|\s+)(.+)$/u.exec(writtenDate) ?? []
+const checked = (calendar: readonly CalendarDay[], pair: Pair, before: string): Pair => {
+  const [, dayText = "", between = "", monthText = "", year = ""] =
+    /^(\d+)(\.|\s+)(\d+|\p{L}+)(?:[.\s]+(\d+))?$/u.exec(pair.date) ?? []
   const month = between === "." ? Number(monthText) : months.indexOf(monthText.toLowerCase()) + 1
+  const named = weekdayAt(pair.weekday)
   const known = calendar.find((each) => each.day === Number(dayText))
-  if (named === undefined || known === undefined) {
-    return same
+  if (named === undefined || known?.at.slice(0, 4).endsWith(year) !== true) {
+    return pair
   }
   if (known.month === month) {
-    const right = weekdayForms[known.weekday]?.[named.form]
-    return known.weekday === named.day || right === undefined
-      ? same
-      : { ...same, weekday: likeCase(writtenWeekday, right) }
+    return known.weekday === named.day
+      ? pair
+      : { ...pair, weekday: inPlaceOf(pair.weekday, known.weekday, before) ?? pair.weekday }
   }
   const apart = (known.month - month + 12) % 12
-  if (known.weekday !== named.day || (apart !== 1 && apart !== 11)) {
-    return same
+  // Four weeks away the same day of the month has the same weekday, so that date may well be meant.
+  const isRightAsWritten = [-28, 28].some((days) => {
+    const at = addDays(known.at, days)
+    return dayOf(at) === known.day && monthOf(at) === month
+  })
+  if (known.weekday !== named.day || (apart !== 1 && apart !== 11) || isRightAsWritten) {
+    return pair
   }
-  const monthName = between === "." ? String(known.month).padStart(2, "0") : (months[known.month - 1] ?? monthText)
-  return { ...same, date: `${dayText}${between}${monthName}` }
+  const right = between === "." ? String(known.month).padStart(2, "0") : (months[known.month - 1] ?? monthText)
+  return { ...pair, date: `${dayText}${between}${right}${pair.date.slice(`${dayText}${between}${monthText}`.length)}` }
 }
 
-/** Puts right every weekday written beside a date of this week or the next. */
+interface Token {
+  readonly kind: "weekday" | "date" | "range"
+  readonly text: string
+  readonly from: number
+}
+
+/**
+ * `days` with each weekday and its date agreeing. Only a run that is plainly pairs is touched, such
+ * as "пн 4.01, вт 5.01": in "з понеділка по неділю, 28 грудня – 3 січня" no date belongs to one day.
+ */
+const repairRun = (calendar: readonly CalendarDay[], days: string, before: string): string => {
+  const found = Array.from(days.matchAll(tokens), ({ 0: text, groups, index }): Token => {
+    const kind = groups?.["weekday"] !== undefined ? "weekday" : groups?.["date"] !== undefined ? "date" : "range"
+    return { kind, text, from: index }
+  })
+  const pairs = found.flatMap((first, index) => {
+    const second = found[index + 1]
+    return index % 2 === 0 && second !== undefined ? [{ first, second }] : []
+  })
+  const opening = found[0]?.kind
+  const arePairs =
+    found.length % 2 === 0 &&
+    pairs.every(
+      ({ first, second }) =>
+        first.kind === opening &&
+        second.kind === (opening === "weekday" ? "date" : "weekday") &&
+        onlyGap.test(days.slice(first.from + first.text.length, second.from))
+    )
+  if (!arePairs) {
+    return days
+  }
+  return pairs
+    .map(({ first, second }, index) => {
+      const between = days.slice(first.from + first.text.length, second.from)
+      const end = second.from + second.text.length
+      const rest = days.slice(end, pairs[index + 1]?.first.from ?? days.length)
+      if (first.kind === "weekday") {
+        const right = checked(calendar, { weekday: first.text, date: second.text }, index === 0 ? before : "")
+        return `${right.weekday}${between}${right.date}${rest}`
+      }
+      const right = checked(calendar, { weekday: second.text, date: first.text }, "")
+      return `${right.date}${between}${right.weekday}${rest}`
+    })
+    .join("")
+}
+
+/**
+ * Puts right every weekday written beside a date of this week or the next. What opens with a
+ * quotation mark is somebody's words, and stays.
+ */
 export const repairDays = (text: string, today: IsoDate): string => {
   const calendar = calendarOf(today)
-  return text.replace(pairs, (...match: readonly (string | undefined)[]) => {
-    const [whole = "", dayFirst, firstGap = "", dateAfter = "", dateFirst = "", secondGap = "", dayAfter] = match
-    if (dayFirst !== undefined) {
-      const right = checked(calendar, dayFirst, dateAfter)
-      return `${right.weekday}${firstGap}${right.date}`
+  return Array.from(text.matchAll(runs)).reduceRight((mended, { 0: whole, groups, index }) => {
+    const days = groups?.["days"] ?? ""
+    if (groups?.["quoted"] !== undefined) {
+      return mended
     }
-    if (dayAfter !== undefined) {
-      const right = checked(calendar, dayAfter, dateFirst)
-      return `${right.date}${secondGap}${right.weekday}`
-    }
-    return whole
-  })
+    const from = index + whole.length - days.length
+    return `${mended.slice(0, from)}${repairRun(calendar, days, groups?.["before"] ?? "")}${mended.slice(from + days.length)}`
+  }, text)
 }
 
 /** Everything code corrects in what the chef wrote. */
@@ -214,17 +319,17 @@ export const polish = (text: string, today: IsoDate): string => repairDays(repai
 
 /** A word still being written, at the end of the text. */
 const openWord = /[\p{L}\p{M}'’ʼ]+$/u
-/** A weekday or a date at the end of the text that the next piece may still complete into a pair. */
-const openPairs: readonly RegExp[] = [
-  new RegExp(`${weekday}(?:${gap}(?:\\d{1,2}(?:\\.\\d{0,2}|[^\\S\\n]+[\\p{L}]*)?)?)?$`, "iu"),
-  new RegExp(`(?<!\\d)\\d{1,2}(?:\\.\\d{0,2}|[^\\S\\n]+\\p{L}*)?(?:${gap}[\\p{L}'’ʼ]*)?$`, "iu")
-]
+/** Weekdays, dates and the words among them at the end of the text, which the next piece may go on with. */
+const openRun = new RegExp(
+  `(?:${quoteMark})?(?:(?:${lead}|${weekday}|${monthName}|(?<![\\p{L}'’ʼ])${joiner}|(?<!\\d)\\d{1,4}(?:\\.\\d{1,4}){0,2}(?!\\d))${gapMark}{1,12})*(?:(?<![\\p{L}'’ʼ])[\\p{L}'’ʼ]*|(?<!\\d)\\d{1,4}(?:\\.\\d{0,4}){0,2})$`,
+  "iu"
+)
 
 /** Where the part of `text` begins that a later piece could still change. */
 const openFrom = (text: string): number => {
-  const from = Math.min(...[openWord, ...openPairs].map((pattern) => pattern.exec(text)?.index ?? text.length))
-  // A pair already whole is not cut in two.
-  const across = [...text.matchAll(pairs)].find((pair) => pair.index < from && from < pair.index + pair[0].length)
+  const from = Math.min(...[openWord, openRun].map((pattern) => pattern.exec(text)?.index ?? text.length))
+  // A run already whole is not cut in two.
+  const across = [...text.matchAll(runs)].find((run) => run.index < from && from < run.index + run[0].length)
   return across?.index ?? from
 }
 
@@ -238,8 +343,8 @@ export interface Mender {
 }
 
 /**
- * Corrects a reply as it streams. Only the word being written waits, with a weekday or date it may
- * belong to: a few characters, never the reply.
+ * Corrects a reply as it streams. Only the word being written waits, with the weekdays and dates
+ * right before it: a few words, never the reply.
  */
 export const makeMender = (today: IsoDate): Mender => {
   let held = ""

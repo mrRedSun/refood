@@ -116,7 +116,7 @@ const filler = [
 
 /** Phrases that say when or whether, not what. */
 const asides =
-  /(?<![\p{L}])(?:за смаком|за бажанням|для подачі|для прикраси|to taste|for serving|to serve|optional)(?![\p{L}])/gu
+  /(?<![\p{L}])(?:за смаком|за бажанням|для подавання|для подачі|для прикраси|to taste|for serving|to serve|optional)(?![\p{L}])/gu
 
 export const isFiller = (word: string): boolean => filler.some((other) => sameFoodWord(word, other))
 

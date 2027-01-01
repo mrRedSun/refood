@@ -41,7 +41,7 @@ export const reachedLimit = (spent: Spent, limits: BudgetLimits): Option.Option<
 export const closingNote = `This turn has reached its limit, which is nothing the Member did. This is your last step, and no tool can run in it. Answer now, from what tool results confirm:
 - First what is missing or not done.
 - Then, briefly, what was done.
-- End by saying that they can write "continue" (in Ukrainian "продовжуй") and you will go on from there. Name what is left, since you will not see these tool results again.`
+- End by saying that they can write "continue" (in Ukrainian "продовжуйте") and you will go on from there. Name what is left, since you will not see these tool results again.`
 
 /** What a Member reads when the last step said nothing of its own. */
 export const stoppedWords = (locale: Locale, changed: boolean): string => {
@@ -49,7 +49,7 @@ export const stoppedWords = (locale: Locale, changed: boolean): string => {
     case "en":
       return `I had to stop before finishing.${changed ? " What I already changed stays, and you can undo it." : ""} Write “continue” and I will go on from there.`
     case "uk":
-      return `Довелося зупинитися, не закінчивши.${changed ? " Те, що вже зроблено, лишається, і це можна скасувати." : ""} Напишіть «продовжуй», і я продовжу звідси.`
+      return `Довелося зупинитися, не закінчивши.${changed ? " Те, що вже зроблено, лишається, і це можна скасувати." : ""} Напишіть «продовжуйте», і я продовжу звідси.`
   }
 }
 

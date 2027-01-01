@@ -29,6 +29,7 @@ describe("food matching", () => {
     ["finely diced onion", "onion"],
     ["великі яйця", "egg"],
     ["сіль за смаком", "salt"],
+    ["сіль для подавання", "salt"],
     ["fresh basil", "basil"],
     // Words that make it another food are named.
     ["сир кисломолочний 5%", "cottage-cheese-5"],

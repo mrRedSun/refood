@@ -33,8 +33,8 @@ describe("/start from someone not linked", () => {
           assert.strictEqual(reply?.threadId, thread)
           assert.include(reply?.text ?? "", "ще не прив")
           assert.deepStrictEqual(reply?.buttons, [
-            { text: "Прив'язати Telegram", url: "https://refood.test/telegram/link/token-for-222" },
-            { text: "Під'єднання", url: "https://refood.test/profile" }
+            { text: "Прив’язати Telegram", url: "https://refood.test/telegram/link/token-for-222" },
+            { text: "Під’єднання", url: "https://refood.test/profile" }
           ])
         })
       )
