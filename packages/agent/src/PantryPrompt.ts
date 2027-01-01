@@ -1,4 +1,4 @@
-import { type PantryItem, PantryPlace, pantryLineText } from "@refood/domain"
+import { clipText, type Locale, type PantryItem, PantryPlace, pantryLineText } from "@refood/domain"
 import { quote } from "./Quoting.ts"
 
 /** The most items the chef is told of with every message. */
@@ -28,12 +28,30 @@ export const alreadyRecorded = (names: readonly string[]): string =>
 export const notNamed = (names: readonly string[]): string =>
   `Refused: the Member's message does not name ${quoted(names)}. Nothing in this call was changed. Send only a food the message names that is not recorded yet; if there is none, write nothing and stop.`
 
+/** The most parts of a message quoted back, and the most of each. */
+const maxParts = 5
+const clippedParts = (parts: readonly string[], length: number): readonly string[] =>
+  parts.slice(0, maxParts).map((part) => clipText(part, length, { measure: "graphemes", ellipsis: "…" }))
+
 /**
  * What stands under the result of a call that wrote, where a small model reads it last: it is what
- * gets a food left out recorded, and nothing else.
+ * gets a food left out recorded, and nothing else. `left` are the parts of the message that name
+ * nothing recorded (`leftOutParts`).
  */
-export const recordedNote = (names: readonly string[]): string =>
-  `\n\nRecorded so far: ${quoted(names)}. Compare this with the Member's message. If the message names a food that is not in this list, send only that food. Otherwise write nothing and stop.`
+export const recordedNote = (names: readonly string[], left: readonly string[]): string => {
+  const recorded = `\n\nRecorded so far: ${quoted(names)}.`
+  return left.length === 0
+    ? `${recorded} Compare this with the Member's message. If the message names a food that is not in this list, send only that food. Otherwise write nothing and stop.`
+    : `${recorded} Nothing is recorded yet for these parts of the Member's message: ${quoted(clippedParts(left, 200))}. If a part speaks of a food, send only that food, or say in one short sentence why not. Otherwise write nothing and stop.`
+}
+
+/** What the Member is told of parts still left out, when the chef said nothing itself. */
+export const notRecorded = (parts: readonly string[], locale: Locale): string => {
+  const said = clippedParts(parts, 80)
+  return locale === "uk"
+    ? `Не записано: ${said.map((part) => `«${part}»`).join(", ")}.`
+    : `Not recorded: ${said.map((part) => `“${part}”`).join(", ")}.`
+}
 
 /** The log line of a call these two refuse, which the Pantry evaluation counts. */
 export const refusedAgainLog = "A Pantry call was refused after a recorded one"

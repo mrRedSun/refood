@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Duration, Effect, Stream } from "effect"
 import { callsTools, says, type Script, scriptedModel } from "./fakes.ts"
-import { cases, judge } from "./support/pantryEvaluation.ts"
+import { type Case, cases, judge } from "./support/pantryEvaluation.ts"
 
 const halfTheMilk = (() => {
   const found = cases.find((candidate) => candidate.message === "used half the milk")
@@ -184,7 +184,65 @@ describe("after a recorded change", () => {
       )
       assert.deepStrictEqual(judged.problems, [])
       assert.include(model.asked[1]?.prompt ?? "", "Recorded so far:")
-      assert.include(model.asked[1]?.prompt ?? "", "Compare this with the Member's message.")
+      assert.include(model.asked[1]?.prompt ?? "", "Nothing is recorded yet for these parts")
+    })
+  )
+  const left = [
+    {
+      locale: "uk",
+      message: "Купили 400 г креветок. Паприка закінчується",
+      bought: add("креветки", 400, "g", "freezer"),
+      paprika: "паприка",
+      part: "Паприка закінчується",
+      notice: "Не записано: «Паприка закінчується»."
+    },
+    {
+      locale: "en",
+      message: "Bought 400 g of shrimp. Paprika is running low.",
+      bought: add("shrimp", 400, "g", "freezer"),
+      paprika: "paprika",
+      part: "Paprika is running low",
+      notice: "Not recorded: “Paprika is running low”."
+    }
+  ] as const
+  const holding = (paprika: string, locale: "en" | "uk", message: string): Case => ({
+    via: "tell",
+    locale,
+    message,
+    start: [[paprika, "spices", "onHand"]]
+  })
+
+  it.live.each(left)("quotes the part left out to the model and records it ($locale)", (said) =>
+    Effect.gen(function* () {
+      const model = scriptedModel(calls(said.bought), calls(set(said.paprika, { level: "low" })), says(""))
+      const judged = yield* judge(model.layer, holding(said.paprika, said.locale, said.message), Duration.seconds(30))
+      assert.include(model.asked[1]?.prompt ?? "", "Nothing is recorded yet for these parts")
+      assert.include(model.asked[1]?.prompt ?? "", said.part)
+      assert.strictEqual(judged.calls.length, 2)
+      assert.strictEqual(judged.answer, "")
+    })
+  )
+
+  it.live.each(left)("tells the Member what was left out when the model stops ($locale)", (said) =>
+    Effect.gen(function* () {
+      const model = scriptedModel(calls(said.bought), says(""))
+      const judged = yield* judge(model.layer, holding(said.paprika, said.locale, said.message), Duration.seconds(30))
+      assert.strictEqual(judged.answer, said.notice)
+    })
+  )
+
+  it.live.each([
+    {
+      when: "the model said why itself",
+      message: "Bought 400 g of shrimp. Paprika is running low.",
+      said: "How low?"
+    },
+    { when: "the rest is thanks", message: "Bought 400 g of shrimp. Thank you!", said: "" }
+  ])("gives no notice of its own when $when", ({ message, said }) =>
+    Effect.gen(function* () {
+      const model = scriptedModel(calls(add("shrimp", 400, "g", "freezer")), says(said))
+      const judged = yield* judge(model.layer, holding("paprika", "en", message), Duration.seconds(30))
+      assert.strictEqual(judged.answer, said)
     })
   )
 })
