@@ -1,7 +1,7 @@
-// A Household's KitchenNotes as Profile reads and deletes them. Notes are made as a Member makes
-// them, by telling the chef.
+// A Household's KitchenNotes as Profile reads, adds, edits and deletes them. Most notes are made as
+// a Member makes them, by telling the chef.
 import { assert, describe, layer } from "@effect/vitest"
-import { AgentEvent, ChatThread, KitchenNote } from "@refood/domain"
+import { AgentEvent, ChatThread, type KitchenNote, KitchenNoteView, KitchenNoteWritten } from "@refood/domain"
 import { Effect, Schema } from "effect"
 import { type Browser, json } from "./support/Browser.ts"
 import { hasTestDatabase } from "./support/Database.ts"
@@ -12,7 +12,7 @@ const Deleted = Schema.Struct({ checkpointId: Schema.String })
 
 const list = (browser: Browser) => browser.request("GET", "/api/kitchen-notes")
 
-const notes = (browser: Browser) => Effect.flatMap(list(browser), (page) => json(Schema.Array(KitchenNote), page))
+const notes = (browser: Browser) => Effect.flatMap(list(browser), (page) => json(Schema.Array(KitchenNoteView), page))
 
 const texts = (browser: Browser) => Effect.map(notes(browser), (found) => found.map((note) => note.text))
 
@@ -31,6 +31,11 @@ const remember = (browser: Browser, text: string) =>
       (page) => events(AgentEvent, page)
     )
   })
+
+const add = (browser: Browser, text: string) => browser.request("POST", "/api/kitchen-notes", { json: { text } })
+
+const edit = (browser: Browser, note: KitchenNote, text: string, version: number = note.version) =>
+  browser.request("PATCH", `/api/kitchen-notes/${note.id}`, { json: { version, text } })
 
 const first = (browser: Browser) =>
   Effect.flatMap(notes(browser), ([note]) =>
@@ -94,6 +99,47 @@ describe.skipIf(!hasTestDatabase)("KitchenNotes in Profile, end to end", () => {
         assert.strictEqual((yield* remove(browser, note)).status, 404)
         const undone = yield* browser.request("POST", `/api/checkpoints/${deleted.checkpointId}/undo`)
         assert.strictEqual(undone.status, 200, undone.text)
+        assert.deepStrictEqual(yield* texts(browser), ["we never use dill"])
+      })
+    )
+
+    it.effect("adds a note a Member writes, trimmed, with who and when, and takes it back on undo", () =>
+      Effect.gen(function* () {
+        const { browser, household } = yield* inHousehold(person("Olena"), "Kovals")
+        const added = yield* Effect.flatMap(add(browser, "  Our oven runs hot.  "), (page) =>
+          json(KitchenNoteWritten, page)
+        )
+        assert.strictEqual(added.note.text, "Our oven runs hot.")
+        const [listed] = yield* notes(browser)
+        assert.strictEqual(listed?.authorId, household.members[0]?.id)
+        assert.strictEqual(listed?.text, "Our oven runs hot.")
+        assert.strictEqual((yield* add(browser, "   ")).status, 400)
+        assert.strictEqual((yield* add(browser, "x".repeat(501))).status, 400)
+        const undone = yield* browser.request("POST", `/api/checkpoints/${added.checkpointId}/undo`)
+        assert.strictEqual(undone.status, 200, undone.text)
+        assert.deepStrictEqual(yield* texts(browser), [])
+      })
+    )
+
+    it.effect("edits a note, refuses a stale edit and another Household's, and undoes it", () =>
+      Effect.gen(function* () {
+        const { browser } = yield* inHousehold(person("Olena"), "Kovals")
+        yield* remember(browser, "we never use dill")
+        const note = yield* first(browser)
+        const stale = yield* edit(browser, note, "we use dill in soups", note.version + 1)
+        assert.strictEqual(stale.status, 409, stale.text)
+        const { browser: stranger } = yield* inHousehold(person("Iryna"), "Shevchenky")
+        const foreign = yield* edit(stranger, note, "we love dill")
+        assert.strictEqual(foreign.status, 404, foreign.text)
+        assert.notInclude(foreign.text, "dill")
+        const edited = yield* Effect.flatMap(edit(browser, note, "we use dill in soups"), (page) =>
+          json(KitchenNoteWritten, page)
+        )
+        assert.deepStrictEqual(yield* texts(browser), ["we use dill in soups"])
+        // The note kept its place and its author; only its text and version changed.
+        assert.strictEqual(edited.note.id, note.id)
+        assert.isAbove(edited.note.version, note.version)
+        yield* browser.request("POST", `/api/checkpoints/${edited.checkpointId}/undo`)
         assert.deepStrictEqual(yield* texts(browser), ["we never use dill"])
       })
     )

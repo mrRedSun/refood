@@ -31,6 +31,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   ),
   note(
     "2027-01-02",
+    "new",
+    "kitchen-notes-edit",
+    "You can now add and edit kitchen notes in Profile yourself, and each one shows who added it and when.",
+    "Тепер нотатки кухні можна самим додавати й змінювати в профілі, і біля кожної видно, хто й коли її додав."
+  ),
+  note(
+    "2027-01-02",
     "fixed",
     "frying-oil-calories",
     "Calories no longer count all the oil a dish is fried in, only what the food takes up, and the figure is marked as approximate.",

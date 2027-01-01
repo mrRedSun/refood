@@ -130,7 +130,9 @@ export const ProfileTab = () => {
       }}
     />,
     // Notes belong to a Household, so there are none to ask for before there is one.
-    ...(section._tag === "Ready" ? [<KitchenNotesSection key="notes" />] : []),
+    ...(section._tag === "Ready"
+      ? [<KitchenNotesSection key="notes" members={section.view.members} me={member.id} />]
+      : []),
     <SilpoSection key="silpo" me={member.id} />,
     <ConnectionsSection key="connections" />
   ]

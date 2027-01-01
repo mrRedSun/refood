@@ -80,10 +80,28 @@ export const pantryItems = Effect.flatMap(PlanningStore, (store) => store.pantry
 export const changePantry = (changes: readonly PantryChange[]) =>
   Effect.flatMap(PlanningStore, (store) => store.pantry.apply(changes))
 
-/** The Household's KitchenNotes, the newest first. */
+/** The Household's KitchenNotes, the newest first, each with when it was first written. */
 export const kitchenNotes = Effect.flatMap(PlanningStore, (store) =>
-  Effect.map(store.notes.list, (notes) => notes.toReversed())
+  Effect.map(store.notes.dated, (notes) => notes.toReversed())
 )
+
+/** A note a Member writes in the app. */
+export const addKitchenNote = Effect.fn("Planning.addKitchenNote")(function* (text: string) {
+  const store = yield* PlanningStore
+  return yield* store.notes.create(text)
+})
+
+/** A Member's edit of a note, based on the version they read. */
+export const editKitchenNote = Effect.fn("Planning.editKitchenNote")(function* (
+  id: KitchenNoteId,
+  version: AggregateVersion,
+  text: string
+) {
+  const store = yield* PlanningStore
+  return yield* store.notes
+    .update(id, version, text)
+    .pipe(Effect.catchTag("NotFound", () => Effect.fail(new KitchenNoteNotFound())))
+})
 
 export const removeKitchenNote = Effect.fn("Planning.removeKitchenNote")(function* (
   id: KitchenNoteId,
