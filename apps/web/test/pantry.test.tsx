@@ -273,6 +273,11 @@ describe("the Pantry when things go wrong", () => {
 
 describe("the plain-words bar", () => {
   const field = () => screen.findByRole("textbox", { name: "Say what you bought, used or ran out of" })
+  // On a phone Enter starts a new line, so the button sends.
+  const tell = async (user: ReturnType<typeof open>["user"], words: string) => {
+    await user.type(await field(), words)
+    await user.click(screen.getByRole("button", { name: "Send to the chef" }))
+  }
 
   it("sends the text, shows what changed with Undo, and clears the field", async () => {
     const pantry = home()
@@ -285,7 +290,7 @@ describe("the plain-words bar", () => {
       ).pipe(Effect.orDie)
     )
     const { user } = open("/pantry", pantry, { tellPantry })
-    await user.type(await field(), "bought butter{Enter}")
+    await tell(user, "bought butter")
     expect(tellPantry).toHaveBeenCalledWith("bought butter", "en")
     expect(await screen.findByText("Added Butter, On hand")).toBeDefined()
     expect(screen.getByRole("button", { name: "Edit Butter" })).toBeDefined()
@@ -296,7 +301,7 @@ describe("the plain-words bar", () => {
   it("shows the chef's question under the field and keeps the text", async () => {
     const tellPantry = () => Effect.succeed<PantryTold>({ _tag: "Unchanged", words: "How much milk?" })
     const { user } = open("/pantry", home(), { tellPantry })
-    await user.type(await field(), "milk{Enter}")
+    await tell(user, "milk")
     expect(await screen.findByText("How much milk?")).toBeDefined()
     expect(screen.getByDisplayValue("milk")).toBeDefined()
   })
@@ -310,7 +315,7 @@ describe("the plain-words bar", () => {
         }
       })
     const { user } = open("/pantry", home(), { tellPantry })
-    await user.type(await field(), "ran out of eggs{Enter}")
+    await tell(user, "ran out of eggs")
     expect(await screen.findByText("The chef is putting it away")).toBeDefined()
     await user.click(screen.getByRole("button", { name: "Plan" }))
     await screen.findByRole("heading", { name: "This week" })

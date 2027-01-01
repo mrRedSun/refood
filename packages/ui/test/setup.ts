@@ -6,11 +6,10 @@ import { afterEach, beforeEach, vi } from "vitest"
 // that rejection handled; without them motion falls back to its own frame loop, as in older browsers.
 Reflect.deleteProperty(Element.prototype, "animate")
 
-/** Answers `prefers-reduced-motion` with `reduce`, or not, for the rest of the test. */
-export const prefersReducedMotion = (reduce: boolean) => {
+const answerMedia = (matches: (query: string) => boolean) => {
   vi.spyOn(window, "matchMedia").mockImplementation((query: string) => {
     const list: MediaQueryList = Object.assign(new EventTarget(), {
-      matches: reduce && query.includes("prefers-reduced-motion: reduce"),
+      matches: matches(query),
       media: query,
       onchange: null,
       addListener: () => undefined,
@@ -18,6 +17,16 @@ export const prefersReducedMotion = (reduce: boolean) => {
     })
     return list
   })
+}
+
+/** Answers `prefers-reduced-motion` with `reduce`, or not, for the rest of the test. */
+export const prefersReducedMotion = (reduce: boolean) => {
+  answerMedia((query) => reduce && query.includes("prefers-reduced-motion: reduce"))
+}
+
+/** Makes a finger the primary pointer for the rest of the test. */
+export const onTouchDevice = () => {
+  answerMedia((query) => query === "(pointer: coarse)")
 }
 
 /** Component tests: animations finish at once unless a test turns them back on. */

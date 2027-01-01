@@ -39,7 +39,7 @@ export interface DesktopScreenProps {
 export const DesktopScreen = ({ toolbar, children, body = "panes" }: DesktopScreenProps) =>
   body === "flow" ? (
     // The scroll padding keeps a focused control out from under the toolbar and a docked composer.
-    <div className="flex h-full min-h-0 scroll-pt-20 flex-col overflow-y-auto has-[[data-dock]]:scroll-pb-32">
+    <div className="flex h-full min-h-0 scroll-pt-20 flex-col overflow-y-auto has-[[data-dock]]:scroll-pb-32 has-[[data-dock]:focus-within]:scroll-py-0">
       {toolbar}
       <div className="flex flex-1 shrink-0 flex-col">{children}</div>
     </div>
