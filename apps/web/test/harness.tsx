@@ -5,6 +5,7 @@ import { ApiUnavailable, WebApi, type WebApiShape } from "../src/api/WebApi.ts"
 import type { AppServices, Run } from "../src/api/Run.tsx"
 import { App } from "../src/app/App.tsx"
 import { createAppRouter, type AppRouter } from "../src/app/router.tsx"
+import type { InstallStore } from "../src/features/install/store.ts"
 import type { PreferenceStore } from "../src/preferences/Preferences.tsx"
 import { connectedStatus, household, marta } from "./fixtures.ts"
 import { fakeKitchen } from "./kitchen.ts"
@@ -90,6 +91,7 @@ export const renderApp = (
     readonly api?: Layer.Layer<WebApi>
     readonly kitchen?: Layer.Layer<Exclude<AppServices, WebApi>>
     readonly store?: PreferenceStore
+    readonly install?: InstallStore
   } = {}
 ): { readonly router: AppRouter } => {
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }))
@@ -98,6 +100,7 @@ export const renderApp = (
       run={runOver(options.api ?? fakeApi(), options.kitchen)}
       router={router}
       store={options.store ?? memoryStore().store}
+      {...(options.install === undefined ? {} : { install: options.install })}
     />
   )
   return { router }

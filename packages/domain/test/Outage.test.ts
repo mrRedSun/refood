@@ -7,6 +7,7 @@ const causes = [
   ServiceCause.cases.Unclear.make({}),
   ServiceCause.cases.Busy.make({}),
   ServiceCause.cases.Refused.make({}),
+  ServiceCause.cases.Blocked.make({}),
   ServiceCause.cases.Internal.make({}),
   ServiceCause.cases.NeedsMember.make({})
 ]
@@ -20,7 +21,7 @@ describe("what a Member reads about a failure", () => {
         const label = `${service} ${cause._tag}`
         assert.strictEqual(/(isn't|aren't) answering/u.test(en), cause._tag === "Silent", label)
         assert.strictEqual(uk.includes("не відповідає"), cause._tag === "Silent", label)
-        const helps = cause._tag !== "Refused" && cause._tag !== "NeedsMember"
+        const helps = cause._tag !== "Refused" && cause._tag !== "Blocked" && cause._tag !== "NeedsMember"
         assert.strictEqual(en.includes("Try again"), helps, label)
         assert.strictEqual(uk.includes("Спробуйте"), helps, label)
       }

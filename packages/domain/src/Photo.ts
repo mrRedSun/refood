@@ -1,4 +1,5 @@
 import { Equal, Match, type Option, Schema } from "effect"
+import { ServiceCause } from "./Outage.ts"
 import { MediaId } from "./Ids.ts"
 
 /** A service the dish photo finder asks. */
@@ -94,6 +95,8 @@ export type PhotoCandidate = typeof PhotoCandidate.Type
 export const PhotoSearchResult = Schema.Struct({
   candidates: Schema.Array(PhotoCandidate),
   unavailable: Schema.Array(PhotoSourceName),
+  /** Why, as one cause to tell a Member, when a source did not answer. */
+  outage: Schema.optionalKey(ServiceCause),
   /** The sources that were not asked because they search in English only, and the search was not. */
   englishOnly: Schema.Array(PhotoSourceName)
 })

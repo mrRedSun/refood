@@ -20,6 +20,9 @@ import { MediaSettings, MediaStore } from "./media/MediaStore.ts"
 
 // Choosing a Recipe's photo among the finder's offers, for the api's endpoints and the chef's tools.
 
+/** The statuses by which a site turns refood itself away. */
+const blocking: ReadonlySet<number> = new Set([401, 403, 451])
+
 /** Why a download failed, in the terms the api and the tools answer with. */
 export const fetchFailure = (error: FetchError) =>
   Match.valueTags(error, {
@@ -27,7 +30,8 @@ export const fetchFailure = (error: FetchError) =>
       refused.reason === "contentType" ? new ImageUnsupported() : new ImageUnavailable({ reason: "refused" }),
     FetchTooLarge: () => new ImageTooLarge(),
     FetchTimedOut: () => new ImageUnavailable({ reason: "timedOut" }),
-    FetchFailed: () => new ImageUnavailable({ reason: "unreachable" })
+    FetchFailed: ({ status }) =>
+      new ImageUnavailable({ reason: status !== undefined && blocking.has(status) ? "blocked" : "unreachable" })
   })
 
 /**
@@ -43,7 +47,7 @@ export const foundPhoto = (photos: PhotoSearch["Service"], ref: PhotoRef, maxByt
     const bytes = yield* trimBands(downloaded).pipe(Effect.catchTag("PhotoBordered", () => Effect.succeed(downloaded)))
     const attribution: Attribution = foundAttribution(ref, candidate.credit)
     return { bytes, attribution }
-  }).pipe(Effect.catchTag("SourceUnavailable", () => Effect.fail(new PhotoSourceUnavailable())))
+  }).pipe(Effect.catchTag("SourceUnavailable", ({ outage }) => Effect.fail(new PhotoSourceUnavailable({ outage }))))
 
 export type PhotoRefusal = PhotoNotFound | PhotoSourceUnavailable | ImageUnavailable | ImageTooLarge | ImageUnsupported
 

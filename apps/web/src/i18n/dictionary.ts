@@ -450,6 +450,13 @@ export interface Dictionary {
     /** How connecting ended, once the browser is back from Silpo. */
     readonly returned: Readonly<Record<SilpoReturn, string>>
   }
+  readonly install: {
+    readonly title: string
+    readonly offer: string
+    readonly row: string
+    readonly accept: string
+    readonly later: string
+  }
   readonly profile: {
     readonly title: string
     readonly householdLine: (name: string, members: number) => string

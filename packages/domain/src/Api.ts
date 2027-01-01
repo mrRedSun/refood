@@ -1,5 +1,6 @@
 import { Context, Schema, SchemaTransformation } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api"
+import { ServiceCause } from "./Outage.ts"
 import { RevisionConflict } from "./Errors.ts"
 import { Household, MemberProfile } from "./Household.ts"
 import {
@@ -275,7 +276,7 @@ export class ImageTooLarge extends Schema.TaggedError<ImageTooLarge>()("ImageToo
 /** The image could not be downloaded from the link or the photo source. */
 export class ImageUnavailable extends Schema.TaggedError<ImageUnavailable>()(
   "ImageUnavailable",
-  { reason: Schema.Literals(["refused", "timedOut", "unreachable"]) },
+  { reason: Schema.Literals(["refused", "blocked", "timedOut", "unreachable"]) },
   { httpApiStatus: 422 }
 ) {}
 
@@ -285,7 +286,7 @@ export class PhotoNotFound extends Schema.TaggedError<PhotoNotFound>()("PhotoNot
 /** The photo source did not answer. */
 export class PhotoSourceUnavailable extends Schema.TaggedError<PhotoSourceUnavailable>()(
   "PhotoSourceUnavailable",
-  {},
+  { outage: ServiceCause },
   { httpApiStatus: 502 }
 ) {}
 

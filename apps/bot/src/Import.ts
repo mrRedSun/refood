@@ -98,7 +98,7 @@ export class Imports extends Context.Service<
           const text = messages[locale]
           const update = Option.getOrUndefined(last)
           if (update === undefined || update._tag === "Progress" || update._tag === "Failed") {
-            const reason = update?._tag === "Failed" ? update.reason : "sourceUnavailable"
+            const reason = update?._tag === "Failed" ? update.reason : "internal"
             const longest = update?._tag === "Failed" ? update.maxVideoSeconds : undefined
             const limit = longest === undefined ? [] : [text.videoLimit(Math.floor(longest / 60), longest % 60)]
             return { html: escapeHtml([text.importFailed[reason], ...limit].join(" ")), buttons: [] }
@@ -132,7 +132,7 @@ export class Imports extends Context.Service<
               // A broken import still ends its status line. A photo that cannot be fetched or stored is a
               // typed failure; of a defect only the fact is logged, since it can quote content.
               Effect.catch((error) => {
-                // A photo that did not come from Telegram is not one that is private or removed.
+                // A photo that did not come from Telegram is Telegram's failure; anything else here is refood's.
                 const telegram =
                   error._tag === "TelegramRateLimited" ||
                   error._tag === "TelegramRejected" ||
@@ -141,7 +141,7 @@ export class Imports extends Context.Service<
                     : undefined
                 const words =
                   telegram === undefined
-                    ? text.importFailed.sourceUnavailable
+                    ? text.importFailed.internal
                     : outageText("telegram", telegramCause(telegram), locale)
                 return Effect.logWarning("An import failed").pipe(
                   Effect.annotateLogs({
@@ -153,7 +153,7 @@ export class Imports extends Context.Service<
               }),
               Effect.catchDefect(() =>
                 Effect.logError("An import died").pipe(
-                  Effect.andThen(finish(escapeHtml(text.importFailed.sourceUnavailable), []))
+                  Effect.andThen(finish(escapeHtml(text.importFailed.internal), []))
                 )
               ),
               // /reset and shutdown.

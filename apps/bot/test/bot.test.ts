@@ -149,7 +149,10 @@ describe("an import", () => {
       world,
       Effect.gen(function* () {
         yield* deliver(message(olena, "", { text: "", photo: [{ file_id: "f", width: 1, height: 1 }] }))
-        assert.strictEqual(world.posted.at(-1)?.text, "I could not read it. It may be private or removed.")
+        assert.strictEqual(
+          world.posted.at(-1)?.text,
+          "Something went wrong inside refood. This is our fault, not yours. Try again in a minute."
+        )
       })
     )
   })

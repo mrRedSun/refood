@@ -323,7 +323,6 @@ describe("choosing a photo", () => {
     expect(within(sheet).getByRole("link", { name: "Photos provided by Pixabay" }).getAttribute("href")).toBe(
       "https://pixabay.com"
     )
-    expect(within(sheet).getByText("Didn't answer: Pixabay.")).toBeDefined()
   })
 
   it("says under the results that Pixabay is searched in English only", async () => {
@@ -367,7 +366,19 @@ describe("choosing a photo", () => {
     expect(findPhotos).toHaveBeenCalledTimes(2)
   })
 
-  it("names a source that did not answer below the photos, with a retry that keeps them", async () => {
+  const silent = { _tag: "Silent" as const }
+  const unanswered = "The photo service isn't answering right now. Try again in a few minutes."
+
+  it("says nothing of a source that did not answer while there are photos to choose from", async () => {
+    const { sheet } = await openSheet({
+      findPhotos: () => Effect.succeed({ offers: [fried], unavailable: ["pixabay"], outage: silent, englishOnly: [] })
+    })
+    await tile(sheet, "Fried syrnyky")
+    expect(within(sheet).queryByText(unanswered)).toBeNull()
+    expect(within(sheet).queryByRole("button", { name: "Try again" })).toBeNull()
+  })
+
+  it("says once why there are no photos when sources did not answer, and searches again", async () => {
     let asked = 0
     const { user, sheet } = await openSheet({
       findPhotos: () =>
@@ -375,17 +386,24 @@ describe("choosing a photo", () => {
           asked += 1
           return Effect.succeed(
             asked === 1
-              ? { offers: [fried], unavailable: ["wikimediaCommons" as const], englishOnly: [] }
-              : { offers: [fried, baked], unavailable: [], englishOnly: [] }
+              ? { offers: [], unavailable: ["pixabay", "openverse"], outage: silent, englishOnly: [] }
+              : { offers: [fried], unavailable: [], englishOnly: [] }
           )
         })
     })
-    const photo = await tile(sheet, "Fried syrnyky")
-    const line = within(sheet).getByText("Didn't answer: Wikimedia Commons.")
-    expect(photo.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    expect(await within(sheet).findByText(unanswered)).toBeDefined()
+    expect(within(sheet).queryByText(/No freely licensed photos/)).toBeNull()
     await user.click(within(sheet).getByRole("button", { name: "Try again" }))
-    expect(await tile(sheet, "Baked syrnyky")).toBeDefined()
-    expect(within(sheet).queryByText(/Didn't answer/)).toBeNull()
+    expect(await tile(sheet, "Fried syrnyky")).toBeDefined()
+  })
+
+  it("offers no retry for a fault of refood's own", async () => {
+    const { sheet } = await openSheet({
+      findPhotos: () =>
+        Effect.succeed({ offers: [], unavailable: ["pixabay"], outage: { _tag: "Refused" }, englishOnly: [] })
+    })
+    expect(await within(sheet).findByText(/because of a fault on our side/)).toBeDefined()
+    expect(within(sheet).queryByRole("button", { name: "Try again" })).toBeNull()
   })
 
   it("searches for the Recipe's title until the Member types something else", async () => {

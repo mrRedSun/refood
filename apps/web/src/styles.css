@@ -18,16 +18,17 @@
  *
  * A notice takes room of its own while it shows (`--notice-room`, which the Toast sets): above the
  * tab dock, or at the bottom edge where there is none, or where a sheet lies over it. Whatever is
- * docked at the bottom moves up by that much.
+ * docked at the bottom moves up by that much. So does a card that waits above the tab dock for an
+ * answer (`--card-room`), and a notice then shows above it.
  */
 :root {
   --tabs-room: calc(4.125rem + max(0.5rem, env(safe-area-inset-bottom)));
   --notice-bottom: max(0.5rem, env(safe-area-inset-bottom));
-  --nav-bottom: calc(var(--tabs-room) + var(--notice-room, 0px));
+  --nav-bottom: calc(var(--tabs-room) + var(--card-room, 0px) + var(--notice-room, 0px));
 }
 
 html:has([data-tabs]):not(:has([aria-modal="true"])) {
-  --notice-bottom: calc(var(--tabs-room) + 0.25rem);
+  --notice-bottom: calc(var(--tabs-room) + var(--card-room, 0px) + 0.25rem);
 }
 
 /*
@@ -43,8 +44,9 @@ html:has([data-dock]) {
   scroll-padding-bottom: calc(var(--nav-bottom) + 5rem);
 }
 
-/* Nothing floats under an open sheet or dialog: the chat's button to its newest message goes. */
-:root:has([aria-modal="true"]) [data-to-newest] {
+/* Nothing floats under an open sheet or dialog: the button to a chat's newest message and the install card go. */
+:root:has([aria-modal="true"]) [data-to-newest],
+:root:has([aria-modal="true"]) [data-install-card] {
   visibility: hidden;
 }
 
