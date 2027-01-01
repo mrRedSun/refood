@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
+    "better",
+    "plan-dishes-open-recipes",
+    "Tap a dish in the plan to open its recipe, at the servings you planned. Every dish shows its photo, and the “…” button changes the meal.",
+    "Страва в плані тепер із фото й відкриває рецепт на заплановані порції, а кнопка «…» змінює прийом їжі."
+  ),
+  note(
+    "2027-01-01",
     "new",
     "whats-new",
     "A What's new page in your profile, and a short note after an update, which you can switch off.",

@@ -205,6 +205,7 @@ export interface Dictionary {
     readonly memberEnergy: (name: string, kcal: number) => string
     readonly addSlot: (meal: string, day: string) => string
     readonly editSlot: (meal: string, day: string, recipe: string) => string
+    readonly openSlot: (meal: string, day: string, recipe: string) => string
     readonly slotTitle: (meal: string, day: string) => string
     readonly recipe: string
     readonly searchRecipes: string

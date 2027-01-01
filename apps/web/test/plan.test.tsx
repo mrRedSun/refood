@@ -37,9 +37,44 @@ describe("the weekly plan", () => {
     renderApp(path, { api: fakeApi({ week, removeSlot }), kitchen: planKitchen() })
     expect(await screen.findByText("About 2,100 kcal a day")).toBeDefined()
     expect(screen.getAllByText("640 kcal").length).toBeGreaterThan(0)
-    await user.click(screen.getByRole("button", { name: "Dinner on Monday, January 4: Borshch" }))
+    await user.click(screen.getByRole("button", { name: "Change Dinner on Monday, January 4: Borshch" }))
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Clear" }))
     expect(removeSlot).toHaveBeenCalledWith("2027-01-04", planIds.slot, 1)
+  })
+
+  it("opens a dish's Recipe at the planned servings, and goes back to the same week", async () => {
+    const user = userEvent.setup()
+    const week: WebApiShape["week"] = (weekStart) => Effect.succeed(weekView(weekStart, { planned: true, servings: 6 }))
+    const { router } = renderApp(path, { api: fakeApi({ week }), kitchen: planKitchen() })
+    const dish = await screen.findByRole("link", { name: "Open Borshch, Dinner on Monday, January 4" })
+    expect(dish.getAttribute("href")).toBe(`/recipes/${planIds.recipe}?servings=6&plan=2027-01-04`)
+    await user.click(dish)
+    // The page is up once its own controls are; the plan behind it says "6 servings" too.
+    expect(await screen.findByRole("button", { name: "Add to plan" })).toBeDefined()
+    expect(screen.getByText("6 servings")).toBeDefined()
+    expect(router.state.location.pathname).toBe(`/recipes/${planIds.recipe}`)
+    await user.click(screen.getByRole("button", { name: "Plan" }))
+    expect(await screen.findByRole("link", { name: "Open Borshch, Dinner on Monday, January 4" })).toBeDefined()
+    expect(router.state.location.href).toBe(path)
+  })
+
+  it("finds the way back to the week from a page opened by its address", async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp(`/recipes/${planIds.recipe}?servings=6&plan=2027-01-04`, { kitchen: planKitchen() })
+    await user.click(await screen.findByRole("button", { name: "Plan" }))
+    expect(router.state.location.href).toBe(path)
+  })
+
+  it.each([
+    ["without a Recipe", null, "No recipe chosen"],
+    ["whose Recipe is gone", planIds.list, "Recipe no longer available"]
+  ])("opens the change form, not a page, for a meal %s", async (_case, recipeId, title) => {
+    const user = userEvent.setup()
+    const week: WebApiShape["week"] = (weekStart) => Effect.succeed(weekView(weekStart, { planned: true, recipeId }))
+    renderApp(path, { api: fakeApi({ week }), kitchen: planKitchen() })
+    await user.click(await screen.findByRole("button", { name: `Change Dinner on Monday, January 4: ${title}` }))
+    expect(await screen.findByRole("dialog")).toBeDefined()
+    expect(screen.queryByRole("link", { name: /^Open /u })).toBeNull()
   })
 
   it("copies the week into a later one", async () => {

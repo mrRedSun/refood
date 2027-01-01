@@ -1,6 +1,7 @@
-import type { RecipeContent, RecipeId } from "@refood/domain"
+import type { RecipeContent, RecipeId, WeekView } from "@refood/domain"
 import { Option } from "effect"
 import { createContext, use, useEffect, useState, type ReactNode } from "react"
+import type { Week } from "../../api/planApi.ts"
 import type { RecipePhoto, RecipeRecord } from "../../features/recipes/api/RecipeApi.ts"
 import { useMember } from "../../session/Session.tsx"
 import { forgetOrigin } from "./travel.ts"
@@ -20,6 +21,8 @@ export interface Kept {
   readonly previews: Map<RecipeId, Preview>
   /** The library's Recipes, by search text. */
   readonly libraries: Map<string, readonly RecipeRecord[]>
+  /** The plan's weeks, so that coming back to one draws its meals where they were. */
+  readonly weeks: Map<Week, WeekView>
 }
 
 const KeptContext = createContext<Kept | undefined>(undefined)
@@ -29,7 +32,8 @@ export const useKept = (): Kept | undefined => use(KeptContext)
 const empty = (owner: string): Kept & { readonly owner: string } => ({
   owner,
   previews: new Map(),
-  libraries: new Map()
+  libraries: new Map(),
+  weeks: new Map()
 })
 
 export const KeptProvider = ({ children }: { readonly children: ReactNode }) => {

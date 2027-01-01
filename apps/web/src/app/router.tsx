@@ -9,7 +9,7 @@ import {
 import { chatSearch } from "../features/chat/search.ts"
 import { pantrySearch } from "../features/pantry/search.ts"
 import { planSearch } from "../features/plan/search.ts"
-import { parseCookSearch, parseLibrarySearch } from "../features/search.ts"
+import { parseCookSearch, parseLibrarySearch, parseRecipeSearch } from "../features/search.ts"
 import { Gate } from "./Gate.tsx"
 import { RouteError } from "./RouteError.tsx"
 import { Shell } from "./Shell.tsx"
@@ -57,6 +57,7 @@ const recipesRoute = createRoute({
 const recipeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: `${tabPaths.recipes}/$recipeId`,
+  validateSearch: parseRecipeSearch,
   component: lazyRouteComponent(() => import("../tabs/RecipesTab.tsx"), "RecipeTab")
 })
 

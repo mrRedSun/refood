@@ -1,4 +1,4 @@
-import { type Locale, type RecipeId, type Servings } from "@refood/domain"
+import { scaleRecipe, type Locale, type RecipeId, type Servings } from "@refood/domain"
 import { ArrowLeft, Button, CalendarDays, CloudOff, IconButton, RotateCcw, Skeleton, TopBar } from "@refood/ui"
 import { Equal, Option } from "effect"
 import { useEffect, useMemo } from "react"
@@ -22,8 +22,10 @@ export interface DetailScreenProps {
   readonly id: RecipeId
   /** Leaves for the library. */
   readonly onBack: () => void
-  /** Present where a chat card opened this Recipe: the page's way back then leads there instead. */
-  readonly onBackToChat?: () => void
+  /** Present where a chat card or the plan opened this Recipe: the page's way back then leads there. */
+  readonly openedFrom?: DetailProps["back"]
+  /** The servings to open at, where something other than the Recipe decides them. */
+  readonly servings: Option.Option<Servings>
   /** Called when Undo has brought a deleted Recipe back. */
   readonly onRestored: () => void
   readonly onCook: (servings: Servings, language: Locale) => void
@@ -56,23 +58,27 @@ const Loaded = (props: DetailProps) => {
 /** The page as far as it is known before the Recipe is read; nothing on it can be changed yet. */
 const Previewed = ({
   preview: { content, photo },
+  servings,
   back,
   onCook
 }: {
   readonly preview: Preview
+  readonly servings: DetailScreenProps["servings"]
   readonly back: DetailProps["back"]
   readonly onCook: DetailScreenProps["onCook"]
 }) => {
   const { t } = useI18n()
   const nothing = () => undefined
+  const chosen = Option.getOrElse(servings, () => content.servings)
+  const shown = scaleRecipe(content, chosen)
   return (
     <div aria-busy="true" className="h-full">
       <p role="status" className="sr-only">
         {t.loading}
       </p>
       <RecipePage
-        content={content}
-        counted={content}
+        content={shown}
+        counted={shown}
         writtenServings={content.servings}
         onServings={nothing}
         photo={photo}
@@ -86,7 +92,7 @@ const Previewed = ({
           content.steps.length === 0
             ? Option.none()
             : Option.some(() => {
-                onCook(content.servings, content.locale)
+                onCook(chosen, content.locale)
               })
         }
       />
@@ -94,20 +100,17 @@ const Previewed = ({
   )
 }
 
-export const DetailScreen = ({ id, onBack, onBackToChat, onRestored, onCook }: DetailScreenProps) => {
+export const DetailScreen = ({ id, servings, onBack, openedFrom, onRestored, onCook }: DetailScreenProps) => {
   const { t } = useI18n()
   const desktop = useLayout() === "desktop"
   const query = useMemo(() => recipeCalls.get(id), [id])
   const { state, reload, replace } = useRemote(query)
   const preview = useKept()?.previews.get(id)
   const settled = useSettled()
-  const back =
-    onBackToChat === undefined
-      ? { label: desktop ? t.recipes.title : t.kitchen.recipe.back, run: onBack }
-      : { label: t.chat.title, run: onBackToChat }
+  const back = openedFrom ?? { label: desktop ? t.recipes.title : t.kitchen.recipe.back, run: onBack }
   // What is already known stays up while it is being carried onto the screen.
   if (preview !== undefined && state._tag !== "Failed" && (state._tag === "Loading" || !settled)) {
-    return <Previewed preview={preview} back={back} onCook={onCook} />
+    return <Previewed preview={preview} servings={servings} back={back} onCook={onCook} />
   }
   switch (state._tag) {
     case "Loading":
@@ -158,6 +161,7 @@ export const DetailScreen = ({ id, onBack, onBackToChat, onRestored, onCook }: D
           recipe={state.value}
           onRecipe={replace}
           onReload={reload}
+          servings={servings}
           onBack={onBack}
           back={back}
           onRestored={onRestored}
