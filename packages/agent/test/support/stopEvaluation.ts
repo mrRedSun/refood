@@ -7,6 +7,7 @@ import { AgentRuntime } from "../../src/index.ts"
 import { fakeKitchen, fakeThreads, owner, scriptedModel, world } from "../fakes.ts"
 import { measure, type Measured } from "./chefEvaluation.ts"
 import { omelette } from "./recipes.ts"
+import { refusedByTool } from "./refusals.ts"
 
 // A Member stops a long answer and writes again. The stopped turn is made by the real runtime from a
 // scripted model that never finishes, so every revision of the chef stores it its own way; only the
@@ -102,6 +103,7 @@ export const evaluateStops = <R>(
   }
 ) =>
   Effect.gen(function* () {
+    const called: string[] = []
     for (const followUp of followUps) {
       for (const kind of stopKinds) {
         for (const locale of ["en", "uk"] as const) {
@@ -114,6 +116,7 @@ export const evaluateStops = <R>(
               ),
             { concurrency: options.concurrency }
           )
+          called.push(...turns.flatMap((turn) => turn.tools))
           const missed = turns.filter((turn) => !judgeStop(followUp, turn))
           for (const turn of missed) {
             options.print(
@@ -126,4 +129,5 @@ export const evaluateStops = <R>(
         }
       }
     }
+    options.print(`[stop] ${refusedByTool(called)}`)
   })

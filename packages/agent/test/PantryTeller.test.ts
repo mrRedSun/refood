@@ -21,7 +21,7 @@ describe("telling the Pantry", () => {
     Effect.gen(function* () {
       const judged = yield* told(right, right, says(""))
       assert.deepStrictEqual(judged.problems, [])
-      assert.strictEqual(judged.calls.length, 1)
+      assert.deepStrictEqual(judged.outcomes, ["update_pantry:succeeded", "update_pantry:refused"])
     })
   )
 
@@ -29,7 +29,7 @@ describe("telling the Pantry", () => {
     Effect.gen(function* () {
       const judged = yield* told(wrong, right, says(""))
       assert.deepStrictEqual(judged.problems, [])
-      assert.strictEqual(judged.refused, 1)
+      assert.deepStrictEqual(judged.outcomes, ["update_pantry:failed", "update_pantry:succeeded"])
     })
   )
 

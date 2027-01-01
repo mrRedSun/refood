@@ -23,6 +23,7 @@ import { FetchHttpClient } from "effect/http"
 import { ModelProviderLive, ModelProviderSettings } from "../src/index.ts"
 import { evaluate, questions, saveQuestions } from "./support/chefEvaluation.ts"
 import { evaluateGroup, type Group } from "./support/kitchenEvaluation.ts"
+import { refusedByTool } from "./support/refusals.ts"
 import { evaluateStops } from "./support/stopEvaluation.ts"
 
 const Model = ModelProviderLive.pipe(Layer.provide(Layer.mergeAll(FetchHttpClient.layer, SecureRandom.layerWebCrypto)))
@@ -88,6 +89,7 @@ const program = Effect.gen(function* () {
     }
   })
   const failed = measured.filter((turn) => turn.outcome !== "done").length
+  console.log(refusedByTool(measured.flatMap((turn) => turn.tools)))
   console.log(`${String(measured.length - failed)} of ${String(measured.length)} questions answered`)
   if (saveRuns > 0) {
     for (const { locale } of saveQuestions) {

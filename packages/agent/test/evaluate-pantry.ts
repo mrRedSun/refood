@@ -13,6 +13,7 @@ import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { ModelProviderLive, ModelProviderSettings } from "../src/index.ts"
 import { cases, judge, report } from "./support/pantryEvaluation.ts"
+import { refusedByTool } from "./support/refusals.ts"
 
 const Model = ModelProviderLive.pipe(Layer.provide(Layer.mergeAll(FetchHttpClient.layer, SecureRandom.layerWebCrypto)))
 
@@ -37,9 +38,7 @@ const program = Effect.gen(function* () {
     { concurrency: Math.min(6, Math.max(1, concurrency)) }
   )
   const passed = judged.filter((result) => result.problems.length === 0).length
-  const refused = judged.reduce((sum, result) => sum + result.refused, 0)
-  const calls = judged.reduce((sum, result) => sum + result.calls.length, 0)
-  console.log(`${String(refused)} of ${String(calls)} calls were refused by their tool`)
+  console.log(refusedByTool(judged.flatMap((result) => result.outcomes)))
   console.log(`${String(passed)} of ${String(judged.length)} sentences left the Pantry as expected`)
   return passed === judged.length ? 0 : 1
 }).pipe(

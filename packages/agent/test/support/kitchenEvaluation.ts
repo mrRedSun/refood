@@ -30,6 +30,7 @@ import { DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { householdId, owner } from "../fakes.ts"
 import { measure, type Question } from "./chefEvaluation.ts"
+import { refusedByTool } from "./refusals.ts"
 
 // Four things a Member noticed about the chef over a kitchen that has something in it, each counted
 // by the program: a list shown as a card is not written again, a date is right, asking to see
@@ -279,6 +280,8 @@ export interface Judged {
   readonly question: Question
   readonly good: boolean
   readonly reply: string
+  /** Each tool call of the turn, as `name:outcome`. */
+  readonly tools: readonly string[]
 }
 
 /** One question of a group, judged. */
@@ -306,7 +309,7 @@ export const judge = <R>(
         namedDays(text, question.locale, saturday).length > 0 &&
         namedDays(text, question.locale, saturday).every((named) => named === day)
     }[group]
-    return { question, good: outcome === "done" && good(), reply: text } satisfies Judged
+    return { question, good: outcome === "done" && good(), reply: text, tools } satisfies Judged
   })
 
 /** Every question of a group `runs` times; prints each miss and the count for each language. */
@@ -331,6 +334,7 @@ export const evaluateGroup = <R>(
     for (const miss of judged.filter((each) => !each.good)) {
       options.print(`[${group}] missed: ${miss.question.message}\n  ${miss.reply.replaceAll("\n", "\n  ")}`)
     }
+    options.print(`[${group}] ${refusedByTool(judged.flatMap((each) => each.tools))}`)
     for (const locale of ["en", "uk"] as const) {
       const runs = judged.filter((each) => each.question.locale === locale)
       options.print(

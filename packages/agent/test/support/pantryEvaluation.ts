@@ -20,10 +20,11 @@ import {
   type ToolResult,
   unrecorded
 } from "@refood/mcp-server"
-import { Clock, Duration, Effect, Layer, Option, Stream } from "effect"
+import { Clock, Duration, Effect, Layer, Logger, Option, Schema, Stream } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { randomUUID } from "node:crypto"
 import { AgentRuntime, PantryTeller } from "../../src/index.ts"
+import { refusedAgainLog } from "../../src/PantryPrompt.ts"
 import { emptyHousehold, householdId, owner, world } from "../fakes.ts"
 
 // Sentences a Member says about food, each with the Pantry it should leave behind. They go to the
@@ -277,11 +278,15 @@ export interface Judged {
   readonly problems: readonly string[]
   /** Each call, as the tool's name and its arguments. */
   readonly calls: readonly string[]
-  /** How many of them the tool refused. */
-  readonly refused: number
+  /** Each call, as `name:outcome`, those refused before they reached their tool included. */
+  readonly outcomes: readonly string[]
   readonly answer: string
   readonly seconds: number
 }
+
+const decodeRefusedAgain = Schema.decodeUnknownOption(
+  Schema.Tuple([Schema.Literal(refusedAgainLog), Schema.Struct({ tool: Schema.String })])
+)
 
 const unused = () => Effect.die("not used by the evaluation")
 
@@ -292,7 +297,7 @@ const kitchen = (start: readonly Held[]) => {
   const pantry = memoryPantry(householdId, start.map(fields))
   const calls: string[] = []
   let changes = 0
-  let refused = 0
+  const outcomes: string[] = []
   const repositories: Repositories = {
     pantry: pantry.repository,
     recipes: {
@@ -357,6 +362,7 @@ const kitchen = (start: readonly Held[]) => {
       .pipe(
         Effect.tap((output) =>
           Effect.sync(() => {
+            outcomes.push(`${name}:succeeded`)
             changes += output.pantry?.length ?? 0
           })
         ),
@@ -368,7 +374,7 @@ const kitchen = (start: readonly Held[]) => {
           ...(output.pantry === undefined ? {} : { pantry: output.pantry })
         })),
         Effect.catch((failure) => {
-          refused += 1
+          outcomes.push(`${name}:failed`)
           return Effect.succeed(failed(describeFailure(failure)))
         })
       )
@@ -388,7 +394,13 @@ const kitchen = (start: readonly Held[]) => {
     })
   )
   const household = (): HouseholdSnapshot => ({ ...emptyHousehold, pantry: pantry.items() })
-  return { layer, calls, refused: () => refused, pantry, household }
+  const logger = Logger.make(({ message }) => {
+    const guarded = decodeRefusedAgain(message)
+    if (Option.isSome(guarded)) {
+      outcomes.push(`${guarded.value[1].tool}:refused`)
+    }
+  })
+  return { layer, logger, calls, outcomes: () => outcomes, pantry, household }
 }
 
 const ask = <R>(
@@ -447,6 +459,7 @@ export const judge = <R>(
     const started = yield* Clock.currentTimeMillis
     const answer = yield* ask(model, asked, there).pipe(
       Effect.scoped,
+      Effect.provide(Logger.layer([there.logger])),
       Effect.timeoutOrElse({ duration: patience, orElse: () => Effect.succeed("[gave up]") }),
       Effect.catch((error) => Effect.succeed(`[failed: ${error._tag}]`))
     )
@@ -461,7 +474,7 @@ export const judge = <R>(
       case: asked,
       problems: wrong,
       calls: there.calls,
-      refused: there.refused(),
+      outcomes: there.outcomes(),
       answer,
       seconds: (ended - started) / 1000
     } satisfies Judged
