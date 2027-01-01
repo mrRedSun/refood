@@ -1,31 +1,39 @@
 import { CheckRow, cx, ListGroup } from "@refood/ui"
 import { Option } from "effect"
+import type { ReactNode } from "react"
 import { useI18n } from "../i18n/I18n.tsx"
 import type { Reviewed, ReviewEdit } from "./review.ts"
 
 /** Rows to confirm: each with a tick to keep it in and its amount, calm enough to read at a glance. */
 export const ReviewList = <Id extends string>({
   entries,
-  onEdit
+  onEdit,
+  under
 }: {
   readonly entries: readonly Reviewed<Id>[]
   readonly onEdit: (id: Id, edit: ReviewEdit) => void
+  /** A control that stands where a row's hint would, under its name. */
+  readonly under?: (id: Id) => ReactNode
 }) => {
   const { t } = useI18n()
   return (
     <ListGroup>
       {entries.map(({ row, chosen, text, amount }) => (
         <div key={row.id} className="flex items-center gap-2 pr-4">
-          <CheckRow
-            className="min-w-0 flex-1"
-            strike={false}
-            title={row.name}
-            {...Option.match(row.hint, { onNone: () => ({}), onSome: (description) => ({ description }) })}
-            checked={chosen}
-            onChange={(checked) => {
-              onEdit(row.id, { chosen: checked })
-            }}
-          />
+          <div className="min-w-0 flex-1">
+            <CheckRow
+              // A control under it ends the row, so it keeps no room of its own below.
+              {...(under === undefined ? {} : { className: "!min-h-0 !pb-1" })}
+              strike={false}
+              title={row.name}
+              {...Option.match(row.hint, { onNone: () => ({}), onSome: (description) => ({ description }) })}
+              checked={chosen}
+              onChange={(checked) => {
+                onEdit(row.id, { chosen: checked })
+              }}
+            />
+            {under === undefined ? null : <div className="pb-2 pl-13 dense:pl-11.5">{under(row.id)}</div>}
+          </div>
           {row.amount._tag === "Fixed" ? (
             <span className={cx("shrink-0 text-callout", chosen ? "text-text" : "text-text-muted")}>
               {row.amount.text}

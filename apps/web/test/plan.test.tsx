@@ -183,12 +183,13 @@ describe("shopping", () => {
     expect(within(sheet).getByRole<HTMLButtonElement>("button", { name: "Add to Pantry" }).disabled).toBe(true)
     await user.type(amount, "900")
     await user.click(within(sheet).getByRole("checkbox", { name: /Salt/ }))
+    await user.selectOptions(within(sheet).getByRole("combobox", { name: "Place for Milk" }), "fridge")
     await user.click(within(sheet).getByRole("button", { name: "Add to Pantry" }))
 
     expect(addBought).toHaveBeenCalledWith(planIds.list, {
       version: 4,
       lines: [
-        { itemId: planIds.milk, place: "pantry", stock: { _tag: "Measured", amount: { quantity: 900, unit: "ml" } } }
+        { itemId: planIds.milk, place: "fridge", stock: { _tag: "Measured", amount: { quantity: 900, unit: "ml" } } }
       ]
     })
     expect(await screen.findByText("Added to the Pantry")).toBeDefined()

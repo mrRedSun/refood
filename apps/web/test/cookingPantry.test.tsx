@@ -75,9 +75,9 @@ describe("finishing with a Pantry", () => {
     const { user, onExit, finish } = await cookToTheEnd({ pantry: Effect.succeed(held), changePantry })
     await finish()
     const sheet = await screen.findByRole("dialog")
-    const amount = within(sheet).getByRole<HTMLInputElement>("textbox", { name: "Amount of curd cheese" })
+    const amount = within(sheet).getByRole<HTMLInputElement>("textbox", { name: "Amount of Curd cheese" })
     expect(amount.value).toBe("800")
-    expect(within(sheet).getByRole<HTMLInputElement>("checkbox", { name: /caster sugar/ }).checked).toBe(false)
+    expect(within(sheet).getByRole<HTMLInputElement>("checkbox", { name: /Caster sugar/ }).checked).toBe(false)
     expect(onExit).not.toHaveBeenCalled()
 
     await user.click(within(sheet).getByRole("button", { name: "Take out of Pantry" }))

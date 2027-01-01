@@ -1,5 +1,6 @@
 import {
   boughtProposals,
+  PantryPlace,
   type BoughtLines,
   type BoughtProposal,
   type ShoppingListItem,
@@ -28,11 +29,12 @@ const Review = ({
 }) => {
   const { t, locale } = useI18n()
   const [edits, setEdits] = useState<ReviewEdits<ShoppingListItemId>>(new Map())
+  const [places, setPlaces] = useState<ReadonlyMap<ShoppingListItemId, PantryPlace>>(new Map())
   const number = new Intl.NumberFormat(locale, { useGrouping: false })
   const rows = proposals.map((proposal): ReviewRow<ShoppingListItemId> => ({
     id: proposal.itemId,
     name: proposal.name,
-    hint: Option.some(t.shopping.places[proposal.place]),
+    hint: Option.none(),
     chosen: true,
     amount:
       proposal.stock._tag === "Staple"
@@ -43,12 +45,37 @@ const Review = ({
   const chosen = confirmable(entries)
   return (
     <div className="flex flex-col gap-3">
-      <p className="px-1 text-callout text-text-muted">{t.shopping.boughtHint}</p>
+      <p className="text-callout text-text-muted">{t.shopping.boughtHint}</p>
       <ReviewList
         entries={entries}
         onEdit={(id, edit) => {
           setEdits((current) => edited(current, id, edit))
         }}
+        under={(id) =>
+          proposals
+            .filter((proposal) => proposal.itemId === id)
+            .map(({ name, place }) => (
+              <select
+                key={id}
+                aria-label={t.shopping.placeOf(name)}
+                value={places.get(id) ?? place}
+                onChange={(event) => {
+                  const picked = PantryPlace.literals.find((value) => value === event.target.value)
+                  if (picked === undefined) return
+                  setPlaces((current) => new Map(current).set(id, picked))
+                  // Choosing where it goes says the row counts.
+                  setEdits((current) => edited(current, id, { chosen: true }))
+                }}
+                className="h-11 max-w-full rounded-md bg-surface-muted px-2 text-footnote text-text focus-visible:outline-2 focus-visible:outline-focus dense:h-9"
+              >
+                {PantryPlace.literals.map((value) => (
+                  <option key={value} value={value}>
+                    {t.shopping.places[value]}
+                  </option>
+                ))}
+              </select>
+            ))
+        }
       />
       <Button
         size="lg"
@@ -60,9 +87,10 @@ const Review = ({
             onAdd(
               proposals
                 .filter((proposal) => typed.has(proposal.itemId))
-                .map(({ itemId, stock, place }) => ({
+                .map(({ itemId, stock, place, joins }) => ({
                   itemId,
-                  place,
+                  place: places.get(itemId) ?? place,
+                  ...(joins && (places.get(itemId) ?? place) !== place ? { move: true as const } : {}),
                   stock: Option.match(typed.get(itemId) ?? Option.none(), {
                     onNone: () => stock,
                     onSome: (amount) => ({ _tag: "Measured" as const, amount })

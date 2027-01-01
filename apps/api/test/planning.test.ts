@@ -555,7 +555,7 @@ describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
         )
         const bought = {
           version: ticked.list.version,
-          lines: [{ itemId: line.id, stock: measured(500, "g"), place: "fridge" }]
+          lines: [{ itemId: line.id, stock: measured(500, "g"), place: "fridge", move: true }]
         }
         const held = Effect.flatMap(call("GET", "/api/pantry"), (response) =>
           read(Schema.Array(Schema.Struct({ name: Schema.String, stock: Schema.Json })), response)
@@ -579,6 +579,12 @@ describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
         assert.strictEqual(added.list.items[0]?.addedToPantry, true)
         assert.deepStrictEqual(yield* entryKinds(added.checkpointId), ["ShoppingList", "PantryItem"])
         assert.deepStrictEqual(yield* held, [{ name: "Буряк", stock: measured(600, "g") }])
+        // The Member chose the fridge for a food that was in the cupboard, so it moved there.
+        const placed = yield* read(Pantry, yield* call("GET", "/api/pantry"))
+        assert.deepStrictEqual(
+          placed.map((item) => item.place),
+          ["fridge"]
+        )
 
         const again = yield* read(
           Listed,

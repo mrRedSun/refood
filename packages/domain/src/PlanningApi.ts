@@ -189,10 +189,15 @@ export type NewItem = typeof NewItem.Type
 /** Bought lines to put into the Pantry, as the Member reviewed them. */
 export const BoughtLines = Schema.Struct({
   version: AggregateVersion,
-  lines: Schema.Array(Schema.Struct({ itemId: ShoppingListItemId, stock: PantryStockInput, place: PantryPlace })).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(500)
-  )
+  lines: Schema.Array(
+    Schema.Struct({
+      itemId: ShoppingListItemId,
+      stock: PantryStockInput,
+      place: PantryPlace,
+      /** The Member chose another place for a food already in the Pantry, so that item moves there. */
+      move: Schema.optionalKey(Schema.Literal(true))
+    })
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(500))
 })
 export type BoughtLines = typeof BoughtLines.Type
 

@@ -5,6 +5,7 @@ import { useState } from "react"
 import { outcomeOf } from "../../../api/remote.ts"
 import { useRun } from "../../../api/Run.tsx"
 import { withApi } from "../../../api/WebApi.ts"
+import { useLayout } from "../../../app/layout.tsx"
 import { confirmable, edited, reviewed, type ReviewEdits } from "../../../components/review.ts"
 import { ReviewList } from "../../../components/ReviewList.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
@@ -36,6 +37,7 @@ const Offer = ({ cooking }: { readonly cooking: CookingControls }) => {
     edits
   )
   const chosen = confirmable(entries)
+  const desktop = useLayout() === "desktop"
 
   const take = async (confirmed: Parameters<typeof usedChanges>[1]) => {
     setTaking({ _tag: "Working" })
@@ -53,9 +55,28 @@ const Offer = ({ cooking }: { readonly cooking: CookingControls }) => {
     if (stale) reload()
   }
 
+  const takeOut = (
+    <Button
+      size="lg"
+      fullWidth={!desktop}
+      disabled={taking._tag === "Working" || Option.isNone(chosen)}
+      aria-busy={taking._tag === "Working"}
+      onClick={() => {
+        Option.map(chosen, take)
+      }}
+    >
+      {words.takeOut}
+    </Button>
+  )
+  const skip = (
+    <Button variant="ghost" size="lg" fullWidth={!desktop} onClick={cooking.onExit}>
+      {words.skip}
+    </Button>
+  )
+
   return (
     <div className="flex flex-col gap-3">
-      <p className="px-1 text-callout text-text-muted">{words.usedHint}</p>
+      <p className="text-callout text-text-muted">{words.usedHint}</p>
       <ReviewList
         entries={entries}
         onEdit={(id, edit) => {
@@ -63,24 +84,21 @@ const Offer = ({ cooking }: { readonly cooking: CookingControls }) => {
         }}
       />
       {taking._tag === "Refused" ? (
-        <p role="alert" className="px-1 text-callout text-danger">
+        <p role="alert" className="text-callout text-danger">
           {taking.changed ? words.pantryChanged : words.takeFailed}
         </p>
       ) : null}
-      <Button
-        size="lg"
-        fullWidth
-        disabled={taking._tag === "Working" || Option.isNone(chosen)}
-        aria-busy={taking._tag === "Working"}
-        onClick={() => {
-          Option.map(chosen, take)
-        }}
-      >
-        {words.takeOut}
-      </Button>
-      <Button variant="ghost" fullWidth onClick={cooking.onExit}>
-        {words.skip}
-      </Button>
+      {desktop ? (
+        <div className="flex justify-end gap-2">
+          {skip}
+          {takeOut}
+        </div>
+      ) : (
+        <>
+          {takeOut}
+          {skip}
+        </>
+      )}
     </div>
   )
 }

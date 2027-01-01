@@ -4,6 +4,7 @@ import { toKitchenAmount } from "./Measure.ts"
 import {
   matchNeed,
   matchStock,
+  PantryChange,
   PantryName,
   PantryStock,
   type PantryItem,
@@ -135,9 +136,27 @@ export const pantryNameOf = (name: string): Option.Option<string> =>
 
 const onHand = { _tag: "Staple", level: "onHand" } as const
 
-/** A measured stock in the Pantry's units, as matching needs it. */
-const measuredAs = (stock: PantryStockInput): Option.Option<PantryStock> =>
-  stock._tag === "Staple" ? Option.none() : Schema.decodeUnknownOption(PantryStock)(stock)
+/** A measured stock in the Pantry's units, as matching needs it: 1 l is compared as 1000 ml. */
+const measuredAs = (name: string, stock: PantryStockInput): Option.Option<PantryStock> =>
+  stock._tag === "Staple"
+    ? Option.none()
+    : Option.flatMap(toKitchenAmount(stock.amount, name), (amount) =>
+        Schema.decodeUnknownOption(PantryStock)({ _tag: "Measured", amount })
+      )
+
+/** The item bought food goes into: as `planPantry` picks it, the one in `place`, or else the older. */
+const joined = (
+  name: string,
+  stock: PantryStockInput,
+  pantry: readonly PantryItem[],
+  place: Option.Option<PantryPlace>
+): PantryItem | undefined => {
+  const matches = Option.match(measuredAs(name, stock), {
+    onNone: () => pantry.filter((item) => item.stock._tag === "Staple" && matchStock(name, onHand, item) === "clear"),
+    onSome: (measured) => pantry.filter((item) => matchStock(name, measured, item) === "clear")
+  })
+  return matches.find((item) => Option.contains(place, item.place)) ?? matches[0]
+}
 
 /**
  * The bought lines as they would go into the Pantry. A line without an amount, one whose spoons or
@@ -154,11 +173,9 @@ export const boughtProposals = (
           Option.flatMap(line.amount, (amount) => toKitchenAmount(amount, name)),
           (amount): PantryStockInput => ({ _tag: "Measured", amount })
         )
-        const staple = pantry.find((item) => item.stock._tag === "Staple" && matchStock(name, onHand, item) === "clear")
+        const staple = joined(name, onHand, pantry, Option.none())
         const stock = staple === undefined ? Option.getOrElse(measured, () => onHand) : onHand
-        const match =
-          staple ??
-          pantry.find((item) => Option.exists(measuredAs(stock), (as) => matchStock(name, as, item) === "clear"))
+        const match = staple ?? joined(name, stock, pantry, Option.none())
         return {
           itemId: line.id,
           name,
@@ -169,6 +186,30 @@ export const boughtProposals = (
       })
     )
   )
+
+/** A bought line as the Member confirmed it. */
+export interface BoughtChoice {
+  readonly name: typeof PantryName.Type
+  readonly stock: PantryStockInput
+  readonly place: PantryPlace
+  readonly move?: true
+}
+
+/**
+ * The changes that put confirmed lines into the Pantry. Food that is there is added to where it is,
+ * unless the Member chose another place for it, which moves the item.
+ */
+export const boughtChanges = (
+  choices: readonly BoughtChoice[],
+  pantry: readonly PantryItem[]
+): readonly PantryChange[] =>
+  choices.flatMap(({ name, stock, place, move }) => {
+    const add = PantryChange.cases.Add.make({ name, stock, place })
+    const match = move === undefined ? undefined : joined(name, stock, pantry, Option.some(place))
+    return match === undefined || match.place === place
+      ? [add]
+      : [PantryChange.cases.Set.make({ itemId: match.id, version: match.version, place }), add]
+  })
 
 /** One item cooking may have used. */
 export interface UsedFromPantry {

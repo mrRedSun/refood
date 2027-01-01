@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Option, Schema } from "effect"
 import {
+  boughtChanges,
   boughtProposals,
   coverFromPantry,
   editedLine,
@@ -279,6 +280,33 @@ describe("boughtProposals", () => {
         ["fridge", true],
         ["fridge", true]
       ]
+    )
+  })
+})
+
+describe("boughtChanges", () => {
+  const milk = pantryItem(1, "milk", { quantity: 200, unit: "ml" })
+  const choice = {
+    name: "Milk",
+    stock: { _tag: "Measured" as const, amount: { quantity: PositiveQuantity.make(1), unit: "l" as const } },
+    place: "freezer" as const
+  }
+
+  it("moves an item only when the Member chose another place for it", () => {
+    assert.deepStrictEqual(
+      boughtChanges([choice], [milk]).map((change) => change._tag),
+      ["Add"]
+    )
+    assert.deepStrictEqual(
+      boughtChanges([{ ...choice, stock: { _tag: "Staple", level: "onHand" }, move: true }], [milk]).map(
+        (change) => change._tag
+      ),
+      ["Add"]
+    )
+    const moved = boughtChanges([{ ...choice, move: true }], [milk])
+    assert.deepStrictEqual(
+      moved.map((change) => change._tag),
+      ["Set", "Add"]
     )
   })
 })

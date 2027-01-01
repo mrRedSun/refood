@@ -316,6 +316,7 @@ export interface Dictionary {
     readonly onHand: string
     readonly places: Readonly<Record<PantryPlace, string>>
     readonly amountOf: (name: string) => string
+    readonly placeOf: (name: string) => string
     readonly silpo: string
     readonly find: string
     readonly sync: string

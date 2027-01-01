@@ -8,13 +8,14 @@ import {
   type MealSlot,
   type MealSlotId,
   acceptedHint,
+  boughtChanges,
   type BoughtLines,
   editedLine,
   isBought,
   listFromPlan,
   pantryNameOf,
   type NewItem,
-  PantryChange,
+  type PantryChange,
   type PlannedRecipe,
   PlanNotFound,
   planMacros,
@@ -345,22 +346,22 @@ export const addBought = Effect.fn("Planning.addBought")(function* (id: Shopping
         if (line === undefined || Option.isNone(name)) {
           return []
         }
-        const change = PantryChange.cases.Add.make({ name: name.value, stock: line.stock, place: line.place })
-        return [{ itemId: item.id, change }]
+        return [{ ...line, name: name.value }]
       })
       if (adds.length === 0) {
         return list
       }
       const added = new Set(adds.map((add) => add.itemId))
+      const changes = boughtChanges(adds, yield* store.pantry.list)
       // The list first, then the Pantry: the order undo locks them in.
       const marked = yield* saveItems(
         list,
         list.items.map((item) => (added.has(item.id) ? { ...item, addedToPantry: true as const } : item))
       )
-      yield* store.pantry.apply(adds.map(({ change }) => change))
+      yield* store.pantry.apply(changes)
       return marked
     }).pipe(
-      // An Add names no item, so the Pantry cannot miss one or find it changed.
+      // An item that moved since it was read is the Member's to try again; none can be missing.
       Effect.catchTags({ PantryItemNotFound: Effect.die, PantryUnitMismatch: Effect.die })
     )
   )

@@ -12,6 +12,9 @@ export interface UsedWords {
   readonly allAtHome: string
 }
 
+/** A name as a list shows it: with a capital first letter, whoever wrote it without one. */
+const capitalized = (name: string): string => name.replace(/^\p{Ll}/u, (letter) => letter.toLocaleUpperCase())
+
 /** The offer's rows: clear matches ticked, unsure ones not, each with one hint. */
 export const usedRows = (used: readonly UsedFromPantry[], words: UsedWords): readonly ReviewRow<PantryItemId>[] =>
   used.flatMap(({ item, match, ingredient, quantity }) => {
@@ -28,7 +31,7 @@ export const usedRows = (used: readonly UsedFromPantry[], words: UsedWords): rea
     return [
       {
         id: item.id,
-        name: item.name,
+        name: capitalized(item.name),
         hint: Option.some(hint),
         chosen: match === "clear",
         amount: {
