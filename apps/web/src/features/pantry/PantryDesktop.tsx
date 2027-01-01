@@ -1,5 +1,5 @@
 import { PantryPlace } from "@refood/domain"
-import { Button, cx, IconButton, Plus, Search, TextField, useSpring, X } from "@refood/ui"
+import { Button, IconButton, Plus, Search, TextField, useSpring, X } from "@refood/ui"
 import { motion } from "motion/react"
 import { useEffect, useRef } from "react"
 import { DesktopScreen, Toolbar } from "../../components/Toolbar.tsx"
@@ -8,6 +8,7 @@ import { ItemForm } from "./ItemForm.tsx"
 import { groupByPlace } from "./model/list.ts"
 import { Failed, Loading, Nothing, PlaceFilter, PlaceHeading } from "./parts.tsx"
 import { Rows } from "./rows.tsx"
+import { TellBar } from "./TellBar.tsx"
 import type { PantryView } from "./usePantryView.ts"
 
 /** The places side by side; one place alone flows into as many columns as fit. */
@@ -126,8 +127,13 @@ export const PantryDesktop = ({ view }: { readonly view: PantryView }) => {
       }
     >
       <div className="flex min-h-0 flex-1">
-        <div className={cx("@container flex min-w-0 flex-1 flex-col overflow-y-auto")}>
+        <div className="@container flex min-w-0 flex-1 scroll-pb-28 flex-col overflow-y-auto">
           <Columns view={view} />
+          {view.state._tag === "Failed" ? null : (
+            <div data-dock="" className="sticky bottom-0 z-10 mt-auto w-full max-w-2xl px-5 pt-1 pb-4">
+              <TellBar view={view} />
+            </div>
+          )}
         </div>
         {view.editor._tag === "Closed" ? null : <Panel view={view} />}
       </div>

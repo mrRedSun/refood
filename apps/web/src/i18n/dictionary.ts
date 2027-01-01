@@ -352,6 +352,12 @@ export interface Dictionary {
     readonly moved: (name: string, place: string) => string
     readonly removed: (name: string) => string
     readonly andMore: (count: number) => string
+    /** The plain-words bar. */
+    readonly tellLabel: string
+    readonly tellPlaceholder: string
+    readonly tellSend: string
+    readonly tellWorking: string
+    readonly tellFailed: string
   }
   readonly shopping: {
     readonly emptyTitle: string

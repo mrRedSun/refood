@@ -4,6 +4,7 @@ import { ItemForm } from "./ItemForm.tsx"
 import { groupByPlace } from "./model/list.ts"
 import { Failed, Loading, Nothing, PlaceFilter, PlaceHeading } from "./parts.tsx"
 import { Rows } from "./rows.tsx"
+import { TellBar } from "./TellBar.tsx"
 import type { PantryView } from "./usePantryView.ts"
 
 const Body = ({ view }: { readonly view: PantryView }) => {
@@ -64,6 +65,11 @@ export const PantryPhone = ({ view }: { readonly view: PantryView }) => {
       <div className="flex-1 pb-4">
         <Body view={view} />
       </div>
+      {view.state._tag === "Failed" ? null : (
+        <div data-dock="" className="notice-motion sticky bottom-(--nav-bottom) z-10 px-3 pt-1 pb-2">
+          <TellBar view={view} />
+        </div>
+      )}
       <Sheet
         open={view.editor._tag !== "Closed"}
         onClose={view.close}

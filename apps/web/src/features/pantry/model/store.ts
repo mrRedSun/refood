@@ -15,6 +15,17 @@ import { shownItem, type Tap, tapped, type Taps } from "./taps.ts"
 /** Why a write was refused, as the Member is told. */
 export type Refusal = "full" | "unit" | "tooLarge" | "unreachable"
 
+/** The plain-words bar: what is typed in it, and what became of what was sent. */
+export interface Bar {
+  readonly text: string
+  readonly status:
+    | { readonly _tag: "Idle" }
+    | { readonly _tag: "Working"; readonly since: number }
+    /** The chef's question or remark. */
+    | { readonly _tag: "Said"; readonly words: string }
+    | { readonly _tag: "Failed" }
+}
+
 /** What the latest write came to, said once in a notice. */
 export type Report =
   | {
@@ -38,6 +49,7 @@ export interface PantryState<E> {
   readonly report: { readonly id: number; readonly report: Report } | undefined
   /** Items the latest write changed, to point them out. */
   readonly fresh: ReadonlySet<PantryItemId>
+  readonly bar: Bar
 }
 
 export type PantryEvent<E> =
@@ -57,6 +69,10 @@ export type PantryEvent<E> =
   | { readonly _tag: "Dismissed"; readonly itemId: PantryItemId }
   | { readonly _tag: "Reported"; readonly report: Report }
   | { readonly _tag: "Noticed" }
+  | { readonly _tag: "Typed"; readonly text: string }
+  | { readonly _tag: "Bar"; readonly bar: Bar }
+  /** Items the chef changed. Their versions are not followed: to taps on the way it is somebody else. */
+  | { readonly _tag: "Told"; readonly changed: readonly PantryItemChange[] }
 
 export const emptyPantry = <E>(): PantryState<E> => ({
   items: { _tag: "Loading" },
@@ -65,7 +81,8 @@ export const emptyPantry = <E>(): PantryState<E> => ({
   conflicts: new Map(),
   versions: new Map(),
   report: undefined,
-  fresh: new Set()
+  fresh: new Set(),
+  bar: { text: "", status: { _tag: "Idle" } }
 })
 
 const versionKey = (itemId: PantryItemId, version: AggregateVersion) => `${itemId}@${String(version)}`
@@ -165,5 +182,14 @@ export const pantryReducer = <E>(state: PantryState<E>, event: PantryEvent<E>): 
       return { ...state, report: { id: (state.report?.id ?? 0) + 1, report: event.report } }
     case "Noticed":
       return { ...state, fresh: new Set() }
+    case "Typed":
+      return { ...state, bar: { ...state.bar, text: event.text } }
+    case "Bar":
+      return { ...state, bar: event.bar }
+    case "Told":
+      return {
+        ...state,
+        fresh: new Set(event.changed.flatMap((change) => (change._tag === "Removed" ? [] : [change.after.id])))
+      }
   }
 }

@@ -36,6 +36,12 @@ export const shuffled = (count: number, seed: number): readonly number[] => {
     .map(({ index }) => index)
 }
 
+/** The idle line to show after `waited`, and from when the wait is counted beside it. */
+export const musing = (seed: number, waited: number, lines: number) => ({
+  index: shuffled(lines, seed)[Math.floor(waited / lineMs) % lines] ?? 0,
+  seconds: waited < countedAfterMs ? Option.none<number>() : Option.some(Math.floor(waited / 1_000))
+})
+
 /**
  * What to show of the chef's work at `now`: nothing once the reply is over, while something is
  * arriving, or while a placeholder shows that a Recipe is being written; else the running tool when one is known, otherwise the next idle line.
@@ -46,12 +52,10 @@ export const thinkingOf = (turn: AgentTurn, now: number, lines: number): Thinkin
   if (Option.isSome(arrivedAt) && now - arrivedAt.value < quietMs) return { _tag: "Away" }
   const waited = Math.max(0, now - sentAt)
   const running = turn.tools.findLast((run) => Option.isNone(run.outcome))
+  const { index, seconds } = musing(seed, waited, lines)
   return {
     _tag: "AtWork",
-    line:
-      running === undefined
-        ? { _tag: "Musing", index: shuffled(lines, seed)[Math.floor(waited / lineMs) % lines] ?? 0 }
-        : { _tag: "Tool", kind: toolKind(running.tool) },
-    seconds: waited < countedAfterMs ? Option.none() : Option.some(Math.floor(waited / 1_000))
+    line: running === undefined ? { _tag: "Musing", index } : { _tag: "Tool", kind: toolKind(running.tool) },
+    seconds
   }
 }

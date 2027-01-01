@@ -7,7 +7,7 @@ import { thinkingOf } from "./thinking.ts"
 import type { AgentTurn } from "./turn.ts"
 
 /** The page's clock, read a few times a second while `ticking`. */
-const useNow = (ticking: boolean): number => {
+export const useNow = (ticking: boolean): number => {
   const [now, setNow] = useState(() => performance.now())
   useEffect(() => {
     if (!ticking) return undefined
@@ -41,7 +41,22 @@ const Line = ({ text }: { readonly text: string }) => {
   )
 }
 
-/** The simmering line and what the chef is muttering, while a reply is on its way and quiet. */
+/** The simmering line, what the chef is muttering, and for how long. */
+export const AtWork = ({ text, seconds }: { readonly text: string; readonly seconds: Option.Option<number> }) => {
+  const { t } = useI18n()
+  return (
+    <div data-thinking="" className="flex min-h-11 items-center gap-2.5 text-callout text-text-muted">
+      <Simmer />
+      <Line text={text} />
+      {Option.match(seconds, {
+        onNone: () => null,
+        onSome: (value) => <span className="text-footnote tabular-nums">{t.chat.thinking.seconds(value)}</span>
+      })}
+    </div>
+  )
+}
+
+/** While a reply is on its way and quiet. */
 export const ChefAtWork = ({ turn }: { readonly turn: AgentTurn }) => {
   const { t } = useI18n()
   const now = useNow(turn.status._tag === "Streaming")
@@ -49,14 +64,5 @@ export const ChefAtWork = ({ turn }: { readonly turn: AgentTurn }) => {
   const thinking = thinkingOf(turn, now, words.lines.length)
   if (thinking._tag === "Away") return null
   const text = thinking.line._tag === "Tool" ? words.tools[thinking.line.kind] : words.lines[thinking.line.index]
-  return (
-    <div data-thinking="" className="flex min-h-11 items-center gap-2.5 text-callout text-text-muted">
-      <Simmer />
-      <Line text={text ?? words.announce} />
-      {Option.match(thinking.seconds, {
-        onNone: () => null,
-        onSome: (seconds) => <span className="text-footnote tabular-nums">{words.seconds(seconds)}</span>
-      })}
-    </div>
-  )
+  return <AtWork text={text ?? words.announce} seconds={thinking.seconds} />
 }

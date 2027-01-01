@@ -410,7 +410,12 @@ export const uk: Dictionary = {
     renamed: (before, after) => `${before} тепер ${after}`,
     moved: (name, place) => `${name}: переміщено (${place})`,
     removed: (name) => `Прибрано: ${name}`,
-    andMore: (count) => `і ще ${formatNumber("uk", count)}`
+    andMore: (count) => `і ще ${formatNumber("uk", count)}`,
+    tellLabel: "Напишіть, що купили, використали чи що закінчилося",
+    tellPlaceholder: "Купили 10 яєць, молоко скінчилося…",
+    tellSend: "Надіслати кухареві",
+    tellWorking: "Кухар розкладає все по місцях",
+    tellFailed: "Не вдалося запитати кухаря. Текст збережено, спробуйте ще раз."
   },
   shopping: {
     emptyTitle: "Списку покупок ще немає",

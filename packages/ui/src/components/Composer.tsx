@@ -12,6 +12,8 @@ export interface ComposerProps {
   readonly label: string
   readonly placeholder: string
   readonly sendLabel: string
+  /** The longest text the field takes. */
+  readonly maxLength?: number
   readonly attachLabel?: string
   readonly onAttach?: () => void
   /** While the agent streams, the send button becomes a stop button. */
@@ -31,6 +33,7 @@ export const Composer = ({
   label,
   placeholder,
   sendLabel,
+  maxLength,
   attachLabel,
   onAttach,
   streaming = false,
@@ -95,6 +98,7 @@ export const Composer = ({
         value={value}
         aria-label={label}
         placeholder={placeholder}
+        maxLength={maxLength}
         onChange={(event) => {
           onValueChange(event.target.value)
         }}

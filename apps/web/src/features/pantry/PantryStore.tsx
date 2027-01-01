@@ -1,5 +1,5 @@
-import type { PantryChange, PantryItem, PantryItemId, PantryResult } from "@refood/domain"
-import type { Effect } from "effect"
+import type { Locale, PantryChange, PantryItem, PantryItemId, PantryResult } from "@refood/domain"
+import { type Effect, Option } from "effect"
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import type { PantryWriteError } from "../../api/pantryApi.ts"
 import { outcomeOf, type UnexpectedFailure } from "../../api/remote.ts"
@@ -44,6 +44,12 @@ export interface PantryStore {
   readonly dismiss: (itemId: PantryItemId) => void
   /** Forgets which items the latest write changed, once they have been pointed out. */
   readonly noticed: () => void
+  /** Keeps what is typed in the plain-words bar, across tabs. */
+  readonly type: (text: string) => void
+  /** Sends what was typed to the chef; the text stays unless something was changed. */
+  readonly tell: (text: string, locale: Locale) => void
+  /** Puts the chef's answer away. */
+  readonly quiet: () => void
 }
 
 const PantryContext = createContext<PantryStore | undefined>(undefined)
@@ -139,7 +145,7 @@ export const PantryProvider = ({ children }: { readonly children: ReactNode }) =
   )
 
   const report = useCallback(
-    (result: PantryResult) => {
+    (result: Pick<PantryResult, "changed" | "checkpointId">) => {
       if (result.changed.length === 0) return
       dispatch({
         _tag: "Reported",
@@ -271,6 +277,55 @@ export const PantryProvider = ({ children }: { readonly children: ReactNode }) =
     dispatch({ _tag: "Noticed" })
   }, [dispatch])
 
+  const type = useCallback(
+    (text: string) => {
+      dispatch({ _tag: "Typed", text })
+    },
+    [dispatch]
+  )
+
+  const quiet = useCallback(() => {
+    dispatch({ _tag: "Bar", bar: { text: latest.current.bar.text, status: { _tag: "Idle" } } })
+  }, [dispatch])
+
+  const tell = useCallback(
+    (text: string, locale: Locale) => {
+      if (latest.current.bar.status._tag === "Working") return
+      dispatch({ _tag: "Bar", bar: { text, status: { _tag: "Working", since: performance.now() } } })
+      void (async () => {
+        // The chef reads what is written, so the taps go first. The queue stays free while it thinks.
+        await settle()
+        const outcome = outcomeOf(await run(withApi((api) => api.tellPantry(text, locale))))
+        if (outcome._tag === "Interrupted") {
+          quiet()
+          return
+        }
+        if (outcome._tag === "Err") {
+          dispatch({ _tag: "Bar", bar: { text: latest.current.bar.text, status: { _tag: "Failed" } } })
+          // It is not known whether anything was changed before the answer was lost.
+          void enqueue(read)
+          return
+        }
+        const told = outcome.value
+        if (told._tag === "Unchanged") {
+          dispatch({ _tag: "Bar", bar: { text: latest.current.bar.text, status: { _tag: "Said", words: told.words } } })
+          return
+        }
+        await enqueue(read)
+        dispatch({ _tag: "Told", changed: told.changed })
+        report(told)
+        const status = Option.match(told.words, {
+          onNone: () => ({ _tag: "Idle" }) as const,
+          onSome: (words) => ({ _tag: "Said", words }) as const
+        })
+        // Something typed while the chef worked is the next message, and stays.
+        const typed = latest.current.bar.text
+        dispatch({ _tag: "Bar", bar: { text: typed.trim() === text ? "" : typed, status } })
+      })()
+    },
+    [dispatch, settle, run, quiet, enqueue, read, report]
+  )
+
   // A page put away may never run its timers again.
   useEffect(() => {
     const hidden = () => {
@@ -283,8 +338,8 @@ export const PantryProvider = ({ children }: { readonly children: ReactNode }) =
   }, [flushAll])
 
   const store = useMemo<PantryStore>(
-    () => ({ state, refresh, refreshIfRead, tap, settle, submit, repeat, dismiss, noticed }),
-    [state, refresh, refreshIfRead, tap, settle, submit, repeat, dismiss, noticed]
+    () => ({ state, refresh, refreshIfRead, tap, settle, submit, repeat, dismiss, noticed, type, tell, quiet }),
+    [state, refresh, refreshIfRead, tap, settle, submit, repeat, dismiss, noticed, type, tell, quiet]
   )
 
   return <PantryContext value={store}>{children}</PantryContext>

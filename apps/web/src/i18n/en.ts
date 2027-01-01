@@ -407,7 +407,12 @@ export const en: Dictionary = {
     renamed: (before, after) => `${before} is now ${after}`,
     moved: (name, place) => `${name} moved: ${place}`,
     removed: (name) => `Removed ${name}`,
-    andMore: (count) => `and ${formatNumber("en", count)} more`
+    andMore: (count) => `and ${formatNumber("en", count)} more`,
+    tellLabel: "Say what you bought, used or ran out of",
+    tellPlaceholder: "Bought 10 eggs, milk ran out…",
+    tellSend: "Send to the chef",
+    tellWorking: "The chef is putting it away",
+    tellFailed: "The chef couldn't be asked. Your text is still here; try again."
   },
   shopping: {
     emptyTitle: "No shopping list yet",

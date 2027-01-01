@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { AgentCheckpointId, PositiveQuantity } from "@refood/domain"
+import { AgentCheckpointId, PantryName, type PantryTold, PositiveQuantity } from "@refood/domain"
 import { screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Effect, Option, Schema } from "effect"
 import { describe, expect, it, vi } from "vitest"
-import { ApiUnavailable } from "../src/api/WebApi.ts"
+import { ApiUnavailable, type WebApiShape } from "../src/api/WebApi.ts"
 import { fakeApi, renderApp } from "./harness.tsx"
 import { fakePantry, pantryItem } from "./pantryFixtures.ts"
 import { mediaQueries, setupViewTests } from "./setup.ts"
@@ -208,4 +208,54 @@ describe("the Pantry", () => {
     expect(within(sheet).getByRole("alert").textContent).toContain("500 items at most")
     expect(within(sheet).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
   }, 20_000)
+})
+
+describe("the plain-words bar", () => {
+  const field = () => screen.findByRole("textbox", { name: "Say what you bought, used or ran out of" })
+
+  it("sends the text, shows what changed with Undo, and clears the field", async () => {
+    const pantry = home()
+    const tellPantry = vi.fn<WebApiShape["tellPantry"]>(() =>
+      Effect.map(
+        pantry.api.changePantry([
+          { _tag: "Add", name: PantryName.make("Butter"), stock: { _tag: "Staple", level: "onHand" } }
+        ]),
+        (result): PantryTold => ({ _tag: "Changed", ...result, words: Option.none() })
+      ).pipe(Effect.orDie)
+    )
+    const { user } = open("/pantry", pantry, { tellPantry })
+    await user.type(await field(), "bought butter{Enter}")
+    expect(tellPantry).toHaveBeenCalledWith("bought butter", "en")
+    expect(await screen.findByText("Added Butter, On hand")).toBeDefined()
+    expect(screen.getByRole("button", { name: "Edit Butter" })).toBeDefined()
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDefined()
+    expect((await field()).textContent).toBe("")
+  })
+
+  it("shows the chef's question under the field and keeps the text", async () => {
+    const tellPantry = () => Effect.succeed<PantryTold>({ _tag: "Unchanged", words: "How much milk?" })
+    const { user } = open("/pantry", home(), { tellPantry })
+    await user.type(await field(), "milk{Enter}")
+    expect(await screen.findByText("How much milk?")).toBeDefined()
+    expect(screen.getByDisplayValue("milk")).toBeDefined()
+  })
+
+  it("shows the chef at work, and keeps the text when it fails, across a change of tab", async () => {
+    let fail: () => void = () => undefined
+    const tellPantry = () =>
+      Effect.callback<PantryTold, ApiUnavailable>((resume) => {
+        fail = () => {
+          resume(Effect.fail(new ApiUnavailable({ cause: "down" })))
+        }
+      })
+    const { user } = open("/pantry", home(), { tellPantry })
+    await user.type(await field(), "ran out of eggs{Enter}")
+    expect(await screen.findByText("The chef is putting it away")).toBeDefined()
+    await user.click(screen.getByRole("button", { name: "Plan" }))
+    await screen.findByRole("heading", { name: "This week" })
+    fail()
+    await user.click(screen.getByRole("button", { name: "Pantry" }))
+    expect(await screen.findByText(/Your text is still here/u)).toBeDefined()
+    expect(screen.getByDisplayValue("ran out of eggs")).toBeDefined()
+  })
 })
