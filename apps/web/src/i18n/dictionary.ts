@@ -315,6 +315,7 @@ export interface Dictionary {
       readonly notSeenHint: string
       readonly unsure: string
       readonly alsoAs: (amount: string) => string
+      readonly was: (amount: string) => string
       readonly remove: (name: string) => string
       readonly edit: (name: string) => string
       readonly done: string

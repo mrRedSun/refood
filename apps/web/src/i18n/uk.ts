@@ -381,6 +381,7 @@ export const uk: Dictionary = {
       notSeen: (count) => `Немає на фото · ${formatNumber("uk", count)}`,
       notSeenHint: "Позначте, що вже закінчилося. Решта залишиться як є.",
       unsure: "Не напевно",
+      was: (amount) => `було ${amount}`,
       alsoAs: (amount) => `ще записано як ${amount}`,
       remove: (name) => `Прибрати «${name}»`,
       edit: (name) => `Виправити «${name}»`,

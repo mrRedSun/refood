@@ -47,12 +47,13 @@ type Applied = Option.Option.Value<Card["applied"]>
 
 /** A row's columns: its mark, the food, and the amount; a wide card gives the place a column too. */
 const columns =
-  "-mx-2 grid min-h-14 min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-control px-2 py-2 dense:min-h-11 dense:py-1.5 @2xl:grid-cols-[auto_minmax(0,1fr)_11rem_12rem]"
+  "-mx-2 grid min-h-14 min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-control px-2 py-2 dense:min-h-11 dense:py-1.5 @2xl:grid-cols-[auto_minmax(0,1fr)_7rem_10rem]"
 
 /** One line of the card. `tick` is absent where there is nothing to choose. */
 const Row = ({
   name,
   place,
+  before,
   notes,
   figure,
   tick,
@@ -61,6 +62,8 @@ const Row = ({
 }: {
   readonly name: string
   readonly place: string
+  /** What the Pantry says now, where a narrow card has no room for it beside the new amount. */
+  readonly before?: string | undefined
   readonly notes: readonly string[]
   readonly figure: ReactNode
   readonly tick?: { readonly label: string; readonly checked: boolean; readonly onChange: (checked: boolean) => void }
@@ -72,7 +75,9 @@ const Row = ({
     <>
       <span className="min-w-0">
         <span className="block text-body break-words text-text dense:text-callout">{name}</span>
-        <span className="block text-footnote text-text-muted @2xl:hidden">{[place, ...notes].join(" · ")}</span>
+        <span className="block text-footnote text-text-muted @2xl:hidden">
+          {[place, ...(before === undefined ? [] : [before]), ...notes].join(" · ")}
+        </span>
         {notes.length === 0 ? null : (
           <span className="hidden text-footnote text-text-muted @2xl:block">{notes.join(" · ")}</span>
         )}
@@ -105,7 +110,7 @@ const Row = ({
             {words}
           </label>
         )}
-        {action}
+        {action === undefined ? null : <div className="-mr-3 flex shrink-0 justify-end dense:-mr-2">{action}</div>}
       </div>
       {children}
     </li>
@@ -136,14 +141,14 @@ const Editor = ({
   return (
     <form
       noValidate
-      className="flex flex-col gap-3 pt-1 pb-4 pl-9 dense:pl-8 @2xl:flex-row @2xl:items-start"
+      className="flex flex-col gap-3 pt-1 pb-4 pl-9 dense:pl-8 @2xl:flex-row @2xl:flex-wrap @2xl:items-start"
       onSubmit={(event) => {
         event.preventDefault()
         close()
       }}
     >
       <TextField
-        className="min-w-0 flex-1"
+        className="min-w-0 flex-1 @2xl:basis-48"
         label={t.pantry.name}
         value={draft.name}
         maxLength={maxFoodNameLength}
@@ -215,7 +220,12 @@ const FoodRow = ({
   const toggle = () => {
     edit({ _tag: "Opened", editing: open ? Option.none() : Option.some({ line: index, group }) })
   }
-  const shown = ((): { readonly place: string; readonly figure: ReactNode; readonly notes: readonly string[] } => {
+  const shown = ((): {
+    readonly place: string
+    readonly before?: string
+    readonly figure: ReactNode
+    readonly notes: readonly string[]
+  } => {
     switch (compared._tag) {
       case "New":
         return {
@@ -236,10 +246,11 @@ const FoodRow = ({
               <span className="text-text-muted">{is}</span>
             ) : (
               <>
-                <span className="text-text-muted">{was} → </span>
+                <span className="hidden text-text-muted @2xl:inline">{was} → </span>
                 <span className="font-semibold text-text">{is}</span>
               </>
             ),
+          ...(was === is ? {} : { before: words.was(was) }),
           notes: item.name === draft.name ? [] : [item.name]
         }
       }
@@ -257,6 +268,7 @@ const FoodRow = ({
     <Row
       name={draft.name}
       place={shown.place}
+      before={shown.before}
       notes={[
         ...shown.notes,
         ...(draft.sure ? [] : [words.unsure]),
@@ -387,11 +399,12 @@ const Review = ({
   const message = problem()
 
   return (
-    <>
-      <div className="flex flex-col gap-1.5 pt-1 pb-2">
+    // A wide card puts the choice and the button beside the list, where the button follows the reader.
+    <div className="grid @4xl:grid-cols-[minmax(0,1fr)_17rem] @4xl:grid-rows-[auto_1fr] @4xl:gap-x-10">
+      <div className="flex flex-col gap-1.5 pt-1 pb-2 @4xl:col-start-2 @4xl:row-start-1">
         <SegmentedControl
           label={words.meaning}
-          className="@2xl:w-md"
+          className="dense:max-w-md @2xl:w-md @4xl:w-full"
           value={draft.meaning}
           options={PhotoMeaning.literals.map((value) => ({ value, label: words.meanings[value] }))}
           onChange={(meaning) => {
@@ -400,53 +413,55 @@ const Review = ({
         />
         <p className="text-footnote text-text-muted">{words.meaningHints[draft.meaning]}</p>
       </div>
-      {view.changed.length === 0 ? null : (
-        <Group title={words.changed(view.changed.length)}>{view.changed.map(row("Changed"))}</Group>
-      )}
-      {view.fresh.length === 0 ? null : (
-        <Group title={words.fresh(view.fresh.length)}>{view.fresh.map(row("New"))}</Group>
-      )}
-      {view.same.length === 0 ? null : (
-        <Folded title={words.same(view.same.length)}>
-          <ul>{view.same.map(row("Same"))}</ul>
-        </Folded>
-      )}
-      {view.notSeen.length === 0 ? null : (
-        <Folded title={words.notSeen(view.notSeen.length)}>
-          <p className="pb-1 text-footnote text-text-muted">{words.notSeenHint}</p>
-          <ul>
-            {view.notSeen.map((item) => {
-              const gone = draft.gone.has(item.id)
-              return (
-                <Row
-                  key={item.id}
-                  name={item.name}
-                  place={t.pantry.places[item.place]}
-                  notes={[]}
-                  figure={
-                    <span className={cx("text-text-muted", gone && "line-through")}>
-                      {stockText({ locale, t }, item.stock)}
-                    </span>
-                  }
-                  tick={{
-                    label: words.remove(item.name),
-                    checked: gone,
-                    onChange: (checked) => {
-                      edit({ _tag: "Gone", itemId: item.id, gone: checked })
+      <div className="min-w-0 @4xl:col-start-1 @4xl:row-span-2 @4xl:row-start-1">
+        {view.changed.length === 0 ? null : (
+          <Group title={words.changed(view.changed.length)}>{view.changed.map(row("Changed"))}</Group>
+        )}
+        {view.fresh.length === 0 ? null : (
+          <Group title={words.fresh(view.fresh.length)}>{view.fresh.map(row("New"))}</Group>
+        )}
+        {view.same.length === 0 ? null : (
+          <Folded title={words.same(view.same.length)}>
+            <ul>{view.same.map(row("Same"))}</ul>
+          </Folded>
+        )}
+        {view.notSeen.length === 0 ? null : (
+          <Folded title={words.notSeen(view.notSeen.length)}>
+            <p className="pb-1 text-footnote text-text-muted">{words.notSeenHint}</p>
+            <ul>
+              {view.notSeen.map((item) => {
+                const gone = draft.gone.has(item.id)
+                return (
+                  <Row
+                    key={item.id}
+                    name={item.name}
+                    place={t.pantry.places[item.place]}
+                    notes={[]}
+                    figure={
+                      <span className={cx("text-text-muted", gone && "line-through")}>
+                        {stockText({ locale, t }, item.stock)}
+                      </span>
                     }
-                  }}
-                  // As wide as the button of the rows above, so the amounts stand in one column.
-                  action={<span aria-hidden="true" className="w-11 shrink-0 dense:w-9" />}
-                />
-              )
-            })}
-          </ul>
-        </Folded>
-      )}
-      <div className="flex flex-col gap-2 border-t border-border pt-3 @2xl:flex-row @2xl:items-center @2xl:gap-4">
+                    tick={{
+                      label: words.remove(item.name),
+                      checked: gone,
+                      onChange: (checked) => {
+                        edit({ _tag: "Gone", itemId: item.id, gone: checked })
+                      }
+                    }}
+                    // As wide as the button of the rows above, so the amounts stand in one column.
+                    action={<span aria-hidden="true" className="w-11 dense:w-9" />}
+                  />
+                )
+              })}
+            </ul>
+          </Folded>
+        )}
+      </div>
+      <div className="flex flex-col gap-2 border-t border-border pt-3 @2xl:flex-row @2xl:items-center @2xl:gap-4 @4xl:sticky @4xl:top-18 @4xl:border-t-0 @4xl:pt-1 @4xl:col-start-2 @4xl:row-start-2 @4xl:flex-col @4xl:items-stretch @4xl:gap-2 @4xl:self-start">
         <Button
           size="lg"
-          className="@2xl:shrink-0"
+          className="dense:self-start @2xl:shrink-0 @2xl:dense:self-center @4xl:dense:self-start"
           disabled={writing || status === "applying" || Option.isNone(view.request)}
           onClick={apply}
         >
@@ -462,7 +477,7 @@ const Review = ({
           </p>
         )}
       </div>
-    </>
+    </div>
   )
 }
 
@@ -483,6 +498,7 @@ const Written = ({
   )
   return (
     <PantryChanges
+      corrected
       changes={applied.changes}
       summary={t.chatCards.photoPantry.appliedAt(at, applied.changes.length)}
       action={
@@ -574,7 +590,7 @@ export const PhotoPantryCard = ({
     }
   }
   return (
-    <CardSection title={words.title} summary={words.count(card.proposal.foods.length)} className="max-w-[56rem]">
+    <CardSection title={words.title} summary={words.count(card.proposal.foods.length)} className="max-w-[64rem]">
       {body()}
     </CardSection>
   )

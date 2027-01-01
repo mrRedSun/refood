@@ -379,6 +379,7 @@ export const en: Dictionary = {
       notSeenHint: "Tick what is gone. The rest stays as it is.",
       unsure: "Not sure",
       alsoAs: (amount) => `also listed as ${amount}`,
+      was: (amount) => `was ${amount}`,
       remove: (name) => `Remove ${name}`,
       edit: (name) => `Edit ${name}`,
       done: "Done",
