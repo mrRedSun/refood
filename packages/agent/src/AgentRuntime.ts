@@ -22,10 +22,12 @@ import {
 import {
   type McpTools as McpToolsService,
   McpTools,
+  pantryClearsMany,
   SavedCardResult,
   saveSuggestionToolName,
   type Session,
-  type ToolDefinition
+  type ToolDefinition,
+  updatePantryToolName
 } from "@refood/mcp-server"
 import {
   Context,
@@ -199,6 +201,9 @@ const clip = (text: string, limit: number): string => clipText(text, limit, { me
 const notStated =
   "Refused. A KitchenNote must copy, word for word, a whole sentence of the Member's own message in this turn, without the words that ask you to remember it. Nothing was saved."
 
+const clearsTooMuch =
+  "Not done: it empties more than ten foods at once. The Member has a button to confirm it; say that it is waiting for their tap."
+
 const isInput = Schema.is(Schema.Record(Schema.String, Schema.Json))
 
 /** What `update_kitchen_notes` may do without a new text to check: remove a note. */
@@ -216,7 +221,8 @@ const listCards: ReadonlySet<ToolCard["_tag"]> = new Set([
   "WeeklyPlan",
   "ShoppingList",
   "Products",
-  "CartChange"
+  "CartChange",
+  "Pantry"
 ])
 
 /**
@@ -470,6 +476,11 @@ export class AgentRuntime extends Context.Service<
                   return { outcome: "failed", result: "The arguments are not a JSON object." }
                 }
                 const input = tool.name === "update_recipe" ? linkedSave(given) : given
+                // Emptying a large part of the Pantry is the Member's to confirm, marked turn or not.
+                if (tool.name === updatePantryToolName && pantryClearsMany(input)) {
+                  yield* emitOnce(AgentEvent.cases.Proposal.make({ action: { tool: tool.name, input } }))
+                  return { outcome: "refused", result: clearsTooMuch }
+                }
                 // A marked turn's note goes on to `mcp-server`, which refuses it and gets it proposed.
                 if (tool.risk === "memory" && state.mark() === "unmarked" && !noteAllowed(input, message)) {
                   return { outcome: "refused", result: notStated }

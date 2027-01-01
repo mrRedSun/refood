@@ -404,3 +404,43 @@ describe("limits and failures", () => {
     })
   )
 })
+
+describe("emptying the Pantry", () => {
+  const remove = (count: number) =>
+    [
+      "update_pantry",
+      { changes: Array.from({ length: count }, (_, index) => ({ _tag: "Remove", name: `food ${String(index)}` })) }
+    ] as const
+  const kitchen = () =>
+    fakeKitchen({
+      definitions: [
+        {
+          name: "update_pantry",
+          description: "update_pantry",
+          chatDescription: "update_pantry",
+          inputSchema: { type: "object" },
+          scopes: [],
+          readOnly: false,
+          offeredTo: "both",
+          risk: "mayDestroy",
+          execute: () => Effect.die(new Error("The fake runs tools itself"))
+        }
+      ]
+    })
+
+  it.effect("waits for the Member's tap when it takes more than ten foods at once", () =>
+    Effect.gen(function* () {
+      const fake = kitchen()
+      const { run } = world({ model: scriptedModel(callsTools(remove(11)), says("Tap to confirm.")), kitchen: fake })
+
+      const events = yield* run("Throw everything out")
+
+      assert.deepStrictEqual(outcomes(events), ["update_pantry:refused"])
+      assert.deepStrictEqual(
+        proposals(events).map((action) => action.tool),
+        ["update_pantry"]
+      )
+      assert.deepStrictEqual(fake.calls, [])
+    })
+  )
+})

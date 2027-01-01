@@ -26,6 +26,9 @@ export const cardSubject = (card: ToolCard): Option.Option<string> => {
       return Option.some(`KitchenNote ${card.noteId}`)
     case "ImportJob":
       return Option.some(`ImportJob ${card.jobId}`)
+    case "Pantry":
+      // A later reading replaces the earlier one; each change keeps a card of its own.
+      return card.shows._tag === "Contents" ? Option.some("Pantry") : Option.none()
     case "Suggestion":
     case "RecipeList":
     case "Products":
