@@ -14,6 +14,8 @@ export type ToolKind =
   | "cartRead"
   | "cartWrite"
   | "notes"
+  | "pantryRead"
+  | "pantryWrite"
   | "other"
 
 const kinds: Readonly<Record<string, ToolKind>> = {
@@ -47,7 +49,9 @@ const kinds: Readonly<Record<string, ToolKind>> = {
   silpo_search_products: "cartRead",
   silpo_get_product_details: "cartRead",
   silpo_sync_cart: "cartWrite",
-  update_kitchen_notes: "notes"
+  update_kitchen_notes: "notes",
+  get_pantry: "pantryRead",
+  update_pantry: "pantryWrite"
 }
 
 /** Whether a tool writes a new Recipe, which the chat shows as its card and not as a chip. */

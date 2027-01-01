@@ -49,6 +49,20 @@ const describeIn = (
   )
 }
 
+describe("a proposed change of the Pantry", () => {
+  it("names what would go, and every food it changes", () => {
+    const description = describeIn("update_pantry", {
+      changes: [
+        { _tag: "Remove", name: "milk" },
+        { _tag: "Use", name: "eggs", used: "all" },
+        { _tag: "Add", name: "bread" }
+      ]
+    })
+    expect(description?.label).toBe("Clear from the Pantry: milk, eggs")
+    expect(description?.lines).toEqual(["Removed: milk", "Used: eggs", "Added: bread"])
+  })
+})
+
 describe("a proposed change", () => {
   it.each([
     ["delete_recipe", { id: planIds.recipe, version: 1 }, "Delete recipe “Borshch”"],

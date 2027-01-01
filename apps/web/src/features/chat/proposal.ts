@@ -6,6 +6,7 @@ import {
   Meal,
   MealSlot,
   MondayDate,
+  NamedPantryChange,
   RecipeId,
   Servings,
   ShoppingListId,
@@ -62,7 +63,8 @@ const ProposedChange = Schema.Union([
       Remove: { id: KitchenNoteId, version: AggregateVersion }
     })
   }),
-  call("import_recipe_from_url", { url: Schema.NonEmptyString })
+  call("import_recipe_from_url", { url: Schema.NonEmptyString }),
+  call("update_pantry", { changes: Schema.NonEmptyArray(NamedPantryChange) })
 ])
 export type ProposedChange = typeof ProposedChange.Type
 
@@ -112,6 +114,7 @@ export const knownFor = (
     case "generate_shopping_list":
     case "update_kitchen_notes":
     case "import_recipe_from_url":
+    case "update_pantry":
       return Effect.succeed(nothingKnown)
   }
 }
@@ -234,6 +237,22 @@ const describeNote = (
   }
 }
 
+const describePantry = (changes: readonly NamedPantryChange[], words: Words): Description => {
+  const { t } = words
+  const listed = (part: readonly NamedPantryChange[]) => part.map((change) => change.name).join(", ")
+  const cleared = changes.filter(
+    (change) =>
+      change._tag === "Remove" ||
+      (change._tag === "Use" && change.used === "all") ||
+      (change._tag === "Set" && change.level === "out")
+  )
+  // The label names what goes; the lines name every food the button changes.
+  const label =
+    cleared.length > 0 ? t.chat.proposal.pantryClear(listed(cleared)) : t.chat.proposal.pantry(listed(changes))
+  const kinds = { Add: "added", Use: "used", Set: "set", Remove: "removed" } as const
+  return described(label, ...changes.map((change) => `${t.chatCards.pantry.kinds[kinds[change._tag]]}: ${change.name}`))
+}
+
 /** What the conversation has shown, which is where the app knows a note's words and a card's dish from. */
 export interface Shown {
   readonly notes: ReadonlyMap<KitchenNoteId, string>
@@ -298,5 +317,7 @@ export const describeChange = (
       return describeNote(change.input.change, shown.notes, words)
     case "import_recipe_from_url":
       return Option.some(described(proposal.importUrl(change.input.url)))
+    case "update_pantry":
+      return Option.some(describePantry(change.input.changes, words))
   }
 }

@@ -1,4 +1,13 @@
-import type { AgentFailure, Meal, SilpoReturn, Unit, McpScope } from "@refood/domain"
+import type {
+  AgentFailure,
+  Meal,
+  SilpoReturn,
+  Unit,
+  McpScope,
+  PantryChangeKind,
+  PantryPlace,
+  StapleLevel
+} from "@refood/domain"
 import type { ChangeKind, ThemeName } from "@refood/ui"
 import type { ToolKind } from "../features/chat/tools.ts"
 import type { ToolOutcome } from "../features/chat/turn.ts"
@@ -139,6 +148,8 @@ export interface Dictionary {
       readonly editNote: (text: string) => string
       readonly newNote: (text: string) => string
       readonly removeNote: (text: string) => string
+      readonly pantry: (names: string) => string
+      readonly pantryClear: (names: string) => string
       readonly importUrl: (url: string) => string
       readonly unknown: string
       readonly checkFailed: string
@@ -260,6 +271,17 @@ export interface Dictionary {
       readonly unnamed: string
       readonly empty: string
       readonly changed: string
+    }
+    readonly pantry: {
+      readonly changed: string
+      readonly contents: string
+      readonly empty: string
+      readonly count: (count: number) => string
+      readonly kinds: Readonly<Record<PantryChangeKind, string>>
+      readonly places: Readonly<Record<PantryPlace, string>>
+      readonly levels: Readonly<Record<StapleLevel, string>>
+      /** How much more was used than there was. */
+      readonly short: (amount: string) => string
     }
     readonly note: {
       readonly title: string

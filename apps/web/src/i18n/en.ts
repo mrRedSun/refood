@@ -84,6 +84,8 @@ export const en: Dictionary = {
       listWrite: "Change the shopping list",
       cartRead: "Checking Silpo",
       cartWrite: "Change the Silpo cart",
+      pantryRead: "Checking the Pantry",
+      pantryWrite: "Updating the Pantry",
       notes: "Change a kitchen note",
       other: "Make a change"
     },
@@ -137,6 +139,8 @@ export const en: Dictionary = {
         cartRead: "Popping over to Silpo",
         cartWrite: "Busy with the Silpo cart",
         notes: "Scribbling on a kitchen note",
+        pantryRead: "Peeking into the cupboards",
+        pantryWrite: "Putting the shopping away",
         other: "Pottering about the kitchen"
       },
       seconds: (seconds) => `${String(seconds)} s`
@@ -187,6 +191,8 @@ export const en: Dictionary = {
       editNote: (text) => `Change the note “${text}”`,
       newNote: (text) => `New text: ${text}`,
       removeNote: (text) => `Delete the note “${text}”`,
+      pantry: (names) => `Change the Pantry: ${names}`,
+      pantryClear: (names) => `Clear from the Pantry: ${names}`,
       importUrl: (url) => `Import the recipe from ${url}`,
       unknown: "The app can't show what this would change, so it can't be applied here.",
       checkFailed: "Couldn't check what this would change."
@@ -321,6 +327,16 @@ export const en: Dictionary = {
       unnamed: "A product Silpo gave no name for",
       empty: "Nothing changed in the cart.",
       changed: "Silpo cart updated"
+    },
+    pantry: {
+      changed: "Pantry updated",
+      contents: "In the Pantry",
+      empty: "The Pantry is empty.",
+      count: (count) => countOf("en", count, { one: "item", other: "items" }),
+      kinds: { added: "Added", used: "Used", set: "Changed", removed: "Removed" },
+      places: { fridge: "Fridge", freezer: "Freezer", pantry: "Cupboard", spices: "Spices" },
+      levels: { onHand: "On hand", low: "Low", out: "Out" },
+      short: (amount) => `${amount} more was used than there was`
     },
     note: {
       title: "Kitchen note",

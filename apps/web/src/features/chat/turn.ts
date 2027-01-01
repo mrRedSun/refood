@@ -465,7 +465,7 @@ export const cardChange = (turn: AgentTurn, cardId: ChatCardId): "none" | "photo
 /** The tools that changed something, show no card of their own and name no dish. */
 export const changedWithoutCard = (turn: AgentTurn): readonly string[] => {
   const carded =
-    /^(create_recipe|update_recipe$|set_recipe_photo|restore_recipe|update_kitchen_notes|silpo_sync_cart|import_)/u
+    /^(create_recipe|update_recipe$|set_recipe_photo|restore_recipe|update_kitchen_notes|update_pantry|silpo_sync_cart|import_)/u
   return turn.tools
     .filter((run) => Option.contains(run.outcome, "succeeded") && run.changes.length === 0)
     .map((run) => run.tool)
