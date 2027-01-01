@@ -216,17 +216,19 @@ const describeCart = (
     ...shown.products,
     ...matches.flatMap((match) => match.candidates).map((product) => [product.productId, product.title] as const)
   ])
-  const parts = items.flatMap(({ productId, quantity }) => {
+  const proposal = t.chat.proposal
+  const named = items.flatMap(({ productId, quantity }) => {
     const title = titles.get(productId)
-    if (title === undefined) return []
-    return [
-      quantity === 0
-        ? t.chat.proposal.cartRemove(title)
-        : t.chat.proposal.cartSet(title, formatNumber(locale, quantity))
-    ]
+    return title === undefined ? [] : [{ title, quantity }]
   })
   // One unnamed product would be changed without the Member seeing it.
-  return parts.length === items.length ? Option.some(described(t.chat.proposal.cart(parts.join(", ")))) : Option.none()
+  if (named.length !== items.length) return Option.none()
+  // The lines name every product, removals first, so the button itself stays short.
+  const removed = named.filter(({ quantity }) => quantity === 0).map(({ title }) => proposal.cartRemoved(title))
+  const set = named
+    .filter(({ quantity }) => quantity !== 0)
+    .map(({ title, quantity }) => proposal.cartAmount(title, formatNumber(locale, quantity)))
+  return Option.some(described(set.length === 0 ? proposal.cartClear : proposal.cartChange, ...removed, ...set))
 }
 
 type NoteChange = Extract<ProposedChange, { readonly tool: "update_kitchen_notes" }>["input"]["change"]

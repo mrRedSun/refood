@@ -163,9 +163,13 @@ export interface Dictionary {
       readonly listChange: (names: string) => string
       readonly removed: (name: string) => string
       readonly added: (name: string) => string
-      readonly cart: (changes: string) => string
-      readonly cartRemove: (product: string) => string
-      readonly cartSet: (product: string, quantity: string) => string
+      /** The button of a cart change whose products the lines above it name. */
+      readonly cartChange: string
+      /** The same when the change only removes products. */
+      readonly cartClear: string
+      readonly cartRemoved: (product: string) => string
+      /** A product the change puts in the cart, with the quantity it will have there. */
+      readonly cartAmount: (product: string, quantity: string) => string
       readonly addNote: (text: string) => string
       readonly editNote: (text: string) => string
       readonly newNote: (text: string) => string

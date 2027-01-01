@@ -80,32 +80,58 @@ describe("a proposed change", () => {
       "Plan “Borshch”: Dinner, Tuesday, January 5"
     ],
     ["update_shopping_list_items", { ...list, items: [] }, "Remove from the list: Milk"],
-    ["silpo_sync_cart", { items: [{ productId: "plain", quantity: 0 }] }, "Silpo cart: remove “Plain milk”"],
-    [
-      "silpo_sync_cart",
-      { items: [{ productId: "plain", quantity: 3, companyId: "co-1", branchId: "br-1" }] },
-      "Silpo cart: “Plain milk” × 3"
-    ],
-    [
-      "silpo_sync_cart",
-      {
-        items: [
-          { productId: "salmon", quantity: 0 },
-          { productId: "plain", quantity: 3 }
-        ]
-      },
-      "Silpo cart: remove “Salmon fillet”, “Plain milk” × 3"
-    ],
-    [
-      "silpo_sync_cart",
-      { items: [{ productId: "plain", quantity: 0 }], mode: "set" },
-      "Silpo cart: remove “Plain milk”"
-    ],
     ["update_kitchen_notes", { change: { _tag: "Add", text: "No nuts" } }, "Save the note “No nuts”"],
     ["update_kitchen_notes", { change: { _tag: "Remove", id: noteId, version: 1 } }, "Delete the note “No pork”"],
     ["import_recipe_from_url", { url: "https://example.org/soup" }, "Import the recipe from https://example.org/soup"]
   ])("names the target of %s", (tool, input, label) => {
     expect(describeIn(tool, input)?.label).toBe(label)
+  })
+
+  it.each([
+    [{ items: [{ productId: "plain", quantity: 0 }] }, "Remove from the Silpo cart", ["Remove: Plain milk"]],
+    [
+      { items: [{ productId: "plain", quantity: 0 }], mode: "set" },
+      "Remove from the Silpo cart",
+      ["Remove: Plain milk"]
+    ],
+    [
+      { items: [{ productId: "plain", quantity: 3, companyId: "co-1", branchId: "br-1" }] },
+      "Change the Silpo cart",
+      ["Plain milk: 3 in the cart"]
+    ],
+    [
+      {
+        items: [
+          { productId: "plain", quantity: 1.5 },
+          { productId: "salmon", quantity: 0 }
+        ]
+      },
+      "Change the Silpo cart",
+      ["Remove: Salmon fillet", "Plain milk: 1.5 in the cart"]
+    ]
+  ])("keeps a cart change's button short and names each product above it", (input, label, lines) => {
+    expect(describeIn("silpo_sync_cart", input)).toEqual({ label, lines })
+  })
+
+  it("names all twelve products of a large cart change, in Ukrainian", () => {
+    const titles = Array.from({ length: 12 }, (_, index) => `Продукт ${String(index + 1)}`)
+    const products = new Map(titles.map((title, index) => [SilpoProductId.make(`p${String(index)}`), title]))
+    const items = titles.map((_, index) => ({ productId: `p${String(index)}`, quantity: index % 3 === 0 ? 0 : index }))
+    const change = Option.getOrThrow(parseProposal({ tool: "silpo_sync_cart", input: { items } }))
+    const description = Option.getOrThrow(
+      describeChange(change, known, { notes: new Map(), suggestions: new Map(), products }, { t: uk, locale: "uk" })
+    )
+    expect(description.label).toBe("Змінити кошик Сільпо")
+    expect(description.lines).toHaveLength(12)
+    for (const title of titles)
+      expect(description.lines.some((line) => line.startsWith(`${title}:`) || line.endsWith(` ${title}`))).toBe(true)
+    expect(description.lines.slice(0, 4)).toEqual([
+      "Прибрати: Продукт 1",
+      "Прибрати: Продукт 4",
+      "Прибрати: Продукт 7",
+      "Прибрати: Продукт 10"
+    ])
+    expect(description.lines[4]).toBe("Продукт 2: 1 у кошику")
   })
 
   it("names the week whose shopping list it rebuilds, and warns what that drops", () => {
