@@ -7,7 +7,8 @@
 //   read -rs MODEL_API_KEY && export MODEL_API_KEY && pnpm pantry:eval
 //
 // EVAL_CONCURRENCY (default 6) sentences run at a time, each given up after EVAL_PATIENCE_SECONDS
-// (default 60). EVAL_ONLY keeps the sentences whose text holds it.
+// (default 60). EVAL_ONLY keeps the sentences whose text holds it,
+// and EVAL_REPEAT asks each of them that many times.
 import { Config, Duration, Effect, Layer, Logger, Option } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
@@ -22,11 +23,14 @@ const program = Effect.gen(function* () {
   const concurrency = yield* Config.Int("EVAL_CONCURRENCY").pipe(Config.withDefault(6))
   const patience = yield* Config.Int("EVAL_PATIENCE_SECONDS").pipe(Config.withDefault(60))
   const only = yield* Config.String("EVAL_ONLY").pipe(Config.withDefault(""))
+  const repeat = yield* Config.Int("EVAL_REPEAT").pipe(Config.withDefault(1))
   console.log(
     `Model ${settings.primary.model}, reasoning effort ${Option.getOrElse(settings.primary.reasoningEffort, () => "the provider's default")}`
   )
   const judged = yield* Effect.forEach(
-    cases.filter((asked) => asked.message.includes(only)),
+    cases
+      .filter((asked) => asked.message.includes(only))
+      .flatMap((asked) => Array.from({ length: Math.max(1, repeat) }, () => asked)),
     (asked) =>
       judge(Model, asked, Duration.seconds(patience)).pipe(
         Effect.tap((result) =>

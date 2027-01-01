@@ -68,7 +68,7 @@ const matterOf = (name: string): Option.Option<Matter> =>
   Option.map(Option.fromNullishOr(matters.find(([pattern]) => pattern.test(name))), ([, matter]) => matter)
 
 /** Whole grams and millilitres, with a decimal only for the smallest amounts. */
-const rounded = (value: number): number => (value >= 10 ? Math.round(value) : Math.round(value * 10) / 10)
+export const roundedAmount = (value: number): number => (value >= 10 ? Math.round(value) : Math.round(value * 10) / 10)
 
 const measured = (quantity: number, unit: Unit): Option.Option<Amount> =>
   quantity >= 0.001 && quantity <= 1_000_000
@@ -93,8 +93,8 @@ export const toKitchenAmount = (amount: Amount, name: string): Option.Option<Amo
   }
   return Option.flatMap(matterOf(name), (matter) =>
     matter._tag === "Liquid"
-      ? measured(rounded(base.quantity), "ml")
-      : measured(rounded(base.quantity * matter.gramsPerMl), "g")
+      ? measured(roundedAmount(base.quantity), "ml")
+      : measured(roundedAmount(base.quantity * matter.gramsPerMl), "g")
   )
 }
 

@@ -3,6 +3,7 @@ export const pantryRules = `- Record what the Member says they bought, used or r
 - Write each name in the Member's language, in its basic form. For a food that is already listed, use its name exactly as listed.
 - Give the amount they said, in pieces, grams or millilitres. Write every field of a change, with null for what was not said.
 - A call that succeeded is recorded: never send its changes again.
+- Food bought and partly used in the same message is added once, as what is left.
 - For food that is not listed yet, give the place it is kept: fridge, freezer, pantry (a cupboard) or spices.
-- Used up or ran out: Use with "all". Part of it: Use with the amount taken. Work out a half or a third from the amount listed; when none is listed, ask how much.
+- Used up or ran out: Use with "all". Part of it: Use with the amount taken, or with the share they said: "half", "third" or "quarter". When the food has no amount listed, ask how much.
 - Before emptying several foods the Member did not name one by one, say what would go and ask.`

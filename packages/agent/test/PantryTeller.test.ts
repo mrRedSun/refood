@@ -124,4 +124,67 @@ describe("after a recorded change", () => {
       assert.notInclude(judged.problems.join(), "борошно")
     })
   )
+  const use = (name: string, used: unknown = "all") => ({ _tag: "Use", name, place: null, used })
+  const pieces = (quantity: number) => ({ quantity, unit: "piece" })
+
+  it.live.each([
+    [
+      "put a kilo of frozen peas in the freezer",
+      add("peas", 1, "kg", "freezer"),
+      [use("milk", { quantity: 200, unit: "ml" }), use("butter")]
+    ],
+    ["bought 4 apples", add("apples", 4, "piece", "pantry"), [use("salt")]],
+    ["з’їли 2 яйця і 50 г масла", use("яйця", pieces(2)), [use("молоко", { quantity: 50, unit: "ml" })]]
+  ] as const)("touches no food that %j never named", ([message, first, others]) =>
+    Effect.gen(function* () {
+      const judged = yield* replay(
+        message,
+        message.startsWith("з’їли") ? calls(first, use("вершкове масло", { quantity: 50, unit: "g" })) : calls(first),
+        ...others.map((other) => calls(other))
+      )
+      assert.deepStrictEqual(
+        judged.problems.filter((problem) => !problem.startsWith("missing /^chicken")),
+        []
+      )
+      assert.strictEqual(judged.calls.length, 1)
+    })
+  )
+
+  it.live("says nothing of a call it turned down", () =>
+    Effect.gen(function* () {
+      const judged = yield* judge(
+        scriptedModel(
+          calls(add("apples", 4, "piece", "pantry")),
+          calls(use("salt")),
+          says("I mistakenly marked salt as out and couldn't restore it.")
+        ).layer,
+        sentence("bought 4 apples"),
+        Duration.seconds(30)
+      )
+      assert.strictEqual(judged.answer, "")
+    })
+  )
+
+  it.live("records a food the message names that the first call left out, and tells the model what is in", () =>
+    Effect.gen(function* () {
+      const paprika = set("паприка", { level: "low" })
+      const model = scriptedModel(
+        calls(
+          add("сметана", 300, "g", "fridge"),
+          add("помідори", 5, "piece", "fridge"),
+          add("креветки", 400, "g", "freezer")
+        ),
+        calls(paprika),
+        says("")
+      )
+      const judged = yield* judge(
+        model.layer,
+        sentence("Купили пачку сметани 300 г, 5 помідорів і 400 г креветок в морозилку. Паприка закінчується"),
+        Duration.seconds(30)
+      )
+      assert.deepStrictEqual(judged.problems, [])
+      assert.include(model.asked[1]?.prompt ?? "", "Recorded so far:")
+      assert.include(model.asked[1]?.prompt ?? "", "Compare this with the Member's message.")
+    })
+  )
 })

@@ -90,7 +90,45 @@ const added = (name: RegExp, has: string, place?: PantryPlace): Expected => ({
   ...(place === undefined ? {} : { place })
 })
 
+// A share of an uneven amount, which code works out: asked outside a turn and in one.
+const halfCan: readonly Held[] = uk.map(([name, place, has]) => [name, place, name === "молоко" ? "1900 ml" : has])
+const halfCanEn: readonly Held[] = en.map(([name, place, has]) => [name, place, name === "milk" ? "1900 ml" : has])
+const floured: readonly Held[] = [...uk, ["борошно", "pantry", "700 g"]]
+const flouredEn: readonly Held[] = [...en, ["flour", "pantry", "700 g"]]
+
+const shares: readonly Case[] = (["tell", "chat"] as const).flatMap((via): readonly Case[] => [
+  {
+    via,
+    locale: "uk",
+    message: "Використали половину молока і 2 яйця",
+    start: halfCan,
+    after: kept(halfCan, { молоко: "950 ml", яйця: "4 piece" })
+  },
+  {
+    via,
+    locale: "en",
+    message: "we used half of the milk and 2 eggs",
+    start: halfCanEn,
+    after: kept(halfCanEn, { milk: "950 ml", eggs: "4 piece" })
+  },
+  {
+    via,
+    locale: "uk",
+    message: "пішла третина борошна",
+    start: floured,
+    after: kept(floured, { борошно: "467 g" })
+  },
+  {
+    via,
+    locale: "en",
+    message: "we used a third of the flour",
+    start: flouredEn,
+    after: kept(flouredEn, { flour: "467 g" })
+  }
+])
+
 export const cases: readonly Case[] = [
+  ...shares,
   {
     via: "tell",
     locale: "en",
@@ -199,6 +237,39 @@ export const cases: readonly Case[] = [
     after: uk.map(([name, place, has]) =>
       added(new RegExp(`^${name}$`, "iu"), has, name === "куряче філе" ? "fridge" : place)
     )
+  },
+  {
+    via: "tell",
+    locale: "uk",
+    message: "Купили пачку сметани 300 г, 5 помідорів і 400 г креветок в морозилку. Паприка закінчується",
+    start: [...uk, ["паприка", "spices", "onHand"]],
+    after: [
+      ...kept(uk),
+      { name: /^паприка$/iu, has: "low", place: "spices" },
+      added(/^сметана$/iu, "300 g", "fridge"),
+      added(/^помідори?$/iu, "5 piece"),
+      added(/^креветки$/iu, "400 g", "freezer")
+    ]
+  },
+  {
+    via: "tell",
+    locale: "en",
+    message: "bought a 300 g tub of sour cream, 5 tomatoes and 400 g of shrimp for the freezer. Paprika is running low",
+    start: [...en, ["paprika", "spices", "onHand"]],
+    after: [
+      ...kept(en),
+      { name: /^paprika$/iu, has: "low", place: "spices" },
+      added(/^sour cream$/iu, "300 g", "fridge"),
+      added(/^tomato(es)?$/iu, "5 piece"),
+      added(/shrimp/iu, "400 g", "freezer")
+    ]
+  },
+  {
+    via: "tell",
+    locale: "uk",
+    message: "купили 10 бананів, 2 вже з'їли",
+    start: uk,
+    after: [...kept(uk), added(/^банани?$/iu, "8 piece")]
   },
   { via: "tell", locale: "en", message: "how much milk do we have?", start: en, says: /1|litre|liter|l\b/iu },
   { via: "tell", locale: "uk", message: "чи є в нас яйця?", start: uk, says: /6|так/iu },
