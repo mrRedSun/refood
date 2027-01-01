@@ -1,5 +1,14 @@
 import type { McpTools } from "@refood/mcp-server"
-import { ChatThreadId, type Locale, type RecipeContent, stepParts } from "@refood/domain"
+import {
+  ChatThreadId,
+  type Locale,
+  RecipeContent,
+  referenceFoods,
+  servingTotal,
+  stepParts,
+  stepSentence,
+  type ToolCard
+} from "@refood/domain"
 import { Clock, Duration, Effect, Layer, Logger, Option, References, Schema, Stream } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { randomUUID } from "node:crypto"
@@ -70,6 +79,8 @@ export interface Measured {
   /** Answers ended here because the provider stopped sending. */
   readonly stalls: number
   readonly dishes: readonly string[]
+  /** Every card shown, a card shown again under its id replacing the earlier one. */
+  readonly cards: readonly ToolCard[]
   /** How detailed each dish came out, in the order of `dishes`. */
   readonly methods: readonly { readonly steps: number; readonly tips: number }[]
   /** The shown dishes' steps that use an ingredient, and how many of them name one by reference. */
@@ -175,7 +186,7 @@ export const measure = <R>(
     let text = ""
     let saves = 0
     const tools: string[] = []
-    const dishes = new Map<string, RecipeContent>()
+    const cards = new Map<string, ToolCard>()
     yield* Effect.flatMap(AgentRuntime, (runtime) =>
       Stream.runForEach(
         runtime.run({ viewer: owner, threadId: ChatThreadId.make(randomUUID()), ...question }),
@@ -185,10 +196,12 @@ export const measure = <R>(
             if (event._tag === "TextDelta") {
               firstText = Option.orElse(firstText, () => Option.some(after))
               text += event.text
-            } else if (event._tag === "Card" && event.card._tag === "Suggestion") {
-              firstCard = Option.orElse(firstCard, () => Option.some(after))
-              lastCard = Option.some(after)
-              dishes.set(event.id, event.card.content)
+            } else if (event._tag === "Card") {
+              cards.set(event.id, event.card)
+              if (event.card._tag === "Suggestion") {
+                firstCard = Option.orElse(firstCard, () => Option.some(after))
+                lastCard = Option.some(after)
+              }
             } else if (event._tag === "ToolFinished") {
               tools.push(`${event.tool}:${event.outcome}`)
             } else if (event._tag === "SuggestionSaved") {
@@ -206,16 +219,18 @@ export const measure = <R>(
       Effect.provide(Logger.layer([log.logger])),
       Effect.provideService(References.MinimumLogLevel, "Debug")
     )
+    const dishes = [...cards.values()].flatMap((card) => (card._tag === "Suggestion" ? [card.content] : []))
     return {
       question,
+      cards: [...cards.values()],
       firstText,
       firstCard,
       lastCard,
       end: (yield* Clock.currentTimeMillis) - started,
       outcome,
-      dishes: [...dishes.values()].map((dish) => dish.title),
-      methods: [...dishes.values()].map((dish) => ({ steps: dish.steps.length, tips: dish.tips?.length ?? 0 })),
-      steps: referencesIn([...dishes.values()]),
+      dishes: dishes.map((dish) => dish.title),
+      methods: dishes.map((dish) => ({ steps: dish.steps.length, tips: dish.tips?.length ?? 0 })),
+      steps: referencesIn(dishes),
       textLength: text.length,
       text,
       tools,
@@ -244,6 +259,41 @@ export const report = (measured: Measured): string =>
     `  steps per dish: ${measured.methods.map((method) => String(method.steps)).join(", ") || "none"}; dishes without tips: ${String(measured.methods.filter((method) => method.tips === 0).length)}`
   ].join("\n")
 
+/**
+ * A Recipe as a Member reads it on its card and page: every stored field, each step's sentence with
+ * its amounts, its uses by ingredient name, and what one serving holds.
+ */
+const readRecipe = (content: RecipeContent) => {
+  const encoded = Schema.encodeSync(RecipeContent)(content)
+  const named = (position: number) => content.ingredients[position]?.name
+  return {
+    ...encoded,
+    steps: content.steps.map((step, index) => ({
+      ...encoded.steps[index],
+      text: stepSentence(step, content.locale),
+      uses: (step.uses ?? []).map((use) => ({ ingredient: named(use.ingredient), amount: use.amount }))
+    })),
+    perServing: servingTotal(content, referenceFoods)
+  }
+}
+
+/** One line that holds what was asked, every card shown and the chef's reply, to compare models by. */
+export const recipesLine = (measured: Measured): string =>
+  `RECIPES ${JSON.stringify({
+    request: measured.question.message,
+    locale: measured.question.locale,
+    outcome: measured.outcome,
+    cards: measured.cards.map((card) =>
+      card._tag === "Suggestion" || card._tag === "Recipe"
+        ? { card: card._tag, recipe: readRecipe(card.content) }
+        : { card: card._tag }
+    ),
+    reply: measured.text
+  })
+    // JSON leaves these two bare, and some readers break a line at them.
+    .replaceAll("\u2028", "\\u2028")
+    .replaceAll("\u2029", "\\u2029")}`
+
 /** Every question, several at a time, each reported as it ends. */
 export const evaluate = <R>(
   model: Layer.Layer<LanguageModel.LanguageModel, never, R>,
@@ -253,6 +303,8 @@ export const evaluate = <R>(
     readonly print: (line: string) => void
     readonly asked?: readonly Question[]
     readonly chef?: Layer.Layer<ChefEngineSettings | ClaudeCode>
+    /** Prints a `recipesLine` after each report. */
+    readonly printRecipes?: boolean
   }
 ) =>
   Effect.forEach(
@@ -261,6 +313,9 @@ export const evaluate = <R>(
       Effect.tap(measure(model, question, options.patience, undefined, undefined, options.chef), (measured) =>
         Effect.sync(() => {
           options.print(report(measured))
+          if (options.printRecipes === true) {
+            options.print(recipesLine(measured))
+          }
         })
       ),
     { concurrency: options.concurrency }
