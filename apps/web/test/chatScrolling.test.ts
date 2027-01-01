@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { remaining, scrollsBack, travelDistance, travelMs, watchMargins } from "../src/features/chat/scrolling.ts"
+import {
+  grewOverEnd,
+  remaining,
+  scrollsBack,
+  travelDistance,
+  travelMs,
+  watchMargins
+} from "../src/features/chat/scrolling.ts"
 
 describe("the movement to the newest message", () => {
   it("is never longer than what is visible, however far the end is", () => {
@@ -21,6 +28,20 @@ describe("showing and hiding", () => {
   it("shows a third of the visible height away, and hides nearer than that", () => {
     // 800 high with 200 taken at the bottom: 600 visible, so 200 away shows and 60 away hides.
     expect(watchMargins(800, 200)).toEqual({ show: 0, hide: -140 })
+  })
+})
+
+describe("a composer that grows", () => {
+  it("takes the view with it only when the end was in view", () => {
+    // At the end 500 down; the field then grows a line of 26, and the end moves with it.
+    expect(grewOverEnd(500, 526, 26)).toBe(true)
+    expect(grewOverEnd(100, 526, 26)).toBe(false)
+    expect(grewOverEnd(470, 526, 26)).toBe(false)
+  })
+
+  it("moves nothing when it keeps its height or shrinks", () => {
+    expect(grewOverEnd(500, 500, 0)).toBe(false)
+    expect(grewOverEnd(474, 474, -26)).toBe(false)
   })
 })
 

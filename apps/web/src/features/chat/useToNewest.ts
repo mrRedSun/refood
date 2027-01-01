@@ -7,7 +7,7 @@ import { useRouter } from "@tanstack/react-router"
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react"
 import { tabPaths } from "../../app/tabs.ts"
 import type { Place } from "./place.ts"
-import { remaining, scrollsBack, travelDistance, watchMargins } from "./scrolling.ts"
+import { grewOverEnd, remaining, scrollsBack, travelDistance, watchMargins } from "./scrolling.ts"
 
 /** What the view does about the end of the conversation. */
 type Motion =
@@ -136,9 +136,14 @@ export const useToNewest = (
     }
     watch()
 
+    let held = holder.offsetHeight
     const sizes = new ResizeObserver((changed) => {
+      const grown = holder.offsetHeight - held
+      held = holder.offsetHeight
       if (changed.some((change) => change.target === holder)) watch()
-      if (!touching.current) pin(mark, motion.current)
+      if (touching.current) return
+      if (grewOverEnd(box.scrollTop, endOf(box), grown)) box.scrollTop = box.scrollHeight
+      pin(mark, motion.current)
     })
     sizes.observe(holder)
     const conversation = mark.previousElementSibling

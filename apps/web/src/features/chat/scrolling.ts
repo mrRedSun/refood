@@ -27,6 +27,12 @@ export const watchMargins = (height: number, inset: number): { readonly show: nu
   }
 }
 
+/**
+ * Whether the composer, now `grown` pixels taller, has grown over an end that was in view, so that
+ * the view has to stay with it. A reader who is anywhere higher is left where they are.
+ */
+export const grewOverEnd = (top: number, end: number, grown: number): boolean => grown > 0 && end - top - grown <= 2
+
 /** Whether a key takes the reader back up the page. */
 export const scrollsBack = (key: string, shift: boolean): boolean =>
   key === "ArrowUp" || key === "PageUp" || key === "Home" || (shift && (key === " " || key === "Tab"))

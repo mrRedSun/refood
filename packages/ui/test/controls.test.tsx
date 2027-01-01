@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { useState } from "react"
 import { describe, expect, it, vi } from "vitest"
@@ -20,7 +20,7 @@ import {
   BookOpen,
   initialOf
 } from "../src/index.ts"
-import { setupComponentTests } from "./setup.ts"
+import { onTouchDevice, setupComponentTests } from "./setup.ts"
 
 setupComponentTests()
 
@@ -73,6 +73,25 @@ describe("Composer", () => {
     await userEvent.type(field, "без цукру{Enter}")
     expect(onSend).toHaveBeenCalledExactlyOnceWith("Сирники на двох\nбез цукру")
     expect(field).toHaveProperty("value", "")
+  })
+
+  it("starts a new line on Enter on a touch device, and sends with the button", async () => {
+    onTouchDevice()
+    const onSend = vi.fn()
+    render(<ControlledComposer onSend={onSend} />)
+    await userEvent.type(screen.getByRole("textbox", { name: "Повідомлення" }), "Борщ{Enter}на двох")
+    expect(onSend).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole("button", { name: "Надіслати" }))
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("Борщ\nна двох")
+  })
+
+  it("leaves the Enter that confirms an input method's composition alone", async () => {
+    const onSend = vi.fn()
+    render(<ControlledComposer onSend={onSend} />)
+    const field = screen.getByRole("textbox", { name: "Повідомлення" })
+    await userEvent.type(field, "すし")
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true })
+    expect(onSend).not.toHaveBeenCalled()
   })
 
   it("swaps send for stop while the agent streams", () => {

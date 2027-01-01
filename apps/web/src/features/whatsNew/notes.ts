@@ -24,6 +24,20 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
+    "fixed",
+    "typing-keeps-place",
+    "Typing a message no longer drags the page down: you stay where you were reading.",
+    "Сторінка більше не сповзає вниз, поки ви друкуєте: ви лишаєтеся там, де читали."
+  ),
+  note(
+    "2027-01-01",
+    "fixed",
+    "touch-enter-new-line",
+    "On a phone or tablet, Enter in the chat field now starts a new line, and the send button sends the message.",
+    "На телефоні чи планшеті Enter у полі чату тепер починає новий рядок, а повідомлення надсилає кнопка."
+  ),
+  note(
+    "2027-01-01",
     "better",
     "food-estimates",
     "Foods missing from the reference table now get the chef's estimate after a while, marked ≈.",
