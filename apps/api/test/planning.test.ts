@@ -303,7 +303,7 @@ const PantryWritten = Schema.Struct({
 })
 const Refused = Schema.Struct({ _tag: Schema.String })
 /** What a line says, without its id. */
-const said = (items: ReadonlyArray<typeof Item.Type>) =>
+const said = (items: readonly (typeof Item.Type)[]) =>
   items.map(({ name, amount, checked, home }) => [name, amount?.quantity ?? null, checked, home ?? null])
 
 const Cards = Schema.Array(Schema.Struct({ _tag: Schema.String, items: Schema.optionalKey(Schema.Array(Schema.Json)) }))
@@ -320,10 +320,8 @@ describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
     it.effect("the Pantry is changed all at once, with versions, and undone", () =>
       Effect.gen(function* () {
         const { call, stranger } = yield* setup()
-        const change = (
-          changes: readonly unknown[],
-          who?: { readonly householdId: HouseholdId; readonly session: string }
-        ) => call("POST", "/api/pantry/changes", { changes }, who)
+        const change = (changes: readonly unknown[], who?: Effect.Success<typeof member>) =>
+          call("POST", "/api/pantry/changes", { changes }, who)
         assert.deepStrictEqual(yield* read(Pantry, yield* call("GET", "/api/pantry")), [])
 
         const added = yield* read(
