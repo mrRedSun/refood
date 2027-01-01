@@ -3,6 +3,7 @@ import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { HouseholdRequired, SessionAuth } from "./Api.ts"
 import { RevisionConflict } from "./Errors.ts"
 import { AgentCheckpointId } from "./Ids.ts"
+import { Locale } from "./Locale.ts"
 import {
   PantryAmountTooLarge,
   PantryChange,
@@ -28,6 +29,31 @@ export const PantryResult = Schema.Struct({
 })
 export type PantryResult = typeof PantryResult.Type
 
+/** What a Member says they bought, used or ran out of, and the language they are using. */
+export const PantryTell = Schema.Struct({
+  text: Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+  locale: Locale
+})
+export type PantryTell = typeof PantryTell.Type
+
+/**
+ * What came of it. `Changed` is the result of `/changes`, with the chef's words when there is
+ * something to say, such as a question about a part that was left out. `Unchanged` is the chef's
+ * short question or remark when nothing was changed.
+ */
+export const PantryTold = Schema.TaggedUnion({
+  Changed: { ...PantryResult.fields, words: Schema.OptionFromNullOr(Schema.NonEmptyString) },
+  Unchanged: { words: Schema.NonEmptyString }
+})
+export type PantryTold = typeof PantryTold.Type
+
+/** The chef could not be asked, and nothing was changed. */
+export class PantryChefUnavailable extends Schema.TaggedError<PantryChefUnavailable>()(
+  "PantryChefUnavailable",
+  {},
+  { httpApiStatus: 503 }
+) {}
+
 /** The Household's Pantry. Undo is `/api/checkpoints/:id/undo`. */
 export class PantryGroup extends HttpApiGroup.make("pantry")
   .add(
@@ -44,6 +70,11 @@ export class PantryGroup extends HttpApiGroup.make("pantry")
         PantryAmountTooLarge,
         PantryFull
       ]
+    }),
+    HttpApiEndpoint.post("tell", "/tell", {
+      payload: PantryTell,
+      success: PantryTold,
+      error: [HouseholdRequired, PantryChefUnavailable]
     })
   )
   .middleware(SessionAuth)

@@ -1,4 +1,10 @@
-import { CurrentMember, ProductMatcher, ProductMatcherUnavailable, RefoodApi } from "@refood/domain"
+import {
+  CurrentMember,
+  PantryChefUnavailable,
+  ProductMatcher,
+  ProductMatcherUnavailable,
+  RefoodApi
+} from "@refood/domain"
 import {
   addItem,
   changePantry,
@@ -141,6 +147,7 @@ const PantryHandlers = HttpApiBuilder.group(
           Effect.map(recorded(changePantry(payload.changes)), ({ checkpointId, value }) => ({ checkpointId, ...value }))
         )
       )
+      .handle("tell", () => Effect.fail(new PantryChefUnavailable()))
   })
 )
 
