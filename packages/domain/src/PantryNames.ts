@@ -210,26 +210,52 @@ const clears = (change: NamedPantryChange): boolean => {
 export const clearsMany = (changes: readonly NamedPantryChange[]): boolean =>
   changes.filter(clears).length > maxClearedAtOnce
 
+/** The names and places a change leaves written: where it found the food, and where it put it. */
+const written = (change: NamedPantryChange) => {
+  const found = { name: change.name, place: change.place }
+  return change._tag === "Set"
+    ? [found, { name: change.rename ?? change.name, place: change.moveTo ?? change.place }]
+    : [found]
+}
+
 /**
- * The foods a call would add to, or take from, once more after an earlier call of the same run did.
- * A run records one message, so such a call is the model sending it again, which would count twice.
+ * The foods a call would write again after an earlier call of the same run wrote them. A run records
+ * one message, so such a call is the model repeating or second-guessing what is already recorded.
  */
-export const repeatedPantryFoods = (
+export const rewrittenPantryFoods = (
   done: readonly NamedPantryChange[],
   next: readonly NamedPantryChange[]
-): readonly string[] =>
-  next
-    .filter(
-      (change) =>
-        (change._tag === "Add" || change._tag === "Use") &&
-        done.some(
-          (earlier) =>
-            earlier._tag === change._tag &&
-            matchNames(earlier.name, change.name) === "same" &&
-            (earlier.place === null || change.place === null || earlier.place === change.place)
-        )
+): readonly string[] => {
+  const earlier = done.flatMap(written)
+  return next
+    .filter((change) =>
+      earlier.some(
+        ({ name, place }) =>
+          matchNames(name, change.name) === "same" &&
+          (place === null || change.place === null || place === change.place)
+      )
     )
     .map((change) => change.name)
+}
+
+const onlyOtherwise = (change: NamedPantryChange): boolean => {
+  switch (change._tag) {
+    case "Add":
+    case "Use":
+      return false
+    case "Remove":
+      return true
+    case "Set":
+      return change.level !== "low" && change.rename === null && change.moveTo === null && change.amount === null
+  }
+}
+
+/**
+ * The foods of changes that `Add` or `Use` could say instead: a `Remove`, which `Use` with "all"
+ * says, and a `Set` that states no low level, new name, new place or amount left.
+ */
+export const sayableByAddOrUse = (changes: readonly NamedPantryChange[]): readonly string[] =>
+  changes.filter(onlyOtherwise).map((change) => change.name)
 
 /** Changes of several lists as what they came to, one entry for each item, in the order first touched. */
 export const mergePantryChanges = (changes: readonly PantryItemChange[]): readonly PantryItemChange[] => {

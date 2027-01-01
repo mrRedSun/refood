@@ -17,7 +17,7 @@ import {
   PhotoTarget,
   type ProposedAction,
   type RecipeImage,
-  repeatedPantryFoods,
+  rewrittenPantryFoods,
   todayAt,
   ToolCard
 } from "@refood/domain"
@@ -488,9 +488,9 @@ export class AgentRuntime extends Context.Service<
                   return { outcome: "refused", result: clearsTooMuch }
                 }
                 const asked = tool.name === updatePantryToolName ? pantryChangesIn(input) : []
-                const repeated = repeatedPantryFoods(recorded, asked)
-                if (repeated.length > 0) {
-                  return { outcome: "refused", result: alreadyRecorded(repeated) }
+                const rewritten = rewrittenPantryFoods(recorded, asked)
+                if (rewritten.length > 0) {
+                  return { outcome: "refused", result: alreadyRecorded(rewritten) }
                 }
                 // A marked turn's note goes on to `mcp-server`, which refuses it and gets it proposed.
                 if (tool.risk === "memory" && state.mark() === "unmarked" && !noteAllowed(input, message)) {

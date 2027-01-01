@@ -8,7 +8,8 @@ import {
   PantryItem,
   PantryItemId,
   planPantry,
-  repeatedPantryFoods,
+  rewrittenPantryFoods,
+  sayableByAddOrUse,
   resolvePantryChanges
 } from "../src/index.ts"
 
@@ -149,22 +150,58 @@ describe("mergePantryChanges", () => {
   })
 })
 
-describe("repeatedPantryFoods", () => {
-  const use = (name: string, place: string | null = null) => ({
-    _tag: "Use",
-    name,
-    place,
-    used: { quantity: 1, unit: "piece" }
-  })
-  const add = (name: string) => ({ _tag: "Add", name, amount: null, level: null, place: null })
+const use = (name: string, place: string | null = null) => ({
+  _tag: "Use",
+  name,
+  place,
+  used: { quantity: 1, unit: "piece" }
+})
+const add = (name: string) => ({ _tag: "Add", name, amount: null, level: null, place: null })
+const remove = (name: string) => ({ _tag: "Remove", name, place: null })
+const set = (name: string, fields: Readonly<Record<string, unknown>> = {}) => ({
+  _tag: "Set",
+  name,
+  place: null,
+  rename: null,
+  amount: null,
+  level: null,
+  moveTo: null,
+  ...fields
+})
 
-  it("names a food that an earlier call already added to, or took from", () => {
+describe("rewrittenPantryFoods", () => {
+  it("names a food an earlier call wrote, whatever the next change of it is", () => {
     const done = named([use("яйця", "fridge"), add("хліб")])
-    assert.deepStrictEqual(repeatedPantryFoods(done, named([use("Яйця"), add("хліб")])), ["Яйця", "хліб"])
+    const next = named([set("Яйця", { level: "onHand" }), remove("хліб"), add("хліб"), use("яйця")])
+    assert.deepStrictEqual(rewrittenPantryFoods(done, next), ["Яйця", "хліб", "хліб", "яйця"])
   })
 
-  it("lets through another food, another place, and another kind of change", () => {
+  it("lets through a food not written yet, and the same name in another place", () => {
     const done = named([use("eggs", "fridge")])
-    assert.deepStrictEqual(repeatedPantryFoods(done, named([use("milk"), use("eggs", "pantry"), add("eggs")])), [])
+    assert.deepStrictEqual(rewrittenPantryFoods(done, named([use("milk"), use("eggs", "pantry")])), [])
+  })
+
+  it("knows a food by the name and place a Set gave it", () => {
+    const done = named([set("milk", { place: "fridge", rename: "kefir", moveTo: "pantry" })])
+    assert.deepStrictEqual(rewrittenPantryFoods(done, named([use("kefir", "pantry")])), ["kefir"])
+  })
+})
+
+describe("sayableByAddOrUse", () => {
+  it("names a removal, and a Set that only says a food is there or is not", () => {
+    const next = named([remove("rice"), set("salt", { level: "out" }), set("oil", { level: "onHand" }), set("tea")])
+    assert.deepStrictEqual(sayableByAddOrUse(next), ["rice", "salt", "oil", "tea"])
+  })
+
+  it("lets through what only Set can say", () => {
+    const next = named([
+      set("salt", { level: "low" }),
+      set("milk", { rename: "kefir" }),
+      set("peas", { moveTo: "freezer" }),
+      set("eggs", { amount: { quantity: 3, unit: "piece" } }),
+      add("bread"),
+      use("butter")
+    ])
+    assert.deepStrictEqual(sayableByAddOrUse(next), [])
   })
 })

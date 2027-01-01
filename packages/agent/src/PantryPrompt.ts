@@ -18,6 +18,12 @@ export const pantryBlock = (items: readonly PantryItem[]): string => {
   return `## The Pantry\nWhat the Household has at home now, by place.\n${quote(byPlace)}${rest}`
 }
 
-/** What the model reads when it sends a recorded food again (`repeatedPantryFoods`). */
+const quoted = (names: readonly string[]): string => names.map((name) => JSON.stringify(name)).join(", ")
+
+/** What the model reads when it writes a recorded food again (`rewrittenPantryFoods`). */
 export const alreadyRecorded = (names: readonly string[]): string =>
-  `Refused: an earlier call already recorded ${names.map((name) => JSON.stringify(name)).join(", ")}, and this would count it twice. Nothing in this call was changed. Send only what is not recorded yet; if that is nothing, you are done.`
+  `Refused: an earlier call already recorded ${quoted(names)}, and a recorded food is not changed again. Nothing in this call was changed. Send only what is not recorded yet; if that is nothing, you are done.`
+
+/** What the model reads when a later call could be an `Add` or a `Use` (`sayableByAddOrUse`). */
+export const onlyAddOrUse = (names: readonly string[]): string =>
+  `Refused: after a recorded call, ${quoted(names)} may only be added, or used, with "all" for what ran out. Nothing in this call was changed. Send only what the Member's message says that is not recorded yet; if that is nothing, you are done.`
