@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "better",
+    "chef-one-voice",
+    "The chef's Ukrainian is cleaner: one way of addressing you, fewer odd words and no weekday that does not match its date.",
+    "Кухар пише чистішою українською: звертається однаково, рідше помиляється у словах і не плутає дні тижня з датами."
+  ),
+  note(
+    "2027-01-02",
     "new",
     "kitchen-notes-edit",
     "You can now add and edit kitchen notes in Profile yourself, and each one shows who added it and when.",

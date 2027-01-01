@@ -7,18 +7,20 @@ import {
   type RecipeContent,
   scaleRecipe,
   type Servings,
+  todayAt,
   stepSentence,
   ModelFailure,
   modelCauses,
   outageAnnotations,
   quotaAnnotations
 } from "@refood/domain"
-import { Context, Data, Duration, Effect, Layer, Option, Queue, Stream, Schema } from "effect"
+import { Context, Data, DateTime, Duration, Effect, Layer, Option, Queue, Stream, Schema } from "effect"
 import { LanguageModel, type Response, type AiError } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
 import { diagnose } from "./Diagnosis.ts"
 import { withModelSession } from "./ModelProvider.ts"
 import { quote, quotingRule } from "./Quoting.ts"
+import { makeMender } from "./Ukrainian.ts"
 import { culinary } from "./skills/culinary.ts"
 import { ukrainian } from "./skills/ukrainian.ts"
 
@@ -117,6 +119,8 @@ export class AskChef extends Context.Service<
               said: false,
               finish: undefined
             }
+            const mender = makeMender(todayAt(yield* DateTime.now))
+            const show = (text: string) => (text === "" ? Effect.void : emit(ChefEvent.cases.TextDelta.make({ text })))
             yield* model
               .streamText({
                 prompt: [
@@ -130,7 +134,7 @@ export class AskChef extends Context.Service<
                 Stream.runForEach((part) => {
                   if (part.type === "text-delta") {
                     heard.said ||= part.delta.trim() !== ""
-                    return emit(ChefEvent.cases.TextDelta.make({ text: part.delta }))
+                    return show(mender.push(part.delta))
                   }
                   if (part.type === "finish") {
                     heard.finish = part.reason
@@ -139,6 +143,8 @@ export class AskChef extends Context.Service<
                     ? Effect.fail(stop(`error in the stream: ${diagnose(part.error)}`, "modelBroken"))
                     : Effect.void
                 }),
+                // What was held back is shown even when the stream failed.
+                Effect.ensuring(Effect.suspend(() => show(mender.flush()))),
                 withModelSession(yield* random.uuidV4()),
                 OpenAiLanguageModel.withConfigOverride({ max_output_tokens: limits.maxOutputTokens })
               )

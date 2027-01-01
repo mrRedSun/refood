@@ -239,7 +239,7 @@ export const assemblePrompt = (input: PromptInput): AssembledPrompt => {
     },
     {
       role: "system",
-      content: `${householdBlock(input, ids)}\n\n${pantryBlock(input.household.pantry)}\n\n${calendar(input.today, input.locale)}\n\nThe Member's app is set to ${language}. Answer in the language they write in.`
+      content: `${householdBlock(input, ids)}\n\n${pantryBlock(input.household.pantry)}\n\n${calendar(input.today, ids.includes("ukrainian") ? "uk" : input.locale)}\n\nThe Member's app is set to ${language}. Answer in the language they write in.`
     },
     ...historyMessages(input.history, carrier.from === "earlier" ? carrier.at : -1, input.photos),
     ...input.imported.map((text): Prompt.MessageEncoded => ({ role: "user", content: quoteImported(text) })),

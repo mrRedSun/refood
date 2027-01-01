@@ -84,6 +84,7 @@ import {
 } from "./PromptAssembly.ts"
 import { awaitsTap } from "./Taps.ts"
 import { stoppedWords } from "./TurnBudget.ts"
+import { makeMender, polish, repairScripts, repairStrings } from "./Ukrainian.ts"
 import { dishFrom, linkedSave, readSuggestion, type Refusal, suggestTool, suggestToolName } from "./Suggestion.ts"
 
 export interface TurnLimits {
@@ -201,6 +202,14 @@ const turnState = () => {
     }
   }
 }
+
+/** The arguments of a call that rewrites a Recipe, with its words repaired. */
+const worded = (tool: string, input: Schema.Json): Schema.Json => {
+  const repaired = tool === "update_recipe" ? repairStrings(input) : input
+  return isJson(repaired) ? repaired : input
+}
+
+const isJson = Schema.is(Schema.Json)
 
 /** The longest tool result a model reads, and the longest reply the thread keeps. */
 const maxToolResult = 40_000
@@ -486,7 +495,7 @@ export class AgentRuntime extends Context.Service<
 
             /** Checks a suggestion and shows its card. */
             const suggest = (callId: string, input: unknown, shows: () => void): Effect.Effect<SuggestionAnswer> =>
-              Result.match(readSuggestion(input), {
+              Result.match(readSuggestion(repairStrings(input)), {
                 onFailure: (refusal) =>
                   Effect.as(logRefused(suggestToolName, refusal.problems), {
                     outcome: "failed",
@@ -610,7 +619,7 @@ export class AgentRuntime extends Context.Service<
                 }
                 // Reads run side by side, so their cards wait to be placed in the order asked.
                 const looked: ToolCard[] = []
-                const answered = yield* callTool(session, tool.name, input, emitOnce, (card) => {
+                const answered = yield* callTool(session, tool.name, worded(tool.name, input), emitOnce, (card) => {
                   count(card)
                   return tool.readOnly
                     ? Effect.sync(() => looked.push(card))
@@ -637,17 +646,24 @@ export class AgentRuntime extends Context.Service<
             const started = yield* Clock.currentTimeMillis
             const elapsed = Effect.map(Clock.currentTimeMillis, (now) => now - started)
 
-            /** Says `words` as a paragraph of the reply. */
-            const add = (words: string) =>
+            /** What the Member is shown of the reply, corrected as it is said (`Ukrainian.ts`). */
+            const mender = makeMender(todayAt(yield* DateTime.now))
+            const shown = (text: string) =>
+              text === "" ? Effect.void : emit(AgentEvent.cases.TextDelta.make({ text }))
+            const speak = (text: string) =>
               Effect.suspend(() => {
-                const text = `${state.length() > 0 ? "\n\n" : ""}${words}`
                 state.say(text)
-                return emit(AgentEvent.cases.TextDelta.make({ text }))
+                return shown(mender.push(text))
               })
+            const sayRest = Effect.suspend(() => shown(mender.flush()))
+
+            /** Says `words` as a paragraph of the reply. */
+            const add = (words: string) => Effect.suspend(() => speak(`${state.length() > 0 ? "\n\n" : ""}${words}`))
 
             /** Ends the answer: it is whole, whatever it took to get there. */
             const conclude = Effect.gen(function* () {
               state.finish()
+              yield* sayRest
               yield* release
               yield* FiberSet.awaitEmpty(lookups).pipe(Effect.timeoutOption(photoPatience))
             })
@@ -665,11 +681,11 @@ export class AgentRuntime extends Context.Service<
               elapsed,
               voice: {
                 length: state.length,
-                rewrite: state.rewrite,
-                say: (delta) => {
-                  state.say(delta)
-                  return emit(AgentEvent.cases.TextDelta.make({ text: delta }))
-                }
+                rewrite: (from, text) => {
+                  state.rewrite(from, text)
+                  mender.drop()
+                },
+                say: speak
               },
               hasCards: state.cards.any,
               drafting: {
@@ -677,8 +693,13 @@ export class AgentRuntime extends Context.Service<
                 read: ({ id, name, text }) =>
                   Option.match(writtenTitle(name, text), {
                     onNone: () => Effect.succeed(false),
-                    onSome: (title) =>
-                      Effect.as(emit(AgentEvent.cases.Writing.make({ id: placeholders.write(id, title), title })), true)
+                    onSome: (written) => {
+                      const title = repairScripts(written)
+                      return Effect.as(
+                        emit(AgentEvent.cases.Writing.make({ id: placeholders.write(id, title), title })),
+                        true
+                      )
+                    }
                   })
               },
               emit,
@@ -711,7 +732,7 @@ export class AgentRuntime extends Context.Service<
               })
             )
             // A failed turn still shows what it looked up. A stopped one has nobody to show it to.
-            yield* answered.pipe(Effect.tapError(() => release))
+            yield* answered.pipe(Effect.tapError(() => Effect.andThen(sayRest, release)))
           })
 
         /**
@@ -793,13 +814,14 @@ export class AgentRuntime extends Context.Service<
                 }
                 kept = true
                 return Effect.gen(function* () {
+                  const said = polish(reply, todayAt(yield* DateTime.now))
                   yield* stored(
                     threads.append(
                       request.viewer,
                       request.threadId,
                       ChatMessage.make({
                         author: "agent",
-                        text: state.finished() ? clip(reply, maxReply) : brokenOff(reply, maxReply),
+                        text: state.finished() ? clip(said, maxReply) : brokenOff(said, maxReply),
                         at: yield* DateTime.now,
                         holdsImported: state.mark() === "marked",
                         cards,

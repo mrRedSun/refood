@@ -4,7 +4,7 @@ import { Clock, Duration, Effect, Layer, Logger, Option, References, Schema, Str
 import type { LanguageModel } from "effect/ai"
 import { randomUUID } from "node:crypto"
 import { saveSuggestionTool } from "@refood/mcp-server"
-import { AgentRuntime } from "../../src/index.ts"
+import { AgentRuntime, type ChefEngineSettings, type ClaudeCode } from "../../src/index.ts"
 import { fakeKitchen, type fakeThreads, owner, world } from "../fakes.ts"
 
 // Asks the real chef a fixed set of questions over an empty kitchen, and measures what a Member
@@ -155,13 +155,16 @@ export const measure = <R>(
     definitions: [saveSuggestionTool({ save: () => Effect.die("unused") })]
   }).layer,
   // The thread the question is asked in; an empty one without it.
-  threads?: ReturnType<typeof fakeThreads>
+  threads?: ReturnType<typeof fakeThreads>,
+  // The engine, when not the OpenCode one the model stands behind.
+  chef?: Layer.Layer<ChefEngineSettings | ClaudeCode>
 ) =>
   Effect.gen(function* () {
     const log = turnLog()
     const { layer } = world({
       model: { layer: Layer.succeedContext(yield* Layer.build(model)), asked: [] },
       mcp,
+      ...(chef === undefined ? {} : { chef }),
       ...(threads === undefined ? {} : { threads })
     })
     const started = yield* Clock.currentTimeMillis

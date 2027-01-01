@@ -23,16 +23,20 @@
 // added), a correction of a note the Household has (that note edited or removed, none added), a
 // request for this time only (no note) and a wish in a chat that read outside text (a button, and no
 // word of failure or of a page), and prints what was saved and what the chef said in each.
+// EVAL_UKRAINIAN=1 asks 20 requests in Ukrainian and prints the slips by kind, on the engine
+// REFOOD_CHEF_ENGINE names. For the figures before a change, copy `src/Ukrainian.ts`, this script and
+// `test/support/{chef,ukrainian}Evaluation.ts` over a checkout of the older code and run it there.
 import { todayAt } from "@refood/domain"
-import { Config, DateTime, Duration, Effect, Layer, Option } from "effect"
+import { Config, DateTime, Duration, Effect, FileSystem, Layer, Option } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
-import { ModelProviderLive, ModelProviderSettings } from "../src/index.ts"
+import { ChefEngineSettings, ClaudeCode, ModelProviderLive, ModelProviderSettings } from "../src/index.ts"
 import { evaluate, questions, saveQuestions, suggestionRequests, summary } from "./support/chefEvaluation.ts"
 import { evaluateGroup, type Group } from "./support/kitchenEvaluation.ts"
 import { evaluateNotes } from "./support/notesEvaluation.ts"
 import { refusedByTool } from "./support/refusals.ts"
 import { evaluateStops } from "./support/stopEvaluation.ts"
+import { evaluateUkrainian } from "./support/ukrainianEvaluation.ts"
 
 const Model = ModelProviderLive.pipe(Layer.provide(Layer.mergeAll(FetchHttpClient.layer, SecureRandom.layerWebCrypto)))
 
@@ -56,10 +60,26 @@ const program = Effect.gen(function* () {
     remember: yield* Config.Int("EVAL_STOP_RUNS").pipe(Config.withDefault(0)),
     goOn: yield* Config.Int("EVAL_GO_ON_RUNS").pipe(Config.withDefault(0))
   }
+  const ukrainian = yield* Config.Boolean("EVAL_UKRAINIAN").pipe(Config.withDefault(false))
   const noteRuns = yield* Config.Int("EVAL_NOTE_RUNS").pipe(Config.withDefault(0))
   console.log(
     `Model ${settings.primary.model}, reasoning effort ${Option.getOrElse(settings.primary.reasoningEffort, () => "the provider's default")}`
   )
+  if (ukrainian) {
+    yield* evaluateUkrainian(Model, {
+      chef: Layer.merge(ChefEngineSettings.layer, ClaudeCode.layer).pipe(
+        Layer.provide(FileSystem.layerNoop({})),
+        Layer.orDie
+      ),
+      concurrency,
+      patience: Duration.seconds(patience),
+      today: todayAt(yield* DateTime.now),
+      print: (line) => {
+        console.log(line)
+      }
+    })
+    return 0
+  }
   if (noteRuns > 0) {
     yield* evaluateNotes(Model, {
       runs: noteRuns,
