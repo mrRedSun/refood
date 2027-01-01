@@ -2,6 +2,7 @@ import { NodeFileSystem, NodeHttpServer, NodeServices } from "@effect/platform-n
 import {
   AgentRuntime,
   AskChef,
+  FoodEstimatorLive,
   PantryTeller,
   ModelProviderLive,
   ModelProviderSettings,
@@ -18,6 +19,7 @@ import {
   HouseholdRepositoryLive,
   ImportJobStoreLive,
   InviteRepositoryLive,
+  KnownFoodsLive,
   McpAuthRepositoryLive,
   MemberRepositoryLive,
   PhotoLookupStoreLive,
@@ -48,6 +50,7 @@ import type { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, type HttpClient, HttpRouter, HttpServer } from "effect/http"
 import { createServer } from "node:http"
+import { FoodEstimateSchedule } from "./FoodEstimates.ts"
 import { Faults } from "./health/Faults.ts"
 import { probesWith } from "./health/Probes.ts"
 import { ServiceHealthRoutes } from "./health/ServiceHealth.ts"
@@ -128,10 +131,11 @@ const repositoriesWith = (media: ReturnType<typeof mediaWith>) =>
     TranslationCacheAccess.layer,
     SilpoLive,
     SuggestionStoreLive,
+    KnownFoodsLive,
     Layer.mergeAll(DishPhotosLive, PhotoRetries, RecipePhotos.layer).pipe(
       Layer.provide([media, MediaSettingsLive, PhotoLookupStoreLive])
     ),
-    PlanningAccess.layer.pipe(Layer.provide(HouseholdRepositoryLive)),
+    PlanningAccess.layer.pipe(Layer.provide([HouseholdRepositoryLive, KnownFoodsLive])),
     HouseholdData.layer,
     MediaAccess.layer,
     AvatarRepositoryLive,
@@ -183,6 +187,7 @@ const ModelFeatures = Layer.mergeAll(
   ImportsLive,
   AskChef.layer,
   ProductMatcherLive,
+  FoodEstimatorLive,
   RecipeTranslations.layer.pipe(Layer.provideMerge(TranslationLimiter.layer), Layer.provideMerge(RecipeTranslatorLive))
 )
 
@@ -234,6 +239,7 @@ const StartLine = Layer.effectDiscard(
 export const makeServer = <E>(parts: ServiceParts<E>) =>
   HttpRouter.serve(AppRoutes, { disableListenLog: true }).pipe(
     Layer.merge(StartLine),
+    Layer.merge(FoodEstimateSchedule),
     Layer.provideMerge(NodeServer),
     Layer.provide(servicesWith(parts))
   )
