@@ -1,8 +1,9 @@
-import { ingredientNutrition, referenceFoods, type RecipeContent, energyFigure } from "@refood/domain"
+import { ingredientNutrition, type RecipeContent, energyFigure } from "@refood/domain"
 import { Option } from "effect"
 import type { ReactNode } from "react"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import type { RecipePhoto } from "../api/RecipeApi.ts"
+import { useFoods } from "../../foods/Foods.tsx"
 import { countedIngredients, perServing } from "../model/library.ts"
 import { PhotoCreditLine } from "../views/shared.tsx"
 
@@ -27,6 +28,7 @@ export const Notes = ({
   readonly counted: RecipeContent
   readonly photo: Option.Option<RecipePhoto>
 }) => {
+  const foods = useFoods()
   const { t, locale } = useI18n()
   const words = t.kitchen.history.details
   const facts = t.kitchen.facts
@@ -54,16 +56,14 @@ export const Notes = ({
           <p lang={lang}>{content.storage}</p>
         </Note>
       )}
-      {Option.match(perServing(counted), {
+      {Option.match(perServing(counted, foods), {
         onNone: () => null,
         onSome: (serving) => {
           const energy = energyFigure(locale, serving)
           // Named as the list on screen names them, which may be a translation.
           const uncounted = content.ingredients.flatMap((ingredient, index) => {
             const line = counted.ingredients[index]
-            return line !== undefined && ingredientNutrition(line, referenceFoods)._tag === "Uncounted"
-              ? [ingredient.name]
-              : []
+            return line !== undefined && ingredientNutrition(line, foods)._tag === "Uncounted" ? [ingredient.name] : []
           })
           return (
             <Note title={facts.perServing}>

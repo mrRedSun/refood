@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
     "better",
+    "food-estimates",
+    "Foods missing from the reference table now get the chef's estimate after a while, marked ≈.",
+    "Продукти, яких немає в довідковій таблиці, згодом отримують приблизну оцінку від шефа з позначкою ≈."
+  ),
+  note(
+    "2027-01-01",
+    "better",
     "cart-against-plan",
     "The chef fills the Silpo cart faster and checks it against your meals and the Pantry.",
     "Шеф швидше наповнює кошик Сільпо і звіряє його з меню та коморою."

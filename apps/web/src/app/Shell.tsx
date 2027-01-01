@@ -2,6 +2,7 @@ import { BookOpen, CalendarDays, MessageCircle, Refrigerator, TabBar, User, type
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
 import { useEffect, type ReactNode } from "react"
 import { ChatSessionProvider } from "../features/chat/ChatSession.tsx"
+import { FoodsProvider } from "../features/foods/Foods.tsx"
 import { InstallCard } from "../features/install/InstallCard.tsx"
 import { PantryReports } from "../features/pantry/PantryReports.tsx"
 import { SilpoReturnNotice } from "../features/silpo/SilpoReturnNotice.tsx"
@@ -35,7 +36,9 @@ const Signed = ({ children }: { readonly children: ReactNode }) => {
       <PantryReports />
       <KeptProvider>
         <ChatSessionProvider member={member.id}>
-          <WhatsNewProvider>{children}</WhatsNewProvider>
+          <WhatsNewProvider>
+            <FoodsProvider>{children}</FoodsProvider>
+          </WhatsNewProvider>
         </ChatSessionProvider>
       </KeptProvider>
     </NoticesProvider>

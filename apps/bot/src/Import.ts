@@ -1,4 +1,4 @@
-import { type ImportSource, type ImportStage, type Locale, outageText } from "@refood/domain"
+import { type ImportSource, type ImportStage, type Locale, outageText, KnownFoods } from "@refood/domain"
 import { ImportJob, type ImportUpdate, toRecipeContent } from "@refood/importer"
 import { Context, Effect, FileSystem, Layer, Option, Semaphore, Stream } from "effect"
 import { renderRecipeCard } from "./Card.ts"
@@ -51,6 +51,7 @@ export class Imports extends Context.Service<
         const writes = yield* HouseholdWrites
         const files = yield* FileSystem.FileSystem
         const api = yield* TelegramApi
+        const foods = yield* KnownFoods
         const permits = yield* Semaphore.make(limits.concurrent)
         const withApi = Effect.provideService(TelegramApi, api)
 
@@ -104,12 +105,13 @@ export class Imports extends Context.Service<
             return { html: escapeHtml([text.importFailed[reason], ...limit].join(" ")), buttons: [] }
           }
           const content = toRecipeContent(update.draft)
+          const known = yield* foods.forLines(update.draft.ingredients)
           if (Option.isNone(content)) {
-            return { html: renderRecipeCard(update.draft, locale, text.notSavedServings), buttons: [] }
+            return { html: renderRecipeCard(update.draft, locale, text.notSavedServings, known), buttons: [] }
           }
           const checkpoint = yield* writes.saveRecipe(actor, content.value)
           return {
-            html: renderRecipeCard(update.draft, locale, text.saved),
+            html: renderRecipeCard(update.draft, locale, text.saved, known),
             buttons: [{ text: text.undo, data: `u:${checkpoint}` }]
           }
         })

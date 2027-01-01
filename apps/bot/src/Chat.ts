@@ -8,7 +8,8 @@ import {
   type Locale,
   type ProposedAction,
   type ChatCardId,
-  type RecipeId
+  type RecipeId,
+  KnownFoods
 } from "@refood/domain"
 import { Context, Deferred, Duration, Effect, Layer, Option, Stream } from "effect"
 import { cardText, photoCaption, renderRecipeMessages, searchesText } from "./Card.ts"
@@ -75,6 +76,7 @@ export class Chats extends Context.Service<
       const agent = yield* ChatAgent
       const photos = yield* CardPhotos
       const api = yield* TelegramApi
+      const foods = yield* KnownFoods
       const withApi = Effect.provideService(TelegramApi, api)
       // Proposed changes waiting for a tap. Bounded and in memory: a restart forgets them.
       const proposals = new Map<string, { readonly memberId: string; readonly action: ProposedAction }>()
@@ -160,7 +162,8 @@ export class Chats extends Context.Service<
             card._tag === "Suggestion" && Option.isNone(card.savedAs)
               ? [{ text: messages[locale].save, data: `s:${id}` }]
               : []
-          const parts = renderRecipeMessages(card.content, locale)
+          const known = yield* foods.forLines(card.content.ingredients)
+          const parts = renderRecipeMessages(card.content, locale, known)
           for (const [index, part] of parts.entries()) {
             yield* withApi(reply(to, part, index === parts.length - 1 ? buttons : []))
           }
