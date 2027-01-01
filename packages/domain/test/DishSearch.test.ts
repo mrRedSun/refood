@@ -55,7 +55,7 @@ describe("the chef's plain dish names", () => {
     [["Cod Gratin", "cod gratin", "Parmesan cod"], ["Cod Gratin"]],
     [[7, "", "тріска", "a\nb", "x".repeat(61), "fish cakes"], ["fish cakes"]]
   ])("keeps up to two usable plainer names of %j", (plainer, kept) => {
-    assert.deepStrictEqual(dishOf("Cod", { en: "parmesan cod", plainer }).plainer, kept)
+    assert.deepStrictEqual<readonly string[] | undefined>(dishOf("Cod", { en: "parmesan cod", plainer }).plainer, kept)
   })
 
   it("has no plainer names when none can be used", () => {

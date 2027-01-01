@@ -23,6 +23,7 @@ import {
   openverseLicense,
   PhotoSearch,
   PhotoSearchSettings,
+  photoSourceTimeout,
   type PhotoUse,
   type TransportResponse
 } from "../src/index.ts"
@@ -65,8 +66,11 @@ const json = (value: unknown): Answer => ({ body: JSON.stringify(value) })
 /** MediaWiki reports a refusal as `error` with status 200, as Commons does when its search is busy. */
 const refusal = (code: string): Answer => json({ error: { code, info: "Search is currently too busy." } })
 
-/** One answer, or several given in turn with the last one for every later request. */
-type InTurn = Answer | readonly Answer[]
+/**
+ * One answer, several given in turn with the last one for every later request, or one chosen by
+ * what the request asks for.
+ */
+type InTurn = Answer | readonly Answer[] | ((url: URL) => Answer)
 
 interface Answers {
   readonly commonsSearch?: InTurn
@@ -107,7 +111,7 @@ const pixabayPhoto = (id: number, heading: string | null, extra: Readonly<Record
 
 const pixabayFound = (...hits: readonly unknown[]): Answer => json({ total: hits.length, totalHits: hits.length, hits })
 
-const defaults: Required<Answers> = {
+const defaults: Readonly<Record<keyof Answers, Answer | readonly Answer[]>> = {
   commonsSearch: goodSearch,
   commonsTitles: json({ query: { pages: [commonsPage("Linked.jpg", "cc0", "")] } }),
   // Unless a test gives its own, the article is titled after whatever was searched for.
@@ -121,7 +125,7 @@ const defaults: Required<Answers> = {
   pixabayPhoto: pixabayFound(pixabayPhoto(11, "Bowl of borscht Photo"))
 }
 
-const isList = (answer: InTurn): answer is readonly Answer[] => Array.isArray(answer)
+const isList = (answer: Answer | readonly Answer[]): answer is readonly Answer[] => Array.isArray(answer)
 
 const sourceOf = (url: URL): keyof Answers => {
   if (url.hostname === "commons.wikimedia.org") {
@@ -211,7 +215,8 @@ const setup = (
       const given =
         answers[source] ??
         (source === "wikipedia" ? articles([url.searchParams.get("gsrsearch") ?? "", "Linked.jpg"]) : defaults[source])
-      const answer = isList(given) ? (given[Math.min(turn, given.length - 1)] ?? "hang") : given
+      const chosen = typeof given === "function" ? given(url) : given
+      const answer = isList(chosen) ? (chosen[Math.min(turn, chosen.length - 1)] ?? "hang") : chosen
       if (answer === "broken") {
         return Effect.fail(
           new HttpClientError.HttpClientError({ reason: new HttpClientError.TransportError({ request }) })
@@ -269,7 +274,7 @@ const setup = (
 const find = (title = "Борщ") =>
   Effect.flatMap(Effect.service(PhotoSearch), (photos) => photos.find({ title }, "picker"))
 
-const names = (candidates: readonly { readonly title: string }[]) => candidates.map((candidate) => candidate.title)
+const titlesOf = (candidates: readonly { readonly title: string }[]) => candidates.map((candidate) => candidate.title)
 
 describe("license filter", () => {
   it("accepts CC0, public domain, CC BY and CC BY-SA", () => {
@@ -323,7 +328,7 @@ describe("PhotoSearch", () => {
     return Effect.gen(function* () {
       const result = yield* find()
       assert.deepStrictEqual(result.unavailable, [])
-      assert.deepStrictEqual(names(result.candidates), ["Linked.jpg", "Search.jpg", "Borscht"])
+      assert.deepStrictEqual(titlesOf(result.candidates), ["Linked.jpg", "Search.jpg", "Borscht"])
       assert.deepStrictEqual(result.candidates[1]?.credit, {
         license: "CC-BY-SA",
         sourceUrl: "https://commons.wikimedia.org/wiki/File:Search.jpg",
@@ -369,6 +374,7 @@ describe("PhotoSearch", () => {
     return Effect.gen(function* () {
       assert.deepStrictEqual(yield* find(), {
         candidates: [],
+        fitting: [],
         unavailable: [],
         englishOnly: [],
         retryAfter: Duration.zero
@@ -426,7 +432,7 @@ describe("PhotoSearch", () => {
       return Effect.gen(function* () {
         const result = yield* findPatiently
         assert.deepStrictEqual(result.unavailable, [])
-        assert.include(names(result.candidates), "Search.jpg")
+        assert.include(titlesOf(result.candidates), "Search.jpg")
         assert.strictEqual(commonsSearches(requests), 2)
       }).pipe(Effect.provide(layer))
     })
@@ -444,7 +450,7 @@ describe("PhotoSearch", () => {
       const result = yield* Fiber.join(fiber)
       assert.deepStrictEqual(seen, [1, 2, 3, 4, 4])
       assert.deepStrictEqual(result.unavailable, ["wikimediaCommons"])
-      assert.deepStrictEqual(names(result.candidates), ["Linked.jpg", "Borscht"])
+      assert.deepStrictEqual(titlesOf(result.candidates), ["Linked.jpg", "Borscht"])
     }).pipe(Effect.provide(layer))
   })
 
@@ -1055,7 +1061,7 @@ describe("PhotoSearch with a Pixabay key", () => {
     })
     return Effect.gen(function* () {
       const { candidates } = yield* findDish(borscht)
-      assert.deepStrictEqual(names(candidates), [
+      assert.deepStrictEqual(titlesOf(candidates), [
         "Linked.jpg",
         "Search.jpg",
         "Borscht with sour cream",
@@ -1063,7 +1069,7 @@ describe("PhotoSearch with a Pixabay key", () => {
         "Borscht",
         "Wooden table"
       ])
-      assert.notInclude(names(fittingPhotos(borscht, candidates)), "Wooden table")
+      assert.notInclude(titlesOf(fittingPhotos(borscht, candidates)), "Wooden table")
     }).pipe(Effect.provide(layer))
   })
 
@@ -1342,4 +1348,139 @@ describe("PhotoSearch with a Pixabay key", () => {
       }).pipe(Effect.provide(Layer.merge(layer, logger)), Effect.withTracer(tracer))
     })
   }
+})
+
+describe("PhotoSearch by plainer names", () => {
+  const dish: Dish = {
+    title: "Tikka turkey meatballs",
+    en: "tikka turkey meatballs",
+    plainer: ["turkey meatballs", "meatballs"]
+  }
+  /** What each source holds, by the words asked: Pixabay's headings. Nothing else has anything. */
+  const holding = (headings: Readonly<Record<string, string>>, answers: Answers = {}): Answers => ({
+    wikipedia: json({}),
+    commonsSearch: json({}),
+    openverse: json({ results: [] }),
+    theMealDb: json({ meals: null }),
+    pixabaySearch: (url) => {
+      const words = url.searchParams.get("q") ?? ""
+      const heading = headings[words]
+      return heading === undefined ? pixabayFound() : pixabayFound(pixabayPhoto(words.length, heading))
+    },
+    ...answers
+  })
+  const withSources = (answers: Answers, store = memoryAnswers()) =>
+    setup(
+      answers,
+      Option.some(Redacted.make("test-key")),
+      {},
+      Option.none(),
+      Option.some(Redacted.make("invented-pixabay-key")),
+      store
+    )
+  const lookUp = (given: Dish, use: PhotoUse = "suggestion") =>
+    Effect.flatMap(Effect.service(PhotoSearch), (photos) => photos.find(given, use))
+  /** What each source was asked, in order. */
+  const askedBy = (requests: readonly { readonly url: URL }[]) => {
+    const asked: Partial<Record<keyof Answers, string[]>> = {}
+    for (const { url } of requests) {
+      const { searchParams } = url
+      const words = searchParams.get("q") ?? searchParams.get("gsrsearch") ?? searchParams.get("s") ?? ""
+      ;(asked[sourceOf(url)] ??= []).push(words.replace("filetype:bitmap ", ""))
+    }
+    return asked
+  }
+  const names = ["tikka turkey meatballs", "turkey meatballs", "meatballs"]
+
+  it.effect("stops at the exact name when it has a fitting photo", () => {
+    const { layer, requests } = withSources(
+      holding({ "tikka turkey meatballs": "Tikka turkey meatballs Photo", meatballs: "Meatballs Photo" })
+    )
+    return Effect.gen(function* () {
+      const found = yield* lookUp(dish)
+      assert.deepStrictEqual(titlesOf(found.fitting), ["Tikka turkey meatballs"])
+      assert.deepStrictEqual(askedBy(requests).pixabaySearch, ["tikka turkey meatballs"])
+      assert.deepStrictEqual(askedBy(requests).commonsSearch, ["tikka turkey meatballs"])
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("goes on to the first plainer name, and stops there", () => {
+    const { layer, requests } = withSources(
+      holding({ "turkey meatballs": "Turkey meatballs Photo", meatballs: "Meatballs Photo" })
+    )
+    return Effect.gen(function* () {
+      const found = yield* lookUp(dish)
+      assert.deepStrictEqual(titlesOf(found.fitting), ["Turkey meatballs"])
+      assert.deepStrictEqual(askedBy(requests).pixabaySearch, names.slice(0, 2))
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("asks each source by three names at most, and Openverse by the exact one only", () => {
+    const { layer, requests } = withSources(holding({ meatballs: "Meatballs in tomato sauce Photo" }))
+    return Effect.gen(function* () {
+      const found = yield* lookUp(dish)
+      assert.deepStrictEqual(titlesOf(found.fitting), ["Meatballs in tomato sauce"])
+      assert.deepStrictEqual(askedBy(requests), {
+        wikipedia: names,
+        commonsSearch: names,
+        theMealDb: names,
+        openverse: names.slice(0, 1),
+        pixabaySearch: names
+      })
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("passes over raw food found by a plainer name", () => {
+    const { layer } = withSources(
+      holding({ "turkey meatballs": "Raw turkey meatballs Photo", meatballs: "Meatballs Photo" })
+    )
+    return Effect.gen(function* () {
+      assert.deepStrictEqual(titlesOf((yield* lookUp(dish)).fitting), ["Meatballs"])
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("finds nothing after one search of each source for a dish with no plainer names", () => {
+    const { layer, requests } = withSources(holding({ meatballs: "Meatballs Photo" }))
+    return Effect.gen(function* () {
+      const found = yield* lookUp({ title: "Tikka turkey meatballs" })
+      assert.deepStrictEqual(found.fitting, [])
+      assert.deepStrictEqual(askedBy(requests).pixabaySearch, ["tikka turkey meatballs"])
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("keeps a Member's picker to the exact name", () => {
+    const { layer, requests } = withSources(holding({ meatballs: "Meatballs Photo" }))
+    return Effect.gen(function* () {
+      yield* lookUp(dish, "picker")
+      assert.deepStrictEqual(askedBy(requests).pixabaySearch, ["tikka turkey meatballs"])
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect("asks Pixabay nothing on a later try, which reads the answers kept for each name", () => {
+    const store = memoryAnswers()
+    const answers = holding({ meatballs: "Meatballs Photo" })
+    const first = withSources(answers, store)
+    const later = withSources(answers, store)
+    const never = withSources(answers)
+    return Effect.gen(function* () {
+      assert.deepStrictEqual((yield* lookUp(dish, "retry").pipe(Effect.provide(never.layer))).fitting, [])
+      assert.isUndefined(askedBy(never.requests).pixabaySearch)
+      yield* lookUp(dish).pipe(Effect.provide(first.layer))
+      const again = yield* lookUp(dish, "retry").pipe(Effect.provide(later.layer))
+      assert.deepStrictEqual(titlesOf(again.fitting), ["Meatballs"])
+      assert.isUndefined(askedBy(later.requests).pixabaySearch)
+    })
+  })
+
+  it.effect("does not wait again for a source that did not answer by an earlier name", () => {
+    const { layer, requests } = withSources(holding({ meatballs: "Meatballs Photo" }, { commonsSearch: "hang" }))
+    return Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(lookUp(dish))
+      yield* TestClock.adjust(photoSourceTimeout)
+      const found = yield* Fiber.join(fiber)
+      assert.deepStrictEqual(titlesOf(found.fitting), ["Meatballs"])
+      assert.deepStrictEqual(found.unavailable, ["wikimediaCommons"])
+      assert.strictEqual(askedBy(requests).commonsSearch?.length, 1)
+    }).pipe(Effect.provide(layer))
+  })
 })

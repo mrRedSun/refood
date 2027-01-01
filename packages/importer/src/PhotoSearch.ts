@@ -4,6 +4,7 @@ import {
   type Dish,
   fittingArticle,
   fittingPhotos,
+  fittingPlainPhotos,
   OpenverseImageId,
   type PhotoCandidate,
   type PhotoCredit,
@@ -320,6 +321,11 @@ export type PhotoUse = "picker" | "words" | "suggestion" | "retry"
 
 /** What the finder found: its candidates, and how long until a source that refused may be asked. */
 export interface Found extends PhotoSearchResult {
+  /**
+   * Those of `candidates` that show the dish: by its exact name, or, for a suggestion or a later try
+   * that found none by it, by the first plainer name that has any.
+   */
+  readonly fitting: readonly PhotoCandidate[]
   /** Zero unless every source that did not answer asked to be left alone for a while. */
   readonly retryAfter: Duration.Duration
 }
@@ -343,6 +349,23 @@ class SearchText implements Equal.Equal {
 
   [Hash.symbol](): number {
     return Hash.string(this.key)
+  }
+}
+
+/** One of the dish's names as it is looked up: what is asked, and which found photos show it. */
+interface Round {
+  /** The names Wikipedia is asked by. */
+  readonly names: readonly SearchName[]
+  /** What the other sources are asked. */
+  readonly search: SearchText
+  readonly pixabayFor: SearchText
+  /** Openverse allows ten searches a day without a registered client, so only the exact name goes there. */
+  readonly openverse: boolean
+  readonly fit: (candidates: readonly PhotoCandidate[]) => readonly PhotoCandidate[]
+  /** Pixabay's answer, those that show the dish apart from those only to choose from. */
+  readonly rank: (candidates: readonly PhotoCandidate[]) => {
+    readonly fitting: readonly PhotoCandidate[]
+    readonly others: readonly PhotoCandidate[]
   }
 }
 
@@ -741,13 +764,32 @@ export class PhotoSearch extends Context.Service<
           )
         )
 
+      const nothing = <A>() => Effect.succeed({ found: new Array<A>(), unavailable: new Array<PhotoSourceName>() })
+
+      /**
+       * `answered`, unless the source did not answer by an earlier name of this lookup: waiting for it
+       * again would use up the lookup's time.
+       */
+      const askedUnless = <A>(
+        silent: ReadonlySet<PhotoSourceName>,
+        source: PhotoSourceName,
+        effect: Effect.Effect<readonly A[], AnswerFailed>
+      ) => (silent.has(source) ? nothing<A>() : answered(source, effect))
+
       /**
        * The photos Wikipedia and TheMealDB lead to. Both name Commons files, so one request reads the
        * records of them all.
        */
-      const linked = Effect.fnUntraced(function* (names: readonly SearchName[], search: SearchText) {
+      const linked = Effect.fnUntraced(function* (
+        names: readonly SearchName[],
+        search: SearchText,
+        silent: ReadonlySet<PhotoSourceName>
+      ) {
         const [wikipedia, theMealDb] = yield* Effect.all(
-          [answered("wikipedia", wikipediaLeads(names)), answered("theMealDb", Cache.get(theMealDbLeads, search))],
+          [
+            askedUnless(silent, "wikipedia", wikipediaLeads(names)),
+            askedUnless(silent, "theMealDb", Cache.get(theMealDbLeads, search))
+          ],
           { concurrency: 2 }
         )
         const unavailable = [...wikipedia.unavailable, ...theMealDb.unavailable]
@@ -792,27 +834,29 @@ export class PhotoSearch extends Context.Service<
         pixabay: "pixabay.com"
       }
 
-      /** The answers of the sources that need no order among them, and then Pixabay's, as `use` allows. */
-      const asked = Effect.fnUntraced(function* (
-        dish: Dish,
-        use: PhotoUse,
-        search: SearchText,
-        pixabayFor: SearchText
-      ) {
+      /**
+       * What the sources have by one name. Those that need no order among them are asked at once, and
+       * then Pixabay, as `use` allows.
+       */
+      const askRound = Effect.fnUntraced(function* (round: Round, use: PhotoUse, silent: ReadonlySet<PhotoSourceName>) {
+        const { names, search, pixabayFor, fit } = round
         const others = Effect.all(
           [
-            linked(searchNames(dish), search),
-            answered("wikimediaCommons", Cache.get(commonsSearch, search)),
-            answered("openverse", Cache.get(openverseSearch, search))
+            linked(names, search, silent),
+            askedUnless(silent, "wikimediaCommons", Cache.get(commonsSearch, search)),
+            round.openverse
+              ? askedUnless(silent, "openverse", Cache.get(openverseSearch, search))
+              : nothing<PhotoCandidate>()
           ],
           { concurrency: 3 }
         )
-        const none = { found: new Array<PhotoCandidate>(), unavailable: new Array<PhotoSourceName>() }
+        const pixabayUnless = (effect: Effect.Effect<readonly PhotoCandidate[], AnswerFailed>) =>
+          askedUnless(silent, "pixabay", effect)
         switch (use) {
           case "picker":
           case "words": {
             const [[links, wikimediaCommons, openverse], pixabay] = yield* Effect.all(
-              [others, answered("pixabay", Cache.get(pixabaySearch, pixabayFor))],
+              [others, pixabayUnless(Cache.get(pixabaySearch, pixabayFor))],
               { concurrency: 2 }
             )
             return { links, wikimediaCommons, openverse, pixabay }
@@ -820,12 +864,11 @@ export class PhotoSearch extends Context.Service<
           case "suggestion":
           case "retry": {
             const [links, wikimediaCommons, openverse] = yield* others
-            const before = fittingPhotos(dish, [...links.first, ...wikimediaCommons.found])
+            const before = fit([...links.first, ...wikimediaCommons.found])
             const pixabay =
               before.length > 0
-                ? none
-                : yield* answered(
-                    "pixabay",
+                ? yield* nothing<PhotoCandidate>()
+                : yield* pixabayUnless(
                     use === "suggestion"
                       ? Cache.get(pixabaySearch, pixabayFor)
                       : pixabayPhotos(pixabayFor.text, "never")
@@ -835,14 +878,15 @@ export class PhotoSearch extends Context.Service<
         }
       })
 
-      const find = Effect.fn("PhotoSearch.find")(function* (dish: Dish, use: PhotoUse) {
-        const names = searchNames(dish)
-        // Most files and recipe collections are named in English.
-        const search = new SearchText(dish.en ?? names[0].text)
-        const pixabayFor = use === "words" ? search : new SearchText(searchWords(search.text))
-        const { links, wikimediaCommons, openverse, pixabay } = yield* asked(dish, use, search, pixabayFor)
+      /** One name's candidates, best first, those that show the dish, and who did not answer. */
+      const lookUpRound = Effect.fnUntraced(function* (
+        round: Round,
+        use: PhotoUse,
+        silent: ReadonlySet<PhotoSourceName>
+      ) {
+        const { links, wikimediaCommons, openverse, pixabay } = yield* askRound(round, use, silent)
         // Pixabay answers with whatever is near the words, so only what names the dish goes ahead.
-        const ranked = rankedPixabay(dish, pixabay.found, perSource)
+        const ranked = round.rank(pixabay.found)
         const candidates = unique([
           ...links.first,
           ...wikimediaCommons.found,
@@ -851,17 +895,54 @@ export class PhotoSearch extends Context.Service<
           ...openverse.found,
           ...ranked.others
         ])
+        const unanswered = [links, wikimediaCommons, openverse, pixabay].flatMap(({ unavailable }) => unavailable)
+        return { candidates, fitting: round.fit(candidates), unanswered }
+      })
+
+      /** The round of a plainer name, which is English and judged more strictly than the exact one. */
+      const plainRound = (name: string): Round => ({
+        names: [{ language: "en", text: name }],
+        search: new SearchText(name),
+        pixabayFor: new SearchText(searchWords(name)),
+        openverse: false,
+        fit: (candidates) => fittingPlainPhotos(name, candidates),
+        rank: (candidates) => ({ fitting: fittingPlainPhotos(name, candidates).slice(0, perSource), others: [] })
+      })
+
+      const find = Effect.fn("PhotoSearch.find")(function* (dish: Dish, use: PhotoUse) {
+        const names = searchNames(dish)
+        // Most files and recipe collections are named in English.
+        const search = new SearchText(dish.en ?? names[0].text)
+        const pixabayFor = use === "words" ? search : new SearchText(searchWords(search.text))
+        const exact: Round = {
+          names,
+          search,
+          pixabayFor,
+          openverse: true,
+          fit: (candidates) => fittingPhotos(dish, candidates),
+          rank: (candidates) => rankedPixabay(dish, candidates, perSource)
+        }
+        // A Member who looks for a photo chooses from what the exact name finds.
+        const plainer = use === "suggestion" || use === "retry" ? (dish.plainer ?? []) : []
+        let found = yield* lookUpRound(exact, use, new Set())
+        const candidates = [...found.candidates]
+        const unanswered = new Set(found.unanswered)
+        for (const name of plainer) {
+          if (found.fitting.length > 0) {
+            break
+          }
+          found = yield* lookUpRound(plainRound(name), use, unanswered)
+          candidates.push(...found.candidates)
+          found.unanswered.forEach((source) => unanswered.add(source))
+        }
         yield* Effect.forEach(candidates, (candidate) => Cache.set(remembered, candidate.ref, Option.some(candidate)), {
           discard: true
         })
-        const unanswered = new Set(
-          [links, wikimediaCommons, openverse, pixabay].flatMap(({ unavailable }) => unavailable)
-        )
         const unavailable = PhotoSourceName.literals.filter((source) => unanswered.has(source))
         const retryAfter = yield* limits.waitFor(unavailable.map((source) => hostOf[source]))
         const englishOnly: readonly PhotoSourceName[] =
           Option.isSome(settings.pixabayKey) && Option.isNone(pixabaySearchParams(pixabayFor.text)) ? ["pixabay"] : []
-        return { candidates, unavailable, englishOnly, retryAfter }
+        return { candidates: unique(candidates), fitting: found.fitting, unavailable, englishOnly, retryAfter }
       })
 
       /**
