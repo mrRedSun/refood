@@ -1,5 +1,6 @@
 import { Button, Check, Icon } from "@refood/ui"
 import { useNavigate } from "@tanstack/react-router"
+import { productTitles } from "@refood/domain"
 import { Effect, Option } from "effect"
 import { useMemo, type ReactNode } from "react"
 import { useRemote } from "../../api/useRemote.ts"
@@ -114,14 +115,7 @@ const Described = ({ turnKey, index, proposal, description }: RowProps & { reado
 const shownIn = (conversation: Conversation): Shown => {
   const cards = conversation.flatMap((entry) => (entry._tag === "Agent" ? entry.turn.cards : []))
   return {
-    products: new Map(
-      cards.flatMap(({ card }) => {
-        if (card._tag === "Products" || card._tag === "CartNames")
-          return card.products.map(({ productId, title }) => [productId, title] as const)
-        if (card._tag !== "CartChange") return []
-        return card.diff.flatMap(({ productId, title }) => (title === undefined ? [] : [[productId, title] as const]))
-      })
-    ),
+    products: productTitles(cards),
     notes: new Map(
       cards.flatMap(({ card }) => (card._tag === "KitchenNote" ? [[card.noteId, card.text] as const] : []))
     ),

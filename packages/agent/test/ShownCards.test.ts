@@ -28,8 +28,12 @@ const changed = ToolCard.cases.CartChange.make({
   diff: [{ productId: SilpoProductId.make("sku-milk"), from: 0, to: 2, unit: "pcs" }]
 })
 
+const names = ToolCard.cases.CartNames.make({
+  products: [{ productId: SilpoProductId.make("tea"), title: "Tea" }]
+})
+
 /** A Silpo that answers every search with one product, and whose cart can refuse to change. */
-const silpo = (cart: "changes" | "fails") => {
+const silpo = (cart: "changes" | "fails" | "waits") => {
   const result = (cards: ToolResult["cards"], isError = false): ToolResult => ({
     isError,
     content: isError ? { error: "SilpoUnavailable" } : {},
@@ -38,6 +42,9 @@ const silpo = (cart: "changes" | "fails") => {
   })
   const answer = (name: string, input: unknown): ToolResult => {
     if (name === "silpo_sync_cart") {
+      if (cart === "waits") {
+        return { ...result([names], true), content: { error: "TaintedTurnToolRefused" } }
+      }
       return cart === "changes" ? result([changed]) : result([], true)
     }
     return result([found(JSON.stringify(input).includes("eggs") ? "eggs" : "milk")])
@@ -64,7 +71,7 @@ const sync = ["silpo_sync_cart", { items: [] }] as const
 const shownIn = (events: readonly AgentEvent[]) =>
   events.flatMap((event) => (event._tag === "Card" ? [event.card._tag] : []))
 
-const turn = (cart: "changes" | "fails", ...scripts: readonly ReturnType<typeof says>[]) => {
+const turn = (cart: "changes" | "fails" | "waits", ...scripts: readonly ReturnType<typeof says>[]) => {
   const threads = fakeThreads()
   const { run } = world({ model: scriptedModel(...scripts), mcp: silpo(cart), threads })
   return Effect.map(run("Milk and eggs"), (events) => ({
@@ -108,6 +115,16 @@ describeEngines("the cards of a turn", () => {
       const { events } = yield* turn("fails", callsTools(search("milk")), callsTools(sync), says("It didn't work."))
 
       assert.deepStrictEqual(shownIn(events), ["Products"])
+    })
+  )
+
+  it.effect("keep the names of a proposed cart change, sent before the proposal", () =>
+    Effect.gen(function* () {
+      const { events, kept } = yield* turn("waits", callsTools(sync), says("Tap to apply."))
+      const order = tags(events).filter((tag) => tag === "Card" || tag === "Proposal")
+
+      assert.deepStrictEqual(order, ["Card", "Proposal"])
+      assert.deepStrictEqual(kept, ["CartNames", "Proposal"])
     })
   )
 

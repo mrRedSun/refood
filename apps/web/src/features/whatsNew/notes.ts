@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
+    "fixed",
+    "proposed-cart-names",
+    "A proposed Silpo cart change now names every product, so you can apply it, and Silpo lookups are no longer listed as changes.",
+    "Запропонована шефом зміна кошика називає кожен товар, тож її можна застосувати, а пошук у Сільпо вже не значиться змінами."
+  ),
+  note(
+    "2027-01-01",
     "new",
     "kitchen-notes-in-profile",
     "Profile now lists the kitchen notes the chef keeps, and you can delete any of them.",

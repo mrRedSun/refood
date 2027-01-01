@@ -101,6 +101,7 @@ describe("a proposed change", () => {
       { items: [{ productId: "plain", quantity: 0 }], mode: "set" },
       "Silpo cart: remove “Plain milk”"
     ],
+    ["silpo_sync_cart", { items: [{ productId: "plain", quantity: 2 }], mode: "fill" }, "Silpo cart: “Plain milk” × 2"],
     ["update_kitchen_notes", { change: { _tag: "Add", text: "No nuts" } }, "Save the note “No nuts”"],
     ["update_kitchen_notes", { change: { _tag: "Remove", id: noteId, version: 1 } }, "Delete the note “No pork”"],
     ["import_recipe_from_url", { url: "https://example.org/soup" }, "Import the recipe from https://example.org/soup"]
@@ -130,6 +131,7 @@ describe("a proposed change", () => {
     ["an empty slot", "remove_meal_slot", { ...slot, day: 3 }],
     ["another version of the list", "update_shopping_list_items", { ...list, version: 2, items: [] }],
     ["a cart product with no name", "silpo_sync_cart", { items: [{ productId: "other", quantity: 0 }] }],
+    ["a fill that cannot remove", "silpo_sync_cart", { items: [{ productId: "plain", quantity: 0 }], mode: "fill" }],
     [
       "a note the chat never showed",
       "update_kitchen_notes",
