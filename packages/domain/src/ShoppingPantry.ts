@@ -11,6 +11,7 @@ import {
   type PantryPlace,
   type PantryStockInput
 } from "./Pantry.ts"
+import { proposedPlace } from "./PantryPlaces.ts"
 import { PositiveQuantity } from "./Quantity.ts"
 import type { Ingredient } from "./Recipe.ts"
 import {
@@ -180,7 +181,7 @@ export const boughtProposals = (
           itemId: line.id,
           name,
           stock,
-          place: match?.place ?? (stock._tag === "Staple" ? "spices" : "pantry"),
+          place: match?.place ?? proposedPlace(name, pantry),
           joins: match !== undefined
         }
       })

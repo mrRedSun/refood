@@ -1,5 +1,5 @@
 import { sameFoodWord } from "./FoodWords.ts"
-import { pantryNameKey } from "./Pantry.ts"
+import { wordsOf } from "./Pantry.ts"
 
 // Whether a Member's own words speak of a food. It is what stands between a model and a food it was
 // never told about, so it leans towards saying no.
@@ -24,9 +24,7 @@ const filler = new Set([
 
 /** The words that can stand for a food: no numbers, and nothing shorter than "сік". */
 const wordsIn = (text: string): readonly string[] =>
-  pantryNameKey(text)
-    .split(/[^\p{L}\p{M}'-]+/u)
-    .filter((word) => word.length >= 3 && !filler.has(word))
+  wordsOf(text).filter((word) => word.length >= 3 && !/^\p{N}/u.test(word) && !filler.has(word))
 
 /** Up to this many words, one of them is enough to name a food; a longer name needs half. */
 const longestShortName = 3

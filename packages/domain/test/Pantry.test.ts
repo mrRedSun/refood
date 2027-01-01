@@ -69,10 +69,10 @@ describe("planPantry: Add", () => {
 
   it("counts ten eggs in pieces, and adds grams of them as a second item", () => {
     const eggs = plan([], add("яйця", measured(10, "piece")))
-    assert.deepStrictEqual(shown(eggs), [["Create", "яйця", "pantry", stock(measured(10, "piece"))]])
+    assert.deepStrictEqual(shown(eggs), [["Create", "Яйця", "pantry", stock(measured(10, "piece"))]])
     const current = [item(1, "яйця", measured(10, "piece"))]
     assert.deepStrictEqual(shown(plan(current, add("яйця", measured(200, "g")))), [
-      ["Create", "яйця", "pantry", stock(measured(200, "g"))]
+      ["Create", "Яйця", "pantry", stock(measured(200, "g"))]
     ])
   })
 
@@ -95,7 +95,7 @@ describe("planPantry: Add", () => {
 
   it("converts kitchen measures, and refuses one it cannot convert by naming the units", () => {
     assert.deepStrictEqual(shown(plan([], add("milk", measured(2, "cup")))), [
-      ["Create", "milk", "pantry", stock(measured(500, "ml"))]
+      ["Create", "Milk", "pantry", stock(measured(500, "ml"))]
     ])
     const refused = refusal([], add("jackfruit", measured(1, "cup")))
     assert.deepStrictEqual(

@@ -86,7 +86,7 @@ describe("resolvePantryChanges", () => {
 
   it("keeps food added without an amount as on hand, but asks how much of a measured one", () => {
     assert.deepStrictEqual(done([], { _tag: "Add", name: "хліб", amount: null, level: null, place: null }), [
-      ["Create", "хліб", "spices", staple("onHand")]
+      ["Create", "Хліб", "spices", staple("onHand")]
     ])
     assert.strictEqual(
       refused([milk], { _tag: "Add", name: "молоко", amount: null, level: null, place: null })._tag,

@@ -361,7 +361,7 @@ describe.skipIf(!hasTestDatabase)("the bot on the real agent and database", () =
         yield* deliver(message(olena, "Bought 10 eggs, 1 kg of chicken and salt.", inThread(5)))
         yield* answered(
           world,
-          "All put away.\n\nPantry updated\n• Added: eggs — 10 pcs\n• Added: chicken — 1 kg\n• Added: salt — on hand"
+          "All put away.\n\nPantry updated\n• Added: Eggs — 10 pcs\n• Added: Chicken — 1 kg\n• Added: Salt — on hand"
         )
         assert.strictEqual((yield* live).length, 3)
 

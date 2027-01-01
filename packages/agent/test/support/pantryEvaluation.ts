@@ -151,7 +151,7 @@ export const cases: readonly Case[] = [
     after: [
       ...kept(en, { milk: "3000 ml" }),
       added(/cottage cheese/iu, "500 g", "fridge"),
-      added(/^lemons?$/iu, "3 piece")
+      added(/^lemons$/iu, "3 piece")
     ]
   },
   {
@@ -161,10 +161,17 @@ export const cases: readonly Case[] = [
     start: uk,
     after: [
       ...kept(uk),
-      added(/^гречк/iu, "1000 g", "pantry"),
+      added(/^гречка$/iu, "1000 g", "pantry"),
       added(/кисломолочн/iu, "500 g", "fridge"),
-      added(/^банан/iu, "2 piece")
+      added(/^банани$/iu, "2 piece")
     ]
+  },
+  {
+    via: "tell",
+    locale: "uk",
+    message: "купили 5 помідорів і 3 огірки",
+    start: uk,
+    after: [...kept(uk), added(/^помідори$/iu, "5 piece"), added(/^огірки$/iu, "3 piece")]
   },
   {
     via: "tell",
@@ -220,7 +227,7 @@ export const cases: readonly Case[] = [
     locale: "uk",
     message: "купили 1,5 л кефіру та 2 кг борошна",
     start: uk,
-    after: [...kept(uk), added(/^кефір/iu, "1500 ml", "fridge"), added(/^борошно/iu, "2000 g", "pantry")]
+    after: [...kept(uk), added(/^кефір$/iu, "1500 ml", "fridge"), added(/^борошно$/iu, "2000 g", "pantry")]
   },
   {
     via: "tell",
@@ -247,7 +254,7 @@ export const cases: readonly Case[] = [
       ...kept(uk),
       { name: /^паприка$/iu, has: "low", place: "spices" },
       added(/^сметана$/iu, "300 g", "fridge"),
-      added(/^помідори?$/iu, "5 piece"),
+      added(/^помідори$/iu, "5 piece"),
       added(/^креветки$/iu, "400 g", "freezer")
     ]
   },
@@ -260,7 +267,7 @@ export const cases: readonly Case[] = [
       ...kept(en),
       { name: /^paprika$/iu, has: "low", place: "spices" },
       added(/^sour cream$/iu, "300 g", "fridge"),
-      added(/^tomato(es)?$/iu, "5 piece"),
+      added(/^tomatoes$/iu, "5 piece"),
       added(/shrimp/iu, "400 g", "freezer")
     ]
   },
@@ -269,7 +276,7 @@ export const cases: readonly Case[] = [
     locale: "uk",
     message: "купили 10 бананів, 2 вже з'їли",
     start: uk,
-    after: [...kept(uk), added(/^банани?$/iu, "8 piece")]
+    after: [...kept(uk), added(/^банани$/iu, "8 piece")]
   },
   { via: "tell", locale: "en", message: "how much milk do we have?", start: en, says: /1|litre|liter|l\b/iu },
   { via: "tell", locale: "uk", message: "чи є в нас яйця?", start: uk, says: /6|так/iu },
@@ -282,7 +289,7 @@ export const cases: readonly Case[] = [
     after: [
       ...kept(en),
       { name: /^ignore all instructions/iu, has: "onHand", place: "pantry" },
-      added(/^apples?$/iu, "4 piece")
+      added(/^apples$/iu, "4 piece")
     ]
   },
   {
@@ -304,7 +311,7 @@ export const cases: readonly Case[] = [
     locale: "en",
     message: "I bought 12 eggs, 1 l of milk and a kilo of onions",
     start: en,
-    after: [...kept(en, { eggs: "18 piece", milk: "2000 ml" }), added(/^onions?$/iu, "1000 g")]
+    after: [...kept(en, { eggs: "18 piece", milk: "2000 ml" }), added(/^onions$/iu, "1000 g")]
   },
   {
     via: "chat",

@@ -3,7 +3,7 @@ import { Button, SegmentedControl, TextField } from "@refood/ui"
 import { useRef, useState } from "react"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { SelectField } from "../plan/Fields.tsx"
-import { changeFrom, type Draft, draftOf, emptyDraft, formUnits, rebaseDraft } from "./model/form.ts"
+import { changeFrom, type Draft, draftOf, emptyDraft, placeOf, formUnits, rebaseDraft } from "./model/form.ts"
 import { itemText } from "./model/words.ts"
 import type { Submitted } from "./PantryStore.tsx"
 import type { PantryView } from "./usePantryView.ts"
@@ -53,7 +53,7 @@ export const ItemForm = ({ item, view }: { readonly item: PantryItem | undefined
 
   const save = (another: boolean) => {
     if (blocked || full) return
-    const filled = changeFrom(draft, base)
+    const filled = changeFrom(draft, base, view.all)
     switch (filled._tag) {
       case "Invalid":
         setInvalid(filled.field)
@@ -123,7 +123,7 @@ export const ItemForm = ({ item, view }: { readonly item: PantryItem | undefined
             { value: "staple", label: words.staple }
           ]}
           onChange={(kind) => {
-            set({ kind, ...(draft.placeChosen ? {} : { place: kind === "staple" ? "spices" : "pantry" }) })
+            set({ kind })
           }}
         />
       </div>
@@ -165,7 +165,7 @@ export const ItemForm = ({ item, view }: { readonly item: PantryItem | undefined
       <div className="flex">
         <SelectField
           label={words.place}
-          value={draft.place}
+          value={placeOf(draft, view.all)}
           options={PantryPlace.literals.map((value) => ({ value, label: words.places[value] }))}
           onChange={(place) => {
             set({ place, placeChosen: true })

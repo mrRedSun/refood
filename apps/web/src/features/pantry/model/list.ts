@@ -1,4 +1,4 @@
-import { ingredientKey, type PantryItem, PantryPlace } from "@refood/domain"
+import { type PantryItem, pantryNameKey, PantryPlace } from "@refood/domain"
 
 export interface PlaceGroup {
   readonly place: PantryPlace
@@ -11,6 +11,6 @@ export const groupByPlace = (items: readonly PantryItem[]): readonly PlaceGroup[
 
 /** The items whose name holds what was typed, whatever its case or spacing. */
 export const searchItems = (items: readonly PantryItem[], query: string): readonly PantryItem[] => {
-  const wanted = query.trim() === "" ? "" : ingredientKey(query)
-  return items.filter((item) => ingredientKey(item.name).includes(wanted))
+  const wanted = query.trim() === "" ? "" : pantryNameKey(query)
+  return items.filter((item) => pantryNameKey(item.name).includes(wanted))
 }
