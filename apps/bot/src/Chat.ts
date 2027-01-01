@@ -119,8 +119,8 @@ export class Chats extends Context.Service<
           Writing: () => turn,
           SuggestionSaved: ({ cardId, recipeId }): Turn => ({ ...turn, cards: saved(turn.cards, cardId, recipeId) }),
           Card: ({ card, id }): Turn => ({ ...turn, cards: shown(turn.cards, { id, card }) }),
-          Proposal: ({ action, cardId }): Turn => {
-            const offer = offerOf(action, turn.cards, locale)
+          Proposal: ({ action, cardId, cart }): Turn => {
+            const offer = offerOf(action, turn.cards, locale, cart)
             const offers = offer._tag === "Button" ? turn.offers : [...turn.offers, offer.text]
             if (offer._tag === "Unnamed") return { ...turn, offers }
             const data = `a:${remember(actor, action, Option.fromUndefinedOr(cardId))}`

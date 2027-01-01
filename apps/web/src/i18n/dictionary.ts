@@ -151,6 +151,32 @@ export interface Dictionary {
     readonly imported: string
     readonly proposalTitle: string
     readonly proposalHint: string
+    /** The products of a proposed cart change, on its card and in its sheet. */
+    readonly cart: {
+      readonly title: string
+      readonly details: string
+      readonly products: (count: number) => string
+      /** A heading over the products the change treats the same way. */
+      readonly groups: Readonly<Record<"Removed" | "Added" | "Changed" | "Set" | "AtLeast" | "Unchanged", string>>
+      readonly pieces: (amount: string) => string
+      readonly kilos: (amount: string) => string
+      /** What the cart held of a product that goes. */
+      readonly was: (amount: string) => string
+      readonly atLeast: (amount: string) => string
+      readonly perPiece: (price: string) => string
+      readonly perKg: (price: string) => string
+      readonly oldPrice: (price: string) => string
+      readonly bundleFrom: (amount: string, price: string) => string
+      readonly bundleEvery: (count: string, price: string) => string
+      readonly onlyLeft: (amount: string) => string
+      readonly noPrice: string
+      readonly noPhoto: string
+      readonly total: string
+      readonly unpriced: (count: number) => string
+      readonly asOf: string
+      readonly priceNote: string
+      readonly weighedNote: string
+    }
     readonly proposal: {
       readonly saveSuggestion: (title: string) => string
       readonly deleteRecipe: (title: string) => string
@@ -167,11 +193,6 @@ export interface Dictionary {
       readonly cartChange: string
       /** The same when the change only removes products. */
       readonly cartClear: string
-      readonly cartRemoved: (product: string) => string
-      /** A product the change puts in the cart, with the quantity it will have there. */
-      readonly cartAmount: (product: string, quantity: string) => string
-      /** The same for a change that only raises: the cart keeps more if it holds more. */
-      readonly cartAtLeast: (product: string, quantity: string) => string
       readonly addNote: (text: string) => string
       readonly editNote: (text: string) => string
       readonly newNote: (text: string) => string

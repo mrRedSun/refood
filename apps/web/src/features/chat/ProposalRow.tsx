@@ -1,11 +1,12 @@
 import { Button, Check, Icon } from "@refood/ui"
 import { useNavigate } from "@tanstack/react-router"
-import { productTitles } from "@refood/domain"
+import { offerOfCandidate, productTitles } from "@refood/domain"
 import { Effect, Option } from "effect"
 import { useMemo, type ReactNode } from "react"
 import { useRemote } from "../../api/useRemote.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { UndoableCard } from "../undo/UndoableCard.tsx"
+import { CartProposal } from "./cards/CartProposal.tsx"
 import { useChatSession } from "./ChatSession.tsx"
 import {
   describeChange,
@@ -70,6 +71,16 @@ const Applied = ({ proposal }: { readonly proposal: Proposal }) => {
 const Described = ({ turnKey, index, proposal, description }: RowProps & { readonly description: Description }) => {
   const { t } = useI18n()
   const { apply, undo } = useChatSession()
+  const confirm =
+    proposal.status === "applied"
+      ? Option.none()
+      : Option.some({
+          label: description.label,
+          busy: proposal.status === "applying",
+          onConfirm: () => {
+            apply(turnKey, index, proposal, description)
+          }
+        })
   return (
     <Frame applied={proposal.status === "applied"}>
       {description.lines.map((line) => (
@@ -77,20 +88,20 @@ const Described = ({ turnKey, index, proposal, description }: RowProps & { reado
           {line}
         </p>
       ))}
-      {proposal.status === "applied" ? (
-        <Applied proposal={proposal} />
-      ) : (
-        <Button
-          variant="secondary"
-          disabled={proposal.status === "applying"}
-          aria-busy={proposal.status === "applying"}
-          onClick={() => {
-            apply(turnKey, index, proposal, description)
-          }}
-        >
-          {description.label}
-        </Button>
+      {description.cart === undefined ? null : (
+        <CartProposal lines={description.cart} cardId={proposal.cardId} confirm={confirm} />
       )}
+      {proposal.status === "applied" ? <Applied proposal={proposal} /> : null}
+      {description.cart === undefined
+        ? Option.match(confirm, {
+            onNone: () => null,
+            onSome: ({ busy, label, onConfirm }) => (
+              <Button variant="secondary" disabled={busy} aria-busy={busy} onClick={onConfirm}>
+                {label}
+              </Button>
+            )
+          })
+        : null}
       {proposal.status === "failed" ? (
         <p role="alert" className="text-footnote text-danger">
           {t.chat.applyFailed}
@@ -117,6 +128,13 @@ const shownIn = (conversation: Conversation): Shown => {
   const cards = conversation.flatMap((entry) => (entry._tag === "Agent" ? entry.turn.cards : []))
   return {
     products: productTitles(cards),
+    offers: new Map(
+      cards.flatMap(({ card }) =>
+        card._tag === "Products"
+          ? card.products.map((product) => [product.productId, offerOfCandidate(product)] as const)
+          : []
+      )
+    ),
     notes: new Map(
       cards.flatMap(({ card }) => (card._tag === "KitchenNote" ? [[card.noteId, card.text] as const] : []))
     ),
@@ -132,7 +150,8 @@ const Untapped = (props: RowProps) => {
   const { conversation } = useChatSession()
   const change = useMemo(() => parseProposal(props.proposal.action), [props.proposal.action])
   const shown = useMemo(() => shownIn(conversation), [conversation])
-  const named = Option.exists(change, (parsed) => namedInChat(parsed, shown))
+  const preview = props.proposal.cart
+  const named = Option.exists(change, (parsed) => namedInChat(parsed, shown, preview))
   const query = useMemo(
     () =>
       Option.match(change, {
@@ -164,7 +183,7 @@ const Untapped = (props: RowProps) => {
       )
     case "Ready":
       return Option.match(
-        Option.flatMap(change, (parsed) => describeChange(parsed, state.value, shown, { t, locale })),
+        Option.flatMap(change, (parsed) => describeChange(parsed, state.value, shown, { t, locale }, preview)),
         {
           onNone: () =>
             // Read back with the thread and naming nothing there is now: it no longer fits.

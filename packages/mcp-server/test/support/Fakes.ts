@@ -244,7 +244,7 @@ const repositories = (world: World, scope: typeof home): Repositories => {
       setItems: unused,
       remove: unused
     },
-    products: { shownTo: () => Effect.succeed([]) },
+    products: { shownTo: () => Effect.succeed([]), proposedPhoto: () => Effect.succeedNone },
     household: Effect.die("not used by these tests")
   }
 }

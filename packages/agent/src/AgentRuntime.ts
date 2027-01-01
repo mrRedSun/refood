@@ -361,7 +361,12 @@ export class AgentRuntime extends Context.Service<
                   if (refused) {
                     // What the button names goes out before the button.
                     yield* Effect.forEach(result.cards, show, { concurrency: 1, discard: true })
-                    yield* emit(AgentEvent.cases.Proposal.make({ action: { tool: name, input } }))
+                    yield* emit(
+                      AgentEvent.cases.Proposal.make({
+                        action: { tool: name, input },
+                        ...(result.cart === undefined ? {} : { cart: result.cart })
+                      })
+                    )
                   } else {
                     yield* logToolFailure(name, isToolError(result.content) ? result.content.error : "unknown")
                   }
@@ -528,10 +533,15 @@ export class AgentRuntime extends Context.Service<
               }
               proposed.add(key)
               // Kept with the message at once, so a reload or another device offers it too.
-              const card = state.cards.put(ToolCard.cases.Proposal.make({ action: event.action, state: "waiting" }))
+              const shown = event.cart === undefined ? {} : { cart: event.cart }
+              const card = state.cards.put(
+                ToolCard.cases.Proposal.make({ action: event.action, state: "waiting", ...shown })
+              )
               return stored(threads.showCard(viewer, threadId, card)).pipe(
                 Effect.catch((error) => Effect.logWarning("A proposal was not kept", { reason: error.reason })),
-                Effect.andThen(emit(AgentEvent.cases.Proposal.make({ action: event.action, cardId: card.id })))
+                Effect.andThen(
+                  emit(AgentEvent.cases.Proposal.make({ action: event.action, cardId: card.id, ...shown }))
+                )
               )
             }
 

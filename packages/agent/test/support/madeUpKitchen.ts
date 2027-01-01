@@ -159,6 +159,7 @@ export const madeUpKitchen = (): Repositories => {
         })
     },
     products: {
+      proposedPhoto: () => Effect.succeedNone,
       shownTo: (_member, ids) =>
         Effect.succeed(
           foods.flatMap((food, index) =>

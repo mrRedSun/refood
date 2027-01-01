@@ -1,6 +1,7 @@
 import type { ChangeContext } from "@refood/db"
 import type {
   CartDiff,
+  CartPreview,
   ChatThreadId,
   DishChange,
   Locale,
@@ -28,6 +29,12 @@ export interface ToolOutput {
   readonly changes?: readonly DishChange[]
   /** What the call did to the Pantry, for a caller that answers with it. */
   readonly pantry?: readonly PantryItemChange[]
+}
+
+/** What goes with a proposal: the cards that name its target, and what a cart change shows. */
+export interface ProposalOutput {
+  readonly cards: readonly ToolCard[]
+  readonly cart?: CartPreview
 }
 
 /** What a running tool can reach, all of it bound to the caller. */
@@ -69,10 +76,10 @@ export interface ToolDefinition {
   readonly proposable: boolean
   readonly heldAfterPhoto: boolean
   /**
-   * For a refused call the Member may still tap: the cards that name what it would change. It fails
+   * For a refused call the Member may still tap: what names and shows what it would change. It fails
    * when that cannot be named, and then nothing is proposed.
    */
-  readonly proposal?: (input: unknown, context: CallContext) => Effect.Effect<readonly ToolCard[], ToolFailure>
+  readonly proposal?: (input: unknown, context: CallContext) => Effect.Effect<ProposalOutput, ToolFailure>
   readonly execute: (input: unknown, context: CallContext) => Effect.Effect<ToolOutput, ToolFailure>
 }
 
@@ -130,7 +137,7 @@ export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definiti
   readonly correction?: string
   readonly run: (input: S["Type"], context: CallContext) => Effect.Effect<ToolOutput, ToolFailure>
   /** `ToolDefinition.proposal`, over the decoded input. */
-  readonly proposal?: (input: S["Type"], context: CallContext) => Effect.Effect<readonly ToolCard[], ToolFailure>
+  readonly proposal?: (input: S["Type"], context: CallContext) => Effect.Effect<ProposalOutput, ToolFailure>
 }): ToolDefinition => {
   const { correction, proposal } = definition
   const decode = Schema.decodeUnknownEffect(definition.input)

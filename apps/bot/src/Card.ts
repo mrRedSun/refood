@@ -6,7 +6,14 @@ import {
   type Heat,
   type Ingredient,
   type Locale,
-  namedCartChange,
+  cartEstimate,
+  type CartPreview,
+  lineCost,
+  type ProductOffer,
+  proposedLines,
+  type ProposedLine,
+  type ProposedProduct,
+  type SilpoProductId,
   pantryChangeKind,
   energyFigure,
   pantryDisplayAmount,
@@ -232,25 +239,74 @@ export type Offer =
   /** A cart change with a product nobody can name, which is not to be applied. */
   | { readonly _tag: "Unnamed"; readonly text: string }
 
-export const offerOf = (action: ProposedAction, cards: readonly ChatCard[], locale: Locale): Offer => {
-  if (action.tool !== "silpo_sync_cart") return { _tag: "Button" }
+/** A proposed change's products as the reply lists them: amount, price and what it comes to. */
+const cartText = (lines: readonly ProposedLine[], locale: Locale): string => {
   const text = messages[locale]
-  const titles = productTitles(cards)
-  const amount = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 })
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 })
+  const money = new Intl.NumberFormat(locale, { style: "currency", currency: "UAH" })
+  const quantity = (value: number, offer: Option.Option<ProductOffer>): string =>
+    Option.match(offer, {
+      onNone: () => number.format(value),
+      onSome: ({ weighted }) => (weighted ? text.cartKilos : text.cartPieces)(number.format(value))
+    })
+  const line = ({ effect, offer, title }: ProposedLine): string => {
+    const of = (value: number) => quantity(value, offer)
+    const cost = effect.to === 0 ? Option.none() : Option.flatMap(offer, (found) => lineCost(found, effect.to))
+    const price = Option.match(
+      Option.filter(offer, (found) => found.price > 0),
+      {
+        onNone: () => "",
+        onSome: ({ price: one, weighted }) => ` × ${weighted ? text.cartPerKg(money.format(one)) : money.format(one)}`
+      }
+    )
+    const sum = Option.match(cost, {
+      onNone: () => "",
+      onSome: ({ kopiykas }) => ` = ${money.format(kopiykas / 100)}`
+    })
+    switch (effect._tag) {
+      case "Removed":
+        return `• ${text.cartRemove(title)}${Option.match(effect.from, {
+          onNone: () => "",
+          onSome: (from) => ` (${text.cartWas(of(from))})`
+        })}`
+      case "Added":
+        return `• ${text.cartAdd(title)} — ${of(effect.to)}${price}${sum}`
+      case "Changed":
+        return `• ${title} — ${of(effect.from)} → ${of(effect.to)}${price}${sum}`
+      case "Set":
+        return `• ${title} — ${of(effect.to)}${price}${sum}`
+      case "AtLeast":
+        return `• ${title} — ${text.cartAtLeast(of(effect.to))}${price}${sum}`
+      case "Unchanged":
+        return `• ${title} — ${text.cartUnchanged(of(effect.to))}${price}${sum}`
+    }
+  }
+  const { kopiykas, priced, unpriced } = cartEstimate(lines)
+  return [
+    text.cartProposed,
+    // Every line, however long: a product left out would be changed unseen.
+    ...lines.map(line),
+    ...(priced === 0 ? [] : [text.cartTotal(money.format(kopiykas / 100))]),
+    ...(priced > 0 && unpriced > 0 ? [text.cartUnpriced(unpriced)] : [])
+  ].join("\n")
+}
+
+export const offerOf = (
+  action: ProposedAction,
+  cards: readonly ChatCard[],
+  locale: Locale,
+  preview?: CartPreview
+): Offer => {
+  if (action.tool !== "silpo_sync_cart") return { _tag: "Button" }
+  const products = new Map<SilpoProductId, ProposedProduct>([
+    ...[...productTitles(cards)].map(([productId, title]) => [productId, { productId, title }] as const),
+    ...(preview?.products ?? []).map((product) => [product.productId, product] as const)
+  ])
   return Option.match(
-    Option.flatMap(decodeCart(action.input), (cart) => namedCartChange(cart, titles)),
+    Option.flatMap(decodeCart(action.input), (cart) => proposedLines(cart, products)),
     {
-      onNone: (): Offer => ({ _tag: "Unnamed", text: text.cartUnnamed }),
-      onSome: (named): Offer => ({
-        _tag: "Listed",
-        // Every line, however long: a product left out would be changed unseen.
-        text: [
-          text.cartProposed,
-          ...named.map(({ quantity, title }) =>
-            quantity === 0 ? `• ${text.cartRemove(title)}` : `• ${title} × ${amount.format(quantity)}`
-          )
-        ].join("\n")
-      })
+      onNone: (): Offer => ({ _tag: "Unnamed", text: messages[locale].cartUnnamed }),
+      onSome: (lines): Offer => ({ _tag: "Listed", text: cartText(lines, locale) })
     }
   )
 }

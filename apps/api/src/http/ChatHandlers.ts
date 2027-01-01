@@ -1,8 +1,16 @@
 import { AgentRuntime, AskChef } from "@refood/agent"
 import { ChatPhotoRepository, ChatThreadRepository, type HouseholdScope, SuggestionStore } from "@refood/db"
-import { ChefEvent, type ChefQuestionPayload, CurrentMember, HouseholdContextSource, RefoodApi } from "@refood/domain"
-import { deleteChatPhotos, keepChatPhoto, MediaStore } from "@refood/mcp-server"
-import { Effect, Option, Stream } from "effect"
+import {
+  ChefEvent,
+  type ChefQuestionPayload,
+  CurrentMember,
+  HouseholdContextSource,
+  MediaNotFound,
+  RefoodApi
+} from "@refood/domain"
+import { GuardedFetch } from "@refood/importer"
+import { deleteChatPhotos, HouseholdData, keepChatPhoto, MediaStore, productPhoto } from "@refood/mcp-server"
+import { Effect, Option, Semaphore, Stream } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { ApiSettings } from "../Settings.ts"
@@ -13,6 +21,9 @@ import { readUpload } from "./Upload.ts"
 
 /** The most messages a thread shows. */
 const maxMessages = 200
+
+/** Product photos fetched from Silpo at once: a proposal's sheet asks for all of its own together. */
+const productPhotosAtOnce = 6
 
 /**
  * Chat threads, turns and Ask Chef for the signed-in Member. A turn lives as long as its response:
@@ -31,6 +42,9 @@ export const ChatHandlers = HttpApiBuilder.group(
     const suggestions = yield* SuggestionStore
     const photos = { store: yield* MediaStore, records: yield* ChatPhotoRepository }
     const { maxImageBytes } = (yield* ApiSettings).media
+    const data = yield* HouseholdData
+    const fetcher = yield* GuardedFetch
+    const productPhotos = yield* Semaphore.make(productPhotosAtOnce)
 
     const viewer = Effect.flatMap(Effect.service(CurrentMember), householdScope)
 
@@ -85,6 +99,27 @@ export const ChatHandlers = HttpApiBuilder.group(
           yield* deleteChatPhotos(photos, params.id)
           return HttpServerResponse.empty({ status: 204 })
         }).pipe(Effect.catchTag("ChatStoreUnavailable", Effect.die))
+      )
+      .handle("proposalPhoto", ({ params }) =>
+        Effect.gen(function* () {
+          const scope = yield* viewer
+          const { products } = yield* data.forScope(scope)
+          const address = yield* products.proposedPhoto(scope.memberId, params.cardId, params.productId)
+          const bytes = yield* Option.match(address, {
+            onNone: () => Effect.succeedNone,
+            onSome: (found) =>
+              productPhotos.withPermit(Effect.provideService(productPhoto(found), GuardedFetch, fetcher))
+          })
+          return HttpServerResponse.uint8Array(yield* Effect.fromOption(bytes, () => new MediaNotFound()), {
+            contentType: "image/webp",
+            // A proposal's card never changes, so a browser may keep its photo for a day.
+            headers: {
+              "cache-control": "private, max-age=86400",
+              vary: "cookie",
+              "cross-origin-resource-policy": "same-origin"
+            }
+          })
+        })
       )
       .handle("uploadPhoto", ({ payload }) =>
         Effect.gen(function* () {

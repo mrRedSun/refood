@@ -29,6 +29,6 @@ export const unusedRepositories = (pantry: Repositories["pantry"]): Repositories
   checkpoints: { open: never, close: unused, state: unused, summary: unused, recent: unused, undo: unused },
   notes: { list: never, create: unused, update: unused, remove: unused },
   pantry,
-  products: { shownTo: () => Effect.succeed([]) },
+  products: { proposedPhoto: () => Effect.succeedNone, shownTo: () => Effect.succeed([]) },
   household: never
 })

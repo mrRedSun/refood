@@ -304,7 +304,7 @@ export type PhotoChoice = typeof PhotoChoice.Type
 /** What a Member types to search for other photos than the Recipe's title finds. */
 const PhotoSearchTerm = Schema.String.check(Schema.isMaxLength(200), Schema.isPattern(/\S/u))
 
-const WebpBytes = Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "image/webp" }))
+export const WebpBytes = Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "image/webp" }))
 
 const recipeParams = { id: RecipeId }
 const recipeErrors = [HouseholdRequired, RecipeNotFound] as const

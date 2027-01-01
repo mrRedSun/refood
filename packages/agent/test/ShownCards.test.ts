@@ -32,6 +32,8 @@ const names = ToolCard.cases.CartNames.make({
   products: [{ productId: SilpoProductId.make("tea"), title: "Tea" }]
 })
 
+const preview = { products: [{ productId: SilpoProductId.make("tea"), title: "Tea", inCart: 1 }] }
+
 /** A Silpo that answers every search with one product, and whose cart can refuse to change. */
 const silpo = (cart: "changes" | "fails" | "waits") => {
   const result = (cards: ToolResult["cards"], isError = false): ToolResult => ({
@@ -43,7 +45,7 @@ const silpo = (cart: "changes" | "fails" | "waits") => {
   const answer = (name: string, input: unknown): ToolResult => {
     if (name === "silpo_sync_cart") {
       if (cart === "waits") {
-        return { ...result([names], true), content: { error: "TaintedTurnToolRefused" } }
+        return { ...result([names], true), content: { error: "TaintedTurnToolRefused" }, cart: preview }
       }
       return cart === "changes" ? result([changed]) : result([], true)
     }
@@ -124,6 +126,9 @@ describeEngines("the cards of a turn", () => {
       const order = tags(events).filter((tag) => tag === "Card" || tag === "Proposal")
 
       assert.deepStrictEqual(order, ["Card", "Proposal"])
+      // What the proposal shows travels with it, to the client and into the thread.
+      const proposal = events.find((event) => event._tag === "Proposal")
+      assert.deepStrictEqual(proposal?.cart, preview)
       assert.deepStrictEqual(kept, ["CartNames", "Proposal"])
     })
   )

@@ -71,6 +71,15 @@ export interface Messages {
   readonly apply: (tool: string) => string
   readonly cartProposed: string
   readonly cartRemove: (product: string) => string
+  readonly cartAdd: (product: string) => string
+  readonly cartPieces: (amount: string) => string
+  readonly cartKilos: (amount: string) => string
+  readonly cartPerKg: (price: string) => string
+  readonly cartWas: (amount: string) => string
+  readonly cartAtLeast: (amount: string) => string
+  readonly cartUnchanged: (amount: string) => string
+  readonly cartTotal: (sum: string) => string
+  readonly cartUnpriced: (count: number) => string
   readonly cartUnnamed: string
   readonly expiredAction: string
   readonly undone: Readonly<Record<UndoOutcome, string>>
@@ -216,6 +225,15 @@ const en: Messages = {
   apply: (tool) => `Apply: ${actionsEn.get(tool) ?? "the proposed change"}`,
   cartProposed: "Proposed for the Silpo cart, not changed yet:",
   cartRemove: (product) => `remove “${product}”`,
+  cartAdd: (product) => `add “${product}”`,
+  cartPieces: (amount) => `${amount} pcs`,
+  cartKilos: (amount) => `${amount} kg`,
+  cartPerKg: (price) => `${price} per kg`,
+  cartWas: (amount) => `was ${amount}`,
+  cartAtLeast: (amount) => `at least ${amount}`,
+  cartUnchanged: (amount) => `${amount}, no change`,
+  cartTotal: (sum) => `Estimated total for these products: ≈ ${sum}, at the prices when this was proposed.`,
+  cartUnpriced: (count) => `Not counted, no price: ${String(count)}.`,
   cartUnnamed:
     "The proposed Silpo cart change has a product without a name, so it cannot be applied. Ask me to find the products again.",
   expiredAction: "This button is no longer active.",
@@ -358,6 +376,15 @@ const uk: Messages = {
   apply: (tool) => `Застосувати: ${actionsUk.get(tool) ?? "запропоновану зміну"}`,
   cartProposed: "Пропозиція для кошика Silpo, ще нічого не змінено:",
   cartRemove: (product) => `прибрати «${product}»`,
+  cartAdd: (product) => `додати «${product}»`,
+  cartPieces: (amount) => `${amount} шт`,
+  cartKilos: (amount) => `${amount} кг`,
+  cartPerKg: (price) => `${price} за кг`,
+  cartWas: (amount) => `було ${amount}`,
+  cartAtLeast: (amount) => `щонайменше ${amount}`,
+  cartUnchanged: (amount) => `${amount}, без змін`,
+  cartTotal: (sum) => `Орієнтовна сума за ці товари: ≈ ${sum}, за цінами на момент пропозиції.`,
+  cartUnpriced: (count) => `Без ціни, не враховано: ${String(count)}.`,
   cartUnnamed:
     "У запропонованій зміні кошика Silpo є товар без назви, тому застосувати її не можна. Попросіть мене знайти товари ще раз.",
   expiredAction: "Ця кнопка вже не діє.",

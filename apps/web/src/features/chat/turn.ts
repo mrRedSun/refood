@@ -9,7 +9,8 @@ import {
   type ProposedAction,
   type RecipeId,
   type DishChange,
-  waitingProposals
+  waitingProposals,
+  type CartPreview
 } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { readyToUndo, type UndoState } from "../undo/undo.ts"
@@ -47,6 +48,8 @@ export interface Recorded {
 export type ProposalStatus = "open" | "applying" | "applied" | "failed"
 
 export interface Proposal {
+  /** What a cart change showed of its products when it was proposed. */
+  readonly cart: Option.Option<CartPreview>
   readonly action: ProposedAction
   /** The card that keeps it, which a tap names; none when it was not kept. */
   readonly cardId: Option.Option<ChatCardId>
@@ -218,9 +221,15 @@ const attributed = (turn: AgentTurn, cardId: ChatCardId): AgentTurn["shownBy"] =
 }
 
 /** A proposal nobody has tapped. */
-const offered = (action: ProposedAction, cardId: Option.Option<ChatCardId>, restored = false): Proposal => ({
+const offered = (
+  action: ProposedAction,
+  cardId: Option.Option<ChatCardId>,
+  cart: CartPreview | undefined,
+  restored = false
+): Proposal => ({
   action,
   cardId,
+  cart: Option.fromUndefinedOr(cart),
   restored,
   status: "open",
   tapped: Option.none(),
@@ -262,7 +271,7 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
     case "Proposal":
       return {
         ...turn,
-        proposals: [...turn.proposals, offered(event.action, Option.fromUndefinedOr(event.cardId))]
+        proposals: [...turn.proposals, offered(event.action, Option.fromUndefinedOr(event.cardId), event.cart)]
       }
     case "Checkpoint":
       return { ...turn, recorded: Option.some({ checkpointId: event.checkpointId, undo: readyToUndo }) }
@@ -410,7 +419,7 @@ const loaded = (messages: readonly ChatMessage[]): Conversation => {
             cards: message.cards,
             proposals: waiting
               .filter((proposal) => proposal.message === key)
-              .map(({ action, cardId }) => offered(action, Option.some(cardId), true)),
+              .map(({ action, cardId, cart }) => offered(action, Option.some(cardId), cart, true)),
             imported: message.holdsImported,
             status: { _tag: "Done" }
           }
