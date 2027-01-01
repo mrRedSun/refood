@@ -81,7 +81,11 @@ const priceSearch = (locale: Locale): ToolDefinition => {
     name: "silpo_search_products",
     description: "Searches Silpo's products. Returns each one's title, price and whether it is in stock.",
     chatDescription: "Searches Silpo's products. Returns each one's title, price and whether it is in stock.",
-    inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+    inputSchema: {
+      type: "object",
+      properties: { queries: { type: "array", items: { type: "string" } } },
+      required: ["queries"]
+    },
     scopes: ["silpo:cart"],
     readOnly: true,
     offeredTo: "both",
