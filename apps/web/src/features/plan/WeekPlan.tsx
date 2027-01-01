@@ -144,7 +144,7 @@ const Days = ({ week, view, recipes, reload, header, strip, batch }: Loaded) => 
                     onClick={() => {
                       editor.setTarget({ _tag: "Add", day, meal, choose: false })
                     }}
-                    className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-0.5 rounded-control border border-border px-1.5 text-footnote font-medium whitespace-nowrap text-text-muted transition-[background-color,transform] hover:bg-surface-muted active:scale-[0.96] active:bg-surface-pressed sm:px-2.5"
+                    className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-0.5 rounded-control border border-border bg-surface px-1.5 text-footnote font-medium whitespace-nowrap text-text-muted shadow-raised transition-[background-color,transform] hover:bg-surface-muted hover:text-text active:scale-[0.96] active:bg-surface-pressed sm:px-2.5"
                   >
                     <Icon icon={Plus} size={12} />
                     {t.plan.meals[meal]}

@@ -95,6 +95,7 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
             <div key={meal} className="contents">
               <h3 className="col-span-7 px-2 pt-2 text-footnote font-semibold text-text-muted">{t.plan.meals[meal]}</h3>
               {days.map((day) => {
+                const planned = view.slots.some((entry) => entry.slot.meal === meal)
                 const name = dayName(locale, week, day)
                 const label = t.plan.meals[meal]
                 const filled = view.slots.filter((entry) => entry.slot.day === day && entry.slot.meal === meal)
@@ -171,14 +172,17 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
                         aria-label={emptyLabel}
                         onClick={onAdd}
                         className={cx(
-                          "flex w-full cursor-pointer items-center justify-center rounded-tall border border-dashed text-text-muted transition-[opacity,background-color] hover:border-border-strong hover:bg-surface-muted hover:text-text hover:opacity-100 focus-visible:opacity-100 active:bg-surface-pressed",
+                          "flex w-full min-w-0 cursor-pointer items-center justify-center gap-1 border px-1 text-footnote font-medium text-text-muted transition-[background-color,border-color,color] hover:border-border-strong hover:bg-surface-muted hover:text-text active:bg-surface-pressed",
                           filled.length === 0 ? "min-h-11 flex-1" : "h-11 dense:h-9",
+                          // A row with no dish is a line of controls; one with dishes is as tall as their cards.
+                          planned ? "rounded-tall" : "rounded-control",
                           placing
-                            ? "border-accent/60 bg-accent-soft/30"
-                            : "border-transparent opacity-0 pointer-coarse:border-border pointer-coarse:opacity-100"
+                            ? "border-dashed border-accent/60 bg-accent-soft/30"
+                            : "border-border bg-surface-muted/40"
                         )}
                       >
-                        <Icon icon={Plus} size={18} />
+                        <Icon icon={Plus} size={16} />
+                        <span className="truncate">{label}</span>
                       </button>
                     ) : null}
                   </div>
