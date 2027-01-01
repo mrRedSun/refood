@@ -19,7 +19,8 @@ import {
   useReducer,
   useRef,
   useState,
-  type ReactNode
+  type ReactNode,
+  type RefObject
 } from "react"
 import type { TurnStream } from "../../api/chatApi.ts"
 import { outcomeOf } from "../../api/remote.ts"
@@ -27,6 +28,8 @@ import { useRemote, type RemoteHandle } from "../../api/useRemote.ts"
 import { useLookForPhotos } from "../../api/useLookForPhotos.ts"
 import { useRun } from "../../api/Run.tsx"
 import { calls, withApi, type WebApiShape } from "../../api/WebApi.ts"
+import type { Place } from "./place.ts"
+import { usePlace } from "./usePlace.ts"
 import { useUndo } from "../undo/useUndo.ts"
 import { createDraftStore, returnedToDraft, takenFromDraft, type DraftKey, type DraftStore } from "./drafts.ts"
 import type { Description } from "./proposal.ts"
@@ -51,6 +54,8 @@ export interface ChatSession {
   readonly reload: () => void
   /** What is typed and not sent yet, per chat. Only the field subscribes, so a keystroke draws nothing else. */
   readonly drafts: DraftStore
+  /** Where a chat was left for a Recipe opened from it. */
+  readonly place: RefObject<Place | undefined>
   /**
    * Sends a message, starting a thread first when none is open, and takes it out of the draft. One that
    * could not be sent, or was sent while a turn was running, goes back into its chat's draft.
@@ -92,6 +97,7 @@ export const ChatSessionProvider = ({
   const [threadId, setThreadId] = useState<ChatThreadId | undefined>(undefined)
   const [history, setHistory] = useState<History>("ready")
   const current = useRef<ChatThreadId | undefined>(undefined)
+  const place = usePlace(current)
   const nextKey = useRef(0)
   const scrollTarget = useRef<number | undefined>(undefined)
   const turnAbort = useRef<AbortController | undefined>(undefined)
@@ -333,6 +339,7 @@ export const ChatSessionProvider = ({
       open,
       reload,
       drafts,
+      place,
       send,
       retry,
       stop,
@@ -351,6 +358,7 @@ export const ChatSessionProvider = ({
       open,
       reload,
       drafts,
+      place,
       send,
       retry,
       stop,

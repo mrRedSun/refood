@@ -115,7 +115,9 @@ const SheetPanel = ({ onClose, title, closeLabel, children, footer, desktop = "d
     return () => {
       root.style.overflow = overflow
       restoreInert?.()
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus()
+      // The page did not move while it was locked, and giving focus back must not move it: a browser
+      // scrolls to "reveal" a button in a sticky bar.
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
     }
   }, [])
 
