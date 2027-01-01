@@ -5,6 +5,7 @@ import type {
   ChatThread,
   ChatThreadId,
   Locale,
+  MemberId,
   ProposedAction,
   RecipeId
 } from "@refood/domain"
@@ -27,6 +28,7 @@ import { useLookForPhotos } from "../../api/useLookForPhotos.ts"
 import { useRun } from "../../api/Run.tsx"
 import { calls, withApi, type WebApiShape } from "../../api/WebApi.ts"
 import { useUndo } from "../undo/useUndo.ts"
+import { createDraftStore, returnedToDraft, takenFromDraft, type DraftKey, type DraftStore } from "./drafts.ts"
 import type { Description } from "./proposal.ts"
 import { cardsWithoutPhoto, conversationReducer, isStreaming, type Conversation, type ProposalSignal } from "./turn.ts"
 
@@ -47,11 +49,13 @@ export interface ChatSession {
   readonly open: (id: ChatThreadId) => void
   /** Loads the open thread again, as after a dropped connection. */
   readonly reload: () => void
+  /** What is typed and not sent yet, per chat. Only the field subscribes, so a keystroke draws nothing else. */
+  readonly drafts: DraftStore
   /**
-   * Sends a message, starting a thread first when none is open. False when a turn is already running;
-   * a message that could not be sent stays in the conversation, marked so.
+   * Sends a message, starting a thread first when none is open, and takes it out of the draft. One that
+   * could not be sent, or was sent while a turn was running, goes back into its chat's draft.
    */
-  readonly send: (text: string, locale: Locale) => Promise<boolean>
+  readonly send: (text: string, locale: Locale) => void
   /** Sends a message that could not be sent once more. */
   readonly retry: (key: number, text: string, locale: Locale) => void
   readonly stop: () => void
@@ -69,8 +73,15 @@ const ChatContext = createContext<ChatSession | undefined>(undefined)
  * The open conversation. It lives above the tabs, so a reply keeps streaming, and its Undo stays,
  * while the Member looks at another tab.
  */
-export const ChatSessionProvider = ({ children }: { readonly children: ReactNode }) => {
+export const ChatSessionProvider = ({
+  member,
+  children
+}: {
+  readonly member: MemberId
+  readonly children: ReactNode
+}) => {
   const run = useRun()
+  const [drafts] = useState(() => createDraftStore(member))
   const undoCheckpoint = useUndo()
   const { state: threadsState, reload: reloadThreads, replace: replaceThreads } = useRemote(calls.threads)
   const threads = useMemo(
@@ -107,6 +118,14 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
       }
     })
   })
+
+  // A thread that is no longer listed was deleted or is no longer shared, and takes its draft with it.
+  useEffect(() => {
+    if (threadsState._tag !== "Ready") return
+    const kept = new Set(threadsState.value.map((thread) => thread.id))
+    if (current.current !== undefined) kept.add(current.current)
+    drafts.keepOnly(kept)
+  }, [drafts, threadsState])
 
   const load = useCallback(
     (id: ChatThreadId) => {
@@ -171,63 +190,85 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
   )
 
   const send = useCallback(
-    async (text: string, locale: Locale): Promise<boolean> => {
-      if (running.current) return false
+    (text: string, locale: Locale): void => {
+      const typedIn: DraftKey = current.current ?? "new"
+      const giveBack = (chat: DraftKey) => {
+        drafts.write(chat, returnedToDraft(drafts.read(chat), text))
+      }
+      if (running.current) {
+        giveBack(typedIn)
+        return
+      }
       running.current = true
+      drafts.write(typedIn, takenFromDraft(drafts.read(typedIn), text))
       const key = nextKey.current
       nextKey.current += 2
       scrollTarget.current = key
       // The clock and the chance are read here, so the reducer stays pure.
       const seed = Math.floor(Math.random() * 4_294_967_296)
+      // Sent from the field after it came back, it takes the place of the one marked as not sent.
+      dispatch({ _tag: "DroppedUnsent", text })
       dispatch({ _tag: "Sent", key, text, at: performance.now(), seed })
       const controller = new AbortController()
       turnAbort.current = controller
-      let id = current.current
-      if (id === undefined) {
-        const created = outcomeOf(await run(withApi((api) => api.createThread)))
+      const stream = (thread: ChatThreadId) => {
+        let answered = false
+        void consume(
+          (api) => api.turn(thread, text, locale),
+          (event) => {
+            answered = true
+            if (current.current === thread) dispatch({ _tag: "Event", key: key + 1, event, at: performance.now() })
+          },
+          controller.signal
+        ).then((how) => {
+          running.current = false
+          const notSent = how === "connectionLost" && !answered
+          if (notSent) giveBack(thread)
+          if (current.current !== thread) return
+          if (notSent) dispatch({ _tag: "NotSent", key })
+          else dispatch({ _tag: "Cut", key: key + 1, how })
+          // The server names a chat from what was said in it.
+          reloadThreads()
+        })
+      }
+      if (current.current !== undefined) {
+        stream(current.current)
+        return
+      }
+      void run(withApi((api) => api.createThread)).then((exit) => {
+        const created = outcomeOf(exit)
         // Another thread was opened while this one was being made, so there is nothing here to update.
         if (current.current !== undefined) {
           running.current = false
-          return true
+          giveBack(created._tag === "Ok" ? created.value.id : "new")
+          reloadThreads()
+          return
         }
         if (created._tag !== "Ok") {
           running.current = false
+          giveBack("new")
           dispatch({ _tag: "NotSent", key })
-          return true
+          return
         }
-        id = created.value.id
+        const { id } = created.value
+        // What was typed while the chat was being started goes on in it.
+        drafts.write(id, drafts.read("new"))
+        drafts.write("new", "")
         current.current = id
         setThreadId(id)
         setHistory("ready")
         reloadThreads()
-      }
-      const thread = id
-      let answered = false
-      void consume(
-        (api) => api.turn(thread, text, locale),
-        (event) => {
-          answered = true
-          if (current.current === thread) dispatch({ _tag: "Event", key: key + 1, event, at: performance.now() })
-        },
-        controller.signal
-      ).then((how) => {
-        running.current = false
-        if (current.current !== thread) return
-        if (how === "connectionLost" && !answered) dispatch({ _tag: "NotSent", key })
-        else dispatch({ _tag: "Cut", key: key + 1, how })
-        // The server names a chat from what was said in it.
-        reloadThreads()
+        stream(id)
       })
-      return true
     },
-    [run, consume, reloadThreads]
+    [run, consume, reloadThreads, drafts]
   )
 
   const retry = useCallback(
     (key: number, text: string, locale: Locale) => {
       if (running.current) return
       dispatch({ _tag: "Dropped", key })
-      void send(text, locale)
+      send(text, locale)
     },
     [send]
   )
@@ -291,6 +332,7 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
       streaming,
       open,
       reload,
+      drafts,
       send,
       retry,
       stop,
@@ -308,6 +350,7 @@ export const ChatSessionProvider = ({ children }: { readonly children: ReactNode
       streaming,
       open,
       reload,
+      drafts,
       send,
       retry,
       stop,

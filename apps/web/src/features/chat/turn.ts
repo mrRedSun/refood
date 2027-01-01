@@ -118,6 +118,8 @@ export type ConversationAction =
   | { readonly _tag: "NotSent"; readonly key: number }
   /** A message that was not sent is taken out, to be sent afresh. */
   | { readonly _tag: "Dropped"; readonly key: number }
+  /** Takes out a message with these words that was marked as not sent: it is being sent again. */
+  | { readonly _tag: "DroppedUnsent"; readonly text: string }
   | { readonly _tag: "Event"; readonly key: number; readonly event: AgentEvent; readonly at: number }
   /** The stream ended without `Done` or `Failed`: the connection dropped, or the Member stopped it. */
   | { readonly _tag: "Cut"; readonly key: number; readonly how: "connectionLost" | "stopped" }
@@ -393,6 +395,10 @@ const reduced = (state: Conversation, action: ConversationAction): Conversation 
         if (entry.key === action.key + 1) return []
         return entry.key === action.key && entry._tag === "Member" ? [{ ...entry, delivery: "failed" }] : [entry]
       })
+    case "DroppedUnsent":
+      return state.filter(
+        (entry) => !(entry._tag === "Member" && entry.delivery === "failed" && entry.text === action.text)
+      )
     case "Dropped":
       return state.filter((entry) => entry.key !== action.key)
     case "Event":

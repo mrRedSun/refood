@@ -1,4 +1,5 @@
 import { Button, Composer, RotateCcw, Skeleton, UserMessage } from "@refood/ui"
+import { useSyncExternalStore } from "react"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { ImportSheet } from "./ImportSheet.tsx"
 import { TurnView } from "./TurnView.tsx"
@@ -70,14 +71,18 @@ export const Transcript = ({ view }: { readonly view: ChatView }) => {
 /** The composer, or why there is none. */
 export const ChatInput = ({ view }: { readonly view: ChatView }) => {
   const { t } = useI18n()
+  const { drafts } = view.session
+  const draft = useSyncExternalStore(drafts.subscribe, () => drafts.read(view.draftKey))
   return view.readOnly ? (
     <p className="glass glass-rim rounded-sheet px-4 py-3 text-center text-footnote text-text-muted shadow-floating">
       {t.chat.readOnly}
     </p>
   ) : (
     <Composer
-      value={view.draft}
-      onValueChange={view.setDraft}
+      value={draft}
+      onValueChange={(text) => {
+        drafts.write(view.draftKey, text)
+      }}
       onSend={view.send}
       label={t.chat.composerLabel}
       placeholder={t.chat.composerPlaceholder}

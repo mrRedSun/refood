@@ -5,6 +5,7 @@ import { useNotices } from "../../app/Notices.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { useMember } from "../../session/Session.tsx"
 import { useChatSession } from "./ChatSession.tsx"
+import { returnedToDraft, type DraftKey } from "./drafts.ts"
 
 /** The longest message the server takes. */
 const messageLimit = 20_000
@@ -18,7 +19,6 @@ export const useChatView = () => {
   const { thread } = useSearch({ from: "/chat" })
   const session = useChatSession()
   const { open, takeScrollTarget, threadId, conversation, threads } = session
-  const [draft, setDraft] = useState("")
   const [importing, setImporting] = useState(false)
 
   // The URL names the open thread; a bare /chat goes back to the one that was open.
@@ -38,16 +38,15 @@ export const useChatView = () => {
       document.getElementById(`chat-entry-${String(target)}`)?.scrollIntoView({ block: "start" })
   }, [conversation.length, takeScrollTarget])
 
+  // The URL's thread is named a moment before the session has opened it.
+  const draftKey: DraftKey = thread ?? threadId ?? "new"
   const send = (text: string) => {
     if (text.length > messageLimit) {
-      setDraft(text)
+      session.drafts.write(draftKey, returnedToDraft(session.drafts.read(draftKey), text))
       notify(t.chat.tooLong)
       return
     }
-    setDraft("")
-    void session.send(text, locale).then((sent) => {
-      if (!sent) setDraft(text)
-    })
+    session.send(text, locale)
   }
 
   const select = useCallback(
@@ -68,8 +67,7 @@ export const useChatView = () => {
     /** Another Member's shared thread, which only its owner can write to. */
     readOnly: active !== undefined && active.memberId !== member?.id,
     empty: conversation.length === 0 && session.history === "ready",
-    draft,
-    setDraft,
+    draftKey,
     send,
     select,
     importing,
