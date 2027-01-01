@@ -1,4 +1,4 @@
-import { type ImportSource, type ImportStage, type Locale } from "@refood/domain"
+import { type ImportSource, type ImportStage, type Locale, outageText } from "@refood/domain"
 import { ImportJob, type ImportUpdate, toRecipeContent } from "@refood/importer"
 import { Context, Effect, FileSystem, Layer, Option, Semaphore, Stream } from "effect"
 import { renderRecipeCard } from "./Card.ts"
@@ -7,7 +7,7 @@ import { messages } from "./Messages.ts"
 import { type Actor, HouseholdWrites } from "./Ports.ts"
 import type { Command, Incoming } from "./Router.ts"
 import { escapeHtml } from "./Text.ts"
-import { type MessageRef, TelegramApi } from "./telegram/TelegramApi.ts"
+import { type MessageRef, TelegramApi, telegramAnnotations, telegramCause } from "./telegram/TelegramApi.ts"
 
 export type ImportCommand = Extract<Command, { readonly _tag: "ImportLink" | "ImportPhoto" }>
 
@@ -131,12 +131,26 @@ export class Imports extends Context.Service<
               Effect.flatMap(({ buttons, html }) => finish(html, buttons)),
               // A broken import still ends its status line. A photo that cannot be fetched or stored is a
               // typed failure; of a defect only the fact is logged, since it can quote content.
-              Effect.catch((error) =>
-                Effect.logWarning("An import failed").pipe(
-                  Effect.annotateLogs({ errorTag: error._tag }),
-                  Effect.andThen(finish(escapeHtml(text.importFailed.sourceUnavailable), []))
+              Effect.catch((error) => {
+                // A photo that did not come from Telegram is not one that is private or removed.
+                const telegram =
+                  error._tag === "TelegramRateLimited" ||
+                  error._tag === "TelegramRejected" ||
+                  error._tag === "TelegramUnreachable"
+                    ? error
+                    : undefined
+                const words =
+                  telegram === undefined
+                    ? text.importFailed.sourceUnavailable
+                    : outageText("telegram", telegramCause(telegram), locale)
+                return Effect.logWarning("An import failed").pipe(
+                  Effect.annotateLogs({
+                    errorTag: error._tag,
+                    ...(telegram === undefined ? {} : telegramAnnotations(telegram))
+                  }),
+                  Effect.andThen(finish(escapeHtml(words), []))
                 )
-              ),
+              }),
               Effect.catchDefect(() =>
                 Effect.logError("An import died").pipe(
                   Effect.andThen(finish(escapeHtml(text.importFailed.sourceUnavailable), []))

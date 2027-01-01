@@ -358,6 +358,7 @@ export interface Dictionary {
     readonly tellSend: string
     readonly tellWorking: string
     readonly tellFailed: string
+    readonly textKept: string
   }
   readonly shopping: {
     readonly emptyTitle: string
@@ -428,8 +429,6 @@ export interface Dictionary {
     readonly connectHint: string
     readonly reconnectHint: string
     readonly noActiveCart: string
-    readonly toolChanged: string
-    readonly unreachable: string
     readonly openSilpo: string
     readonly orderHint: string
   }
@@ -449,7 +448,7 @@ export interface Dictionary {
     readonly sharedConflict: string
     readonly householdNeeded: string
     readonly statusFailed: string
-    readonly unreachable: string
+    readonly refoodUnreachable: string
     /** How connecting ended, once the browser is back from Silpo. */
     readonly returned: Readonly<Record<SilpoReturn, string>>
   }

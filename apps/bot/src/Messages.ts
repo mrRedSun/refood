@@ -1,14 +1,18 @@
-import type {
-  AgentFailure,
-  Heat,
-  ImportFailure,
-  ImportStage,
-  Locale,
-  Meal,
-  PantryChangeKind,
-  PantryPlace,
-  StapleLevel,
-  Unit
+import {
+  type AgentFailure,
+  type Heat,
+  type ImportFailure,
+  type ImportStage,
+  type Locale,
+  type Meal,
+  type PantryChangeKind,
+  type PantryPlace,
+  type StapleLevel,
+  type Unit,
+  aiLimitText,
+  modelFailureTexts,
+  outageText,
+  type ServiceCause
 } from "@refood/domain"
 import type { UndoOutcome } from "./Ports.ts"
 
@@ -154,8 +158,8 @@ const en: Messages = {
   assistantUnavailable: "The assistant is unavailable right now. Please try again later.",
   agentFailed: {
     threadNotFound: "This conversation is gone. Send /reset to start over.",
-    modelUnavailable: "The assistant is unavailable right now. Please try again later.",
-    quotaExhausted: "The assistant has reached its limit for now. Please try again later.",
+    ...modelFailureTexts("en"),
+    quotaExhausted: aiLimitText("en"),
     replyIncomplete: "My answer was cut off. Please ask again.",
     storageUnavailable: "I could not reach your refood data. Please try again.",
     stepLimit: "That did not finish: it took too many steps. Try again, or ask for less at once.",
@@ -288,8 +292,8 @@ const uk: Messages = {
   assistantUnavailable: "Помічник зараз недоступний. Спробуйте пізніше.",
   agentFailed: {
     threadNotFound: "Ця розмова зникла. Надішліть /reset, щоб почати спочатку.",
-    modelUnavailable: "Помічник зараз недоступний. Спробуйте пізніше.",
-    quotaExhausted: "Помічник вичерпав ліміт. Спробуйте пізніше.",
+    ...modelFailureTexts("uk"),
+    quotaExhausted: aiLimitText("uk"),
     replyIncomplete: "Відповідь обірвалася. Запитайте ще раз.",
     storageUnavailable: "Не вдалося отримати ваші дані refood. Спробуйте ще раз.",
     stepLimit: "Не вдалося завершити: забагато кроків. Спробуйте ще раз або попросіть про менше.",
@@ -398,3 +402,7 @@ const uk: Messages = {
 }
 
 export const messages: Readonly<Record<Locale, Messages>> = { en, uk }
+
+/** What a Member reads when the assistant could not serve them: the model's fault, or else refood's. */
+export const assistantFailure = (failure: ServiceCause | undefined, locale: Locale): string =>
+  failure === undefined ? messages[locale].assistantUnavailable : outageText("model", failure, locale)

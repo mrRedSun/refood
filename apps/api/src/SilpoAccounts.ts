@@ -2,6 +2,8 @@ import { SilpoAuthAttemptRepository } from "@refood/db"
 import {
   type SilpoConnection,
   SilpoConnectionStore,
+  outageAnnotations,
+  ServiceCause,
   SilpoNotConfigured,
   SilpoOAuthUnavailable,
   SilpoOwnNotConnected,
@@ -17,6 +19,7 @@ import {
   SilpoClient,
   SilpoSettings,
   SilpoSettingsInvalid,
+  silpoCause,
   type SilpoUnavailable
 } from "@refood/silpo"
 import { Context, DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
@@ -34,9 +37,11 @@ const profilePath = "/profile"
 const attemptLifetime = Duration.minutes(10)
 
 /** Where to go after the callback: `returnTo`, with how it ended for the web app to show. */
-export const returnLocation = (returnTo: string, outcome: SilpoReturn): string => {
+export const returnLocation = (returnTo: string, outcome: SilpoReturn, why?: ServiceCause): string => {
   const url = new URL(returnTo, "http://refood.invalid")
   url.searchParams.set("silpo", outcome)
+  url.searchParams.delete("silpoCause")
+  if (why !== undefined) url.searchParams.set("silpoCause", why._tag)
   // Checked again as written: resolving `/..//host` leaves `//host`, which names another origin.
   return returnPath(Option.some(`${url.pathname}${url.search}${url.hash}`), `${profilePath}?silpo=${outcome}`)
 }
@@ -111,18 +116,10 @@ export class SilpoAccounts extends Context.Service<
       }
       const clientDocument = yield* ownDocument(origin, settings.clientMetadataUrl, settings.redirectUri)
 
-      const unavailable = () => new SilpoOAuthUnavailable()
-      /** One warning per failed request, with no address, token or code. */
-      const warn =
-        (operation: "status" | "connect" | "setShared" | "disconnect") =>
-        (error: SilpoUnavailable | SilpoStoreUnavailable) =>
-          Effect.logWarning("Silpo request failed").pipe(
-            Effect.annotateLogs(
-              error._tag === "SilpoUnavailable"
-                ? { operation, reason: error.reason, ...(error.status === undefined ? {} : { status: error.status }) }
-                : { operation, reason: "Store" }
-            )
-          )
+      const unavailable = (error: SilpoUnavailable | SilpoStoreUnavailable) =>
+        new SilpoOAuthUnavailable({
+          failure: error._tag === "SilpoUnavailable" ? silpoCause(error) : ServiceCause.cases.Internal.make({})
+        })
       const inHousehold = (actor: SilpoActor, connection: SilpoConnection) =>
         connection.householdId === actor.householdId
 
@@ -130,7 +127,18 @@ export class SilpoAccounts extends Context.Service<
         const [own, shared] = yield* Effect.all([
           connections.forMember(actor.memberId),
           connections.sharedFor(actor.householdId)
-        ]).pipe(Effect.tapError(warn("status")), Effect.mapError(unavailable))
+        ]).pipe(
+          // The client logs its own failures; the store is read here directly.
+          Effect.tapError(() =>
+            Effect.logWarning("An outside request failed").pipe(
+              Effect.annotateLogs({
+                ...outageAnnotations("silpo", ServiceCause.cases.Internal.make({})),
+                operation: "status"
+              })
+            )
+          ),
+          Effect.mapError(unavailable)
+        )
         const visible = (found: typeof own) =>
           found.pipe(
             Option.map((stored) => stored.connection),
@@ -144,9 +152,7 @@ export class SilpoAccounts extends Context.Service<
         sessionToken: string,
         returnTo: Option.Option<string>
       ) {
-        const { authorizationUrl, pending } = yield* client
-          .startAuthorization(actor)
-          .pipe(Effect.tapError(warn("connect")), Effect.mapError(unavailable))
+        const { authorizationUrl, pending } = yield* client.startAuthorization(actor).pipe(Effect.mapError(unavailable))
         yield* attempts.save({
           stateHash: hashToken(pending.state),
           sessionHash: hashToken(sessionToken),
@@ -166,7 +172,7 @@ export class SilpoAccounts extends Context.Service<
         const state = callback.state ?? ""
         const found = yield* attempts.take(hashToken(state), hashToken(session.token), yield* DateTime.now)
         if (Option.isNone(found)) {
-          return { returnTo: profilePath, outcome: "expired" } as const
+          return { returnTo: profilePath, outcome: "expired" as const }
         }
         const attempt = found.value
         // Its hash was found, so the state is the one this attempt started with.
@@ -181,14 +187,12 @@ export class SilpoAccounts extends Context.Service<
                     "failed" as const
                   ),
             SilpoCartAlreadyShared: () => Effect.succeed("failed" as const),
-            SilpoUnavailable: ({ reason }) =>
-              Effect.as(
-                Effect.logWarning("Silpo connection failed").pipe(Effect.annotateLogs({ reason })),
-                "failed" as const
-              )
+            SilpoUnavailable: (error) => Effect.succeed(silpoCause(error))
           })
         )
-        return { returnTo: attempt.returnTo, outcome }
+        return typeof outcome === "string"
+          ? { returnTo: attempt.returnTo, outcome }
+          : { returnTo: attempt.returnTo, outcome: "failed" as const, why: outcome }
       })
 
       const finish = Effect.fn("SilpoAccounts.finish")(
@@ -196,7 +200,9 @@ export class SilpoAccounts extends Context.Service<
           Option.match(session, {
             onNone: () => Effect.succeed(returnLocation(profilePath, "expired")),
             onSome: (current) =>
-              Effect.map(complete(current, callback), ({ outcome, returnTo }) => returnLocation(returnTo, outcome))
+              Effect.map(complete(current, callback), (ended) =>
+                returnLocation(ended.returnTo, ended.outcome, "why" in ended ? ended.why : undefined)
+              )
           })
       )
 
@@ -209,11 +215,10 @@ export class SilpoAccounts extends Context.Service<
             Effect.catchTags({
               SilpoNotConnected: () => Effect.fail(new SilpoOwnNotConnected()),
               SilpoCartAlreadyShared: () => Effect.fail(new SilpoSharedConflict()),
-              SilpoUnavailable: (error) => Effect.andThen(warn("setShared")(error), Effect.fail(unavailable()))
+              SilpoUnavailable: (error) => Effect.fail(unavailable(error))
             })
           ),
-        disconnect: (actor) =>
-          client.disconnect(actor).pipe(Effect.tapError(warn("disconnect")), Effect.mapError(unavailable)),
+        disconnect: (actor) => client.disconnect(actor).pipe(Effect.mapError(unavailable)),
         clientDocument
       })
     })

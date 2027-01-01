@@ -169,7 +169,7 @@ describe("refreshing tokens", () => {
       const fiber = yield* Effect.forkChild(Effect.flip(readCart(OKSANA)))
       yield* TestClock.adjust("11 seconds")
       const error = yield* Fiber.join(fiber)
-      assert.strictEqual(error._tag === "SilpoUnavailable" ? error.reason : error._tag, "Network")
+      assert.strictEqual(error._tag === "SilpoUnavailable" ? error.reason : error._tag, "Timeout")
       assert.strictEqual(stores.refreshing.size, 0)
       state.tokenMode = "ok"
       yield* readCart(OKSANA)

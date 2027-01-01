@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { ServiceCause } from "./Outage.ts"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { HouseholdRequired, SessionAuth } from "./Api.ts"
 import { RevisionConflict } from "./Errors.ts"
@@ -50,7 +51,7 @@ export type PantryTold = typeof PantryTold.Type
 /** The chef could not be asked, and nothing was changed. */
 export class PantryChefUnavailable extends Schema.TaggedError<PantryChefUnavailable>()(
   "PantryChefUnavailable",
-  {},
+  { failure: Schema.optionalKey(ServiceCause) },
   { httpApiStatus: 503 }
 ) {}
 

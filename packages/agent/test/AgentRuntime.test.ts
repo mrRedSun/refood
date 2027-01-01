@@ -321,7 +321,7 @@ describe("limits and failures", () => {
 
       assert.deepStrictEqual(first, [{ _tag: "Failed", reason: "quotaExhausted" }])
       assert.strictEqual(checkpointIds(second).length, 1)
-      assert.deepStrictEqual(second.at(-1), { _tag: "Failed", reason: "modelUnavailable" })
+      assert.deepStrictEqual(second.at(-1), { _tag: "Failed", reason: "modelBroken" })
     })
   )
 
@@ -361,7 +361,7 @@ describe("limits and failures", () => {
       yield* run("I am allergic to walnuts").pipe(Effect.provide(Logger.layer([capture])))
 
       const logged = lines.join("\n")
-      assert.include(logged, "modelUnavailable")
+      assert.include(logged, "modelRefused")
       assert.include(logged, "InvalidRequestError status=400")
       assert.include(logged, "threadId")
       assert.notInclude(logged, "walnuts")

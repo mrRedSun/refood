@@ -17,3 +17,5 @@ export {
   type TurnMark
 } from "./PromptAssembly.ts"
 export { selectSkills, type Skill, skills } from "./skills/index.ts"
+export { diagnose } from "./Diagnosis.ts"
+export { modelFailureOf } from "./ModelFailure.ts"

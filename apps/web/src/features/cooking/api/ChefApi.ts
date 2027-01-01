@@ -1,3 +1,4 @@
+import type { ChefFailure } from "@refood/domain"
 import { RefoodApi, type Locale, type RecipeId, type RecipeRevisionId, type Servings } from "@refood/domain"
 import { Context, Data, Effect, Layer, Option, Stream } from "effect"
 import { FetchHttpClient } from "effect/http"
@@ -21,7 +22,7 @@ export interface ChefQuestion {
  * or the connection was lost.
  */
 export class ChefUnavailable extends Data.TaggedError("ChefUnavailable")<{
-  readonly reason: "unavailable" | "notFound" | "lost"
+  readonly reason: ChefFailure | "lost"
 }> {}
 
 export interface ChefApiShape {

@@ -7,7 +7,7 @@ import { calls, withApi } from "../../api/WebApi.ts"
 import { useNotices } from "../../app/Notices.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { ConnectButton } from "./ConnectButton.tsx"
-import { silpoLink, type SilpoLink } from "./model.ts"
+import { silpoLink, type SilpoLink, silpoFailureText } from "./model.ts"
 
 const returnTo = "/profile"
 
@@ -34,7 +34,7 @@ const Connection = ({
   readonly onStatus: (status: SilpoStatusView) => void
   readonly onReload: () => void
 }) => {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const call = useCall()
   const { notify } = useNotices()
   const [working, setWorking] = useState(false)
@@ -47,7 +47,11 @@ const Connection = ({
       setWorking(false)
       if (outcome._tag === "Ok") onStatus(outcome.value)
       else if (outcome._tag === "Err") {
-        notify(outcome.error._tag === "SilpoSharedConflict" ? t.silpo.sharedConflict : t.silpo.unreachable)
+        notify(
+          outcome.error._tag === "SilpoSharedConflict"
+            ? t.silpo.sharedConflict
+            : silpoFailureText(outcome.error, locale, t.silpo.refoodUnreachable)
+        )
         onReload()
       }
     })
@@ -58,7 +62,7 @@ const Connection = ({
     void call(withApi((api) => api.silpoDisconnect)).then((outcome) => {
       setWorking(false)
       if (outcome._tag === "Ok") notify(t.silpo.disconnected)
-      else if (outcome._tag === "Err") notify(t.silpo.unreachable)
+      else if (outcome._tag === "Err") notify(silpoFailureText(outcome.error, locale, t.silpo.refoodUnreachable))
       onReload()
     })
   }

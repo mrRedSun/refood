@@ -1,4 +1,4 @@
-import type { SilpoReturn } from "@refood/domain"
+import { outageText } from "@refood/domain"
 import { Check, Icon, IconButton, TriangleAlert, X } from "@refood/ui"
 import { useRouter } from "@tanstack/react-router"
 import { Option } from "effect"
@@ -11,11 +11,9 @@ import { readSilpoReturn } from "./model.ts"
  * at once, so a reload or a shared link does not repeat it.
  */
 export const SilpoReturnNotice = () => {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const router = useRouter()
-  const [result, setResult] = useState<Option.Option<SilpoReturn>>(() =>
-    Option.map(readSilpoReturn(router.history.location.href), (found) => found.result)
-  )
+  const [result, setResult] = useState(() => readSilpoReturn(router.history.location.href))
 
   useEffect(() => {
     Option.map(readSilpoReturn(router.history.location.href), ({ rest }) => {
@@ -25,10 +23,15 @@ export const SilpoReturnNotice = () => {
 
   return Option.match(result, {
     onNone: () => null,
-    onSome: (outcome) => (
+    onSome: ({ cause, result: outcome }) => (
       <div role="status" className="mx-4 mt-2 flex items-center gap-2 rounded-lg bg-surface-muted pl-4 text-text">
         <Icon icon={outcome === "connected" ? Check : TriangleAlert} size={18} className="shrink-0" />
-        <p className="flex-1 py-2 text-callout">{t.silpo.returned[outcome]}</p>
+        <p className="flex-1 py-2 text-callout">
+          {Option.match(cause, {
+            onNone: () => t.silpo.returned[outcome],
+            onSome: (why) => outageText("silpo", why, locale)
+          })}
+        </p>
         <IconButton
           icon={X}
           label={t.close}

@@ -1,12 +1,7 @@
+import { userAgent } from "@refood/domain"
 import { type Duration, Effect, Stream } from "effect"
 import { type HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
 import { SilpoUnavailable } from "./Errors.ts"
-
-/** The version refood names itself with, in `User-Agent` and to an MCP server. */
-export const CLIENT_VERSION = "1.0.0"
-
-// Without a name of its own, Node sends `node`, which Silpo's Cloudflare refuses with a 403.
-const userAgent = `refood/${CLIENT_VERSION}`
 
 /** Limits for one exchange with Silpo: the whole exchange, body included, ends within `timeout`. */
 export interface Bounds {
@@ -19,6 +14,19 @@ export const oauthBounds: Bounds = { timeout: "10 seconds", maxBytes: 64 * 1024 
 
 const tooLarge = new SilpoUnavailable({ reason: "ResponseTooLarge" })
 const network = new SilpoUnavailable({ reason: "Network" })
+
+/** The failure for an answer that turns a request away: its status and wait, never its body. */
+export const turnedAway = (
+  reason: "HttpStatus" | "Metadata" | "Registration" | "TokenEndpoint",
+  response: HttpClientResponse.HttpClientResponse
+): SilpoUnavailable => {
+  const wait = /^\d{1,6}$/u.exec(response.headers["retry-after"] ?? "")?.[0]
+  return new SilpoUnavailable({
+    reason,
+    status: response.status,
+    ...(wait === undefined ? {} : { retryAfterSeconds: Number(wait) })
+  })
+}
 
 /**
  * Reads a response body as UTF-8, failing once it passes `maxBytes`. `onText` sees each decoded

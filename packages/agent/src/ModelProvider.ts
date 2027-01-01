@@ -1,3 +1,4 @@
+import { userAgent } from "@refood/domain"
 import { OpenAiClient, OpenAiLanguageModel } from "@effect/ai-openai-compat"
 import {
   Config,
@@ -50,7 +51,7 @@ export interface ModelProviderSettingsShape {
 }
 
 /** The app's `User-Agent` toward model providers. */
-export const userAgent = "refood/0.0.0"
+export { userAgent }
 
 /** OpenCode Go's OpenAI-compatible API. */
 export const openCodeGoBaseUrl = "https://opencode.ai/inference/go/v1"

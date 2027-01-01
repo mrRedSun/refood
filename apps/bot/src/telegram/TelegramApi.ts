@@ -1,3 +1,4 @@
+import { causeOfStatus, outageAnnotations, ServiceCause, userAgent } from "@refood/domain"
 import { Context, Data, Duration, Effect, Layer, Option, Redacted, Schedule, Schema } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 
@@ -16,9 +17,32 @@ export class TelegramRejected extends Data.TaggedError("TelegramRejected")<{
  * No usable answer. It carries no cause on purpose: the HTTP client's errors hold the request URL,
  * and the URL holds the bot token.
  */
-export class TelegramUnreachable extends Data.TaggedError("TelegramUnreachable") {}
+export class TelegramUnreachable extends Data.TaggedError("TelegramUnreachable")<{
+  /** Set when an answer did arrive, and could not be used. */
+  readonly status?: number | undefined
+}> {}
 
 export type TelegramError = TelegramRateLimited | TelegramRejected | TelegramUnreachable
+
+/** Whose side a failed call is on. */
+export const telegramCause = (error: TelegramError): ServiceCause => {
+  switch (error._tag) {
+    case "TelegramRateLimited":
+      return ServiceCause.cases.Busy.make({ retryAfterSeconds: Math.ceil(Duration.toSeconds(error.retryAfter)) })
+    case "TelegramRejected":
+      return error.reason === "forbidden" ? ServiceCause.cases.NeedsMember.make({}) : causeOfStatus(error.code)
+    case "TelegramUnreachable":
+      return error.status === undefined ? ServiceCause.cases.Silent.make({}) : causeOfStatus(error.status)
+  }
+}
+
+/** The log fields of a failed call. The error holds no address, which would hold the bot token. */
+export const telegramAnnotations = (error: TelegramError) =>
+  outageAnnotations(
+    "telegram",
+    telegramCause(error),
+    error._tag === "TelegramRejected" ? error.code : error._tag === "TelegramUnreachable" ? error.status : undefined
+  )
 
 export class FileTooLarge extends Data.TaggedError("FileTooLarge") {}
 
@@ -140,7 +164,9 @@ export const TelegramApiLive = (settings: TelegramApiSettings) =>
   Layer.effect(
     TelegramApi,
     Effect.gen(function* () {
-      const client = yield* HttpClient.HttpClient
+      const client = (yield* HttpClient.HttpClient).pipe(
+        HttpClient.mapRequest(HttpClientRequest.setHeader("user-agent", userAgent))
+      )
       const base = settings.apiUrl.replace(/\/$/u, "")
       const token = () => Redacted.value(settings.token)
       // No spans: a request's URL holds the token.
@@ -156,13 +182,19 @@ export const TelegramApiLive = (settings: TelegramApiSettings) =>
       ): Effect.Effect<S["Type"], TelegramError> =>
         body(HttpClientRequest.post(`${base}/bot${token()}/${method}`)).pipe(
           client.execute,
-          Effect.flatMap(HttpClientResponse.schemaBodyJson(Reply)),
+          Effect.flatMap((response) =>
+            HttpClientResponse.schemaBodyJson(Reply)(response).pipe(
+              Effect.mapError(() => new TelegramUnreachable({ status: response.status }))
+            )
+          ),
           Effect.timeout(timeout),
           untraced,
-          Effect.mapError(() => new TelegramUnreachable()),
+          Effect.mapError((error) => (error._tag === "TelegramUnreachable" ? error : new TelegramUnreachable({}))),
           Effect.flatMap((reply): Effect.Effect<S["Type"], TelegramError> =>
             reply.ok
-              ? Schema.decodeUnknownEffect(result)(reply.result).pipe(Effect.mapError(() => new TelegramUnreachable()))
+              ? Schema.decodeUnknownEffect(result)(reply.result).pipe(
+                  Effect.mapError(() => new TelegramUnreachable({ status: 200 }))
+                )
               : Effect.fail(failureOf(reply))
           )
         )
@@ -275,7 +307,10 @@ export const TelegramApiLive = (settings: TelegramApiSettings) =>
           Effect.flatMap((response) => response.arrayBuffer),
           Effect.timeout("30 seconds"),
           untraced,
-          Effect.mapError(() => new TelegramUnreachable())
+          Effect.mapError(
+            (error) =>
+              new TelegramUnreachable({ status: error._tag === "HttpClientError" ? error.response?.status : undefined })
+          )
         )
         if (bytes.byteLength > maxBytes) {
           yield* new FileTooLarge()

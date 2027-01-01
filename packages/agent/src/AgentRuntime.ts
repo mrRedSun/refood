@@ -19,7 +19,10 @@ import {
   type RecipeImage,
   rewrittenPantryFoods,
   todayAt,
-  ToolCard
+  ToolCard,
+  ModelFailure,
+  modelCauses,
+  outageAnnotations
 } from "@refood/domain"
 import {
   type McpTools as McpToolsService,
@@ -638,7 +641,11 @@ export class AgentRuntime extends Context.Service<
                 const emit: Emit = (event) => Effect.asVoid(Queue.offer(queue, event))
                 const failed = (reason: AgentFailure, detail: string) =>
                   Effect.as(
-                    Effect.logWarning("An agent turn stopped", { reason, detail }),
+                    Effect.logWarning("An agent turn stopped", {
+                      reason,
+                      detail,
+                      ...(Schema.is(ModelFailure)(reason) ? outageAnnotations("model", modelCauses[reason]) : {})
+                    }),
                     AgentEvent.cases.Failed.make({ reason })
                   )
                 return tools

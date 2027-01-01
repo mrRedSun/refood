@@ -2,7 +2,7 @@ import { Context, DateTime, Deferred, Duration, Effect, Layer, Option, Schema } 
 import { Bot } from "./Bot.ts"
 import { PollHealth } from "./Health.ts"
 import { type BotIdentity, isStale, route } from "./Router.ts"
-import { TelegramApi, type TelegramError } from "./telegram/TelegramApi.ts"
+import { telegramAnnotations, TelegramApi, type TelegramError } from "./telegram/TelegramApi.ts"
 import { Update, UpdateId } from "./telegram/Update.ts"
 
 /** Who the bot is, known once Telegram has first answered. */
@@ -49,7 +49,7 @@ export const poll = Effect.gen(function* () {
         }
         yield* health.failed
         yield* Effect.logWarning("Polling Telegram failed").pipe(
-          Effect.annotateLogs({ errorTag: result.failure._tag, failures })
+          Effect.annotateLogs({ errorTag: result.failure._tag, failures, ...telegramAnnotations(result.failure) })
         )
         yield* Effect.sleep(backoff(result.failure, failures))
       }
