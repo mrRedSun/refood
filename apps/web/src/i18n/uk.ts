@@ -84,6 +84,8 @@ export const uk: Dictionary = {
       listWrite: "Зміна списку покупок",
       cartRead: "Пошук у Сільпо",
       cartWrite: "Зміна кошика Сільпо",
+      pantryRead: "Дивлюся в комору",
+      pantryWrite: "Оновлюю комору",
       notes: "Зміна кухонної нотатки",
       other: "Внесення зміни"
     },
@@ -137,6 +139,8 @@ export const uk: Dictionary = {
         cartRead: "Зазираю в Сільпо",
         cartWrite: "Пораюся з кошиком Сільпо",
         notes: "Беруся за кухонну нотатку",
+        pantryRead: "Зазираю в комору",
+        pantryWrite: "Розкладаю все по поличках",
         other: "Пораюся на кухні"
       },
       seconds: (seconds) => `${String(seconds)} с`
@@ -146,7 +150,7 @@ export const uk: Dictionary = {
       modelUnavailable: "Шеф зараз не може відповісти. Спробуйте трохи згодом.",
       quotaExhausted: "Шеф вичерпав ліміт. Спробуйте пізніше.",
       storageUnavailable: "Не вдалося зберегти розмову. Спробуйте ще раз.",
-      stepLimit: "Забагато кроків за раз. Попросіть про менше.",
+      stepLimit: "Не вдалося завершити: забагато кроків. Спробуйте ще раз або попросіть про менше.",
       tokenLimit: "Забагато для однієї відповіді. Попросіть про менше.",
       timedOut: "Відповідь тривала надто довго. Спробуйте ще раз.",
       actionFailed: "Не вдалося застосувати зміну.",
@@ -187,6 +191,8 @@ export const uk: Dictionary = {
       editNote: (text) => `Змінити нотатку «${text}»`,
       newNote: (text) => `Новий текст: ${text}`,
       removeNote: (text) => `Видалити нотатку «${text}»`,
+      pantry: (names) => `Змінити комору: ${names}`,
+      pantryClear: (names) => `Прибрати з комори: ${names}`,
       importUrl: (url) => `Імпортувати рецепт: ${url}`,
       unknown: "Тут не видно, що саме зміниться, тому застосувати це не можна.",
       checkFailed: "Не вдалося перевірити, що зміниться."
@@ -325,6 +331,16 @@ export const uk: Dictionary = {
       empty: "У кошику нічого не змінилося.",
       changed: "Кошик Сільпо оновлено"
     },
+    pantry: {
+      changed: "Комору оновлено",
+      contents: "У коморі",
+      empty: "Комора порожня.",
+      count: (count) => countOf("uk", count, { one: "позиція", few: "позиції", many: "позицій", other: "позиції" }),
+      kinds: { added: "Додано", used: "Використано", set: "Змінено", removed: "Прибрано" },
+      places: { fridge: "Холодильник", freezer: "Морозилка", pantry: "Шафа", spices: "Спеції" },
+      levels: { onHand: "Є", low: "Закінчується", out: "Немає" },
+      short: (amount) => `використано на ${amount} більше, ніж було`
+    },
     note: {
       title: "Кухонна нотатка",
       whole: "Показати всю нотатку",
@@ -387,7 +403,6 @@ export const uk: Dictionary = {
     pantryFull: "Комора повна.",
     pantryUnread: "Не вдалося прочитати Комору.",
     onHand: "Є",
-    places: { fridge: "Холодильник", freezer: "Морозилка", pantry: "Шафа", spices: "Спеції" },
     amountOf: (name) => `Кількість: ${name}`,
     placeOf: (name) => `Місце: ${name}`,
     listFull: "Список заповнений.",

@@ -242,6 +242,44 @@ describe("the kitchen note card", () => {
   })
 })
 
+describe("the Pantry card", () => {
+  const measured = (quantity: number, unit: string) => ({ _tag: "Measured", amount: { quantity, unit } })
+  const line = (name: string, stock: unknown, place = "fridge") => ({ name, place, stock })
+
+  it("says what happened to each food, with the amount before and after", async () => {
+    open([
+      {
+        _tag: "Pantry",
+        shows: {
+          _tag: "Changes",
+          changes: [
+            { _tag: "Added", after: line("Eggs", measured(10, "piece")) },
+            { _tag: "Changed", before: line("Milk", measured(1000, "ml")), after: line("Milk", measured(500, "ml")) },
+            { _tag: "Removed", before: line("Flour", measured(1500, "g")), shortBy: null }
+          ]
+        }
+      }
+    ])
+    const pantry = await card("Pantry updated")
+    const rows = within(pantry)
+      .getAllByRole("listitem")
+      .map((row) => row.textContent)
+    expect(rows).toEqual(["EggsAdded10 pcs", "MilkUsed1 l → 500 ml", "FlourRemoved1.5 kg"])
+  })
+
+  it("lists what there is by place", async () => {
+    open([
+      {
+        _tag: "Pantry",
+        shows: { _tag: "Contents", items: [line("Salt", { _tag: "Staple", level: "low" }, "spices")] }
+      }
+    ])
+    const pantry = await card("In the Pantry")
+    expect(within(pantry).getByRole("heading", { name: "Spices" })).toBeDefined()
+    expect(within(pantry).getByRole("listitem").textContent).toBe("SaltLow")
+  })
+})
+
 describe("the import card", () => {
   const job = { _tag: "ImportJob", jobId: recipeIds.job }
   const stage = Schema.decodeUnknownSync(ImportStage)

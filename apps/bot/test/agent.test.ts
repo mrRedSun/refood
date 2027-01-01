@@ -200,7 +200,9 @@ describe.skipIf(!hasTestDatabase)("the bot on the real agent and database", () =
         yield* linked(world, memberId)
 
         model.scripts.push(
-          callsTool("update_kitchen_notes", { change: { _tag: "Add", text: "I am allergic to peanuts" } }),
+          callsTool("update_kitchen_notes", {
+            change: { _tag: "Add", text: "I am allergic to peanuts" }
+          }),
           says("Noted, no peanuts.")
         )
         yield* deliver(message(olena, "Remember that I am allergic to peanuts.", inThread(5)))
@@ -330,5 +332,43 @@ describe.skipIf(!hasTestDatabase)("the bot on the real agent and database", () =
         )
       )
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+  )
+
+  it.live("records three foods from one sentence as one change, which one Undo takes back", () =>
+    Effect.gen(function* () {
+      const url = yield* freshDatabase
+      const mediaRoot = yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>
+        fs.makeTempDirectoryScoped({ prefix: "refood-bot-media-" })
+      )
+      const memberId = yield* signUp(url)
+      const world = makeWorld()
+      const model = scriptedModel()
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* linked(world, memberId)
+        const live = sql`SELECT name FROM pantry_items WHERE deleted_at IS NULL ORDER BY name`
+
+        model.scripts.push(
+          callsTool("update_pantry", {
+            changes: [
+              { _tag: "Add", name: "eggs", amount: { quantity: 10, unit: "piece" }, level: null, place: null },
+              { _tag: "Add", name: "chicken", amount: { quantity: 1, unit: "kg" }, level: null, place: null },
+              { _tag: "Add", name: "salt", amount: null, level: null, place: null }
+            ]
+          }),
+          says("All put away.")
+        )
+        yield* deliver(message(olena, "Bought 10 eggs, 1 kg of chicken and salt.", inThread(5)))
+        yield* answered(
+          world,
+          "All put away.\n\nPantry updated\n• Added: eggs — 10 pcs\n• Added: chicken — 1 kg\n• Added: salt — on hand"
+        )
+        assert.strictEqual((yield* live).length, 3)
+
+        yield* deliver(tap(olena, buttonData(world, "Undo"), undefined, inThread(5)))
+        yield* until(() => world.posted.some((post) => post.text === "Undone."), "the undo")
+        assert.strictEqual((yield* live).length, 0)
+      }).pipe(Effect.provide(Layer.merge(realBot(world, url, mediaRoot, model), database(url))))
+    }).pipe(Effect.provide(NodeServices.layer))
   )
 })

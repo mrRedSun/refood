@@ -24,5 +24,13 @@ export * from "./SilpoCart.ts"
 export * from "./Live.ts"
 export { recipeListTools, SavedCardResult, saveSuggestionTool, saveSuggestionToolName } from "./tools/recipes.ts"
 export { planningTools } from "./tools/planning.ts"
+export {
+  getPantryToolName,
+  pantryChangesIn,
+  pantryClearsMany,
+  pantryTools,
+  updatePantryToolName
+} from "./tools/pantry.ts"
 export { householdTools } from "./tools/household.ts"
 export { unrecorded } from "./Unrecorded.ts"
+export { memoryPantry } from "./MemoryPantry.ts"

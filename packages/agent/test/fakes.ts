@@ -48,7 +48,13 @@ export const owner: ChatViewer = { householdId, memberId: MemberId.make(uuid(2))
 export const other: ChatViewer = { householdId, memberId: MemberId.make(uuid(3)) }
 export const threadId = ChatThreadId.make(uuid(4))
 
-export const emptyHousehold: HouseholdSnapshot = { notes: [], targets: [], members: [], own: Option.none() }
+export const emptyHousehold: HouseholdSnapshot = {
+  notes: [],
+  targets: [],
+  members: [],
+  own: Option.none(),
+  pantry: []
+}
 
 // ---------------------------------------------------------------------------
 // Chat threads
@@ -349,7 +355,7 @@ export const fakeKitchen = (
 // A scripted model
 // ---------------------------------------------------------------------------
 
-type Script = Stream.Stream<Response.StreamPartEncoded, AiError.AiError>
+export type Script = Stream.Stream<Response.StreamPartEncoded, AiError.AiError>
 
 export const finish = (reason: Response.FinishReason, tokens: number): Response.StreamPartEncoded => ({
   type: "finish",

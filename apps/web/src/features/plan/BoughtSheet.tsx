@@ -70,7 +70,7 @@ const Review = ({
               >
                 {PantryPlace.literals.map((value) => (
                   <option key={value} value={value}>
-                    {t.shopping.places[value]}
+                    {t.chatCards.pantry.places[value]}
                   </option>
                 ))}
               </select>

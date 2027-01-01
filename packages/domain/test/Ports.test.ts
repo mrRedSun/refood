@@ -113,6 +113,7 @@ describe("RefoodApi", () => {
       "POST /api/shopping-lists/:id/silpo/sync",
       "GET /api/pantry",
       "POST /api/pantry/changes",
+      "POST /api/pantry/tell",
       "POST /api/checkpoints/:id/undo",
       "GET /api/chat/threads",
       "POST /api/chat/threads",

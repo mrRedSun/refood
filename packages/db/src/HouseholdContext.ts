@@ -14,6 +14,7 @@ import {
 } from "@refood/domain"
 import { Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+import { readPantry } from "./Pantry.ts"
 
 const ProfileRow = Schema.Struct({
   id: MemberId,
@@ -111,7 +112,12 @@ export const HouseholdContextSourceLive = Layer.effect(
         )
       ).pipe(Effect.mapError(unavailable))
 
-      return { notes, targets, members, own }
+      const pantry = yield* readPantry(viewer.householdId).pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.mapError(unavailable)
+      )
+
+      return { notes, targets, members, own, pantry }
     })
 
     return HouseholdContextSource.of({ load })

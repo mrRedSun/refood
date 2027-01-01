@@ -13,6 +13,7 @@ import {
 import { Option } from "effect"
 import type { Prompt } from "effect/ai"
 import { suggestionDigest } from "./Cards.ts"
+import { pantryBlock } from "./PantryPrompt.ts"
 import { withoutRepetition } from "./Repetition.ts"
 import { coreInstructions } from "./skills/core.ts"
 import { selectSkills, type Skill } from "./skills/index.ts"
@@ -173,7 +174,7 @@ export const assemblePrompt = (input: PromptInput): AssembledPrompt => {
     },
     {
       role: "system",
-      content: `${householdBlock(input, ids)}\n\n${calendar(input.today, input.locale)}\n\nThe Member's app is set to ${language}. Answer in the language they write in.`
+      content: `${householdBlock(input, ids)}\n\n${pantryBlock(input.household.pantry)}\n\n${calendar(input.today, input.locale)}\n\nThe Member's app is set to ${language}. Answer in the language they write in.`
     },
     ...historyMessages(input.history),
     ...input.imported.map((text): Prompt.MessageEncoded => ({ role: "user", content: quoteImported(text) })),

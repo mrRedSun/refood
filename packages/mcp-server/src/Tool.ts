@@ -7,9 +7,11 @@ import type {
   HouseholdId,
   McpScope,
   MemberId,
+  PantryItemChange,
   SilpoConnectionId,
   ToolCard
 } from "@refood/domain"
+import { clipText } from "@refood/domain"
 import { Effect, type Option, Schema } from "effect"
 import { InvalidToolInput, type MissingScope, type TaintedTurnToolRefused, type ToolFailure } from "./Errors.ts"
 import type { Repositories } from "./HouseholdData.ts"
@@ -24,6 +26,8 @@ export interface ToolOutput {
   readonly cards: readonly ToolCard[]
   /** The dishes the call changed, for the Member's list beside Undo. */
   readonly changes?: readonly DishChange[]
+  /** What the call did to the Pantry, for a caller that answers with it. */
+  readonly pantry?: readonly PantryItemChange[]
 }
 
 /** What a running tool can reach, all of it bound to the caller. */
@@ -64,8 +68,12 @@ export interface ToolDefinition {
   readonly execute: (input: unknown, context: CallContext) => Effect.Effect<ToolOutput, ToolFailure>
 }
 
-export const jsonSchemaOf = (schema: Schema.Constraint): Readonly<Record<string, unknown>> => {
-  const document = Schema.toJsonSchemaDocument(schema)
+/** With `closed`, no object accepts a key the schema does not name, as a strict model tool must. */
+export const jsonSchemaOf = (
+  schema: Schema.Constraint,
+  { closed = false }: { readonly closed?: boolean } = {}
+): Readonly<Record<string, unknown>> => {
+  const document = Schema.toJsonSchemaDocument(schema, { onExcessProperty: closed ? "error" : "ignore" })
   // A struct with no fields encodes without a `type`, which MCP requires at the root.
   if (document.schema["type"] !== "object") {
     return { type: "object", properties: {}, additionalProperties: false }
@@ -84,21 +92,33 @@ export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definiti
   readonly readOnly: boolean
   readonly risk?: ToolDefinition["risk"]
   readonly offeredTo?: ToolDefinition["offeredTo"]
+  /**
+   * For input a model gets wrong: the schema it is held to is closed, and a refused call names every
+   * wrong field and ends with this, which says how the arguments are written.
+   */
+  readonly correction?: string
   readonly run: (input: S["Type"], context: CallContext) => Effect.Effect<ToolOutput, ToolFailure>
 }): ToolDefinition => {
+  const { correction } = definition
   const decode = Schema.decodeUnknownEffect(definition.input)
+  /** A model that wrote a hundred wrong keys is told of the first few. */
+  const refusedInput = (error: Schema.SchemaError) =>
+    new InvalidToolInput({
+      detail:
+        correction === undefined ? error.message : `${clipText(error.message, 600, { ellipsis: "…" })}\n${correction}`
+    })
   return {
     name: definition.name,
     description: definition.description,
     chatDescription: definition.chatDescription ?? definition.description,
-    inputSchema: jsonSchemaOf(definition.input),
+    inputSchema: jsonSchemaOf(definition.input, { closed: correction !== undefined }),
     scopes: definition.scopes,
     readOnly: definition.readOnly,
     risk: definition.risk ?? "none",
     offeredTo: definition.offeredTo ?? "both",
     execute: (input, context) =>
-      decode(input, { onExcessProperty: "error" }).pipe(
-        Effect.mapError((error) => new InvalidToolInput({ detail: error.message })),
+      decode(input, { onExcessProperty: "error", errors: correction === undefined ? "first" : "all" }).pipe(
+        Effect.mapError(refusedInput),
         Effect.flatMap((decoded) => definition.run(decoded, context))
       )
   }

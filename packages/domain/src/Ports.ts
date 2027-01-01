@@ -4,6 +4,7 @@ import type { HouseholdTarget, KitchenNote, MemberPrivateData, MemberProfile } f
 import type { ChatThreadId, HouseholdId, MemberId, RecipeRevisionId, SilpoConnectionId } from "./Ids.ts"
 import type { Dish } from "./DishSearch.ts"
 import type { Locale } from "./Locale.ts"
+import type { PantryItem } from "./Pantry.ts"
 import type { RecipeImage } from "./Photo.ts"
 import type { PhotoTarget } from "./PhotoRetry.ts"
 import { type ChatThread, SilpoConnection } from "./Records.ts"
@@ -368,6 +369,8 @@ export interface HouseholdSnapshot {
   readonly targets: readonly HouseholdTarget[]
   readonly members: readonly MemberProfile[]
   readonly own: Option.Option<MemberPrivateData>
+  /** Every PantryItem, by place and then name. */
+  readonly pantry: readonly PantryItem[]
 }
 
 /** An I/O failure. It stays in memory: its cause is never sent over HTTP or MCP, or logged as is. */

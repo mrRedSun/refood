@@ -36,7 +36,7 @@ import { ImportJob } from "@refood/importer"
 import { type CartChangeResult, SilpoClient, type SilpoSession } from "@refood/silpo"
 import { DateTime, Effect, FileSystem, Layer, Option, Stream } from "effect"
 import { randomUUID } from "node:crypto"
-import { HouseholdData, ImportJobs, McpTools, RecipePhotos, type Repositories } from "../../src/index.ts"
+import { HouseholdData, ImportJobs, memoryPantry, McpTools, RecipePhotos, type Repositories } from "../../src/index.ts"
 
 export const home = { memberId: MemberId.make(randomUUID()), householdId: HouseholdId.make(randomUUID()) }
 export const neighbour = { memberId: MemberId.make(randomUUID()), householdId: HouseholdId.make(randomUUID()) }
@@ -66,6 +66,7 @@ export const makeWorld = () => {
     /** The Recipes each checkpoint created. */
     changes: new Map<AgentCheckpointId, AggregateRef[]>(),
     notes,
+    pantries: new Map<HouseholdId, ReturnType<typeof memoryPantry>>(),
     cart: new Map<SilpoProductId, number>(),
     undone
   }
@@ -73,6 +74,17 @@ export const makeWorld = () => {
 export type World = ReturnType<typeof makeWorld>
 
 const unused = () => Effect.die("not used by these tests")
+
+/** One in-memory Pantry for each Household. */
+const pantryOf = (world: World, householdId: HouseholdId) => {
+  const found = world.pantries.get(householdId)
+  if (found !== undefined) {
+    return found
+  }
+  const created = memoryPantry(householdId, [])
+  world.pantries.set(householdId, created)
+  return created
+}
 
 const repositories = (world: World, scope: typeof home): Repositories => {
   const owned = (id: RecipeId) => {
@@ -95,6 +107,7 @@ const repositories = (world: World, scope: typeof home): Repositories => {
       : Effect.fail(new NotFound({ kind: "AgentCheckpoint" }))
   }
   return {
+    pantry: pantryOf(world, scope.householdId).repository,
     recipes: {
       create: (content) =>
         Effect.map(Effect.all([DateTime.now, ChangeContext]), ([revisedAt, { checkpoint }]) => {
@@ -228,7 +241,6 @@ const repositories = (world: World, scope: typeof home): Repositories => {
       setItems: unused,
       remove: unused
     },
-    pantry: { list: Effect.succeed([]), get: unused, apply: unused },
     household: Effect.die("not used by these tests")
   }
 }

@@ -151,7 +151,8 @@ const wordsOf = (name: string): readonly string[] => {
 
 const holdsAll = (words: readonly string[], of: readonly string[]): boolean => of.every((word) => words.includes(word))
 
-const matchNames = (left: string, right: string): "same" | "partial" | "none" => {
+/** Whether two names are the same food's, share words, or neither. */
+export const matchNames = (left: string, right: string): "same" | "partial" | "none" => {
   const a = wordsOf(left)
   const b = wordsOf(right)
   if (a.length === b.length && a.every((word, index) => word === b[index])) {

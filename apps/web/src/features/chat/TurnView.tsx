@@ -22,6 +22,7 @@ import { ProposalRow } from "./ProposalRow.tsx"
 import { CartChangeCard } from "./cards/CartChangeCard.tsx"
 import { ImportJobCard } from "./cards/ImportJobCard.tsx"
 import { KitchenNoteCard } from "./cards/KitchenNoteCard.tsx"
+import { PantryCard } from "./cards/PantryCard.tsx"
 import { ProductsCard } from "./cards/ProductsCard.tsx"
 import { ChatRecipeCard, WritingCard } from "./cards/RecipeCard.tsx"
 import { RecipeListCard } from "./cards/RecipeListCard.tsx"
@@ -71,6 +72,9 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
     switch (card._tag) {
       case "Recipe":
         return [{ kind: "changed", text: change === "photo" ? t.chat.photoOf(card.content.title) : card.content.title }]
+      case "Pantry":
+        // Its card names each food and number, so the Undo does not repeat them.
+        return card.shows._tag === "Changes" ? [{ kind: "changed", text: t.chatCards.pantry.changed }] : []
       case "KitchenNote":
         // The card above shows the note itself.
         return [{ kind: "added", text: t.chatCards.note.added }]
@@ -170,6 +174,8 @@ export const TurnView = ({
                     return <ShoppingListCard key={id} card={card} />
                   case "CartChange":
                     return <CartChangeCard key={id} card={card} />
+                  case "Pantry":
+                    return <PantryCard key={id} card={card} />
                   case "KitchenNote":
                     return <KitchenNoteCard key={id} card={card} />
                 }

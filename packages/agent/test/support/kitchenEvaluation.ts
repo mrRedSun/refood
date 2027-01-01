@@ -17,6 +17,7 @@ import {
 } from "@refood/domain"
 import {
   McpTools,
+  memoryPantry,
   planningTools,
   recipeListTools,
   type Repositories,
@@ -188,7 +189,7 @@ const kitchenWith = (locale: Locale, today: IsoDate) => {
       undo: unused
     },
     notes: { list: Effect.succeed([]), create: unused, update: unused, remove: unused },
-    pantry: { list: Effect.succeed([]), get: unused, apply: unused },
+    pantry: memoryPantry(householdId, []).repository,
     household: Effect.die("not used by the evaluation")
   }
 
