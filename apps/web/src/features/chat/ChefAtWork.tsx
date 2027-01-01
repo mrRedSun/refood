@@ -64,5 +64,10 @@ export const ChefAtWork = ({ turn }: { readonly turn: AgentTurn }) => {
   const thinking = thinkingOf(turn, now, words.lines.length)
   if (thinking._tag === "Away") return null
   const text = thinking.line._tag === "Tool" ? words.tools[thinking.line.kind] : words.lines[thinking.line.index]
-  return <AtWork text={text ?? words.announce} seconds={thinking.seconds} />
+  // How far the cart is says more than anything the chef mutters.
+  const said = Option.match(turn.progress, {
+    onNone: () => text ?? words.announce,
+    onSome: ({ done, total }) => words.progress(done, total)
+  })
+  return <AtWork text={said} seconds={thinking.seconds} />
 }

@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
+    "better",
+    "cart-against-plan",
+    "The chef fills the Silpo cart faster and checks it against your meals and the Pantry.",
+    "Шеф швидше наповнює кошик Сільпо і звіряє його з меню та коморою."
+  ),
+  note(
+    "2027-01-01",
     "fixed",
     "android-nav-bar",
     "In dark mode, the installed Android app's bottom bar should no longer stay white; reinstall refood or give it a few days.",

@@ -529,6 +529,29 @@ export class AgentRuntime extends Context.Service<
 
             /** What this turn's calls have written to the Pantry. */
             const recorded: NamedPantryChange[] = []
+            /** The products searched for and put into the cart, which is how far a cart is filled. */
+            const sought = new Set<string>()
+            const added = new Set<string>()
+            let told = ""
+            const count = (card: ToolCard) => {
+              if (card._tag === "Products" && card.query !== undefined) {
+                sought.add(card.query)
+              }
+              if (card._tag === "CartChange") {
+                for (const change of card.diff) {
+                  if (change.to > change.from) added.add(change.productId)
+                }
+              }
+            }
+            const progress = Effect.suspend(() => {
+              const done = added.size
+              const total = Math.max(sought.size, done)
+              const now = `${String(done)}/${String(total)}`
+              // Nothing to say before something was searched for a cart that is being filled.
+              if (done === 0 || now === told) return Effect.void
+              told = now
+              return emit(AgentEvent.cases.Progress.make({ done, total }))
+            })
             /** A call that was not handled early shows nothing an attempt has to know about. */
             const alreadyAnswered = (): void => undefined
             /** Whether a call of the step before was refused by the checks. */
@@ -570,11 +593,12 @@ export class AgentRuntime extends Context.Service<
                 }
                 // Reads run side by side, so their cards wait to be placed in the order asked.
                 const looked: ToolCard[] = []
-                const answered = yield* callTool(session, tool.name, input, emitOnce, (card) =>
-                  tool.readOnly
+                const answered = yield* callTool(session, tool.name, input, emitOnce, (card) => {
+                  count(card)
+                  return tool.readOnly
                     ? Effect.sync(() => looked.push(card))
                     : show(card, card._tag === "Recipe" ? placeholders.fill(call.id) : Option.none())
-                )
+                })
                 if (!tool.readOnly && answered.outcome === "succeeded") {
                   recorded.push(...asked)
                   state.cards.acted()
@@ -754,6 +778,7 @@ export class AgentRuntime extends Context.Service<
                     )
                     result(call, outcome, given.result)
                   }
+                  yield* progress
                 }
                 prompt = Prompt.concat(prompt, [
                   {

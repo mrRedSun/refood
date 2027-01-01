@@ -116,7 +116,8 @@ const shownIn = (conversation: Conversation): Shown => {
   return {
     products: new Map(
       cards.flatMap(({ card }) => {
-        if (card._tag === "Products") return card.products.map(({ productId, title }) => [productId, title] as const)
+        if (card._tag === "Products" || card._tag === "CartNames")
+          return card.products.map(({ productId, title }) => [productId, title] as const)
         if (card._tag !== "CartChange") return []
         return card.diff.flatMap(({ productId, title }) => (title === undefined ? [] : [[productId, title] as const]))
       })

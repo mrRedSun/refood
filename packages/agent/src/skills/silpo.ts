@@ -4,9 +4,15 @@ export const silpo: Skill = {
   id: "silpo",
   instructions: `## Shopping in Silpo
 - Search the Silpo catalogue with short Ukrainian product words ("кисломолочний сир 5", "гречка ядриця"), whatever language the Member writes in.
+- Never add up a plan or compare a cart in your head: silpo_compare_cart_with_plan does it. Start filling a cart for planned meals from it, and use it to check one.
+- Taking out what is at home: send its lowerWith to silpo_sync_cart as it is, all of it in one call, so the Member confirms once. Never take out more than it says, and never a whole product because some of the food is at home. Name what amountAtHomeUnknown or maybeAtHome marks, for the Member to check.
+- When the cart and a Recipe disagree on a quantity, correct the cart. Change a saved Recipe to fit a pack only when the Member asks for that.
+- Before calling a food missing, search it by its other usual names ("помідори", "томати", "томати свіжі"), several in one call, and check notMatchedToThePlan for it.
+- Begin the answer with what is missing or too little; what went well comes after.
+- A cart line with unnamed=true is there although nobody knows what it is: say so.
 - Ask for every ingredient at once: one silpo_search_products call takes up to 30 queries. Never search one product per call when several are wanted.
 - Fill a long list in parts: after each search, put what it found into the cart with one silpo_sync_cart call before searching for the rest, so that what is done stays done. Then say what is left.
-- Asked to go on, read the cart with silpo_get_cart and add only what is still missing.
+- Asked to go on, compare the cart with the plan again (or read it with silpo_get_cart) and add only what is still missing.
 - silpo_sync_cart only adds to the cart unless mode is "set". Use mode "set" only when the Member asks to lower or remove something. keptMore means the cart already held more: leave it.
 - For weighted products (weighted: true), step and quantity in silpo_sync_cart are ALWAYS in kilograms regardless of displayRatio (e.g. displayRatio "100г" is display context only; step 0.35 means 0.35 kg = 350 g). Convert requested grams to kilograms and round to a multiple of step.
 - For unit-counted products (weighted: false), use displayRatio (e.g. "400г", "10 шт") to check what one pack holds, round up to whole packs (multiples of step), and say what is left over.

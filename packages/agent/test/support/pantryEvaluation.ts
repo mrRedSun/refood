@@ -407,6 +407,7 @@ const kitchen = (start: readonly Held[]) => {
   const outcomes: string[] = []
   const repositories: Repositories = {
     pantry: pantry.repository,
+    products: { shownTo: () => Effect.succeed([]) },
     recipes: {
       create: unused,
       revise: unused,
