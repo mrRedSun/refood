@@ -2,7 +2,7 @@ import { assert, describe, layer } from "@effect/vitest"
 import { Effect, Fiber } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
-import { awaitSchema } from "../src/index.ts"
+import { awaitSchema, migrate } from "../src/index.ts"
 import { hasTestDatabase, TestDatabase } from "./support/TestDatabase.ts"
 
 const ids = {
@@ -49,6 +49,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
             "member_private",
             "member_sessions",
             "members",
+            "pantry_items",
             "personal_tokens",
             "photo_lookups",
             "photo_source_pauses",
@@ -110,6 +111,20 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           VALUES (${ids.otherPlan}, ${ids.household}, '2026-12-29')
         `)
         assert.strictEqual(tuesday._tag, "SqlError")
+      })
+    )
+
+    it.effect("add the Pantry to a database that stops at 0011", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`DROP TABLE pantry_items`
+        yield* sql`ALTER TABLE checkpoint_entries DROP CONSTRAINT checkpoint_entries_kind_check`
+        yield* sql`
+          ALTER TABLE checkpoint_entries ADD CONSTRAINT checkpoint_entries_kind_check
+            CHECK (kind IN ('Recipe', 'WeeklyPlan', 'MealSlot', 'ShoppingList', 'KitchenNote', 'Household'))
+        `
+        yield* sql`DELETE FROM refood_migrations WHERE migration_id = 12`
+        assert.deepStrictEqual(yield* migrate, [[12, "pantry"]])
       })
     )
 

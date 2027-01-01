@@ -39,7 +39,8 @@ export const AggregateKind = Schema.Literals([
   "MealSlot",
   "ShoppingList",
   "KitchenNote",
-  "Household"
+  "Household",
+  "PantryItem"
 ])
 export type AggregateKind = typeof AggregateKind.Type
 

@@ -1,10 +1,12 @@
 import { CurrentMember, ProductMatcher, ProductMatcherUnavailable, RefoodApi } from "@refood/domain"
 import {
   addItem,
+  changePantry,
   copyWeek,
   currentList,
   generateList,
   matchList,
+  pantryItems,
   patchItem,
   PlanningAccess,
   PlanningStore,
@@ -126,6 +128,22 @@ const ShoppingListHandlers = HttpApiBuilder.group(
   })
 )
 
+const PantryHandlers = HttpApiBuilder.group(
+  RefoodApi,
+  "pantry",
+  Effect.fn(function* (handlers) {
+    const inStore = yield* storeRunner
+
+    return handlers
+      .handle("items", () => inStore(pantryItems))
+      .handle("change", ({ payload }) =>
+        inStore(
+          Effect.map(recorded(changePantry(payload.changes)), ({ checkpointId, value }) => ({ checkpointId, ...value }))
+        )
+      )
+  })
+)
+
 const CheckpointHandlers = HttpApiBuilder.group(
   RefoodApi,
   "checkpoints",
@@ -144,4 +162,4 @@ const CheckpointHandlers = HttpApiBuilder.group(
   })
 )
 
-export const PlanningHandlers = Layer.mergeAll(PlanHandlers, ShoppingListHandlers, CheckpointHandlers)
+export const PlanningHandlers = Layer.mergeAll(PlanHandlers, ShoppingListHandlers, PantryHandlers, CheckpointHandlers)
