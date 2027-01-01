@@ -1,4 +1,4 @@
-import { ItemMatch, KitchenNoteId } from "@refood/domain"
+import { ItemMatch, KitchenNoteId, SilpoProductId } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { describeChange, nothingKnown, parseProposal, type Known } from "../src/features/chat/proposal.ts"
@@ -9,6 +9,8 @@ import { parseWeek } from "../src/features/plan/week.ts"
 
 const week = Option.getOrThrow(parseWeek("2027-01-04"))
 const noteId = KitchenNoteId.make("9c1e3a5b-7d8f-4b2c-8d6e-8f0a2b4c6d7e")
+
+const salmon = SilpoProductId.make("salmon")
 
 const matches = Schema.decodeUnknownSync(Schema.Array(ItemMatch))([
   {
@@ -39,7 +41,11 @@ const describeIn = (
       describeChange(
         change,
         options.known ?? known,
-        { notes: new Map([[noteId, "No pork"]]), suggestions: new Map() },
+        {
+          notes: new Map([[noteId, "No pork"]]),
+          suggestions: new Map(),
+          products: new Map([[salmon, "Salmon fillet"]])
+        },
         {
           t: locale === "en" ? en : uk,
           locale
@@ -79,6 +85,16 @@ describe("a proposed change", () => {
       "silpo_sync_cart",
       { items: [{ productId: "plain", quantity: 3, companyId: "co-1", branchId: "br-1" }] },
       "Silpo cart: “Plain milk” × 3"
+    ],
+    [
+      "silpo_sync_cart",
+      {
+        items: [
+          { productId: "salmon", quantity: 0 },
+          { productId: "plain", quantity: 3 }
+        ]
+      },
+      "Silpo cart: remove “Salmon fillet”, “Plain milk” × 3"
     ],
     ["update_kitchen_notes", { change: { _tag: "Add", text: "No nuts" } }, "Save the note “No nuts”"],
     ["update_kitchen_notes", { change: { _tag: "Remove", id: noteId, version: 1 } }, "Delete the note “No pork”"],

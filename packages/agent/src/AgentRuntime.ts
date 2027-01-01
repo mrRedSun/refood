@@ -213,6 +213,9 @@ const notStated =
 const clearsTooMuch =
   "Not done: it empties more than ten foods at once. The Member has a button to confirm it; say that it is waiting for their tap."
 
+const awaitsTap =
+  "Not done yet: refood asks the Member to confirm this change, and they have a button for it under your answer. Say that it is waiting for their tap. Nothing failed and Silpo refused nothing, so don't say so, and don't send them to do it by hand."
+
 const isInput = Schema.is(Schema.Record(Schema.String, Schema.Json))
 
 /** What `update_kitchen_notes` may do without a new text to check: remove a note. */
@@ -325,7 +328,11 @@ export class AgentRuntime extends Context.Service<
                   } else {
                     yield* logToolFailure(name, isToolError(result.content) ? result.content.error : "unknown")
                   }
-                  return { outcome: refused ? "refused" : "failed", result: output, holdsImported: false } as const
+                  return {
+                    outcome: refused ? "refused" : "failed",
+                    result: refused ? awaitsTap : output,
+                    holdsImported: false
+                  } as const
                 }
                 yield* Effect.forEach(result.cards, show, { concurrency: 1, discard: true })
                 const saved = name === saveSuggestionToolName ? decodeSavedCard(result.content) : Option.none()
