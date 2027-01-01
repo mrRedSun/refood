@@ -277,6 +277,8 @@ export interface Judged {
   readonly problems: readonly string[]
   /** Each call, as the tool's name and its arguments. */
   readonly calls: readonly string[]
+  /** How many of them the tool refused. */
+  readonly refused: number
   readonly answer: string
   readonly seconds: number
 }
@@ -290,6 +292,7 @@ const kitchen = (start: readonly Held[]) => {
   const pantry = memoryPantry(householdId, start.map(fields))
   const calls: string[] = []
   let changes = 0
+  let refused = 0
   const repositories: Repositories = {
     pantry: pantry.repository,
     recipes: {
@@ -364,7 +367,10 @@ const kitchen = (start: readonly Held[]) => {
           cards: output.cards,
           ...(output.pantry === undefined ? {} : { pantry: output.pantry })
         })),
-        Effect.catch((failure) => Effect.succeed(failed(describeFailure(failure))))
+        Effect.catch((failure) => {
+          refused += 1
+          return Effect.succeed(failed(describeFailure(failure)))
+        })
       )
   }
   const layer = Layer.succeed(
@@ -382,7 +388,7 @@ const kitchen = (start: readonly Held[]) => {
     })
   )
   const household = (): HouseholdSnapshot => ({ ...emptyHousehold, pantry: pantry.items() })
-  return { layer, calls, pantry, household }
+  return { layer, calls, refused: () => refused, pantry, household }
 }
 
 const ask = <R>(
@@ -455,6 +461,7 @@ export const judge = <R>(
       case: asked,
       problems: wrong,
       calls: there.calls,
+      refused: there.refused(),
       answer,
       seconds: (ended - started) / 1000
     } satisfies Judged
