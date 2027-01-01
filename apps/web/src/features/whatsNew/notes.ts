@@ -24,31 +24,17 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
-    "fixed",
-    "proposed-cart-names",
-    "A proposed Silpo cart change now names every product, so you can apply it, and Silpo lookups are no longer listed as changes.",
-    "Запропонована шефом зміна кошика називає кожен товар, тож її можна застосувати, а пошук у Сільпо вже не значиться змінами."
-  ),
-  note(
-    "2027-01-01",
-    "new",
-    "kitchen-notes-in-profile",
-    "Profile now lists the kitchen notes the chef keeps, and you can delete any of them.",
-    "У профілі тепер видно нотатки кухні, які зберігає шеф, і будь-яку можна видалити."
-  ),
-  note(
-    "2027-01-01",
-    "better",
-    "nutrition-per-person",
-    "Calories and macros are now always for one person: a serving of a recipe, your day in the plan, an average day of the week.",
-    "Калорії, білки, жири й вуглеводи тепер завжди на одну людину: порція рецепта, ваш день у плані, середній день тижня."
-  ),
-  note(
-    "2027-01-01",
     "better",
     "plan-around-today",
     "The plan now starts with today, with big photos. The “…” button on a dish swaps, moves or takes it off in a tap or two.",
     "План тепер починається з сьогодні, з великими фото. Кнопкою «…» страву можна замінити, перенести чи прибрати в один-два дотики."
+  ),
+  note(
+    "2027-01-01",
+    "fixed",
+    "proposed-cart-names",
+    "A proposed Silpo cart change now names every product, so you can apply it, and Silpo lookups are no longer listed as changes.",
+    "Запропонована шефом зміна кошика називає кожен товар, тож її можна застосувати, а пошук у Сільпо вже не значиться змінами."
   ),
   note(
     "2027-01-01",
