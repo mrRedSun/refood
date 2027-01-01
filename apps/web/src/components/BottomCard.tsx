@@ -48,7 +48,7 @@ export const BottomCard = ({ shown, label, children }: BottomCardProps) => {
             animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
             exit={away}
             transition={transition}
-            className="glass-strong glass-rim pointer-events-auto mx-auto max-w-lg rounded-xl p-3 shadow-floating"
+            className="glass-strong glass-rim pointer-events-auto mx-auto max-w-lg nest-control-3 shadow-floating"
           >
             {children}
           </motion.div>

@@ -23,7 +23,7 @@ export const InstallCard = () => {
   return (
     <BottomCard shown={shown} label={t.install.title}>
       <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2">
-        <img src="/icon.svg" alt="" className="size-11 rounded-md border border-border" />
+        <img src="/icon.svg" alt="" className="size-11 rounded-control border border-border" />
         <p className="self-center text-callout text-text">{t.install.offer}</p>
         <div className="col-start-2 flex flex-wrap gap-2">
           <Button onClick={install}>{t.install.accept}</Button>

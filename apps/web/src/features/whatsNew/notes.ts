@@ -109,6 +109,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
     "fixed",
+    "cart-buttons",
+    "Every change to the Silpo cart that the chef suggests now comes with its button.",
+    "Кожна зміна кошика Сільпо, яку пропонує шеф, тепер має свою кнопку."
+  ),
+  note(
+    "2027-01-01",
+    "fixed",
     "silpo-week-cart",
     "The chef can fill a whole week's Silpo cart in one go instead of giving up halfway.",
     "Шеф збирає кошик Сільпо на цілий тиждень за один раз і більше не кидає справу на півдорозі."
