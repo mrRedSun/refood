@@ -1,9 +1,11 @@
 import { type RecipeId, type WeekView, energyFigure, uncountedLines } from "@refood/domain"
+import { cx } from "@refood/ui"
 import { Option } from "effect"
 import { useMemo } from "react"
 import type { MacroTotalView, RecipeSummary, Week } from "../../api/planApi.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { BatchSheet } from "./BatchSheet.tsx"
+import type { PlannedDish } from "./dishes.ts"
 import { SlotSheet } from "./SlotSheet.tsx"
 import type { WeekEditor } from "./useWeekEditor.ts"
 
@@ -34,24 +36,6 @@ export const Totals = ({ total }: { readonly total: MacroTotalView }) => {
   )
 }
 
-/** The targets the week is compared with by eye, one line each. */
-export const useTargetLines = (targets: WeekView["targets"]): readonly string[] => {
-  const { t } = useI18n()
-  return [
-    ...targets.household.map((target) => {
-      switch (target._tag) {
-        case "DailyEnergy":
-          return t.plan.dailyEnergy(target.kcal)
-        case "DailyProtein":
-          return t.plan.dailyProtein(target.grams)
-        case "WeeklyBudget":
-          return t.plan.weeklyBudget(target.uah)
-      }
-    }),
-    ...targets.members.map((member) => t.plan.memberEnergy(member.displayName, member.dailyKcal))
-  ]
-}
-
 export const useRecipeTitle = (recipes: readonly RecipeSummary[]) => {
   const { t } = useI18n()
   const titles = useMemo(() => new Map(recipes.map((recipe) => [recipe.id, recipe.content.title])), [recipes])
@@ -62,13 +46,76 @@ export const useRecipeTitle = (recipes: readonly RecipeSummary[]) => {
     })
 }
 
+/**
+ * The week's figures, and only those there are: the average day and what is cooked once. `line` runs
+ * them along one line under a desktop's title.
+ */
+export const WeekFigures = ({
+  view,
+  titleOf,
+  line = false,
+  className
+}: {
+  readonly view: WeekView
+  readonly titleOf: ReturnType<typeof useRecipeTitle>
+  readonly line?: boolean
+  readonly className?: string
+}) => {
+  const { t } = useI18n()
+  const planned = view.slots.length > 0
+  if (!planned && view.batches.length === 0) return null
+  const section = line ? "flex flex-wrap items-baseline gap-x-2" : "flex flex-col gap-0.5"
+  const heading = "text-footnote font-medium text-text-muted"
+  return (
+    <div className={cx(line ? "flex flex-wrap items-baseline gap-x-6 gap-y-1" : "flex flex-col gap-4", className)}>
+      {planned ? (
+        <section aria-label={t.plan.weekAverage} className={section}>
+          <h2 className={heading}>{t.plan.weekAverage}</h2>
+          <Totals total={view.week} />
+        </section>
+      ) : null}
+      {view.batches.length === 0 ? null : (
+        <section aria-label={t.plan.batchTitle} className={section}>
+          <h2 className={heading}>{t.plan.batchTitle}</h2>
+          <ul className={line ? "flex min-w-0 flex-1 flex-wrap gap-1" : "flex flex-col gap-0.5"}>
+            {view.batches.map((batch) => (
+              <li
+                key={batch.recipeId}
+                title={line ? t.plan.batchSummary(batch.slotIds.length, batch.servings) : undefined}
+                className={cx(
+                  "break-words text-footnote text-text",
+                  line && "flex items-center gap-1 rounded-tag bg-surface-muted px-2 py-0.5"
+                )}
+              >
+                <span className="min-w-0">{titleOf(Option.some(batch.recipeId))}</span>
+                {/* One line has room for the count of meals; the rest is read out and shown on hover. */}
+                {line ? (
+                  <span aria-hidden="true" className="shrink-0 text-text-muted tabular-nums">
+                    ×{batch.slotIds.length}
+                  </span>
+                ) : null}
+                <span className={line ? "sr-only" : "text-text-muted"}>
+                  {line ? null : " · "}
+                  {t.plan.batchSummary(batch.slotIds.length, batch.servings)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  )
+}
+
 /** The dialogs a week opens: one meal, or a batch. */
 export const WeekDialogs = ({
   week,
   recipes,
+  dishes,
   editor
 }: {
   readonly week: Week
+  readonly dishes: readonly PlannedDish[]
   readonly recipes: readonly RecipeSummary[]
   readonly editor: WeekEditor
 }) => (
@@ -77,9 +124,9 @@ export const WeekDialogs = ({
       week={week}
       target={editor.target}
       recipes={recipes}
+      dishes={dishes}
       saving={editor.saving}
       onSave={editor.save}
-      onClear={editor.clear}
       onClose={() => {
         editor.setTarget(undefined)
       }}

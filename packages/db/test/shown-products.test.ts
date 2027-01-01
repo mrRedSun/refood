@@ -1,6 +1,6 @@
 import { assert, describe, layer } from "@effect/vitest"
-import { HouseholdId, MemberId, SilpoProductId } from "@refood/domain"
-import { Effect, Layer } from "effect"
+import { ChatCardId, HouseholdId, MemberId, SilpoProductId } from "@refood/domain"
+import { Effect, Layer, Option } from "effect"
 import { SqlClient } from "effect/sql"
 import { HouseholdScope, ShownProductRepository, ShownProductRepositoryLive } from "../src/index.ts"
 import { hasTestDatabase, TestDatabase } from "./support/TestDatabase.ts"
@@ -76,6 +76,55 @@ describe.skipIf(!hasTestDatabase)("the products a Member's chats have shown", ()
           found.map((entry) => [entry.productId, entry.title]),
           [["milk", "Молоко 900г"]]
         )
+      })
+    )
+
+    it.effect("give a proposal's photo only to a Member who can read its chat", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const other = HouseholdId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3a02")
+        const iryna = MemberId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3a13")
+        yield* sql`INSERT INTO households (id, name) VALUES (${other}, 'Other')`
+        yield* sql`
+          INSERT INTO members (id, household_id, oidc_subject, display_name, locale)
+          VALUES (${iryna}, ${other}, 'subject-iryna', 'Ірина', 'uk')
+        `
+        const image = "https://images.silpo.ua/milk.png"
+        yield* shown(
+          20,
+          olia,
+          {
+            _tag: "Proposal",
+            cart: {
+              products: [
+                { productId: "milk", title: "Молоко", offer: { image } },
+                { productId: "bread", title: "Хліб" }
+              ]
+            }
+          },
+          "2027-01-01T10:00:00Z"
+        )
+        const card = ChatCardId.make(uuid(70))
+        const asked = (viewer: MemberId, householdId: HouseholdId, productId: SilpoProductId) =>
+          Effect.flatMap(ShownProductRepository, (repository) =>
+            repository.proposedPhoto(viewer, card, productId)
+          ).pipe(
+            Effect.provide(
+              ShownProductRepositoryLive.pipe(
+                Layer.provide(Layer.succeed(HouseholdScope, { memberId: viewer, householdId }))
+              )
+            ),
+            Effect.map(Option.getOrNull)
+          )
+
+        assert.strictEqual(yield* asked(olia, home, milk), image)
+        assert.isNull(yield* asked(olia, home, bread))
+        assert.isNull(yield* asked(taras, home, milk))
+        assert.isNull(yield* asked(iryna, other, milk))
+
+        yield* sql`UPDATE chat_threads SET shared_with_household = true WHERE id = ${uuid(20)}`
+        assert.strictEqual(yield* asked(taras, home, milk), image)
+        assert.isNull(yield* asked(iryna, other, milk))
       })
     )
   })

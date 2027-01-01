@@ -25,6 +25,27 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
     "better",
+    "cart-change-details",
+    "Before a Silpo cart change, open it to see each product with its photo, price, amount and an estimated total.",
+    "Перед зміною кошика Сільпо відкрийте її: кожен товар із фото, ціною й кількістю та орієнтовна сума."
+  ),
+  note(
+    "2027-01-01",
+    "better",
+    "golos-text",
+    "refood has a new font, Golos Text, across every screen.",
+    "У refood новий шрифт на всіх екранах: Golos Text."
+  ),
+  note(
+    "2027-01-01",
+    "better",
+    "plan-around-today",
+    "The plan now starts with today, with big photos. The “…” button on a dish swaps, moves or takes it off in a tap or two.",
+    "План тепер починається з сьогодні, з великими фото. Кнопкою «…» страву можна замінити, перенести чи прибрати в один-два дотики."
+  ),
+  note(
+    "2027-01-01",
+    "better",
     "chef-saves-own-recipes",
     "The chef now saves the notes and recipes you ask for by itself, and asks you to tap a button only after reading an imported recipe.",
     "Шеф тепер сам зберігає нотатки й рецепти, про які ви просите, і просить натиснути кнопку лише після того, як прочитав імпортований рецепт."

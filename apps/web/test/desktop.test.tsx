@@ -112,6 +112,7 @@ describe("on a desktop", () => {
   it("shows the sidebar and the shopping list beside the week", async () => {
     renderApp(plan, { kitchen: planKitchen() })
     expect(await screen.findByRole("navigation", { name: "Main sections" })).toBeDefined()
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Shopping and recipes" }))
     expect(await screen.findByRole("button", { name: "Generate from week" })).toBeDefined()
     expect(document.documentElement.dataset["density"]).toBe("compact")
   })
@@ -121,6 +122,7 @@ describe("on a desktop", () => {
     const checkpointId = Schema.decodeUnknownSync(AgentCheckpointId)(planIds.checkpoint)
     const putSlots = vi.fn<WebApiShape["putSlots"]>(() => Effect.succeed({ checkpointId }))
     renderApp(plan, { api: fakeApi({ putSlots }), kitchen: planKitchen() })
+    await user.click(await screen.findByRole("button", { name: "Shopping and recipes" }))
     await user.click(await screen.findByRole("radio", { name: "Recipes" }))
     await user.click(await screen.findByRole("button", { name: "Borshch" }))
     const target = await screen.findByRole("button", { name: /^Put Borshch into Dinner, Monday/u })

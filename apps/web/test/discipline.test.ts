@@ -40,6 +40,8 @@ const circles: Readonly<Record<string, number>> = {
   // The sheet's handle, a dot, and a progress line.
   "ui/components/Sheet.tsx": 1,
   "web/features/chat/ChatDock.tsx": 1,
+  "web/features/plan/DayStrip.tsx": 1,
+  "web/features/plan/SlotSheet.tsx": 1,
   "web/features/chat/cards/ImportJobCard.tsx": 1
 }
 const named = (path: string): string => path.replace(/^.*\/packages\/ui\/src\//, "ui/").replace(/^\.\.\/src\//, "web/")

@@ -2,6 +2,7 @@ import { ChangeContext, SuggestionStore } from "@refood/db"
 import type {
   AgentCheckpointId,
   CartChange,
+  CartPreview,
   ChatThreadId,
   CheckpointCart,
   DishChange,
@@ -17,7 +18,7 @@ import type { AfterImport } from "./ImportJobs.ts"
 import { describeFailure, type ToolFailure, ToolCrashed, UnknownTool } from "./Errors.ts"
 import { HouseholdData, type Repositories } from "./HouseholdData.ts"
 import { photoRefusal, type PhotosSeen, type Principal, refusal, type Risk } from "./Policy.ts"
-import type { CallContext, ToolDefinition, ToolOutput } from "./Tool.ts"
+import type { CallContext, ProposalOutput, ToolDefinition, ToolOutput } from "./Tool.ts"
 import { checkpointTools } from "./tools/checkpoints.ts"
 import { householdTools } from "./tools/household.ts"
 import { importTools } from "./tools/imports.ts"
@@ -43,6 +44,8 @@ export interface ToolResult {
   readonly content: Schema.Json
   readonly untrusted: boolean
   readonly cards: readonly ToolCard[]
+  /** What a refused cart change would show, for its proposal. */
+  readonly cart?: CartPreview
   readonly changes?: readonly DishChange[]
   readonly pantry?: readonly PantryItemChange[]
 }
@@ -188,16 +191,16 @@ export class McpTools extends Context.Service<
             return yield* tool.execute(input, context(tool))
           })
 
-        const failed = (failure: ToolFailure, cards: readonly ToolCard[] = []): ToolResult => ({
+        const failed = (failure: ToolFailure, proposed: ProposalOutput = { cards: [] }): ToolResult => ({
           isError: true,
           content: { error: failure._tag, message: describeFailure(failure) },
           untrusted: false,
-          cards
+          ...proposed
         })
 
-        const proposalCards = (name: string, input: unknown): Effect.Effect<readonly ToolCard[], ToolFailure> => {
+        const proposalOf = (name: string, input: unknown): Effect.Effect<ProposalOutput, ToolFailure> => {
           const tool = byName.get(name)
-          return tool?.proposal === undefined ? Effect.succeed([]) : tool.proposal(input, context(tool))
+          return tool?.proposal === undefined ? Effect.succeed({ cards: [] }) : tool.proposal(input, context(tool))
         }
 
         const call = (name: string, input: unknown): Effect.Effect<ToolResult> =>
@@ -212,7 +215,7 @@ export class McpTools extends Context.Service<
               ...(output.pantry === undefined ? {} : { pantry: output.pantry })
             })),
             Effect.catchTag("TaintedTurnToolRefused", (refused) =>
-              Effect.map(proposalCards(name, input), (cards) => failed(refused, cards))
+              Effect.map(proposalOf(name, input), (proposed) => failed(refused, proposed))
             ),
             // Defects (a database that is down, a bug) become one opaque failure, logged by name only.
             Effect.catchCauseIf(

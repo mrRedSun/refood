@@ -1,7 +1,16 @@
 import { Effect, Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { AgentEvent, ProposedAction, ModelFailure } from "./AgentEvent.ts"
-import { HouseholdRequired, ImageTooLarge, ImageUnsupported, RecipeView, SessionAuth } from "./Api.ts"
+import {
+  HouseholdRequired,
+  ImageTooLarge,
+  ImageUnsupported,
+  MediaNotFound,
+  RecipeView,
+  SessionAuth,
+  WebpBytes
+} from "./Api.ts"
+import { SilpoProductId } from "./Cart.ts"
 import { AgentCheckpointId, ChatCardId, ChatPhotoId, ChatThreadId, RecipeId, RecipeRevisionId } from "./Ids.ts"
 import { Locale } from "./Locale.ts"
 import { UndoStanding } from "./Checkpoint.ts"
@@ -147,6 +156,13 @@ export class ChatGroup extends HttpApiGroup.make("chat")
       params: { cardId: ChatCardId },
       success: SavedSuggestion,
       error: [HouseholdRequired, SuggestionNotFound]
+    }),
+    // The photo of a product of a proposed cart change, as refood's own copy: the app's
+    // Content-Security-Policy lets a browser load nothing from Silpo.
+    HttpApiEndpoint.get("proposalPhoto", "/cards/:cardId/products/:productId/photo", {
+      params: { cardId: ChatCardId, productId: SilpoProductId },
+      success: WebpBytes,
+      error: [HouseholdRequired, MediaNotFound]
     }),
     HttpApiEndpoint.post("chef", "/chef", {
       payload: ChefQuestionPayload,

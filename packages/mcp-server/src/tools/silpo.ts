@@ -7,6 +7,8 @@ import {
   diffCart,
   IsoDate,
   packSize,
+  offerOfCandidate,
+  type ProductOffer,
   SilpoProductId,
   ToolCard
 } from "@refood/domain"
@@ -118,7 +120,29 @@ interface Seen {
   readonly size: string | null
   readonly step: number
   readonly meta: CartProductMeta
+  readonly offer: ProductOffer
 }
+
+/** What Silpo said of a product that a Member is shown before a change. Absent fields stay absent. */
+const shownOffer = ({
+  displayRatio,
+  image,
+  inStock,
+  oldPrice,
+  price,
+  specialPrices,
+  stock,
+  weighted
+}: SilpoProduct): ProductOffer => ({
+  weighted,
+  price,
+  inStock,
+  stock,
+  ...(oldPrice !== null && oldPrice > price ? { oldPrice } : {}),
+  ...(specialPrices === null || specialPrices.length === 0 ? {} : { specialPrices }),
+  ...(weighted || displayRatio === null ? {} : { size: displayRatio }),
+  ...(image === null ? {} : { image })
+})
 
 /**
  * What Silpo has answered each Member with, so a cart card can name what changed and a cart write
@@ -133,7 +157,8 @@ const makeSeenProducts = () => {
   return {
     see: (memberId: CallContext["memberId"], products: readonly SilpoProduct[]) =>
       Effect.sync(() => {
-        for (const { branchId, companyId, displayRatio, id, step, title, weighted } of products) {
+        for (const product of products) {
+          const { branchId, companyId, displayRatio, id, step, title, weighted } = product
           const entry = key(memberId, id)
           seen.delete(entry)
           seen.set(entry, {
@@ -141,7 +166,8 @@ const makeSeenProducts = () => {
             unit: weighted ? "kg" : "pcs",
             size: weighted ? null : displayRatio,
             step,
-            meta: { ...(companyId === null ? {} : { companyId }), ...(branchId === null ? {} : { branchId }) }
+            meta: { ...(companyId === null ? {} : { companyId }), ...(branchId === null ? {} : { branchId }) },
+            offer: shownOffer(product)
           })
         }
         for (const entry of [...seen.keys()].slice(0, Math.max(0, seen.size - remembered))) {
@@ -207,6 +233,10 @@ const namedLines = (
       )
     }
     return entries.map(({ productId, quantity, title }) => {
+      const offer = Option.orElse(
+        Option.map(products.find(context.memberId, productId), (found) => found.offer),
+        () => Option.map(Option.fromUndefinedOr(shown.get(productId)), offerOfCandidate)
+      )
       const seen = Option.map(products.find(context.memberId, productId), (found) =>
         factsOf(found.title, found.unit, found.size, found.step)
       )
@@ -223,7 +253,7 @@ const namedLines = (
             step: Option.none()
           }))
       )
-      return { productId, quantity, known }
+      return { productId, quantity, known, offer }
     })
   })
 
@@ -236,37 +266,55 @@ const namesCard = (lines: Effect.Success<ReturnType<typeof namedLines>>) => {
 }
 
 /**
- * The names of every product of a cart change that waits for a tap. The cards of the searches that
- * found them may never be shown, so the button's names are kept on their own.
+ * Every product of a cart change that waits for a tap, by name, with what Silpo said of it and what
+ * the cart holds of it now. The cards of the searches that found them may never be shown, so this is
+ * kept with the proposal.
  */
-const proposalNames = (
+const proposedProducts = (
   products: ReturnType<typeof makeSeenProducts>,
   context: CallContext,
   session: SilpoSession,
   items: CartItems
 ) =>
   Effect.gen(function* () {
-    // A cart that cannot be read still leaves the names of what was searched for and shown.
+    // A cart that cannot be read still leaves what was searched for and shown.
     const cart = yield* session.readCartLines.pipe(
+      Effect.map(Option.some),
       Effect.catch((error) =>
-        Effect.logWarning("cart not read for a proposal's names").pipe(
+        Effect.logWarning("cart not read for a proposal").pipe(
           Effect.annotateLogs({ errorTag: error._tag }),
-          Effect.as<readonly SilpoCartEntry[]>([])
+          Effect.as(Option.none<readonly SilpoCartEntry[]>())
         )
       )
     )
-    const inCart = new Map(cart.map((entry) => [entry.productId, entry]))
+    const inCart = Option.map(cart, (entries) => new Map(entries.map((entry) => [entry.productId, entry])))
+    const entryOf = (productId: SilpoProductId) =>
+      Option.getOrUndefined(Option.flatMap(inCart, (entries) => Option.fromUndefinedOr(entries.get(productId))))
     const asked = [...new Set(items.map(({ productId }) => productId))]
     const lines = yield* namedLines(
       products,
       context,
       session,
-      asked.map((productId) => ({ ...inCart.get(productId), productId, quantity: 0 }))
+      asked.map((productId) => ({ ...entryOf(productId), productId, quantity: entryOf(productId)?.quantity ?? 0 }))
     )
     const unnamed = lines.flatMap(({ known, productId }) => (Option.isNone(known) ? [productId] : []))
     return yield* unnamed.length > 0
       ? Effect.fail(new ProposalUnnamed({ productIds: unnamed }))
-      : Effect.succeed(namesCard(lines))
+      : Effect.succeed({
+          cards: namesCard(lines),
+          cart: {
+            products: lines.flatMap(({ known, offer, productId, quantity }) =>
+              Option.toArray(
+                Option.map(known, ({ title }) => ({
+                  productId,
+                  title,
+                  ...(Option.isSome(offer) ? { offer: offer.value } : {}),
+                  ...(Option.isSome(cart) ? { inCart: quantity } : {})
+                }))
+              )
+            )
+          }
+        })
   })
 
 /** The most days one comparison covers. */
@@ -463,7 +511,7 @@ export const silpoTools = Effect.gen(function* () {
       heldAfterPhoto: true,
       risk: "mayDestroy",
       proposal: ({ items }, context) =>
-        silpo.withSession(actor(context), (session) => proposalNames(products, context, session, items)),
+        silpo.withSession(actor(context), (session) => proposedProducts(products, context, session, items)),
       run: ({ items, mode = "fill" }, context) =>
         silpo.withSession(actor(context), (session) =>
           Effect.gen(function* () {

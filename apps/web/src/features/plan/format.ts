@@ -23,3 +23,7 @@ export const weekdayRange = (locale: Locale, week: Week, from: number, to: numbe
   const name = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" })
   return `${name.format(dayOfWeek(week, from))} – ${name.format(dayOfWeek(week, to))}`
 }
+
+/** "Mon", a day as the strip of days names it. */
+export const weekdayName = (locale: Locale, week: Week, day: number): string =>
+  new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(dayOfWeek(week, day))

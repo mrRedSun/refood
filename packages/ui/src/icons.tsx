@@ -7,6 +7,7 @@ import type { LucideIcon } from "lucide-react"
 export {
   ArrowDown,
   ArrowLeft,
+  ArrowLeftRight,
   ArrowRight,
   ArrowUp,
   BookOpen,

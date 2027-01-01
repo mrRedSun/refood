@@ -151,6 +151,32 @@ export interface Dictionary {
     readonly imported: string
     readonly proposalTitle: string
     readonly proposalHint: string
+    /** The products of a proposed cart change, on its card and in its sheet. */
+    readonly cart: {
+      readonly title: string
+      readonly details: string
+      readonly products: (count: number) => string
+      /** A heading over the products the change treats the same way. */
+      readonly groups: Readonly<Record<"Removed" | "Added" | "Changed" | "Set" | "AtLeast" | "Unchanged", string>>
+      readonly pieces: (amount: string) => string
+      readonly kilos: (amount: string) => string
+      /** What the cart held of a product that goes. */
+      readonly was: (amount: string) => string
+      readonly atLeast: (amount: string) => string
+      readonly perPiece: (price: string) => string
+      readonly perKg: (price: string) => string
+      readonly oldPrice: (price: string) => string
+      readonly bundleFrom: (amount: string, price: string) => string
+      readonly bundleEvery: (count: string, price: string) => string
+      readonly onlyLeft: (amount: string) => string
+      readonly noPrice: string
+      readonly noPhoto: string
+      readonly total: string
+      readonly unpriced: (count: number) => string
+      readonly asOf: string
+      readonly priceNote: string
+      readonly weighedNote: string
+    }
     readonly proposal: {
       readonly saveSuggestion: (title: string) => string
       readonly deleteRecipe: (title: string) => string
@@ -167,11 +193,6 @@ export interface Dictionary {
       readonly cartChange: string
       /** The same when the change only removes products. */
       readonly cartClear: string
-      readonly cartRemoved: (product: string) => string
-      /** A product the change puts in the cart, with the quantity it will have there. */
-      readonly cartAmount: (product: string, quantity: string) => string
-      /** The same for a change that only raises: the cart keeps more if it holds more. */
-      readonly cartAtLeast: (product: string, quantity: string) => string
       readonly addNote: (text: string) => string
       readonly editNote: (text: string) => string
       readonly newNote: (text: string) => string
@@ -220,12 +241,6 @@ export interface Dictionary {
     readonly meals: Readonly<Record<Meal, string>>
     readonly macros: (protein: number, fat: number, carbs: number) => string
     readonly weekAverage: string
-    readonly targets: string
-    readonly noTargets: string
-    readonly dailyEnergy: (kcal: number) => string
-    readonly dailyProtein: (grams: number) => string
-    readonly weeklyBudget: (uah: number) => string
-    readonly memberEnergy: (name: string, kcal: number) => string
     readonly addSlot: (meal: string, day: string) => string
     readonly editSlot: (meal: string, day: string, recipe: string) => string
     readonly openSlot: (meal: string, day: string, recipe: string) => string
@@ -242,7 +257,6 @@ export interface Dictionary {
     readonly day: string
     readonly meal: string
     readonly save: string
-    readonly clear: string
     readonly saved: string
     readonly cleared: string
     readonly conflict: string
@@ -254,10 +268,24 @@ export interface Dictionary {
     readonly weekNotEmpty: string
     readonly nothingToCopy: string
     readonly batchTitle: string
-    readonly batchEmpty: string
     readonly batchAdd: string
     readonly batchDays: string
     readonly batchSummary: (meals: number, servings: number) => string
+    readonly weekActions: string
+    readonly dayStrip: string
+    readonly stripDay: (day: string, dishes: number) => string
+    readonly chooseDish: (meal: string, day: string) => string
+    readonly swap: string
+    readonly move: string
+    readonly moveTo: (meal: string, day: string) => string
+    readonly remove: string
+    readonly cook: string
+    readonly addDish: string
+    readonly emptyStart: string
+    readonly askChef: string
+    readonly askDraft: (week: string) => string
+    readonly copyLast: string
+    readonly nothingLastWeek: string
   }
   /** The cards of the chat that list, tabulate or follow something. */
   readonly chatCards: {

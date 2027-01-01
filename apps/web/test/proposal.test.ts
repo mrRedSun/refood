@@ -1,7 +1,13 @@
 import { ItemMatch, KitchenNoteId, SilpoProductId } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { describe, expect, it } from "vitest"
-import { describeChange, nothingKnown, parseProposal, type Known } from "../src/features/chat/proposal.ts"
+import {
+  describeChange,
+  nothingKnown,
+  parseProposal,
+  type Description,
+  type Known
+} from "../src/features/chat/proposal.ts"
 import { en } from "../src/i18n/en.ts"
 import { uk } from "../src/i18n/uk.ts"
 import { planIds, recipes, shoppingList, weekView } from "./planFixtures.ts"
@@ -44,6 +50,7 @@ const describeIn = (
         {
           notes: new Map([[noteId, "No pork"]]),
           suggestions: new Map(),
+          offers: new Map(),
           products: new Map([[salmon, "Salmon fillet"]])
         },
         {
@@ -87,23 +94,22 @@ describe("a proposed change", () => {
     expect(describeIn(tool, input)?.label).toBe(label)
   })
 
+  const linesOf = (description: Description | undefined) =>
+    (description?.cart ?? []).map(({ effect, title }) => `${effect._tag} ${title} ${String(effect.to)}`)
+
   it.each([
-    [{ items: [{ productId: "plain", quantity: 0 }] }, "Remove from the Silpo cart", ["Remove: Plain milk"]],
+    [{ items: [{ productId: "plain", quantity: 0 }] }, "Remove from the Silpo cart", ["Removed Plain milk 0"]],
     [
       { items: [{ productId: "plain", quantity: 0 }], mode: "set" },
       "Remove from the Silpo cart",
-      ["Remove: Plain milk"]
+      ["Removed Plain milk 0"]
     ],
     [
       { items: [{ productId: "plain", quantity: 3, companyId: "co-1", branchId: "br-1" }] },
       "Change the Silpo cart",
-      ["Plain milk: 3 in the cart"]
+      ["Set Plain milk 3"]
     ],
-    [
-      { items: [{ productId: "plain", quantity: 2 }], mode: "fill" },
-      "Change the Silpo cart",
-      ["Plain milk: at least 2 in the cart"]
-    ],
+    [{ items: [{ productId: "plain", quantity: 2 }], mode: "fill" }, "Change the Silpo cart", ["AtLeast Plain milk 2"]],
     [
       {
         items: [
@@ -113,31 +119,47 @@ describe("a proposed change", () => {
         mode: "set"
       },
       "Change the Silpo cart",
-      ["Remove: Salmon fillet", "Plain milk: 1.5 in the cart"]
+      ["Set Plain milk 1.5", "Removed Salmon fillet 0"]
     ]
-  ])("keeps a cart change's button short and names each product above it", (input, label, lines) => {
-    expect(describeIn("silpo_sync_cart", input)).toEqual({ label, lines })
+  ])("keeps a cart change's button short and names each product with it", (input, label, lines) => {
+    const description = describeIn("silpo_sync_cart", input)
+    expect(description?.label).toBe(label)
+    expect(linesOf(description)).toEqual(lines)
   })
 
-  it("names all twelve products of a large cart change, in Ukrainian", () => {
+  it("names all twelve products of a large cart change", () => {
     const titles = Array.from({ length: 12 }, (_, index) => `Продукт ${String(index + 1)}`)
-    const products = new Map(titles.map((title, index) => [SilpoProductId.make(`p${String(index)}`), title]))
     const items = titles.map((_, index) => ({ productId: `p${String(index)}`, quantity: index % 3 === 0 ? 0 : index }))
+    const products = new Map(titles.map((title, index) => [SilpoProductId.make(`p${String(index)}`), title]))
     const change = Option.getOrThrow(parseProposal({ tool: "silpo_sync_cart", input: { items, mode: "set" } }))
     const description = Option.getOrThrow(
-      describeChange(change, known, { notes: new Map(), suggestions: new Map(), products }, { t: uk, locale: "uk" })
+      describeChange(
+        change,
+        known,
+        { notes: new Map(), suggestions: new Map(), offers: new Map(), products },
+        { t: uk, locale: "uk" }
+      )
     )
     expect(description.label).toBe("Змінити кошик Сільпо")
-    expect(description.lines).toHaveLength(12)
-    for (const title of titles)
-      expect(description.lines.some((line) => line.startsWith(`${title}:`) || line.endsWith(` ${title}`))).toBe(true)
-    expect(description.lines.slice(0, 4)).toEqual([
-      "Прибрати: Продукт 1",
-      "Прибрати: Продукт 4",
-      "Прибрати: Продукт 7",
-      "Прибрати: Продукт 10"
+    expect(description.cart?.map(({ title }) => title)).toEqual(titles)
+  })
+
+  it("shows what the proposal kept, over what the conversation has shown since", () => {
+    const change = Option.getOrThrow(
+      parseProposal({ tool: "silpo_sync_cart", input: { items: [{ productId: "salmon", quantity: 0.5 }] } })
+    )
+    const offer = { weighted: true, price: 600, inStock: true }
+    const description = describeChange(
+      change,
+      nothingKnown,
+      { notes: new Map(), suggestions: new Map(), offers: new Map(), products: new Map() },
+      { t: en, locale: "en" },
+      Option.some({ products: [{ productId: salmon, title: "Salmon fillet", offer, inCart: 0 }] })
+    )
+
+    expect(Option.getOrThrow(description).cart).toEqual([
+      { productId: salmon, title: "Salmon fillet", offer: Option.some(offer), effect: { _tag: "Added", to: 0.5 } }
     ])
-    expect(description.lines[4]).toBe("Продукт 2: 1 у кошику")
   })
 
   it("names the week whose shopping list it rebuilds, and warns what that drops", () => {
