@@ -31,5 +31,6 @@ Every repository takes the caller's Household from `HouseholdScope`, never from 
 
 - `RecipeRepository`: Recipes and their append-only RecipeRevisions.
 - `KitchenNoteRepository`, `PlanRepository` (WeeklyPlans and MealSlots), `ShoppingListRepository` and `HouseholdRepository`: one versioned row each, with a tombstone on delete. `HouseholdRepository` also creates a Household and reads it with its Members. `Aggregates.ts` holds the update, delete and restore steps they share.
+- `PantryRepository`: the PantryItems, one versioned row each, changed as a list that applies all or nothing under a lock on the Household's Pantry.
 - `CheckpointRepository`: opens and closes checkpoints and undoes one, all or nothing, restoring each aggregate through its repository's restore step.
 - `SilpoConnectionStoreLive` and `PrivateDataRepository`: a Member's own Silpo tokens and body data.

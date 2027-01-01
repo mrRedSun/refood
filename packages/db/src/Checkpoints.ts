@@ -17,6 +17,7 @@ import { appendEntry, type Change } from "./Entries.ts"
 import { NotFound, UndoWindowPassed } from "./Errors.ts"
 import { restoreHousehold } from "./Households.ts"
 import { restoreKitchenNote } from "./KitchenNotes.ts"
+import { lockPantry, restorePantryItem } from "./Pantry.ts"
 import { restoreMealSlot, restoreWeeklyPlan } from "./Plans.ts"
 import { restoreRecipe } from "./Recipes.ts"
 import { undoWindowDays } from "./Retention.ts"
@@ -55,7 +56,8 @@ const lockRank: Record<AggregateRef["kind"], number> = {
   Recipe: 2,
   MealSlot: 3,
   ShoppingList: 4,
-  KitchenNote: 5
+  KitchenNote: 5,
+  PantryItem: 6
 }
 
 export class CheckpointRepository extends Context.Service<
@@ -96,7 +98,8 @@ const tableOf: Record<AggregateRef["kind"], string> = {
   MealSlot: "meal_slots",
   ShoppingList: "shopping_lists",
   KitchenNote: "kitchen_notes",
-  Household: "households"
+  Household: "households",
+  PantryItem: "pantry_items"
 }
 
 /** A `CheckpointRepository` for the `HouseholdScope` in context, which it captures. */
@@ -214,6 +217,8 @@ export const makeCheckpointRepository = Effect.gen(function* () {
         return restoreKitchenNote(ref.id, before, basedOn)
       case "Household":
         return restoreHousehold(ref.id, before, basedOn)
+      case "PantryItem":
+        return restorePantryItem(ref.id, before, basedOn)
     }
   }
 
@@ -256,7 +261,13 @@ export const makeCheckpointRepository = Effect.gen(function* () {
           // holds its plan and Recipe before the slot), then ids.
           const keyOf = (entry: (typeof entries)[number]) => `${String(lockRank[entry.ref.kind])}:${entry.ref.id}`
           const lockOrder = [...entries].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0))
+          let pantryLocked = false
           for (const entry of lockOrder) {
+            // Before the first item, as every writer of the Pantry does.
+            if (entry.ref.kind === "PantryItem" && !pantryLocked) {
+              yield* lockPantry
+              pantryLocked = true
+            }
             versions.set(`${entry.ref.kind}:${entry.ref.id}`, yield* currentVersion(entry.ref))
           }
           const plan = planUndo(entries, (ref) => versions.get(`${ref.kind}:${ref.id}`) ?? AggregateVersion.make(0))
