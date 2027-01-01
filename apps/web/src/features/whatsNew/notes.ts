@@ -46,6 +46,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
     "better",
+    "confirm-card-plain",
+    "The card that waits for your tap now says plainly that nothing has changed yet, and names each Silpo product above a short button.",
+    "Картка, що чекає на ваше підтвердження, тепер прямо каже, що нічого ще не змінено, і називає кожен товар Сільпо над короткою кнопкою."
+  ),
+  note(
+    "2027-01-01",
+    "better",
     "plan-dishes-open-recipes",
     "Tap a dish in the plan to open its recipe, at the servings you planned. Every dish shows its photo, and the “…” button changes the meal.",
     "Страва в плані тепер із фото й відкриває рецепт на заплановані порції, а кнопка «…» змінює прийом їжі."

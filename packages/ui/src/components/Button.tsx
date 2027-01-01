@@ -23,11 +23,14 @@ const variantClass: Readonly<Record<ButtonVariant, string>> = {
 }
 
 const sizeClass: Readonly<Record<ButtonSize, string>> = {
-  md: "min-h-11 rounded-control px-5 text-callout dense:min-h-9 dense:px-3.5 dense:text-footnote",
-  lg: "min-h-13 rounded-tall px-6 text-body dense:min-h-10 dense:rounded-control dense:px-5 dense:text-callout"
+  md: "min-h-11 rounded-control px-5 py-2.5 text-callout dense:min-h-9 dense:px-3.5 dense:py-2 dense:text-footnote",
+  lg: "min-h-13 rounded-tall px-6 py-3 text-body dense:min-h-10 dense:rounded-control dense:px-5 dense:py-2 dense:text-callout"
 }
 
-/** A labelled action. One primary Button per screen; the rest are secondary or ghost. */
+/**
+ * A labelled action. One primary Button per screen; the rest are secondary or ghost.
+ * A label that wraps keeps its padding from the edges; the height alone sets the minimum.
+ */
 export const Button = ({
   variant = "primary",
   size = "md",
@@ -52,6 +55,6 @@ export const Button = ({
     {...rest}
   >
     {icon === undefined ? null : <Icon icon={icon} size={size === "lg" ? 20 : 18} />}
-    <span>{children}</span>
+    <span className="text-balance text-center">{children}</span>
   </button>
 )
