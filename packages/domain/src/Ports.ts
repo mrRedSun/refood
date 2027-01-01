@@ -427,7 +427,8 @@ export class DishPhotos extends Context.Service<
     /**
      * A fitting photo of `dish` from the openly licensed photo sources, or none. It never fails:
      * a source that does not answer, or nothing that fits, is none. When a source was busy, the
-     * lookup is kept and tried again later for `target`, which then gets the photo.
+     * lookup is kept and tried again later for `target`, which then gets the photo. A Recipe that
+     * gets nothing keeps its lookup for a day, so that opening it again asks nothing.
      */
     readonly find: (viewer: ChatViewer, dish: Dish, target: PhotoTarget) => Effect.Effect<Option.Option<RecipeImage>>
   }

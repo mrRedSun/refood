@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
     "better",
+    "photo-when-opened",
+    "A Recipe without a photo now gets one when you open it, unless you removed its photo yourself.",
+    "Рецепт без фото тепер отримує його, коли ви його відкриваєте, якщо тільки ви не прибрали фото самі."
+  ),
+  note(
+    "2027-01-01",
+    "better",
     "undo-after-reload",
     "Undo now stays on earlier chef replies after a reload or on another device, and says when a later change prevents it.",
     "«Скасувати» тепер лишається на давніших відповідях шефа після перезавантаження чи на іншому пристрої й каже, коли вже не можна."

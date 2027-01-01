@@ -304,13 +304,19 @@ const unready = new Set(
 )
 
 /**
+ * Words of a file's name that say it shows a product's package rather than the food, as a recall
+ * notice does. Seen live for breaded cod on 2027-01-01.
+ */
+const packaged = new Set(["package", "packaging", "box", "label", "product", "recall"].map(stem))
+
+/**
  * The candidates that show the dish by one of its plainer names. Such a name is broad enough to find
- * raw food and dough too, so those count only when the name says so.
+ * raw food, dough and packages too, so those count only when the name says so.
  */
 export const fittingPlainPhotos = (name: string, candidates: readonly PhotoCandidate[]): readonly PhotoCandidate[] => {
   const said = new Set(stemsOf(wordsOf(name)))
   return fittingPhotos({ title: name, en: name }, candidates).filter(
-    ({ title }) => !stemsOf(wordsOf(title)).some((word) => unready.has(word) && !said.has(word))
+    ({ title }) => !stemsOf(wordsOf(title)).some((word) => (unready.has(word) || packaged.has(word)) && !said.has(word))
   )
 }
 

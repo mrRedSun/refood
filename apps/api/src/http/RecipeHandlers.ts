@@ -3,6 +3,7 @@ import {
   HouseholdScope,
   makeRecipeRepository,
   type NotFound,
+  PhotoLookupStore,
   type RecipeRepository,
   type StoredRecipe
 } from "@refood/db"
@@ -10,10 +11,12 @@ import {
   CurrentMember,
   diffImage,
   diffRecipe,
+  DishPhotos,
   dishOf,
   type PhotoChoice,
   PhotoNotFound,
   PhotoSourceUnavailable,
+  PhotoTarget,
   type RecipeId,
   type RecipeRevisionId,
   RevisionConflict,
@@ -92,6 +95,9 @@ const previewHeaders = {
 /** How long the photo picker waits for a Recipe's English name before it searches by the title alone. */
 const englishNameWait = "4 seconds"
 
+/** How long an opened Recipe's page waits for its photo; a lookup still running goes on without it. */
+const lookForPhotoWait = "25 seconds"
+
 export const RecipeHandlers = HttpApiBuilder.group(
   RefoodApi,
   "recipes",
@@ -104,6 +110,8 @@ export const RecipeHandlers = HttpApiBuilder.group(
     const fetcher = yield* GuardedFetch
     const { maxImageBytes } = (yield* ApiSettings).media
     const background = yield* Effect.scope
+    const dishes = yield* DishPhotos
+    const lookups = yield* PhotoLookupStore
 
     /**
      * The English name of a Ukrainian Recipe's title: its kept translation, or one made now as any
@@ -308,6 +316,46 @@ export const RecipeHandlers = HttpApiBuilder.group(
               return { ...candidate, thumbnailUrl: preview, imageUrl: preview }
             })
           }
+        }).pipe(Effect.catchTag("NotFound", notFound))
+      )
+      .handle("lookForPhoto", ({ params }) =>
+        Effect.gen(function* () {
+          const viewer = yield* scope
+          const recipes = yield* access.forScope(viewer)
+          const recipe = yield* recipes.get(params.id)
+          const nothing = { recipe: Option.none<RecipeView>() }
+          if (Option.isSome(recipe.image)) return nothing
+          // A Member who removed the photo on purpose does not get one again by itself.
+          if ((yield* recipes.history(recipe.id)).some((revision) => Option.isSome(revision.image))) return nothing
+          // One waits to be tried again, or the Recipe got nothing today.
+          if (yield* lookups.heldFor(viewer, recipe.id)) return nothing
+          const { title, locale } = recipe.content
+          const english =
+            locale === "uk"
+              ? yield* englishName({
+                  scope: viewer,
+                  clientId: webClient,
+                  recipeId: recipe.id,
+                  revisionId: recipe.revisionId,
+                  content: recipe.content
+                })
+              : Option.none<string>()
+          const dish = dishOf(title, { en: Option.getOrUndefined(english) })
+          const target = PhotoTarget.cases.Recipe.make({ recipeId: recipe.id, revisionId: recipe.revisionId })
+          // Left to finish when the page stops waiting or goes away, so the photo is there next time.
+          const looking = yield* Effect.forkIn(
+            Effect.flatMap(
+              dishes.find(viewer, dish, target),
+              Option.match({
+                onNone: () => Effect.succeed(false),
+                onSome: (photo) => lookups.give(viewer, recipe.id, recipe.revisionId, photo)
+              })
+            ),
+            background
+          )
+          const given = yield* Fiber.join(looking).pipe(Effect.timeoutOption(lookForPhotoWait))
+          if (!Option.getOrElse(given, () => false)) return nothing
+          return { recipe: Option.some(view(yield* recipes.get(recipe.id))) }
         }).pipe(Effect.catchTag("NotFound", notFound))
       )
       .handle("previewPhoto", ({ query }) =>

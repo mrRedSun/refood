@@ -81,6 +81,32 @@ const Save = Schema.Struct({
 const SavedFromCard = Schema.Struct({ ...Save.fields, saved_recipe_id: RecipeId })
 
 /**
+ * Gives a Recipe a photo found for it as a Member's own change, recorded in no AgentCheckpoint, as a
+ * photo the Member chose would be. Answers the new revision, or none when the Recipe is gone, is no
+ * longer at `onto` or has a photo: a Member's change meanwhile stands.
+ */
+export const attachAsMember = Effect.fnUntraced(function* (
+  viewer: HouseholdScope["Service"],
+  recipeId: RecipeId,
+  onto: RecipeRevisionId,
+  photo: RecipeImage
+) {
+  const recipes = yield* makeRecipeRepository.pipe(Effect.provideService(HouseholdScope, viewer))
+  const current = yield* recipes.get(recipeId).pipe(Effect.option)
+  if (Option.isNone(current) || current.value.revisionId !== onto || Option.isSome(current.value.image)) {
+    return Option.none<RecipeRevisionId>()
+  }
+  return yield* recipes.revise(current.value.id, onto, current.value.content, Option.some(photo)).pipe(
+    Effect.provideService(ChangeContext, { checkpoint: Option.none() }),
+    Effect.map((recipe) => Option.some(recipe.revisionId)),
+    Effect.catchTags({
+      RevisionConflict: () => Effect.succeed(Option.none<RecipeRevisionId>()),
+      NotFound: () => Effect.succeed(Option.none<RecipeRevisionId>())
+    })
+  )
+})
+
+/**
  * Gives a saved Recipe its photo as a new revision recorded in the AgentCheckpoint that saved it, so
  * one Undo still takes back the whole save. `save` is that checkpoint's row, locked by the caller's
  * transaction. Answers the new revision, or none when the Recipe changed, is gone or has a photo:
