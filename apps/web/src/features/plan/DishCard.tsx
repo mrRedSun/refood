@@ -215,7 +215,7 @@ export const DishCard = ({
             <span
               data-hero="title"
               className={cx(
-                "line-clamp-4 px-1 text-footnote font-semibold break-words hyphens-auto",
+                "line-clamp-5 px-1 text-footnote font-semibold break-words hyphens-auto",
                 past ? "text-text-muted" : "text-text"
               )}
             >

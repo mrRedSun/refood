@@ -77,17 +77,17 @@ export const WeekFigures = ({
       {view.batches.length === 0 ? null : (
         <section aria-label={t.plan.batchTitle} className={section}>
           <h2 className={heading}>{t.plan.batchTitle}</h2>
-          <ul className={line ? "flex flex-wrap gap-1" : "flex flex-col gap-0.5"}>
+          <ul className={line ? "flex min-w-0 flex-1 flex-wrap gap-1" : "flex flex-col gap-0.5"}>
             {view.batches.map((batch) => (
               <li
                 key={batch.recipeId}
                 title={line ? t.plan.batchSummary(batch.slotIds.length, batch.servings) : undefined}
                 className={cx(
-                  "text-footnote text-text",
-                  line ? "flex max-w-56 items-center gap-1 rounded-tag bg-surface-muted px-2 py-0.5" : "break-words"
+                  "break-words text-footnote text-text",
+                  line && "flex items-center gap-1 rounded-tag bg-surface-muted px-2 py-0.5"
                 )}
               >
-                <span className={line ? "truncate" : undefined}>{titleOf(Option.some(batch.recipeId))}</span>
+                <span className="min-w-0">{titleOf(Option.some(batch.recipeId))}</span>
                 {/* One line has room for the count of meals; the rest is read out and shown on hover. */}
                 {line ? (
                   <span aria-hidden="true" className="shrink-0 text-text-muted tabular-nums">
