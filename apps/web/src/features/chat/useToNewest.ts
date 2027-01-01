@@ -43,6 +43,13 @@ const watcher = (
   return observer
 }
 
+/** Puts the view where its motion says it belongs, if it says. */
+const pin = (mark: Element, motion: Motion): void => {
+  const box = scrollerOf(mark)
+  if (motion._tag === "Following") box.scrollTop = box.scrollHeight
+  else if (motion._tag === "Holding") box.scrollTop = motion.top
+}
+
 export interface ToNewest {
   /** Whether the button belongs on the screen. */
   readonly shown: boolean
@@ -78,26 +85,19 @@ export const useToNewest = (
     motion.current = still
   }, [])
 
-  /** Puts the view where its motion says it belongs, unless a finger is on it. */
-  const pin = useCallback(() => {
-    const mark = end.current
-    if (mark === null || touching.current) return
-    const box = scrollerOf(mark)
-    if (motion.current._tag === "Following") box.scrollTop = box.scrollHeight
-    else if (motion.current._tag === "Holding") box.scrollTop = motion.current.top
-  }, [end])
-
   // Before the arrival below, which a chat's first messages would otherwise end at once.
   useLayoutEffect(stop, [stop, entries])
 
   /** The chat has just been opened or come back to: the place it was left, or its newest message. */
   const arrive = useEffectEvent(() => {
+    const mark = end.current
+    if (mark === null) return
     stop()
     touching.current = false
     const kept = place.current
     motion.current =
       kept !== undefined && kept.thread === thread ? { _tag: "Holding", top: kept.top } : { _tag: "Following" }
-    pin()
+    pin(mark, motion.current)
     if (writing && motion.current._tag === "Following") motion.current = still
   })
 
@@ -138,7 +138,7 @@ export const useToNewest = (
 
     const sizes = new ResizeObserver((changed) => {
       if (changed.some((change) => change.target === holder)) watch()
-      pin()
+      if (!touching.current) pin(mark, motion.current)
     })
     sizes.observe(holder)
     const conversation = mark.previousElementSibling
@@ -149,7 +149,7 @@ export const useToNewest = (
       sizes.disconnect()
       window.removeEventListener("resize", watch)
     }
-  }, [end, dock, ready, pin])
+  }, [end, dock, ready])
 
   useEffect(() => {
     const mark = end.current
