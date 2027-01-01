@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { RunProvider } from "../src/api/Run.tsx"
 import type { WebApiShape } from "../src/api/WebApi.ts"
 import { CookingScreen } from "../src/features/cooking/views/CookingScreen.tsx"
+import { PantryProvider } from "../src/features/pantry/PantryStore.tsx"
 import { ShoppingListProvider } from "../src/features/plan/ShoppingListStore.tsx"
 import { I18nProvider } from "../src/i18n/I18n.tsx"
 import { ids } from "./fixtures.ts"
@@ -40,12 +41,15 @@ const cookToTheEnd = async (api: Partial<WebApiShape>) => {
     <RunProvider run={runOver(fakeApi(api), fakeKitchen())}>
       <I18nProvider locale="en">
         <ShoppingListProvider>
-          <CookingScreen
-            id={recipeIds.syrnyky}
-            servings={Option.some(Servings.make(4))}
-            language="en"
-            onExit={onExit}
-          />
+          {/* Undo goes through the Pantry, which in the app is above every screen. */}
+          <PantryProvider>
+            <CookingScreen
+              id={recipeIds.syrnyky}
+              servings={Option.some(Servings.make(4))}
+              language="en"
+              onExit={onExit}
+            />
+          </PantryProvider>
         </ShoppingListProvider>
       </I18nProvider>
     </RunProvider>

@@ -38,6 +38,9 @@ export const colorTokens = [
   "on-accent-soft",
   "success",
   "danger",
+  /** Tinted background of something running low: worth noticing, not yet a problem. */
+  "warning-soft",
+  "on-warning-soft",
   "focus",
   /** Behind a sheet. */
   "scrim"
@@ -95,6 +98,8 @@ const light: Theme = {
     "on-accent-soft": "#12523a",
     success: "#1d6a45",
     danger: "#c0291b",
+    "warning-soft": "#fdedc4",
+    "on-warning-soft": "#6d4a00",
     focus: "#2160d8",
     scrim: "rgb(0 0 0 / 0.32)"
   },
@@ -135,6 +140,8 @@ const dark: Theme = {
     "on-accent-soft": "#b4e8c8",
     success: "#7fd0a0",
     danger: "#ff8a7f",
+    "warning-soft": "#3b3012",
+    "on-warning-soft": "#f2d489",
     focus: "#82adff",
     scrim: "rgb(0 0 0 / 0.56)"
   },
@@ -176,6 +183,8 @@ const pink: Theme = {
     "on-accent-soft": "#7a2045",
     success: "#2c7049",
     danger: "#b42318",
+    "warning-soft": "#fcebc6",
+    "on-warning-soft": "#6f4500",
     focus: "#7a2045",
     scrim: "rgb(43 22 33 / 0.32)"
   },
@@ -208,6 +217,7 @@ export const textPairs: readonly (readonly [foreground: ColorToken, background: 
   ["on-primary", "primary"],
   ["on-accent", "accent"],
   ["on-accent-soft", "accent-soft"],
+  ["on-warning-soft", "warning-soft"],
   // The marked words of a step or an ingredient.
   ["text", "mark"],
   ["accent", "bg"],

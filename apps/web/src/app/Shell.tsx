@@ -1,7 +1,8 @@
-import { BookOpen, CalendarDays, MessageCircle, TabBar, User, type IconGlyph } from "@refood/ui"
+import { BookOpen, CalendarDays, MessageCircle, Refrigerator, TabBar, User, type IconGlyph } from "@refood/ui"
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
 import { useEffect, type ReactNode } from "react"
 import { ChatSessionProvider } from "../features/chat/ChatSession.tsx"
+import { PantryReports } from "../features/pantry/PantryReports.tsx"
 import { SilpoReturnNotice } from "../features/silpo/SilpoReturnNotice.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { Sidebar } from "./desktop/Sidebar.tsx"
@@ -16,12 +17,14 @@ const tabIcons: Readonly<Record<Tab, IconGlyph>> = {
   chat: MessageCircle,
   recipes: BookOpen,
   plan: CalendarDays,
+  pantry: Refrigerator,
   profile: User
 }
 
 /** What every composition of the signed-in app shares. */
 const Signed = ({ children }: { readonly children: ReactNode }) => (
   <NoticesProvider>
+    <PantryReports />
     <KeptProvider>
       <ChatSessionProvider>{children}</ChatSessionProvider>
     </KeptProvider>

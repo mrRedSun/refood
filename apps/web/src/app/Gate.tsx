@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 import { EmptyState } from "../components/EmptyState.tsx"
 import { LegalLinks } from "../components/LegalLinks.tsx"
 import { PicturesProvider } from "../profile/picture/Pictures.tsx"
+import { PantryProvider } from "../features/pantry/PantryStore.tsx"
 import { ShoppingListProvider } from "../features/plan/ShoppingListStore.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { useSession } from "../session/Session.tsx"
@@ -81,10 +82,12 @@ export const Gate = ({ children }: { readonly children: ReactNode }) => {
       return desktop ? <div className="flex min-h-dvh bg-bg">{failed}</div> : <FullScreen>{failed}</FullScreen>
     }
     case "SignedIn":
-      // Inside the signed-in branch, so the next Member starts with no list and no pictures.
+      // Inside the signed-in branch, so the next Member starts with no list, no Pantry and no pictures.
       return (
         <ShoppingListProvider>
-          <PicturesProvider>{children}</PicturesProvider>
+          <PantryProvider>
+            <PicturesProvider>{children}</PicturesProvider>
+          </PantryProvider>
         </ShoppingListProvider>
       )
   }

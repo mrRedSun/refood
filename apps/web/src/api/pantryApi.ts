@@ -1,12 +1,15 @@
 import type {
   HouseholdRequired,
+  Locale,
   PantryAmountTooLarge,
   PantryChange,
+  PantryChefUnavailable,
   PantryFull,
   PantryGroup,
   PantryItem,
   PantryItemNotFound,
   PantryResult,
+  PantryTold,
   PantryUnitMismatch,
   PantryUnitNotConvertible,
   RevisionConflict,
@@ -14,7 +17,7 @@ import type {
 } from "@refood/domain"
 import { Effect } from "effect"
 import type { HttpApiClient } from "effect/http-api"
-import { type ApiUnavailable, callTimeout, transportFailures } from "./errors.ts"
+import { type ApiUnavailable, callTimeout, chefTimeout, transportFailures } from "./errors.ts"
 
 type Common = SignInRequired | HouseholdRequired | ApiUnavailable
 
@@ -32,6 +35,8 @@ export interface PantryApiShape {
   readonly pantry: Effect.Effect<readonly PantryItem[], Common>
   /** 1 to 100 changes, applied all or nothing. */
   readonly changePantry: (changes: readonly PantryChange[]) => Effect.Effect<PantryResult, PantryWriteError>
+  /** What a Member says in plain words, which the chef turns into changes or a question. */
+  readonly tellPantry: (text: string, locale: Locale) => Effect.Effect<PantryTold, Common | PantryChefUnavailable>
 }
 
 /** `PantryApiShape` over the derived `RefoodApi` client. */
@@ -40,5 +45,9 @@ export const pantryApi = (client: HttpApiClient.Client<typeof PantryGroup>): Pan
   changePantry: (changes) =>
     client.pantry
       .change({ payload: { changes } })
-      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures))
+      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+  tellPantry: (text, locale) =>
+    client.pantry
+      .tell({ payload: { text, locale } })
+      .pipe(Effect.timeout(chefTimeout), Effect.catchTags(transportFailures))
 })

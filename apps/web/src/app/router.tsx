@@ -7,6 +7,7 @@ import {
   type RouterHistory
 } from "@tanstack/react-router"
 import { chatSearch } from "../features/chat/search.ts"
+import { pantrySearch } from "../features/pantry/search.ts"
 import { planSearch } from "../features/plan/search.ts"
 import { parseCookSearch, parseLibrarySearch } from "../features/search.ts"
 import { Gate } from "./Gate.tsx"
@@ -73,6 +74,13 @@ const planRoute = createRoute({
   component: lazyRouteComponent(() => import("../tabs/PlanTab.tsx"), "PlanTab")
 })
 
+const pantryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: tabPaths.pantry,
+  validateSearch: pantrySearch,
+  component: lazyRouteComponent(() => import("../tabs/PantryTab.tsx"), "PantryTab")
+})
+
 const profileRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: tabPaths.profile,
@@ -87,12 +95,22 @@ const routeTree = rootRoute.addChildren([
   recipeRoute,
   cookRoute,
   planRoute,
+  pantryRoute,
   profileRoute
 ])
 
 /** Reads every screen's code ahead, so a move to it starts at once. */
 export const preloadScreens = () => {
-  for (const route of [chatRoute, recipesRoute, recipeRoute, cookRoute, planRoute, profileRoute, suggestionRoute]) {
+  for (const route of [
+    chatRoute,
+    recipesRoute,
+    recipeRoute,
+    cookRoute,
+    planRoute,
+    pantryRoute,
+    profileRoute,
+    suggestionRoute
+  ]) {
     // A chunk that fails to load now is asked for again when its screen opens, which reports it.
     route.options.component?.preload?.()?.catch(() => undefined)
   }

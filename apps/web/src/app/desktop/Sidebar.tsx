@@ -37,7 +37,7 @@ const Recents = () => {
 }
 
 /**
- * The desktop navigation: the four destinations, the latest chats and the Member. Between 1024 and
+ * The desktop navigation: the five destinations, the latest chats and the Member. Between 1024 and
  * 1280 pixels it is a rail of icons. On the Chat screen the chats are listed there instead.
  */
 export const Sidebar = ({
