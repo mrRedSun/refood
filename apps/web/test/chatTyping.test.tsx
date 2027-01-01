@@ -26,6 +26,7 @@ describe("typing in a conversation", () => {
       text: "Cook beets.",
       at: "2027-01-04T09:02:00.000Z",
       holdsImported: false,
+      photos: [],
       cards: []
     })
     renderApp(`/chat?thread=${thread.id}`, {

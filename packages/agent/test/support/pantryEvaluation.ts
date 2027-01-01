@@ -407,6 +407,7 @@ const kitchen = (start: readonly Held[]) => {
   const outcomes: string[] = []
   const repositories: Repositories = {
     pantry: pantry.repository,
+    products: { shownTo: () => Effect.succeed([]) },
     recipes: {
       create: unused,
       revise: unused,
@@ -494,6 +495,7 @@ const kitchen = (start: readonly Held[]) => {
         use({
           call,
           markUntrusted: Effect.void,
+          markPhotos: () => Effect.void,
           // A run that changed something has a checkpoint, which is what `tell` answers with.
           recorded: Effect.sync(() => (changes > 0 ? Option.some(checkpoint) : Option.none()))
         }),

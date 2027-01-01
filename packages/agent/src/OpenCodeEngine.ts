@@ -145,6 +145,7 @@ export const openCodeAnswer =
             )
             result(call, outcome, given.result)
           }
+          yield* desk.progress
         }
         prompt = Prompt.concat(prompt, [
           {

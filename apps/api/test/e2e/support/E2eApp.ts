@@ -110,5 +110,5 @@ export const startApp = Effect.fnUntraced(function* (options: AppOptions = {}) {
   const context = yield* Layer.build(server)
   const address = HttpServer.formatAddress(Context.get(context, HttpServer.HttpServer).address)
   const browser = () => makeBrowser({ appOrigin, appAddress: address, issuer: issuer.issuer() })
-  return { address, issuer, model, browser }
+  return { address, issuer, model, browser, mediaRoot }
 })

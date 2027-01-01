@@ -20,7 +20,7 @@ export const mediaQueries = (
         (answers.dark === true && query.includes("prefers-color-scheme: dark")) ||
         (answers.desktop === true && [desktopQuery, roomyQuery, "(pointer: fine)"].includes(query)) ||
         // A phone is held and touched.
-        (answers.desktop !== true && query === "(pointer: coarse)"),
+        (answers.desktop !== true && ["(pointer: coarse)", "(any-pointer: coarse)"].includes(query)),
       media: query,
       onchange: null,
       addListener: () => undefined,

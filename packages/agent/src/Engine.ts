@@ -79,6 +79,8 @@ export interface TurnDesk {
   readonly takeCorrecting: () => boolean
   /** Says words of refood's own as a paragraph of the reply. */
   readonly add: (words: string) => Effect.Effect<void>
+  /** Says how far a cart being filled has got, when that changed. */
+  readonly progress: Effect.Effect<void>
   /** Says that the turn had to stop before finishing. */
   readonly stopped: Effect.Effect<void>
   /** Ends the answer: it is whole, whatever it took to get there. */

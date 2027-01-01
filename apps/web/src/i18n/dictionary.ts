@@ -11,7 +11,7 @@ import type {
 import type { ChangeKind, ThemeName } from "@refood/ui"
 import type { ToolKind } from "../features/chat/tools.ts"
 import type { NoteKind } from "../features/whatsNew/notes.ts"
-import type { ToolOutcome } from "../features/chat/turn.ts"
+import type { SendProblem, ToolOutcome } from "../features/chat/turn.ts"
 import type { CartOutcome, UndoFailure } from "../features/undo/undo.ts"
 import type { KitchenStrings } from "./kitchen.ts"
 
@@ -85,7 +85,23 @@ export interface Dictionary {
     readonly composerPlaceholder: string
     readonly send: string
     readonly stop: string
+    /** Names the menu of things to add to a message. */
     readonly attach: string
+    readonly camera: string
+    readonly photos: string
+    readonly photoAlt: (position: number, of: number) => string
+    readonly removePhoto: (position: number) => string
+    readonly preparingPhoto: string
+    readonly dropPhotos: string
+    readonly photoLimit: string
+    readonly photoUnopened: Readonly<Record<"unreadable" | "heic" | "tooLarge", string>>
+    /** The large view of a message's photos. */
+    readonly viewer: Readonly<Record<"title" | "previous" | "next", string>>
+    readonly deleteChat: string
+    readonly deleteChatNamed: (title: string) => string
+    readonly deleteChatTitle: string
+    readonly deleteChatHint: string
+    readonly deleteChatConfirm: string
     readonly threads: string
     readonly newChat: string
     readonly untitled: (date: Date) => string
@@ -97,7 +113,7 @@ export interface Dictionary {
     readonly historyFailed: string
     readonly actionFailed: string
     readonly tooLong: string
-    readonly notSent: string
+    readonly notSent: Readonly<Record<SendProblem, string>>
     readonly retry: string
     readonly conversation: string
     readonly toNewest: string
@@ -115,6 +131,8 @@ export interface Dictionary {
       /** Said instead while a known tool runs. */
       readonly tools: Readonly<Record<ToolKind, string>>
       readonly seconds: (seconds: number) => string
+      /** How far a cart is filled. */
+      readonly progress: (done: number, total: number) => string
     }
     readonly failures: Readonly<Record<AgentFailure | "connectionLost", string>>
     /** Loads the open chat again after a dropped connection. */
@@ -154,6 +172,7 @@ export interface Dictionary {
       readonly removeNote: (text: string) => string
       readonly pantry: (names: string) => string
       readonly pantryClear: (names: string) => string
+      readonly importPhoto: string
       readonly importUrl: (url: string) => string
       readonly unknown: string
       readonly checkFailed: string
@@ -166,8 +185,6 @@ export interface Dictionary {
     readonly importSubmit: string
     readonly importMessage: (url: string) => string
     readonly linkInvalid: string
-    readonly photoTitle: string
-    readonly photoSending: string
   }
   readonly undo: {
     readonly action: string

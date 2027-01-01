@@ -330,6 +330,8 @@ const kitchen = (today: IsoDate) => {
     readOnly,
     offeredTo: "both",
     risk: "none",
+    proposable: false,
+    heldAfterPhoto: false,
     execute: (given) =>
       Effect.map(run(given), (data) => ({
         data,
@@ -403,7 +405,8 @@ const kitchen = (today: IsoDate) => {
     McpTools,
     McpTools.of({
       definitions,
-      turn: (_member, use) => use({ call, markUntrusted: Effect.void, recorded: Effect.succeedNone }),
+      turn: (_member, use) =>
+        use({ call, markUntrusted: Effect.void, markPhotos: () => Effect.void, recorded: Effect.succeedNone }),
       call: () => Effect.die("unused")
     })
   )

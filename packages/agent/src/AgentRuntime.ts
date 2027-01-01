@@ -4,6 +4,8 @@ import {
   type ChatCard,
   type ChatCardId,
   ChatMessage,
+  ChatPhotoFiles,
+  type ChatPhotoId,
   type ChatThreadId,
   ChatThreadStore,
   type ChatViewer,
@@ -71,7 +73,14 @@ import { type ModelTools, modelTool, type ToolRequest } from "./ModelStep.ts"
 import { openCodeAnswer } from "./OpenCodeEngine.ts"
 import { makePlaceholders, writtenTitle } from "./Placeholders.ts"
 import { alreadyRecorded, refusedAgainLog } from "./PantryPrompt.ts"
-import { assemblePrompt, brokenOff, quoteImported, type TurnMark } from "./PromptAssembly.ts"
+import {
+  assemblePrompt,
+  brokenOff,
+  photoMessage,
+  type PromptPhoto,
+  quoteImported,
+  type TurnMark
+} from "./PromptAssembly.ts"
 import { stoppedWords } from "./TurnBudget.ts"
 import { dishFrom, linkedSave, readSuggestion, type Refusal, suggestTool, suggestToolName } from "./Suggestion.ts"
 
@@ -127,8 +136,10 @@ export const defaultTurnLimits: TurnLimits = {
 export interface TurnRequest {
   readonly viewer: ChatViewer
   readonly threadId: ChatThreadId
-  /** The Member's own words. Anything else goes in `imported`. */
+  /** The Member's own words, none for a message of photos alone. Anything else goes in `imported`. */
   readonly message: string
+  /** Photos the Member uploaded for this message. */
+  readonly photos?: readonly ChatPhotoId[]
   readonly locale: Locale
   /** Imported content the turn starts with, such as the Recipe a Member asks about. */
   readonly imported?: readonly string[]
@@ -282,6 +293,7 @@ export class AgentRuntime extends Context.Service<
         const threads = yield* ChatThreadStore
         const context = yield* HouseholdContextSource
         const photos = yield* DishPhotos
+        const chatPhotos = yield* ChatPhotoFiles
         const offered = tools.definitions.filter((tool) => tool.offeredTo !== "outside")
         const byName = new Map(offered.map((tool) => [tool.name, tool]))
         /** The same tools for either engine: refood's own, and the chat's suggestion. */
@@ -309,7 +321,14 @@ export class AgentRuntime extends Context.Service<
         const stored = <A, E extends { readonly _tag: string }>(effect: Effect.Effect<A, E>) =>
           effect.pipe(
             Effect.mapError((error) =>
-              stop(error._tag === "ChatThreadNotFound" ? "threadNotFound" : "storageUnavailable", diagnose(error))
+              stop(
+                error._tag === "ChatThreadNotFound"
+                  ? "threadNotFound"
+                  : error._tag === "ChatPhotoNotFound"
+                    ? "photoGone"
+                    : "storageUnavailable",
+                diagnose(error)
+              )
             ),
             Effect.timeoutOrElse({
               duration: limits.toolTimeout,
@@ -374,6 +393,7 @@ export class AgentRuntime extends Context.Service<
             const thread = yield* stored(threads.get(viewer, threadId))
             const history = yield* stored(threads.recent(viewer, threadId, limits.historyMessages))
             const message = clip(request.message, maxReply)
+            const sent = request.photos ?? []
             // Appending first refuses anyone but the thread's owner before a model is asked.
             yield* stored(
               threads.append(
@@ -384,15 +404,38 @@ export class AgentRuntime extends Context.Service<
                   text: message,
                   at: yield* DateTime.now,
                   holdsImported: false,
+                  photos: sent,
                   cards: []
                 })
               )
             )
+            // Read after the message is kept, which is what shows that the photos are the Member's own.
+            const shownPhotos = yield* Effect.forEach(
+              photoMessage(sent, history).ids,
+              (id) =>
+                Effect.map(
+                  chatPhotos.read(viewer, id),
+                  Option.map((data): PromptPhoto => ({ id, data }))
+                ),
+              { concurrency: 4 }
+            ).pipe(
+              Effect.map((found) => found.flatMap(Option.toArray)),
+              Effect.timeoutOrElse({
+                duration: limits.toolTimeout,
+                orElse: () => Effect.fail(stop("storageUnavailable", "reading photos timed out"))
+              })
+            )
+            // A chef that cannot see a photo just sent must not answer as if it had.
+            if (shownPhotos.length < sent.length) {
+              yield* stop("photoGone", "a sent photo could not be read")
+            }
             const household = yield* stored(context.load(viewer))
             const assembled = assemblePrompt({
               viewer,
               locale: request.locale,
               message,
+              sent,
+              photos: shownPhotos,
               history,
               household,
               sharedThread: thread.sharedWithHousehold,
@@ -403,6 +446,7 @@ export class AgentRuntime extends Context.Service<
               state.markImported()
               yield* session.markUntrusted
             }
+            yield* session.markPhotos(assembled.photos)
 
             /** Shows a card and keeps it, so it can be saved and reloaded before the reply ends. */
             const keep = (placed: ChatCard) =>
@@ -478,6 +522,29 @@ export class AgentRuntime extends Context.Service<
 
             /** What this turn's calls have written to the Pantry. */
             const recorded: NamedPantryChange[] = []
+            /** The products searched for and put into the cart, which is how far a cart is filled. */
+            const sought = new Set<string>()
+            const added = new Set<string>()
+            let told = ""
+            const count = (card: ToolCard) => {
+              if (card._tag === "Products" && card.query !== undefined) {
+                sought.add(card.query)
+              }
+              if (card._tag === "CartChange") {
+                for (const change of card.diff) {
+                  if (change.to > change.from) added.add(change.productId)
+                }
+              }
+            }
+            const progress = Effect.suspend(() => {
+              const done = added.size
+              const total = Math.max(sought.size, done)
+              const now = `${String(done)}/${String(total)}`
+              // Nothing to say before something was searched for a cart that is being filled.
+              if (done === 0 || now === told) return Effect.void
+              told = now
+              return emit(AgentEvent.cases.Progress.make({ done, total }))
+            })
             /** A call that was not handled early shows nothing an attempt has to know about. */
             const alreadyAnswered = (): void => undefined
             /** Whether a call of the step before was refused by the checks. */
@@ -519,11 +586,12 @@ export class AgentRuntime extends Context.Service<
                 }
                 // Reads run side by side, so their cards wait to be placed in the order asked.
                 const looked: ToolCard[] = []
-                const answered = yield* callTool(session, tool.name, input, emitOnce, (card) =>
-                  tool.readOnly
+                const answered = yield* callTool(session, tool.name, input, emitOnce, (card) => {
+                  count(card)
+                  return tool.readOnly
                     ? Effect.sync(() => looked.push(card))
                     : show(card, card._tag === "Recipe" ? placeholders.fill(call.id) : Option.none())
-                )
+                })
                 if (!tool.readOnly && answered.outcome === "succeeded") {
                   recorded.push(...asked)
                   state.cards.acted()
@@ -599,6 +667,7 @@ export class AgentRuntime extends Context.Service<
                 return was
               },
               add,
+              progress,
               stopped,
               conclude
             }

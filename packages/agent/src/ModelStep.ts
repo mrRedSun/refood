@@ -144,6 +144,22 @@ export const completeArguments = (text: string): Option.Option<unknown> =>
 
 const sentenceEnd = /[.!?…]["»”')\]*_]*$/u
 
+/** A photo's share of a prompt, whatever its file weighs; the live model counts 900 to 1,700. */
+const photoTokens = 1500
+
+/** About what a call that reported no usage took: four characters a token, and each photo whole. */
+const estimatedTokens = (prompt: Prompt.Prompt, answered: number): number => {
+  let photos = 0
+  const text = JSON.stringify(prompt.content, (_, value: unknown) => {
+    if (value instanceof Uint8Array) {
+      photos += 1
+      return ""
+    }
+    return value
+  })
+  return Math.ceil((text.length + answered) / 4) + photos * photoTokens
+}
+
 /** One model call, watched. Nothing it showed is left in doubt: `shown` says whether it did. */
 const attemptStep = <A>(request: StepRequest<A>, step: string) => {
   const { limits, voice } = request
@@ -412,7 +428,7 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
       Effect.ensuring(
         Effect.suspend(() => {
           // A provider that reports no usage is counted by length, so the limit still holds.
-          const tokens = seen.used ?? Math.ceil((JSON.stringify(request.prompt.content).length + seen.size) / 4)
+          const tokens = seen.used ?? estimatedTokens(request.prompt, seen.size)
           request.spent(tokens)
           return Effect.logDebug("A model call ends", { step, tokens })
         })

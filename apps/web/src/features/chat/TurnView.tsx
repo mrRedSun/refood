@@ -87,6 +87,7 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
       case "WeeklyPlan":
       case "ShoppingList":
       case "Products":
+      case "CartNames":
         return []
     }
   })

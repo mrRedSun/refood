@@ -104,6 +104,7 @@ export const saveSuggestionTool = (suggestions: Pick<SuggestionStore["Service"],
     scopes: ["recipes:write"],
     readOnly: false,
     offeredTo: "chef",
+    proposable: true,
     // The card may hold what a marked turn wrote, so such a turn proposes the save.
     risk: "adopt",
     run: ({ cardId }, { change, householdId, memberId, threadId }) =>
@@ -275,6 +276,7 @@ export const recipeTools = Effect.gen(function* () {
       input: Schema.Struct({ id: RecipeId, version: AggregateVersion }),
       scopes: ["recipes:write"],
       readOnly: false,
+      proposable: true,
       risk: "destructive",
       run: ({ id, version }, { repositories, change }) =>
         change(repositories.recipes.remove(id, version)).pipe(Effect.as(trusted({ deleted: id })))

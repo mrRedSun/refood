@@ -82,6 +82,8 @@ const prompt = (history: readonly ChatMessage[]) =>
     household: emptyHousehold,
     sharedThread: false,
     imported: [],
+    sent: [],
+    photos: [],
     today: IsoDate.make("2026-12-31")
   }).messages
 

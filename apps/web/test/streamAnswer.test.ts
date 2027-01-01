@@ -53,7 +53,7 @@ const done = { _tag: "Done" }
 
 const turn = Effect.gen(function* () {
   const api = yield* WebApi
-  return yield* Stream.runCollect(api.turn(thread, "Plan dinner", "en"))
+  return yield* Stream.runCollect(api.turn(thread, "Plan dinner", [], "en"))
 })
 
 describe("a call that answers with a stream", () => {

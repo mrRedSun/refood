@@ -42,6 +42,8 @@ export interface Messages {
   readonly missingLink: string
   readonly missingQuestion: string
   readonly thinking: string
+  /** How far a cart is filled, shown until the answer starts. */
+  readonly progress: (done: number, total: number) => string
   readonly assistantUnavailable: string
   readonly agentFailed: Readonly<Record<AgentFailure, string>>
   readonly stage: Readonly<Record<StageName, string>>
@@ -159,6 +161,7 @@ const en: Messages = {
   missingLink: "Send one YouTube, Instagram or recipe page link after /recipe.",
   missingQuestion: "Write your question after /ask.",
   thinking: "Thinking…",
+  progress: (done, total) => `Products in the cart: ${String(done)} of ${String(total)}`,
   assistantUnavailable: "The assistant is unavailable right now. Please try again later.",
   agentFailed: {
     threadNotFound: "This conversation is gone. Send /reset to start over.",
@@ -167,7 +170,8 @@ const en: Messages = {
     replyIncomplete: "My answer was cut off. Please ask again.",
     storageUnavailable: "I could not reach your refood data. Please try again.",
     timedOut: "That took too long. Please try again.",
-    actionFailed: "That change did not work."
+    actionFailed: "That change did not work.",
+    photoGone: "A photo did not arrive. Please send it again."
   },
   stage: {
     Validating: "Checking the link",
@@ -294,6 +298,7 @@ const uk: Messages = {
   missingLink: "Після /recipe надішліть одне посилання на YouTube, Instagram чи сторінку рецепта.",
   missingQuestion: "Напишіть запитання після /ask.",
   thinking: "Думаю…",
+  progress: (done, total) => `Продуктів у кошику: ${String(done)} з ${String(total)}`,
   assistantUnavailable: "Помічник зараз недоступний. Спробуйте пізніше.",
   agentFailed: {
     threadNotFound: "Ця розмова зникла. Надішліть /reset, щоб почати спочатку.",
@@ -302,7 +307,8 @@ const uk: Messages = {
     replyIncomplete: "Відповідь обірвалася. Запитайте ще раз.",
     storageUnavailable: "Не вдалося отримати ваші дані refood. Спробуйте ще раз.",
     timedOut: "Це тривало надто довго. Спробуйте ще раз.",
-    actionFailed: "Цю зміну не вдалося внести."
+    actionFailed: "Цю зміну не вдалося внести.",
+    photoGone: "Фото не надійшло. Надішліть його ще раз."
   },
   stage: {
     Validating: "Перевіряю посилання",

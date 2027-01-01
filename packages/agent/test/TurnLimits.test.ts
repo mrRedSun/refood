@@ -190,6 +190,8 @@ const define = (name: string, readOnly: boolean): ToolDefinition => ({
   readOnly,
   offeredTo: "both",
   risk: "none",
+  proposable: false,
+  heldAfterPhoto: false,
   execute: () => Effect.die(new Error("The fake runs tools itself"))
 })
 
@@ -213,7 +215,8 @@ const timed = () => {
     McpTools,
     McpTools.of({
       definitions: [define("read", true), define("write", false)],
-      turn: (_member, use) => use({ call, markUntrusted: Effect.void, recorded: Effect.succeedNone }),
+      turn: (_member, use) =>
+        use({ call, markUntrusted: Effect.void, markPhotos: () => Effect.void, recorded: Effect.succeedNone }),
       call: () => Effect.die(new Error("Outside clients don't go through the agent"))
     })
   )

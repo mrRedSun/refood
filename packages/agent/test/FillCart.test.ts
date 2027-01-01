@@ -39,6 +39,11 @@ describeEngines("a week's shopping of 35 ingredients", () => {
       assert.strictEqual(shop.cart.size, 35)
       assert.strictEqual(shop.cart.get(productId(0)), 5)
       assert.deepStrictEqual(shop.requests, { searches: 2, writes: 2 })
+      // The Member sees how far it is after each part; the product already there was not put in.
+      assert.deepStrictEqual(
+        events.flatMap((event) => (event._tag === "Progress" ? [`${String(event.done)}/${String(event.total)}`] : [])),
+        ["29/30", "29/35", "34/35"]
+      )
     })
   )
 })

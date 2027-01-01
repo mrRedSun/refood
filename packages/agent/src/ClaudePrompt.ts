@@ -44,6 +44,15 @@ const blocksOf = (content: Prompt.MessageEncoded["content"]): Content => {
   })
 }
 
+/** The photos an earlier message holds, each behind the label that names it. */
+const earlierPhotos = (content: Prompt.MessageEncoded["content"]): Content =>
+  typeof content === "string"
+    ? []
+    : blocksOf(content).flatMap((block, index, blocks) => {
+        const before = blocks[index - 1]
+        return block.type === "image" ? [...(before?.type === "text" ? [before] : []), block] : []
+      })
+
 /**
  * Splits a prompt after the chef's last message: what comes before is the chat so far, and what
  * comes after is new, the Member's own words last and alone.
@@ -56,6 +65,9 @@ export const claudePrompt = (messages: readonly Prompt.MessageEncoded[]): Claude
     from: message.role === "assistant" ? "you" : "member",
     text: textOf(message.content)
   }))
+  const photos = said.slice(0, split).flatMap((message) => earlierPhotos(message.content))
+  const shown: Content =
+    photos.length === 0 ? [] : [{ type: "text", text: "Photos the Member sent earlier in this chat:" }, ...photos]
   const history: Content =
     earlier.length === 0
       ? []
@@ -67,6 +79,6 @@ export const claudePrompt = (messages: readonly Prompt.MessageEncoded[]): Claude
         ]
   return {
     system: system.join("\n\n"),
-    content: [...history, ...said.slice(split).flatMap((message) => blocksOf(message.content))]
+    content: [...history, ...shown, ...said.slice(split).flatMap((message) => blocksOf(message.content))]
   }
 }

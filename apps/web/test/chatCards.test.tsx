@@ -23,6 +23,7 @@ const replyWith = (...cards: readonly unknown[]): WebApiShape["messages"] => {
     text: "Here.",
     at: "2027-01-04T09:02:00.000Z",
     holdsImported: false,
+    photos: [],
     cards: cards.map((card, index) => ({ id: cardId(index), card }))
   })
   return () => Effect.succeed([message])

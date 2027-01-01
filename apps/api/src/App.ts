@@ -12,6 +12,7 @@ import {
 } from "@refood/agent"
 import {
   AvatarRepositoryLive,
+  ChatPhotoRepository,
   ChatThreadRepositoryLive,
   ChatThreadStoreLive,
   DatabaseLive,
@@ -40,6 +41,7 @@ import {
   PhotoRetries,
   RecipePhotos,
   MediaSettings,
+  ChatPhotoFilesLive,
   MediaStore,
   PlanningAccess
 } from "@refood/mcp-server"
@@ -53,7 +55,7 @@ import { probesWith } from "./health/Probes.ts"
 import { ServiceHealthRoutes } from "./health/ServiceHealth.ts"
 import { ApiRoutes } from "./http/ApiHandlers.ts"
 import { RecipeAccess } from "./http/RecipeHandlers.ts"
-import { AvatarSweepSchedule, PurgeSchedule } from "./Purge.ts"
+import { AvatarSweepSchedule, ChatPhotoSweepSchedule, PurgeSchedule } from "./Purge.ts"
 import { RecipeTranslations, TranslationCacheAccess } from "./RecipeTranslations.ts"
 import { TranslationLimiter } from "./TranslationLimiter.ts"
 import { PageRoutes } from "./http/Pages.ts"
@@ -135,8 +137,11 @@ const repositoriesWith = (media: ReturnType<typeof mediaWith>) =>
     HouseholdData.layer,
     MediaAccess.layer,
     AvatarRepositoryLive,
+    ChatPhotoRepository.layer,
+    ChatPhotoFilesLive.pipe(Layer.provide([media, ChatPhotoRepository.layer])),
     PurgeSchedule,
-    AvatarSweepSchedule.pipe(Layer.provide([media, AvatarRepositoryLive]))
+    AvatarSweepSchedule.pipe(Layer.provide([media, AvatarRepositoryLive])),
+    ChatPhotoSweepSchedule.pipe(Layer.provide([media, ChatPhotoRepository.layer]))
   ).pipe(Layer.provide(Layer.merge(DatabaseLive, SecureRandom.layerWebCrypto)))
 
 /** The model, given its settings, an `HttpClient` and secure randomness. */

@@ -28,7 +28,7 @@ const checkpoint = event({ _tag: "Checkpoint", checkpointId })
 
 const after = (...actions: readonly ConversationAction[]) => actions.reduce<Conversation>(conversationReducer, [])
 
-const ask = (key: number): ConversationAction => ({ _tag: "Sent", key, text: "Borshch?", at: 0, seed: 1 })
+const ask = (key: number): ConversationAction => ({ _tag: "Sent", key, text: "Borshch?", photos: [], at: 0, seed: 1 })
 const got = (key: number, next: AgentEvent): ConversationAction => ({ _tag: "Event", key, event: next, at: 0 })
 
 const savedAs = (state: Conversation) =>

@@ -317,6 +317,7 @@ export const claudeAnswer = (claude: ClaudeCode["Service"], settings: ClaudeSett
               ...(given.changes === undefined ? {} : { changes: given.changes })
             })
           )
+          yield* desk.progress
           const closes = isLast && (yield* closeIfSpent(false))
           return done(given.outcome, closes ? `${given.result}\n\n${closingNote}` : given.result)
         })

@@ -2,6 +2,8 @@ import { NotFound, type PlanWithSlots } from "@refood/db"
 import {
   addDays,
   dateInWords,
+  IsoDate,
+  mondayOf,
   type DishChange,
   ingredientKey,
   Meal,
@@ -122,6 +124,35 @@ const dishAt = (
           : []
       )
 
+/**
+ * What the meals planned from `from` to `to`, both days included, need, at the servings planned.
+ */
+export const plannedNeeds = (context: CallContext, from: typeof IsoDate.Type, to: typeof IsoDate.Type) =>
+  Effect.gen(function* () {
+    const weeks: (typeof MondayDate.Type)[] = []
+    for (let week = mondayOf(from); week <= to; week = MondayDate.make(addDays(week, 7))) {
+      weeks.push(week)
+    }
+    const planned = yield* Effect.forEach(weeks, (weekStart) =>
+      Effect.map(context.repositories.plans.forWeek(weekStart), (found) =>
+        Option.match(found, {
+          onNone: () => [],
+          onSome: ({ slots }) =>
+            slots.filter((slot) => {
+              const date = addDays(weekStart, slot.day)
+              return date >= from && date <= to
+            })
+        })
+      )
+    )
+    const slots = planned.flat()
+    const recipes = yield* recipesOf(
+      context,
+      slots.flatMap((slot) => Option.toArray(slot.recipeId))
+    )
+    return planShopping(slots, (id) => Option.fromNullishOr(recipes.get(id)))
+  })
+
 const listCard = (list: ShoppingList) => ToolCard.cases.ShoppingList.make({ listId: list.id, items: list.items })
 
 export const planningTools = [
@@ -175,6 +206,7 @@ export const planningTools = [
     }),
     scopes: ["plan:write"],
     readOnly: false,
+    proposable: true,
     risk: "mayDestroy",
     run: ({ weekStart, day, meal, recipeId, servings }, context) =>
       Effect.gen(function* () {
@@ -207,6 +239,7 @@ export const planningTools = [
     input: Schema.Struct({ weekStart: MondayDate, day: Day, meal: Meal }),
     scopes: ["plan:write"],
     readOnly: false,
+    proposable: true,
     risk: "destructive",
     run: ({ weekStart, day, meal }, context) =>
       Effect.gen(function* () {
@@ -267,6 +300,7 @@ export const planningTools = [
     input: Schema.Struct({ weekStart: MondayDate }),
     scopes: ["plan:write"],
     readOnly: false,
+    proposable: true,
     risk: "mayDestroy",
     run: ({ weekStart }, context) =>
       Effect.gen(function* () {
@@ -312,6 +346,7 @@ export const planningTools = [
     }),
     scopes: ["plan:write"],
     readOnly: false,
+    proposable: true,
     risk: "mayDestroy",
     run: ({ listId, version, items }, context) =>
       Effect.gen(function* () {

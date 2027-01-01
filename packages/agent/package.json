@@ -13,5 +13,8 @@
     "@refood/domain": "workspace:*",
     "@refood/mcp-server": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:"
   }
 }

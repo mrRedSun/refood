@@ -60,6 +60,10 @@ _Avoid_: Proposal (a change waiting for a Member's tap), draft
 One structured thing a chat reply shows, such as a Suggestion or a ShoppingList.
 _Avoid_: Widget, attachment
 
+**ChatPhoto**:
+A picture a Member sends with a chat message, kept as long as the chat.
+_Avoid_: Attachment, Photo (a Recipe's)
+
 **AgentCheckpoint**:
 All the changes the agent made in one turn of conversation, undoable as a whole.
 _Avoid_: Snapshot, transaction

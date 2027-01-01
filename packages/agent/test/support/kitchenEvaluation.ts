@@ -91,6 +91,8 @@ const priceSearch = (locale: Locale): ToolDefinition => {
     readOnly: true,
     offeredTo: "both",
     risk: "none",
+    proposable: false,
+    heldAfterPhoto: false,
     execute: () =>
       Effect.succeed({
         data: products.map(({ title, price, inStock }) => ({ title, price, inStock })),
@@ -210,7 +212,8 @@ const kitchenWith = (locale: Locale, today: IsoDate) => {
     McpTools,
     McpTools.of({
       definitions,
-      turn: (_member, use) => use({ call, markUntrusted: Effect.void, recorded: Effect.succeedNone }),
+      turn: (_member, use) =>
+        use({ call, markUntrusted: Effect.void, markPhotos: () => Effect.void, recorded: Effect.succeedNone }),
       call: unused
     })
   )

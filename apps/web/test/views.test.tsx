@@ -5,6 +5,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Effect, Option } from "effect"
 import { describe, expect, it, vi } from "vitest"
+import indexHtml from "../index.html?raw"
 import { ApiUnavailable } from "../src/api/WebApi.ts"
 import { createdInvite, household, martaWithoutHousehold } from "./fixtures.ts"
 import { fakeApi, memoryStore, renderApp } from "./harness.tsx"
@@ -180,15 +181,19 @@ describe("Profile", () => {
   it("switches the theme, applies it to the page and keeps it", async () => {
     const user = userEvent.setup()
     const { store, state } = memoryStore()
-    const meta = document.createElement("meta")
-    meta.name = "theme-color"
-    document.head.append(meta)
+    // The page's own tags, one for a light system and one for a dark one.
+    const page = new DOMParser().parseFromString(indexHtml, "text/html")
+    const metas = [...page.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')]
+    document.head.append(...metas)
+    const colors = () => metas.map((meta) => meta.content)
     renderApp("/profile", { store })
     await user.click(await screen.findByRole("radio", { name: "Pretty Pink" }))
     expect(document.documentElement.dataset["theme"]).toBe("pink")
-    expect(meta.content).toBe(themes.pink.colors.bg)
+    expect(colors()).toEqual([themes.pink.colors.bg, themes.pink.colors.bg])
     expect(state.value).toBe('{"theme":"pink"}')
-    meta.remove()
+    await user.click(screen.getByRole("radio", { name: "Dark" }))
+    expect(colors()).toEqual([themes.dark.colors.bg, themes.dark.colors.bg])
+    for (const meta of metas) meta.remove()
   })
 
   it("offers Midnight Pink, and starts from it on the next visit", async () => {

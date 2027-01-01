@@ -87,6 +87,8 @@ export const pantryTools = [
     scopes: ["plan:write"],
     readOnly: false,
     risk: "mayDestroy",
+    proposable: true,
+    heldAfterPhoto: true,
     correction,
     run: ({ changes }, context) =>
       Effect.gen(function* () {

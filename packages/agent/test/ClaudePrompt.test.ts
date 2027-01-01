@@ -32,6 +32,28 @@ describe("the prompt Claude is given", () => {
     ])
   })
 
+  it("sends the photos of an earlier message again, beside the chat as data", () => {
+    const { content } = claudePrompt([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "[Photo 1, photoId p1]" },
+          { type: "file", mediaType: "image/webp", data: new Uint8Array([1, 2, 3]) },
+          { type: "text", text: "What is this?" }
+        ]
+      },
+      { role: "assistant", content: "A beetroot." },
+      { role: "user", content: "How do I cook it?" }
+    ])
+
+    assert.deepStrictEqual(content.slice(1), [
+      { type: "text", text: "Photos the Member sent earlier in this chat:" },
+      { type: "text", text: "[Photo 1, photoId p1]" },
+      { type: "image", source: { type: "base64", media_type: "image/webp", data: "AQID" } },
+      { type: "text", text: "How do I cook it?" }
+    ])
+  })
+
   it("has no history block on a chat's first message", () => {
     assert.deepStrictEqual(claudePrompt([{ role: "user", content: "Hi" }]).content, [{ type: "text", text: "Hi" }])
   })

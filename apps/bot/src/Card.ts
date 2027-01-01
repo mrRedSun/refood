@@ -225,7 +225,7 @@ const dayName = (weekStart: string, day: number, locale: Locale): string =>
   )
 
 /** A card that reads as a few lines of plain text in the reply. A Recipe is sent on its own. */
-export type ShortCard = Exclude<ToolCard, { readonly _tag: "Recipe" | "Suggestion" | "Products" }>
+export type ShortCard = Exclude<ToolCard, { readonly _tag: "Recipe" | "Suggestion" | "Products" | "CartNames" }>
 
 /** How many products of each search are listed when a reply made several, and when it made very many. */
 const perSearch = 3

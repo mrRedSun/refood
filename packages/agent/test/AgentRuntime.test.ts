@@ -1,4 +1,5 @@
 import { assert, it } from "@effect/vitest"
+import { ChatPhotoId } from "@refood/domain"
 import { Duration, Effect, Fiber, Logger, Option, References, Stream } from "effect"
 import { AiError } from "effect/ai"
 import { TestClock } from "effect/testing"
@@ -412,6 +413,8 @@ describeEngines("emptying the Pantry", () => {
           readOnly: false,
           offeredTo: "both",
           risk: "mayDestroy",
+          proposable: false,
+          heldAfterPhoto: false,
           execute: () => Effect.die(new Error("The fake runs tools itself"))
         }
       ]
@@ -430,6 +433,48 @@ describeEngines("emptying the Pantry", () => {
         ["update_pantry"]
       )
       assert.deepStrictEqual(fake.calls, [])
+    })
+  )
+})
+
+describeEngines("photos", () => {
+  const photo = ChatPhotoId.make("00000000-0000-4000-8000-0000000000f1")
+
+  it.effect("keeps the photo with the message and shows it to the model", () =>
+    Effect.gen(function* () {
+      const model = scriptedModel(says("A fridge."))
+      const { run, threads } = world({ model })
+
+      const events = yield* run("", { photos: [photo] })
+
+      assert.strictEqual(events.at(-1)?._tag, "Done")
+      assert.deepStrictEqual(threads.messages[0]?.photos, [photo])
+      assert.include(model.asked[0]?.prompt, photo)
+    })
+  )
+
+  it.effect("does not ask the model about a photo it cannot read", () =>
+    Effect.gen(function* () {
+      const model = scriptedModel(says("A fridge."))
+      const { run } = world({ model, photos: new Set() })
+
+      const events = yield* run("What is this?", { photos: [photo] })
+
+      assert.deepStrictEqual(events, [{ _tag: "Failed", reason: "photoGone" }])
+      assert.strictEqual(model.asked.length, 0)
+    })
+  )
+
+  it.effect("offers a button in place of a change the photo's turn asks for", () =>
+    Effect.gen(function* () {
+      const model = scriptedModel(callsTools(["import_recipe_from_photo", { photoId: photo }]), says("Tap it."))
+      const { run, kitchen } = world({ model })
+
+      const events = yield* run("Save this recipe", { photos: [photo] })
+
+      assert.deepStrictEqual(outcomes(events), ["import_recipe_from_photo:refused"])
+      assert.deepStrictEqual(proposals(events), [{ tool: "import_recipe_from_photo", input: { photoId: photo } }])
+      assert.deepStrictEqual(kitchen.executed, [])
     })
   )
 })

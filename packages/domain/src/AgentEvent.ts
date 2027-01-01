@@ -1,5 +1,5 @@
 import { Option, Schema } from "effect"
-import { CartChange } from "./Cart.ts"
+import { CartChange, SilpoProductId } from "./Cart.ts"
 import {
   AgentCheckpointId,
   ChatCardId,
@@ -161,6 +161,8 @@ export const ToolCard = Schema.TaggedUnion({
       })
     )
   },
+  /** The names of the cart's products, for a confirm button to use. Nothing draws it. */
+  CartNames: { products: Schema.Array(Schema.Struct({ productId: SilpoProductId, title: Schema.String })) },
   KitchenNote: { noteId: KitchenNoteId, text: Schema.String },
   Pantry: { shows: PantryShown },
   ImportJob: { jobId: ImportJobId }
@@ -182,7 +184,7 @@ export type DrawnCard =
   | {
       readonly _tag: "Card"
       readonly id: ChatCardId
-      readonly card: Exclude<ToolCard, { readonly _tag: "Products" }>
+      readonly card: Exclude<ToolCard, { readonly _tag: "Products" | "CartNames" }>
     }
   | { readonly _tag: "Searches"; readonly id: ChatCardId; readonly searches: readonly ProductSearch[] }
 
@@ -201,6 +203,7 @@ export const drawnCards = (cards: readonly ChatCard[]): readonly DrawnCard[] => 
   }, [])
   const first = cards.find(({ card }) => card._tag === "Products")?.id
   return cards.flatMap(({ card, id }): readonly DrawnCard[] => {
+    if (card._tag === "CartNames") return []
     if (card._tag !== "Products") return [{ _tag: "Card", id, card }]
     return id === first && !changedCart ? [{ _tag: "Searches", id, searches }] : []
   })
@@ -315,7 +318,9 @@ export const AgentFailure = Schema.Literals([
   "replyIncomplete",
   "storageUnavailable",
   "timedOut",
-  "actionFailed"
+  "actionFailed",
+  // A photo the message names is not there to send: gone, sent before or not the sender's.
+  "photoGone"
 ])
 export type AgentFailure = typeof AgentFailure.Type
 
@@ -342,6 +347,8 @@ export const AgentEvent = Schema.TaggedUnion({
     /** The dishes the call changed, for the list beside Undo. */
     changes: Schema.optionalKey(Schema.Array(DishChange))
   },
+  /** How far a cart is filled: `done` of the `total` products looked for this turn are in it. */
+  Progress: { done: Schema.Int, total: Schema.Int },
   // A Recipe is being written: a client holds the place of its card until the card with this id, or the
   // end of the turn. Sent again under the id when the Recipe is written again. It is not stored.
   Writing: { id: ChatCardId, title: ShortText },

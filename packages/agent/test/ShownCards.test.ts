@@ -13,6 +13,8 @@ const tool = (name: string, readOnly: boolean): ToolDefinition => ({
   readOnly,
   offeredTo: "both",
   risk: "none",
+  proposable: false,
+  heldAfterPhoto: false,
   execute: () => Effect.die(new Error("The fake runs tools itself"))
 })
 
@@ -48,6 +50,7 @@ const silpo = (cart: "changes" | "fails") => {
         use({
           call: (name, input) => Effect.sync(() => answer(name, input)),
           markUntrusted: Effect.void,
+          markPhotos: () => Effect.void,
           recorded: Effect.succeedNone
         }),
       call: () => Effect.die(new Error("Outside clients don't go through the agent"))

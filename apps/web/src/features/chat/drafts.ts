@@ -1,5 +1,7 @@
-// The messages typed and not sent yet, one per chat, kept in this browser for its Member.
+// The messages typed and not sent yet, one per chat. Their words are kept in this browser for its
+// Member; their photos last as long as the page.
 import type { ChatThreadId, MemberId } from "@refood/domain"
+import type { DraftPhoto } from "./photos.ts"
 
 /** The chat a message is typed in: a thread, or the one not started yet. */
 export type DraftKey = ChatThreadId | "new"
@@ -19,6 +21,13 @@ export const takenFromDraft = (draft: string, message: string): string => {
 export interface DraftStore {
   readonly read: (key: DraftKey) => string
   readonly write: (key: DraftKey, draft: string) => void
+  /** The draft's photos: the same list until they change. */
+  readonly photos: (key: DraftKey) => readonly DraftPhoto[]
+  readonly setPhotos: (key: DraftKey, photos: readonly DraftPhoto[]) => void
+  /** A key for a photo being added, unlike any other of this store. */
+  readonly newPhotoKey: () => number
+  /** Puts `next` where the photo of `photoKey` is, in whichever draft holds it; takes it out without one. */
+  readonly settlePhoto: (photoKey: number, next: DraftPhoto | undefined) => void
   /** Calls `onChange` after every write, until the function it returns is called. */
   readonly subscribe: (onChange: () => void) => () => void
   /** Forgets the drafts of every thread but these. The new chat's stays. */
@@ -49,11 +58,15 @@ const stored = (member: MemberId): readonly string[] =>
       .map((key) => String(key).slice(start.length))
   }, [])
 
+const noPhotos: readonly DraftPhoto[] = []
+
 export const createDraftStore = (member: MemberId): DraftStore => {
   // What this page knows, which is all there is when storage refuses.
   const drafts = new Map<string, string>()
   const listeners = new Set<() => void>()
+  const pictures = new Map<string, readonly DraftPhoto[]>()
   let closed = false
+  let lastPhoto = 0
 
   const read = (key: string): string => {
     const known = drafts.get(key)
@@ -79,6 +92,9 @@ export const createDraftStore = (member: MemberId): DraftStore => {
     for (const key of new Set([...drafts.keys(), ...stored(member)])) {
       if (!kept(key)) put(key, "")
     }
+    for (const key of pictures.keys()) {
+      if (!kept(key)) pictures.delete(key)
+    }
     changed()
   }
 
@@ -88,6 +104,26 @@ export const createDraftStore = (member: MemberId): DraftStore => {
       if (closed || read(key) === draft) return
       put(key, draft)
       changed()
+    },
+    photos: (key) => pictures.get(key) ?? noPhotos,
+    newPhotoKey: () => {
+      lastPhoto += 1
+      return lastPhoto
+    },
+    setPhotos: (key, photos) => {
+      if (closed) return
+      pictures.set(key, photos)
+      changed()
+    },
+    settlePhoto: (photoKey, next) => {
+      for (const [key, photos] of pictures) {
+        if (!photos.some((photo) => photo.key === photoKey)) continue
+        pictures.set(
+          key,
+          photos.flatMap((photo) => (photo.key !== photoKey ? [photo] : next === undefined ? [] : [next]))
+        )
+        changed()
+      }
     },
     subscribe: (onChange) => {
       listeners.add(onChange)
