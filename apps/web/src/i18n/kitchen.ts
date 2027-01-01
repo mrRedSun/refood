@@ -1,5 +1,13 @@
 import type { ChefFailure } from "@refood/domain"
-import type { ImportAsk, ImportFailure, ImportStage, PositiveQuantity, Heat, RecipeDetail } from "@refood/domain"
+import type {
+  ServiceCause,
+  ImportAsk,
+  ImportFailure,
+  ImportStage,
+  PositiveQuantity,
+  Heat,
+  RecipeDetail
+} from "@refood/domain"
 
 /** Strings of the Recipes tab and Guided Cooking Mode. `Dictionary` holds them under `kitchen`. */
 export interface KitchenStrings {
@@ -27,6 +35,9 @@ export interface KitchenStrings {
     readonly photoUnsupported: string
     readonly photoTooLarge: string
     readonly photoUnavailable: string
+    readonly photoBlocked: string
+    /** Why the photo service could not be used. */
+    readonly photoOutage: (outage: ServiceCause) => string
   }
   readonly library: {
     readonly searchLabel: string
@@ -204,7 +215,6 @@ export interface KitchenStrings {
     readonly search: string
     readonly none: string
     readonly previewsFailed: string
-    readonly unavailable: (sources: string) => string
     readonly englishOnly: (source: string) => string
     /** The link to Pixabay shown with its photos. */
     readonly fromPixabay: string

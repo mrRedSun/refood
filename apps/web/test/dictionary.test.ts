@@ -30,7 +30,8 @@ const sample = (value: unknown, path: string): unknown => {
     "shopping.price": [2, "л"],
     "kitchen.history.date": [new Date("2027-01-07T09:00:00Z")],
     "kitchen.cooking.finished": [1, new Date("2027-01-07T09:00:00Z")],
-    "kitchen.cooking.duration": [1, 2, 3]
+    "kitchen.cooking.duration": [1, 2, 3],
+    "kitchen.failures.photoOutage": [{ _tag: "Silent" }]
   }
   // Every other function takes counts, positions or names, and a number or word reads as any of them.
   return Reflect.apply(value, undefined, args[path] ?? [2, 3, "Борщ"].slice(0, value.length))

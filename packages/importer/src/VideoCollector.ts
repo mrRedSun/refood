@@ -1,6 +1,6 @@
 // Steps 2 to 7 of the video pipeline (docs/ARCHITECTURE.md, "packages/importer"): from a VideoSource to the evidence
 // the model reads, in a job directory that is gone by the time the evidence is returned.
-import { clipText, type ImportFailure } from "@refood/domain"
+import { clipText, type ImportFailure, importOutageOf, outageAnnotations } from "@refood/domain"
 import { Clock, Context, Data, Effect, FileSystem, Layer, Option, Schema, Semaphore } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { type MediaTool, runTool, ToolFailed } from "./MediaProcess.ts"
@@ -15,6 +15,7 @@ import {
   probeDuration,
   selectSingleVideo,
   VideoMetadata,
+  type ToolFailureReason,
   ytDlpArgs
 } from "./MediaRules.ts"
 import { checkBudget, videoConfig, type VideoSettings } from "./VideoSettings.ts"
@@ -73,15 +74,46 @@ const singleVideo = (json: string) => {
   }
 }
 
+/** What a failed `yt-dlp` says about the video's site. */
+const siteFailure = (
+  reason: Exclude<ToolFailureReason, "commandMissing" | "outputLimit" | "timedOut">
+): ImportFailure => {
+  switch (reason) {
+    case "rateLimited":
+      return "videoSiteBusy"
+    case "serverError":
+      return "videoSiteBroken"
+    case "forbidden":
+    case "loginRequired":
+      return "videoSiteBlocked"
+    case "networkTimeout":
+      return "videoSiteSilent"
+    case "unavailable":
+      return "sourceUnavailable"
+    case "failed":
+      return "videoSiteUnclear"
+  }
+}
+
 /** What a failed tool means to the Member. A file `ffmpeg` cannot read is not a video we support. */
 const failureOf = (error: ToolFailed): ImportFailure => {
-  if (error.reason === "timedOut") {
-    return "timedOut"
+  switch (error.reason) {
+    case "timedOut":
+      return "timedOut"
+    case "outputLimit":
+      return "tooLarge"
+    // The image lacks a tool it needs.
+    case "commandMissing":
+      return "internal"
+    case "rateLimited":
+    case "serverError":
+    case "forbidden":
+    case "loginRequired":
+    case "networkTimeout":
+    case "unavailable":
+    case "failed":
+      return error.tool === "yt-dlp" ? siteFailure(error.reason) : "unsupportedSource"
   }
-  if (error.reason === "outputLimit") {
-    return "tooLarge"
-  }
-  return error.tool === "yt-dlp" || error.reason === "commandMissing" ? "sourceUnavailable" : "unsupportedSource"
 }
 
 const maxMetadataBytes = 4 * 1024 * 1024
@@ -283,7 +315,17 @@ export class VideoCollector extends Context.Service<
               const started = yield* Clock.currentTimeMillis
               return yield* work(source, onStep).pipe(
                 Effect.scoped,
-                Effect.catchTag("ToolFailed", (error) => reject(failureOf(error))),
+                Effect.catchTag("ToolFailed", (error) => {
+                  const failure = failureOf(error)
+                  const outage = importOutageOf(failure)
+                  return (
+                    outage === undefined
+                      ? Effect.void
+                      : Effect.logWarning("import source failed").pipe(
+                          Effect.annotateLogs(outageAnnotations(outage.service, outage.cause))
+                        )
+                  ).pipe(Effect.andThen(reject(failure)))
+                }),
                 Effect.timeoutOrElse({ duration: settings.timeouts.collect, orElse: () => reject("timedOut") }),
                 Effect.onExit((exit) =>
                   Effect.gen(function* () {

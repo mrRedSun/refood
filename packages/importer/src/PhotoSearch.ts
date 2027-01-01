@@ -1,6 +1,7 @@
 import {
   clipText,
   CommonsFile,
+  causeOfStatus,
   type Dish,
   fittingArticle,
   fittingPhotos,
@@ -13,9 +14,11 @@ import {
   PhotoSourceAnswers,
   PhotoSourceName,
   type PixabayPhotoId,
+  outageAnnotations,
   type SearchName,
   searchNames,
-  searchWords
+  searchWords,
+  ServiceCause
 } from "@refood/domain"
 import {
   Cache,
@@ -132,18 +135,27 @@ const articlesPerSearch = 4
  */
 class AnswerFailed extends Data.TaggedError("AnswerFailed")<{
   readonly reason: string
+  /** Whose side it is on. */
+  readonly outage: ServiceCause
   /** Set for a temporary refusal: the least the source asks to wait, zero when it names no time. */
   readonly retryAfter: Option.Option<Duration.Duration>
   readonly cause?: unknown
 }> {}
 
-const unusable = (reason: string, cause?: unknown) => new AnswerFailed({ reason, retryAfter: Option.none(), cause })
+const refused = ServiceCause.cases.Refused.make({})
+const silent = ServiceCause.cases.Silent.make({})
+const busy = ServiceCause.cases.Busy.make({})
+
+/** An answer refood cannot use: its own side unless `outage` says otherwise. */
+const unusable = (reason: string, cause?: unknown, outage: ServiceCause = refused) =>
+  new AnswerFailed({ reason, outage, retryAfter: Option.none(), cause })
 
 /** A source did not answer usefully. */
 export class SourceUnavailable extends Data.TaggedError("SourceUnavailable")<{
   readonly source: PhotoSourceName
   /** A code that is safe to log, such as `status-503` or `timeout`. */
   readonly reason: string
+  readonly outage: ServiceCause
   readonly cause: unknown
 }> {}
 
@@ -352,6 +364,16 @@ class SearchText implements Equal.Equal {
   }
 }
 
+/** A source that did not answer, and whose side that is on. */
+interface Unanswered {
+  readonly source: PhotoSourceName
+  readonly outage: ServiceCause
+}
+
+/** The one cause a Member is told of: an outside one when there is one, which waiting can help. */
+const toTell = (causes: readonly ServiceCause[]): ServiceCause | undefined =>
+  causes.find((cause) => cause._tag !== "Refused") ?? causes[0]
+
 /** One of the dish's names as it is looked up: what is asked, and which found photos show it. */
 interface Round {
   /** The names Wikipedia is asked by. */
@@ -423,7 +445,7 @@ export class PhotoSearch extends Context.Service<
         const exchange = Effect.gen(function* () {
           const response: HttpClientResponse.HttpClientResponse = yield* client
             .execute(request)
-            .pipe(Effect.mapError((cause) => unusable("network", cause)))
+            .pipe(Effect.mapError((cause) => unusable("network", cause, silent)))
           const { status } = response
           if (status === 404) {
             return Option.none<S["Type"]>()
@@ -439,12 +461,13 @@ export class PhotoSearch extends Context.Service<
             yield* Effect.fail(
               new AnswerFailed({
                 reason: `status-${status.toString()}`,
+                outage: causeOfStatus(status),
                 retryAfter: status >= 500 ? Option.some(retryAfterOf(header, now)) : Option.none()
               })
             )
           }
           const body = yield* response.stream.pipe(
-            Stream.mapError((cause) => unusable("network", cause)),
+            Stream.mapError((cause) => unusable("network", cause, silent)),
             Stream.runFoldEffect(
               () => ({ size: 0, chunks: new Array<Uint8Array>() }),
               (read, chunk) => {
@@ -465,7 +488,7 @@ export class PhotoSearch extends Context.Service<
           )
         })
         return limits.send(hostname, exchange).pipe(
-          Effect.catchTag("SourcePaused", () => Effect.fail(unusable("paused"))),
+          Effect.catchTag("SourcePaused", () => Effect.fail(unusable("paused", undefined, busy))),
           Effect.provideService(HttpClient.TracerDisabledWhen, () => true)
         )
       }
@@ -489,6 +512,7 @@ export class PhotoSearch extends Context.Service<
               yield* Effect.fail(
                 new AnswerFailed({
                   reason: found.error.code,
+                  outage: found.error.code === "ratelimited" || temporaryErrors.has(found.error.code) ? busy : refused,
                   retryAfter: temporaryErrors.has(found.error.code) ? Option.some(Duration.zero) : Option.none()
                 })
               )
@@ -579,7 +603,7 @@ export class PhotoSearch extends Context.Service<
                 )
               ).pipe(
                 Effect.flatMap((answer) => Effect.fromOption(answer, () => unusable("status-404"))),
-                Effect.mapError(({ reason, retryAfter }) => new AnswerFailed({ reason, retryAfter }))
+                Effect.mapError(({ outage, reason, retryAfter }) => new AnswerFailed({ outage, reason, retryAfter }))
               )
             const tokens = yield* Cache.makeWith(requestToken, {
               capacity: 1,
@@ -609,7 +633,7 @@ export class PhotoSearch extends Context.Service<
        */
       const askPixabay = (key: Redacted.Redacted, params: Readonly<Record<string, string>>) =>
         read(PixabayAnswer, get("https://pixabay.com/api/", { key: Redacted.value(key), ...params })).pipe(
-          Effect.mapError(({ reason, retryAfter }) => new AnswerFailed({ reason, retryAfter })),
+          Effect.mapError(({ outage, reason, retryAfter }) => new AnswerFailed({ outage, reason, retryAfter })),
           Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
           Effect.flatMap((answer) => Effect.fromOption(answer, () => unusable("status-404"))),
           Effect.map(({ hits }) => readItems(PixabayPhoto, hits))
@@ -720,11 +744,15 @@ export class PhotoSearch extends Context.Service<
 
       const reasonOf = (cause: AnswerFailed | { readonly _tag: "TimeoutError" }): string =>
         cause._tag === "AnswerFailed" ? cause.reason : "timeout"
+      const outageOf = (cause: AnswerFailed | { readonly _tag: "TimeoutError" }): ServiceCause =>
+        cause._tag === "AnswerFailed" ? cause.outage : silent
 
       const bounded = <A>(source: PhotoSourceName, effect: Effect.Effect<A, AnswerFailed>) =>
         effect.pipe(
           Effect.timeout(photoSourceTimeout),
-          Effect.mapError((cause) => new SourceUnavailable({ source, reason: reasonOf(cause), cause }))
+          Effect.mapError(
+            (cause) => new SourceUnavailable({ source, reason: reasonOf(cause), outage: outageOf(cause), cause })
+          )
         )
 
       const resolve = Effect.fn("PhotoSearch.resolve")((ref: PhotoRef) =>
@@ -752,26 +780,28 @@ export class PhotoSearch extends Context.Service<
       })
       const previews = yield* Semaphore.make(previewsAtOnce)
 
-      const warnUnanswered = (source: PhotoSourceName, reason: string) =>
-        Effect.logWarning("A photo source did not answer", { source, reason })
+      const warnUnanswered = (source: PhotoSourceName, reason: string, outage: ServiceCause) =>
+        Effect.logWarning("A photo source did not answer", { source, reason, ...outageAnnotations("photos", outage) })
 
       /** What one source found, or nothing and its name when it did not answer. */
       const answered = <A>(source: PhotoSourceName, effect: Effect.Effect<readonly A[], AnswerFailed>) =>
         bounded(source, effect).pipe(
-          Effect.map((found) => ({ found, unavailable: new Array<PhotoSourceName>() })),
-          Effect.catch(({ reason }) =>
-            warnUnanswered(source, reason).pipe(Effect.as({ found: new Array<A>(), unavailable: [source] }))
+          Effect.map((found) => ({ found, unavailable: new Array<Unanswered>() })),
+          Effect.catch(({ outage, reason }) =>
+            warnUnanswered(source, reason, outage).pipe(
+              Effect.as({ found: new Array<A>(), unavailable: [{ source, outage }] })
+            )
           )
         )
 
-      const nothing = <A>() => Effect.succeed({ found: new Array<A>(), unavailable: new Array<PhotoSourceName>() })
+      const nothing = <A>() => Effect.succeed({ found: new Array<A>(), unavailable: new Array<Unanswered>() })
 
       /**
        * `answered`, unless the source did not answer by an earlier name of this lookup: waiting for it
        * again would use up the lookup's time.
        */
       const askedUnless = <A>(
-        silent: ReadonlySet<PhotoSourceName>,
+        silent: ReadonlyMap<PhotoSourceName, ServiceCause>,
         source: PhotoSourceName,
         effect: Effect.Effect<readonly A[], AnswerFailed>
       ) => (silent.has(source) ? nothing<A>() : answered(source, effect))
@@ -783,7 +813,7 @@ export class PhotoSearch extends Context.Service<
       const linked = Effect.fnUntraced(function* (
         names: readonly SearchName[],
         search: SearchText,
-        silent: ReadonlySet<PhotoSourceName>
+        silent: ReadonlyMap<PhotoSourceName, ServiceCause>
       ) {
         const [wikipedia, theMealDb] = yield* Effect.all(
           [
@@ -818,8 +848,14 @@ export class PhotoSearch extends Context.Service<
             }
           }),
           Effect.catch((cause) =>
-            Effect.forEach(leading, (source) => warnUnanswered(source, reasonOf(cause)), { discard: true }).pipe(
-              Effect.as({ first: none, rest: none, unavailable: [...unavailable, ...leading] })
+            Effect.forEach(leading, (source) => warnUnanswered(source, reasonOf(cause), outageOf(cause)), {
+              discard: true
+            }).pipe(
+              Effect.as({
+                first: none,
+                rest: none,
+                unavailable: [...unavailable, ...leading.map((source) => ({ source, outage: outageOf(cause) }))]
+              })
             )
           )
         )
@@ -838,7 +874,11 @@ export class PhotoSearch extends Context.Service<
        * What the sources have by one name. Those that need no order among them are asked at once, and
        * then Pixabay, as `use` allows.
        */
-      const askRound = Effect.fnUntraced(function* (round: Round, use: PhotoUse, silent: ReadonlySet<PhotoSourceName>) {
+      const askRound = Effect.fnUntraced(function* (
+        round: Round,
+        use: PhotoUse,
+        silent: ReadonlyMap<PhotoSourceName, ServiceCause>
+      ) {
         const { names, search, pixabayFor, fit } = round
         const others = Effect.all(
           [
@@ -882,7 +922,7 @@ export class PhotoSearch extends Context.Service<
       const lookUpRound = Effect.fnUntraced(function* (
         round: Round,
         use: PhotoUse,
-        silent: ReadonlySet<PhotoSourceName>
+        silent: ReadonlyMap<PhotoSourceName, ServiceCause>
       ) {
         const { links, wikimediaCommons, openverse, pixabay } = yield* askRound(round, use, silent)
         // Pixabay answers with whatever is near the words, so only what names the dish goes ahead.
@@ -924,16 +964,16 @@ export class PhotoSearch extends Context.Service<
         }
         // A Member who looks for a photo chooses from what the exact name finds.
         const plainer = use === "suggestion" || use === "retry" ? (dish.plainer ?? []) : []
-        let found = yield* lookUpRound(exact, use, new Set())
+        let found = yield* lookUpRound(exact, use, new Map())
         const candidates = [...found.candidates]
-        const unanswered = new Set(found.unanswered)
+        const unanswered = new Map(found.unanswered.map(({ outage, source }) => [source, outage]))
         for (const name of plainer) {
           if (found.fitting.length > 0) {
             break
           }
           found = yield* lookUpRound(plainRound(name), use, unanswered)
           candidates.push(...found.candidates)
-          found.unanswered.forEach((source) => unanswered.add(source))
+          found.unanswered.forEach(({ outage, source }) => unanswered.set(source, outage))
         }
         yield* Effect.forEach(candidates, (candidate) => Cache.set(remembered, candidate.ref, Option.some(candidate)), {
           discard: true
@@ -942,7 +982,15 @@ export class PhotoSearch extends Context.Service<
         const retryAfter = yield* limits.waitFor(unavailable.map((source) => hostOf[source]))
         const englishOnly: readonly PhotoSourceName[] =
           Option.isSome(settings.pixabayKey) && Option.isNone(pixabaySearchParams(pixabayFor.text)) ? ["pixabay"] : []
-        return { candidates: unique(candidates), fitting: found.fitting, unavailable, englishOnly, retryAfter }
+        const outage = toTell([...unanswered.values()])
+        return {
+          candidates: unique(candidates),
+          fitting: found.fitting,
+          unavailable,
+          ...(outage === undefined ? {} : { outage }),
+          englishOnly,
+          retryAfter
+        }
       })
 
       /**

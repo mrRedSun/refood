@@ -280,7 +280,7 @@ describe("ImportJob", () => {
       })
       return Effect.gen(function* () {
         const failed = yield* runJob(page("https://soup.example/")).pipe(Effect.provide(obeyed.layer))
-        assert.strictEqual(failureOf(failed), "noRecipeFound")
+        assert.strictEqual(failureOf(failed), "modelBroken")
         assert.strictEqual(obeyed.model.calls[0]?.tools.length, 0)
         const parsed = yield* runJob(page("https://soup.example/")).pipe(Effect.provide(ignored.layer))
         assert.strictEqual(draftOf(parsed).ingredients.length, 2)
@@ -341,7 +341,7 @@ describe("ImportJob", () => {
     })
     return Effect.gen(function* () {
       assert.strictEqual(failureOf(yield* runJob(photo("/uploads/notes.txt"))), "unsupportedSource")
-      assert.strictEqual(failureOf(yield* runJob(photo("/uploads/missing.jpg"))), "sourceUnavailable")
+      assert.strictEqual(failureOf(yield* runJob(photo("/uploads/missing.jpg"))), "internal")
       assert.strictEqual(failureOf(yield* runJob(photo("/uploads/huge.jpg"))), "tooLarge")
       assert.strictEqual(setup.model.calls.length, 0)
     }).pipe(Effect.provide(setup.layer))
@@ -397,7 +397,7 @@ describe("ImportJob", () => {
       "sourceUnavailable",
       ["Validating", "ReadingSource", "Failed"]
     ],
-    ["a page that takes too long", "https://slow.example/", "timedOut", ["Validating", "ReadingSource", "Failed"]]
+    ["a page that takes too long", "https://slow.example/", "siteSilent", ["Validating", "ReadingSource", "Failed"]]
   ] as const)("fails with a typed reason for %s", ([, url, reason, stages]) => {
     const setup = world({
       pages: {
@@ -412,10 +412,30 @@ describe("ImportJob", () => {
     }).pipe(Effect.provide(setup.layer))
   })
 
+  const answered = (status: number) => new FetchFailed({ reason: "status", status })
+
+  it.effect.each([
+    ["a 401", answered(401), "siteBlocked"],
+    ["a 403 or a bot check", answered(403), "siteBlocked"],
+    ["a legal block", answered(451), "siteBlocked"],
+    ["a 404", answered(404), "sourceUnavailable"],
+    ["a 410", answered(410), "sourceUnavailable"],
+    ["a 408", answered(408), "siteSilent"],
+    ["a 429", answered(429), "siteBusy"],
+    ["a 503", answered(503), "siteBroken"],
+    ["a dead connection", new FetchFailed({ reason: "network" }), "siteSilent"],
+    ["a name that does not resolve", new FetchFailed({ reason: "dns" }), "sourceUnavailable"]
+  ] as const)("says whose side it is for a page that answers with %s", ([, failure, reason]) => {
+    const setup = world({ pages: { "https://site.example/": failure } })
+    return Effect.gen(function* () {
+      assert.strictEqual(failureOf(yield* runJob(page("https://site.example/"))), reason)
+    }).pipe(Effect.provide(setup.layer))
+  })
+
   it.effect("reports a model failure, a model that finds no recipe, and video as typed failures", () => {
     const setup = world({ replies: [{ fail: "network" }, extraction({ found: false })] })
     return Effect.gen(function* () {
-      assert.strictEqual(failureOf(yield* runJob(text("anything"))), "modelUnavailable")
+      assert.strictEqual(failureOf(yield* runJob(text("anything"))), "modelBusy")
       assert.strictEqual(failureOf(yield* runJob(text("a shopping list"))), "noRecipeFound")
       assert.strictEqual(
         failureOf(yield* runJob(ImportSource.cases.Video.make({ url: "https://video.example/v" }))),
@@ -429,7 +449,7 @@ describe("ImportJob", () => {
     return Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(runJob(text("3 beets")))
       yield* TestClock.adjust("2 minutes")
-      assert.strictEqual(failureOf(yield* Fiber.join(fiber)), "timedOut")
+      assert.strictEqual(failureOf(yield* Fiber.join(fiber)), "modelSilent")
     }).pipe(Effect.provide(setup.layer))
   })
 

@@ -10,7 +10,15 @@ export const clientVersion = "1.0.0"
 /** Sent on outside requests: a library's default name gets refused (Silpo's Cloudflare, #169). */
 export const userAgent = `refood/${clientVersion}`
 
-export const ServiceName = Schema.Literals(["silpo", "model", "telegram", "signIn"])
+export const ServiceName = Schema.Literals([
+  "silpo",
+  "model",
+  "telegram",
+  "signIn",
+  "recipeSite",
+  "videoSite",
+  "photos"
+])
 export type ServiceName = typeof ServiceName.Type
 
 export const ServiceCause = Schema.TaggedUnion({
@@ -24,6 +32,8 @@ export const ServiceCause = Schema.TaggedUnion({
   Busy: { retryAfterSeconds: Schema.optionalKey(Schema.Int) },
   /** refood's side: the service refused refood, or answered something refood cannot read. */
   Refused: {},
+  /** A website does not let refood read it: its own choice, not a fault of refood's. */
+  Blocked: {},
   /** refood's own failure, such as its store. */
   Internal: {},
   /** Only the Member can fix it, by connecting again. */
@@ -54,37 +64,76 @@ interface EnglishName {
   readonly name: string
   /** What is not at fault when refood is. */
   readonly blameless: string
+  /** What follows "doesn't let refood read": the thing, and what the Member can do instead. */
+  readonly blocked: string
 }
 
+const instead = " Instead, paste the recipe's text or add a photo of it."
+const ukrainianInstead = " Натомість вставте текст рецепта або додайте його фото."
+
 const english: Readonly<Record<ServiceName, EnglishName>> = {
-  silpo: { name: "Silpo", blameless: "your account" },
-  model: { name: "the chef's AI service", blameless: "anything you did" },
-  telegram: { name: "Telegram", blameless: "your account" },
-  signIn: { name: "the sign-in service", blameless: "your account" }
+  silpo: { name: "Silpo", blameless: "your account", blocked: "this." },
+  model: { name: "the chef's AI service", blameless: "anything you did", blocked: "this." },
+  telegram: { name: "Telegram", blameless: "your account", blocked: "this." },
+  signIn: { name: "the sign-in service", blameless: "your account", blocked: "this." },
+  recipeSite: { name: "the recipe site", blameless: "your link", blocked: `this page.${instead}` },
+  videoSite: { name: "the video site", blameless: "your link", blocked: `this video.${instead}` },
+  photos: { name: "the photo service", blameless: "anything you did", blocked: "this." }
 }
 
 interface UkrainianName {
   readonly nominative: string
   readonly genitive: string
-  readonly locative: string
+  /** "With it there is ...": "у Сільпо", "на сайті". */
+  readonly at: string
   /** What is not at fault when refood is, with its verb's subject: nominative. */
   readonly blameless: string
+  readonly blocked: string
 }
 
 const ukrainian: Readonly<Record<ServiceName, UkrainianName>> = {
-  silpo: { nominative: "Сільпо", genitive: "Сільпо", locative: "Сільпо", blameless: "ваш обліковий запис" },
+  silpo: { nominative: "Сільпо", genitive: "Сільпо", at: "у Сільпо", blameless: "ваш обліковий запис", blocked: "це." },
   model: {
     nominative: "ШІ-сервіс шефа",
     genitive: "ШІ-сервісу шефа",
-    locative: "ШІ-сервісі шефа",
-    blameless: "ваші дії"
+    at: "у ШІ-сервісі шефа",
+    blameless: "ваші дії",
+    blocked: "це."
   },
-  telegram: { nominative: "Telegram", genitive: "Telegram", locative: "Telegram", blameless: "ваш обліковий запис" },
+  telegram: {
+    nominative: "Telegram",
+    genitive: "Telegram",
+    at: "у Telegram",
+    blameless: "ваш обліковий запис",
+    blocked: "це."
+  },
   signIn: {
     nominative: "сервіс входу",
     genitive: "сервісу входу",
-    locative: "сервісі входу",
-    blameless: "ваш обліковий запис"
+    at: "у сервісі входу",
+    blameless: "ваш обліковий запис",
+    blocked: "це."
+  },
+  recipeSite: {
+    nominative: "сайт рецепта",
+    genitive: "сайту рецепта",
+    at: "на сайті рецепта",
+    blameless: "ваше посилання",
+    blocked: `цю сторінку.${ukrainianInstead}`
+  },
+  videoSite: {
+    nominative: "сайт з відео",
+    genitive: "сайту з відео",
+    at: "на сайті з відео",
+    blameless: "ваше посилання",
+    blocked: `це відео.${ukrainianInstead}`
+  },
+  photos: {
+    nominative: "фотосервіс",
+    genitive: "фотосервісу",
+    at: "у фотосервісі",
+    blameless: "ваші дії",
+    blocked: "це."
   }
 }
 
@@ -93,7 +142,7 @@ const capitalized = (text: string): string => `${text.charAt(0).toUpperCase()}${
 const minutes = (seconds: number): string => String(Math.max(1, Math.ceil(seconds / 60)))
 
 const englishText = (service: ServiceName, cause: ServiceCause): string => {
-  const { blameless, name } = english[service]
+  const { blameless, blocked, name } = english[service]
   const subject = capitalized(name)
   switch (cause._tag) {
     case "Silent":
@@ -107,7 +156,9 @@ const englishText = (service: ServiceName, cause: ServiceCause): string => {
       return `${subject} is too busy right now. Try again in ${wait}.`
     }
     case "Refused":
-      return `refood couldn't work with ${name}. This is a fault in refood, not in ${name} or ${blameless}. Trying again won't help for now.`
+      return `refood couldn't reach ${name} because of a fault on our side. ${subject} and ${blameless} are not the cause. Trying again won't help until we fix it.`
+    case "Blocked":
+      return `${subject} doesn't let refood read ${blocked}`
     case "Internal":
       return `Something went wrong inside refood. This is our fault, not ${name}'s. Try again in a minute.`
     case "NeedsMember":
@@ -116,20 +167,22 @@ const englishText = (service: ServiceName, cause: ServiceCause): string => {
 }
 
 const ukrainianText = (service: ServiceName, cause: ServiceCause): string => {
-  const { blameless, genitive, locative, nominative } = ukrainian[service]
+  const { at, blameless, blocked, genitive, nominative } = ukrainian[service]
   switch (cause._tag) {
     case "Silent":
       return `${capitalized(nominative)} зараз не відповідає. Спробуйте ще раз за кілька хвилин.`
     case "Broken":
-      return `У ${genitive} зараз технічний збій. Спробуйте ще раз за кілька хвилин.`
+      return `${capitalized(at)} зараз технічний збій. Спробуйте ще раз за кілька хвилин.`
     case "Unclear":
-      return `Не вдалося виконати запит у ${locative}. Спробуйте ще раз за кілька хвилин.`
+      return `Не вдалося виконати запит ${at}. Спробуйте ще раз за кілька хвилин.`
     case "Busy": {
       const wait = cause.retryAfterSeconds === undefined ? "кілька хвилин" : `${minutes(cause.retryAfterSeconds)} хв`
-      return `У ${genitive} зараз забагато запитів. Спробуйте ще раз за ${wait}.`
+      return `${capitalized(at)} зараз забагато запитів. Спробуйте ще раз за ${wait}.`
     }
     case "Refused":
       return `Не вдалося звернутися до ${genitive} через помилку в refood. ${capitalized(nominative)} і ${blameless} тут ні до чого. Поки ми її не виправимо, повторні спроби не допоможуть.`
+    case "Blocked":
+      return `${capitalized(nominative)} не дозволяє refood прочитати ${blocked}`
     case "Internal":
       return `Щось пішло не так у самому refood. Це наша помилка, ${nominative} тут ні до чого. Спробуйте ще раз за хвилину.`
     case "NeedsMember":

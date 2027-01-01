@@ -124,9 +124,14 @@ const Results = ({
         </div>
       )
     case "Ready": {
-      const { offers, unavailable, englishOnly } = state.value
+      const { offers, outage, englishOnly } = state.value
       const shown = offers.filter((offer) => !broken.has(offer.photo.thumbnailUrl))
-      const nothing = offers.length === 0 ? words.none : words.previewsFailed
+      // A source that did not answer is told of only when that left the Member with nothing.
+      const silent = offers.length === 0 ? outage : undefined
+      const found = offers.length === 0 ? words.none : words.previewsFailed
+      const nothing = silent === undefined ? found : t.kitchen.failures.photoOutage(silent)
+      // Asking again cannot help with a fault of refood's own.
+      const retryable = silent === undefined ? offers.length > 0 : silent._tag !== "Refused"
       const retrying = retried === state.value
       const again = (
         <button
@@ -177,14 +182,7 @@ const Results = ({
               {words.englishOnly(englishOnly.map((source) => sourceNames[source]).join(", "))}
             </p>
           ) : null}
-          {unavailable.length > 0 ? (
-            <p className="flex flex-wrap items-center gap-x-2 text-footnote text-text-muted">
-              <span>{words.unavailable(unavailable.map((source) => sourceNames[source]).join(", "))}</span>
-              {again}
-            </p>
-          ) : shown.length === 0 && offers.length > 0 ? (
-            <p className="text-footnote">{again}</p>
-          ) : null}
+          {shown.length === 0 && retryable ? <p className="text-footnote">{again}</p> : null}
         </div>
       )
     }

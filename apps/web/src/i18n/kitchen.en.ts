@@ -1,4 +1,4 @@
-import { aiLimitText, modelFailureTexts } from "@refood/domain"
+import { aiLimitText, importOutageTexts, modelFailureTexts, outageText } from "@refood/domain"
 import type { KitchenStrings } from "./kitchen.ts"
 import { countOf, formatDateTime, formatNumber, formatTime, pluralForm } from "./plural.ts"
 
@@ -28,7 +28,9 @@ export const kitchenEn: KitchenStrings = {
     reload: "Load the latest",
     photoUnsupported: "That file isn't a JPEG, PNG or WebP image.",
     photoTooLarge: "That image is too large.",
-    photoUnavailable: "Couldn't download that photo. Try another one."
+    photoUnavailable: "Couldn't download that photo. Try another one.",
+    photoBlocked: "That site doesn't let refood read the photo. Save it to your device and upload it instead.",
+    photoOutage: (outage) => outageText("photos", outage, "en")
   },
   library: {
     searchLabel: "Search recipes",
@@ -194,13 +196,14 @@ export const kitchenEn: KitchenStrings = {
       Failed: "Import stopped"
     },
     failures: {
+      ...importOutageTexts("en"),
       unsupportedSource: "This kind of source isn't supported.",
-      sourceUnavailable: "The source couldn't be opened.",
+      sourceUnavailable: "There's nothing to read at that link. It may be private or removed. Check the link.",
       tooLarge: "The file is too large.",
       tooLong: "The video is too long.",
       noRecipeFound: "No recipe was found there.",
-      modelUnavailable: "The chef is unavailable right now. Try again later.",
-      timedOut: "The import took too long.",
+      modelUnavailable: "The chef couldn't read this recipe. Paste its text, or add a photo of it.",
+      timedOut: "The import took too long. Try again.",
       cancelled: "You cancelled the import."
     },
     videoLimit: (length) => `It can be up to ${length}.`,
@@ -225,7 +228,6 @@ export const kitchenEn: KitchenStrings = {
     search: "Search",
     previewsFailed: "The photos didn't load.",
     none: "No freely licensed photos found. Upload your own or paste a link.",
-    unavailable: (sources) => `Didn't answer: ${sources}.`,
     englishOnly: (source) => `${source} is searched in English only.`,
     fromPixabay: "Photos provided by Pixabay",
     choose: (title) => `Use photo ${title}`,

@@ -2,6 +2,7 @@ import {
   type AgentFailure,
   type Heat,
   type ImportFailure,
+  importOutageTexts,
   type ImportStage,
   type Locale,
   type Meal,
@@ -177,12 +178,13 @@ const en: Messages = {
   },
   step: (number, total, label) => `Step ${number.toString()}/${total.toString()} — ${label}…`,
   importFailed: {
+    ...importOutageTexts("en"),
     unsupportedSource: "I cannot import from that source.",
-    sourceUnavailable: "I could not read it. It may be private or removed.",
+    sourceUnavailable: "There is nothing I can read at that link. It may be private or removed. Check the link.",
     tooLarge: "It is too large to import.",
     tooLong: "The video is too long to import.",
     noRecipeFound: "I found no recipe there.",
-    modelUnavailable: "The recipe reader is unavailable right now. Please try again later.",
+    modelUnavailable: "I could not read this recipe. Paste its text, or send a photo of it.",
     timedOut: "The import took too long. Please try again.",
     cancelled: "Cancelled."
   },
@@ -311,12 +313,14 @@ const uk: Messages = {
   },
   step: (number, total, label) => `Крок ${number.toString()}/${total.toString()} — ${label}…`,
   importFailed: {
+    ...importOutageTexts("uk"),
     unsupportedSource: "З цього джерела імпортувати не можна.",
-    sourceUnavailable: "Не вдалося прочитати. Можливо, воно приватне або видалене.",
+    sourceUnavailable:
+      "За цим посиланням немає чого прочитати. Можливо, воно приватне або видалене. Перевірте посилання.",
     tooLarge: "Завеликий файл для імпорту.",
     tooLong: "Відео задовге для імпорту.",
     noRecipeFound: "Рецепта там не знайдено.",
-    modelUnavailable: "Читач рецептів зараз недоступний. Спробуйте пізніше.",
+    modelUnavailable: "Не вдалося прочитати цей рецепт. Вставте його текст або надішліть фото.",
     timedOut: "Імпорт тривав надто довго. Спробуйте ще раз.",
     cancelled: "Скасовано."
   },
