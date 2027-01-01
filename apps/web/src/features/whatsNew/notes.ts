@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
+    "fixed",
+    "android-nav-bar",
+    "In dark mode, the installed Android app's bottom bar should no longer stay white; reinstall refood or give it a few days.",
+    "У темному режимі нижня панель застосунку на Android не має лишатися білою: зачекайте кілька днів або встановіть refood наново."
+  ),
+  note(
+    "2027-01-01",
     "new",
     "whats-new",
     "A What's new page in your profile, and a short note after an update, which you can switch off.",
