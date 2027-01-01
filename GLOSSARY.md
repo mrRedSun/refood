@@ -44,6 +44,10 @@ _Avoid_: Dish, meal
 The unchangeable content of a Recipe as it stood after one change.
 _Avoid_: Version, draft
 
+**Food**:
+One thing an ingredient line can name, with its Food facts: what 100 g holds, what one piece or 1 ml weighs, its names in both languages, and where the figures come from.
+_Avoid_: Product (something Silpo sells), PantryItem
+
 **Suggestion**:
 A Recipe the chef proposes in chat, saved nowhere until a Member saves it.
 _Avoid_: Proposal (a change waiting for a Member's tap), draft

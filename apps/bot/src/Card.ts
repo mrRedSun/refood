@@ -6,6 +6,7 @@ import {
   type Ingredient,
   type Locale,
   pantryChangeKind,
+  energyFigure,
   pantryDisplayAmount,
   type PantryLineChange,
   PantryPlace,
@@ -16,8 +17,12 @@ import {
   type RecipeContent,
   type RecipeImage,
   type RecipeStep,
+  recipeTotal,
+  referenceFoods,
+  servingTotal,
   stepSentence,
-  type ToolCard
+  type ToolCard,
+  uncountedLines
 } from "@refood/domain"
 import type { ImportDraft, RecipeDetails } from "@refood/importer"
 import { DateTime, Option } from "effect"
@@ -113,6 +118,28 @@ const stepLines = (
 /** What a message shows of a Recipe: an import's draft, or the content of a chat card. */
 type ShownRecipe = Pick<ImportDraft, "title" | "locale" | "servings" | "ingredients" | "steps"> & RecipeDetails
 
+/** The calories of a serving, or of the whole dish when its servings are not known. */
+const energyLines = (recipe: ShownRecipe, locale: Locale): readonly string[] => {
+  const text = messages[locale]
+  if (recipe.ingredients.length === 0) {
+    return []
+  }
+  const total = Option.match(recipe.servings, {
+    onNone: () => ({ per: "dish" as const, value: recipeTotal(recipe, referenceFoods) }),
+    onSome: (servings) => ({
+      per: "serving" as const,
+      value: servingTotal({ ingredients: recipe.ingredients, servings }, referenceFoods)
+    })
+  })
+  const missing = uncountedLines(total.value)
+  return [
+    [
+      ...Option.toArray(Option.map(energyFigure(locale, total.value), (figure) => text.energy(figure, total.per))),
+      ...(missing === 0 ? [] : [text.notCounted(missing)])
+    ].join(" · ")
+  ]
+}
+
 const headerLines = (recipe: ShownRecipe, locale: Locale): readonly string[] => {
   const text = messages[locale]
   const times = (
@@ -127,6 +154,7 @@ const headerLines = (recipe: ShownRecipe, locale: Locale): readonly string[] => 
     ...(recipe.description === undefined ? [] : [safe(recipe.description, 600)]),
     ...(times.length === 0 ? [] : [escapeHtml(times.join(" · "))]),
     ...Option.match(recipe.servings, { onNone: () => [], onSome: (count) => [text.servings(count)] }),
+    ...energyLines(recipe, locale),
     ...((recipe.equipment?.length ?? 0) === 0 ? [] : [safe(text.equipment((recipe.equipment ?? []).join(", ")), 500)])
   ]
 }

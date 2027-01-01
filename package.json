@@ -19,7 +19,8 @@
     "chef:eval": "node packages/agent/test/evaluate-chef.ts",
     "match:eval": "node packages/agent/test/evaluate-products.ts",
     "pantry:eval": "node packages/agent/test/evaluate-pantry.ts",
-    "names:eval": "node packages/agent/test/evaluate-names.ts"
+    "names:eval": "node packages/agent/test/evaluate-names.ts",
+    "foods:coverage": "node scripts/food-facts/coverage.ts"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

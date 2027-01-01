@@ -19,6 +19,7 @@ import {
   type PlannedRecipe,
   PlanNotFound,
   planMacros,
+  referenceFoods,
   planShopping,
   RecipeId,
   RecipeNotFound,
@@ -96,7 +97,7 @@ export const weekView = Effect.fn("Planning.weekView")(function* (weekStart: Iso
   const store = yield* PlanningStore
   const week = yield* store.plans.forWeek(weekStart)
   const slots = slotsOf(week)
-  const macros = planMacros(slots, yield* recipeLookup(slots))
+  const macros = planMacros(slots, yield* recipeLookup(slots), referenceFoods)
   const { members } = yield* store.household
   const view: WeekView = {
     weekStart,

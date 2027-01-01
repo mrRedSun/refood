@@ -52,8 +52,8 @@ export const recipes: readonly RecipeRecord[] = [
 /** Fake `RecipeApi` + `ChefApi` serving `planFixtures`'s `recipes`. */
 export const planKitchen = () => fakeKitchen({ recipes: { list: () => Effect.succeed(recipes) } })
 
-const zero = { _tag: "Complete", totals: { kcal: 0, proteinG: 0, fatG: 0, carbsG: 0 } }
-const soup = { _tag: "Complete", totals: { kcal: 640, proteinG: 30, fatG: 20, carbsG: 70 } }
+const zero = { _tag: "Complete", approximate: false, totals: { kcal: 0, proteinG: 0, fatG: 0, carbsG: 0 } }
+const soup = { _tag: "Complete", approximate: false, totals: { kcal: 640, proteinG: 30, fatG: 20, carbsG: 70 } }
 
 export const mondaySlot = {
   id: planIds.slot,

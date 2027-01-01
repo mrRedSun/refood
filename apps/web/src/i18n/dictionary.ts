@@ -194,9 +194,7 @@ export interface Dictionary {
     readonly planView: string
     readonly shoppingView: string
     readonly meals: Readonly<Record<Meal, string>>
-    readonly energy: (kcal: number) => string
     readonly macros: (protein: number, fat: number, carbs: number) => string
-    readonly partial: string
     readonly weekTotal: string
     readonly targets: string
     readonly noTargets: string

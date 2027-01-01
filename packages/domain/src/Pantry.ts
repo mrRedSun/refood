@@ -158,7 +158,7 @@ const holdsAll = (words: readonly string[], of: readonly string[]): boolean =>
   of.every((word) => words.some((other) => sameFoodWord(word, other)))
 
 /** Whether the words of two names pair off, each with one of its own. */
-const pairsOff = (left: readonly string[], right: readonly string[]): boolean => {
+export const pairedWords = (left: readonly string[], right: readonly string[]): boolean => {
   const unpaired = [...right]
   return (
     left.length === right.length &&
@@ -197,7 +197,7 @@ export const matchNames = (left: string, right: string): "same" | "partial" | "n
   const b = wordsOf(right)
   const [first = ""] = a
   const distinct = a.length === 1 && otherInPlural.has(first) && first !== b[0]
-  if (!distinct && pairsOff(a, b)) {
+  if (!distinct && pairedWords(a, b)) {
     return "same"
   }
   return holdsAll(a, b) || holdsAll(b, a) ? "partial" : "none"

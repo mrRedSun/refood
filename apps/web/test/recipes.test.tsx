@@ -29,15 +29,19 @@ const inUkrainian = "Recipe language: Українська"
 
 describe("the library", () => {
   it("lists recipes with tabular facts and filters them", async () => {
-    const list = vi.fn<RecipeApiShape["list"]>(() => Effect.succeed([syrnyky]))
+    const list = vi.fn<RecipeApiShape["list"]>((query) => Effect.succeed(query === "borsch" ? [] : [syrnyky]))
     const { user, router } = open("/recipes", { recipes: { list } })
     expect(await screen.findByRole("button", { name: /Syrnyky/ })).toBeDefined()
-    expect(screen.getByRole("button", { name: /Syrnyky/ }).textContent).toContain("≥ 375 kcal")
+    // The sugar has no figures of its own, so the food's are taken, weighed by the spoon.
+    expect(screen.getByRole("button", { name: /Syrnyky/ }).textContent).toContain("≈\u00a0399 kcal")
     await user.type(screen.getByRole("searchbox", { name: "Search recipes" }), "syr")
     await waitFor(() => {
       expect(list).toHaveBeenLastCalledWith("syr")
     })
     await user.click(screen.getByRole("button", { name: "Under 500 kcal" }))
+    expect(screen.getByRole("button", { name: /Syrnyky/ })).toBeDefined()
+    await user.clear(screen.getByRole("searchbox", { name: "Search recipes" }))
+    await user.type(screen.getByRole("searchbox", { name: "Search recipes" }), "borsch")
     expect(await screen.findByText("Nothing matches")).toBeDefined()
     await user.click(screen.getByRole("button", { name: "Clear search and filters" }))
     expect(await screen.findByRole("button", { name: /Syrnyky/ })).toBeDefined()

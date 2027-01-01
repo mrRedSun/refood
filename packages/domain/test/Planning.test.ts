@@ -7,7 +7,8 @@ import {
   type PlannedRecipe,
   planShopping,
   RecipeContent,
-  RecipeId
+  RecipeId,
+  referenceFoods
 } from "../src/index.ts"
 
 const ids = {
@@ -95,7 +96,7 @@ describe("planShopping", () => {
 
 describe("planMacros", () => {
   it("rolls slots into days and the week, uses an override, and marks a missing Recipe", () => {
-    const macros = planMacros(week, recipeOf)
+    const macros = planMacros(week, recipeOf, referenceFoods)
     // Day 0: half of Борщ (400 g at 40 kcal + 300 g at 25 kcal = 235 kcal for 4 servings).
     assert.approximately(macros.days[0]?.totals.kcal ?? 0, 235 / 2, 1e-9)
     assert.strictEqual(macros.days[0]?._tag, "Complete")

@@ -246,10 +246,8 @@ export const en: Dictionary = {
     planView: "Meals",
     shoppingView: "Shopping",
     meals: { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack" },
-    energy: (kcal) => `${formatNumber("en", kcal)} kcal`,
     macros: (protein, fat, carbs) =>
       `P ${formatNumber("en", protein)} · F ${formatNumber("en", fat)} · C ${formatNumber("en", carbs)} g`,
-    partial: "Partial: some ingredients have no nutrition data",
     weekTotal: "Whole week",
     targets: "Household targets",
     noTargets: "No targets set",

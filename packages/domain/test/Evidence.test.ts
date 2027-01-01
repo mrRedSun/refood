@@ -1,6 +1,14 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Option, Schema } from "effect"
-import { checkEvidence, PositiveQuantity, recipeMacros, RecipeContent, servingMacros, type Unit } from "../src/index.ts"
+import {
+  checkEvidence,
+  PositiveQuantity,
+  recipeMacros,
+  referenceFoods,
+  RecipeContent,
+  servingMacros,
+  type Unit
+} from "../src/index.ts"
 
 const collected = {
   caption: ["Борщ на 6 порцій: 2 буряки, 300 г капусти", "Додайте 12 ст. л. цукру і 1,5 кг борошна"],
@@ -102,14 +110,18 @@ describe("recipeMacros", () => {
     title: "Salad",
     locale: "en",
     servings: 1,
-    ingredients: [{ name: "Lettuce", amount: null, confidence: null, grams: null, nutrition: null }],
+    ingredients: [{ name: "Edible flowers", amount: null, confidence: null, grams: null, nutrition: null }],
     steps: []
   })
 
   it("uses a Member's override over the partial computed total", () => {
-    assert.strictEqual(recipeMacros(content, Option.none())._tag, "Partial")
-    const total = recipeMacros(content, Option.some({ kcal: 120, proteinG: 3, fatG: 8, carbsG: 9 }))
-    assert.deepStrictEqual(total, { _tag: "Complete", totals: { kcal: 120, proteinG: 3, fatG: 8, carbsG: 9 } })
+    assert.strictEqual(recipeMacros(content, Option.none(), referenceFoods)._tag, "Partial")
+    const total = recipeMacros(content, Option.some({ kcal: 120, proteinG: 3, fatG: 8, carbsG: 9 }), referenceFoods)
+    assert.deepStrictEqual(total, {
+      _tag: "Complete",
+      totals: { kcal: 120, proteinG: 3, fatG: 8, carbsG: 9 },
+      approximate: false
+    })
   })
 
   it("keeps the override when the Recipe is rolled up per serving", () => {
@@ -118,9 +130,10 @@ describe("recipeMacros", () => {
       ...Schema.encodeSync(RecipeContent)(content),
       servings: 2
     })
-    assert.deepStrictEqual(servingMacros(twoServings, override, PositiveQuantity.make(1)), {
+    assert.deepStrictEqual(servingMacros(twoServings, override, referenceFoods, PositiveQuantity.make(1)), {
       _tag: "Complete",
-      totals: { kcal: 60, proteinG: 1.5, fatG: 4, carbsG: 4.5 }
+      totals: { kcal: 60, proteinG: 1.5, fatG: 4, carbsG: 4.5 },
+      approximate: false
     })
   })
 })

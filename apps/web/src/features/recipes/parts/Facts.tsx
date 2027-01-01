@@ -1,9 +1,8 @@
-import type { RecipeContent } from "@refood/domain"
+import { type RecipeContent, energyFigure, uncountedLines } from "@refood/domain"
 import { Option } from "effect"
 import { useI18n } from "../../../i18n/I18n.tsx"
-import { formatNumber } from "../../../i18n/plural.ts"
 import { splitDuration } from "../../cooking/model/duration.ts"
-import { knownServing, timedMinutes } from "../model/library.ts"
+import { perServing, timedMinutes } from "../model/library.ts"
 
 export const useMinutesText = () => {
   const { t } = useI18n()
@@ -14,7 +13,14 @@ export const useMinutesText = () => {
 }
 
 /** How long it takes, how much of that is work, and what a serving holds: values first, words after. */
-export const Facts = ({ content }: { readonly content: RecipeContent }) => {
+export const Facts = ({
+  content,
+  counted
+}: {
+  readonly content: RecipeContent
+  /** What the nutrition is counted from: the Recipe as written, not its translation. */
+  readonly counted: RecipeContent
+}) => {
   const { t, locale } = useI18n()
   const words = t.kitchen.cards
   const minutes = useMinutesText()
@@ -22,9 +28,9 @@ export const Facts = ({ content }: { readonly content: RecipeContent }) => {
   const facts: (readonly [value: string, label: string])[] = []
   if (total !== undefined) facts.push([minutes(total), ""])
   if (content.prepMinutes !== undefined) facts.push([minutes(content.prepMinutes), words.handsOnLabel])
-  Option.match(knownServing(content), {
-    onNone: () => undefined,
-    onSome: (serving) => facts.push([formatNumber(locale, Math.round(serving.totals.kcal)), t.kitchen.facts.kcal])
+  Option.map(perServing(counted), (serving) => {
+    Option.map(energyFigure(locale, serving), (figure) => facts.push([figure, t.kitchen.facts.kcalPerServing]))
+    if (uncountedLines(serving) > 0) facts.push(["", t.kitchen.facts.notCounted(uncountedLines(serving))])
   })
   if (total === undefined && content.prepMinutes === undefined) {
     Option.match(timedMinutes(content), {

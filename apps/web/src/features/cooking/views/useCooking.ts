@@ -45,6 +45,8 @@ export const useCooking = ({ recipe, content, initialServings, onExit, now, chim
   const [bell] = useState(chime)
   const [announcement, setAnnouncement] = useState("")
   const scaled = useMemo(() => scaleRecipe(content, session.servings), [content, session.servings])
+  // The Recipe as written, which nutrition is counted from while its translation is cooked.
+  const counted = useMemo(() => scaleRecipe(recipe.content, session.servings), [recipe.content, session.servings])
   const running = Object.values(session.timers).some(
     (timer) => timer.state._tag === "Running" && Option.isNone(timer.finishedAt)
   )
@@ -169,6 +171,7 @@ export const useCooking = ({ recipe, content, initialServings, onExit, now, chim
     wake,
     session,
     scaled,
+    counted,
     current,
     last,
     at,

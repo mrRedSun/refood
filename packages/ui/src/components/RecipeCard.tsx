@@ -8,6 +8,8 @@ export interface RecipeCardProps {
   readonly title: string
   /** Short facts such as time and servings, already formatted for the locale. */
   readonly details: readonly string[]
+  /** A further remark, on a line of its own under the facts. */
+  readonly note?: string | undefined
   /** Photos come from the dish photo finder or a Member's upload; the dish's colour and steam stand in until then. */
   readonly thumbnail: RecipeThumbnail
   readonly onOpen: () => void
@@ -15,7 +17,7 @@ export interface RecipeCardProps {
 }
 
 /** A Recipe in the library: a thumbnail, its title and two or three facts. */
-export const RecipeCard = ({ title, details, thumbnail, onOpen, className }: RecipeCardProps) => (
+export const RecipeCard = ({ title, details, note, thumbnail, onOpen, className }: RecipeCardProps) => (
   <button
     type="button"
     onClick={onOpen}
@@ -49,6 +51,7 @@ export const RecipeCard = ({ title, details, thumbnail, onOpen, className }: Rec
           </Fragment>
         ))}
       </span>
+      {note === undefined ? null : <span className="text-footnote text-text-muted">{note}</span>}
     </span>
   </button>
 )

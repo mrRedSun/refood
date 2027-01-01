@@ -45,6 +45,7 @@ export const useDetail = (props: DetailProps) => {
   const text = translation._tag === "Translated" ? translation.content : recipe.content
   const chosen = Option.getOrElse(servings, () => recipe.content.servings)
   const shown = useMemo(() => scaleRecipe(text, chosen), [text, chosen])
+  const counted = useMemo(() => scaleRecipe(recipe.content, chosen), [recipe.content, chosen])
 
   const remove = () => {
     if (deleting) return
@@ -87,6 +88,7 @@ export const useDetail = (props: DetailProps) => {
       setServings(Option.some(Servings.make(value)))
     },
     shown,
+    counted,
     remove,
     /** The language of the text on screen. */
     textLang: translation._tag === "Translated" ? language : recipe.content.locale

@@ -1,4 +1,4 @@
-import type { ChatCardId, RecipeContent, ToolCard } from "@refood/domain"
+import { type ChatCardId, type RecipeContent, type ToolCard, energyFigure, uncountedLines } from "@refood/domain"
 import { ArrowRight, Bookmark, CalendarDays, PhotoFoot, RoundButton, Simmer } from "@refood/ui"
 import { useNavigate, useRouter } from "@tanstack/react-router"
 import { Option } from "effect"
@@ -8,6 +8,7 @@ import { leaveFrom, travelMark } from "../../../app/transitions/travel.ts"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { AddToPlanSheet, type Planned } from "../../plan/AddToPlanSheet.tsx"
 import { toPhoto, type RecipePhoto } from "../../recipes/api/RecipeApi.ts"
+import { perServing } from "../../recipes/model/library.ts"
 import { useMinutesText } from "../../recipes/parts/Facts.tsx"
 import { HeroPhoto } from "../../recipes/parts/HeroPhoto.tsx"
 import { PhotoCreditLine } from "../../recipes/views/shared.tsx"
@@ -17,6 +18,33 @@ import type { Recorded } from "../turn.ts"
 import { useSaveFirst } from "../useSaveFirst.ts"
 
 export type RecipeToolCard = Extract<ToolCard, { readonly _tag: "Suggestion" | "Recipe" }>
+
+/** A sentence of its own, continued after a dot. */
+const lowerFirst = (text: string, locale: string): string => text.charAt(0).toLocaleLowerCase(locale) + text.slice(1)
+
+const energyStyle = "text-footnote tabular-nums opacity-90 @xs:text-callout"
+
+/** What a serving holds, and how many ingredients that leaves out, on a line across the card. */
+const ServingEnergy = ({ content }: { readonly content: RecipeContent }) => {
+  const { t, locale } = useI18n()
+  return Option.match(perServing(content), {
+    onNone: () => null,
+    onSome: (serving) => (
+      <p className={energyStyle}>
+        {Option.match(energyFigure(locale, serving), {
+          onNone: () => (uncountedLines(serving) === 0 ? null : t.kitchen.facts.notCounted(uncountedLines(serving))),
+          onSome: (figure) =>
+            [
+              `${figure}\u00a0${t.kitchen.facts.kcalPerServing}`,
+              ...(uncountedLines(serving) === 0
+                ? []
+                : [lowerFirst(t.kitchen.facts.notCounted(uncountedLines(serving)), locale)])
+            ].join(" · ")
+        })}
+      </p>
+    )
+  })
+}
 
 /** How long it takes, and how much of that is work. */
 const Times = ({ content }: { readonly content: RecipeContent }) => {
@@ -68,12 +96,17 @@ export const WritingCard = ({ title }: { readonly title: string }) => {
               <span className="line-clamp-3">{title}</span>
             </span>
           </h3>
-          {/* As tall as the times and buttons of the finished card, so its title does not move. */}
-          <div className="flex h-11 items-center">
-            <Simmer onPhoto />
-            <span role="status" className="sr-only">
-              {t.chat.thinking.tools.recipeSuggest}
-            </span>
+          {/* As tall as the energy, times and buttons of the finished card, so its title does not move. */}
+          <div className="flex flex-col gap-1">
+            <p aria-hidden="true" className={energyStyle}>
+              {"\u00a0"}
+            </p>
+            <div className="flex h-11 items-center">
+              <Simmer onPhoto />
+              <span role="status" className="sr-only">
+                {t.chat.thinking.tools.recipeSuggest}
+              </span>
+            </div>
           </div>
         </Face>
       </div>
@@ -144,32 +177,35 @@ export const ChatRecipeCard = ({
               <span className="line-clamp-3">{content.title}</span>
             </button>
           </h3>
-          <div data-hero="row" className="flex items-end justify-between gap-2 @xs:gap-3">
-            <Times content={content} />
-            <div className="relative z-10 flex shrink-0 gap-1.5 @xs:gap-2">
-              <RoundButton
-                tone="photo"
-                icon={CalendarDays}
-                label={words.addToPlan}
-                disabled={busy}
-                onClick={() => {
-                  withRecipe((id) => {
-                    setPlanned(Option.some({ recipeId: id, title: content.title, servings: content.servings }))
-                  })
-                }}
-              />
-              <RoundButton
-                tone="photo"
-                icon={Bookmark}
-                filled={Option.isSome(recipeId)}
-                label={Option.isSome(recipeId) ? words.savedShort : words.save}
-                aria-pressed={Option.isSome(recipeId)}
-                disabled={busy}
-                onClick={() => {
-                  withRecipe(() => undefined)
-                }}
-              />
-              <RoundButton tone="photoAction" icon={ArrowRight} label={words.open(content.title)} onClick={open} />
+          <div className="flex flex-col gap-1">
+            <ServingEnergy content={content} />
+            <div data-hero="row" className="flex items-end justify-between gap-2 @xs:gap-3">
+              <Times content={content} />
+              <div className="relative z-10 flex shrink-0 gap-1.5 @xs:gap-2">
+                <RoundButton
+                  tone="photo"
+                  icon={CalendarDays}
+                  label={words.addToPlan}
+                  disabled={busy}
+                  onClick={() => {
+                    withRecipe((id) => {
+                      setPlanned(Option.some({ recipeId: id, title: content.title, servings: content.servings }))
+                    })
+                  }}
+                />
+                <RoundButton
+                  tone="photo"
+                  icon={Bookmark}
+                  filled={Option.isSome(recipeId)}
+                  label={Option.isSome(recipeId) ? words.savedShort : words.save}
+                  aria-pressed={Option.isSome(recipeId)}
+                  disabled={busy}
+                  onClick={() => {
+                    withRecipe(() => undefined)
+                  }}
+                />
+                <RoundButton tone="photoAction" icon={ArrowRight} label={words.open(content.title)} onClick={open} />
+              </div>
             </div>
           </div>
         </Face>

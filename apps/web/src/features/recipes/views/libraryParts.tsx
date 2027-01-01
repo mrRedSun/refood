@@ -1,3 +1,4 @@
+import { energyFigure, uncountedLines } from "@refood/domain"
 import { BookOpen, Button, Chip, CloudOff, Plus, RecipeCard, RotateCcw, Search, Skeleton } from "@refood/ui"
 import { Option } from "effect"
 import { motion } from "motion/react"
@@ -6,10 +7,9 @@ import { useRouter } from "@tanstack/react-router"
 import { useKept } from "../../../app/transitions/kept.tsx"
 import { leaveFrom, travelMark } from "../../../app/transitions/travel.ts"
 import { useI18n } from "../../../i18n/I18n.tsx"
-import { formatNumber } from "../../../i18n/plural.ts"
 import type { RecipeRecord } from "../api/RecipeApi.ts"
 import { useMinutesText } from "../parts/Facts.tsx"
-import { filterRecipes, knownServing, libraryFilters, takesMinutes, type LibraryFilter } from "../model/library.ts"
+import { filterRecipes, libraryFilters, perServing, takesMinutes, type LibraryFilter } from "../model/library.ts"
 import { AddRecipeSheet } from "./AddRecipeSheet.tsx"
 import { failureText, type ViewFailure } from "./shared.tsx"
 import type { Library } from "./useLibrary.ts"
@@ -41,21 +41,22 @@ export const Failed = ({ failure, onRetry }: { readonly failure: ViewFailure; re
   )
 }
 
-/** What a library card says under the title: how long, then the calories of a serving. */
+/** What a library card says under the title: how long and the calories of a serving, then what they leave out. */
 const useDetails = () => {
   const { t, locale } = useI18n()
   const minutes = useMinutesText()
-  return (recipe: RecipeRecord): readonly string[] => [
-    ...Option.match(takesMinutes(recipe.content), { onNone: () => [], onSome: (value) => [minutes(value)] }),
-    ...Option.match(knownServing(recipe.content), {
-      onNone: () => [],
-      onSome: ({ _tag, totals }) => {
-        // A partial total is a floor, and says so.
-        const floor = _tag === "Partial" ? "≥ " : ""
-        return [`${floor}${formatNumber(locale, Math.round(totals.kcal))} ${t.kitchen.facts.kcal}`]
-      }
-    })
-  ]
+  return (recipe: RecipeRecord): { readonly details: readonly string[]; readonly note: string | undefined } => {
+    const serving = perServing(recipe.content)
+    const energy = Option.flatMap(serving, (total) => energyFigure(locale, total))
+    const missing = Option.match(serving, { onNone: () => 0, onSome: uncountedLines })
+    return {
+      details: [
+        ...Option.match(takesMinutes(recipe.content), { onNone: () => [], onSome: (value) => [minutes(value)] }),
+        ...Option.match(energy, { onNone: () => [], onSome: (figure) => [`${figure} ${t.kitchen.facts.kcal}`] })
+      ],
+      note: missing === 0 ? undefined : t.kitchen.facts.notCounted(missing)
+    }
+  }
 }
 
 export const FilterChips = ({ library, className }: { readonly library: Library; readonly className: string }) => {
@@ -142,7 +143,7 @@ export const LibraryBody = ({ library, className }: { readonly library: Library;
             >
               <RecipeCard
                 title={recipe.content.title}
-                details={details(recipe)}
+                {...details(recipe)}
                 thumbnail={Option.match(recipe.photo, {
                   onNone: () => ({ kind: "art" as const }),
                   onSome: (photo) => ({ kind: "photo" as const, src: photo.thumbnailUrl })
