@@ -1,4 +1,5 @@
 import {
+  AgentCheckpointId,
   ChatCard,
   ChatCardId,
   ChatMessage,
@@ -10,6 +11,7 @@ import {
   ChatThreadNotFound,
   ChatThreadStore,
   type ChatViewer,
+  type MessageChange,
   clipText,
   HouseholdId,
   MemberId,
@@ -35,7 +37,8 @@ const MessageRow = Schema.Struct({
   author: Schema.Literals(["member", "agent"]),
   text: Schema.String,
   at: Schema.DateTimeUtcFromDate,
-  holds_imported: Schema.Boolean
+  holds_imported: Schema.Boolean,
+  checkpoint_id: Schema.NullOr(AgentCheckpointId)
 })
 
 const toThread = (row: typeof ThreadRow.Type): ChatThread => ({
@@ -52,7 +55,11 @@ const CardRow = Schema.Struct({
   position: Schema.Int,
   card: ToolCard,
   /** The live Recipe a suggestion was saved as. */
-  saved: Schema.NullOr(RecipeId)
+  saved: Schema.NullOr(RecipeId),
+  /** The checkpoint that undoes that save, while the Recipe is live. */
+  saved_checkpoint_id: Schema.NullOr(AgentCheckpointId),
+  /** The checkpoint of the call a tapped proposal ran. */
+  applied_checkpoint_id: Schema.NullOr(AgentCheckpointId)
 })
 
 const toCard = (row: typeof CardRow.Type): ChatCard => ({
@@ -62,18 +69,35 @@ const toCard = (row: typeof CardRow.Type): ChatCard => ({
 
 const PhotoRow = Schema.Struct({ id: ChatPhotoId, position: Schema.Int })
 
+/** What a card changed that Undo names: the save of a suggestion, or a tapped proposal's call. */
+const cardChanges = (row: typeof CardRow.Type): readonly MessageChange[] => [
+  ...(row.saved === null || row.saved_checkpoint_id === null
+    ? []
+    : [{ checkpointId: row.saved_checkpoint_id, of: { _tag: "Save", cardId: row.id } } as const]),
+  ...(row.applied_checkpoint_id === null
+    ? []
+    : [{ checkpointId: row.applied_checkpoint_id, of: { _tag: "Applied", cardId: row.id } } as const])
+]
+
 const toMessage = (
   row: typeof MessageRow.Type,
   cards: readonly (typeof CardRow.Type)[],
   photos: readonly (typeof PhotoRow.Type)[]
-): ChatMessage => ({
-  author: row.author,
-  text: row.text,
-  at: row.at,
-  holdsImported: row.holds_imported,
-  photos: photos.filter((photo) => photo.position === row.position).map((photo) => photo.id),
-  cards: cards.filter((card) => card.position === row.position).map(toCard)
-})
+): ChatMessage => {
+  const own = cards.filter((card) => card.position === row.position)
+  return {
+    author: row.author,
+    text: row.text,
+    at: row.at,
+    holdsImported: row.holds_imported,
+    photos: photos.filter((photo) => photo.position === row.position).map((photo) => photo.id),
+    cards: own.map(toCard),
+    changes: [
+      ...(row.checkpoint_id === null ? [] : [{ checkpointId: row.checkpoint_id, of: { _tag: "Turn" } } as const]),
+      ...own.flatMap(cardChanges)
+    ]
+  }
+}
 
 const encodeCard = Schema.encodeEffect(ToolCard)
 
@@ -178,15 +202,18 @@ const makeChatStore = Effect.gen(function* () {
       .withTransaction(
         Effect.gen(function* () {
           const row = yield* lockOwn(viewer, id)
+          // A card's changes are kept with the card, as it is saved or tapped; a message keeps its turn's.
+          const checkpoint = message.changes.find((change) => change.of._tag === "Turn")?.checkpointId ?? null
           const inserted = yield* sql<{ position: number }>`
-            INSERT INTO chat_messages (thread_id, position, author, text, at, holds_imported)
+            INSERT INTO chat_messages (thread_id, position, author, text, at, holds_imported, checkpoint_id)
             VALUES (
               ${id},
               (SELECT coalesce(max(position), -1) + 1 FROM chat_messages WHERE thread_id = ${id}),
               ${message.author},
               ${message.text},
               ${message.at.epochMilliseconds}::bigint * interval '1 millisecond' + timestamptz 'epoch',
-              ${message.holdsImported}
+              ${message.holdsImported},
+              ${checkpoint}
             )
             RETURNING position
           `
@@ -245,9 +272,9 @@ const makeChatStore = Effect.gen(function* () {
     yield* readVisible(viewer, id)
     const bounded = Math.min(200, Math.max(0, Math.trunc(limit)))
     const rows = yield* sql`
-      SELECT position, author, text, at, holds_imported
+      SELECT position, author, text, at, holds_imported, checkpoint_id
       FROM (
-        SELECT position, author, text, at, holds_imported
+        SELECT position, author, text, at, holds_imported, checkpoint_id
         FROM chat_messages
         WHERE thread_id = ${id}
         ORDER BY position DESC
@@ -261,7 +288,7 @@ const makeChatStore = Effect.gen(function* () {
       return []
     }
     const cardRows = yield* sql`
-      SELECT c.id, c.position, c.card, r.id AS saved
+      SELECT c.id, c.position, c.card, r.id AS saved, c.saved_checkpoint_id, c.applied_checkpoint_id
       FROM chat_cards c
       LEFT JOIN recipes r ON r.id = c.saved_recipe_id AND r.deleted_at IS NULL
       WHERE c.thread_id = ${id} AND c.position >= ${first.position}
@@ -418,6 +445,20 @@ const makeChatStore = Effect.gen(function* () {
     })
   })
 
+  const recordApplied = Effect.fn("ChatThreadStore.recordApplied")(function* (
+    viewer: ChatViewer,
+    cardIds: readonly ChatCardId[],
+    checkpointId: AgentCheckpointId
+  ) {
+    if (cardIds.length === 0) return
+    yield* sql`
+      UPDATE chat_cards c SET applied_checkpoint_id = ${checkpointId}
+      FROM chat_threads t
+      WHERE c.thread_id = t.id AND t.member_id = ${viewer.memberId} AND t.household_id = ${viewer.householdId}
+        AND c.id IN ${sql.in([...cardIds])}
+    `.pipe(Effect.mapError(unavailable))
+  })
+
   const releaseProposals = Effect.fn("ChatThreadStore.releaseProposals")(function* (
     viewer: ChatViewer,
     cardIds: readonly ChatCardId[]
@@ -435,6 +476,7 @@ const makeChatStore = Effect.gen(function* () {
     get,
     create,
     claimProposal,
+    recordApplied,
     releaseProposals,
     append,
     showCard,
@@ -498,6 +540,7 @@ export const ChatThreadStoreLive = Layer.effect(
       append: store.append,
       showCard: store.showCard,
       claimProposal: store.claimProposal,
+      recordApplied: store.recordApplied,
       releaseProposals: store.releaseProposals,
       setShared: (viewer, id, shared) => Effect.asVoid(store.setShared(viewer, id, shared)),
       recent: store.recent

@@ -119,7 +119,7 @@ export const TurnView = ({
 }) => {
   const { t } = useI18n()
   const { undo, reload, streaming } = useChatSession()
-  // Reloading replaces the conversation with what was saved, which holds no Undo.
+  // Reloading replaces the conversation with what was saved, which holds no Undo of a turn that broke off.
   const reloadable =
     turn.status._tag === "Failed" &&
     turn.status.reason === "connectionLost" &&

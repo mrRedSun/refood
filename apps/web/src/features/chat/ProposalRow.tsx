@@ -17,7 +17,7 @@ import {
   type Shown
 } from "./proposal.ts"
 import { toolKind } from "./tools.ts"
-import type { Conversation, Proposal } from "./turn.ts"
+import type { Conversation, Proposal, Recorded } from "./turn.ts"
 
 interface RowProps {
   readonly turnKey: number
@@ -25,12 +25,13 @@ interface RowProps {
   readonly proposal: Proposal
 }
 
-const Frame = ({ children }: { readonly children: ReactNode }) => {
+const Frame = ({ children, applied = false }: { readonly children: ReactNode; readonly applied?: boolean }) => {
   const { t } = useI18n()
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-card">
       <p className="text-callout font-semibold text-text">{t.chat.proposalTitle}</p>
-      <p className="text-footnote text-text-muted">{t.chat.proposalHint}</p>
+      {/* Once applied, "nothing has changed yet" is no longer true; the card says it was applied. */}
+      {applied ? null : <p className="text-footnote text-text-muted">{t.chat.proposalHint}</p>}
       {children}
     </div>
   )
@@ -70,7 +71,7 @@ const Described = ({ turnKey, index, proposal, description }: RowProps & { reado
   const { t } = useI18n()
   const { apply, undo } = useChatSession()
   return (
-    <Frame>
+    <Frame applied={proposal.status === "applied"}>
       {description.lines.map((line) => (
         <p key={line} className="text-callout text-text">
           {line}
@@ -109,6 +110,22 @@ const Described = ({ turnKey, index, proposal, description }: RowProps & { reado
         )
       })}
     </Frame>
+  )
+}
+
+/** The Undo of a change tapped before the thread was read back, when the app can no longer name it. */
+const AppliedUndo = ({ turnKey, recorded }: { readonly turnKey: number; readonly recorded: Recorded }) => {
+  const { t } = useI18n()
+  const { undo } = useChatSession()
+  return (
+    <UndoableCard
+      title={t.chat.changesTitle}
+      changes={[{ kind: "changed", text: t.chat.changesSaved }]}
+      state={recorded.undo}
+      onUndo={() => {
+        undo(turnKey, recorded.checkpointId)
+      }}
+    />
   )
 }
 
@@ -165,13 +182,21 @@ const Untapped = (props: RowProps) => {
       return Option.match(
         Option.flatMap(change, (parsed) => describeChange(parsed, state.value, shown, { t, locale })),
         {
-          onNone: () =>
-            // Read back with the thread and naming nothing there is now: it no longer fits.
-            props.proposal.restored ? null : (
-              <Frame>
-                <p className="text-callout text-text">{t.chat.proposal.unknown}</p>
-              </Frame>
-            ),
+          onNone: () => {
+            if (!props.proposal.restored) {
+              return (
+                <Frame>
+                  <p className="text-callout text-text">{t.chat.proposal.unknown}</p>
+                </Frame>
+              )
+            }
+            // Read back with the thread and naming nothing there is now: a waiting one no longer
+            // fits, and an applied one keeps only its Undo.
+            return Option.match(props.proposal.recorded, {
+              onNone: () => null,
+              onSome: (recorded) => <AppliedUndo turnKey={props.turnKey} recorded={recorded} />
+            })
+          },
           onSome: (description) => <Described {...props} description={description} />
         }
       )

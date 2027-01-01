@@ -79,6 +79,8 @@ export const fakeThreads = (history: readonly ChatMessage[] = []) => {
   const messages: ChatMessage[] = [...history]
   /** Cards kept while replies were written, by id. */
   const shown = new Map<ChatCardId, ChatCard>()
+  /** The checkpoint each tapped card's call recorded. */
+  const applied = new Map<ChatCardId, AgentCheckpointId>()
   const thread: ChatThread = {
     id: threadId,
     memberId: owner.memberId,
@@ -128,6 +130,10 @@ export const fakeThreads = (history: readonly ChatMessage[] = []) => {
           if (Option.isNone(cardId)) return Option.some({ action, cardIds })
           return first?.card._tag === "Proposal" ? Option.some({ action: first.card.action, cardIds }) : Option.none()
         }),
+      recordApplied: (_viewer, cardIds, checkpointId) =>
+        Effect.sync(() => {
+          for (const id of cardIds) applied.set(id, checkpointId)
+        }),
       releaseProposals: (_viewer, cardIds) =>
         Effect.sync(() => {
           for (const id of cardIds) {
@@ -139,7 +145,7 @@ export const fakeThreads = (history: readonly ChatMessage[] = []) => {
       recent: (viewer, _id, limit) => Effect.as(owned(viewer), messages.slice(-limit))
     })
   )
-  return { layer, messages, shown }
+  return { layer, messages, shown, applied }
 }
 
 export const agentMessage = (text: string, holdsImported: boolean) =>

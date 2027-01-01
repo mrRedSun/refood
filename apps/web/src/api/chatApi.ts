@@ -2,7 +2,7 @@ import type {
   AgentEvent,
   ChatCardId,
   ChatGroup,
-  ChatMessage,
+  ChatHistoryMessage,
   ChatPhotoId,
   ChatThread,
   ChatThreadId,
@@ -36,7 +36,7 @@ const refused = (reason: ChatPhotoRefused["reason"]) => () => Effect.fail(new Ch
 export interface ChatApiShape {
   readonly threads: Effect.Effect<readonly ChatThread[], Common>
   readonly createThread: Effect.Effect<ChatThread, Common>
-  readonly messages: (id: ChatThreadId) => Effect.Effect<readonly ChatMessage[], Common | ChatThreadNotFound>
+  readonly messages: (id: ChatThreadId) => Effect.Effect<readonly ChatHistoryMessage[], Common | ChatThreadNotFound>
   readonly shareThread: (id: ChatThreadId, shared: boolean) => Effect.Effect<ChatThread, Common | ChatThreadNotFound>
   /** Deletes one of the Member's chats, with its photos. */
   readonly removeThread: (id: ChatThreadId) => Effect.Effect<void, Common | ChatThreadNotFound>

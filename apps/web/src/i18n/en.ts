@@ -199,7 +199,7 @@ export const en: Dictionary = {
     importArrives: "The Recipe will appear in Recipes when it's ready.",
     imported: "Includes imported content",
     proposalTitle: "Waiting for your tap",
-    proposalHint: "This turn read imported content, so the chef only proposes the change.",
+    proposalHint: "Nothing has changed yet. The button below applies it.",
     proposal: {
       saveSuggestion: (title) => `Save the recipe “${title}”`,
       deleteRecipe: (title) => `Delete recipe “${title}”`,
@@ -212,9 +212,11 @@ export const en: Dictionary = {
       listChange: (names) => `Change the shopping list: ${names}`,
       removed: (name) => `Remove: ${name}`,
       added: (name) => `Add: ${name}`,
-      cart: (changes) => `Silpo cart: ${changes}`,
-      cartRemove: (product) => `remove “${product}”`,
-      cartSet: (product, quantity) => `“${product}” × ${quantity}`,
+      cartChange: "Change the Silpo cart",
+      cartClear: "Remove from the Silpo cart",
+      cartRemoved: (product) => `Remove: ${product}`,
+      cartAmount: (product, quantity) => `${product}: ${quantity} in the cart`,
+      cartAtLeast: (product, quantity) => `${product}: at least ${quantity} in the cart`,
       addNote: (text) => `Save the note “${text}”`,
       editNote: (text) => `Change the note “${text}”`,
       newNote: (text) => `New text: ${text}`,
@@ -240,6 +242,7 @@ export const en: Dictionary = {
     done: "Undone",
     failed: {
       conflict: "Something changed since, so nothing was undone.",
+      changedSince: "Something has changed since, so this can't be undone here.",
       expired: "It's been more than 7 days, so this can't be undone.",
       stillRunning: "This is still in progress. Try again in a moment.",
       unreachable: "Couldn't undo. Try again."

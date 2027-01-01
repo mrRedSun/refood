@@ -31,6 +31,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   ),
   note(
     "2027-01-01",
+    "better",
+    "undo-after-reload",
+    "Undo now stays on earlier chef replies after a reload or on another device, and says when a later change prevents it.",
+    "«Скасувати» тепер лишається на давніших відповідях шефа після перезавантаження чи на іншому пристрої й каже, коли вже не можна."
+  ),
+  note(
+    "2027-01-01",
     "fixed",
     "proposed-cart-names",
     "A proposed Silpo cart change now names every product, so you can apply it, and Silpo lookups are no longer listed as changes.",
@@ -49,6 +56,20 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "nutrition-per-person",
     "Calories and macros are now always for one person: a serving of a recipe, your day in the plan, an average day of the week.",
     "Калорії, білки, жири й вуглеводи тепер завжди на одну людину: порція рецепта, ваш день у плані, середній день тижня."
+  ),
+  note(
+    "2027-01-01",
+    "better",
+    "confirm-card-plain",
+    "The card that waits for your tap now says plainly that nothing has changed yet, and names each Silpo product above a short button.",
+    "Картка, що чекає на ваше підтвердження, тепер прямо каже, що нічого ще не змінено, і називає кожен товар Сільпо над короткою кнопкою."
+  ),
+  note(
+    "2027-01-01",
+    "better",
+    "unverified-amounts-marked",
+    "Unconfirmed amounts read from a video or photo now carry a small warning mark in the steps, in Cooking Mode and beside the chat.",
+    "Непідтверджені кількості з відео чи фото тепер мають маленьку позначку в кроках, у режимі готування й поруч із чатом."
   ),
   note(
     "2027-01-01",
