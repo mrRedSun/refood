@@ -143,14 +143,14 @@ export const SegmentedControl = <Value extends string>({
             }}
             className={cx(
               "relative min-h-11 flex-1 cursor-pointer rounded-full px-3 text-callout font-medium transition-colors duration-150 dense:min-h-8 dense:rounded-md dense:text-footnote",
-              selected ? "text-text" : "text-text-muted hover:text-text"
+              selected ? "text-on-selected" : "text-text-muted hover:text-text"
             )}
           >
             {selected ? (
               <motion.span
                 layoutId={layoutId}
                 transition={transition}
-                className="glass-rim absolute inset-0 rounded-full bg-surface shadow-card dense:rounded-md"
+                className="glass-rim absolute inset-0 rounded-full bg-selected shadow-card dense:rounded-md"
               />
             ) : null}
             <span className="relative">{option.label}</span>

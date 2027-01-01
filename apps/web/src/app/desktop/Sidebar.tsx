@@ -73,14 +73,14 @@ export const Sidebar = ({
                 onClick={() => {
                   void navigate({ to: tabPaths[tab] })
                 }}
-                className="relative flex h-11 w-full cursor-pointer items-center justify-center gap-3 rounded-md text-body font-medium text-text-muted transition-colors hover:text-text aria-[current=page]:font-semibold aria-[current=page]:text-text xl:justify-start xl:px-2.5"
+                className="relative flex h-11 w-full cursor-pointer items-center justify-center gap-3 rounded-md text-body font-medium text-text-muted transition-colors hover:text-text aria-[current=page]:font-semibold aria-[current=page]:text-on-selected xl:justify-start xl:px-2.5"
               >
                 {tab === active ? (
                   <motion.span
                     aria-hidden="true"
                     layoutId="sidebar-current"
                     transition={transition}
-                    className="absolute inset-0 rounded-md bg-surface shadow-floating"
+                    className="absolute inset-0 rounded-md bg-selected shadow-floating"
                   />
                 ) : null}
                 <span className="relative z-10 flex">
