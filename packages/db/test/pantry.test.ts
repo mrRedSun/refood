@@ -39,7 +39,7 @@ const on = (item: PantryItem, change: Readonly<Record<string, unknown>>) =>
   decode({ itemId: item.id, version: item.version, ...change })
 const useUp = (item: PantryItem) => on(item, { _tag: "Use", used: { _tag: "All" } })
 
-const inApp = Effect.provideService(ChangeContext, { checkpoint: Option.none() })
+const inApp = Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" })
 
 /** Applies `changes` as one checkpoint and closes it. */
 const turn = (...changes: readonly PantryChange[]) =>
@@ -48,7 +48,7 @@ const turn = (...changes: readonly PantryChange[]) =>
     const pantry = yield* PantryRepository
     const id = yield* checkpoints.open
     const result = yield* Effect.provideService(pantry.apply(changes), ChangeContext, {
-      checkpoint: Option.some(id)
+      checkpoint: Option.some(id), origin: "chef"
     })
     yield* checkpoints.close(id, Option.none())
     return { id, ...result }
@@ -143,7 +143,7 @@ describe.skipIf(!hasTestDatabase)("PantryRepository", () => {
           const id = yield* checkpoints.open
           const error = yield* pantry
             .apply([add("flour", 1, "kg"), useUp(named(items, "Milk")), add("jackfruit", 1, "cup")])
-            .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.some(id) }), Effect.flip)
+            .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.some(id), origin: "chef" }), Effect.flip)
           assert.strictEqual(error._tag, "PantryUnitNotConvertible")
           assert.deepStrictEqual(listed(yield* current), [["Milk", "1000 ml"]])
           assert.strictEqual((yield* sql`SELECT 1 FROM checkpoint_entries WHERE checkpoint_id = ${id}`).length, 0)

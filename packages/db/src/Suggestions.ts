@@ -5,8 +5,10 @@ import {
   type ChatViewer,
   HouseholdId,
   MemberId,
+  mixedOrigin,
   RecipeId,
   RecipeImage,
+  type RecipeOrigin,
   type RecipeRevisionId,
   SuggestionNotFound,
   ToolCard
@@ -29,9 +31,11 @@ export interface SaveWithin {
   readonly thread: Option.Option<ChatThreadId>
   /** The open AgentCheckpoint the save joins. Without one it gets a checkpoint of its own. */
   readonly checkpoint: Option.Option<AgentCheckpointId>
+  /** Who is saving: the chef in a marked turn makes the Recipe outside, whatever the card says. */
+  readonly origin: RecipeOrigin
 }
 
-const anywhere: SaveWithin = { thread: Option.none(), checkpoint: Option.none() }
+const anywhere: SaveWithin = { thread: Option.none(), checkpoint: Option.none(), origin: "member" }
 
 /**
  * Saving a Recipe the chef suggested, exactly as its card showed it. The model is not asked again.
@@ -61,7 +65,9 @@ export class SuggestionStore extends Context.Service<
 const Row = Schema.Struct({
   card: ToolCard.cases.Suggestion,
   saved_recipe_id: Schema.NullOr(RecipeId),
-  saved_checkpoint_id: Schema.NullOr(AgentCheckpointId)
+  saved_checkpoint_id: Schema.NullOr(AgentCheckpointId),
+  /** Whether the reply that showed the card held outside text; none while it is being written. */
+  holds_imported: Schema.NullOr(Schema.Boolean)
 })
 
 /** The AgentCheckpoint a Recipe was saved in, closed by now. */
@@ -105,7 +111,8 @@ export const attachInCheckpoint = Effect.fnUntraced(function* (
   const revised = yield* recipes
     .revise(saved.value.id, saved.value.revisionId, saved.value.content, Option.some(photo))
     .pipe(
-      Effect.provideService(ChangeContext, { checkpoint: Option.some(save.checkpoint_id) }),
+      // Only the photo changes, and the Recipe keeps its origin.
+      Effect.provideService(ChangeContext, { checkpoint: Option.some(save.checkpoint_id), origin: "member" }),
       Effect.map((recipe) => Option.some(recipe.revisionId)),
       // The read above takes no lock, so a Member may have edited or deleted the Recipe since. Their
       // change stands, and the Recipe goes without the photo.
@@ -189,8 +196,9 @@ export const SuggestionStoreLive = Layer.effect(
         .withTransaction(
           Effect.gen(function* () {
             const rows = yield* sql`
-              SELECT c.card, c.saved_recipe_id, c.saved_checkpoint_id
+              SELECT c.card, c.saved_recipe_id, c.saved_checkpoint_id, m.holds_imported
               FROM chat_cards c JOIN chat_threads t ON t.id = c.thread_id
+              LEFT JOIN chat_messages m ON m.thread_id = c.thread_id AND m.position = c.position AND m.author = 'agent'
               WHERE c.id = ${cardId}
                 AND c.card->>'_tag' = 'Suggestion'
                 AND t.household_id = ${viewer.householdId}
@@ -208,9 +216,18 @@ export const SuggestionStoreLive = Layer.effect(
               }
             }
             const checkpoint = Option.isSome(within.checkpoint) ? within.checkpoint.value : yield* checkpoints.open
+            // The chef wrote the card. A card whose reply is not kept yet belongs to the turn still
+            // running, which only that turn's own save knows the mark of.
+            const written: RecipeOrigin =
+              row.holds_imported === null ? (within.origin === "chef" ? "chef" : "outside") : row.holds_imported ? "outside" : "chef"
             const recipe = yield* recipes
               .create(row.card.content, row.card.photo)
-              .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.some(checkpoint) }))
+              .pipe(
+                Effect.provideService(ChangeContext, {
+                  checkpoint: Option.some(checkpoint),
+                  origin: mixedOrigin(written, within.origin)
+                })
+              )
             // A turn closes its own.
             if (Option.isNone(within.checkpoint)) {
               yield* Effect.orDie(checkpoints.close(checkpoint, Option.none()))

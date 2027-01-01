@@ -190,7 +190,7 @@ const setInTurn = (id: RecipeId, file: string) =>
 
 const create = Effect.gen(function* () {
   const recipes = yield* RecipeRepository
-  return yield* recipes.create(soup).pipe(Effect.provideService(ChangeContext, { checkpoint: Option.none() }))
+  return yield* recipes.create(soup).pipe(Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" }))
 })
 
 const sourceUrlOf = (id: RecipeId) =>
@@ -349,7 +349,7 @@ describe.skipIf(!hasTestDatabase)("the chef's photo tools", () => {
         const recipe = yield* create
         yield* (yield* RecipeRepository)
           .revise(recipe.id, recipe.revisionId, soup)
-          .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.none() }))
+          .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" }))
         const downloads = sources.downloads
         const result = yield* call("set_recipe_photo", {
           id: recipe.id,

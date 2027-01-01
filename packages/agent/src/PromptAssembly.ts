@@ -14,6 +14,7 @@ import {
 import { Option } from "effect"
 import type { Prompt } from "effect/ai"
 import { suggestionDigest } from "./Cards.ts"
+import { tapNote } from "./Taps.ts"
 import { pantryBlock } from "./PantryPrompt.ts"
 import { withoutRepetition } from "./Repetition.ts"
 import { coreInstructions } from "./skills/core.ts"
@@ -170,6 +171,10 @@ const said = (message: ChatMessage): string => {
     : clip(`${text}\n\n[Shown as Recipe cards: ${shown.join(", ")}]`, maxHistoryMessage * 3)
 }
 
+/** A note of each button a reply left, so the chef knows whether the Member tapped it. */
+const tapNotes = (message: ChatMessage): readonly string[] =>
+  message.cards.flatMap(({ card }) => (card._tag === "Proposal" ? [`[${tapNote(card.action.tool, card.state)}]`] : []))
+
 /** Each photo behind the label that names it, so that the model can say which one it means. */
 const photoParts = (photos: readonly PromptPhoto[]): readonly Prompt.UserMessagePartEncoded[] =>
   photos.flatMap((photo, index) => [
@@ -194,9 +199,9 @@ const historyMessage = (message: ChatMessage, photos: readonly PromptPhoto[]): P
     const note = photos.length === 0 ? photosNote(message.photos.length) : ""
     return withPhotos([note, content].filter((part) => part !== "").join("\n"), photos)
   }
-  // The note is refood's own, so it stands outside any quoting.
+  // The notes are refood's own, so they stand outside any quoting.
   const note = wasCutShort(message) ? cutShort : ""
-  return { role: "assistant", content: [content, note].filter((part) => part !== "").join("\n\n") }
+  return { role: "assistant", content: [content, note, ...tapNotes(message)].filter((part) => part !== "").join("\n\n") }
 }
 
 /** The thread so far, with every request that got no reply closed by a note in the chef's place. */

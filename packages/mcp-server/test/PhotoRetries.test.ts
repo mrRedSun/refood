@@ -240,7 +240,7 @@ const chefSaved = Effect.gen(function* () {
   const checkpoint = yield* checkpoints.open
   const recipe = yield* recipes
     .create(soup)
-    .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.some(checkpoint) }))
+    .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.some(checkpoint), origin: "chef" }))
   yield* checkpoints.close(checkpoint, Option.none())
   return {
     recipe,
@@ -423,7 +423,7 @@ describe.skipIf(!hasTestDatabase)("dish photos that are tried again", () => {
         sources = "busy"
         yield* find(edited.target)
         yield* find(deleted.target)
-        const byHand = Effect.provideService(ChangeContext, { checkpoint: Option.none() })
+        const byHand = Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" })
         yield* byHand(recipes.revise(edited.recipe.id, edited.recipe.revisionId, { ...soup, servings: soup.servings }))
         yield* byHand(recipes.remove(deleted.recipe.id, deleted.recipe.version))
 
@@ -452,7 +452,7 @@ describe.skipIf(!hasTestDatabase)("dish photos that are tried again", () => {
         }
         yield* recipes
           .revise(saved.recipe.id, saved.recipe.revisionId, saved.recipe.content, Option.some(own))
-          .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.none() }))
+          .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.none(), origin: "member" }))
         // Setting it closes the card's lookup at once.
         assert.strictEqual(yield* waiting, 0)
 
@@ -474,11 +474,12 @@ describe.skipIf(!hasTestDatabase)("dish photos that are tried again", () => {
         const store = yield* ChatThreadStore
         const checkpoint = yield* checkpoints.open
         const thread = yield* threads.createNew(olia)
-        const elsewhere = { thread: Option.some(thread.id), checkpoint: Option.some(checkpoint) }
+        const elsewhere = { thread: Option.some(thread.id), checkpoint: Option.some(checkpoint), origin: "chef" as const }
         assert.strictEqual((yield* Effect.flip(suggestions.save(olia, id, elsewhere)))._tag, "SuggestionNotFound")
         const { recipe } = yield* suggestions.save(olia, id, {
           thread: Option.none(),
-          checkpoint: Option.some(checkpoint)
+          checkpoint: Option.some(checkpoint),
+          origin: "chef"
         })
         const found: RecipeImage = {
           mediaId: MediaId.make(randomUUID()),

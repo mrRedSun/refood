@@ -48,6 +48,10 @@ _Avoid_: Dish, meal
 The unchangeable content of a Recipe as it stood after one change.
 _Avoid_: Version, draft
 
+**Origin**:
+Where a RecipeRevision's words came from: a Member, the chef in a turn that read nothing from outside, or outside (an import, the catalogue, an outside MCP client, a turn that read outside text). An outside Recipe stays outside after later edits.
+_Avoid_: Source (a Recipe's link), provenance, trust
+
 **Food**:
 One thing an ingredient line can name, with its Food facts: what 100 g holds, what one piece or 1 ml weighs, its names in both languages, and where the figures come from.
 _Avoid_: Product (something Silpo sells), PantryItem

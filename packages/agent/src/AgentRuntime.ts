@@ -82,6 +82,7 @@ import {
   quoteImported,
   type TurnMark
 } from "./PromptAssembly.ts"
+import { awaitsTap } from "./Taps.ts"
 import { stoppedWords } from "./TurnBudget.ts"
 import { dishFrom, linkedSave, readSuggestion, type Refusal, suggestTool, suggestToolName } from "./Suggestion.ts"
 
@@ -213,8 +214,6 @@ const notStated =
 const clearsTooMuch =
   "Not done: it empties more than ten foods at once. The Member has a button to confirm it; say that it is waiting for their tap."
 
-const awaitsTap =
-  "Not done yet: refood asks the Member to confirm this change, and they have a button for it under your answer. Say that it is waiting for their tap. Nothing failed and Silpo refused nothing, so don't say so, and don't send them to do it by hand."
 
 const isInput = Schema.is(Schema.Record(Schema.String, Schema.Json))
 
@@ -368,7 +367,7 @@ export class AgentRuntime extends Context.Service<
                   }
                   return {
                     outcome: refused ? "refused" : "failed",
-                    result: refused ? awaitsTap : output,
+                    result: refused ? awaitsTap(name) : output,
                     holdsImported: false
                   } as const
                 }

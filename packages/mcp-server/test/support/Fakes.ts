@@ -24,6 +24,7 @@ import {
   type MealSlot,
   MealSlotId,
   MemberId,
+  mixedOrigin,
   RecipeCatalogue,
   type RecipeContent,
   RecipeId,
@@ -113,7 +114,7 @@ const repositories = (world: World, scope: typeof home): Repositories => {
     pantry: pantryOf(world, scope.householdId).repository,
     recipes: {
       create: (content) =>
-        Effect.map(Effect.all([DateTime.now, ChangeContext]), ([revisedAt, { checkpoint }]) => {
+        Effect.map(Effect.all([DateTime.now, ChangeContext]), ([revisedAt, { checkpoint, origin }]) => {
           const recipe: StoredRecipe = {
             id: RecipeId.make(randomUUID()),
             revisionId: RecipeRevisionId.make(randomUUID()),
@@ -122,7 +123,8 @@ const repositories = (world: World, scope: typeof home): Repositories => {
             content,
             image: Option.none(),
             authorId: scope.memberId,
-            revisedAt
+            revisedAt,
+            origin
           }
           world.recipes.set(recipe.id, { householdId: scope.householdId, recipe })
           if (Option.isSome(checkpoint)) {
@@ -133,8 +135,13 @@ const repositories = (world: World, scope: typeof home): Repositories => {
         }),
       get: owned,
       revise: (id, _expected, content) =>
-        Effect.map(owned(id), (recipe) => {
-          const next = { ...recipe, content, revisionNumber: recipe.revisionNumber + 1 }
+        Effect.map(Effect.all([owned(id), ChangeContext]), ([recipe, { origin }]) => {
+          const next = {
+            ...recipe,
+            content,
+            revisionNumber: recipe.revisionNumber + 1,
+            origin: mixedOrigin(recipe.origin, origin)
+          }
           world.recipes.set(id, { householdId: scope.householdId, recipe: next })
           return next
         }),

@@ -19,6 +19,7 @@ import {
   RecipeContent,
   RecipeId,
   type RecipeImage,
+  RecipeOrigin,
   RecipeRevisionId,
   recipeText,
   RecipeTranslator,
@@ -30,7 +31,7 @@ import {
   translatableFields,
   TranslationUnavailable
 } from "@refood/domain"
-import { Effect, Equal, Option, Schema } from "effect"
+import { Effect, Equal, Option, Schema, Struct } from "effect"
 import { recipeCard, recipeListCards } from "../Cards.ts"
 import { RecipePhotos } from "../RecipePhotos.ts"
 import { type CallContext, defineTool, encoded, trusted, untrusted } from "../Tool.ts"
@@ -77,19 +78,44 @@ const PhotoOffers = Schema.Struct({
   unavailable: Schema.Array(PhotoSourceName)
 })
 
-const view = (recipe: StoredRecipe): RecipeView => ({
+/**
+ * A Recipe as a tool answers it. Of its photo only whether it has one: the credit and the page are
+ * a photo source's own words, which would bring outside text into the turn.
+ */
+const ToolRecipe = Schema.Struct({
+  ...RecipeView.mapFields(Struct.omit(["image"])).fields,
+  hasPhoto: Schema.Boolean,
+  origin: RecipeOrigin
+})
+
+const view = (recipe: StoredRecipe): typeof ToolRecipe.Type => ({
   id: recipe.id,
   revisionId: recipe.revisionId,
   revisionNumber: recipe.revisionNumber,
   version: recipe.version,
   content: recipe.content,
-  image: recipe.image,
+  hasPhoto: Option.isSome(recipe.image),
   authorId: recipe.authorId,
-  revisedAt: recipe.revisedAt
+  revisedAt: recipe.revisedAt,
+  origin: recipe.origin
 })
 
+/** One entry of a Recipe's history as a tool answers it, with its photo as `view` gives it. */
+const ToolRevision = Schema.Struct({
+  ...RevisionEntry.mapFields(Struct.omit(["image"])).fields,
+  hasPhoto: Schema.Boolean,
+  origin: RecipeOrigin
+})
+
+/**
+ * Reading Recipes marks the turn only when one of them holds words from outside. Since a Recipe's
+ * origin never gets cleaner, its current one covers all its revisions.
+ */
+const readOut = (origins: readonly RecipeOrigin[]): typeof trusted =>
+  origins.includes("outside") ? untrusted : trusted
+
 /** One Recipe as `get_recipe` answers it: with what a serving holds, computed as every screen does. */
-const CountedRecipe = Schema.Struct({ ...RecipeView.fields, nutritionPerServing: MacroTotal })
+const CountedRecipe = Schema.Struct({ ...ToolRecipe.fields, nutritionPerServing: MacroTotal })
 
 export const saveSuggestionToolName = "save_suggestion"
 
@@ -115,8 +141,8 @@ export const saveSuggestionTool = (suggestions: Pick<SuggestionStore["Service"],
     risk: "adopt",
     run: ({ cardId }, { change, householdId, memberId, threadId }) =>
       change(
-        Effect.flatMap(ChangeContext, ({ checkpoint }) =>
-          suggestions.save({ householdId, memberId }, cardId, { thread: threadId, checkpoint })
+        Effect.flatMap(ChangeContext, ({ checkpoint, origin }) =>
+          suggestions.save({ householdId, memberId }, cardId, { thread: threadId, checkpoint, origin })
         )
       ).pipe(
         Effect.flatMap(({ recipe }) =>
@@ -137,8 +163,8 @@ const list = ({ repositories }: CallContext, query: Option.Option<string>, limit
     .list({ query, limit })
     .pipe(
       Effect.flatMap((found) =>
-        Effect.map(encoded(Schema.Array(RecipeView), found.map(view)), (data) =>
-          untrusted(data, ...recipeListCards(found))
+        Effect.map(encoded(Schema.Array(ToolRecipe), found.map(view)), (data) =>
+          readOut(found.map((recipe) => recipe.origin))(data, ...recipeListCards(found))
         )
       )
     )
@@ -164,8 +190,8 @@ export const recipeListTools = [
 ]
 
 /**
- * Recipe tools. A Recipe does not record whether it was imported, so every result that carries
- * stored Recipe text is marked untrusted.
+ * Recipe tools. A result that carries stored Recipe text is marked untrusted when any of it came
+ * from outside (see `RecipeOrigin`).
  */
 export const recipeTools = Effect.gen(function* () {
   const catalogue = yield* RecipeCatalogue
@@ -176,7 +202,7 @@ export const recipeTools = Effect.gen(function* () {
 
   /** The Recipe as the result's data, with its card. */
   const shown = (recipe: StoredRecipe, result: typeof trusted) =>
-    Effect.map(encoded(RecipeView, view(recipe)), (data) => result(data, recipeCard(recipe)))
+    Effect.map(encoded(ToolRecipe, view(recipe)), (data) => result(data, recipeCard(recipe)))
 
   return [
     ...recipeListTools,
@@ -194,7 +220,7 @@ export const recipeTools = Effect.gen(function* () {
             ...view(recipe),
             nutritionPerServing: servingMacros(recipe.content, Option.none(), known)
           })
-          return untrusted(data, recipeCard(recipe))
+          return readOut([recipe.origin])(data, recipeCard(recipe))
         })
     }),
     defineTool({
@@ -303,10 +329,14 @@ export const recipeTools = Effect.gen(function* () {
       scopes: ["recipes:read"],
       readOnly: true,
       run: ({ id }, { repositories }) =>
-        repositories.recipes.history(id).pipe(
-          Effect.flatMap((revisions) => encoded(Schema.Array(RevisionEntry), revisions)),
-          Effect.map(untrusted)
-        )
+        Effect.gen(function* () {
+          const revisions = yield* repositories.recipes.history(id)
+          const data = yield* encoded(
+            Schema.Array(ToolRevision),
+            revisions.map(({ image, ...revision }) => ({ ...revision, hasPhoto: Option.isSome(image) }))
+          )
+          return readOut(revisions.map((revision) => revision.origin))(data)
+        })
     }),
     defineTool({
       name: "restore_recipe_revision",
@@ -324,7 +354,7 @@ export const recipeTools = Effect.gen(function* () {
           )
           const content = yield* Effect.fromOption(entry.content, notFound)
           const recipe = yield* change(repositories.recipes.revise(id, basedOn, content, entry.image))
-          return yield* shown(recipe, untrusted)
+          return yield* shown(recipe, readOut([recipe.origin]))
         })
     }),
     defineTool({
