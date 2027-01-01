@@ -77,13 +77,20 @@ export class Chats extends Context.Service<
       const api = yield* TelegramApi
       const withApi = Effect.provideService(TelegramApi, api)
       // Proposed changes waiting for a tap. Bounded and in memory: a restart forgets them.
-      const proposals = new Map<string, { readonly memberId: string; readonly action: ProposedAction }>()
+      const proposals = new Map<
+        string,
+        {
+          readonly memberId: string
+          readonly action: ProposedAction
+          readonly cardId: Option.Option<ChatCardId>
+        }
+      >()
       let proposed = 0
 
-      const remember = (actor: Actor, action: ProposedAction) => {
+      const remember = (actor: Actor, action: ProposedAction, cardId: Option.Option<ChatCardId>) => {
         proposed += 1
         const id = proposed.toString(36)
-        proposals.set(id, { memberId: actor.memberId, action })
+        proposals.set(id, { memberId: actor.memberId, action, cardId })
         for (const old of [...proposals.keys()].slice(0, Math.max(0, proposals.size - maxProposals))) {
           proposals.delete(old)
         }
@@ -107,9 +114,12 @@ export class Chats extends Context.Service<
           Writing: () => turn,
           SuggestionSaved: ({ cardId, recipeId }): Turn => ({ ...turn, cards: saved(turn.cards, cardId, recipeId) }),
           Card: ({ card, id }): Turn => ({ ...turn, cards: shown(turn.cards, { id, card }) }),
-          Proposal: ({ action }): Turn => ({
+          Proposal: ({ action, cardId }): Turn => ({
             ...turn,
-            buttons: [...turn.buttons, { text: text.apply(action.tool), data: `a:${remember(actor, action)}` }]
+            buttons: [
+              ...turn.buttons,
+              { text: text.apply(action.tool), data: `a:${remember(actor, action, Option.fromUndefinedOr(cardId))}` }
+            ]
           }),
           Checkpoint: ({ checkpointId }): Turn => ({
             ...turn,
@@ -231,7 +241,7 @@ export class Chats extends Context.Service<
           }
           // Removed first, so a double tap applies it once.
           proposals.delete(actionId)
-          return Effect.as(deliver(to, actor, locale, agent.apply(actor, proposal.action)), true)
+          return Effect.as(deliver(to, actor, locale, agent.apply(actor, proposal.action, proposal.cardId)), true)
         })
 
       const reset = (to: Incoming, actor: Actor, locale: Locale) =>

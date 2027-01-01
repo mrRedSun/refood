@@ -50,6 +50,8 @@ export interface Proposal {
   readonly action: ProposedAction
   /** The card that keeps it, which a tap names; none when it was not kept. */
   readonly cardId: Option.Option<ChatCardId>
+  /** Read back with the thread; one that no longer fits what there is now is not shown. */
+  readonly restored: boolean
   readonly status: ProposalStatus
   /** The words of the button the Member tapped, which the applied change keeps. */
   readonly tapped: Option.Option<Description>
@@ -216,9 +218,10 @@ const attributed = (turn: AgentTurn, cardId: ChatCardId): AgentTurn["shownBy"] =
 }
 
 /** A proposal nobody has tapped. */
-const offered = (action: ProposedAction, cardId: Option.Option<ChatCardId>): Proposal => ({
+const offered = (action: ProposedAction, cardId: Option.Option<ChatCardId>, restored = false): Proposal => ({
   action,
   cardId,
+  restored,
   status: "open",
   tapped: Option.none(),
   recorded: Option.none(),
@@ -407,7 +410,7 @@ const loaded = (messages: readonly ChatMessage[]): Conversation => {
             cards: message.cards,
             proposals: waiting
               .filter((proposal) => proposal.message === key)
-              .map(({ action, cardId }) => offered(action, Option.some(cardId))),
+              .map(({ action, cardId }) => offered(action, Option.some(cardId), true)),
             imported: message.holdsImported,
             status: { _tag: "Done" }
           }
