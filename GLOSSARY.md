@@ -26,6 +26,14 @@ _Avoid_: Goal, preference
 A lasting fact about a Household's kitchen or tastes that should shape future suggestions.
 _Avoid_: Memory, preference
 
+**Pantry**:
+The food a Household has at home, wherever it is kept.
+_Avoid_: Inventory, stock, storage
+
+**PantryItem**:
+One food in the Pantry, with its place and how much there is.
+_Avoid_: Product, entry
+
 ### Recipes
 
 **Recipe**:
