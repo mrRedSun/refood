@@ -1,6 +1,12 @@
 import { type Duration, Effect, Stream } from "effect"
-import type { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
+import { type HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
 import { SilpoUnavailable } from "./Errors.ts"
+
+/** The version refood names itself with, in `User-Agent` and to an MCP server. */
+export const CLIENT_VERSION = "1.0.0"
+
+// Without a name of its own, Node sends `node`, which Silpo's Cloudflare refuses with a 403.
+const userAgent = `refood/${CLIENT_VERSION}`
 
 /** Limits for one exchange with Silpo: the whole exchange, body included, ends within `timeout`. */
 export interface Bounds {
@@ -51,7 +57,8 @@ export const readBody = (
 }
 
 /**
- * Sends one request and reads its answer with `read`, all within `bounds.timeout`. Transport
+ * The only way a request leaves this package. Sends one request, naming refood in `User-Agent`,
+ * and reads its answer with `read`, all within `bounds.timeout`. Transport
  * failures become `SilpoUnavailable`; no retry happens here, so a write is sent once.
  */
 export const exchange = <A, E>(
@@ -60,7 +67,7 @@ export const exchange = <A, E>(
   bounds: Bounds,
   read: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, E>
 ): Effect.Effect<A, E | SilpoUnavailable> =>
-  http.execute(request).pipe(
+  http.execute(HttpClientRequest.setHeader(request, "user-agent", userAgent)).pipe(
     Effect.mapError(() => network),
     Effect.flatMap(read),
     Effect.scoped,

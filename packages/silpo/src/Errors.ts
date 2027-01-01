@@ -7,7 +7,8 @@ import { Schema } from "effect"
 /**
  * Silpo could not be reached or answered in a way refood does not accept. Safe to try again later.
  * `code` is the JSON-RPC error code Silpo answered with, where it sent one (never its message), so
- * a refused protocol version (-32022) can be told apart from a failed call.
+ * a refused protocol version (-32022) can be told apart from a failed call. `status` is the HTTP
+ * status of an answer refood turned away (never its body).
  */
 export class SilpoUnavailable extends Schema.TaggedError<SilpoUnavailable>()("SilpoUnavailable", {
   reason: Schema.Literals([
@@ -26,7 +27,8 @@ export class SilpoUnavailable extends Schema.TaggedError<SilpoUnavailable>()("Si
     "RefreshBusy",
     "Store"
   ]),
-  code: Schema.optionalKey(Schema.Int)
+  code: Schema.optionalKey(Schema.Int),
+  status: Schema.optionalKey(Schema.Int)
 }) {}
 
 /**
