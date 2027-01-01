@@ -14,7 +14,7 @@ export const LevelMark = ({ level, className }: { readonly level: StapleLevel; r
   const { t } = useI18n()
   const { icon, className: look } = levelLook[level]
   return (
-    <span className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-footnote", look, className)}>
+    <span className={cx("inline-flex items-center gap-1.5 rounded-tag px-2.5 py-0.5 text-footnote", look, className)}>
       {icon === undefined ? null : <Icon icon={icon} size={14} />}
       {t.pantry.levels[level]}
     </span>

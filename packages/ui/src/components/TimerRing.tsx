@@ -128,7 +128,7 @@ export const TimerRing = ({
         type="button"
         aria-label={running ? labels.pause : idle ? labels.start : done ? labels.reset : labels.resume}
         className={cx(
-          "-my-1.5 flex min-h-11 cursor-pointer items-center gap-2 rounded-full text-left whitespace-nowrap",
+          "-my-1.5 flex min-h-11 cursor-pointer items-center gap-2 rounded-control text-left whitespace-nowrap",
           caption === undefined ? "" : "min-w-0",
           "font-semibold tabular-nums text-text transition-transform duration-150 active:scale-[0.96]",
           large ? "text-headline" : "text-callout"

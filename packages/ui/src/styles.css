@@ -74,6 +74,10 @@
   --radius-xl: var(--rf-radius-xl);
   --radius-sheet: var(--rf-radius-sheet);
   --radius-full: var(--rf-radius-full);
+  /* Corners by role, which is by height: see `radius` in theme/tokens.ts. */
+  --radius-tag: var(--rf-radius-sm);
+  --radius-control: var(--rf-radius-md);
+  --radius-tall: var(--rf-radius-lg);
 
   --spacing: var(--rf-spacing);
 
@@ -131,6 +135,29 @@
   --animate-caret: rf-caret 1s steps(2, start) infinite;
   --animate-simmer-drift: rf-simmer-drift 1.4s linear infinite;
   --animate-simmer-swell: rf-simmer-swell 2.3s ease-in-out infinite;
+}
+
+/*
+ * A field or bar around controls. `nest-control-1.5` pads it by 1.5 units and gives it the corner that
+ * runs parallel to its controls': theirs, plus the padding, plus its rim if it has one. `nest-tall-*`
+ * is the same around tall controls. A side may take more padding after it (`nest-control-1 pl-4`).
+ */
+@property --nest-rim {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@utility nest-control-* {
+  --nest-gap: --spacing(--value(number));
+  padding: var(--nest-gap);
+  border-radius: calc(var(--rf-radius-md) + var(--nest-gap) + var(--nest-rim));
+}
+
+@utility nest-tall-* {
+  --nest-gap: --spacing(--value(number));
+  padding: var(--nest-gap);
+  border-radius: calc(var(--rf-radius-lg) + var(--nest-gap) + var(--nest-rim));
 }
 
 /*
@@ -235,6 +262,7 @@
 }
 
 @utility glass-rim {
+  --nest-rim: 1px;
   border-width: 1px;
   border-style: solid;
   border-color: var(--rf-color-border-glass);

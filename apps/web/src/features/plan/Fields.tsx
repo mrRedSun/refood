@@ -56,9 +56,10 @@ interface SelectProps<Value extends string> {
 
 const selectSizes = {
   /** As tall as the text fields beside it. */
-  field: "h-12 w-full pl-4 pr-10 text-body dense:h-9 dense:pl-3 dense:pr-9 dense:text-callout",
+  field:
+    "h-12 w-full rounded-tall pl-4 pr-10 text-body dense:h-9 dense:rounded-control dense:pl-3 dense:pr-9 dense:text-callout",
   /** As small as a line of a list, and as wide as its words. */
-  line: "h-11 max-w-full pl-3 pr-9 text-footnote dense:h-9"
+  line: "h-11 max-w-full rounded-control pl-3 pr-9 text-footnote dense:h-9"
 } as const
 
 /** A native picker, which every phone and screen reader already knows, in the one style they all have. */
@@ -82,7 +83,7 @@ export const Select = <Value extends string>({
         if (picked !== undefined) onChange(picked.value)
       }}
       className={cx(
-        "appearance-none rounded-md border border-border bg-surface text-text outline-none transition-shadow focus-visible:shadow-[0_0_0_2px_var(--rf-color-focus)]",
+        "appearance-none border border-border bg-surface text-text outline-none transition-shadow focus-visible:shadow-[0_0_0_2px_var(--rf-color-focus)]",
         selectSizes[size]
       )}
     >

@@ -20,7 +20,7 @@ export const Chip = ({ label, selected, onToggle, className }: ChipProps) => (
       onToggle(!selected)
     }}
     className={cx(
-      "inline-flex min-h-11 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-full px-4 text-callout font-medium dense:min-h-8 dense:px-3 dense:text-footnote",
+      "inline-flex min-h-11 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-control px-4 text-callout font-medium dense:min-h-8 dense:px-3 dense:text-footnote",
       "transition-[background-color,color,transform] duration-150 active:scale-[0.97]",
       "border",
       selected
@@ -123,8 +123,8 @@ export const SegmentedControl = <Value extends string>({
       aria-label={label}
       onKeyDown={onKeyDown}
       className={cx(
-        "bg-surface-muted p-1 dense:rounded-lg dense:p-0.5",
-        wrap ? "grid grid-cols-2 rounded-sheet @lg:flex @lg:rounded-full" : "flex rounded-full",
+        "bg-surface-muted nest-control-1 dense:nest-control-0.5",
+        wrap ? "grid grid-cols-2 @lg:flex" : "flex",
         className
       )}
     >
@@ -142,7 +142,7 @@ export const SegmentedControl = <Value extends string>({
               onChange(option.value)
             }}
             className={cx(
-              "relative min-h-11 flex-1 cursor-pointer rounded-full px-3 text-callout font-medium transition-colors duration-150 dense:min-h-8 dense:rounded-md dense:text-footnote",
+              "relative min-h-11 flex-1 cursor-pointer rounded-control px-3 text-callout font-medium transition-colors duration-150 dense:min-h-8 dense:text-footnote",
               selected ? "text-on-selected" : "text-text-muted hover:text-text"
             )}
           >
@@ -150,7 +150,7 @@ export const SegmentedControl = <Value extends string>({
               <motion.span
                 layoutId={layoutId}
                 transition={transition}
-                className="glass-rim absolute inset-0 rounded-full bg-selected shadow-card dense:rounded-md"
+                className="glass-rim absolute inset-0 rounded-control bg-selected shadow-card"
               />
             ) : null}
             <span className="relative">{option.label}</span>

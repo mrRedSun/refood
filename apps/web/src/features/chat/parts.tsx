@@ -17,7 +17,7 @@ export const Transcript = ({ view }: { readonly view: ChatView }) => {
       </p>
       {history === "loading" ? (
         <div role="status" aria-label={t.loading} className="flex flex-col gap-3">
-          <Skeleton className="h-10 w-2/3 self-end rounded-xl" />
+          <Skeleton className="h-10 w-2/3 self-end rounded-tall" />
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-4/5" />
         </div>
@@ -74,7 +74,7 @@ export const ChatInput = ({ view }: { readonly view: ChatView }) => {
   const { drafts } = view.session
   const draft = useSyncExternalStore(drafts.subscribe, () => drafts.read(view.draftKey))
   return view.readOnly ? (
-    <p className="glass glass-rim rounded-sheet px-4 py-3 text-center text-footnote text-text-muted shadow-floating">
+    <p className="glass glass-rim nest-control-1.5 px-4 py-3 text-center text-footnote text-text-muted shadow-floating">
       {t.chat.readOnly}
     </p>
   ) : (

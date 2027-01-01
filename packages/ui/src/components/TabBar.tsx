@@ -34,7 +34,7 @@ export const TabBar = <Id extends string>({ items, active, onSelect, label, clas
     >
       <ul
         data-tab-dock=""
-        className="glass glass-rim pointer-events-auto mx-auto flex max-w-lg rounded-sheet p-1 shadow-floating"
+        className="glass glass-rim pointer-events-auto mx-auto flex max-w-lg nest-tall-1 shadow-floating"
       >
         {items.map((item) => {
           const selected = item.id === active
@@ -47,7 +47,7 @@ export const TabBar = <Id extends string>({ items, active, onSelect, label, clas
                   onSelect(item.id)
                 }}
                 className={cx(
-                  "relative flex min-h-14 w-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl pt-1.5 pb-1 transition-colors duration-150",
+                  "relative flex min-h-14 w-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-tall pt-1.5 pb-1 transition-colors duration-150",
                   selected ? "text-on-selected" : "text-text-muted hover:text-text"
                 )}
               >
@@ -56,7 +56,7 @@ export const TabBar = <Id extends string>({ items, active, onSelect, label, clas
                     aria-hidden="true"
                     layoutId={layoutId}
                     transition={transition}
-                    className="absolute inset-0 rounded-xl bg-selected shadow-raised"
+                    className="absolute inset-0 rounded-tall bg-selected shadow-raised"
                   />
                 ) : null}
                 <motion.span

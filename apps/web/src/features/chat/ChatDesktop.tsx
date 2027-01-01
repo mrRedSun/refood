@@ -163,6 +163,8 @@ const Start = ({ view }: { readonly view: ChatView }) => {
           </button>
         </div>
       )}
+      {/* The keys are explained here, once, where nothing scrolls behind the words. */}
+      {view.readOnly ? null : <p className="text-footnote text-text-muted">{t.desktop.sendHint}</p>}
     </div>
   )
 }
@@ -239,12 +241,6 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
           </div>
           <ChatDock view={view} className="sticky bottom-0 z-10 mx-auto w-full max-w-6xl px-5 pt-1 pb-3" edge="right-6">
             <ChatInput view={view} />
-            {/* The keys are explained once, before the conversation starts to scroll behind the composer. */}
-            {view.readOnly || !view.empty ? null : (
-              <p className="glass mt-1.5 w-fit rounded-full px-3 py-0.5 text-caption text-text-muted">
-                {t.desktop.sendHint}
-              </p>
-            )}
           </ChatDock>
         </DesktopScreen>
       </div>

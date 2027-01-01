@@ -24,7 +24,7 @@ export const SilpoReturnNotice = () => {
   return Option.match(result, {
     onNone: () => null,
     onSome: ({ cause, result: outcome }) => (
-      <div role="status" className="mx-4 mt-2 flex items-center gap-2 rounded-lg bg-surface-muted pl-4 text-text">
+      <div role="status" className="mx-4 mt-2 flex items-center gap-2 nest-control-1 bg-surface-muted pl-4 text-text">
         <Icon icon={outcome === "connected" ? Check : TriangleAlert} size={18} className="shrink-0" />
         <p className="flex-1 py-2 text-callout">
           {Option.match(cause, {

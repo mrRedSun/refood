@@ -5,7 +5,7 @@ import {
   ChevronRight,
   Info,
   IconButton,
-  RoundButton,
+  FloatingButton,
   Sheet,
   ShoppingBasket,
   X
@@ -35,16 +35,16 @@ export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls })
   return (
     <div className="notice-motion mx-auto flex h-dvh max-w-lg flex-col bg-bg pt-[env(safe-area-inset-top)] pb-[var(--notice-room,0px)]">
       <header className="flex items-center gap-2 px-4 pt-3.5">
-        <RoundButton icon={X} label={words.exit} onClick={cooking.onExit} />
+        <FloatingButton icon={X} label={words.exit} onClick={cooking.onExit} />
         <span className="flex-1" />
-        <RoundButton
+        <FloatingButton
           icon={ShoppingBasket}
           label={words.ingredients}
           onClick={() => {
             setSheet("ingredients")
           }}
         />
-        <RoundButton
+        <FloatingButton
           icon={ChefHat}
           label={words.askChef}
           onClick={() => {
@@ -90,11 +90,11 @@ export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls })
       </main>
 
       <footer data-hero="dock" className="px-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
-        <div className="glass glass-rim flex items-center gap-1 rounded-full p-1.5 shadow-floating">
+        <div className="glass glass-rim flex items-center gap-1 nest-tall-1.5 shadow-floating">
           <IconButton
             icon={ChevronLeft}
             label={words.previous}
-            className="size-13"
+            size="lg"
             disabled={session.step === 0}
             onClick={() => {
               go(session.step - 1)

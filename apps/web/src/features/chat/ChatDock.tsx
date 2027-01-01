@@ -63,7 +63,7 @@ export const ChatDock = ({
               exit={small}
               transition={transition}
               className={cx(
-                "glass glass-rim absolute bottom-full mb-2 flex size-11 cursor-pointer items-center justify-center rounded-full text-text shadow-floating",
+                "glass glass-rim absolute bottom-full mb-2 flex size-11 cursor-pointer items-center justify-center rounded-control text-text shadow-floating",
                 edge
               )}
             >

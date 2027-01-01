@@ -83,7 +83,7 @@ export const Composer = ({
       }}
       data-touched={touched ? "" : undefined}
       className={cx(
-        "glass glass-rim flex items-end gap-1 rounded-sheet p-1.5 shadow-floating",
+        "glass glass-rim flex items-end gap-1 nest-control-1.5 shadow-floating",
         "outline-2 outline-transparent transition-[outline-color] duration-150",
         "has-[textarea:focus]:not-data-touched:outline-focus",
         className

@@ -7,7 +7,7 @@ import {
   Icon,
   IconButton,
   PhotoFoot,
-  RoundButton,
+  FloatingButton,
   Stepper,
   TimerRing,
   type IconGlyph
@@ -29,7 +29,7 @@ import { stepId, useChosen, type Chosen } from "../parts/useChosen.ts"
 /** A title this long takes a smaller size, or it would fill the photo. */
 const isLongTitle = (title: string): boolean => title.length > 48
 
-/** A round button at the top of the page. */
+/** A floating button at the top of the page. */
 export interface PageAction {
   readonly icon: IconGlyph
   readonly label: string
@@ -176,10 +176,10 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
         data-hero="tools"
         className="fixed inset-x-0 top-0 z-30 mx-auto flex max-w-lg gap-2.5 px-4 pt-[max(0.875rem,env(safe-area-inset-top))]"
       >
-        <RoundButton icon={ArrowLeft} label={page.back.label} onClick={page.back.run} />
+        <FloatingButton icon={ArrowLeft} label={page.back.label} onClick={page.back.run} />
         <span className="flex-1" />
         {page.actions.map((action) => (
-          <RoundButton
+          <FloatingButton
             key={action.label}
             icon={action.icon}
             label={action.label}
@@ -219,14 +219,14 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
       <div
         data-hero="dock"
         data-dock=""
-        className="notice-motion glass glass-rim fixed inset-x-3 bottom-[calc(max(0.875rem,env(safe-area-inset-bottom))+var(--notice-room,0px))] z-30 mx-auto flex max-w-lg items-center gap-1 rounded-full p-1.5 shadow-floating"
+        className="notice-motion glass glass-rim fixed inset-x-3 bottom-[calc(max(0.875rem,env(safe-area-inset-bottom))+var(--notice-room,0px))] z-30 mx-auto flex max-w-lg items-center gap-1 nest-tall-1.5 shadow-floating"
       >
         {running === undefined ? (
           <IconButton
             icon={page.plan.icon}
             label={page.plan.label}
             disabled={page.plan.disabled}
-            className="size-13"
+            size="lg"
             onClick={page.plan.run}
           />
         ) : (
@@ -270,7 +270,7 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
           {/* Planning sits second, ahead of whatever opens the rest. */}
           {[...page.actions.slice(0, 1), { ...page.plan, icon: CalendarDays }, ...page.actions.slice(1)].map(
             (action) => (
-              <RoundButton
+              <FloatingButton
                 key={action.label}
                 icon={action.icon}
                 label={action.label}
@@ -283,7 +283,7 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
           {Option.match(page.cook, {
             onNone: () => null,
             onSome: (cook) => (
-              <Button size="lg" className="dense:rounded-full" disabled={page.busy} onClick={cook}>
+              <Button size="lg" disabled={page.busy} onClick={cook}>
                 {t.kitchen.recipe.cook}
               </Button>
             )
@@ -324,7 +324,7 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
       {running === undefined ? null : (
         <div
           data-hero="dock"
-          className="glass glass-rim sticky bottom-4 z-20 mr-6 ml-auto flex w-fit items-center gap-3 rounded-full p-2 pr-5 shadow-floating"
+          className="glass glass-rim sticky bottom-4 z-20 mr-6 ml-auto flex w-fit items-center gap-3 nest-tall-2 pr-5 shadow-floating"
         >
           <DockTimer page={page} />
         </div>
