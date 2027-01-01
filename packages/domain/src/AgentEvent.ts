@@ -314,8 +314,6 @@ export const AgentFailure = Schema.Literals([
   // The model's answer was cut off, blocked or empty. Whatever text arrived before stays.
   "replyIncomplete",
   "storageUnavailable",
-  "stepLimit",
-  "tokenLimit",
   "timedOut",
   "actionFailed"
 ])

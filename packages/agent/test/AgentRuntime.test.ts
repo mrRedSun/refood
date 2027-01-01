@@ -273,42 +273,6 @@ describe("KitchenNotes", () => {
 })
 
 describe("limits and failures", () => {
-  it.effect("stops at the step limit and still offers Undo", () =>
-    Effect.gen(function* () {
-      const model = scriptedModel(callsTools(rename))
-      const { run } = world({ model, limits: { maxSteps: 3 } })
-
-      const events = yield* run("Loop forever")
-
-      assert.strictEqual(model.asked.length, 3)
-      assert.deepStrictEqual(tags(events).slice(-2), ["Checkpoint", "Failed"])
-      assert.deepStrictEqual(events.at(-1), { _tag: "Failed", reason: "stepLimit" })
-    })
-  )
-
-  it.effect("runs none of a model call's tools once they would pass the tool call limit", () =>
-    Effect.gen(function* () {
-      const { run, kitchen } = world({ model: scriptedModel(callsTools(rename, rename)), limits: { maxToolCalls: 1 } })
-
-      const events = yield* run("Rename twice")
-
-      assert.deepStrictEqual(kitchen.calls, [])
-      assert.deepStrictEqual(events, [{ _tag: "Failed", reason: "stepLimit" }])
-    })
-  )
-
-  it.effect("stops once the token budget is spent", () =>
-    Effect.gen(function* () {
-      const model = scriptedModel(callsTools(rename))
-      const { run } = world({ model, limits: { maxTokens: 20 } })
-
-      const events = yield* run("Loop")
-
-      assert.strictEqual(model.asked.length, 2)
-      assert.deepStrictEqual(events.at(-1), { _tag: "Failed", reason: "tokenLimit" })
-    })
-  )
-
   it.effect("names a used-up quota and a provider failure apart, keeping Undo for what was done", () =>
     Effect.gen(function* () {
       const quota = world({ model: scriptedModel(providerError(new AiError.QuotaExhaustedError({}))) })
@@ -373,13 +337,17 @@ describe("limits and failures", () => {
     Effect.gen(function* () {
       const kitchen = fakeKitchen({ hang: "silpo_sync_cart" })
       const model = scriptedModel(callsTools(rename, ["silpo_sync_cart", { add: 1 }]))
-      const { run } = world({ model, kitchen, limits: { turnTimeout: Duration.seconds(30) } })
+      const { run } = world({
+        model,
+        kitchen,
+        limits: { turnTimeout: Duration.seconds(30), closingReserve: Duration.seconds(1) }
+      })
 
       const fiber = yield* Effect.forkChild(run("Rename and add milk"))
       yield* TestClock.adjust("1 minute")
       const events = yield* Fiber.join(fiber)
 
-      assert.deepStrictEqual(events.at(-1), { _tag: "Failed", reason: "timedOut" })
+      assert.deepStrictEqual(events.at(-1), { _tag: "Done" })
       assert.deepStrictEqual(
         [...kitchen.checkpoints.values()].map((checkpoint) => checkpoint.state),
         ["Closed"]

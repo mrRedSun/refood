@@ -37,6 +37,7 @@ import {
   updatePantryToolName
 } from "@refood/mcp-server"
 import {
+  Clock,
   Context,
   Data,
   DateTime,
@@ -55,10 +56,11 @@ import { LanguageModel, Prompt, Toolkit } from "effect/ai"
 import { cardEvent, makeTurnCards } from "./Cards.ts"
 import { diagnose } from "./Diagnosis.ts"
 import { statesNote } from "./Guard.ts"
-import { askModel, type ModelTools, modelTool, type ToolRequest } from "./ModelStep.ts"
+import { askModel, type ModelTools, modelTool, type StepRequest, type ToolRequest } from "./ModelStep.ts"
 import { makePlaceholders, writtenTitle } from "./Placeholders.ts"
 import { alreadyRecorded, refusedAgainLog } from "./PantryPrompt.ts"
 import { assemblePrompt, brokenOff, quoteImported, type TurnMark } from "./PromptAssembly.ts"
+import { closingNote, grouped, type Limit, outOfTime, reachedLimit, stoppedWords } from "./TurnBudget.ts"
 import { dishFrom, linkedSave, readSuggestion, type Refusal, suggestTool, suggestToolName } from "./Suggestion.ts"
 
 export interface TurnLimits {
@@ -80,6 +82,8 @@ export interface TurnLimits {
   readonly unshownTimeout: Duration.Duration
   /** The whole turn. It stays well under the 30 minutes after which a checkpoint counts as abandoned. */
   readonly turnTimeout: Duration.Duration
+  /** How much of `turnTimeout` is kept for the last step, which says how far the turn got. */
+  readonly closingReserve: Duration.Duration
   /** One model call, however much it shows. */
   readonly stepTimeout: Duration.Duration
   /** One tool or storage call. */
@@ -102,6 +106,7 @@ export const defaultTurnLimits: TurnLimits = {
   // Two attempts that show nothing take 200 seconds at most, well inside the turn's limit.
   unshownTimeout: Duration.seconds(100),
   turnTimeout: Duration.minutes(20),
+  closingReserve: Duration.minutes(4),
   stepTimeout: Duration.minutes(3),
   toolTimeout: Duration.seconds(60),
   historyMessages: 20
@@ -134,6 +139,11 @@ interface ToolAnswer {
   readonly changes?: readonly DishChange[]
 }
 
+interface PlacedAnswer extends ToolAnswer {
+  /** Puts the cards of a call that only read on the turn, once the calls before it have. */
+  readonly place?: Effect.Effect<void>
+}
+
 interface SuggestionAnswer extends ToolAnswer {
   readonly refusedByChecks: boolean
 }
@@ -145,6 +155,11 @@ const closingWords: Readonly<Record<Locale, string>> = {
   en: "Done.",
   uk: "Готово."
 }
+
+/** How many calls of one step that only read run at once. */
+const readsAtOnce = 4
+
+const notRun = "Not run: this turn has reached its limit."
 
 /** How long a finished answer waits for photos still being looked for. */
 const photoPatience = "20 seconds"
@@ -478,7 +493,7 @@ export class AgentRuntime extends Context.Service<
             const answer = (
               call: ToolRequest,
               early: ReadonlyMap<string, SuggestionAnswer>
-            ): Effect.Effect<ToolAnswer> =>
+            ): Effect.Effect<PlacedAnswer> =>
               Effect.gen(function* () {
                 if (call.name === suggestToolName) {
                   const answered = early.get(call.id) ?? (yield* suggest(call.id, call.params, alreadyAnswered))
@@ -509,9 +524,11 @@ export class AgentRuntime extends Context.Service<
                 if (tool.risk === "memory" && state.mark() === "unmarked" && !noteAllowed(input, message)) {
                   return { outcome: "refused", result: notStated }
                 }
+                // Reads run side by side, so their cards wait to be placed in the order asked.
+                const looked: ToolCard[] = []
                 const answered = yield* callTool(session, tool.name, input, emitOnce, (card) =>
                   tool.readOnly
-                    ? Option.match(state.cards.lookedUp(card), { onNone: () => Effect.void, onSome: keep })
+                    ? Effect.sync(() => looked.push(card))
                     : show(card, card._tag === "Recipe" ? placeholders.fill(call.id) : Option.none())
                 )
                 if (!tool.readOnly && answered.outcome === "succeeded") {
@@ -521,96 +538,178 @@ export class AgentRuntime extends Context.Service<
                 if (answered.holdsImported) {
                   state.markImported()
                 }
-                return answered
+                const place = Effect.forEach(
+                  looked,
+                  (card) => Option.match(state.cards.lookedUp(card), { onNone: () => Effect.void, onSome: keep }),
+                  { concurrency: 1, discard: true }
+                )
+                return { ...answered, place }
               })
 
             /** What was only looked up, shown once it is known that the turn acted on nothing. */
             const release = Effect.suspend(() => Effect.forEach(state.cards.release(), keep, { discard: true }))
 
-            const steps = Effect.gen(function* () {
-              let prompt = Prompt.make(assembled.messages)
-              let tokens = 0
-              let toolCalls = 0
-              for (let step = 1; ; step++) {
-                const holdText = correcting
-                correcting = false
-                const { calls, early, text } = yield* askModel(
-                  {
-                    model,
-                    prompt,
-                    toolkit,
-                    sessionId: threadId,
-                    limits,
-                    voice: {
-                      length: state.length,
-                      rewrite: state.rewrite,
-                      say: (delta) => {
-                        state.say(delta)
-                        return emit(AgentEvent.cases.TextDelta.make({ text: delta }))
-                      }
-                    },
-                    hasCards: state.cards.any,
-                    holdText,
-                    early: { name: suggestToolName, handle: suggest },
-                    drafting: {
-                      begin: placeholders.begin,
-                      read: ({ id, name, text }) =>
-                        Option.match(writtenTitle(name, text), {
-                          onNone: () => Effect.succeed(false),
-                          onSome: (title) =>
-                            Effect.as(
-                              emit(AgentEvent.cases.Writing.make({ id: placeholders.write(id, title), title })),
-                              true
-                            )
-                        })
-                    },
-                    spent: (used) => {
-                      tokens += used
+            const started = yield* Clock.currentTimeMillis
+            const elapsed = Effect.map(Clock.currentTimeMillis, (now) => now - started)
+            let tokens = 0
+
+            /** One model call of the turn, with what it says streamed to the Member. */
+            const ask = (
+              prompt: Prompt.Prompt,
+              step: number,
+              offer: Pick<StepRequest<SuggestionAnswer>, "early" | "holdText" | "toolChoice">
+            ) =>
+              askModel(
+                {
+                  model,
+                  prompt,
+                  toolkit,
+                  sessionId: threadId,
+                  limits,
+                  voice: {
+                    length: state.length,
+                    rewrite: state.rewrite,
+                    say: (delta) => {
+                      state.say(delta)
+                      return emit(AgentEvent.cases.TextDelta.make({ text: delta }))
                     }
                   },
-                  step
-                ).pipe(Effect.mapError(({ detail, reason }) => stop(reason, detail)))
+                  hasCards: state.cards.any,
+                  ...offer,
+                  drafting: {
+                    begin: placeholders.begin,
+                    read: ({ id, name, text }) =>
+                      Option.match(writtenTitle(name, text), {
+                        onNone: () => Effect.succeed(false),
+                        onSome: (title) =>
+                          Effect.as(
+                            emit(AgentEvent.cases.Writing.make({ id: placeholders.write(id, title), title })),
+                            true
+                          )
+                      })
+                  },
+                  spent: (used) => {
+                    tokens += used
+                  }
+                },
+                step
+              )
+
+            /** Says `words` as a paragraph of the reply. */
+            const add = (words: string) =>
+              Effect.suspend(() => {
+                const text = `${state.length() > 0 ? "\n\n" : ""}${words}`
+                state.say(text)
+                return emit(AgentEvent.cases.TextDelta.make({ text }))
+              })
+
+            /** Ends the answer: it is whole, whatever it took to get there. */
+            const conclude = Effect.gen(function* () {
+              state.finish()
+              yield* release
+              yield* FiberSet.awaitEmpty(lookups).pipe(Effect.timeoutOption(photoPatience))
+            })
+
+            const stopped = Effect.flatMap(session.recorded, (checkpoint) =>
+              add(stoppedWords(request.locale, Option.isSome(checkpoint)))
+            )
+
+            /**
+             * The last step, without tools: the chef says how far the turn got. When it says nothing,
+             * or the call comes to nothing, refood says it.
+             */
+            const close = (prompt: Prompt.Prompt, step: number, limit: Limit) =>
+              Effect.gen(function* () {
+                yield* Effect.logInfo("A turn reached a limit", { limit, step, tokens })
+                const from = state.length()
+                const answered = yield* ask(Prompt.concat(prompt, [{ role: "system", content: closingNote }]), step, {
+                  toolChoice: "none",
+                  holdText: false,
+                  early: { name: "", handle: suggest }
+                }).pipe(
+                  Effect.as(true),
+                  Effect.catchTag("Fault", ({ detail, reason }) =>
+                    Effect.as(Effect.logWarning("The last step came to nothing", { reason, detail }), false)
+                  )
+                )
+                if (!answered || state.length() === from) {
+                  yield* stopped
+                }
+                yield* conclude
+              })
+
+            const steps = Effect.gen(function* () {
+              let prompt = Prompt.make(assembled.messages)
+              let toolCalls = 0
+              let lastStepTokens = 0
+              let passed = false
+              for (let step = 1; ; step++) {
+                const limit = passed
+                  ? Option.some<Limit>("toolCalls")
+                  : reachedLimit({ step, toolCalls, tokens, lastStepTokens, elapsedMillis: yield* elapsed }, limits)
+                if (Option.isSome(limit)) {
+                  return yield* close(prompt, step, limit.value)
+                }
+                const holdText = correcting
+                correcting = false
+                const before = tokens
+                const { calls, early, text } = yield* ask(prompt, step, {
+                  holdText,
+                  early: { name: suggestToolName, handle: suggest }
+                }).pipe(Effect.mapError(({ detail, reason }) => stop(reason, detail)))
+                lastStepTokens = tokens - before
                 if (calls.length === 0) {
                   if (state.length() === 0) {
-                    const words = closingWords[request.locale]
-                    state.say(words)
-                    yield* emit(AgentEvent.cases.TextDelta.make({ text: words }))
+                    yield* add(closingWords[request.locale])
                   }
-                  state.finish()
-                  yield* release
-                  yield* FiberSet.awaitEmpty(lookups).pipe(Effect.timeoutOption(photoPatience))
-                  return
+                  return yield* conclude
                 }
-                if (step >= limits.maxSteps || toolCalls + calls.length > limits.maxToolCalls) {
-                  yield* stop(
-                    "stepLimit",
-                    `step ${step.toString()}, ${(toolCalls + calls.length).toString()} tool calls`
-                  )
-                }
-                if (tokens >= limits.maxTokens) {
-                  yield* stop("tokenLimit", `${tokens.toString()} tokens after step ${step.toString()}`)
-                }
-                toolCalls += calls.length
-
+                // All of a step's calls run, or none of them, so nothing is half asked for.
+                passed = toolCalls + calls.length > limits.maxToolCalls
                 const results: Prompt.ToolMessagePartEncoded[] = []
-                for (const call of calls) {
-                  yield* emit(AgentEvent.cases.ToolStarted.make({ callId: call.id, tool: call.name }))
-                  const { changes, outcome, result } = yield* answer(call, early)
-                  yield* emit(
-                    AgentEvent.cases.ToolFinished.make({
-                      callId: call.id,
-                      tool: call.name,
-                      outcome,
-                      ...(changes === undefined ? {} : { changes })
-                    })
-                  )
+                const result = (call: ToolRequest, outcome: Outcome, content: string) =>
                   results.push({
                     type: "tool-result",
                     id: call.id,
                     name: call.name,
                     isFailure: outcome !== "succeeded",
-                    result
+                    result: content
                   })
+                for (const group of grouped(calls, (call) => byName.get(call.name)?.readOnly === true)) {
+                  if (passed || outOfTime(yield* elapsed, limits)) {
+                    for (const call of group) {
+                      // A suggestion handled as it arrived is already on screen.
+                      const shown = early.get(call.id)
+                      result(call, shown?.outcome ?? "failed", shown?.result ?? notRun)
+                    }
+                    continue
+                  }
+                  for (const call of group) {
+                    yield* emit(AgentEvent.cases.ToolStarted.make({ callId: call.id, tool: call.name }))
+                  }
+                  toolCalls += group.length
+                  const answers = yield* Effect.forEach(
+                    group,
+                    (call) => Effect.map(answer(call, early), (given) => ({ call, given })),
+                    {
+                      concurrency: readsAtOnce
+                    }
+                  )
+                  for (const { call, given } of answers) {
+                    const { changes, outcome, place } = given
+                    if (place !== undefined) {
+                      yield* place
+                    }
+                    yield* emit(
+                      AgentEvent.cases.ToolFinished.make({
+                        callId: call.id,
+                        tool: call.name,
+                        outcome,
+                        ...(changes === undefined ? {} : { changes })
+                      })
+                    )
+                    result(call, outcome, given.result)
+                  }
                 }
                 prompt = Prompt.concat(prompt, [
                   {
@@ -628,7 +727,14 @@ export class AgentRuntime extends Context.Service<
                   { role: "tool", content: results }
                 ])
               }
-            })
+            }).pipe(
+              // A backstop for a step that ran past the time kept for the last one.
+              Effect.timeoutOrElse({
+                duration: limits.turnTimeout,
+                orElse: () =>
+                  Effect.logWarning("A turn ran out of time").pipe(Effect.andThen(stopped), Effect.andThen(conclude))
+              })
+            )
             // A failed turn still shows what it looked up. A stopped one has nobody to show it to.
             yield* steps.pipe(Effect.tapError(() => release))
           })
@@ -662,10 +768,6 @@ export class AgentRuntime extends Context.Service<
                   .turn(member, (session) =>
                     body(emit, session).pipe(
                       Effect.scoped,
-                      Effect.timeoutOrElse({
-                        duration: limits.turnTimeout,
-                        orElse: () => Effect.fail(stop("timedOut", "the turn reached its time limit"))
-                      }),
                       Effect.matchEffect({
                         onSuccess: () => Effect.succeed(AgentEvent.cases.Done.make({})),
                         onFailure: ({ detail, reason }) => failed(reason, detail)
@@ -762,7 +864,12 @@ export class AgentRuntime extends Context.Service<
                     yield* stop("actionFailed", `${tool.name} ${outcome}`)
                   }
                 }
-              }),
+              }).pipe(
+                Effect.timeoutOrElse({
+                  duration: limits.turnTimeout,
+                  orElse: () => Effect.fail(stop("timedOut", "the action reached its time limit"))
+                })
+              ),
             Effect.void
           )
 

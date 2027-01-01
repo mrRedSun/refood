@@ -166,8 +166,6 @@ const en: Messages = {
     quotaExhausted: aiLimitText("en"),
     replyIncomplete: "My answer was cut off. Please ask again.",
     storageUnavailable: "I could not reach your refood data. Please try again.",
-    stepLimit: "That did not finish: it took too many steps. Try again, or ask for less at once.",
-    tokenLimit: "That was too long. Try asking for less at once.",
     timedOut: "That took too long. Please try again.",
     actionFailed: "That change did not work."
   },
@@ -303,8 +301,6 @@ const uk: Messages = {
     quotaExhausted: aiLimitText("uk"),
     replyIncomplete: "Відповідь обірвалася. Запитайте ще раз.",
     storageUnavailable: "Не вдалося отримати ваші дані refood. Спробуйте ще раз.",
-    stepLimit: "Не вдалося завершити: забагато кроків. Спробуйте ще раз або попросіть про менше.",
-    tokenLimit: "Задовгий запит. Попросіть менше за один раз.",
     timedOut: "Це тривало надто довго. Спробуйте ще раз.",
     actionFailed: "Цю зміну не вдалося внести."
   },

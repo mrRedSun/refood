@@ -91,6 +91,8 @@ export interface StepRequest<A> {
    */
   readonly holdText: boolean
   readonly early: EarlyTool<A>
+  /** "none" for a step that may only answer; the tools stay described, as the calls before name them. */
+  readonly toolChoice?: "none"
   readonly drafting: Drafting
   /** Takes every attempt's tokens, so the turn's limit counts the ones that came to nothing too. */
   readonly spent: (tokens: number) => void
@@ -378,6 +380,7 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
       prompt: request.prompt,
       toolkit: request.toolkit,
       disableToolCallResolution: true,
+      toolChoice: request.toolChoice ?? "auto",
       toolCallValidation: "deferred"
     })
     .pipe(
