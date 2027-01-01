@@ -45,6 +45,9 @@ const maxHeight = 168
 
 const noPhotos: readonly ComposerPhoto[] = []
 
+/** The primary pointer is a finger, so the keyboard is an on-screen one with no Shift+Enter. */
+export const touchFirstQuery = "(pointer: coarse)"
+
 const Previews = ({
   photos,
   onRemove
@@ -92,7 +95,10 @@ const Previews = ({
   )
 }
 
-/** The chat input. Enter sends, Shift+Enter starts a new line, and the field grows with its text. */
+/**
+ * The chat input, which grows with its text. With a keyboard Enter sends and Shift+Enter starts a
+ * new line; on a touch device Enter starts the new line and the button sends.
+ */
 export const Composer = ({
   value,
   onValueChange,
@@ -144,10 +150,10 @@ export const Composer = ({
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault()
-      send()
-    }
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return
+    if (window.matchMedia(touchFirstQuery).matches) return
+    event.preventDefault()
+    send()
   }
 
   const offered = attachments !== undefined && attachLabel !== undefined

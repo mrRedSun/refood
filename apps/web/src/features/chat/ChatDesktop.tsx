@@ -14,12 +14,13 @@ import {
   Image,
   Info,
   Link,
+  touchFirstQuery,
   Trash2
 } from "@refood/ui"
 import type { ChatThreadId } from "@refood/domain"
 import { Option } from "effect"
 import { useState } from "react"
-import { useRoomy } from "../../app/layout.tsx"
+import { useMediaQuery, useRoomy } from "../../app/layout.tsx"
 import { DesktopScreen, Toolbar } from "../../components/Toolbar.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { recipeBesideTalk } from "./context.ts"
@@ -127,6 +128,8 @@ const ThreadColumn = ({ view }: { readonly view: ChatView }) => {
 /** An empty thread: what the chef does, and ways to begin, laid out across the width. */
 const Start = ({ view }: { readonly view: ChatView }) => {
   const { t } = useI18n()
+  // A wide touch screen gets this layout, and there Enter doesn't send.
+  const touch = useMediaQuery(touchFirstQuery)
   const cardClass =
     "flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-surface p-4 text-left text-callout text-text shadow-card transition-[background-color,border-color,box-shadow] hover:border-border-strong hover:shadow-floating active:bg-surface-pressed active:shadow-raised"
   return (
@@ -170,7 +173,7 @@ const Start = ({ view }: { readonly view: ChatView }) => {
         </div>
       )}
       {/* The keys are explained here, once, where nothing scrolls behind the words. */}
-      {view.readOnly ? null : <p className="text-footnote text-text-muted">{t.desktop.sendHint}</p>}
+      {view.readOnly || touch ? null : <p className="text-footnote text-text-muted">{t.desktop.sendHint}</p>}
     </div>
   )
 }
