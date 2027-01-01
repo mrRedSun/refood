@@ -4,7 +4,8 @@ import {
   InviteRepository,
   McpAuthRepository,
   MemberRepository,
-  TelegramLinkRepository
+  TelegramLinkRepository,
+  FoodEstimateStore
 } from "@refood/db"
 import {
   CurrentMember,
@@ -177,6 +178,18 @@ export const WhatsNewHandlers = HttpApiBuilder.group(
   })
 )
 
+/** The estimates of the foods the signed-in Member's Household cooks with. */
+export const FoodHandlers = HttpApiBuilder.group(
+  RefoodApi,
+  "foods",
+  Effect.fn(function* (handlers) {
+    const foods = yield* FoodEstimateStore
+    return handlers.handle("estimates", () =>
+      Effect.flatMap(Effect.flatMap(Effect.service(CurrentMember), householdScope), foods.visibleTo)
+    )
+  })
+)
+
 /** The `HttpApi` routes, with their handlers and the session middleware. */
 export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
   Layer.provide([
@@ -192,7 +205,8 @@ export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
     ChatHandlers,
     ImportHandlers,
     SilpoHandlers,
-    WhatsNewHandlers
+    WhatsNewHandlers,
+    FoodHandlers
   ]),
   Layer.provide(SessionAuthLive)
 )

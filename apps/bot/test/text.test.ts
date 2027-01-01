@@ -1,3 +1,4 @@
+import { referenceFoods } from "@refood/domain"
 import { assert, describe, it } from "@effect/vitest"
 import { Confidence, Servings } from "@refood/domain"
 import type { ImportDraft } from "@refood/importer"
@@ -52,7 +53,7 @@ const draft: ImportDraft = {
 
 describe("the recipe card", () => {
   it("escapes, marks estimates, keeps to Telegram's limit and keeps its footer", () => {
-    const card = renderRecipeCard(draft, "uk", "Збережено.")
+    const card = renderRecipeCard(draft, "uk", "Збережено.", referenceFoods)
     assert.isAtMost(card.length, telegramLimit)
     assert.include(card, "Борщ &lt;script&gt;")
     assert.include(card, "(оцінка)")

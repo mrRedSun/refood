@@ -1,3 +1,4 @@
+import { referenceFoods } from "@refood/domain"
 import { Schema } from "effect"
 import { RecipeContent } from "@refood/domain"
 import { PositiveQuantity, Servings, scaleRecipe } from "@refood/domain"
@@ -98,10 +99,10 @@ describe("amounts", () => {
 
 describe("the library", () => {
   it("narrows by every selected filter", () => {
-    expect(filterRecipes([syrnyky, borshch], ["protein"])).toEqual([syrnyky])
-    expect(filterRecipes([syrnyky, borshch], ["photo", "quick"])).toEqual([syrnyky])
+    expect(filterRecipes([syrnyky, borshch], ["protein"], referenceFoods)).toEqual([syrnyky])
+    expect(filterRecipes([syrnyky, borshch], ["photo", "quick"], referenceFoods)).toEqual([syrnyky])
     // An approximate total counts as light; syrnyky have a spoon of sugar in them.
-    expect(filterRecipes([syrnyky, borshch], ["light"])).toEqual([syrnyky])
+    expect(filterRecipes([syrnyky, borshch], ["light"], referenceFoods)).toEqual([syrnyky])
   })
 
   it("takes a partial total as a floor: enough protein counts, and light never does", () => {
@@ -120,10 +121,10 @@ describe("the library", () => {
       steps: [{ text: "Fry.", timerSeconds: 300 }]
     })
     const stew = { ...borshch, content }
-    expect(filterRecipes([stew], ["protein"])).toEqual([stew])
-    expect(filterRecipes([stew], ["light"])).toEqual([])
+    expect(filterRecipes([stew], ["protein"], referenceFoods)).toEqual([stew])
+    expect(filterRecipes([stew], ["light"], referenceFoods)).toEqual([])
     // Its total time counts, not the shorter sum of its timers.
-    expect(filterRecipes([stew], ["quick"])).toEqual([])
+    expect(filterRecipes([stew], ["quick"], referenceFoods)).toEqual([])
   })
 
   it("reads only well-formed state from the URL", () => {

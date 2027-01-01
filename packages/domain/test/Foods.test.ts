@@ -207,3 +207,20 @@ describe("a note beside the name", () => {
     assert.isTrue(approximate("петрушка", "сушена") || idOf("петрушка", "сушена") === "dried-parsley")
   })
 })
+
+describe("meat named as meat", () => {
+  const share = (name: string) =>
+    Option.flatMap(referenceFoods({ name }), ({ edibleShare }) => edibleShare).pipe(Option.getOrNull)
+
+  it.each(["куряче м'ясо", "м'ясо курки", "м'ясо кролика", "м’ясо курки", "куряче мʼясо", "М'ясо кролика"])(
+    "%s has no bones to leave out",
+    (name) => {
+      assert.isTrue(Option.isSome(referenceFoods({ name })))
+      assert.isNull(share(name))
+    }
+  )
+
+  it.each(["курка", "кролик"])("%s is still counted by its edible share", (name) => {
+    assert.isNotNull(share(name))
+  })
+})

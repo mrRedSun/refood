@@ -12,7 +12,7 @@ import {
   type RecipeRepository,
   type ShoppingListRepository
 } from "@refood/db"
-import type { HouseholdTarget, HouseholdView } from "@refood/domain"
+import { type HouseholdTarget, type HouseholdView, KnownFoods } from "@refood/domain"
 import { Context, Effect, Layer } from "effect"
 import { SqlClient, SqlError } from "effect/sql"
 
@@ -26,6 +26,8 @@ export class PlanningStore extends Context.Service<
     readonly pantry: PantryRepository["Service"]
     readonly recipes: RecipeRepository["Service"]
     readonly checkpoints: CheckpointRepository["Service"]
+    /** What totals are counted with. */
+    readonly foods: KnownFoods["Service"]
     readonly household: Effect.Effect<HouseholdView>
     readonly targets: Effect.Effect<readonly HouseholdTarget[]>
     /** Commits every write of `effect` together, or none of them. */
@@ -43,6 +45,7 @@ export class PlanningAccess extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       const households = yield* HouseholdRepository
+      const foods = yield* KnownFoods
       // A failure to begin or commit is a defect; the work's own failures pass through.
       const atomically = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
         sql
@@ -64,6 +67,7 @@ export class PlanningAccess extends Context.Service<
               pantry,
               recipes,
               checkpoints,
+              foods,
               household: Effect.provideService(households.current, HouseholdScope, scope),
               targets: Effect.provideService(households.targets, HouseholdScope, scope),
               atomically

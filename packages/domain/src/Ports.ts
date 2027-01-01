@@ -11,6 +11,8 @@ import {
   type SilpoConnectionId
 } from "./Ids.ts"
 import type { Dish } from "./DishSearch.ts"
+import type { FoodQuestion, RawEstimate } from "./FoodEstimates.ts"
+import type { FoodLookup, NamedLine } from "./Foods.ts"
 import type { Locale } from "./Locale.ts"
 import type { PantryItem } from "./Pantry.ts"
 import type { RecipeImage } from "./Photo.ts"
@@ -453,3 +455,28 @@ export class HouseholdContextSource extends Context.Service<
     readonly load: (viewer: ChatViewer) => Effect.Effect<HouseholdSnapshot, HouseholdContextUnavailable>
   }
 >()("@refood/domain/HouseholdContextSource") {}
+
+/** The foods the reference list and the kept estimates know, for the lines someone is about to read. */
+export class KnownFoods extends Context.Service<
+  KnownFoods,
+  { readonly forLines: (lines: readonly NamedLine[]) => Effect.Effect<FoodLookup> }
+>()("@refood/domain/KnownFoods") {}
+
+/**
+ * The model gave no usable answer. `unreachable`: it was not heard from, so the same foods can be
+ * asked again. `unreadable`: it answered with something else, which the foods themselves may cause.
+ */
+export class FoodEstimatorUnavailable extends Data.TaggedError("FoodEstimatorUnavailable")<{
+  readonly reason: "unreachable" | "unreadable"
+  readonly cause: unknown
+}> {}
+
+/** The model's figures for several foods at once, one answer or none per question, in their order. */
+export class FoodEstimator extends Context.Service<
+  FoodEstimator,
+  {
+    readonly estimate: (
+      questions: readonly FoodQuestion[]
+    ) => Effect.Effect<readonly Option.Option<RawEstimate>[], FoodEstimatorUnavailable>
+  }
+>()("@refood/domain/FoodEstimator") {}

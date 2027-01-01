@@ -1,5 +1,5 @@
-import { ChatPhotoRepository } from "@refood/db"
-import { ProductMatcher } from "@refood/domain"
+import { ChatPhotoRepository, FoodEstimateStore } from "@refood/db"
+import { KnownFoods, ProductMatcher, referenceFoods } from "@refood/domain"
 import { GuardedFetch, PhotoSearch } from "@refood/importer"
 import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
 import type { SilpoClient } from "@refood/silpo"
@@ -129,6 +129,21 @@ export const UnusedMedia = Layer.mergeAll(
 const noMatching = () => Effect.die(new Error("Matching is not part of this test"))
 
 /** Planning that is never reached; `planning.test.ts` runs it against Postgres. */
+/** No food has an estimate, and nothing asks for the store's other calls. */
+export const UnusedFoods = Layer.mergeAll(
+  Layer.succeed(KnownFoods, { forLines: () => Effect.succeed(referenceFoods) }),
+  Layer.succeed(FoodEstimateStore, {
+    visibleTo: () => Effect.succeed([]),
+    everyUse: Effect.succeed([]),
+    answered: () => Effect.succeed([]),
+    settled: () => Effect.die("The background job is not part of this test"),
+    keep: () => Effect.die("The background job is not part of this test"),
+    refuse: () => Effect.die("The background job is not part of this test"),
+    allow: () => Effect.die("The background job is not part of this test"),
+    used: () => Effect.die("The background job is not part of this test")
+  })
+)
+
 export const UnusedPlanning = Layer.mergeAll(
   Layer.succeed(
     PlanningAccess,
@@ -167,7 +182,8 @@ const testServices = (
     Layer.succeed(ApiSettings, { ...testSettings(issuer), ...(legal === undefined ? {} : { legal }) }),
     HttpServer.layerServices,
     Faults.layer,
-    Layer.succeed(Probes, [])
+    Layer.succeed(Probes, []),
+    UnusedFoods
   )
   return Layer.provideMerge(TestTools, services)
 }

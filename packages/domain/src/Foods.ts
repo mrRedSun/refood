@@ -3,6 +3,7 @@ import table from "./foods.json" with { type: "json" }
 import { sameFoodWord } from "./FoodWords.ts"
 import { NutritionPer100g } from "./Nutrition.ts"
 import { pairedWords, wordsOf } from "./Pantry.ts"
+import type { Ingredient } from "./Recipe.ts"
 
 // What is known about foods, once per food and not per Recipe, and which food an ingredient line
 // names. Matching is strict: no match is better than a wrong one, since a wrong figure reads as a
@@ -11,10 +12,14 @@ import { pairedWords, wordsOf } from "./Pantry.ts"
 const Grams = Schema.Finite.check(Schema.isGreaterThan(0))
 const Names = Schema.NonEmptyArray(Schema.NonEmptyString)
 
-/** Where a food's figures are from: USDA FoodData Central, or the usual figures of a food it does not list. */
+/**
+ * Where a food's figures are from: USDA FoodData Central, the usual figures of a food it does not
+ * list, or the model's estimate of a food the list does not know.
+ */
 export const FoodSource = Schema.TaggedUnion({
   Usda: { fdcId: Schema.Int, description: Schema.String },
-  Typical: {}
+  Typical: {},
+  Estimate: {}
 })
 export type FoodSource = typeof FoodSource.Type
 
@@ -48,12 +53,17 @@ export interface FoodMatch {
   readonly assumed: boolean
   /** What of the line's stated weight is eaten, when that weight includes bones. */
   readonly edibleShare: Option.Option<number>
+  /** Which of the food's weights are an estimate's, the list having none. */
+  readonly borrowed: { readonly piece: boolean; readonly ml: boolean }
 }
 
 /** What of an ingredient line decides its food. */
 export interface NamedLine {
   readonly name: string
-  readonly note?: string
+  readonly note?: string | undefined
+  /** What the line states of how much, for a name that is believed only in small amounts. */
+  readonly amount?: Ingredient["amount"]
+  readonly grams?: Ingredient["grams"]
 }
 
 export type FoodLookup = (line: NamedLine) => Option.Option<FoodMatch>
@@ -108,7 +118,7 @@ const filler = [
 const asides =
   /(?<![\p{L}])(?:за смаком|за бажанням|для подачі|для прикраси|to taste|for serving|to serve|optional)(?![\p{L}])/gu
 
-const isFiller = (word: string): boolean => filler.some((other) => sameFoodWord(word, other))
+export const isFiller = (word: string): boolean => filler.some((other) => sameFoodWord(word, other))
 
 /** Ways to say that a food comes from a can, each read as the one word the names use. */
 const cannedPhrases: readonly (readonly [RegExp, string])[] = [
@@ -117,7 +127,7 @@ const cannedPhrases: readonly (readonly [RegExp, string])[] = [
 ]
 
 /** The words of a name as they are compared: a percentage stays one word, "2,5 %" as "2.5%". */
-const allWords = (name: string): readonly string[] => {
+export const allWords = (name: string): readonly string[] => {
   let text = name
     .toLowerCase()
     .replace(/(\d),(\d)/gu, "$1.$2")
@@ -145,8 +155,24 @@ const statesOf = (words: readonly string[]): readonly string[] =>
 
 const percentage = /^\d+(?:\.\d+)?%$/u
 
-/** A line that says its bones are gone. */
-const boneless = /без кіст|м'якоть|boneless|bone removed|deboned|meat only/iu
+const bonesGone = /без кіст|м'якоть|boneless|bone removed|deboned/u
+const bonesIn = /на кіст|з кіст|bone-in|with (?:the )?bones?/u
+const meatItself = /(?<![\p{L}])(?:м'яс|meat(?![\p{L}]))/u
+
+/** Whether a line says its bones are gone, or names the meat and not the bird or animal. */
+const isBoneless = (text: string): boolean => {
+  const read = text.toLowerCase().replace(/[’ʼ]/gu, "'")
+  return bonesGone.test(read) || (meatItself.test(read) && !bonesIn.test(read))
+}
+
+/** Words that say how a food is bought: dry, or soaked from dry. */
+const drynessWord = /^(?:dry|soaked|raw|сух|замочен|сир(?:ий|а|е|і)$)/u
+
+/** The words of a note that say which state or which percentage of a food is meant. */
+export const identityOfNote = (note: string | undefined): readonly string[] => {
+  const words = note === undefined ? [] : allWords(note)
+  return [...statesOf(words), ...words.filter((word) => percentage.test(word) || drynessWord.test(word))]
+}
 
 interface Alias {
   readonly food: Food
@@ -285,7 +311,8 @@ export const foodLookup = (foods: readonly Food[]): FoodLookup => {
         return Option.some({
           food,
           assumed: assumed || verdict === "approximate",
-          edibleShare: boneless.test(`${name} ${note ?? ""}`) ? Option.none() : Option.fromUndefinedOr(food.edibleShare)
+          edibleShare: isBoneless(`${name} ${note ?? ""}`) ? Option.none() : Option.fromUndefinedOr(food.edibleShare),
+          borrowed: { piece: false, ml: false }
         })
       }
     )

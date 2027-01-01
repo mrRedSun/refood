@@ -1,6 +1,5 @@
 import {
   ingredientNutrition,
-  referenceFoods,
   type Ingredient,
   type NutritionTotals,
   type RecipeContent,
@@ -10,6 +9,7 @@ import { Check, cx, Icon } from "@refood/ui"
 import { Option } from "effect"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { formatNumber } from "../../../i18n/plural.ts"
+import { useFoods } from "../../foods/Foods.tsx"
 import { amountParts, confidenceText, formatAmount } from "../model/amounts.ts"
 import { ingredientGroups } from "../model/linking.ts"
 import type { Chosen } from "./useChosen.ts"
@@ -29,6 +29,7 @@ const weightUnits = new Set(["g", "kg"])
 const useDetails = () => {
   const { t, locale } = useI18n()
   const words = t.kitchen.cards
+  const foods = useFoods()
   const nutritionText = (values: NutritionTotals, approximate: boolean) =>
     words.nutritionLine(
       figureText(locale, values.kcal, approximate),
@@ -38,7 +39,7 @@ const useDetails = () => {
     )
   /** The lines on the figures of the ingredient as written, which the one on screen may translate. */
   const figures = (written: Ingredient): readonly string[] => {
-    const found = ingredientNutrition(written, referenceFoods)
+    const found = ingredientNutrition(written, foods)
     if (found._tag === "Uncounted") {
       return [
         ...Option.match(written.nutrition, {
@@ -49,7 +50,9 @@ const useDetails = () => {
       ]
     }
     const { source, totals, estimates } = found
-    const food = source._tag === "Food" ? source.food[locale][0] : written.name
+    // An estimated food goes by the name its line gave it.
+    const food =
+      source._tag === "Food" && source.food.source._tag !== "Estimate" ? source.food[locale][0] : written.name
     return [
       `${words.nutritionForAmount}: ${nutritionText(totals, estimates.length > 0)}`,
       ...estimates.map((estimate) => words.estimate[estimate](food)),
