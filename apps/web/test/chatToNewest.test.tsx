@@ -144,3 +144,81 @@ describe("where a chat opens", () => {
     })
   })
 })
+
+/** happy-dom measures nothing, so a test says what changed its size. */
+class FakeResizeObserver {
+  static live = new Map<FakeResizeObserver, Set<Element>>()
+  private readonly report: ResizeObserverCallback
+  constructor(report: ResizeObserverCallback) {
+    this.report = report
+  }
+  observe = (target: Element) => {
+    FakeResizeObserver.live.set(this, (FakeResizeObserver.live.get(this) ?? new Set()).add(target))
+  }
+  unobserve = (target: Element) => {
+    FakeResizeObserver.live.get(this)?.delete(target)
+  }
+  disconnect = () => {
+    FakeResizeObserver.live.delete(this)
+  }
+  static resized(target: Element) {
+    act(() => {
+      for (const [observer, targets] of FakeResizeObserver.live) {
+        // The one field the app reads.
+        if (targets.has(target)) Reflect.apply(observer.report, undefined, [[{ target }], observer])
+      }
+    })
+  }
+}
+
+describe("a growing composer", () => {
+  let height = 5000
+
+  beforeEach(() => {
+    height = 5000
+    FakeIntersectionObserver.live.clear()
+    FakeResizeObserver.live.clear()
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver)
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver)
+    vi.spyOn(page(), "scrollHeight", "get").mockImplementation(() => height)
+  })
+
+  const opened = async () => {
+    await open()
+    await waitFor(() => {
+      expect(page().scrollTop).toBe(5000)
+    })
+  }
+
+  /** The field takes another line, which makes the page and the composer's holder that much taller. */
+  const grow = (by: number) => {
+    const dock = document.querySelector("[data-dock]")
+    if (!(dock instanceof HTMLElement)) throw new Error("No composer")
+    vi.spyOn(dock, "offsetHeight", "get").mockReturnValue(dock.offsetHeight + by)
+    height += by
+    FakeResizeObserver.resized(dock)
+  }
+
+  // Scrolled with no wheel, finger or key: a status bar tap, a screen reader, the browser's find.
+  it("leaves a reader who is higher up where they are", async () => {
+    await opened()
+    page().scrollTop = 4400
+    grow(26)
+    expect(page().scrollTop).toBe(4400)
+  })
+
+  it("keeps a reader at the end there", async () => {
+    await opened()
+    grow(26)
+    expect(page().scrollTop).toBe(5026)
+  })
+
+  it("does not stop the view keeping up with the conversation", async () => {
+    await opened()
+    grow(26)
+    height += 300
+    const conversation = screen.getByRole("log")
+    FakeResizeObserver.resized(conversation)
+    expect(page().scrollTop).toBe(5326)
+  })
+})

@@ -143,7 +143,9 @@ export const useToNewest = (
       if (changed.some((change) => change.target === holder)) watch()
       if (touching.current) return
       if (grewOverEnd(box.scrollTop, endOf(box), grown)) box.scrollTop = box.scrollHeight
-      pin(mark, motion.current)
+      // Only the conversation is kept up with. The composer alone growing leaves a reader who is
+      // higher up where they are, even while following, since not every way of scrolling is heard.
+      if (changed.some((change) => change.target !== holder)) pin(mark, motion.current)
     })
     sizes.observe(holder)
     const conversation = mark.previousElementSibling
