@@ -35,7 +35,9 @@ export const Food = Schema.Struct({
   /** The most grams of a line the name is believed in: "перець" is the spice only in a pinch. */
   atMostG: Schema.optionalKey(Grams),
   /** So little energy in the amounts used that a line without an amount counts as nothing. */
-  negligible: Schema.optionalKey(Schema.Boolean)
+  negligible: Schema.optionalKey(Schema.Boolean),
+  /** What of the weight is eaten, for a food sold with its bones. */
+  edibleShare: Schema.optionalKey(Schema.Finite.check(Schema.isBetween({ minimum: 0.1, maximum: 1 })))
 })
 export type Food = typeof Food.Type
 
@@ -44,6 +46,8 @@ export interface FoodMatch {
   readonly food: Food
   /** The line does not say which variety it is, or says a state the food's figures are not of. */
   readonly assumed: boolean
+  /** What of the line's stated weight is eaten, when that weight includes bones. */
+  readonly edibleShare: Option.Option<number>
 }
 
 /** What of an ingredient line decides its food. */
@@ -89,6 +93,10 @@ const filler = [
   "середній",
   "невеликий",
   "стиглий",
+  "drained",
+  "rinsed",
+  "відціджений",
+  "промитий",
   "кубиками",
   "соломкою",
   "кільцями",
@@ -102,22 +110,43 @@ const asides =
 
 const isFiller = (word: string): boolean => filler.some((other) => sameFoodWord(word, other))
 
+/** Ways to say that a food comes from a can, each read as the one word the names use. */
+const cannedPhrases: readonly (readonly [RegExp, string])[] = [
+  [/(?<![\p{L}])(?:(?:from|in) (?:(?:a|the) )?(?:can|tin)|tinned)(?![\p{L}])/gu, "canned"],
+  [/(?<![\p{L}])(?:з|із) (?:консервної )?(?:банки|бляшанки)(?![\p{L}])/gu, "консервований"]
+]
+
 /** The words of a name as they are compared: a percentage stays one word, "2,5 %" as "2.5%". */
 const allWords = (name: string): readonly string[] => {
-  const text = name
+  let text = name
     .toLowerCase()
     .replace(/(\d),(\d)/gu, "$1.$2")
     .replace(/(\d)\s+%/gu, "$1%")
     .replace(asides, " ")
-    .trim()
+  text = cannedPhrases.reduce((read, [phrase, word]) => read.replace(phrase, word), text).trim()
   return text === "" ? [] : wordsOf(text)
 }
 
-/** The words of a note that say the food is already cooked, dried or preserved. */
-const stateWord =
-  /^(?:(?:від|з|по)?вар(?:ен|ян|н)|cooked|precooked|boiled|готов(?:ий|а|е|і|ого|ої|их)$|смажен|обсмажен|fried|roasted|консервов|canned|копчен|smoked|сушен|dried|в'ялен)/u
+/** An ending of a participle. The nouns "смаження" and "варення" have none of them. */
+const ending = "(?:ий|ій|а|о|е|є|і|у|ю|ого|ої|ому|ою|им|ими|их|ім)$"
 
-const statesOf = (words: readonly string[]): readonly string[] => words.filter((word) => stateWord.test(word))
+/** A word that says the food is dried. */
+const driedWord = new RegExp(`^(?:dried$|(?:сушен|в'ялен)${ending})`, "u")
+
+/** A word that says the food is already cooked or preserved. */
+const cookedWord = new RegExp(
+  `^(?:(?:cooked|precooked|boiled|fried|roasted|smoked|canned)$|(?:(?:від|з|по)?вар(?:ен|ян|н)|(?:об|під)?смажен|консервован|копчен|готов)${ending})`,
+  "u"
+)
+
+/** The words among these that say a state, each half of a compound such as "sun-dried" counted. */
+const statesOf = (words: readonly string[]): readonly string[] =>
+  words.flatMap((word) => word.split("-")).filter((word) => driedWord.test(word) || cookedWord.test(word))
+
+const percentage = /^\d+(?:\.\d+)?%$/u
+
+/** A line that says its bones are gone. */
+const boneless = /без кіст|м'якоть|boneless|bone removed|deboned|meat only/iu
 
 interface Alias {
   readonly food: Food
@@ -157,6 +186,60 @@ const initials = (words: readonly string[]): string =>
     .sort()
     .join("")
 
+/** What is true of a food whatever line names it. */
+interface Traits {
+  /** One of its names says it is dried, so a note saying so changes nothing. */
+  readonly dried: boolean
+  /** One of its names states a percentage, so another percentage is another food. */
+  readonly byPercentage: boolean
+}
+
+const traitsOf = (food: Food): Traits => {
+  const words = aliasesOf(food).flatMap((alias) => alias.words)
+  return {
+    dried: statesOf(words).some((word) => driedWord.test(word)),
+    byPercentage: words.some((word) => percentage.test(word))
+  }
+}
+
+/**
+ * The parts of a note that may finish a name: all of it, each part between commas or brackets, and a
+ * percentage by itself ("жирністю 2,5%").
+ */
+const noteParts = (note: string): readonly (readonly string[])[] => {
+  const words = allWords(note)
+  return [
+    words,
+    ...note.split(/[;()]|,(?!\d)/u).map(allWords),
+    ...words.filter((word) => percentage.test(word)).map((word) => [word])
+  ].filter((part) => part.length > 0)
+}
+
+/**
+ * What the note's states and percentages make of the food that was found: the same food, the food
+ * approximately, or no food at all.
+ */
+const suits = (alias: Alias, traits: Traits, note: readonly string[]): "same" | "approximate" | "other" => {
+  const { food, words } = alias
+  const covered = statesOf(words)
+  const unstated = statesOf(note).filter((state) => !covered.some((other) => sameFoodWord(state, other)))
+  const dried = unstated.filter((state) => driedWord.test(state))
+  const cooked = unstated.filter((state) => !driedWord.test(state))
+  // "Rice, boiled" is not the dry rice its name alone would be.
+  if (cooked.length > 0 && food.dry === true) {
+    return "other"
+  }
+  // Drying takes the water out and multiplies the figures, which only a pinch of a herb survives.
+  const driedNow = dried.length > 0 && food.dry !== true && !traits.dried
+  if (driedNow && food.negligible !== true) {
+    return "other"
+  }
+  if (traits.byPercentage && note.some((word) => percentage.test(word) && !words.includes(word))) {
+    return "other"
+  }
+  return driedNow || cooked.length > 0 ? "approximate" : "same"
+}
+
 /** A lookup over `foods`. */
 export const foodLookup = (foods: readonly Food[]): FoodLookup => {
   const byInitials = new Map<string, Alias[]>()
@@ -169,28 +252,44 @@ export const foodLookup = (foods: readonly Food[]): FoodLookup => {
       group.push(alias)
     }
   }
+  const traits = new Map(foods.map((food) => [food.id, traitsOf(food)]))
   const found = new Map<string, Option.Option<Alias>>()
-  const find = (name: string): Option.Option<Alias> => {
-    const known = found.get(name)
+  const find = (words: readonly string[]): Option.Option<Alias> => {
+    const key = words.join(" ")
+    const known = found.get(key)
     if (known !== undefined) {
       return known
     }
-    const match = (words: readonly string[]) => named(byInitials.get(initials(words)) ?? [], words)
-    const words = allWords(name)
+    const match = (these: readonly string[]) => named(byInitials.get(initials(these)) ?? [], these)
     // The whole name first, so that "fresh yeast" is not read as the dry "yeast".
     const alias = Option.orElse(match(words), () => match(words.filter((word) => !isFiller(word))))
-    found.set(name, alias)
+    found.set(key, alias)
     return alias
   }
-  return ({ name, note }) =>
-    Option.flatMap(find(name), ({ food, words, assumed }) => {
-      // "Rice" with the note "boiled" is not the dry rice its name alone would be.
-      const unstated = note === undefined ? [] : statesOf(allWords(note)).filter((state) => !words.includes(state))
-      if (unstated.length > 0 && food.dry === true) {
-        return Option.none()
+  return ({ name, note }) => {
+    const words = allWords(name)
+    // The note may name the food ("молоко", "кокосове"), so the two together come first.
+    const together = (note === undefined ? [] : noteParts(note)).reduce(
+      (alias, part) => Option.orElse(alias, () => find([...words, ...part])),
+      Option.none<Alias>()
+    )
+    return Option.flatMap(
+      Option.orElse(together, () => find(words)),
+      (alias) => {
+        const { food, assumed } = alias
+        const known = traits.get(food.id) ?? traitsOf(food)
+        const verdict = suits(alias, known, note === undefined ? [] : allWords(note))
+        if (verdict === "other") {
+          return Option.none()
+        }
+        return Option.some({
+          food,
+          assumed: assumed || verdict === "approximate",
+          edibleShare: boneless.test(`${name} ${note ?? ""}`) ? Option.none() : Option.fromUndefinedOr(food.edibleShare)
+        })
       }
-      return Option.some({ food, assumed: assumed || unstated.length > 0 })
-    })
+    )
+  }
 }
 
 /** The reviewed foods shipped with the app (docs/food-data.md). */

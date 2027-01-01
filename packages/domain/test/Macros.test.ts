@@ -12,6 +12,7 @@ import {
   PositiveQuantity,
   recipeMacros,
   recipeTotal,
+  referenceFoods,
   RecipeContent,
   servingTotal
 } from "../src/index.ts"
@@ -156,7 +157,7 @@ describe("rollup properties", () => {
 
 const egg: Food = {
   id: "egg",
-  source: { _tag: "Typical" },
+  source: { _tag: "Usda", fdcId: 1, description: "A test food" },
   per100g: { kcal: 140, proteinG: 12, fatG: 10, carbsG: 1 },
   en: ["egg"],
   uk: ["яйце"],
@@ -165,14 +166,14 @@ const egg: Food = {
 }
 const salt: Food = {
   id: "salt",
-  source: { _tag: "Typical" },
+  source: { _tag: "Usda", fdcId: 1, description: "A test food" },
   per100g: { kcal: 0, proteinG: 0, fatG: 0, carbsG: 0 },
   en: ["salt"],
   uk: ["сіль"]
 }
 const pepper: Food = {
   id: "pepper",
-  source: { _tag: "Typical" },
+  source: { _tag: "Usda", fdcId: 1, description: "A test food" },
   per100g: { kcal: 250, proteinG: 10, fatG: 3, carbsG: 64 },
   en: ["pepper"],
   uk: ["перець"],
@@ -245,5 +246,54 @@ describe("ingredientNutrition", () => {
     assert.isTrue(total.approximate)
     close(total.totals.kcal, 140)
     assert.isFalse(recipeMacros(content, Option.some(total.totals), few).approximate)
+  })
+})
+
+describe("what a stated weight and a hand-written figure are worth", () => {
+  const read = (name: string, note?: string, quantity = 1000, unit = "g", confidence: "Estimated" | null = null) =>
+    ingredientNutrition(
+      Schema.decodeUnknownSync(Ingredient)({
+        name,
+        amount: { quantity, unit },
+        confidence: confidence === null ? null : { _tag: confidence, basis: "guessed" },
+        grams: null,
+        nutrition: null,
+        ...(note === undefined ? {} : { note })
+      }),
+      referenceFoods
+    )
+  const kcal = (line: ReturnType<typeof read>): number => (line._tag === "Counted" ? line.totals.kcal : Number.NaN)
+  const estimates = (line: ReturnType<typeof read>) => (line._tag === "Counted" ? line.estimates : [])
+
+  it.each(["whole chicken", "курка", "качка", "гуска", "кролик", "куряче стегно", "свинячі ребра", "яловича гомілка"])(
+    "counts only what is eaten of %s",
+    (name) => {
+      assert.include(estimates(read(name)), "edibleShare")
+    }
+  )
+
+  it("takes the bones off a weight and not off a piece", () => {
+    close(kcal(read("курка")), kcal(read("курка", "без кісток")) * 0.61)
+    assert.notInclude(estimates(read("drumstick", undefined, 2, "piece")), "edibleShare")
+    assert.notInclude(estimates(read("rabbit", "boneless")), "edibleShare")
+  })
+
+  it("marks figures written by hand, unless they are zero", () => {
+    assert.include(estimates(read("ряжанка")), "typicalFigures")
+    assert.deepStrictEqual(estimates(read("лід")), [])
+  })
+
+  it("keeps a guessed amount when the figures are written on the line", () => {
+    const line = ingredientNutrition(
+      Schema.decodeUnknownSync(Ingredient)({
+        name: "Something",
+        amount: { quantity: 100, unit: "g" },
+        confidence: { _tag: "Estimated", basis: "guessed" },
+        grams: null,
+        nutrition: { kcal: 100, proteinG: 1, fatG: 1, carbsG: 20 }
+      }),
+      referenceFoods
+    )
+    assert.deepStrictEqual(estimates(line), ["amount"])
   })
 })

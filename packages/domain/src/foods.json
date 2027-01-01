@@ -555,7 +555,8 @@
     "per100g": { "kcal": 221, "proteinG": 16.52, "fatG": 16.61, "carbsG": 0.25 },
     "en": ["chicken thigh", "bone-in chicken thigh"],
     "uk": ["куряче стегно", "курячі стегна", "стегно куряче"],
-    "gramsPerPiece": 193
+    "gramsPerPiece": 193,
+    "edibleShare": 0.8
   },
   {
     "id": "chicken-thigh-fillet",
@@ -584,7 +585,8 @@
     "per100g": { "kcal": 161, "proteinG": 18.08, "fatG": 9.2, "carbsG": 0.11 },
     "en": ["chicken drumstick", "drumstick"],
     "uk": ["куряча гомілка", "курячі гомілки", "гомілка куряча"],
-    "gramsPerPiece": 133
+    "gramsPerPiece": 133,
+    "edibleShare": 0.66
   },
   {
     "id": "chicken-leg",
@@ -596,7 +598,8 @@
     "per100g": { "kcal": 214, "proteinG": 16.37, "fatG": 15.95, "carbsG": 0.17 },
     "en": ["chicken leg", "chicken leg quarter"],
     "uk": ["куряча ніжка", "курячі ніжки", "куряче стегенце", "курячі окости"],
-    "gramsPerPiece": 260
+    "gramsPerPiece": 260,
+    "edibleShare": 0.72
   },
   {
     "id": "chicken-wing",
@@ -608,7 +611,8 @@
     "per100g": { "kcal": 191, "proteinG": 17.52, "fatG": 12.85, "carbsG": 0 },
     "en": ["chicken wing"],
     "uk": ["куряче крило", "курячі крильця", "крильця курячі", "курячі крила"],
-    "gramsPerPiece": 90
+    "gramsPerPiece": 90,
+    "edibleShare": 0.52
   },
   {
     "id": "chicken-whole",
@@ -616,7 +620,8 @@
     "per100g": { "kcal": 215, "proteinG": 18.6, "fatG": 15.06, "carbsG": 0 },
     "en": ["whole chicken"],
     "uk": ["ціла курка", "курка ціла", "тушка курки"],
-    "assumed": ["chicken", "курка", "курятина", "куряче м'ясо", "м'ясо курки"]
+    "assumed": ["chicken", "курка", "курятина", "куряче м'ясо", "м'ясо курки"],
+    "edibleShare": 0.61
   },
   {
     "id": "chicken-mince",
@@ -665,14 +670,16 @@
     "source": { "_tag": "Usda", "fdcId": 172408, "description": "Duck, domesticated, meat and skin, raw" },
     "per100g": { "kcal": 404, "proteinG": 11.49, "fatG": 39.34, "carbsG": 0 },
     "en": ["duck", "whole duck"],
-    "uk": ["качка", "качине м'ясо"]
+    "uk": ["качка", "качине м'ясо"],
+    "edibleShare": 0.63
   },
   {
     "id": "goose",
     "source": { "_tag": "Usda", "fdcId": 174470, "description": "Goose, domesticated, meat and skin, raw" },
     "per100g": { "kcal": 371, "proteinG": 15.86, "fatG": 33.62, "carbsG": 0 },
     "en": ["goose"],
-    "uk": ["гуска", "гусятина"]
+    "uk": ["гуска", "гусятина"],
+    "edibleShare": 0.71
   },
   {
     "id": "rabbit",
@@ -683,7 +690,8 @@
     },
     "per100g": { "kcal": 136, "proteinG": 20.05, "fatG": 5.55, "carbsG": 0 },
     "en": ["rabbit"],
-    "uk": ["кролик", "кролятина", "м'ясо кролика"]
+    "uk": ["кролик", "кролятина", "м'ясо кролика"],
+    "edibleShare": 0.72
   },
   {
     "id": "pork-shoulder",
@@ -739,7 +747,8 @@
     "source": { "_tag": "Usda", "fdcId": 167853, "description": "Pork, fresh, spareribs, separable lean and fat, raw" },
     "per100g": { "kcal": 277, "proteinG": 15.47, "fatG": 23.4, "carbsG": 0 },
     "en": ["pork ribs", "ribs pork"],
-    "uk": ["свинячі ребра", "свинячі реберця", "реберця свинячі", "ребра свинячі"]
+    "uk": ["свинячі ребра", "свинячі реберця", "реберця свинячі", "ребра свинячі"],
+    "edibleShare": 0.7
   },
   {
     "id": "pork-mince",
@@ -806,7 +815,8 @@
     },
     "per100g": { "kcal": 128, "proteinG": 21.75, "fatG": 3.85, "carbsG": 0 },
     "en": ["beef shank"],
-    "uk": ["яловича гомілка", "яловича голяшка", "голяшка яловича"]
+    "uk": ["яловича гомілка", "яловича голяшка", "голяшка яловича"],
+    "edibleShare": 0.6
   },
   {
     "id": "beef-mince",
@@ -877,8 +887,9 @@
     "id": "frankfurters",
     "source": { "_tag": "Typical" },
     "per100g": { "kcal": 262, "proteinG": 11, "fatG": 23.5, "carbsG": 1.6 },
-    "en": ["sausages", "frankfurter", "hot dog sausage"],
+    "en": ["frankfurter", "hot dog sausage"],
     "uk": ["сосиски"],
+    "assumed": ["sausages"],
     "gramsPerPiece": 50
   },
   {
@@ -2423,7 +2434,6 @@
     "per100g": { "kcal": 378, "proteinG": 20.47, "fatG": 6.04, "carbsG": 62.95 },
     "en": ["dry chickpeas", "dried chickpeas"],
     "uk": ["сухий нут", "нут сухий"],
-    "assumed": ["chickpeas", "нут"],
     "dry": true
   },
   {
@@ -2443,7 +2453,6 @@
     "per100g": { "kcal": 333, "proteinG": 23.36, "fatG": 0.85, "carbsG": 60.27 },
     "en": ["dry beans", "dried white beans", "dried beans"],
     "uk": ["суха квасоля", "квасоля суха"],
-    "assumed": ["beans", "white beans", "квасоля", "біла квасоля"],
     "dry": true
   },
   {
@@ -2452,7 +2461,6 @@
     "per100g": { "kcal": 337, "proteinG": 22.53, "fatG": 1.06, "carbsG": 61.29 },
     "en": ["dried kidney beans"],
     "uk": ["суха червона квасоля"],
-    "assumed": ["kidney beans", "червона квасоля", "квасоля червона"],
     "dry": true
   },
   {

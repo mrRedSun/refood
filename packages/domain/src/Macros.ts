@@ -69,6 +69,10 @@ export type Estimate =
   | "amount"
   /** No amount, of something whose pinch holds next to nothing. */
   | "toTaste"
+  /** The food's figures were written by hand, not taken from a reference table. */
+  | "typicalFigures"
+  /** The stated weight includes bones, so only the usual edible part of it is counted. */
+  | "edibleShare"
 
 /** Whose figures an ingredient is counted with: its own, or its food's. */
 export type FigureSource = { readonly _tag: "Written" } | { readonly _tag: "Food"; readonly food: Food }
@@ -123,7 +127,10 @@ const holdsNothing = ({ kcal, proteinG, fatG, carbsG }: NutritionPer100g): boole
 
 const uncounted = (reason: "noFood" | "noWeight" | "noAmount"): IngredientNutrition => ({ _tag: "Uncounted", reason })
 
-const byFood = (ingredient: Ingredient, { food, assumed }: FoodMatch): IngredientNutrition => {
+const guessedAmount = (ingredient: Ingredient): readonly Estimate[] =>
+  Option.exists(ingredient.confidence, (confidence) => confidence._tag === "Estimated") ? ["amount"] : []
+
+const byFood = (ingredient: Ingredient, { food, assumed, edibleShare }: FoodMatch): IngredientNutrition => {
   const source: FigureSource = { _tag: "Food", food }
   const counted = (totals: NutritionTotals, estimates: readonly Estimate[]): IngredientNutrition => ({
     _tag: "Counted",
@@ -153,11 +160,15 @@ const byFood = (ingredient: Ingredient, { food, assumed }: FoodMatch): Ingredien
   if (food.atMostG !== undefined && grams > food.atMostG) {
     return uncounted("noFood")
   }
-  const guessed = Option.exists(ingredient.confidence, (confidence) => confidence._tag === "Estimated")
-  return counted(ofWeight(food.per100g, grams), [
+  // A stated weight includes the bones; a piece weight is already what is eaten.
+  const share = Option.filter(edibleShare, () => Option.isSome(ingredientGrams(ingredient)))
+  const eaten = grams * Option.getOrElse(share, () => 1)
+  return counted(ofWeight(food.per100g, eaten), [
     ...(assumed ? (["variety"] as const) : []),
+    ...(food.source._tag === "Typical" ? (["typicalFigures"] as const) : []),
+    ...(Option.isSome(share) ? (["edibleShare"] as const) : []),
     ...estimates,
-    ...(guessed ? (["amount"] as const) : [])
+    ...guessedAmount(ingredient)
   ])
 }
 
@@ -182,7 +193,7 @@ export const ingredientNutrition = (ingredient: Ingredient, foods: FoodLookup): 
         _tag: "Counted",
         totals: ofWeight(written, grams),
         source: { _tag: "Written" },
-        estimates
+        estimates: [...estimates, ...guessedAmount(ingredient)]
       })
     }
   )

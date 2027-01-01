@@ -116,6 +116,12 @@ const measures = { cup: 236.588, tbsp: 14.787 }
 const density = (food: Listed, ml: NonNullable<Listed["ml"]>): number =>
   typeof ml === "number" ? ml : round(portionGrams(food, ml) / measures[ml], 2)
 
+/** Grams in a pound, which USDA's yield of a bird is stated for. */
+const pound = 453.592
+
+const share = (food: Listed, edible: Weight): number =>
+  typeof edible === "number" ? edible : round(portionGrams(food, edible.portion) / pound, 2)
+
 const per100g = (food: Listed) => {
   if (food.source.kind === "typical") {
     const [kcal, proteinG, fatG, carbsG] = food.source.per100g
@@ -159,7 +165,8 @@ const built = foods.map((food) => ({
   ...(food.ml === undefined ? {} : { gramsPerMl: density(food, food.ml) }),
   ...(food.dry === undefined ? {} : { dry: food.dry }),
   ...(food.atMost === undefined ? {} : { atMostG: food.atMost }),
-  ...(food.negligible === undefined ? {} : { negligible: food.negligible })
+  ...(food.negligible === undefined ? {} : { negligible: food.negligible }),
+  ...(food.edible === undefined ? {} : { edibleShare: share(food, food.edible) })
 }))
 
 const output = fileURLToPath(new URL("../../packages/domain/src/foods.json", import.meta.url))

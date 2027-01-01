@@ -97,9 +97,11 @@ describe("food matching", () => {
   })
 
   it("does not count a dry food that the note says is cooked", () => {
-    assert.strictEqual(idOf("рис", "відварний"), "none")
-    assert.strictEqual(idOf("spaghetti", "cooked"), "none")
-    assert.strictEqual(idOf("гречка", "готова"), "none")
+    // A note that names a listed cooked food finds it; otherwise a dry food is ruled out.
+    assert.strictEqual(idOf("рис", "відварний"), "rice-cooked")
+    assert.strictEqual(idOf("пшоно", "відварне"), "none")
+    assert.strictEqual(idOf("spaghetti", "cooked"), "pasta-cooked")
+    assert.strictEqual(idOf("гречка", "готова"), "buckwheat-cooked")
     // An instruction to cook it is not a state.
     assert.strictEqual(idOf("рис", "промити й відварити"), "rice")
     assert.isTrue(approximate("куряче філе", "відварене"))
@@ -150,5 +152,58 @@ describe("reference figures", () => {
         : []
     })
     assert.deepStrictEqual(wrong, [])
+  })
+})
+
+describe("a note beside the name", () => {
+  it.each([
+    // The note names the food.
+    ["молоко", "кокосове", "coconut-milk"],
+    ["паста", "томатна", "tomato-paste"],
+    ["молоко", "згущене", "condensed-milk"],
+    ["борошно", "гречане", "buckwheat-flour"],
+    ["цукор", "ванільний", "vanilla-sugar"],
+    ["сметана", "20%", "sour-cream-20"],
+    ["сметана", "жирністю 20 %, холодна", "sour-cream-20"],
+    ["капуста", "квашена", "sauerkraut"],
+    ["огірки", "солоні", "pickled-cucumber"],
+    ["помідори", "в'ялені", "sun-dried-tomatoes"],
+    ["нут", "консервований", "chickpeas-canned"],
+    ["tomatoes", "canned", "canned-tomatoes"],
+    ["corn", "canned", "sweetcorn"],
+    ["peas", "canned", "canned-peas"],
+    ["абрикоси", "сушені", "dried-apricots"],
+    // Other ways to say "canned".
+    ["chickpeas", "from a can, drained", "chickpeas-canned"],
+    ["tomatoes", "tinned", "canned-tomatoes"],
+    ["квасоля", "з банки", "beans-canned"],
+    // A dry food that the note confirms is dry.
+    ["сочевиця", "dried", "lentils"],
+    ["dry pasta", "dried", "pasta"],
+    // Frying and jam are not states of the food.
+    ["соняшникова олія", "для смаження", "sunflower-oil"],
+    ["цукор", "на варення", "sugar"]
+  ])("reads %s, %s as %s", (name, note, id) => {
+    assert.strictEqual(idOf(name, note), id)
+    assert.isFalse(id === "sunflower-oil" && approximate(name, note))
+  })
+
+  it.each([
+    ["білі гриби", "сушені"],
+    ["вишні", "сушені"],
+    ["tomatoes", "dried"],
+    ["молоко", "6%"],
+    // Bought dry and canned about as often, and threefold apart.
+    ["нут", undefined],
+    ["chickpeas", undefined],
+    ["квасоля", undefined],
+    ["beans", undefined],
+    ["kidney beans", undefined]
+  ])("matches nothing for %s, %s", (name, note) => {
+    assert.strictEqual(idOf(name, note), "none")
+  })
+
+  it("keeps a dried herb as an approximation", () => {
+    assert.isTrue(approximate("петрушка", "сушена") || idOf("петрушка", "сушена") === "dried-parsley")
   })
 })

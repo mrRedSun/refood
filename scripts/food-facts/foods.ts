@@ -23,6 +23,11 @@ export interface Options {
   readonly atMost?: number
   /** So little energy in the amounts used that a line without an amount counts as nothing. */
   readonly negligible?: true
+  /**
+   * What of the weight is eaten, for a food sold with its bones: a share, or USDA's portion that a
+   * pound ready to cook yields.
+   */
+  readonly edible?: Weight
 }
 
 export type Source =
@@ -213,7 +218,8 @@ const meat: readonly Listed[] = [
     }
   ),
   usda("chicken-thigh", 172385, "chicken thigh|bone-in chicken thigh", "куряче стегно|курячі стегна|стегно куряче", {
-    piece: portion("thigh with skin")
+    piece: portion("thigh with skin"),
+    edible: 0.8
   }),
   usda(
     "chicken-thigh-fillet",
@@ -225,7 +231,8 @@ const meat: readonly Listed[] = [
     }
   ),
   usda("chicken-drumstick", 172373, "chicken drumstick|drumstick", "куряча гомілка|курячі гомілки|гомілка куряча", {
-    piece: portion("drumstick with skin")
+    piece: portion("drumstick with skin"),
+    edible: 0.66
   }),
   usda(
     "chicken-leg",
@@ -233,14 +240,17 @@ const meat: readonly Listed[] = [
     "chicken leg|chicken leg quarter",
     "куряча ніжка|курячі ніжки|куряче стегенце|курячі окости",
     {
-      piece: 260
+      piece: 260,
+      edible: 0.72
     }
   ),
   usda("chicken-wing", 172390, "chicken wing", "куряче крило|курячі крильця|крильця курячі|курячі крила", {
-    piece: 90
+    piece: 90,
+    edible: 0.52
   }),
   usda("chicken-whole", 171447, "whole chicken", "ціла курка|курка ціла|тушка курки", {
-    assumed: "chicken|курка|курятина|куряче м'ясо|м'ясо курки"
+    assumed: "chicken|курка|курятина|куряче м'ясо|м'ясо курки",
+    edible: portion("unit (yield from 1 lb ready-to-cook")
   }),
   usda("chicken-mince", 171116, "ground chicken|chicken mince|minced chicken", "курячий фарш|фарш курячий"),
   usda("chicken-liver", 171060, "chicken liver|chicken livers", "куряча печінка|печінка куряча"),
@@ -253,9 +263,13 @@ const meat: readonly Listed[] = [
     "філе індички|індиче філе|грудка індички|філе індика"
   ),
   usda("turkey-mince", 171505, "ground turkey|turkey mince|minced turkey", "фарш з індички|індичий фарш|фарш індичий"),
-  usda("duck", 172408, "duck|whole duck", "качка|качине м'ясо"),
-  usda("goose", 174470, "goose", "гуска|гусятина"),
-  usda("rabbit", 172521, "rabbit", "кролик|кролятина|м'ясо кролика"),
+  usda("duck", 172408, "duck|whole duck", "качка|качине м'ясо", {
+    edible: portion("unit (yield from 1 lb ready-to-cook")
+  }),
+  usda("goose", 174470, "goose", "гуска|гусятина", {
+    edible: portion("unit (yield from 1 lb ready-to-cook")
+  }),
+  usda("rabbit", 172521, "rabbit", "кролик|кролятина|м'ясо кролика", { edible: 0.72 }),
   usda("pork-shoulder", 167843, "pork shoulder", "свиняча лопатка|лопатка свиняча", {
     assumed: "pork|свинина|свиняче м'ясо"
   }),
@@ -270,7 +284,9 @@ const meat: readonly Listed[] = [
   ),
   usda("pork-tenderloin", 168312, "pork tenderloin|pork fillet", "свиняча вирізка|вирізка свиняча"),
   usda("pork-belly", 167812, "pork belly", "свиняча грудинка|грудинка свиняча|свинячий підчеревок|підчеревок"),
-  usda("pork-ribs", 167853, "pork ribs|ribs pork", "свинячі ребра|свинячі реберця|реберця свинячі|ребра свинячі"),
+  usda("pork-ribs", 167853, "pork ribs|ribs pork", "свинячі ребра|свинячі реберця|реберця свинячі|ребра свинячі", {
+    edible: 0.7
+  }),
   usda("pork-mince", 167902, "ground pork|pork mince|minced pork", "свинячий фарш|фарш свинячий|фарш зі свинини"),
   typical(
     "mixed-mince",
@@ -293,7 +309,7 @@ const meat: readonly Listed[] = [
     "яловича вирізка|вирізка яловича|вирізка з яловичини|теляча вирізка"
   ),
   usda("beef-brisket", 168664, "beef brisket", "яловича грудинка|грудинка яловича"),
-  usda("beef-shank", 169441, "beef shank", "яловича гомілка|яловича голяшка|голяшка яловича"),
+  usda("beef-shank", 169441, "beef shank", "яловича гомілка|яловича голяшка|голяшка яловича", { edible: 0.6 }),
   usda("beef-mince", 171796, "ground beef 15% fat|beef mince 15% fat", "яловичий фарш 15%", {
     assumed: "ground beef|beef mince|minced beef|яловичий фарш|фарш яловичий|фарш з яловичини|телячий фарш"
   }),
@@ -310,7 +326,10 @@ const meat: readonly Listed[] = [
     "лікарська ковбаса|ковбаса лікарська|варена ковбаса|ковбаса варена"
   ),
   usda("salami", 174603, "salami", "салямі", { assumed: "копчена ковбаса|ковбаса копчена|сирокопчена ковбаса" }),
-  typical("frankfurters", [262, 11, 23.5, 1.6], "sausages|frankfurter|hot dog sausage", "сосиски", { piece: 50 }),
+  typical("frankfurters", [262, 11, 23.5, 1.6], "frankfurter|hot dog sausage", "сосиски", {
+    piece: 50,
+    assumed: "sausages"
+  }),
   usda("chorizo", 173859, "chorizo", "чорізо")
 ]
 
@@ -689,8 +708,7 @@ const grainsAndBread: readonly Listed[] = [
   usda("red-lentils", 174284, "red lentils", "червона сочевиця|сочевиця червона", { dry: true, ml: 0.81 }),
   usda("lentils-cooked", 172421, "cooked lentils", "варена сочевиця|відварна сочевиця"),
   usda("chickpeas", 173756, "dry chickpeas|dried chickpeas", "сухий нут|нут сухий", {
-    dry: true,
-    assumed: "chickpeas|нут"
+    dry: true
   }),
   usda(
     "chickpeas-canned",
@@ -699,12 +717,10 @@ const grainsAndBread: readonly Listed[] = [
     "консервований нут|нут консервований|варений нут|відварний нут"
   ),
   usda("beans", 175202, "dry beans|dried white beans|dried beans", "суха квасоля|квасоля суха", {
-    dry: true,
-    assumed: "beans|white beans|квасоля|біла квасоля"
+    dry: true
   }),
   usda("kidney-beans", 173744, "dried kidney beans", "суха червона квасоля", {
-    dry: true,
-    assumed: "kidney beans|червона квасоля|квасоля червона"
+    dry: true
   }),
   usda(
     "beans-canned",
