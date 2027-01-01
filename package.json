@@ -17,7 +17,8 @@
     "silpo:live-tools": "node scripts/silpo-live-tools.ts",
     "llm:live": "node scripts/llm-live-check.ts",
     "chef:eval": "node packages/agent/test/evaluate-chef.ts",
-    "match:eval": "node packages/agent/test/evaluate-products.ts"
+    "match:eval": "node packages/agent/test/evaluate-products.ts",
+    "pantry:eval": "node packages/agent/test/evaluate-pantry.ts"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
