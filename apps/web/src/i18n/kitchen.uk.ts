@@ -65,6 +65,7 @@ export const kitchenUk: KitchenStrings = {
     counted: (counted, total) =>
       `Пораховано ${String(counted)} з ${String(total)} ${pluralForm("uk", total, { one: "інгредієнта", few: "інгредієнтів", many: "інгредієнтів", other: "інгредієнтів" })}`,
     uncounted: (names) => `Не враховано: ${names}.`,
+    kcalPerServing: "ккал на порцію",
     notCounted: (count) =>
       `Не враховано ${countOf("uk", count, { one: "інгредієнт", few: "інгредієнти", many: "інгредієнтів", other: "інгредієнта" })}`,
     asListed: "Кількості враховано повністю, як у списку, разом з олією для смаження й маринадом.",
@@ -112,7 +113,9 @@ export const kitchenUk: KitchenStrings = {
       pieceWeight: () => "Приблизно: за звичайною вагою однієї штуки",
       spoonMeasure: () => "Приблизно: за звичайною вагою ложки чи склянки",
       amount: () => "Приблизно: сама кількість є оцінкою",
-      toTaste: () => "Приблизно: без ваги, враховано як майже нуль"
+      toTaste: () => "Приблизно: без ваги, враховано як майже нуль",
+      typicalFigures: () => "Приблизно: не з довідкової таблиці",
+      edibleShare: () => "Приблизно: вагу з кістками перераховано на їстівну частину"
     },
     uncountedLine: {
       noFood: "Не враховано: немає даних про цей продукт",

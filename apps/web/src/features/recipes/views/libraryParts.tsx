@@ -41,20 +41,22 @@ export const Failed = ({ failure, onRetry }: { readonly failure: ViewFailure; re
   )
 }
 
-/** What a library card says under the title: how long, then the calories of a serving. */
+/** What a library card says under the title: how long and the calories of a serving, then what they leave out. */
 const useDetails = () => {
   const { t, locale } = useI18n()
   const minutes = useMinutesText()
-  return (recipe: RecipeRecord): readonly string[] => [
-    ...Option.match(takesMinutes(recipe.content), { onNone: () => [], onSome: (value) => [minutes(value)] }),
-    ...Option.match(perServing(recipe.content), {
-      onNone: () => [],
-      onSome: (total) => [
-        ...Option.toArray(Option.map(energyFigure(locale, total), (figure) => `${figure} ${t.kitchen.facts.kcal}`)),
-        ...(uncountedLines(total) === 0 ? [] : [t.kitchen.facts.notCounted(uncountedLines(total))])
-      ]
-    })
-  ]
+  return (recipe: RecipeRecord): { readonly details: readonly string[]; readonly note: string | undefined } => {
+    const serving = perServing(recipe.content)
+    const energy = Option.flatMap(serving, (total) => energyFigure(locale, total))
+    const missing = Option.match(serving, { onNone: () => 0, onSome: uncountedLines })
+    return {
+      details: [
+        ...Option.match(takesMinutes(recipe.content), { onNone: () => [], onSome: (value) => [minutes(value)] }),
+        ...Option.match(energy, { onNone: () => [], onSome: (figure) => [`${figure} ${t.kitchen.facts.kcal}`] })
+      ],
+      note: missing === 0 ? undefined : t.kitchen.facts.notCounted(missing)
+    }
+  }
 }
 
 export const FilterChips = ({ library, className }: { readonly library: Library; readonly className: string }) => {
@@ -141,7 +143,7 @@ export const LibraryBody = ({ library, className }: { readonly library: Library;
             >
               <RecipeCard
                 title={recipe.content.title}
-                details={details(recipe)}
+                {...details(recipe)}
                 thumbnail={Option.match(recipe.photo, {
                   onNone: () => ({ kind: "art" as const }),
                   onSome: (photo) => ({ kind: "photo" as const, src: photo.thumbnailUrl })

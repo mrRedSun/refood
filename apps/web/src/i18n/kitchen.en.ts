@@ -63,6 +63,7 @@ export const kitchenEn: KitchenStrings = {
     counted: (counted, total) =>
       `Counted ${String(counted)} of ${String(total)} ${pluralForm("en", total, { one: "ingredient", few: "ingredients", many: "ingredients", other: "ingredients" })}`,
     uncounted: (names) => `Not counted: ${names}.`,
+    kcalPerServing: "kcal per serving",
     notCounted: (count) => `${countOf("en", count, { one: "ingredient", other: "ingredients" })} not counted`,
     asListed: "Every amount is counted as listed, frying oil and marinades included.",
     approximateHint: "≈ marks an estimate. Tap an ingredient to see what was estimated.",
@@ -109,7 +110,9 @@ export const kitchenEn: KitchenStrings = {
       pieceWeight: () => "Approximate: by the usual weight of one",
       spoonMeasure: () => "Approximate: by the usual weight of a spoon or cup",
       amount: () => "Approximate: the amount itself is an estimate",
-      toTaste: () => "Approximate: no weight, counted as next to nothing"
+      toTaste: () => "Approximate: no weight, counted as next to nothing",
+      typicalFigures: () => "Approximate: not from a reference table",
+      edibleShare: () => "Approximate: the weight includes bones, so only the usual edible part is counted"
     },
     uncountedLine: {
       noFood: "Not counted: no data for this food",

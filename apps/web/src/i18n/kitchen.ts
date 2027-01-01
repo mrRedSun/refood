@@ -70,6 +70,7 @@ export interface KitchenStrings {
     readonly uncounted: (names: string) => string
     /** Beside a total that is a lower bound. */
     readonly notCounted: (count: number) => string
+    readonly kcalPerServing: string
     /** What the figures count, under a Recipe's serving. */
     readonly asListed: string
     readonly approximateHint: string

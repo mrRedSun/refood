@@ -29,7 +29,7 @@ export const Facts = ({
   if (total !== undefined) facts.push([minutes(total), ""])
   if (content.prepMinutes !== undefined) facts.push([minutes(content.prepMinutes), words.handsOnLabel])
   Option.map(perServing(counted), (serving) => {
-    Option.map(energyFigure(locale, serving), (figure) => facts.push([figure, t.kitchen.facts.kcal]))
+    Option.map(energyFigure(locale, serving), (figure) => facts.push([figure, t.kitchen.facts.kcalPerServing]))
     if (uncountedLines(serving) > 0) facts.push(["", t.kitchen.facts.notCounted(uncountedLines(serving))])
   })
   if (total === undefined && content.prepMinutes === undefined) {

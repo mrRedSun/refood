@@ -19,6 +19,9 @@ import { useSaveFirst } from "../useSaveFirst.ts"
 
 export type RecipeToolCard = Extract<ToolCard, { readonly _tag: "Suggestion" | "Recipe" }>
 
+/** A sentence of its own, continued after a dot. */
+const lowerFirst = (text: string, locale: string): string => text.charAt(0).toLocaleLowerCase(locale) + text.slice(1)
+
 const energyStyle = "text-footnote tabular-nums opacity-90 @xs:text-callout"
 
 /** What a serving holds, and how many ingredients that leaves out, on a line across the card. */
@@ -28,12 +31,16 @@ const ServingEnergy = ({ content }: { readonly content: RecipeContent }) => {
     onNone: () => null,
     onSome: (serving) => (
       <p className={energyStyle}>
-        {[
-          ...Option.toArray(
-            Option.map(energyFigure(locale, serving), (figure) => `${figure}\u00a0${t.kitchen.facts.kcal}`)
-          ),
-          ...(uncountedLines(serving) === 0 ? [] : [t.kitchen.facts.notCounted(uncountedLines(serving))])
-        ].join(" · ")}
+        {Option.match(energyFigure(locale, serving), {
+          onNone: () => (uncountedLines(serving) === 0 ? null : t.kitchen.facts.notCounted(uncountedLines(serving))),
+          onSome: (figure) =>
+            [
+              `${figure}\u00a0${t.kitchen.facts.kcalPerServing}`,
+              ...(uncountedLines(serving) === 0
+                ? []
+                : [lowerFirst(t.kitchen.facts.notCounted(uncountedLines(serving)), locale)])
+            ].join(" · ")
+        })}
       </p>
     )
   })

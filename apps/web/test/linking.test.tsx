@@ -186,7 +186,7 @@ describe("the facts under a title", () => {
 
   it("say how many ingredients a lower bound leaves out, and never show nothing", () => {
     show(["Butter", "Stardust"])
-    expect(facts()).toEqual(["359+ kcal", "1 ingredient not counted"])
+    expect(facts()).toEqual(["359+ kcal per serving", "1 ingredient not counted"])
     cleanup()
     show(["Stardust", "Moonmilk"])
     expect(facts()).toEqual(["2 ingredients not counted"])
@@ -196,7 +196,7 @@ describe("the facts under a title", () => {
   it("mark a total with an estimate in it", () => {
     // Milk of no stated fat content is counted as a typical one.
     show(["Milk"])
-    expect(facts()).toEqual(["≈\u00a031 kcal"])
+    expect(facts()).toEqual(["≈\u00a031 kcal per serving"])
     cleanup()
   })
 })
