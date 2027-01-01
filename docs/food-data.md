@@ -5,8 +5,9 @@ The figures behind every calorie total are in [`packages/domain/src/foods.json`]
 ## Sources
 
 - **USDA FoodData Central, SR Legacy (April 2018).** Most entries take their per 100 g figures, and many their piece and volume weights, from this dataset, and keep its `fdcId` and description. The U.S. Department of Agriculture publishes FoodData Central in the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) and asks to be named as the source: U.S. Department of Agriculture, Agricultural Research Service, FoodData Central, [fdc.nal.usda.gov](https://fdc.nal.usda.gov/).
-- **Typical values.** Foods that USDA does not list, mostly Ukrainian dairy, grains and preserves, carry figures written by hand from the usual label of the product. Their source reads `Typical`.
+- **Typical values.** Foods that USDA does not list, mostly Ukrainian dairy, grains and preserves, carry figures written by hand from the usual label of the product. Their source reads `Typical`, and a total that uses them is marked approximate.
 - **Weights.** A piece or millilitre weight that USDA does not give is written in the list by hand.
+- **Edible share of foods sold with bones**, applied to a weight a line states. For a whole chicken, duck and goose it is USDA's portion "yield from 1 lb ready-to-cook" divided by a pound (0.61, 0.63, 0.71). For chicken thigh (0.8), drumstick (0.66), leg (0.72), wing (0.52), rabbit (0.72), pork ribs (0.7) and beef shank (0.6) it is a typical value written by hand. A line that says "boneless" or "без кісток" is counted whole.
 
 ## Building the file
 
