@@ -32,6 +32,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
     "fixed",
+    "new-line-keeps-place",
+    "Starting a new line no longer jumps the chat to the end, and typing in the Pantry field no longer moves the list.",
+    "Новий рядок більше не перекидає чат у кінець, а друк у полі комори не зсуває список."
+  ),
+  note(
+    "2027-01-01",
+    "fixed",
     "typing-keeps-place",
     "Typing a message no longer drags the page down: you stay where you were reading.",
     "Сторінка більше не сповзає вниз, поки ви друкуєте: ви лишаєтеся там, де читали."
