@@ -15,6 +15,7 @@ import {
   WeeklyPlanId
 } from "./Ids.ts"
 import { NutritionTotals } from "./Macros.ts"
+import { PantryAmountTooLarge, PantryFull, PantryPlace, PantryStockInput, PantryUnitNotConvertible } from "./Pantry.ts"
 import { Amount } from "./Quantity.ts"
 import { Servings } from "./Recipe.ts"
 import { Meal, MealSlot, MondayDate, ShoppingList } from "./Records.ts"
@@ -176,12 +177,29 @@ export const ItemPatch = Schema.Struct({
   version: AggregateVersion,
   checked: Schema.optionalKey(Schema.Boolean),
   name: Schema.optionalKey(ItemName),
-  amount: Schema.optionalKey(Schema.NullOr(Amount))
+  amount: Schema.optionalKey(Schema.NullOr(Amount)),
+  /** Takes the hint on the line: the item it names is this food, which ticks the line. */
+  acceptHint: Schema.optionalKey(Schema.Literal(true))
 })
 export type ItemPatch = typeof ItemPatch.Type
 
 export const NewItem = Schema.Struct({ version: AggregateVersion, name: ItemName, amount: Schema.NullOr(Amount) })
 export type NewItem = typeof NewItem.Type
+
+/** Bought lines to put into the Pantry, as the Member reviewed them. */
+export const BoughtLines = Schema.Struct({
+  version: AggregateVersion,
+  lines: Schema.Array(
+    Schema.Struct({
+      itemId: ShoppingListItemId,
+      stock: PantryStockInput,
+      place: PantryPlace,
+      /** The Member chose another place for a food already in the Pantry, so that item moves there. */
+      move: Schema.optionalKey(Schema.Literal(true))
+    })
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(500))
+})
+export type BoughtLines = typeof BoughtLines.Type
 
 /** A product in Silpo's catalogue as offered for a line. Its text is Silpo's, so it is data. */
 export const ProductCandidate = Schema.Struct({
@@ -287,6 +305,12 @@ export class ShoppingListsGroup extends HttpApiGroup.make("shoppingLists")
       query: { version: Schema.NumberFromString.pipe(Schema.decodeTo(AggregateVersion)) },
       success: listResult,
       error: [...listErrors, ShoppingItemNotFound]
+    }),
+    HttpApiEndpoint.post("addBought", "/:id/pantry", {
+      params: listParams,
+      payload: BoughtLines,
+      success: listResult,
+      error: [...listErrors, ShoppingItemNotFound, PantryUnitNotConvertible, PantryAmountTooLarge, PantryFull]
     }),
     HttpApiEndpoint.post("match", "/:id/silpo/match", {
       params: listParams,

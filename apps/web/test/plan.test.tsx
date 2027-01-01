@@ -157,6 +157,62 @@ describe("shopping", () => {
     expect(await screen.findAllByText(/prices and stock are for the next possible delivery/)).toHaveLength(1)
   })
 
+  it("reviews what was bought and adds what is kept to the Pantry", async () => {
+    const user = userEvent.setup()
+    const base = shoppingList(true, 4)
+    const milk = base.items[0]
+    if (milk === undefined) throw new Error("no line")
+    const salt = { ...milk, id: ShoppingListItemId.make(planIds.slot), name: "Salt", amount: Option.none() }
+    const list = { ...base, items: [milk, salt] }
+    const addBought = vi.fn<WebApiShape["addBought"]>(() =>
+      Effect.succeed({
+        checkpointId,
+        list: {
+          ...list,
+          version: list.version,
+          items: list.items.map((item) => ({ ...item, addedToPantry: true as const }))
+        }
+      })
+    )
+    renderApp(view, { api: fakeApi({ currentList: Effect.succeed(Option.some(list)), addBought }) })
+
+    await user.click(await screen.findByRole("button", { name: "Add bought to Pantry" }))
+    const sheet = await screen.findByRole("dialog")
+    const amount = await within(sheet).findByRole("textbox", { name: "Amount of Milk" })
+    await user.clear(amount)
+    expect(within(sheet).getByRole<HTMLButtonElement>("button", { name: "Add to Pantry" }).disabled).toBe(true)
+    await user.type(amount, "900")
+    await user.click(within(sheet).getByRole("checkbox", { name: /Salt/ }))
+    await user.selectOptions(within(sheet).getByRole("combobox", { name: "Place for Milk" }), "fridge")
+    await user.click(within(sheet).getByRole("button", { name: "Add to Pantry" }))
+
+    expect(addBought).toHaveBeenCalledWith(planIds.list, {
+      version: 4,
+      lines: [
+        { itemId: planIds.milk, place: "fridge", stock: { _tag: "Measured", amount: { quantity: 900, unit: "ml" } } }
+      ]
+    })
+    expect(await screen.findByText("Added to the Pantry")).toBeDefined()
+    // Every line has gone in, so there is nothing left to add.
+    expect(screen.queryByRole("button", { name: "Add bought to Pantry" })).toBeNull()
+  })
+
+  it("takes a hint with one tap, which ticks the line", async () => {
+    const user = userEvent.setup()
+    const base = shoppingList()
+    const list = {
+      ...base,
+      items: base.items.map((item) => ({
+        ...item,
+        home: { _tag: "Maybe" as const, name: "oat milk", amount: Option.none(), accepted: false }
+      }))
+    }
+    const patchItem = vi.fn<WebApiShape["patchItem"]>(() => Effect.succeed({ checkpointId, list }))
+    renderApp(view, { api: fakeApi({ currentList: Effect.succeed(Option.some(list)), patchItem }) })
+    await user.click(await screen.findByRole("button", { name: /Maybe at home: oat milk.*Use it/ }))
+    expect(patchItem.mock.calls.map((call) => call[2])).toEqual([{ version: 1, acceptHint: true }])
+  })
+
   it("asks the Member to connect Silpo", async () => {
     const user = userEvent.setup()
     const api = fakeApi({

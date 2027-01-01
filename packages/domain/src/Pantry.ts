@@ -182,18 +182,16 @@ export const matchStock = (name: string, stock: PantryStock, item: Pick<PantryFi
 
 /**
  * Whether an item is what a recipe or a ShoppingList asks for. A staple answers a need of any
- * amount; its level says whether there is any.
+ * amount; its level says whether there is any. A need without an amount ("salt to taste") is
+ * answered by any amount of the same food.
  */
 export const matchNeed = (need: ShoppingNeed, item: PantryItem): PantryMatch =>
   matching(need.name, item, () => {
-    if (item.stock._tag === "Staple") {
+    if (item.stock._tag === "Staple" || Option.isNone(need.amount)) {
       return true
     }
     const unit = item.stock.amount.unit
-    return Option.exists(
-      Option.flatMap(need.amount, (amount) => toKitchenAmount(amount, need.name)),
-      (amount) => amount.unit === unit
-    )
+    return Option.exists(toKitchenAmount(need.amount.value, need.name), (amount) => amount.unit === unit)
   })
 
 /** One write that a list of changes comes to. */

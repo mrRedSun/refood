@@ -321,6 +321,23 @@ export interface Dictionary {
     readonly saved: string
     readonly saveFailed: string
     readonly listFull: string
+    /** The hints on a line: what the Pantry holds of it. */
+    readonly atHome: string
+    readonly partAtHome: (amount: string) => string
+    readonly sameAtHome: string
+    readonly maybeAtHome: (what: string) => string
+    readonly useIt: string
+    readonly inPantry: string
+    readonly addBought: string
+    readonly boughtTitle: string
+    readonly boughtHint: string
+    readonly confirmBought: string
+    readonly addedToPantry: string
+    readonly pantryFull: string
+    readonly pantryUnread: string
+    readonly onHand: string
+    readonly amountOf: (name: string) => string
+    readonly placeOf: (name: string) => string
     readonly silpo: string
     readonly find: string
     readonly sync: string

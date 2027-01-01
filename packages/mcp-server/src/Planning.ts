@@ -7,7 +7,13 @@ import {
   type ItemPatch,
   type MealSlot,
   type MealSlotId,
-  mergeShoppingList,
+  acceptedHint,
+  boughtChanges,
+  type BoughtLines,
+  editedLine,
+  isBought,
+  listFromPlan,
+  pantryNameOf,
   type NewItem,
   type PantryChange,
   type PlannedRecipe,
@@ -211,8 +217,8 @@ export const copyWeek = Effect.fn("Planning.copyWeek")(function* (source: IsoDat
 const newItemId = Effect.sync(() => ShoppingListItemId.make(randomUUID()))
 
 /**
- * Shops for the chosen part of a week. The plan's list is regenerated in place when it has one,
- * keeping Members' own lines and ticks.
+ * Shops for the chosen part of a week, less what is in the Pantry. The plan's list is regenerated
+ * in place when it has one, keeping Members' own lines and ticks.
  */
 export const generateList = Effect.fn("Planning.generateList")(function* (request: GenerateList) {
   const store = yield* PlanningStore
@@ -232,7 +238,8 @@ export const generateList = Effect.fn("Planning.generateList")(function* (reques
       const planId = plan.id
       const existing = yield* store.lists.forPlan(planId)
       const current = Option.match(existing, { onNone: () => [], onSome: (list) => list.items })
-      const items = mergeShoppingList(current, needs, yield* Effect.forEach(needs, () => newItemId))
+      const pantry = yield* store.pantry.list
+      const items = listFromPlan(current, needs, pantry, yield* Effect.forEach(needs, () => newItemId))
       const list = yield* Option.match(existing, {
         onNone: () => store.lists.create(Option.some(planId), items),
         onSome: (found) => store.lists.setItems(found.id, found.version, items)
@@ -304,16 +311,59 @@ export const patchItem = Effect.fn("Planning.patchItem")(function* (
   patch: ItemPatch
 ) {
   const list = yield* listWithItem(id, itemId, patch.version)
-  const edit = (item: ShoppingListItem): ShoppingListItem => ({
-    ...item,
-    checked: patch.checked ?? item.checked,
-    name: patch.name ?? item.name,
-    amount: patch.amount === undefined ? item.amount : Option.fromNullishOr(patch.amount),
-    source: patch.name === undefined && patch.amount === undefined ? item.source : "member"
-  })
+  const edit = (item: ShoppingListItem): ShoppingListItem => {
+    const next = editedLine(item, {
+      id: item.id,
+      checked: patch.checked ?? item.checked,
+      name: patch.name ?? item.name,
+      amount: patch.amount === undefined ? item.amount : Option.fromNullishOr(patch.amount),
+      source: patch.name === undefined && patch.amount === undefined ? item.source : "member"
+    })
+    return patch.acceptHint === undefined ? next : acceptedHint(next)
+  }
   return yield* saveItems(
     list,
     list.items.map((item) => (item.id === itemId ? edit(item) : item))
+  )
+})
+
+/**
+ * Puts bought lines into the Pantry and marks them, all or nothing. A line that is not bought, or
+ * has gone in already, is left out, so a line goes into the Pantry once.
+ */
+export const addBought = Effect.fn("Planning.addBought")(function* (id: ShoppingListId, bought: BoughtLines) {
+  const store = yield* PlanningStore
+  return yield* store.atomically(
+    Effect.gen(function* () {
+      const list = yield* readListAt(id, bought.version)
+      if (bought.lines.some((line) => !list.items.some((item) => item.id === line.itemId))) {
+        yield* Effect.fail(new ShoppingItemNotFound())
+      }
+      const chosen = new Map(bought.lines.map((line) => [line.itemId, line]))
+      const adds = list.items.filter(isBought).flatMap((item) => {
+        const line = chosen.get(item.id)
+        const name = pantryNameOf(item.name)
+        if (line === undefined || Option.isNone(name)) {
+          return []
+        }
+        return [{ ...line, name: name.value }]
+      })
+      if (adds.length === 0) {
+        return list
+      }
+      const added = new Set(adds.map((add) => add.itemId))
+      const changes = boughtChanges(adds, yield* store.pantry.list)
+      // The list first, then the Pantry: the order undo locks them in.
+      const marked = yield* saveItems(
+        list,
+        list.items.map((item) => (added.has(item.id) ? { ...item, addedToPantry: true as const } : item))
+      )
+      yield* store.pantry.apply(changes)
+      return marked
+    }).pipe(
+      // An item that moved since it was read is the Member's to try again; none can be missing.
+      Effect.catchTags({ PantryItemNotFound: Effect.die, PantryUnitMismatch: Effect.die })
+    )
   )
 })
 

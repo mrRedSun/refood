@@ -18,6 +18,42 @@ export const withPendingTicks = (
   pending: PendingTicks
 ): readonly ShoppingListItem[] => items.map((item) => ({ ...item, checked: pending.get(item.id) ?? item.checked }))
 
+/** The one thing a line says about the Pantry. */
+export type LineHint =
+  | { readonly _tag: "None" }
+  | { readonly _tag: "InPantry" }
+  | { readonly _tag: "AtHome" }
+  /** `same` when what is at home equals what is to buy, so that the figure is not written twice. */
+  | { readonly _tag: "Part"; readonly atHome: ShoppingAmount; readonly same: boolean }
+  /** May be the same food; a tap accepts it. Its amount is left out when it repeats the line's. */
+  | { readonly _tag: "Maybe"; readonly name: string; readonly amount: Option.Option<ShoppingAmount> }
+
+type ShoppingAmount = Option.Option.Value<ShoppingListItem["amount"]>
+
+const sameAmount = (left: ShoppingAmount, right: ShoppingListItem["amount"]): boolean =>
+  Option.exists(right, ({ quantity, unit }) => quantity === left.quantity && unit === left.unit)
+
+export const lineHint = (item: ShoppingListItem): LineHint => {
+  if (item.addedToPantry === true) return { _tag: "InPantry" }
+  const home = item.home
+  switch (home?._tag) {
+    case undefined:
+      return { _tag: "None" }
+    case "Covered":
+      // Unticked, the Member has said they still need it.
+      return item.checked && home.declined === undefined ? { _tag: "AtHome" } : { _tag: "None" }
+    case "Part":
+      return { _tag: "Part", atHome: home.atHome, same: sameAmount(home.atHome, item.amount) }
+    case "Maybe":
+      if (item.checked) return home.accepted ? { _tag: "AtHome" } : { _tag: "None" }
+      return {
+        _tag: "Maybe",
+        name: home.name,
+        amount: Option.filter(home.amount, (amount) => !sameAmount(amount, item.amount))
+      }
+  }
+}
+
 /** Products the Member picked over the suggested one. */
 export type Choices = ReadonlyMap<ShoppingListItemId, SilpoProductId>
 
