@@ -97,7 +97,7 @@ describe("a proposed change", () => {
     [
       { items: [{ productId: "plain", quantity: 3, companyId: "co-1", branchId: "br-1" }] },
       "Change the Silpo cart",
-      ["Plain milk: at least 3 in the cart"]
+      ["Plain milk: 3 in the cart"]
     ],
     [
       { items: [{ productId: "plain", quantity: 2 }], mode: "fill" },

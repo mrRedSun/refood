@@ -221,7 +221,8 @@ const describeCart = (
   const proposal = t.chat.proposal
   // The lines name every product, removals first, so the button itself stays short.
   return Option.map(namedCartChange(cart, titles), (named) => {
-    const amount = cart.mode === "set" ? proposal.cartAmount : proposal.cartAtLeast
+    // A proposal with no mode is applied as one that sets (`asProposed` in the agent).
+    const amount = cart.mode === "fill" ? proposal.cartAtLeast : proposal.cartAmount
     const removed = named.filter(({ quantity }) => quantity === 0).map(({ title }) => proposal.cartRemoved(title))
     const kept = named
       .filter(({ quantity }) => quantity !== 0)
