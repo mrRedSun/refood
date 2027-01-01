@@ -3,7 +3,7 @@ import { Config, Context, Effect, FileSystem, Layer, Option, Redacted, Schema } 
 // Which engine answers chat turns, and how Claude is reached. Read from the environment once at
 // start. Only the chat is affected: every other model call stays on the `MODEL_*` endpoint.
 
-export const ClaudeEffort = Schema.Literals(["medium", "high"])
+export const ClaudeEffort = Schema.Literals(["medium", "high", "xhigh"])
 export type ClaudeEffort = typeof ClaudeEffort.Type
 
 export const defaultClaudeModel = "claude-sonnet-5-6"
