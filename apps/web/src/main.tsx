@@ -8,6 +8,7 @@ import { App } from "./app/App.tsx"
 import { createAppRouter } from "./app/router.tsx"
 import { ChefApi } from "./features/cooking/api/ChefApi.ts"
 import { createInstallStore } from "./features/install/store.ts"
+import { buildOf } from "./features/whatsNew/build.ts"
 import { RecipeApi } from "./features/recipes/api/RecipeApi.ts"
 import { applyTheme, localPreferenceStore } from "./preferences/Preferences.tsx"
 import { parseStoredPreferences, resolveTheme } from "./preferences/preferences.ts"
@@ -24,6 +25,14 @@ const install = createInstallStore(window, {
   standalone: () => typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches
 })
 
+// Read before any later chunk adds tags of its own.
+const build = {
+  id: buildOf(document),
+  reload: () => {
+    window.location.reload()
+  }
+}
+
 // The stored theme goes on the page before the first render, so it never flashes the default.
 applyTheme(
   resolveTheme(
@@ -36,7 +45,7 @@ const root = document.getElementById("root")
 if (root !== null) {
   createRoot(root).render(
     <StrictMode>
-      <App run={run} router={createAppRouter(createBrowserHistory())} install={install} />
+      <App run={run} router={createAppRouter(createBrowserHistory())} install={install} build={build} />
     </StrictMode>
   )
 }

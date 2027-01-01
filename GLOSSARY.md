@@ -26,6 +26,10 @@ _Avoid_: Goal, preference
 A lasting fact about a Household's kitchen or tastes that should shape future suggestions.
 _Avoid_: Memory, preference
 
+**ReleaseNote**:
+One change to refood that a Member can notice, as the list of what changed words it. In code, a note.
+_Avoid_: Changelog entry, news item
+
 **Pantry**:
 The food a Household has at home, wherever it is kept.
 _Avoid_: Inventory, stock, storage

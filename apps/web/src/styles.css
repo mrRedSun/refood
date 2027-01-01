@@ -44,9 +44,9 @@ html:has([data-dock]) {
   scroll-padding-bottom: calc(var(--nav-bottom) + 5rem);
 }
 
-/* Nothing floats under an open sheet or dialog: the button to a chat's newest message and the install card go. */
+/* Nothing floats under an open sheet or dialog: the button to a chat's newest message and a waiting card go. */
 :root:has([aria-modal="true"]) [data-to-newest],
-:root:has([aria-modal="true"]) [data-install-card] {
+:root:has([aria-modal="true"]) [data-bottom-card] {
   visibility: hidden;
 }
 

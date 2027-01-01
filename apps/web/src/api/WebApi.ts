@@ -5,10 +5,11 @@ import {
   type HouseholdRequired,
   type SignInRequired,
   type HouseholdView,
-  type SignedInMember
+  type SignedInMember,
+  type WhatsNewChange
 } from "@refood/domain"
 import { Context, Effect, Layer, Option } from "effect"
-import { FetchHttpClient } from "effect/http"
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { avatarApi, type AvatarApiShape } from "./avatarApi.ts"
 import { chatApi, type ChatApiShape } from "./chatApi.ts"
@@ -17,13 +18,21 @@ import { ApiUnavailable, callTimeout, transportFailures } from "./errors.ts"
 import { pantryApi, type PantryApiShape } from "./pantryApi.ts"
 import { planApi, type PlanApiShape } from "./planApi.ts"
 import { silpoApi, type SilpoApiShape } from "./silpoApi.ts"
+import { whatsNewApi, type WhatsNewApiShape } from "./whatsNewApi.ts"
 import { wholeBodies } from "./wholeBodies.ts"
 
 export { ApiUnavailable } from "./errors.ts"
 
 /** Everything the web app asks of apps/api. Views reach it through hooks, never by fetching. */
 export interface WebApiShape
-  extends AvatarApiShape, ChatApiShape, ConnectionsApiShape, PantryApiShape, PlanApiShape, SilpoApiShape {
+  extends
+    AvatarApiShape,
+    ChatApiShape,
+    ConnectionsApiShape,
+    PantryApiShape,
+    PlanApiShape,
+    SilpoApiShape,
+    WhatsNewApiShape {
   /** The signed-in Member, or `SignInRequired` when the session cookie is missing or expired. */
   readonly me: Effect.Effect<SignedInMember, SignInRequired | ApiUnavailable>
   readonly signOut: Effect.Effect<void, ApiUnavailable>
@@ -46,6 +55,10 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
       WebApi,
       Effect.gen(function* () {
         const client = yield* HttpApiClient.make(RefoodApi, { baseUrl, transformClient: wholeBodies })
+        const http = (yield* HttpClient.HttpClient).pipe(
+          HttpClient.mapRequest(HttpClientRequest.prependUrl(baseUrl)),
+          HttpClient.filterStatusOk
+        )
         return WebApi.of({
           ...avatarApi(client),
           ...chatApi(client),
@@ -53,6 +66,7 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
           ...pantryApi(client),
           ...planApi(client),
           ...silpoApi(client),
+          ...whatsNewApi(client, http),
           me: client.auth.me().pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
           signOut: client.auth
             .signOut()
@@ -101,6 +115,9 @@ export const calls = {
   pictures: withApi((api) => api.pictures),
   removePicture: withApi((api) => api.removePicture),
   silpoStatus: withApi((api) => api.silpoStatus),
+  whatsNew: withApi((api) => api.whatsNew),
+  changeWhatsNew: (change: WhatsNewChange) => withApi((api) => api.changeWhatsNew(change)),
+  appPage: withApi((api) => api.appPage),
   mcpClients: withApi((api) => api.mcpClients),
   personalTokens: withApi((api) => api.personalTokens),
   telegramAccounts: withApi((api) => api.telegramAccounts)

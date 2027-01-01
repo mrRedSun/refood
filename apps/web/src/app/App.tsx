@@ -5,6 +5,7 @@ import { MotionConfig } from "motion/react"
 import { RunProvider, type Run } from "../api/Run.tsx"
 import { InstallProvider } from "../features/install/InstallContext.tsx"
 import { noInstall, type InstallStore } from "../features/install/store.ts"
+import { BuildProvider, noBuild, type RunningBuild } from "../features/whatsNew/BuildContext.tsx"
 import { RecipeTimersProvider } from "../features/recipes/parts/timers.tsx"
 import { I18nProvider } from "../i18n/I18n.tsx"
 import { browserLocale, resolveLocale } from "../i18n/locale.ts"
@@ -34,10 +35,12 @@ export interface AppProps {
   readonly store?: PreferenceStore
   /** The browser's offer to install, caught before the app renders. */
   readonly install?: InstallStore
+  /** The build this page runs, read before the app renders. */
+  readonly build?: RunningBuild
 }
 
 /** Everything below `src/main.tsx`: the runtime, preferences, session, language and routes. */
-export const App = ({ run, router, store, install = noInstall }: AppProps) => (
+export const App = ({ run, router, store, install = noInstall, build = noBuild }: AppProps) => (
   <MotionConfig reducedMotion="user">
     <RunProvider run={run}>
       <PreferencesProvider {...(store === undefined ? {} : { store })}>
@@ -46,7 +49,9 @@ export const App = ({ run, router, store, install = noInstall }: AppProps) => (
             <LayoutProvider>
               <RecipeTimersProvider>
                 <InstallProvider value={install}>
-                  <RouterProvider router={router} />
+                  <BuildProvider value={build}>
+                    <RouterProvider router={router} />
+                  </BuildProvider>
                 </InstallProvider>
               </RecipeTimersProvider>
             </LayoutProvider>

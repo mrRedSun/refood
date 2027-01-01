@@ -6,6 +6,7 @@ import type { AppServices, Run } from "../src/api/Run.tsx"
 import { App } from "../src/app/App.tsx"
 import { createAppRouter, type AppRouter } from "../src/app/router.tsx"
 import type { InstallStore } from "../src/features/install/store.ts"
+import type { RunningBuild } from "../src/features/whatsNew/BuildContext.tsx"
 import type { PreferenceStore } from "../src/preferences/Preferences.tsx"
 import { connectedStatus, household, marta } from "./fixtures.ts"
 import { fakeKitchen } from "./kitchen.ts"
@@ -56,6 +57,10 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       revokePersonalToken: notFaked,
       telegramAccounts: Effect.succeed([]),
       unlinkTelegram: notFaked,
+      // Off, so no test of another screen meets a dialog; whatsNew.test.tsx turns it on.
+      whatsNew: Effect.succeed({ since: { _tag: "NewMember" }, tell: false }),
+      changeWhatsNew: () => Effect.void,
+      appPage: notFaked(),
       silpoStatus: Effect.succeed(connectedStatus),
       silpoConnect: notFaked,
       silpoShare: notFaked,
@@ -92,6 +97,7 @@ export const renderApp = (
     readonly kitchen?: Layer.Layer<Exclude<AppServices, WebApi>>
     readonly store?: PreferenceStore
     readonly install?: InstallStore
+    readonly build?: RunningBuild
   } = {}
 ): { readonly router: AppRouter } => {
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }))
@@ -101,6 +107,7 @@ export const renderApp = (
       router={router}
       store={options.store ?? memoryStore().store}
       {...(options.install === undefined ? {} : { install: options.install })}
+      {...(options.build === undefined ? {} : { build: options.build })}
     />
   )
   return { router }
