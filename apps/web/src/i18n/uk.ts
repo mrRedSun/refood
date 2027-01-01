@@ -153,8 +153,6 @@ export const uk: Dictionary = {
       ...modelFailureTexts("uk"),
       quotaExhausted: aiLimitText("uk"),
       storageUnavailable: "Не вдалося зберегти розмову. Спробуйте ще раз.",
-      stepLimit: "Не вдалося завершити: забагато кроків. Спробуйте ще раз або попросіть про менше.",
-      tokenLimit: "Забагато для однієї відповіді. Попросіть про менше.",
       timedOut: "Відповідь тривала надто довго. Спробуйте ще раз.",
       actionFailed: "Не вдалося застосувати зміну.",
       replyIncomplete: "Відповідь обірвалася. Запитайте ще раз.",

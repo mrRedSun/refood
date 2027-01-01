@@ -31,6 +31,7 @@ import type { LanguageModel } from "effect/ai"
 import { householdId, owner } from "../fakes.ts"
 import { measure, type Question } from "./chefEvaluation.ts"
 import { refusedByTool } from "./refusals.ts"
+import { unusedRepositories } from "./unusedRepositories.ts"
 
 // Four things a Member noticed about the chef over a kitchen that has something in it, each counted
 // by the program: a list shown as a card is not written again, a date is right, asking to see
@@ -81,7 +82,11 @@ const priceSearch = (locale: Locale): ToolDefinition => {
     name: "silpo_search_products",
     description: "Searches Silpo's products. Returns each one's title, price and whether it is in stock.",
     chatDescription: "Searches Silpo's products. Returns each one's title, price and whether it is in stock.",
-    inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+    inputSchema: {
+      type: "object",
+      properties: { queries: { type: "array", items: { type: "string" } } },
+      required: ["queries"]
+    },
     scopes: ["silpo:cart"],
     readOnly: true,
     offeredTo: "both",
@@ -139,14 +144,11 @@ const kitchenWith = (locale: Locale, today: IsoDate) => {
     })
   )
   const unused = () => Effect.die("not used by the evaluation")
+  const standIn = unusedRepositories(memoryPantry(householdId, []).repository)
   const repositories: Repositories = {
+    ...standIn,
     recipes: {
-      create: unused,
-      revise: unused,
-      remove: unused,
-      history: unused,
-      listDeleted: unused,
-      undelete: unused,
+      ...standIn.recipes,
       list: () => Effect.succeed(recipes),
       get: (id: RecipeId) =>
         Effect.suspend(() => {
@@ -155,9 +157,9 @@ const kitchenWith = (locale: Locale, today: IsoDate) => {
         })
     },
     plans: {
+      ...standIn.plans,
       forWeek: (weekStart: IsoDate) =>
         Effect.succeed(weekStart === plan.weekStart ? Option.some({ plan, slots: [...slots] }) : Option.none()),
-      create: unused,
       addSlot: (_plan: WeeklyPlanId, input: object) =>
         Effect.sync(() => {
           const slot = Schema.decodeUnknownSync(Schema.toType(MealSlot))({
@@ -168,30 +170,10 @@ const kitchenWith = (locale: Locale, today: IsoDate) => {
           })
           slots.push(slot)
           return slot
-        }),
-      remove: unused,
-      updateSlot: unused,
-      removeSlot: unused
+        })
     },
-    lists: {
-      forPlan: () => Effect.succeedNone,
-      get: unused,
-      latest: Effect.die("not used by the evaluation"),
-      create: unused,
-      setItems: unused,
-      remove: unused
-    },
-    checkpoints: {
-      open: Effect.die("not used by the evaluation"),
-      close: unused,
-      state: unused,
-      summary: unused,
-      recent: unused,
-      undo: unused
-    },
-    notes: { list: Effect.succeed([]), create: unused, update: unused, remove: unused },
-    pantry: memoryPantry(householdId, []).repository,
-    household: Effect.die("not used by the evaluation")
+    lists: { ...standIn.lists, forPlan: () => Effect.succeedNone },
+    notes: { ...standIn.notes, list: Effect.succeed([]) }
   }
 
   const definitions = [...recipeListTools, ...planningTools, priceSearch(locale)]

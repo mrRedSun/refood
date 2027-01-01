@@ -54,7 +54,9 @@ const ProposedChange = Schema.Union([
         companyId: Schema.optionalKey(Schema.NonEmptyString),
         branchId: Schema.optionalKey(Schema.NonEmptyString)
       })
-    )
+    ),
+    // Only a call that sets quantities can lower the cart, so only such a call is ever proposed.
+    mode: Schema.optionalKey(Schema.Literal("set"))
   }),
   call("update_kitchen_notes", {
     change: Schema.TaggedUnion({

@@ -96,6 +96,11 @@ describe("a proposed change", () => {
       },
       "Silpo cart: remove “Salmon fillet”, “Plain milk” × 3"
     ],
+    [
+      "silpo_sync_cart",
+      { items: [{ productId: "plain", quantity: 0 }], mode: "set" },
+      "Silpo cart: remove “Plain milk”"
+    ],
     ["update_kitchen_notes", { change: { _tag: "Add", text: "No nuts" } }, "Save the note “No nuts”"],
     ["update_kitchen_notes", { change: { _tag: "Remove", id: noteId, version: 1 } }, "Delete the note “No pork”"],
     ["import_recipe_from_url", { url: "https://example.org/soup" }, "Import the recipe from https://example.org/soup"]

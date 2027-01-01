@@ -91,6 +91,8 @@ export interface StepRequest<A> {
    */
   readonly holdText: boolean
   readonly early: EarlyTool<A>
+  /** "none" for a step that may only answer; the tools stay described, as the calls before name them. */
+  readonly toolChoice?: "none"
   readonly drafting: Drafting
   /** Takes every attempt's tokens, so the turn's limit counts the ones that came to nothing too. */
   readonly spent: (tokens: number) => void
@@ -378,6 +380,7 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
       prompt: request.prompt,
       toolkit: request.toolkit,
       disableToolCallResolution: true,
+      toolChoice: request.toolChoice ?? "auto",
       toolCallValidation: "deferred"
     })
     .pipe(
@@ -407,9 +410,11 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
         orElse: () => Effect.fail(fault("modelSilent", `${step} timed out`))
       }),
       Effect.ensuring(
-        Effect.sync(() => {
+        Effect.suspend(() => {
           // A provider that reports no usage is counted by length, so the limit still holds.
-          request.spent(seen.used ?? Math.ceil((JSON.stringify(request.prompt.content).length + seen.size) / 4))
+          const tokens = seen.used ?? Math.ceil((JSON.stringify(request.prompt.content).length + seen.size) / 4)
+          request.spent(tokens)
+          return Effect.logDebug("A model call ends", { step, tokens })
         })
       )
     )

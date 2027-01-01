@@ -153,8 +153,6 @@ export const en: Dictionary = {
       ...modelFailureTexts("en"),
       quotaExhausted: aiLimitText("en"),
       storageUnavailable: "Couldn't save the conversation. Try again.",
-      stepLimit: "That did not finish: it took too many steps. Try again, or ask for less at once.",
-      tokenLimit: "That was too much for one reply. Try asking for less at once.",
       timedOut: "The reply took too long. Try again.",
       actionFailed: "The change couldn't be applied.",
       replyIncomplete: "The reply was cut short. Ask again.",

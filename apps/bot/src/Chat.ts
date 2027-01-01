@@ -1,3 +1,4 @@
+import { defaultTurnLimits } from "@refood/agent"
 import {
   AgentEvent,
   type AgentFailure,
@@ -9,7 +10,7 @@ import {
   type ChatCardId,
   type RecipeId
 } from "@refood/domain"
-import { Context, Deferred, Effect, Layer, Option, Stream } from "effect"
+import { Context, Deferred, Duration, Effect, Layer, Option, Stream } from "effect"
 import { cardText, photoCaption, renderRecipeMessages, searchesText } from "./Card.ts"
 import { conclude, logFailure, reply, replyText, whileTyping } from "./Delivery.ts"
 import { type Messages, messages, assistantFailure } from "./Messages.ts"
@@ -54,6 +55,9 @@ const saved = (cards: readonly ChatCard[], cardId: ChatCardId, recipeId: RecipeI
 const silent: Turn = { answer: "", cards: [], buttons: [], failure: Option.none() }
 
 /** A private chat with the agent: the same one the web app talks to, with Undo. */
+/** Longer than the agent's own limit on a turn, which ends it with words of its own. */
+const turnPatience = Duration.sum(defaultTurnLimits.turnTimeout, Duration.minutes(1))
+
 export class Chats extends Context.Service<
   Chats,
   {
@@ -172,7 +176,7 @@ export class Chats extends Context.Service<
                 heard.turn = heed(heard.turn, event, actor, text)
               })
             ),
-            Effect.timeoutOption("6 minutes"),
+            Effect.timeoutOption(turnPatience),
             Effect.map((ended) =>
               Option.isSome(ended) ? heard.turn : { ...silent, failure: Option.some<AgentFailure>("timedOut") }
             ),

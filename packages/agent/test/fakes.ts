@@ -37,7 +37,7 @@ import {
   type ToolResult,
   untrustedMarker
 } from "@refood/mcp-server"
-import { DateTime, Effect, Layer, Option, Result, Schema, Stream } from "effect"
+import { DateTime, Duration, Effect, Layer, Option, Result, Schema, Stream } from "effect"
 import { type AiError, LanguageModel, type Response } from "effect/ai"
 import { AgentRuntime, defaultTurnLimits, ModelSession, type TurnLimits, type TurnRequest } from "../src/index.ts"
 
@@ -387,7 +387,12 @@ export const callsTools = (...calls: readonly (readonly [string, unknown])[]): S
 
 /** Plays one script per model call, repeating the last, and records what each call was asked. */
 export const scriptedModel = (...scripts: readonly Script[]) => {
-  const asked: { readonly prompt: string; readonly session: Option.Option<string>; readonly tools: number }[] = []
+  const asked: {
+    readonly prompt: string
+    readonly session: Option.Option<string>
+    readonly tools: number
+    readonly toolChoice: unknown
+  }[] = []
   const layer = Layer.effect(
     LanguageModel.LanguageModel,
     LanguageModel.make({
@@ -395,7 +400,12 @@ export const scriptedModel = (...scripts: readonly Script[]) => {
       streamText: (options) =>
         Stream.unwrap(
           Effect.map(ModelSession, (session) => {
-            asked.push({ prompt: JSON.stringify(options.prompt.content), session, tools: options.tools.length })
+            asked.push({
+              prompt: JSON.stringify(options.prompt.content),
+              session,
+              tools: options.tools.length,
+              toolChoice: options.toolChoice
+            })
             return scripts[asked.length - 1] ?? scripts.at(-1) ?? says("")
           })
         )
@@ -418,6 +428,8 @@ export interface World {
   readonly limits?: Partial<TurnLimits>
   /** The photo every dish finds; none without it. */
   readonly photo?: RecipeImage
+  /** How long a photo lookup takes; no time without it. */
+  readonly photoDelay?: Duration.Duration
   /** Every dish a photo was looked for, with what it is for. */
   readonly looked?: { readonly dish: Dish; readonly target: PhotoTarget }[]
 }
@@ -438,7 +450,7 @@ export const world = (setup: World) => {
               Effect.sync(() => {
                 setup.looked?.push({ dish, target })
                 return Option.fromUndefinedOr(setup.photo)
-              })
+              }).pipe(Effect.delay(setup.photoDelay ?? Duration.zero))
           })
         ),
         Layer.succeed(
