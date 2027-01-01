@@ -10,6 +10,7 @@ import type {
 } from "@refood/domain"
 import type { ChangeKind, ThemeName } from "@refood/ui"
 import type { ToolKind } from "../features/chat/tools.ts"
+import type { NoteKind } from "../features/whatsNew/notes.ts"
 import type { ToolOutcome } from "../features/chat/turn.ts"
 import type { CartOutcome, UndoFailure } from "../features/undo/undo.ts"
 import type { KitchenStrings } from "./kitchen.ts"
@@ -456,6 +457,18 @@ export interface Dictionary {
     readonly row: string
     readonly accept: string
     readonly later: string
+  }
+  readonly whatsNew: {
+    readonly title: string
+    readonly tell: string
+    readonly kinds: Readonly<Record<NoteKind, string>>
+    readonly all: string
+    readonly done: string
+    readonly back: string
+    readonly notSaved: string
+    /** A newer build is live than the one this page runs. */
+    readonly updated: string
+    readonly reload: string
   }
   readonly profile: {
     readonly title: string

@@ -13,7 +13,7 @@ import { parseCookSearch, parseLibrarySearch } from "../features/search.ts"
 import { Gate } from "./Gate.tsx"
 import { RouteError } from "./RouteError.tsx"
 import { Shell } from "./Shell.tsx"
-import { hasOwnDock, isImmersive, tabPaths } from "./tabs.ts"
+import { hasOwnDock, isImmersive, tabPaths, whatsNewPath } from "./tabs.ts"
 import { forgetOrigin, returnTo, travelOrigin } from "./transitions/travel.ts"
 import { viewTransitions } from "./transitions/viewTransitions.ts"
 
@@ -87,6 +87,13 @@ const profileRoute = createRoute({
   component: lazyRouteComponent(() => import("../tabs/ProfileTab.tsx"), "ProfileTab")
 })
 
+// Not read ahead with the tabs: the list of changes loads when it is asked for.
+const whatsNewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: whatsNewPath,
+  component: lazyRouteComponent(() => import("../tabs/WhatsNewTab.tsx"), "WhatsNewTab")
+})
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   chatRoute,
@@ -96,7 +103,8 @@ const routeTree = rootRoute.addChildren([
   cookRoute,
   planRoute,
   pantryRoute,
-  profileRoute
+  profileRoute,
+  whatsNewRoute
 ])
 
 /** Reads every screen's code ahead, so a move to it starts at once. */

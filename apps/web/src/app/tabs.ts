@@ -11,6 +11,9 @@ export const tabPaths = {
   profile: "/profile"
 } as const satisfies Readonly<Record<Tab, string>>
 
+/** What changed in refood, a page under Profile. */
+export const whatsNewPath = "/profile/whats-new"
+
 /** The tab a path belongs to, including paths below it; Chat for anything else. */
 export const tabFromPath = (pathname: string): Tab =>
   tabs.find((tab) => pathname === tabPaths[tab] || pathname.startsWith(`${tabPaths[tab]}/`)) ?? "chat"

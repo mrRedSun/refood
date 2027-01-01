@@ -516,6 +516,17 @@ export const en: Dictionary = {
     accept: "Install",
     later: "Not now"
   },
+  whatsNew: {
+    title: "What's new",
+    tell: "Tell me what's new after an update",
+    kinds: { new: "New", better: "Better", fixed: "Fixed" },
+    all: "All changes",
+    done: "Got it",
+    back: "Back to profile",
+    notSaved: "Could not save this. Try again.",
+    updated: "refood was updated",
+    reload: "Reload"
+  },
   profile: {
     title: "Profile",
     householdLine: (name, members) => `${name} · ${countOf("en", members, { one: "member", other: "members" })}`,

@@ -1,4 +1,17 @@
-import { Button, Download, Flame, ListGroup, ListRow, LogOut, NotebookPen, Skeleton, TopBar } from "@refood/ui"
+import {
+  Button,
+  Download,
+  Flame,
+  ListGroup,
+  ListRow,
+  LogOut,
+  NotebookPen,
+  Skeleton,
+  Sparkles,
+  Toggle,
+  TopBar
+} from "@refood/ui"
+import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { useState } from "react"
 import { outcomeOf } from "../api/remote.ts"
@@ -7,12 +20,14 @@ import { useRemote } from "../api/useRemote.ts"
 import { calls } from "../api/WebApi.ts"
 import { useLayout } from "../app/layout.tsx"
 import { useNotices } from "../app/Notices.tsx"
+import { whatsNewPath } from "../app/tabs.ts"
 import { LegalLinks } from "../components/LegalLinks.tsx"
 import { useChatSession } from "../features/chat/ChatSession.tsx"
 import { ConnectionsSection } from "../features/connections/ConnectionsSection.tsx"
 import { DesktopScreen, Toolbar } from "../components/Toolbar.tsx"
 import { useInstall } from "../features/install/InstallContext.tsx"
 import { SilpoSection } from "../features/silpo/SilpoSection.tsx"
+import { useWhatsNew } from "../features/whatsNew/WhatsNewContext.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { Appearance } from "../profile/Appearance.tsx"
 import { householdSection, type HouseholdSection as Section } from "../profile/household.ts"
@@ -36,6 +51,30 @@ const HouseholdLine = ({ section }: { readonly section: Section }) => {
         </p>
       )
   }
+}
+
+/** The way to the list of changes, and whether to be told of new ones. */
+const WhatsNewRows = () => {
+  const { t } = useI18n()
+  const navigate = useNavigate()
+  const { tell, setTell } = useWhatsNew()
+  return (
+    <ListGroup>
+      <ListRow
+        icon={Sparkles}
+        title={t.whatsNew.title}
+        onPress={() => {
+          void navigate({ to: whatsNewPath })
+        }}
+      />
+      {tell === undefined ? null : (
+        <ListRow
+          title={t.whatsNew.tell}
+          trailing={<Toggle checked={tell} onChange={setTell} label={t.whatsNew.tell} />}
+        />
+      )}
+    </ListGroup>
+  )
 }
 
 /**
@@ -87,6 +126,7 @@ export const ProfileTab = () => {
   )
   const sections = [
     <Appearance key="appearance" />,
+    <WhatsNewRows key="whats-new" />,
     ...(offer._tag === "Available"
       ? [
           <ListGroup key="install">

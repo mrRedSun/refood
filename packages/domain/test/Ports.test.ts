@@ -140,7 +140,9 @@ describe("RefoodApi", () => {
       "PUT /api/avatar",
       "DELETE /api/avatar",
       "GET /api/telegram/links",
-      "DELETE /api/telegram/links/:userId"
+      "DELETE /api/telegram/links/:userId",
+      "GET /api/whats-new",
+      "PATCH /api/whats-new"
     ])
   })
 })

@@ -1,0 +1,236 @@
+// What changed in refood, newest first, as the people who use it would notice it. A pull request with
+// such a change adds its entry at the top (AGENTS.md). The list ships with the app, so it never
+// names something that is not there yet. An entry keeps its id for good: Members' marks point at it.
+import { ReleaseNoteId, type Locale } from "@refood/domain"
+
+export type NoteKind = "new" | "better" | "fixed"
+
+export interface ReleaseNote {
+  readonly id: ReleaseNoteId
+  /** The day it went live, as `YYYY-MM-DD`. */
+  readonly date: string
+  readonly kind: NoteKind
+  /** One short sentence in each language. */
+  readonly text: Readonly<Record<Locale, string>>
+}
+
+const note = (date: string, kind: NoteKind, id: string, en: string, uk: string): ReleaseNote => ({
+  id: ReleaseNoteId.make(id),
+  date,
+  kind,
+  text: { en, uk }
+})
+
+export const releaseNotes: readonly ReleaseNote[] = [
+  note(
+    "2027-01-01",
+    "new",
+    "whats-new",
+    "A What's new page in your profile, and a short note after an update, which you can switch off.",
+    "У профілі з'явилася сторінка «Що нового», а після оновлення refood коротко розповість про зміни, якщо захочете."
+  ),
+  note(
+    "2027-01-01",
+    "new",
+    "calories",
+    "Recipes show calories per serving, marked when the figure is rough or something is missing from it.",
+    "У рецептах видно калорії на порцію, із позначкою, коли цифра приблизна або чогось у ній бракує."
+  ),
+  note(
+    "2027-01-01",
+    "new",
+    "pantry-tab",
+    "The Pantry: what you have at home, where it is kept and how much is left.",
+    "Комора: що є вдома, де воно лежить і скільки лишилося."
+  ),
+  note(
+    "2027-01-01",
+    "new",
+    "pantry-by-words",
+    "Tell the chef or the Telegram bot what you bought or ran out of, and the Pantry updates itself.",
+    "Напишіть шефу чи боту в Telegram, що купили або що закінчилося, і комора оновиться сама."
+  ),
+  note(
+    "2027-01-01",
+    "new",
+    "pantry-shopping",
+    "The shopping list leaves out what is already at home, and cooking can take the used food out of the Pantry.",
+    "Список покупок пропускає те, що вже є вдома, а після готування використане можна прибрати з комори."
+  ),
+  note(
+    "2027-01-01",
+    "new",
+    "install-android",
+    "On Android, refood can be put on your home screen and opened full screen.",
+    "На Android refood можна додати на головний екран і відкривати на весь екран."
+  ),
+  note(
+    "2027-01-01",
+    "new",
+    "midnight-pink",
+    "A dark pink theme, Midnight Pink, has joined the others.",
+    "З'явилася темно-рожева тема."
+  ),
+  note(
+    "2027-01-01",
+    "better",
+    "chat-unsent",
+    "A message you have not sent yet stays in its chat, even after a reload.",
+    "Ненадіслане повідомлення чекає у своїй розмові навіть після перезавантаження сторінки."
+  ),
+  note(
+    "2027-01-01",
+    "better",
+    "chat-newest",
+    "A chat opens at its newest message, and a button brings you back down from anywhere.",
+    "Розмова відкривається на останньому повідомленні, а кнопка повертає вниз із будь-якого місця."
+  ),
+  note(
+    "2027-01-01",
+    "better",
+    "clear-errors",
+    "When something fails, refood says what exactly, and whether the trouble is on its side or elsewhere.",
+    "Коли щось не виходить, refood пояснює, що саме сталося і чи проблема в ньому самому."
+  ),
+  note(
+    "2027-01-01",
+    "better",
+    "dish-photos",
+    "Dishes get a fitting photo much more often.",
+    "Для страв набагато частіше знаходиться вдале фото."
+  ),
+  note(
+    "2027-01-01",
+    "fixed",
+    "pantry-forms",
+    "The Pantry knows different forms of a food's name, and no longer writes one food down twice.",
+    "Комора впізнає різні форми назви продукту й більше не записує те саме двічі."
+  ),
+  note(
+    "2027-01-01",
+    "fixed",
+    "cart-buttons",
+    "Every change to the Silpo cart that the chef suggests now comes with its button.",
+    "Кожна зміна кошика Сільпо, яку пропонує шеф, тепер має свою кнопку."
+  ),
+  note(
+    "2027-01-01",
+    "fixed",
+    "silpo-week-cart",
+    "The chef can fill a whole week's Silpo cart in one go instead of giving up halfway.",
+    "Шеф збирає кошик Сільпо на цілий тиждень за один раз і більше не кидає справу на півдорозі."
+  ),
+  note(
+    "2027-01-01",
+    "fixed",
+    "silpo-connect",
+    "Silpo connects and answers again.",
+    "Сільпо знову підключається й відповідає."
+  ),
+  note(
+    "2026-12-31",
+    "new",
+    "chef",
+    "Ask the chef what to cook: it suggests whole recipes with photos and saves the ones you like.",
+    "Запитайте шефа, що приготувати: він запропонує повні рецепти з фото й збереже ті, що сподобаються."
+  ),
+  note(
+    "2026-12-31",
+    "new",
+    "undo",
+    "Everything the chef changes in one reply can be undone with one tap.",
+    "Усе, що шеф змінив однією відповіддю, скасовується одним дотиком."
+  ),
+  note(
+    "2026-12-31",
+    "new",
+    "recipes",
+    "A shared recipe book that keeps every earlier version, so nothing is lost by editing.",
+    "Спільна книга рецептів, яка пам'ятає всі попередні версії, тож редагувати не страшно."
+  ),
+  note(
+    "2026-12-31",
+    "new",
+    "import",
+    "Add a recipe from a web page, a YouTube or Instagram video, a photo or pasted text.",
+    "Рецепт можна додати з сайту, відео з YouTube чи Instagram, фото або вставленого тексту."
+  ),
+  note(
+    "2026-12-31",
+    "new",
+    "cooking-mode",
+    "Step-by-step cooking with timers, which picks up where you were after a reload.",
+    "Покрокове готування з таймерами, яке після перезавантаження продовжує з того самого місця."
+  ),
+  note(
+    "2026-12-31",
+    "new",
+    "plan-list",
+    "Plan the week's meals and get a shopping list from the plan.",
+    "Сплануйте страви на тиждень і отримайте з плану список покупок."
+  ),
+  note(
+    "2026-12-31",
+    "new",
+    "silpo-cart",
+    "Send the shopping list to your Silpo cart. Ordering and paying stay with you.",
+    "Список покупок можна перенести в кошик Сільпо. Замовляєте й платите тільки ви самі."
+  ),
+  note(
+    "2026-12-31",
+    "new",
+    "household",
+    "Invite the people you cook with, and share recipes, the plan and the shopping list.",
+    "Запросіть тих, з ким готуєте: рецепти, план і список покупок будуть спільні."
+  ),
+  note("2026-12-31", "new", "telegram", "The same chef answers in Telegram.", "Той самий шеф відповідає і в Telegram."),
+  note(
+    "2026-12-31",
+    "new",
+    "assistants",
+    "Claude, ChatGPT and other assistants can be connected to your recipes and plan.",
+    "Claude, ChatGPT та інших помічників можна підключити до своїх рецептів і плану."
+  ),
+  note(
+    "2026-12-31",
+    "new",
+    "languages",
+    "The app speaks English and Ukrainian, and a recipe can be read in either.",
+    "Застосунок говорить українською та англійською, і рецепт можна читати будь-якою з них."
+  ),
+  note(
+    "2026-12-31",
+    "new",
+    "desktop",
+    "On a computer every screen has a layout of its own.",
+    "На комп'ютері кожен екран має власне компонування."
+  ),
+  note(
+    "2026-12-31",
+    "new",
+    "profile-picture",
+    "You can set a picture of yourself.",
+    "Можна поставити своє фото профілю."
+  ),
+  note(
+    "2026-12-31",
+    "better",
+    "step-amounts",
+    "Each cooking step says how much of every ingredient it needs.",
+    "У кожному кроці видно, скільки якого інгредієнта потрібно."
+  ),
+  note(
+    "2026-12-31",
+    "fixed",
+    "chef-steady",
+    "The chef no longer freezes or repeats itself, and after Stop it answers only your new message.",
+    "Шеф більше не зависає й не повторюється, а після «Зупинити» відповідає лише на нове повідомлення."
+  ),
+  note(
+    "2026-12-31",
+    "fixed",
+    "silpo-matching",
+    "Silpo suggestions are the right products in the right amount, without a second brand or an extra pack.",
+    "Сільпо пропонує саме ті продукти й стільки, скільки треба, без зайвого бренду чи пачки."
+  )
+]

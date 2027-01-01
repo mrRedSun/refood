@@ -5,6 +5,8 @@ import { ChatSessionProvider } from "../features/chat/ChatSession.tsx"
 import { InstallCard } from "../features/install/InstallCard.tsx"
 import { PantryReports } from "../features/pantry/PantryReports.tsx"
 import { SilpoReturnNotice } from "../features/silpo/SilpoReturnNotice.tsx"
+import { UpdateBar, UpdateCard } from "../features/whatsNew/UpdateNotice.tsx"
+import { WhatsNewProvider } from "../features/whatsNew/WhatsNewContext.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { useMember } from "../session/Session.tsx"
 import { Sidebar } from "./desktop/Sidebar.tsx"
@@ -32,7 +34,9 @@ const Signed = ({ children }: { readonly children: ReactNode }) => {
     <NoticesProvider>
       <PantryReports />
       <KeptProvider>
-        <ChatSessionProvider member={member.id}>{children}</ChatSessionProvider>
+        <ChatSessionProvider member={member.id}>
+          <WhatsNewProvider>{children}</WhatsNewProvider>
+        </ChatSessionProvider>
       </KeptProvider>
     </NoticesProvider>
   )
@@ -70,6 +74,7 @@ export const Shell = () => {
           {/* The screen is a sheet of its own beside the navigation, which stays on the canvas. */}
           <div className="notice-motion mt-3 mr-3 mb-[calc(0.75rem+var(--notice-room,0px))] flex min-w-0 flex-1 flex-col overflow-clip rounded-sheet bg-surface shadow-floating">
             <OfflineNotice />
+            <UpdateBar />
             <SilpoReturnNotice />
             <main key={active} data-screen="" className="min-h-0 flex-1">
               <Outlet />
@@ -93,6 +98,7 @@ export const Shell = () => {
           <Outlet />
         </main>
       </div>
+      {page ? null : <UpdateCard />}
       {/* Profile has its own row for it, and one offer on a screen is enough. */}
       {page || active === "profile" ? null : <InstallCard />}
       {page ? null : (

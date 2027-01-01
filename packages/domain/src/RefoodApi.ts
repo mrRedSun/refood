@@ -14,6 +14,7 @@ import { ImportsGroup } from "./ImportApi.ts"
 import { PantryGroup } from "./PantryApi.ts"
 import { CheckpointsGroup, PlansGroup, ShoppingListsGroup } from "./PlanningApi.ts"
 import { SilpoGroup } from "./SilpoApi.ts"
+import { WhatsNewGroup } from "./WhatsNewApi.ts"
 
 /**
  * The `HttpApi` contract shared by `apps/api`, which serves it, and `apps/web`, which derives its
@@ -37,4 +38,5 @@ export class RefoodApi extends HttpApi.make("refood")
   .add(SilpoGroup)
   .add(MediaGroup)
   .add(AvatarsGroup)
-  .add(TelegramGroup) {}
+  .add(TelegramGroup)
+  .add(WhatsNewGroup) {}

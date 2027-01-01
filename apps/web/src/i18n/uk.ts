@@ -531,6 +531,17 @@ export const uk: Dictionary = {
     accept: "Встановити",
     later: "Не зараз"
   },
+  whatsNew: {
+    title: "Що нового",
+    tell: "Розповідати про зміни після оновлення",
+    kinds: { new: "Нове", better: "Стало краще", fixed: "Виправлено" },
+    all: "Усі зміни",
+    done: "Зрозуміло",
+    back: "Назад до профілю",
+    notSaved: "Не вдалося зберегти. Спробуйте ще раз.",
+    updated: "refood оновився",
+    reload: "Оновити"
+  },
   profile: {
     title: "Профіль",
     householdLine: (name, members) =>

@@ -3,6 +3,7 @@ import {
   HouseholdScope,
   InviteRepository,
   McpAuthRepository,
+  MemberRepository,
   TelegramLinkRepository
 } from "@refood/db"
 import {
@@ -159,6 +160,23 @@ export const TelegramHandlers = HttpApiBuilder.group(
   })
 )
 
+export const WhatsNewHandlers = HttpApiBuilder.group(
+  RefoodApi,
+  "whatsNew",
+  Effect.fn(function* (handlers) {
+    const members = yield* MemberRepository
+    return handlers
+      .handle("get", () => Effect.flatMap(Effect.service(CurrentMember), ({ id }) => members.whatsNew(id)))
+      .handle("change", ({ payload }) =>
+        Effect.gen(function* () {
+          const { id } = yield* CurrentMember
+          yield* members.changeWhatsNew(id, payload)
+          return HttpServerResponse.empty({ status: 204 })
+        })
+      )
+  })
+)
+
 /** The `HttpApi` routes, with their handlers and the session middleware. */
 export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
   Layer.provide([
@@ -173,7 +191,8 @@ export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
     TelegramHandlers,
     ChatHandlers,
     ImportHandlers,
-    SilpoHandlers
+    SilpoHandlers,
+    WhatsNewHandlers
   ]),
   Layer.provide(SessionAuthLive)
 )
