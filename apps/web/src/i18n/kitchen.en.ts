@@ -225,6 +225,7 @@ export const kitchenEn: KitchenStrings = {
     previewsFailed: "The photos didn't load.",
     none: "No freely licensed photos found. Upload your own or paste a link.",
     unavailable: (sources) => `Didn't answer: ${sources}.`,
+    englishOnly: (source) => `${source} is searched in English only.`,
     fromPixabay: "Photos provided by Pixabay",
     choose: (title) => `Use photo ${title}`,
     linkLabel: "Image link",

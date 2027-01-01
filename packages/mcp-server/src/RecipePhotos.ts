@@ -51,7 +51,7 @@ export class RecipePhotos extends Context.Service<
   RecipePhotos,
   {
     /** Everything the sources offer for a dish, and the sources that did not answer. */
-    readonly search: (dish: Dish) => Effect.Effect<PhotoSearchResult>
+    readonly search: (dish: Dish) => Effect.Effect<Pick<PhotoSearchResult, "candidates" | "unavailable">>
     /**
      * Stores an offered photo for the Household and hands it to `revise`. Its files are removed
      * again when that fails.

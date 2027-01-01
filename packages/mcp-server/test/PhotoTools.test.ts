@@ -89,7 +89,12 @@ const FakeSearch = Layer.effect(
         find: (dish) =>
           Effect.sync(() => {
             sources.searched.push(dish.title)
-            return { candidates: sources.files.map(candidate), unavailable: sources.silent, retryAfter: Duration.zero }
+            return {
+              candidates: sources.files.map(candidate),
+              unavailable: sources.silent,
+              englishOnly: [],
+              retryAfter: Duration.zero
+            }
           }),
         resolve: (wanted) =>
           sources.down

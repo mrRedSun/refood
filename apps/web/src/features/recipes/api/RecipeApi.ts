@@ -67,6 +67,8 @@ export interface PhotoOffer {
 export interface PhotoSearch {
   readonly offers: readonly PhotoOffer[]
   readonly unavailable: readonly PhotoSourceName[]
+  /** Not asked, because they search in English only. */
+  readonly englishOnly: readonly PhotoSourceName[]
 }
 
 export type PhotoPick =
@@ -215,7 +217,8 @@ const toPhotoSearch = (result: PhotoSearchResult): PhotoSearch => ({
       sourceUrl: Option.some(candidate.credit.sourceUrl)
     }
   })),
-  unavailable: result.unavailable
+  unavailable: result.unavailable,
+  englishOnly: result.englishOnly
 })
 
 export class RecipeApi extends Context.Service<RecipeApi, RecipeApiShape>()("@refood/web/RecipeApi") {

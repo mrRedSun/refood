@@ -27,6 +27,7 @@ import { MediaSettings, MediaStore, sniffImage } from "@refood/mcp-server"
 import { webAppContentSecurityPolicy } from "../src/http/WebApp.ts"
 import { MediaAccess } from "../src/media/MediaAccess.ts"
 import { hashToken } from "../src/Tokens.ts"
+import { type FakeTranslator, fakeTranslations, fakeTranslator } from "./support/FakeTranslations.ts"
 import { type FakeRecipeState, fakeRecipeAccess } from "./support/FakeRecipes.ts"
 import { addSession, emptyState, type FakeState } from "./support/Fakes.ts"
 import { appOrigin, makeTestApp, testSettings, UnusedOidc } from "./support/TestApp.ts"
@@ -118,6 +119,8 @@ const pixabayPhoto = {
   largeImageURL: "https://pixabay.com/get/invented-large_1280.jpg"
 }
 
+const roomy = { member: { capacity: 100, refillPerHour: 100 }, client: { capacity: 100, refillPerHour: 100 } }
+
 /** A search of Wikimedia Commons finds one file; every other source has nothing. */
 const fakeSources = (asked: URL[]) =>
   Layer.succeed(
@@ -172,7 +175,8 @@ const View = Schema.Struct({
 })
 const Found = Schema.Struct({
   candidates: Schema.Array(Schema.Struct({ ref: PhotoRef, thumbnailUrl: Schema.String })),
-  unavailable: Schema.Array(Schema.String)
+  unavailable: Schema.Array(Schema.String),
+  englishOnly: Schema.Array(Schema.String)
 })
 const Changes = Schema.Array(Schema.Struct({ _tag: Schema.String }))
 const Tagged = Schema.Struct({ _tag: Schema.String, reason: Schema.optional(Schema.String) })
@@ -199,7 +203,12 @@ const member = (state: FakeState, name: string, household: Option.Option<Househo
     return session
   })
 
-const setup = (served?: Uint8Array, pixabayKey: Option.Option<Redacted.Redacted> = Option.none()) =>
+const setup = (
+  served?: Uint8Array,
+  pixabayKey: Option.Option<Redacted.Redacted> = Option.none(),
+  translator = fakeTranslator(),
+  written: object = borshch
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const root = yield* fs.makeTempDirectoryScoped()
@@ -210,6 +219,7 @@ const setup = (served?: Uint8Array, pixabayKey: Option.Option<Redacted.Redacted>
     const settings = testSettings("https://auth.test")
     const fetcher = fakeFetch(image)
     const asked: URL[] = []
+    const kept = new Map<string, string>()
     const media = Layer.mergeAll(
       fakeMediaAccess(records),
       MediaStore.layer.pipe(
@@ -227,7 +237,10 @@ const setup = (served?: Uint8Array, pixabayKey: Option.Option<Redacted.Redacted>
             read: Effect.sync(() => new Map<string, number>()),
             keep: () => Effect.void
           }),
-          Layer.succeed(PhotoSourceAnswers, { read: () => Effect.succeedNone, keep: () => Effect.void }),
+          Layer.succeed(PhotoSourceAnswers, {
+            read: (request) => Effect.sync(() => Option.fromUndefinedOr(kept.get(request))),
+            keep: (request, answer) => Effect.sync(() => void kept.set(request, answer))
+          }),
           Layer.succeed(PhotoSearchSettings, {
             userAgent: "refood-test",
             theMealDbKey: Option.none(),
@@ -240,12 +253,13 @@ const setup = (served?: Uint8Array, pixabayKey: Option.Option<Redacted.Redacted>
     const app = yield* makeTestApp(state, UnusedOidc, "https://auth.test", {
       recipes: fakeRecipeAccess(recipes),
       media,
-      fetcher
+      fetcher,
+      translations: fakeTranslations(recipes, translator, roomy)
     })
     const home = HouseholdId.make(randomUUID())
     const olena = yield* member(state, "Olena", Option.some(home))
     const stranger = yield* member(state, "Taras", Option.some(HouseholdId.make(randomUUID())))
-    const recipe = yield* body(View, yield* app.request("POST", "/api/recipes", { session: olena, json: borshch }))
+    const recipe = yield* body(View, yield* app.request("POST", "/api/recipes", { session: olena, json: written }))
 
     const upload = (bytes: Uint8Array, basedOn = recipe.revisionId, session = olena) =>
       app.request("PUT", `/api/recipes/${recipe.id}/photo/file?basedOn=${basedOn}`, { session, bytes })
@@ -450,7 +464,6 @@ describe("Pixabay photos", () => {
             Effect.as(response)
           )
 
-        // The Recipe's own title is Ukrainian, which Pixabay is not sent.
         const found = yield* body(Found, yield* Effect.flatMap(search("?q=soup"), text))
         const offer = found.candidates.find((candidate) => candidate.ref._tag === "Pixabay")
         assert.isDefined(offer)
@@ -473,6 +486,89 @@ describe("Pixabay photos", () => {
         assert.deepStrictEqual(shown.image, pictured.image)
         assert.notInclude(answers.join(), key)
         assert.notInclude(answers.join(), "pixabay.com/get")
+      })
+    )
+  )
+})
+
+/** The picker of a Recipe, as one Member opens it. Pixabay is set up. */
+describe("the photo picker's search", () => {
+  const key = Option.some(Redacted.make("invented-pixabay-key"))
+  const pixabay = (asked: readonly URL[]) => asked.filter((url) => url.hostname === "pixabay.com")
+  const open = (translator: FakeTranslator, written?: object) =>
+    Effect.gen(function* () {
+      const { asked, search } = yield* setup(undefined, key, translator, written)
+      const look = (query?: string) => Effect.flatMap(search(query), (response) => body(Found, response))
+      return { asked, look }
+    })
+
+  it.live("searches a Ukrainian Recipe by its English name too, translated once and asked once", () =>
+    run(
+      Effect.gen(function* () {
+        const translator = { ...fakeTranslator(), english: "borscht" }
+        const { asked, look } = yield* open(translator)
+        const first = yield* look()
+        const second = yield* look()
+        for (const found of [first, second]) {
+          assert.include(
+            found.candidates.map(({ ref }) => ref._tag),
+            "Pixabay"
+          )
+          assert.deepStrictEqual(found.englishOnly, [])
+        }
+        assert.deepStrictEqual(
+          pixabay(asked).map((url) => url.searchParams.get("q")),
+          ["borscht"]
+        )
+        assert.deepStrictEqual(
+          translator.calls.map(({ to, text }) => [to, text]),
+          [["en", { title: "Борщ" }]]
+        )
+      })
+    )
+  )
+
+  it.live("searches an English Recipe and a Member's own words as they are, translating nothing", () =>
+    run(
+      Effect.gen(function* () {
+        const translator = fakeTranslator()
+        const { asked, look } = yield* open(translator, { ...borshch, title: "Borscht", locale: "en" })
+        yield* look()
+        assert.deepStrictEqual((yield* look("?q=%D1%81%D1%83%D0%BF")).englishOnly, ["pixabay"])
+        assert.deepStrictEqual(translator.calls, [])
+        assert.deepStrictEqual(
+          pixabay(asked).map((url) => url.searchParams.get("q")),
+          ["borscht"]
+        )
+      })
+    )
+  )
+
+  for (const [name, broken] of [
+    ["fails", { failing: true }],
+    ["does not answer in time", { hanging: true }]
+  ] as const) {
+    it.live(
+      `searches by the title alone when the translator ${name}`,
+      () =>
+        run(
+          Effect.gen(function* () {
+            const { asked, look } = yield* open({ ...fakeTranslator(), ...broken })
+            const found = yield* look()
+            assert.isNotEmpty(found.candidates)
+            assert.deepStrictEqual(found.englishOnly, ["pixabay"])
+            assert.deepStrictEqual(pixabay(asked), [])
+          })
+        ),
+      15_000
+    )
+  }
+
+  it.live("says nothing of English where Pixabay is not set up", () =>
+    run(
+      Effect.gen(function* () {
+        const { search } = yield* setup(undefined, Option.none(), { ...fakeTranslator(), failing: true })
+        assert.deepStrictEqual((yield* body(Found, yield* search())).englishOnly, [])
       })
     )
   )

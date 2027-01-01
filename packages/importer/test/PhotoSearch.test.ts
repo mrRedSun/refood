@@ -365,7 +365,12 @@ describe("PhotoSearch", () => {
       Option.none()
     )
     return Effect.gen(function* () {
-      assert.deepStrictEqual(yield* find(), { candidates: [], unavailable: [], retryAfter: Duration.zero })
+      assert.deepStrictEqual(yield* find(), {
+        candidates: [],
+        unavailable: [],
+        englishOnly: [],
+        retryAfter: Duration.zero
+      })
     }).pipe(Effect.provide(layer))
   })
 
@@ -997,7 +1002,8 @@ describe("PhotoSearch with a Pixabay key", () => {
   it.effect("sends no name that is only in Ukrainian, and cuts a long search to what Pixabay takes", () => {
     const { layer, requests } = withPixabay()
     return Effect.gen(function* () {
-      assert.deepStrictEqual((yield* findDish({ title: "Борщ" })).unavailable, [])
+      const skipped = yield* findDish({ title: "Борщ" })
+      assert.deepStrictEqual([skipped.unavailable, skipped.englishOnly], [[], ["pixabay"]])
       assert.deepStrictEqual(pixabayRequests(requests), [])
       yield* findDish({ title: "soup ".repeat(40) })
       assert.strictEqual(pixabayRequests(requests)[0]?.url.searchParams.get("q")?.length, 100)

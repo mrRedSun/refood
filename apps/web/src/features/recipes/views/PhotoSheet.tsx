@@ -124,7 +124,7 @@ const Results = ({
         </div>
       )
     case "Ready": {
-      const { offers, unavailable } = state.value
+      const { offers, unavailable, englishOnly } = state.value
       const shown = offers.filter((offer) => !broken.has(offer.photo.thumbnailUrl))
       const nothing = offers.length === 0 ? words.none : words.previewsFailed
       const retrying = retried === state.value
@@ -171,6 +171,11 @@ const Results = ({
             >
               {words.fromPixabay}
             </a>
+          ) : null}
+          {englishOnly.length > 0 ? (
+            <p className="text-footnote text-text-muted">
+              {words.englishOnly(englishOnly.map((source) => sourceNames[source]).join(", "))}
+            </p>
           ) : null}
           {unavailable.length > 0 ? (
             <p className="flex flex-wrap items-center gap-x-2 text-footnote text-text-muted">

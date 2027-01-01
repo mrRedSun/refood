@@ -147,7 +147,8 @@ describe("RecipeApi over /api/recipes/*", () => {
               }
             }
           ],
-          unavailable: ["openverse"]
+          unavailable: ["openverse"],
+          englishOnly: []
         }
       ],
       [`PUT /api/recipes/${recipeIds.syrnyky}/photo`]: [200, recipeJson],

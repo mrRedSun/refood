@@ -93,7 +93,9 @@ export type PhotoCandidate = typeof PhotoCandidate.Type
 /** What the finder found, and which sources did not answer. */
 export const PhotoSearchResult = Schema.Struct({
   candidates: Schema.Array(PhotoCandidate),
-  unavailable: Schema.Array(PhotoSourceName)
+  unavailable: Schema.Array(PhotoSourceName),
+  /** The sources that were not asked because they search in English only, and the search was not. */
+  englishOnly: Schema.Array(PhotoSourceName)
 })
 export type PhotoSearchResult = typeof PhotoSearchResult.Type
 
