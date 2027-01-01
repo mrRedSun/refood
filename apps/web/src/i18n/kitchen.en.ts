@@ -61,7 +61,10 @@ export const kitchenEn: KitchenStrings = {
     timed: (minutes) => `${formatNumber("en", minutes)} min on timers`,
     counted: (counted, total) =>
       `Counted ${String(counted)} of ${String(total)} ${pluralForm("en", total, { one: "ingredient", few: "ingredients", many: "ingredients", other: "ingredients" })}`,
-    uncounted: (names) => `No nutrition data for: ${names}.`,
+    uncounted: (names) => `Not counted: ${names}.`,
+    notCounted: (count) => `${countOf("en", count, { one: "ingredient", other: "ingredients" })} not counted`,
+    asListed: "Every amount is counted as listed, frying oil and marinades included.",
+    approximateHint: "≈ marks an estimate. Tap an ingredient to see what was estimated.",
     servings: (count) => countOf("en", count, { one: "serving", other: "servings" })
   },
   recipe: {
@@ -100,6 +103,19 @@ export const kitchenEn: KitchenStrings = {
     nutritionPer100g: "Per 100 g",
     nutritionLine: (kcal, protein, fat, carbs) =>
       `${kcal}\u00a0kcal · protein ${protein}\u00a0g · fat ${fat}\u00a0g · carbs ${carbs}\u00a0g`,
+    estimate: {
+      variety: (food) => `Approximate: counted as ${food}`,
+      pieceWeight: () => "Approximate: by the usual weight of one",
+      spoonMeasure: () => "Approximate: by the usual weight of a spoon or cup",
+      amount: () => "Approximate: the amount itself is an estimate",
+      toTaste: () => "Approximate: no weight, counted as next to nothing"
+    },
+    uncountedLine: {
+      noFood: "Not counted: no data for this food",
+      noWeight: "Not counted: its weight isn’t known",
+      noAmount: "Not counted: no amount given"
+    },
+    figuresFrom: { Usda: "Figures: USDA FoodData Central", Typical: "Figures: usual values for this product" },
     optional: "optional",
     stepNumber: (position) => `Step ${String(position)}`,
     handsOnLabel: "hands-on",

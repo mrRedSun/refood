@@ -1,4 +1,4 @@
-import { servingTotal, type MacroTotal, type RecipeContent } from "@refood/domain"
+import { referenceFoods, servingTotal, type MacroTotal, type RecipeContent } from "@refood/domain"
 import { Option, Schema } from "effect"
 import type { RecipeRecord } from "../api/RecipeApi.ts"
 
@@ -17,23 +17,16 @@ export const timedMinutes = (content: RecipeContent): Option.Option<number> => {
   return seconds === 0 ? Option.none() : Option.some(Math.ceil(seconds / 60))
 }
 
-/** Nutrition of one serving, or none when nothing in the Recipe can be counted. */
-export const perServing = (content: RecipeContent): Option.Option<MacroTotal> => {
-  const total = servingTotal(content)
-  return total.totals.kcal === 0 && total._tag === "Partial" ? Option.none() : Option.some(total)
-}
+/**
+ * Nutrition of one serving, or none for a Recipe that lists nothing. What cannot be counted leaves a
+ * lower bound that says so.
+ */
+export const perServing = (content: RecipeContent): Option.Option<MacroTotal> =>
+  content.ingredients.length === 0 ? Option.none() : Option.some(servingTotal(content, referenceFoods))
 
 /** How many of a Recipe's ingredients its nutrition counts. */
 export const countedIngredients = (content: RecipeContent, total: MacroTotal): number =>
   content.ingredients.length - (total._tag === "Partial" ? total.missing.length : 0)
-
-/** Whether fewer than half of the ingredients are counted, so that the total would mislead. */
-export const mostlyUncounted = (content: RecipeContent, total: MacroTotal): boolean =>
-  countedIngredients(content, total) * 2 < content.ingredients.length
-
-/** Nutrition of one serving, when enough of the Recipe is counted for the figures to mean anything. */
-export const knownServing = (content: RecipeContent): Option.Option<MacroTotal> =>
-  Option.filter(perServing(content), (total) => !mostlyUncounted(content, total))
 
 /** How long a Recipe takes: its total time, or what its step timers add up to when it states none. */
 export const takesMinutes = (content: RecipeContent): Option.Option<number> =>
@@ -42,11 +35,11 @@ export const takesMinutes = (content: RecipeContent): Option.Option<number> =>
 const passes = (recipe: RecipeRecord, filter: LibraryFilter): boolean => {
   switch (filter) {
     case "protein":
-      return Option.exists(knownServing(recipe.content), (total) => total.totals.proteinG >= highProteinG)
+      return Option.exists(perServing(recipe.content), (total) => total.totals.proteinG >= highProteinG)
     case "light":
       // A partial total is only a floor, so it cannot show that a serving is light.
       return Option.exists(
-        knownServing(recipe.content),
+        perServing(recipe.content),
         (total) => total._tag === "Complete" && total.totals.kcal < lightKcal
       )
     case "quick":

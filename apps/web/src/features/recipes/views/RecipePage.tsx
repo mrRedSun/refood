@@ -42,6 +42,8 @@ export interface PageAction {
 export interface RecipePageProps {
   /** The content at the servings on screen, in the language on screen. */
   readonly content: RecipeContent
+  /** The Recipe as written, not its translation, at the servings on screen: what nutrition is counted from. */
+  readonly counted: RecipeContent
   /** The servings the Recipe is written for. */
   readonly writtenServings: Servings
   readonly onServings: (servings: number) => void
@@ -96,7 +98,7 @@ const Ingredients = ({ page, chosen }: { readonly page: RecipePageProps; readonl
           onChange={page.onServings}
         />
       </div>
-      <IngredientList content={content} chosen={chosen} />
+      <IngredientList content={content} counted={page.counted} chosen={chosen} />
     </section>
   )
 }
@@ -202,13 +204,13 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
       </header>
       <div className="flex flex-col gap-9 px-5 pt-5">
         <div data-hero="facts" className="flex flex-col gap-3.5">
-          <Facts content={content} />
+          <Facts content={content} counted={page.counted} />
           <TimeLine content={content} chosen={chosen.chosen} onStep={toStep} />
           {page.status}
         </div>
         <Ingredients page={page} chosen={chosen} />
         <Method page={page} chosen={chosen} />
-        <Notes content={content} photo={photo} />
+        <Notes content={content} counted={page.counted} photo={photo} />
       </div>
       <div
         aria-hidden="true"
@@ -298,7 +300,7 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
             </h1>
             <Lead page={page} className="text-body text-text-muted" />
             <div data-hero="facts">
-              <Facts content={content} />
+              <Facts content={content} counted={page.counted} />
             </div>
             {page.status}
           </div>
@@ -315,7 +317,7 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
           </div>
           <Method page={page} chosen={chosen} />
           <div data-notes="" className="col-start-2 xl:col-start-auto xl:pt-2">
-            <Notes content={content} photo={photo} />
+            <Notes content={content} counted={page.counted} photo={photo} />
           </div>
         </div>
       </article>

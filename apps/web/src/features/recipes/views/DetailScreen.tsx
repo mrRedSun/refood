@@ -72,6 +72,7 @@ const Previewed = ({
       </p>
       <RecipePage
         content={content}
+        counted={content}
         writtenServings={content.servings}
         onServings={nothing}
         photo={photo}

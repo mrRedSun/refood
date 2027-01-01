@@ -1,4 +1,4 @@
-import type { RecipeId, WeekView } from "@refood/domain"
+import { type RecipeId, type WeekView, energyFigure, uncountedLines } from "@refood/domain"
 import { Option } from "effect"
 import { useMemo } from "react"
 import type { MacroTotalView, RecipeSummary, Week } from "../../api/planApi.ts"
@@ -8,13 +8,28 @@ import { SlotSheet } from "./SlotSheet.tsx"
 import type { WeekEditor } from "./useWeekEditor.ts"
 
 export const Totals = ({ total }: { readonly total: MacroTotalView }) => {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   return (
     <span className="block text-footnote tabular-nums text-text-muted">
-      <span className="font-semibold text-text">{t.plan.energy(Math.round(total.totals.kcal))}</span>
-      {" · "}
-      {t.plan.macros(Math.round(total.totals.proteinG), Math.round(total.totals.fatG), Math.round(total.totals.carbsG))}
-      {total._tag === "Partial" ? <span className="block">{t.plan.partial}</span> : null}
+      {Option.match(energyFigure(locale, total), {
+        onNone: () => null,
+        onSome: (figure) => (
+          <>
+            <span className="font-semibold text-text">
+              {figure} {t.kitchen.facts.kcal}
+            </span>
+            {" · "}
+            {t.plan.macros(
+              Math.round(total.totals.proteinG),
+              Math.round(total.totals.fatG),
+              Math.round(total.totals.carbsG)
+            )}
+          </>
+        )
+      })}
+      {uncountedLines(total) === 0 ? null : (
+        <span className="block">{t.kitchen.facts.notCounted(uncountedLines(total))}</span>
+      )}
     </span>
   )
 }

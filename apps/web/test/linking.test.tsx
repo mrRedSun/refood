@@ -83,7 +83,7 @@ const Parts = () => {
   const chosen = useChosen()
   return (
     <I18nProvider locale="en">
-      <IngredientList content={content} chosen={chosen} />
+      <IngredientList content={content} counted={content} chosen={chosen} />
       <MethodList content={content} chosen={chosen} timerKey="test" writtenFor={Option.none()} />
     </I18nProvider>
   )
@@ -145,43 +145,58 @@ describe("the ingredients and method of a Recipe", () => {
     expect(eggs.getAttribute("aria-expanded")).toBe("true")
     expect(within(eggs).getByText("Instead: tofu")).toBeDefined()
     expect(within(eggs).getByText("Weight: 150 g")).toBeDefined()
-    expect(within(eggs).queryByText(/Nutrition/)).toBeNull()
+    // 150 g as stated, so nothing of it is an estimate.
+    expect(within(eggs).getByText("Nutrition: 215 kcal · protein 19 g · fat 14 g · carbs 1 g")).toBeDefined()
+    expect(within(eggs).getByText("Figures: USDA FoodData Central")).toBeDefined()
+    expect(within(eggs).queryByText(/Approximate/)).toBeNull()
     expect(marked("Eggs")).toBe(true)
     await user.keyboard("{Escape}")
     expect(marked("Eggs")).toBe(false)
 
     await user.pointer({ keys: "[TouchA]", target: screen.getByRole("button", { name: "butter\u00a010\u00a0g" }) })
-    expect(marked("10 g Butter")).toBe(true)
+    // Pinned, the row is named by its figures too.
+    expect(screen.getByRole("button", { name: /^10 g Butter/ }).querySelector(".marker")).not.toBeNull()
   })
 })
 
 describe("the facts under a title", () => {
-  const counted = (known: number) =>
+  const omelette = (names: readonly string[]) =>
     Schema.decodeUnknownSync(RecipeContent)({
       title: "Omelette",
       locale: "en",
       servings: 2,
-      ingredients: ["Eggs", "Butter", "Salt"].map((name, index) => ({
+      ingredients: names.map((name) => ({
         name,
         amount: { quantity: 100, unit: "g" },
         confidence: null,
         grams: null,
-        nutrition: index < known ? { kcal: 100, proteinG: 1, fatG: 1, carbsG: 1 } : null
+        nutrition: null
       })),
       steps: []
     })
-  const show = (nutrition: number) =>
+  const show = (names: readonly string[]) => {
+    const content = omelette(names)
     render(
       <I18nProvider locale="en">
-        <Facts content={counted(nutrition)} />
+        <Facts content={content} counted={content} />
       </I18nProvider>
     )
+  }
+  const facts = (): readonly string[] => screen.getAllByRole("listitem").map((item) => item.textContent.trim())
 
-  it("leave the calories out when fewer than half of the ingredients are counted", () => {
-    show(1)
-    expect(screen.queryByText("kcal")).toBeNull()
+  it("say how many ingredients a lower bound leaves out, and never show nothing", () => {
+    show(["Butter", "Stardust"])
+    expect(facts()).toEqual(["359+ kcal", "1 ingredient not counted"])
     cleanup()
-    show(2)
-    expect(screen.getByText("kcal")).toBeDefined()
+    show(["Stardust", "Moonmilk"])
+    expect(facts()).toEqual(["2 ingredients not counted"])
+    cleanup()
+  })
+
+  it("mark a total with an estimate in it", () => {
+    // Milk of no stated fat content is counted as a typical one.
+    show(["Milk"])
+    expect(facts()).toEqual(["≈\u00a031 kcal"])
+    cleanup()
   })
 })

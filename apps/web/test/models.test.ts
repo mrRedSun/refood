@@ -100,18 +100,17 @@ describe("the library", () => {
   it("narrows by every selected filter", () => {
     expect(filterRecipes([syrnyky, borshch], ["protein"])).toEqual([syrnyky])
     expect(filterRecipes([syrnyky, borshch], ["photo", "quick"])).toEqual([syrnyky])
-    // A partial total is only a floor, so it does not count as light.
-    expect(filterRecipes([syrnyky, borshch], ["light"])).toEqual([])
+    // An approximate total counts as light; syrnyky have a spoon of sugar in them.
+    expect(filterRecipes([syrnyky, borshch], ["light"])).toEqual([syrnyky])
   })
 
-  it("does not match a Recipe whose nutrition is mostly unknown", () => {
-    // Plenty of protein, but counted from one ingredient of three.
+  it("takes a partial total as a floor: enough protein counts, and light never does", () => {
     const content = Schema.decodeUnknownSync(RecipeContent)({
       title: "Stew",
       locale: "en",
       servings: 1,
       totalMinutes: 120,
-      ingredients: ["Beef", "Onion", "Salt"].map((name, index) => ({
+      ingredients: ["Beef", "Stardust"].map((name, index) => ({
         name,
         amount: { quantity: 200, unit: "g" },
         confidence: null,
@@ -121,7 +120,8 @@ describe("the library", () => {
       steps: [{ text: "Fry.", timerSeconds: 300 }]
     })
     const stew = { ...borshch, content }
-    expect(filterRecipes([stew], ["protein"])).toEqual([])
+    expect(filterRecipes([stew], ["protein"])).toEqual([stew])
+    expect(filterRecipes([stew], ["light"])).toEqual([])
     // Its total time counts, not the shorter sum of its timers.
     expect(filterRecipes([stew], ["quick"])).toEqual([])
   })

@@ -1,4 +1,11 @@
-import { ingredientTotals, type Ingredient, type RecipeContent } from "@refood/domain"
+import {
+  ingredientNutrition,
+  referenceFoods,
+  type Ingredient,
+  type NutritionTotals,
+  type RecipeContent,
+  figureText
+} from "@refood/domain"
 import { Check, cx, Icon } from "@refood/ui"
 import { Option } from "effect"
 import { useI18n } from "../../../i18n/I18n.tsx"
@@ -15,18 +22,41 @@ export interface Ticking {
 
 const weightUnits = new Set(["g", "kg"])
 
-/** What else the Recipe knows about an ingredient, shown under the chosen one. Nothing is filled in. */
+/**
+ * What else is known about an ingredient, shown under the chosen one: what the Recipe says, and what
+ * it is counted with, saying what of that is an estimate.
+ */
 const useDetails = () => {
   const { t, locale } = useI18n()
   const words = t.kitchen.cards
-  const nutritionText = (values: { kcal: number; proteinG: number; fatG: number; carbsG: number }) =>
+  const nutritionText = (values: NutritionTotals, approximate: boolean) =>
     words.nutritionLine(
-      formatNumber(locale, Math.round(values.kcal)),
+      figureText(locale, values.kcal, approximate),
       formatNumber(locale, Math.round(values.proteinG)),
       formatNumber(locale, Math.round(values.fatG)),
       formatNumber(locale, Math.round(values.carbsG))
     )
-  return (content: RecipeContent, index: number, ingredient: Ingredient): readonly string[] => {
+  /** The lines on the figures of the ingredient as written, which the one on screen may translate. */
+  const figures = (written: Ingredient): readonly string[] => {
+    const found = ingredientNutrition(written, referenceFoods)
+    if (found._tag === "Uncounted") {
+      return [
+        ...Option.match(written.nutrition, {
+          onNone: () => [],
+          onSome: (per100g) => [`${words.nutritionPer100g}: ${nutritionText(per100g, false)}`]
+        }),
+        words.uncountedLine[found.reason]
+      ]
+    }
+    const { source, totals, estimates } = found
+    const food = source._tag === "Food" ? source.food[locale][0] : written.name
+    return [
+      `${words.nutritionForAmount}: ${nutritionText(totals, estimates.length > 0)}`,
+      ...estimates.map((estimate) => words.estimate[estimate](food)),
+      ...(source._tag === "Food" ? [words.figuresFrom[source.food.source._tag]] : [])
+    ]
+  }
+  return (content: RecipeContent, index: number, ingredient: Ingredient, written: Ingredient): readonly string[] => {
     const perStep = content.steps.flatMap((step, position) =>
       (step.uses ?? []).flatMap((use) =>
         use.ingredient === index && use.amount !== undefined
@@ -42,14 +72,7 @@ const useDetails = () => {
       lines.push(`${words.substitutes}: ${ingredient.substitutes.join(", ")}`)
     }
     if (ingredient.asWritten !== undefined) lines.push(`${words.source}: ${ingredient.asWritten}`)
-    Option.match(ingredientTotals(ingredient), {
-      onSome: (totals) => lines.push(`${words.nutritionForAmount}: ${nutritionText(totals)}`),
-      onNone: () => {
-        if (Option.isSome(ingredient.nutrition)) {
-          lines.push(`${words.nutritionPer100g}: ${nutritionText(ingredient.nutrition.value)}`)
-        }
-      }
-    })
+    lines.push(...figures(written))
     if (Option.isSome(ingredient.confidence)) {
       const { level, label, detail } = confidenceText(t, ingredient.confidence.value)
       // An unverified amount says so whether or not it is chosen.
@@ -77,12 +100,14 @@ const Amount = ({ ingredient }: { readonly ingredient: Ingredient }) => {
 
 const Row = ({
   content,
+  written,
   index,
   ingredient,
   chosen,
   ticking
 }: {
   readonly content: RecipeContent
+  readonly written: Ingredient
   readonly index: number
   readonly ingredient: Ingredient
   readonly chosen: Chosen
@@ -122,7 +147,7 @@ const Row = ({
             </span>
           ) : null}
           {pinned
-            ? details(content, index, ingredient).map((line) => (
+            ? details(content, index, ingredient, written).map((line) => (
                 <span key={line} className="block text-footnote text-text-muted">
                   {line}
                 </span>
@@ -161,10 +186,13 @@ const Row = ({
 /** The ingredients of a Recipe at the servings on screen: amount and name in two columns. */
 export const IngredientList = ({
   content,
+  counted,
   chosen,
   ticking
 }: {
   readonly content: RecipeContent
+  /** What the nutrition is counted from: the Recipe as written, at the servings on screen. */
+  readonly counted: RecipeContent
   readonly chosen: Chosen
   readonly ticking?: Ticking
 }) => (
@@ -181,6 +209,7 @@ export const IngredientList = ({
             <Row
               key={index}
               content={content}
+              written={counted.ingredients[index] ?? ingredient}
               index={index}
               ingredient={ingredient}
               chosen={chosen}

@@ -1,4 +1,12 @@
-import type { ImportAsk, ImportFailure, ImportStage, PositiveQuantity, Heat, RecipeDetail } from "@refood/domain"
+import type {
+  Estimate,
+  Heat,
+  ImportAsk,
+  ImportFailure,
+  ImportStage,
+  PositiveQuantity,
+  RecipeDetail
+} from "@refood/domain"
 
 /** Strings of the Recipes tab and Guided Cooking Mode. `Dictionary` holds them under `kitchen`. */
 export interface KitchenStrings {
@@ -59,6 +67,11 @@ export interface KitchenStrings {
     readonly timed: (minutes: number) => string
     readonly counted: (counted: number, total: number) => string
     readonly uncounted: (names: string) => string
+    /** Beside a total that is a lower bound. */
+    readonly notCounted: (count: number) => string
+    /** What the figures count, under a Recipe's serving. */
+    readonly asListed: string
+    readonly approximateHint: string
     readonly servings: (count: number) => string
   }
   readonly recipe: {
@@ -96,7 +109,12 @@ export interface KitchenStrings {
     readonly source: string
     readonly nutritionForAmount: string
     readonly nutritionPer100g: string
+    /** `kcal` may carry its mark of approximation. */
     readonly nutritionLine: (kcal: string, protein: string, fat: string, carbs: string) => string
+    /** Why an ingredient's figures are approximate; `food` is the food they are counted as. */
+    readonly estimate: Readonly<Record<Estimate, (food: string) => string>>
+    readonly uncountedLine: Readonly<Record<"noFood" | "noWeight" | "noAmount", string>>
+    readonly figuresFrom: Readonly<Record<"Usda" | "Typical", string>>
     readonly optional: string
     readonly stepNumber: (position: number) => string
     /** After a duration, as in "25 min hands-on". */

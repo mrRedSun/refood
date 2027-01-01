@@ -75,10 +75,10 @@ export class SilpoCartDown extends Schema.TaggedError<SilpoCartDown>()(
   { httpApiStatus: 503 }
 ) {}
 
-/** A nutrition total, marked partial when something in it has no data. */
+/** A nutrition total, marked partial when something in it is not counted, and approximate when it holds an estimate. */
 export const MacroTotalView = Schema.TaggedUnion({
-  Complete: { totals: NutritionTotals },
-  Partial: { totals: NutritionTotals, missing: Schema.Array(Schema.String) }
+  Complete: { totals: NutritionTotals, approximate: Schema.Boolean },
+  Partial: { totals: NutritionTotals, approximate: Schema.Boolean, missing: Schema.Array(Schema.String) }
 })
 
 /**

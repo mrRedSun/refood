@@ -1,4 +1,4 @@
-import { Meal, type MealSlot, type WeekView } from "@refood/domain"
+import { Meal, type MealSlot, type WeekView, energyFigure, uncountedLines } from "@refood/domain"
 import { ChefHat, cx, Icon, Plus } from "@refood/ui"
 import { Option } from "effect"
 import { useMemo, useState } from "react"
@@ -11,14 +11,33 @@ import { writeFor, type Carried } from "./placing.ts"
 import type { WeekEditor } from "./useWeekEditor.ts"
 import { isToday } from "./week.ts"
 
+/** A total's calories in a few words, and how many ingredients it lacks. */
+const Energy = ({ total }: { readonly total: MacroTotalView }) => {
+  const { t, locale } = useI18n()
+  return (
+    <>
+      {Option.match(energyFigure(locale, total), {
+        onNone: () => null,
+        onSome: (figure) => (
+          <span className="block">
+            {figure} {t.kitchen.facts.kcal}
+          </span>
+        )
+      })}
+      {uncountedLines(total) === 0 ? null : (
+        <span className="block font-normal text-text-muted">{t.kitchen.facts.notCounted(uncountedLines(total))}</span>
+      )}
+    </>
+  )
+}
+
 const DayTotals = ({ total }: { readonly total: MacroTotalView }) => {
   const { t } = useI18n()
-  const { kcal, proteinG, fatG, carbsG } = total.totals
+  const { proteinG, fatG, carbsG } = total.totals
   return (
     <span className="block text-caption font-normal tabular-nums text-text-muted">
       <span className="block font-semibold text-text">
-        {total._tag === "Partial" ? "≥ " : ""}
-        {t.plan.energy(Math.round(kcal))}
+        <Energy total={total} />
       </span>
       {/* A narrow column breaks between two macros, never inside one. */}
       <span className="flex flex-wrap gap-x-2">
@@ -236,9 +255,7 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
                             {t.plan.servingsCount(slot.servings)}
                             {Option.match(macros, {
                               onNone: () => null,
-                              onSome: (total) => (
-                                <span className="block">{t.plan.energy(Math.round(total.totals.kcal))}</span>
-                              )
+                              onSome: (total) => <Energy total={total} />
                             })}
                           </span>
                         </button>

@@ -1,3 +1,4 @@
+import { energyFigure, uncountedLines } from "@refood/domain"
 import { BookOpen, Button, Chip, CloudOff, Plus, RecipeCard, RotateCcw, Search, Skeleton } from "@refood/ui"
 import { Option } from "effect"
 import { motion } from "motion/react"
@@ -6,10 +7,9 @@ import { useRouter } from "@tanstack/react-router"
 import { useKept } from "../../../app/transitions/kept.tsx"
 import { leaveFrom, travelMark } from "../../../app/transitions/travel.ts"
 import { useI18n } from "../../../i18n/I18n.tsx"
-import { formatNumber } from "../../../i18n/plural.ts"
 import type { RecipeRecord } from "../api/RecipeApi.ts"
 import { useMinutesText } from "../parts/Facts.tsx"
-import { filterRecipes, knownServing, libraryFilters, takesMinutes, type LibraryFilter } from "../model/library.ts"
+import { filterRecipes, libraryFilters, perServing, takesMinutes, type LibraryFilter } from "../model/library.ts"
 import { AddRecipeSheet } from "./AddRecipeSheet.tsx"
 import { failureText, type ViewFailure } from "./shared.tsx"
 import type { Library } from "./useLibrary.ts"
@@ -47,13 +47,12 @@ const useDetails = () => {
   const minutes = useMinutesText()
   return (recipe: RecipeRecord): readonly string[] => [
     ...Option.match(takesMinutes(recipe.content), { onNone: () => [], onSome: (value) => [minutes(value)] }),
-    ...Option.match(knownServing(recipe.content), {
+    ...Option.match(perServing(recipe.content), {
       onNone: () => [],
-      onSome: ({ _tag, totals }) => {
-        // A partial total is a floor, and says so.
-        const floor = _tag === "Partial" ? "≥ " : ""
-        return [`${floor}${formatNumber(locale, Math.round(totals.kcal))} ${t.kitchen.facts.kcal}`]
-      }
+      onSome: (total) => [
+        ...Option.toArray(Option.map(energyFigure(locale, total), (figure) => `${figure} ${t.kitchen.facts.kcal}`)),
+        ...(uncountedLines(total) === 0 ? [] : [t.kitchen.facts.notCounted(uncountedLines(total))])
+      ]
     })
   ]
 }

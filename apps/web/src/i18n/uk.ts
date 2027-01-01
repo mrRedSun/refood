@@ -243,10 +243,8 @@ export const uk: Dictionary = {
     planView: "Страви",
     shoppingView: "Покупки",
     meals: { breakfast: "Сніданок", lunch: "Обід", dinner: "Вечеря", snack: "Перекус" },
-    energy: (kcal) => `${formatNumber("uk", kcal)} ккал`,
     macros: (protein, fat, carbs) =>
       `Б ${formatNumber("uk", protein)} · Ж ${formatNumber("uk", fat)} · В ${formatNumber("uk", carbs)} г`,
-    partial: "Неповний підсумок: для частини інгредієнтів немає даних",
     weekTotal: "Увесь тиждень",
     targets: "Цілі домогосподарства",
     noTargets: "Цілей не задано",

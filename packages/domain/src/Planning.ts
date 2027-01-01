@@ -1,4 +1,5 @@
 import { Option } from "effect"
+import type { FoodLookup } from "./Foods.ts"
 import type { RecipeId } from "./Ids.ts"
 import { combine, MacroTotal, type NutritionTotals, servingMacros, zeroTotals } from "./Macros.ts"
 import { PositiveQuantity } from "./Quantity.ts"
@@ -65,7 +66,7 @@ export interface PlanMacros {
  * counts as a partial total naming that Recipe, so no total hides it. These are totals for the
  * whole Household, not per person.
  */
-export const planMacros = (slots: readonly MealSlot[], recipeOf: RecipeLookup): PlanMacros => {
+export const planMacros = (slots: readonly MealSlot[], recipeOf: RecipeLookup, foods: FoodLookup): PlanMacros => {
   const bySlot = new Map<MealSlot["id"], MacroTotal>()
   for (const slot of inOrder(slots)) {
     if (Option.isNone(slot.recipeId)) {
@@ -76,9 +77,10 @@ export const planMacros = (slots: readonly MealSlot[], recipeOf: RecipeLookup): 
     bySlot.set(
       slot.id,
       Option.match(recipe, {
-        onNone: () => MacroTotal.cases.Partial.make({ totals: zeroTotals, missing: [`recipe ${recipeId}`] }),
+        onNone: () =>
+          MacroTotal.cases.Partial.make({ totals: zeroTotals, approximate: false, missing: [`recipe ${recipeId}`] }),
         onSome: ({ content, macroOverride }) =>
-          servingMacros(content, macroOverride, PositiveQuantity.make(slot.servings))
+          servingMacros(content, macroOverride, foods, PositiveQuantity.make(slot.servings))
       })
     )
   }

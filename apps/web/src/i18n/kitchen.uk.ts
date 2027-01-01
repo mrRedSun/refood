@@ -63,7 +63,11 @@ export const kitchenUk: KitchenStrings = {
     timed: (minutes) => `${formatNumber("uk", minutes)} хв за таймерами`,
     counted: (counted, total) =>
       `Пораховано ${String(counted)} з ${String(total)} ${pluralForm("uk", total, { one: "інгредієнта", few: "інгредієнтів", many: "інгредієнтів", other: "інгредієнтів" })}`,
-    uncounted: (names) => `Немає даних про поживність: ${names}.`,
+    uncounted: (names) => `Не враховано: ${names}.`,
+    notCounted: (count) =>
+      `Не враховано ${countOf("uk", count, { one: "інгредієнт", few: "інгредієнти", many: "інгредієнтів", other: "інгредієнта" })}`,
+    asListed: "Кількості враховано повністю, як у списку, разом з олією для смаження й маринадом.",
+    approximateHint: "≈ означає приблизну оцінку. Торкніться інгредієнта, щоб побачити, що саме оцінено.",
     servings: (count) => countOf("uk", count, servings)
   },
   recipe: {
@@ -102,6 +106,19 @@ export const kitchenUk: KitchenStrings = {
     nutritionPer100g: "На 100 г",
     nutritionLine: (kcal, protein, fat, carbs) =>
       `${kcal}\u00a0ккал · білки ${protein}\u00a0г · жири ${fat}\u00a0г · вуглеводи ${carbs}\u00a0г`,
+    estimate: {
+      variety: (food) => `Приблизно: враховано як «${food}»`,
+      pieceWeight: () => "Приблизно: за звичайною вагою однієї штуки",
+      spoonMeasure: () => "Приблизно: за звичайною вагою ложки чи склянки",
+      amount: () => "Приблизно: сама кількість є оцінкою",
+      toTaste: () => "Приблизно: без ваги, враховано як майже нуль"
+    },
+    uncountedLine: {
+      noFood: "Не враховано: немає даних про цей продукт",
+      noWeight: "Не враховано: невідома вага",
+      noAmount: "Не враховано: не вказано кількість"
+    },
+    figuresFrom: { Usda: "Дані: USDA FoodData Central", Typical: "Дані: типові значення для цього продукту" },
     optional: "за бажанням",
     stepNumber: (position) => `Крок ${String(position)}`,
     handsOnLabel: "роботи",

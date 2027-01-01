@@ -1,6 +1,8 @@
 import { Option, Schema } from "effect"
+import type { Food, FoodLookup, FoodMatch } from "./Foods.ts"
+import type { Locale } from "./Locale.ts"
 import type { NutritionPer100g } from "./Nutrition.ts"
-import { dimensionOf, PositiveQuantity, toBase } from "./Quantity.ts"
+import { dimensionOf, PositiveQuantity, toBase, type Unit } from "./Quantity.ts"
 import type { Ingredient, RecipeContent } from "./Recipe.ts"
 
 const NonNegative = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))
@@ -16,11 +18,13 @@ export type NutritionTotals = typeof NutritionTotals.Type
 
 /**
  * A total computed from ingredients. A `Partial` total names the ingredients it could not count,
- * because they lack nutrition data or a weight, so no screen can show it as complete.
+ * because their food or weight is not known, so it is a lower bound and no screen can show it as
+ * complete. An `approximate` one holds an estimate: a typical weight or variety, or an amount that
+ * was guessed or left out.
  */
 export const MacroTotal = Schema.TaggedUnion({
-  Complete: { totals: NutritionTotals },
-  Partial: { totals: NutritionTotals, missing: Schema.NonEmptyArray(Schema.String) }
+  Complete: { totals: NutritionTotals, approximate: Schema.Boolean },
+  Partial: { totals: NutritionTotals, approximate: Schema.Boolean, missing: Schema.NonEmptyArray(Schema.String) }
 })
 export type MacroTotal = typeof MacroTotal.Type
 
@@ -43,8 +47,8 @@ export const scaleTotals = (totals: NutritionTotals, factor: number): NutritionT
 const ofWeight = (nutrition: NutritionPer100g, grams: number): NutritionTotals => scaleTotals(nutrition, grams / 100)
 
 /**
- * The weight an ingredient line stands for: its amount when that is a mass, otherwise the weight
- * stored with it. A volume is not turned into grams, since that needs a density.
+ * The weight an ingredient line states: its amount when that is a mass, otherwise the weight stored
+ * with it.
  */
 export const ingredientGrams = (ingredient: Ingredient): Option.Option<number> => {
   const fromAmount = Option.flatMap(ingredient.amount, (amount) =>
@@ -53,72 +57,224 @@ export const ingredientGrams = (ingredient: Ingredient): Option.Option<number> =
   return Option.orElse(fromAmount, () => ingredient.grams)
 }
 
-/** The nutrition of one ingredient line, or none when it has no nutrition data or no weight. */
-export const ingredientTotals = (ingredient: Ingredient): Option.Option<NutritionTotals> =>
-  Option.flatMap(ingredient.nutrition, (nutrition) =>
-    Option.map(ingredientGrams(ingredient), (grams) => ofWeight(nutrition, grams))
-  )
+/** What makes an ingredient's figures approximate. */
+export type Estimate =
+  /** The line leaves the food's variety or state open. */
+  | "variety"
+  /** A typical weight of one piece was taken. */
+  | "pieceWeight"
+  /** A spoon or a cup was weighed. */
+  | "spoonMeasure"
+  /** The amount itself was guessed from the imported material. */
+  | "amount"
+  /** No amount, of something whose pinch holds next to nothing. */
+  | "toTaste"
 
-const totalOf = (totals: NutritionTotals, missing: readonly string[]): MacroTotal => {
+/** Whose figures an ingredient is counted with: its own, or its food's. */
+export type FigureSource = { readonly _tag: "Written" } | { readonly _tag: "Food"; readonly food: Food }
+
+export type IngredientNutrition =
+  | {
+      readonly _tag: "Counted"
+      readonly totals: NutritionTotals
+      readonly source: FigureSource
+      readonly estimates: readonly Estimate[]
+    }
+  | {
+      readonly _tag: "Uncounted"
+      /** No food goes by this name, or its weight is not known, or the line states no amount. */
+      readonly reason: "noFood" | "noWeight" | "noAmount"
+    }
+
+interface Weighed {
+  readonly grams: number
+  readonly estimates: readonly Estimate[]
+}
+
+const spoons: ReadonlySet<Unit> = new Set(["tsp", "tbsp", "cup", "glass"])
+
+/** The weight of a line, by what it states and else by what is known of its food. */
+const weigh = (ingredient: Ingredient, food: Option.Option<Food>): Option.Option<Weighed> => {
+  const stated = Option.map(ingredientGrams(ingredient), (grams): Weighed => ({ grams, estimates: [] }))
+  return Option.orElse(stated, () =>
+    Option.flatMap(Option.all([ingredient.amount, food]), ([amount, { gramsPerPiece, gramsPerMl }]) => {
+      const { quantity } = toBase(amount)
+      switch (dimensionOf(amount.unit)) {
+        // A mass amount is a stated weight.
+        case "mass":
+          return Option.none<Weighed>()
+        case "count":
+          return Option.map(Option.fromUndefinedOr(gramsPerPiece), (grams): Weighed => ({
+            grams: quantity * grams,
+            estimates: ["pieceWeight"]
+          }))
+        case "volume":
+          return Option.map(Option.fromUndefinedOr(gramsPerMl), (grams): Weighed => ({
+            grams: quantity * grams,
+            estimates: spoons.has(amount.unit) ? ["spoonMeasure"] : []
+          }))
+      }
+    })
+  )
+}
+
+const holdsNothing = ({ kcal, proteinG, fatG, carbsG }: NutritionPer100g): boolean =>
+  kcal + proteinG + fatG + carbsG === 0
+
+const uncounted = (reason: "noFood" | "noWeight" | "noAmount"): IngredientNutrition => ({ _tag: "Uncounted", reason })
+
+const byFood = (ingredient: Ingredient, { food, assumed }: FoodMatch): IngredientNutrition => {
+  const source: FigureSource = { _tag: "Food", food }
+  const counted = (totals: NutritionTotals, estimates: readonly Estimate[]): IngredientNutrition => ({
+    _tag: "Counted",
+    totals,
+    source,
+    estimates
+  })
+  // Water and salt add nothing, whatever their amount.
+  if (holdsNothing(food.per100g)) {
+    return counted(zeroTotals, [])
+  }
+  const weighed = weigh(ingredient, Option.some(food))
+  if (Option.isNone(weighed)) {
+    // A few cloves or a pinch of a spice; but a count of what is also a vegetable is not a pinch.
+    const pinch =
+      food.negligible === true &&
+      Option.match(ingredient.amount, {
+        onNone: () => true,
+        onSome: () => food.atMostG === undefined
+      })
+    if (pinch) {
+      return counted(zeroTotals, ["toTaste"])
+    }
+    return uncounted(Option.isNone(ingredient.amount) ? "noAmount" : "noWeight")
+  }
+  const { grams, estimates } = weighed.value
+  if (food.atMostG !== undefined && grams > food.atMostG) {
+    return uncounted("noFood")
+  }
+  const guessed = Option.exists(ingredient.confidence, (confidence) => confidence._tag === "Estimated")
+  return counted(ofWeight(food.per100g, grams), [
+    ...(assumed ? (["variety"] as const) : []),
+    ...estimates,
+    ...(guessed ? (["amount"] as const) : [])
+  ])
+}
+
+/**
+ * The nutrition of one ingredient line. Figures written on the line itself stand; else those of the
+ * food it names. Amounts are counted as listed, oil for frying included.
+ */
+export const ingredientNutrition = (ingredient: Ingredient, foods: FoodLookup): IngredientNutrition => {
+  const match = foods(ingredient)
+  if (Option.isNone(ingredient.nutrition)) {
+    return Option.match(match, { onNone: () => uncounted("noFood"), onSome: (found) => byFood(ingredient, found) })
+  }
+  const written = ingredient.nutrition.value
+  return Option.match(
+    weigh(
+      ingredient,
+      Option.map(match, ({ food }) => food)
+    ),
+    {
+      onNone: () => uncounted(Option.isNone(ingredient.amount) ? "noAmount" : "noWeight"),
+      onSome: ({ grams, estimates }) => ({
+        _tag: "Counted",
+        totals: ofWeight(written, grams),
+        source: { _tag: "Written" },
+        estimates
+      })
+    }
+  )
+}
+
+const totalOf = (totals: NutritionTotals, approximate: boolean, missing: readonly string[]): MacroTotal => {
   const [first, ...rest] = missing
   return first === undefined
-    ? MacroTotal.cases.Complete.make({ totals })
-    : MacroTotal.cases.Partial.make({ totals, missing: [first, ...rest] })
+    ? MacroTotal.cases.Complete.make({ totals, approximate })
+    : MacroTotal.cases.Partial.make({ totals, approximate, missing: [first, ...rest] })
 }
 
 const missingOf = (total: MacroTotal): readonly string[] => (total._tag === "Partial" ? total.missing : [])
 
-/** Adds totals that may each be partial, keeping every missing ingredient. */
+/** Adds totals that may each be partial or approximate, keeping every missing ingredient. */
 export const combine = (parts: readonly MacroTotal[]): MacroTotal =>
   totalOf(
     parts.reduce((sum, part) => addTotals(sum, part.totals), zeroTotals),
+    parts.some((part) => part.approximate),
     parts.flatMap(missingOf)
   )
 
 /** The whole Recipe's nutrition, computed from its ingredients. */
-export const recipeTotal = (content: RecipeContent): MacroTotal => {
-  const counted = content.ingredients.map((ingredient) => ({ ingredient, totals: ingredientTotals(ingredient) }))
-  return totalOf(
-    counted.reduce(
-      (sum, line) =>
-        addTotals(
-          sum,
-          Option.getOrElse(line.totals, () => zeroTotals)
-        ),
-      zeroTotals
-    ),
-    counted.filter((line) => Option.isNone(line.totals)).map((line) => line.ingredient.name)
+export const recipeTotal = (content: Pick<RecipeContent, "ingredients">, foods: FoodLookup): MacroTotal =>
+  combine(
+    content.ingredients.map((ingredient) => {
+      const line = ingredientNutrition(ingredient, foods)
+      return line._tag === "Counted"
+        ? totalOf(line.totals, line.estimates.length > 0, [])
+        : totalOf(zeroTotals, false, [ingredient.name])
+    })
   )
-}
 
 const oneServing = PositiveQuantity.make(1)
+
+const portionOf = (whole: MacroTotal, factor: number): MacroTotal =>
+  totalOf(scaleTotals(whole.totals, factor), whole.approximate, missingOf(whole))
 
 /**
  * The nutrition computed from a Recipe's ingredients for one serving, or for `servings` servings
  * (which may be a fraction). It ignores a Member's override, so a plan or a day rolls up with
  * `servingMacros`, which applies it.
  */
-export const servingTotal = (content: RecipeContent, servings: PositiveQuantity = oneServing): MacroTotal => {
-  const whole = recipeTotal(content)
-  return totalOf(scaleTotals(whole.totals, servings / content.servings), missingOf(whole))
-}
+export const servingTotal = (
+  content: Pick<RecipeContent, "ingredients" | "servings">,
+  foods: FoodLookup,
+  servings: PositiveQuantity = oneServing
+): MacroTotal => portionOf(recipeTotal(content, foods), servings / content.servings)
 
 /**
  * The nutrition of a whole Recipe as Members see it: a Member's override replaces the total
  * computed from ingredients, and is complete by definition.
  */
-export const recipeMacros = (content: RecipeContent, override: Option.Option<NutritionTotals>): MacroTotal =>
+export const recipeMacros = (
+  content: RecipeContent,
+  override: Option.Option<NutritionTotals>,
+  foods: FoodLookup
+): MacroTotal =>
   Option.match(override, {
-    onNone: () => recipeTotal(content),
-    onSome: (totals) => MacroTotal.cases.Complete.make({ totals })
+    onNone: () => recipeTotal(content, foods),
+    onSome: (totals) => MacroTotal.cases.Complete.make({ totals, approximate: false })
   })
 
 /** The nutrition of `servings` servings, using a Member's override when there is one. */
 export const servingMacros = (
   content: RecipeContent,
   override: Option.Option<NutritionTotals>,
+  foods: FoodLookup,
   servings: PositiveQuantity = oneServing
-): MacroTotal => {
-  const whole = recipeMacros(content, override)
-  return totalOf(scaleTotals(whole.totals, servings / content.servings), missingOf(whole))
+): MacroTotal => portionOf(recipeMacros(content, override, foods), servings / content.servings)
+
+/** What of a total a screen writes, computed here or sent by the api. */
+type ShownTotal = { readonly totals: NutritionTotals; readonly approximate: boolean } & (
+  { readonly _tag: "Complete" } | { readonly _tag: "Partial"; readonly missing: readonly string[] }
+)
+
+/** How many ingredient lines a total lacks. */
+export const uncountedLines = (total: ShownTotal): number => (total._tag === "Partial" ? total.missing.length : 0)
+
+/** A whole number, marked when it is approximate. */
+export const figureText = (locale: Locale, value: number, approximate: boolean): string =>
+  `${approximate ? "≈\u00a0" : ""}${new Intl.NumberFormat(locale).format(Math.round(value))}`
+
+/**
+ * The calories of a total as every screen writes them, without the unit: "520", "≈ 520" with an
+ * estimate in it, and "≈ 520+" when it still lacks something. None when nothing could be counted,
+ * where only the number of lines missing says anything.
+ */
+export const energyFigure = (locale: Locale, total: ShownTotal): Option.Option<string> => {
+  const partial = total._tag === "Partial"
+  if (partial && Math.round(total.totals.kcal) === 0) {
+    return Option.none()
+  }
+  return Option.some(`${figureText(locale, total.totals.kcal, total.approximate)}${partial ? "+" : ""}`)
 }

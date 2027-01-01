@@ -48,6 +48,9 @@ export interface Messages {
   readonly saved: string
   readonly notSavedServings: string
   readonly servings: (count: number) => string
+  /** A Recipe's calories, `figure` with its marks: of one serving, or of the whole dish. */
+  readonly energy: (figure: string, per: "serving" | "dish") => string
+  readonly notCounted: (count: number) => string
   readonly ingredients: string
   readonly method: string
   readonly estimate: string
@@ -188,6 +191,8 @@ const en: Messages = {
   saved: "Saved to your recipes.",
   notSavedServings: "Not saved: the number of servings is unknown.",
   servings: (count) => `Servings: ${count.toString()}`,
+  energy: (figure, per) => `${figure} kcal ${per === "serving" ? "per serving" : "in the whole dish"}`,
+  notCounted: (count) => `ingredients not counted: ${count.toString()}`,
   ingredients: "Ingredients",
   method: "Method",
   estimate: "estimate",
@@ -322,6 +327,8 @@ const uk: Messages = {
   saved: "Збережено у ваші рецепти.",
   notSavedServings: "Не збережено: кількість порцій невідома.",
   servings: (count) => `Порцій: ${count.toString()}`,
+  energy: (figure, per) => `${figure} ккал ${per === "serving" ? "на порцію" : "на всю страву"}`,
+  notCounted: (count) => `не враховано інгредієнтів: ${count.toString()}`,
   ingredients: "Інгредієнти",
   method: "Приготування",
   estimate: "оцінка",
