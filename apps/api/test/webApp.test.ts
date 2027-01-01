@@ -37,6 +37,7 @@ const writeBundle = Effect.gen(function* () {
   yield* fs.writeFileString(path.join(root, "assets", "index-d4e5f6.css"), "body{margin:0}")
   yield* fs.writeFileString(path.join(root, "manifest.webmanifest"), "{}")
   yield* fs.writeFileString(path.join(root, "icon.svg"), "<svg xmlns='http://www.w3.org/2000/svg'/>")
+  yield* fs.writeFileString(path.join(root, "icon-192.png"), "png")
   yield* fs.writeFileString(path.join(parent, "secret.txt"), secret)
   return root
 })
@@ -144,7 +145,8 @@ describe("apps/api web app", () => {
       const files = [
         { path: "/assets/index-d4e5f6.css", type: "text/css; charset=utf-8", cache: long },
         { path: "/manifest.webmanifest", type: "application/manifest+json", cache: "no-cache" },
-        { path: "/icon.svg", type: "image/svg+xml; charset=utf-8", cache: "no-cache" }
+        { path: "/icon.svg", type: "image/svg+xml; charset=utf-8", cache: "no-cache" },
+        { path: "/icon-192.png", type: "image/png", cache: "no-cache" }
       ]
       for (const file of files) {
         const response = yield* get(file.path)

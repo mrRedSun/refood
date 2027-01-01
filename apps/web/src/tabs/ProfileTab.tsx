@@ -1,4 +1,4 @@
-import { Button, Flame, ListGroup, ListRow, LogOut, NotebookPen, Skeleton, TopBar } from "@refood/ui"
+import { Button, Download, Flame, ListGroup, ListRow, LogOut, NotebookPen, Skeleton, TopBar } from "@refood/ui"
 import { Option } from "effect"
 import { useState } from "react"
 import { outcomeOf } from "../api/remote.ts"
@@ -11,6 +11,7 @@ import { LegalLinks } from "../components/LegalLinks.tsx"
 import { useChatSession } from "../features/chat/ChatSession.tsx"
 import { ConnectionsSection } from "../features/connections/ConnectionsSection.tsx"
 import { DesktopScreen, Toolbar } from "../components/Toolbar.tsx"
+import { useInstall } from "../features/install/InstallContext.tsx"
 import { SilpoSection } from "../features/silpo/SilpoSection.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { Appearance } from "../profile/Appearance.tsx"
@@ -50,6 +51,7 @@ export const ProfileTab = () => {
   const run = useRun()
   const { drafts } = useChatSession()
   const household = useRemote(calls.currentHousehold)
+  const { offer, install } = useInstall()
   const section = householdSection(household.state)
   const [signingOut, setSigningOut] = useState(false)
 
@@ -85,6 +87,13 @@ export const ProfileTab = () => {
   )
   const sections = [
     <Appearance key="appearance" />,
+    ...(offer._tag === "Available"
+      ? [
+          <ListGroup key="install">
+            <ListRow icon={Download} title={t.install.title} description={t.install.row} onPress={install} />
+          </ListGroup>
+        ]
+      : []),
     <HouseholdSection
       key="household"
       section={section}

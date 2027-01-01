@@ -27,6 +27,7 @@ export {
   CookingPot,
   Copy,
   Croissant,
+  Download,
   EggFried,
   Ellipsis,
   Fish,

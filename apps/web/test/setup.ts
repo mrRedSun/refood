@@ -18,7 +18,9 @@ export const mediaQueries = (
       matches:
         (answers.reducedMotion === true && query.includes("prefers-reduced-motion: reduce")) ||
         (answers.dark === true && query.includes("prefers-color-scheme: dark")) ||
-        (answers.desktop === true && [desktopQuery, roomyQuery, "(pointer: fine)"].includes(query)),
+        (answers.desktop === true && [desktopQuery, roomyQuery, "(pointer: fine)"].includes(query)) ||
+        // A phone is held and touched.
+        (answers.desktop !== true && query === "(pointer: coarse)"),
       media: query,
       onchange: null,
       addListener: () => undefined,

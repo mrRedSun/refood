@@ -2,6 +2,7 @@ import { BookOpen, CalendarDays, MessageCircle, Refrigerator, TabBar, User, type
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
 import { useEffect, type ReactNode } from "react"
 import { ChatSessionProvider } from "../features/chat/ChatSession.tsx"
+import { InstallCard } from "../features/install/InstallCard.tsx"
 import { PantryReports } from "../features/pantry/PantryReports.tsx"
 import { SilpoReturnNotice } from "../features/silpo/SilpoReturnNotice.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
@@ -92,6 +93,7 @@ export const Shell = () => {
           <Outlet />
         </main>
       </div>
+      {page ? null : <InstallCard />}
       {page ? null : (
         <TabBar
           className="fixed inset-x-0 bottom-0 z-30"

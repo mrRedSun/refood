@@ -45,8 +45,11 @@ const follow = (held: ReadonlyMap<Element, number>, until: number) => {
       : undefined
 }
 
-/** Takes room for a notice of `height` pixels, or gives all of it back for none. */
-export const setNoticeRoom = (height: number) => {
+/** What takes room at the bottom: a notice, or a card that stays until it is answered. */
+export type Room = "--notice-room" | "--card-room"
+
+/** Takes room for something `height` pixels high, or gives all of it back for none. */
+export const setRoom = (room: Room, height: number) => {
   const held = new Map(
     [...document.querySelectorAll(holdsEnd)]
       .map(scrollerOf)
@@ -56,8 +59,8 @@ export const setNoticeRoom = (height: number) => {
   const motion = motionOf()
   const { style } = document.documentElement
   style.setProperty("--notice-motion", motion)
-  if (height === 0) style.removeProperty("--notice-room")
-  else style.setProperty("--notice-room", `${String(height + noticeGap)}px`)
+  if (height === 0) style.removeProperty(room)
+  else style.setProperty(room, `${String(height + noticeGap)}px`)
   if (following !== undefined) window.cancelAnimationFrame(following)
   // The motion begins with "500ms"; two frames more, for where it ends.
   follow(held, performance.now() + Number.parseFloat(motion) + 40)
