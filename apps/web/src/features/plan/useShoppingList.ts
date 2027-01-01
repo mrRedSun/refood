@@ -1,4 +1,5 @@
 import type { AgentCheckpointId, ShoppingListItemId } from "@refood/domain"
+import { Option } from "effect"
 import { useCallback } from "react"
 import { useNotices } from "../../app/Notices.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
@@ -16,7 +17,14 @@ export const useShoppingList = () => {
     async (call: ListWrite): Promise<AgentCheckpointId | undefined> => {
       const written = await send(call)
       if (written._tag === "Written") return written.checkpointId
-      notify(written.full ? t.shopping.listFull : t.shopping.saveFailed)
+      const error = Option.getOrUndefined(written.error)
+      notify(
+        error === "ShoppingListFull"
+          ? t.shopping.listFull
+          : error === "PantryFull"
+            ? t.shopping.pantryFull
+            : t.shopping.saveFailed
+      )
       refresh()
       return undefined
     },
@@ -35,5 +43,18 @@ export const useShoppingList = () => {
     [write, hold, release]
   )
 
-  return { write, tick, pending, saving }
+  /** Takes a line's hint: the item it names is this food, so the line is ticked. */
+  const accept = useCallback(
+    (itemId: ShoppingListItemId) => {
+      hold(itemId, true)
+      void write((api, current) =>
+        api.patchItem(current.id, itemId, { version: current.version, acceptHint: true })
+      ).then(() => {
+        release(itemId, true)
+      })
+    },
+    [write, hold, release]
+  )
+
+  return { write, tick, accept, pending, saving }
 }

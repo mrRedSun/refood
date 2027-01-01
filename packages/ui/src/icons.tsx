@@ -43,6 +43,7 @@ export {
   Play,
   Plug,
   Plus,
+  Refrigerator,
   RotateCcw,
   Salad,
   Search,

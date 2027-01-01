@@ -13,7 +13,8 @@ export type ListWrite = (
 
 export type Written =
   | { readonly _tag: "Written"; readonly checkpointId: AgentCheckpointId }
-  | { readonly _tag: "Refused"; readonly full: boolean }
+  /** `error` is the api's tag; none when there was no list or no answer. */
+  | { readonly _tag: "Refused"; readonly error: Option.Option<string> }
 
 type ReadError = Effect.Error<typeof calls.currentList> | UnexpectedFailure
 export type CurrentList = Remote<Option.Option<ShoppingList>, ReadError>
@@ -95,7 +96,10 @@ export const ShoppingListProvider = ({ children }: { readonly children: ReactNod
           show(outcome.value.list)
           return { _tag: "Written", checkpointId: outcome.value.checkpointId }
         }
-        return { _tag: "Refused", full: outcome?._tag === "Err" && outcome.error._tag === "ShoppingListFull" }
+        return {
+          _tag: "Refused",
+          error: outcome?._tag === "Err" ? Option.some(outcome.error._tag) : Option.none()
+        }
       })
       queue.current = next
       return next

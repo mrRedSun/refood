@@ -1,4 +1,10 @@
-import type { ShoppingList, ShoppingListItem, ShoppingListItemId } from "@refood/domain"
+import {
+  type Amount,
+  isBought,
+  type ShoppingList,
+  type ShoppingListItem,
+  type ShoppingListItemId
+} from "@refood/domain"
 import {
   Button,
   CheckRow,
@@ -7,6 +13,7 @@ import {
   ListGroup,
   PenLine,
   Plus,
+  Refrigerator,
   RotateCcw,
   ShoppingBasket,
   Skeleton,
@@ -23,8 +30,9 @@ import { EmptyState } from "../../components/EmptyState.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { formatNumber } from "../../i18n/plural.ts"
 import { useChangeNotice } from "../undo/useChangeNotice.ts"
+import { BoughtSheet } from "./BoughtSheet.tsx"
 import { ItemSheet } from "./ItemSheet.tsx"
-import { withPendingTicks } from "./shopping.ts"
+import { type LineHint, lineHint, withPendingTicks } from "./shopping.ts"
 import { useShoppingStore } from "./ShoppingListStore.tsx"
 import { SilpoPanel } from "./SilpoPanel.tsx"
 import { useShoppingList } from "./useShoppingList.ts"
@@ -67,17 +75,32 @@ interface BoardProps {
 
 const Board = ({ week, list, replace, reload }: BoardProps) => {
   const { t, locale } = useI18n()
-  const { write, tick, pending, saving } = useShoppingList()
+  const { write, tick, accept, pending, saving } = useShoppingList()
   const changed = useChangeNotice()
   const { generate, generating } = useGenerate(week, replace, reload)
   const [name, setName] = useState("")
   const [editing, setEditing] = useState<ShoppingListItemId | undefined>(undefined)
+  const [reviewing, setReviewing] = useState(false)
   const items = withPendingTicks(list.items, pending)
 
-  const amountOf = (item: ShoppingListItem): string | undefined =>
-    Option.getOrUndefined(
-      Option.map(item.amount, ({ quantity, unit }) => `${formatNumber(locale, quantity)} ${t.shopping.units[unit]}`)
-    )
+  const written = ({ quantity, unit }: Amount): string => `${formatNumber(locale, quantity)} ${t.shopping.units[unit]}`
+
+  /** The amount to buy with the line's one hint. A hint that can be taken is a button of its own. */
+  const description = (item: ShoppingListItem, hint: LineHint): string | undefined => {
+    const amount = Option.getOrUndefined(Option.map(item.amount, written))
+    const said =
+      hint._tag === "InPantry"
+        ? t.shopping.inPantry
+        : hint._tag === "AtHome"
+          ? t.shopping.atHome
+          : hint._tag === "Part"
+            ? hint.same
+              ? t.shopping.sameAtHome
+              : t.shopping.partAtHome(written(hint.atHome))
+            : undefined
+    const parts = [amount, said].filter((part) => part !== undefined)
+    return parts.length === 0 ? undefined : parts.join(" · ")
+  }
 
   const save = (message: string, call: Parameters<typeof write>[0]) => {
     void write(call).then((checkpointId) => {
@@ -99,18 +122,40 @@ const Board = ({ week, list, replace, reload }: BoardProps) => {
       <div className="flex flex-col gap-2">
         <ListGroup heading={t.shopping.list} className="px-4">
           {items.map((item) => {
-            const amount = amountOf(item)
+            const hint = lineHint(item)
+            const line = description(item, hint)
             return (
               <div key={item.id} className="flex items-center gap-1 pr-2">
-                <CheckRow
-                  className="min-w-0 flex-1"
-                  title={item.name}
-                  {...(amount === undefined ? {} : { description: amount })}
-                  checked={item.checked}
-                  onChange={(checked) => {
-                    tick(item.id, checked)
-                  }}
-                />
+                <div className="min-w-0 flex-1">
+                  <CheckRow
+                    title={item.name}
+                    {...(line === undefined ? {} : { description: line })}
+                    checked={item.checked}
+                    onChange={(checked) => {
+                      tick(item.id, checked)
+                    }}
+                  />
+                  {hint._tag === "Maybe" ? (
+                    <button
+                      type="button"
+                      // Under the line's words, and drawn up to them, so that it reads as part of the line.
+                      className="-mt-2 flex min-h-11 w-full cursor-pointer items-center pr-2 pb-1 pl-13 text-left text-footnote text-text-muted dense:-mt-1.5 dense:min-h-8 dense:pl-11.5"
+                      onClick={() => {
+                        accept(item.id)
+                      }}
+                    >
+                      <span>
+                        {t.shopping.maybeAtHome(
+                          Option.match(hint.amount, {
+                            onNone: () => hint.name,
+                            onSome: (amount) => `${hint.name}, ${written(amount)}`
+                          })
+                        )}{" "}
+                        <span className="font-semibold text-accent">{t.shopping.useIt}</span>
+                      </span>
+                    </button>
+                  ) : null}
+                </div>
                 <IconButton
                   icon={PenLine}
                   label={t.shopping.edit(item.name)}
@@ -141,11 +186,37 @@ const Board = ({ week, list, replace, reload }: BoardProps) => {
           />
           <IconButton type="submit" icon={Plus} variant="filled" label={t.shopping.add} disabled={name.trim() === ""} />
         </form>
+        {items.some(isBought) ? (
+          <Button
+            variant="secondary"
+            icon={Refrigerator}
+            className="mx-4"
+            disabled={saving}
+            onClick={() => {
+              setReviewing(true)
+            }}
+          >
+            {t.shopping.addBought}
+          </Button>
+        ) : null}
         <Button variant="ghost" icon={RotateCcw} disabled={generating || saving} onClick={generate}>
           {t.shopping.regenerate}
         </Button>
       </div>
       <SilpoPanel list={{ ...list, items }} busy={saving} />
+      <BoughtSheet
+        open={reviewing}
+        items={items}
+        onClose={() => {
+          setReviewing(false)
+        }}
+        onAdd={(lines) => {
+          setReviewing(false)
+          save(t.shopping.addedToPantry, (api, current) =>
+            api.addBought(current.id, { version: current.version, lines })
+          )
+        }}
+      />
       <ItemSheet
         item={items.find((item) => item.id === editing)}
         saving={saving}

@@ -2,6 +2,7 @@ import { scaleRecipe, Servings, type RecipeContent } from "@refood/domain"
 import { start, type TimerState } from "@refood/ui"
 import { Option } from "effect"
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
+import { useOnline } from "../../../app/useOnline.ts"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import type { RecipeRecord } from "../../recipes/api/RecipeApi.ts"
 import type { Chime } from "../chime.ts"
@@ -9,6 +10,7 @@ import { newlyDone, sessionReducer, startSession, stepDurations, timerId, timerS
 import { encodeSession, hasProgress, restoreSession } from "../model/stored.ts"
 import { sessionStore } from "../sessionStore.ts"
 import { useWakeLock } from "../useWakeLock.ts"
+import { useUsedFromPantry } from "../useUsedFromPantry.ts"
 
 export interface CookingProps {
   readonly recipe: RecipeRecord
@@ -20,13 +22,15 @@ export interface CookingProps {
   readonly chime: () => Chime
 }
 
-export type CookingSheet = "none" | "ingredients" | "chef" | "help"
+/** `used` is the offer to take what was cooked with out of the Pantry. */
+export type CookingSheet = "none" | "ingredients" | "chef" | "help" | "used"
 
 /** A CookingSession on screen: its step, servings, timers and the one clock that rings them. */
 export const useCooking = ({ recipe, content, initialServings, onExit, now, chime }: CookingProps) => {
   const { t, locale } = useI18n()
   const words = t.kitchen.cooking
   const wake = useWakeLock()
+  const online = useOnline()
   // What an earlier page left of this cooking, such as one the phone dropped from the background.
   const [session, dispatch] = useReducer(sessionReducer, undefined, () =>
     sessionStore.read(recipe.id).pipe(
@@ -37,7 +41,7 @@ export const useCooking = ({ recipe, content, initialServings, onExit, now, chim
     )
   )
   const [at, setAt] = useState(() => now())
-  const [sheet, setSheet] = useState<"none" | "ingredients" | "chef" | "help">("none")
+  const [sheet, setSheet] = useState<CookingSheet>("none")
   const [bell] = useState(chime)
   const [announcement, setAnnouncement] = useState("")
   const scaled = useMemo(() => scaleRecipe(content, session.servings), [content, session.servings])
@@ -134,6 +138,13 @@ export const useCooking = ({ recipe, content, initialServings, onExit, now, chim
   const current = scaled.steps[session.step]
   const last = session.step >= scaled.steps.length - 1
 
+  const pantry = useUsedFromPantry(scaled.ingredients, last)
+  /** Leaving, or finishing: the next Cooking Mode of this Recipe starts afresh. */
+  const leave = () => {
+    forget()
+    onExit()
+  }
+
   /** Starts the timer of a written duration in the step on screen. */
   const startTimer = (index: number) => {
     if (current === undefined) return
@@ -146,11 +157,13 @@ export const useCooking = ({ recipe, content, initialServings, onExit, now, chim
 
   return {
     recipe,
-    /** Leaving, or finishing: the next Cooking Mode of this Recipe starts afresh. */
-    onExit: () => {
-      forget()
-      onExit()
+    onExit: leave,
+    /** Done cooking: offers to take what was used out of the Pantry, when it can. */
+    finish: () => {
+      if (online && pantry.used.length > 0) setSheet("used")
+      else leave()
     },
+    pantry,
     now,
     locale,
     wake,

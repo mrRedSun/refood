@@ -1,10 +1,11 @@
-import { ItemMatch, PositiveQuantity, ShoppingListItemId, SilpoProductId } from "@refood/domain"
+import { ItemMatch, PositiveQuantity, ShoppingListItem, ShoppingListItemId, SilpoProductId } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { parseAmount } from "../src/features/plan/ItemSheet.tsx"
 import {
   cartLines,
   estimatedTotal,
+  lineHint,
   type Matched,
   matchedItems,
   withPendingTicks
@@ -109,6 +110,33 @@ describe("matchedItems", () => {
     const { items } = shoppingList()
     const ticked = withPendingTicks(items, new Map(items.map((item) => [item.id, true])))
     expect(matchedItems(ticked, matches, new Map())).toEqual([])
+  })
+})
+
+describe("what a line says about home", () => {
+  const line = (amount: number, checked: boolean, home: unknown) =>
+    Schema.decodeUnknownSync(ShoppingListItem)({
+      id: planIds.milk,
+      name: "Milk",
+      amount: { quantity: amount, unit: "ml" },
+      checked,
+      source: "plan",
+      home
+    })
+  const ml = (quantity: number) => ({ quantity, unit: "ml" })
+
+  it("never writes the line's own figure a second time", () => {
+    expect(lineHint(line(200, false, { _tag: "Part", atHome: ml(200) }))).toMatchObject({ same: true })
+    const maybe = { _tag: "Maybe", name: "oat milk", amount: ml(200), accepted: false }
+    expect(lineHint(line(200, false, maybe))).toEqual({ _tag: "Maybe", name: "oat milk", amount: Option.none() })
+  })
+
+  it("drops a hint the Member has answered by the tick", () => {
+    expect(lineHint(line(200, false, { _tag: "Covered", declined: true }))).toEqual({ _tag: "None" })
+    expect(lineHint(line(200, true, { _tag: "Covered" }))).toEqual({ _tag: "AtHome" })
+    const maybe = { _tag: "Maybe", name: "oat milk", amount: null, accepted: true }
+    expect(lineHint(line(200, true, maybe))).toEqual({ _tag: "AtHome" })
+    expect(lineHint(line(200, true, { ...maybe, accepted: false }))).toEqual({ _tag: "None" })
   })
 })
 

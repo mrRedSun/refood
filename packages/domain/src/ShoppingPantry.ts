@@ -174,6 +174,8 @@ export const boughtProposals = (
 export interface UsedFromPantry {
   readonly item: PantryItem
   readonly match: "clear" | "maybe"
+  /** The ingredient it was matched for, by the Recipe's name for it. */
+  readonly ingredient: string
   /** In the item's own unit; none when the Recipe measures the food another way. */
   readonly quantity: Option.Option<PositiveQuantity>
 }
@@ -186,7 +188,7 @@ export const usedInCooking = (
   ingredients: readonly Ingredient[],
   pantry: readonly PantryItem[]
 ): readonly UsedFromPantry[] => {
-  const used = new Map<PantryItemId, { item: PantryItem; match: "clear" | "maybe"; thousandths: number }>()
+  const used = new Map<PantryItemId, Omit<UsedFromPantry, "quantity"> & { readonly thousandths: number }>()
   const needs = aggregateShoppingList(ingredients).flatMap((need) =>
     Option.toArray(Option.map(need.amount, (amount) => ({ need, amount })))
   )
@@ -202,7 +204,7 @@ export const usedInCooking = (
       const room = index === measured.length - 1 ? wanted : Math.max(0, heldBy(item) - before)
       const share = Math.min(wanted, room)
       if (share > 0) {
-        used.set(item.id, { item, match: "clear", thousandths: before + share })
+        used.set(item.id, { item, match: "clear", ingredient: need.name, thousandths: before + share })
         wanted -= share
       }
     }
@@ -221,13 +223,13 @@ export const usedInCooking = (
     )
     if (item?.stock._tag === "Measured") {
       const sameUnit = item.stock.amount.unit === amount.unit
-      used.set(item.id, { item, match: "maybe", thousandths: sameUnit ? inThousandths(amount.quantity) : 0 })
+      const thousandths = sameUnit ? inThousandths(amount.quantity) : 0
+      used.set(item.id, { item, match: "maybe", ingredient: need.name, thousandths })
     }
   }
 
-  return [...used.values()].map(({ item, match, thousandths }) => ({
-    item,
-    match,
+  return [...used.values()].map(({ thousandths, ...found }) => ({
+    ...found,
     quantity: thousandths > 0 ? Option.some(quantityOf(thousandths)) : Option.none()
   }))
 }
