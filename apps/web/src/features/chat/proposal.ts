@@ -7,6 +7,7 @@ import {
   Meal,
   MealSlot,
   MondayDate,
+  namedCartChange,
   NamedPantryChange,
   RecipeId,
   Servings,
@@ -16,6 +17,7 @@ import {
   type ItemMatch,
   type Locale,
   type ProposedAction,
+  type ProposedCart,
   type ShoppingList,
   type WeekView
 } from "@refood/domain"
@@ -56,8 +58,8 @@ const ProposedChange = Schema.Union([
         branchId: Schema.optionalKey(Schema.NonEmptyString)
       })
     ),
-    // Only a call that sets quantities can lower the cart, so only such a call is ever proposed.
-    mode: Schema.optionalKey(Schema.Literal("set"))
+    // A call that only fills is proposed too, in the turn after a photo.
+    mode: Schema.optionalKey(Schema.Literals(["fill", "set"]))
   }),
   call("update_kitchen_notes", {
     change: Schema.TaggedUnion({
@@ -207,7 +209,7 @@ const describeList = (
 }
 
 const describeCart = (
-  items: readonly { readonly productId: SilpoProductId; readonly quantity: number }[],
+  cart: ProposedCart,
   matches: readonly ItemMatch[],
   shown: Shown,
   { t, locale }: Words
@@ -216,17 +218,14 @@ const describeCart = (
     ...shown.products,
     ...matches.flatMap((match) => match.candidates).map((product) => [product.productId, product.title] as const)
   ])
-  const parts = items.flatMap(({ productId, quantity }) => {
-    const title = titles.get(productId)
-    if (title === undefined) return []
-    return [
+  return Option.map(namedCartChange(cart, titles), (named) => {
+    const parts = named.map(({ quantity, title }) =>
       quantity === 0
         ? t.chat.proposal.cartRemove(title)
         : t.chat.proposal.cartSet(title, formatNumber(locale, quantity))
-    ]
+    )
+    return described(t.chat.proposal.cart(parts.join(", ")))
   })
-  // One unnamed product would be changed without the Member seeing it.
-  return parts.length === items.length ? Option.some(described(t.chat.proposal.cart(parts.join(", ")))) : Option.none()
 }
 
 type NoteChange = Extract<ProposedChange, { readonly tool: "update_kitchen_notes" }>["input"]["change"]
@@ -324,7 +323,7 @@ export const describeChange = (
       return Option.flatMap(current, (list) => describeList(list, items, words))
     }
     case "silpo_sync_cart":
-      return describeCart(change.input.items, known.matches, shown, words)
+      return describeCart(change.input, known.matches, shown, words)
     case "update_kitchen_notes":
       return describeNote(change.input.change, shown.notes, words)
     case "import_recipe_from_url":

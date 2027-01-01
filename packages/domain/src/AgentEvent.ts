@@ -189,6 +189,39 @@ export type ToolCard = typeof ToolCard.Type
 export const ChatCard = Schema.Struct({ id: ChatCardId, card: ToolCard })
 export type ChatCard = typeof ChatCard.Type
 
+/** Silpo's names of the products that cards have shown or named. */
+export const productTitles = (cards: readonly ChatCard[]): ReadonlyMap<SilpoProductId, string> =>
+  new Map(
+    cards.flatMap(({ card }) => {
+      if (card._tag === "Products" || card._tag === "CartNames")
+        return card.products.map(({ productId, title }) => [productId, title] as const)
+      if (card._tag !== "CartChange") return []
+      return card.diff.flatMap(({ productId, title }) => (title === undefined ? [] : [[productId, title] as const]))
+    })
+  )
+
+/** What a proposed `silpo_sync_cart` call would put in the cart, as far as naming it needs. */
+export const ProposedCart = Schema.Struct({
+  items: Schema.NonEmptyArray(Schema.Struct({ productId: SilpoProductId, quantity: Schema.Finite })),
+  mode: Schema.optionalKey(Schema.Literals(["fill", "set"]))
+})
+export type ProposedCart = typeof ProposedCart.Type
+
+/**
+ * Every product of a proposed cart change by name, or none: a change is never offered with a product
+ * the Member was not told of. Filling removes nothing, so a fill to zero cannot be told truthfully.
+ */
+export const namedCartChange = (
+  { items, mode }: ProposedCart,
+  titles: ReadonlyMap<SilpoProductId, string>
+): Option.Option<readonly { readonly title: string; readonly quantity: number }[]> => {
+  const named = items.flatMap(({ productId, quantity }) => {
+    const title = titles.get(productId)
+    return title === undefined || (mode === "fill" && quantity === 0) ? [] : [{ title, quantity }]
+  })
+  return named.length === items.length ? Option.some(named) : Option.none()
+}
+
 /** One product search of a reply: what was asked for, when the card says, and what was offered. */
 export interface ProductSearch {
   readonly query: Option.Option<string>

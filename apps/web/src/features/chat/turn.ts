@@ -201,7 +201,7 @@ const savedAs = (cards: readonly ChatCard[], cardId: ChatCardId, recipeId: Optio
   )
 
 /** Tools that only read, so they leave nothing to list as changed. */
-const readOnlyTool = /^(get_|list_|search_|find_|translate_|suggest_|silpo_get|silpo_search)/u
+const readOnlyTool = /^(get_|list_|search_|find_|translate_|suggest_|silpo_get|silpo_search|silpo_compare)/u
 
 /** How much a tool says of what happened to a card it showed: a photo says less than other writes. */
 const weight = (tool: string): number => {

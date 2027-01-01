@@ -12,9 +12,9 @@ import {
   KnownFoods
 } from "@refood/domain"
 import { Context, Deferred, Duration, Effect, Layer, Option, Stream } from "effect"
-import { cardText, photoCaption, renderRecipeMessages, searchesText } from "./Card.ts"
+import { cardText, offerOf, photoCaption, renderRecipeMessages, searchesText } from "./Card.ts"
 import { conclude, logFailure, reply, replyText, whileTyping } from "./Delivery.ts"
-import { type Messages, messages, assistantFailure } from "./Messages.ts"
+import { messages, assistantFailure } from "./Messages.ts"
 import { type Actor, CardPhotos, ChatAgent } from "./Ports.ts"
 import type { Incoming } from "./Router.ts"
 import { escapeHtml, splitMessage, telegramLimit } from "./Text.ts"
@@ -33,6 +33,8 @@ interface Turn {
   /** In the order first shown; a card shown again under its id replaces itself. */
   readonly cards: readonly ChatCard[]
   readonly buttons: readonly Button[]
+  /** What the proposed changes would do, for the reply's text. */
+  readonly offers: readonly string[]
   readonly failure: Option.Option<AgentFailure>
 }
 
@@ -55,7 +57,7 @@ const saved = (cards: readonly ChatCard[], cardId: ChatCardId, recipeId: RecipeI
       : shownCard
   )
 
-const silent: Turn = { answer: "", progress: "", cards: [], buttons: [], failure: Option.none() }
+const silent: Turn = { answer: "", progress: "", cards: [], buttons: [], offers: [], failure: Option.none() }
 
 /** Longer than the agent's own limit on a turn, which ends it with words of its own. */
 const turnPatience = Duration.sum(defaultTurnLimits.turnTimeout, Duration.minutes(1))
@@ -103,8 +105,9 @@ export class Chats extends Context.Service<
       const conversationOf = (to: Incoming) =>
         `telegram:${to.chat.id.toString()}:${Option.getOrElse(to.threadId, () => 0).toString()}`
 
-      const heed = (turn: Turn, event: AgentEvent, actor: Actor, text: Messages): Turn =>
-        AgentEvent.match(event, {
+      const heed = (turn: Turn, event: AgentEvent, actor: Actor, locale: Locale): Turn => {
+        const text = messages[locale]
+        return AgentEvent.match(event, {
           TextDelta: ({ text: delta }): Turn => ({
             ...turn,
             answer: clipText(turn.answer + delta, maxAnswer, { measure: "utf16", ellipsis: "…" })
@@ -116,13 +119,13 @@ export class Chats extends Context.Service<
           Writing: () => turn,
           SuggestionSaved: ({ cardId, recipeId }): Turn => ({ ...turn, cards: saved(turn.cards, cardId, recipeId) }),
           Card: ({ card, id }): Turn => ({ ...turn, cards: shown(turn.cards, { id, card }) }),
-          Proposal: ({ action, cardId }): Turn => ({
-            ...turn,
-            buttons: [
-              ...turn.buttons,
-              { text: text.apply(action.tool), data: `a:${remember(actor, action, Option.fromUndefinedOr(cardId))}` }
-            ]
-          }),
+          Proposal: ({ action, cardId }): Turn => {
+            const offer = offerOf(action, turn.cards, locale)
+            const offers = offer._tag === "Button" ? turn.offers : [...turn.offers, offer.text]
+            if (offer._tag === "Unnamed") return { ...turn, offers }
+            const data = `a:${remember(actor, action, Option.fromUndefinedOr(cardId))}`
+            return { ...turn, offers, buttons: [...turn.buttons, { text: text.apply(action.tool), data }] }
+          },
           Checkpoint: ({ checkpointId }): Turn => ({
             ...turn,
             buttons: [...turn.buttons, { text: text.undo, data: `u:${checkpointId}` }]
@@ -130,6 +133,7 @@ export class Chats extends Context.Service<
           Done: () => turn,
           Failed: ({ reason }): Turn => ({ ...turn, failure: Option.some(reason) })
         })
+      }
 
       /**
        * Edits the status message to what has been said so far, until `finished`. An edit under way
@@ -189,7 +193,7 @@ export class Chats extends Context.Service<
           const listen = events.pipe(
             Stream.runForEach((event) =>
               Effect.sync(() => {
-                heard.turn = heed(heard.turn, event, actor, text)
+                heard.turn = heed(heard.turn, event, actor, locale)
               })
             ),
             Effect.timeoutOption(turnPatience),
@@ -218,6 +222,7 @@ export class Chats extends Context.Service<
                 ? []
                 : [cardText(drawn.card, locale)]
             }),
+            ...turn.offers,
             Option.match(turn.failure, { onNone: () => "", onSome: (reason) => text.agentFailed[reason] })
           ]
             .filter((section) => section !== "")
