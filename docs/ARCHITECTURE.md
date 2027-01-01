@@ -272,6 +272,7 @@ The built-in agent, which calls `packages/mcp-server` in process: each turn is o
   - The process has none of Claude Code's built-in tools (`tools: []`), reads no settings or instructions from disk (`settingSources: []`), keeps no session and works in empty temporary directories that are removed with the turn. Its environment is built from nothing, so no secret of the server but the Claude key reaches it. A session that offers a tool that is not refood's is not used.
   - refood's tools reach it through an MCP server inside the agent's process. None of them orders or pays ([ADR 0004](adr/0004-silpo-no-checkout-guardrail.md)).
   - PostgreSQL stays the record of a chat: each turn sends the earlier messages as data.
+  - Claude Code's auto-compact window is 250,000 tokens (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`), so a long turn's session is summarized a little below that, not near the model's 1M window. The `opencode` engine compacts nothing.
   - The turn limits above apply, and the calls of one model call run together or not at all. Claude Code retries a failed request twice; the second attempt described above is the `opencode` engine's alone.
   - When Claude cannot answer (no key or a refused one, a spent allowance or rate limit, a breakdown or silence, or four answers already running in the process), the Member is told in a sentence, with when the limit returns if known, and the `opencode` engine finishes the turn, knowing what Claude already did.
 
