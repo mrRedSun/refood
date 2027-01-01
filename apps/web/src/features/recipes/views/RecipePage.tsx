@@ -1,4 +1,4 @@
-import type { RecipeContent, Servings } from "@refood/domain"
+import type { RecipeContent } from "@refood/domain"
 import {
   ArrowLeft,
   Button,
@@ -42,10 +42,8 @@ export interface PageAction {
 export interface RecipePageProps {
   /** The content at the servings on screen, in the language on screen. */
   readonly content: RecipeContent
-  /** The Recipe as written, not its translation, at the servings on screen: what nutrition is counted from. */
-  readonly counted: RecipeContent
-  /** The servings the Recipe is written for. */
-  readonly writtenServings: Servings
+  /** The Recipe as written, neither translated nor scaled: what nutrition per person is counted from. */
+  readonly written: RecipeContent
   readonly onServings: (servings: number) => void
   readonly photo: Option.Option<RecipePhoto>
   /** Names this Recipe's timers. */
@@ -98,14 +96,14 @@ const Ingredients = ({ page, chosen }: { readonly page: RecipePageProps; readonl
           onChange={page.onServings}
         />
       </div>
-      <IngredientList content={content} counted={page.counted} chosen={chosen} />
+      <IngredientList content={content} written={page.written} chosen={chosen} />
     </section>
   )
 }
 
 const Method = ({ page, chosen }: { readonly page: RecipePageProps; readonly chosen: Chosen }) => {
   const { t } = useI18n()
-  const { content, writtenServings } = page
+  const { content, written } = page
   return content.steps.length === 0 ? null : (
     <section className="flex min-w-0 flex-col gap-3.5">
       <h2 className="flex min-h-11 items-center text-section text-text">{t.kitchen.recipe.method}</h2>
@@ -113,7 +111,7 @@ const Method = ({ page, chosen }: { readonly page: RecipePageProps; readonly cho
         content={content}
         chosen={chosen}
         timerKey={page.timerKey}
-        writtenFor={content.servings === writtenServings ? Option.none() : Option.some(writtenServings)}
+        writtenFor={content.servings === written.servings ? Option.none() : Option.some(written.servings)}
       />
     </section>
   )
@@ -204,13 +202,13 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
       </header>
       <div className="flex flex-col gap-9 px-5 pt-5">
         <div data-hero="facts" className="flex flex-col gap-3.5">
-          <Facts content={content} counted={page.counted} />
+          <Facts content={content} written={page.written} />
           <TimeLine content={content} chosen={chosen.chosen} onStep={toStep} />
           {page.status}
         </div>
         <Ingredients page={page} chosen={chosen} />
         <Method page={page} chosen={chosen} />
-        <Notes content={content} counted={page.counted} photo={photo} />
+        <Notes content={content} written={page.written} photo={photo} />
       </div>
       <div
         aria-hidden="true"
@@ -300,7 +298,7 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
             </h1>
             <Lead page={page} className="text-body text-text-muted" />
             <div data-hero="facts">
-              <Facts content={content} counted={page.counted} />
+              <Facts content={content} written={page.written} />
             </div>
             {page.status}
           </div>
@@ -317,7 +315,7 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
           </div>
           <Method page={page} chosen={chosen} />
           <div data-notes="" className="col-start-2 xl:col-start-auto xl:pt-2">
-            <Notes content={content} counted={page.counted} photo={photo} />
+            <Notes content={content} written={page.written} photo={photo} />
           </div>
         </div>
       </article>

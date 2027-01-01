@@ -213,7 +213,7 @@ export interface Dictionary {
     readonly shoppingView: string
     readonly meals: Readonly<Record<Meal, string>>
     readonly macros: (protein: number, fat: number, carbs: number) => string
-    readonly weekTotal: string
+    readonly weekAverage: string
     readonly targets: string
     readonly noTargets: string
     readonly dailyEnergy: (kcal: number) => string
@@ -513,12 +513,17 @@ export interface Dictionary {
     readonly copyLink: string
     readonly linkCopied: string
     readonly copyFailed: string
-    readonly targets: string
-    readonly targetsEmpty: string
-    readonly targetsHint: string
     readonly kitchenNotes: string
     readonly kitchenNotesEmpty: string
     readonly kitchenNotesHint: string
+    readonly kitchenNotesFailed: string
+    readonly deleteNoteNamed: (text: string) => string
+    readonly deleteNoteTitle: string
+    readonly deleteNoteHint: string
+    readonly deleteNoteConfirm: string
+    readonly noteDeleted: string
+    readonly noteChanged: string
+    readonly noteDeleteFailed: string
     readonly connections: string
     readonly silpo: string
     readonly mcpClients: string

@@ -80,9 +80,9 @@ export const MacroTotalView = Schema.TaggedUnion({
 })
 
 /**
- * One week: its slots, what the Household serves in them, the Recipes worth cooking once, and the
- * targets to compare with by eye. Totals are for the whole Household, never per person, and the
- * targets are only those the Household already sees; no body data is part of this.
+ * One week: its slots, the Recipes worth cooking once, and the targets to compare with by eye. Every
+ * nutrition figure is per person: one serving of each planned dish, and `week` is an average day of
+ * the week. The targets are only those the Household already sees; no body data is part of this.
  */
 export const WeekView = Schema.Struct({
   weekStart: MondayDate,

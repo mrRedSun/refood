@@ -55,7 +55,7 @@ export const kitchenEn: KitchenStrings = {
     resumeImport: "See import progress"
   },
   facts: {
-    perServing: "Per serving",
+    perPerson: "Per person",
     kcal: "kcal",
     protein: "Protein",
     fat: "Fat",
@@ -65,7 +65,7 @@ export const kitchenEn: KitchenStrings = {
     counted: (counted, total) =>
       `Counted ${String(counted)} of ${String(total)} ${pluralForm("en", total, { one: "ingredient", few: "ingredients", many: "ingredients", other: "ingredients" })}`,
     uncounted: (names) => `Not counted: ${names}.`,
-    kcalPerServing: "kcal per serving",
+    kcalPerPerson: "kcal per person",
     notCounted: (count) => `${countOf("en", count, { one: "ingredient", other: "ingredients" })} not counted`,
     asListed: "Every amount is counted as listed, frying oil and marinades included.",
     approximateHint: "≈ marks an estimate. Tap an ingredient to see what was estimated.",
@@ -103,7 +103,7 @@ export const kitchenEn: KitchenStrings = {
     preparation: "Preparation",
     substitutes: "Instead",
     source: "As written",
-    nutritionForAmount: "Nutrition",
+    nutritionPerPerson: "Nutrition per person",
     nutritionPer100g: "Per 100 g",
     nutritionLine: (kcal, protein, fat, carbs) =>
       `${kcal}\u00a0kcal · protein ${protein}\u00a0g · fat ${fat}\u00a0g · carbs ${carbs}\u00a0g`,

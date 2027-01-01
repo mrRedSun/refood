@@ -16,6 +16,7 @@ import { avatarApi, type AvatarApiShape } from "./avatarApi.ts"
 import { chatApi, type ChatApiShape } from "./chatApi.ts"
 import { connectionsApi, type ConnectionsApiShape } from "./connectionsApi.ts"
 import { ApiUnavailable, callTimeout, transportFailures } from "./errors.ts"
+import { kitchenNotesApi, type KitchenNotesApiShape } from "./kitchenNotesApi.ts"
 import { pantryApi, type PantryApiShape } from "./pantryApi.ts"
 import { planApi, type PlanApiShape } from "./planApi.ts"
 import { silpoApi, type SilpoApiShape } from "./silpoApi.ts"
@@ -30,6 +31,7 @@ export interface WebApiShape
     AvatarApiShape,
     ChatApiShape,
     ConnectionsApiShape,
+    KitchenNotesApiShape,
     PantryApiShape,
     PlanApiShape,
     SilpoApiShape,
@@ -66,6 +68,7 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
           ...avatarApi(client),
           ...chatApi(client),
           ...connectionsApi(client),
+          ...kitchenNotesApi(client),
           ...pantryApi(client),
           ...planApi(client),
           ...silpoApi(client),
@@ -119,6 +122,7 @@ export const calls = {
   createThread: withApi((api) => api.createThread),
   currentList: withApi((api) => api.currentList),
   pantry: withApi((api) => api.pantry),
+  kitchenNotes: withApi((api) => api.kitchenNotes),
   pictures: withApi((api) => api.pictures),
   removePicture: withApi((api) => api.removePicture),
   silpoStatus: withApi((api) => api.silpoStatus),

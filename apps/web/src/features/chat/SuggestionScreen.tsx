@@ -52,8 +52,7 @@ const Page = ({ found, threadId, cardId }: { readonly found: Found } & Suggestio
     <>
       <RecipePage
         content={shown}
-        counted={shown}
-        writtenServings={content.servings}
+        written={content}
         onServings={(value) => {
           setChosen(Option.some(Servings.make(value)))
         }}

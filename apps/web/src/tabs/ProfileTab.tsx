@@ -1,16 +1,4 @@
-import {
-  Button,
-  Download,
-  Flame,
-  ListGroup,
-  ListRow,
-  LogOut,
-  NotebookPen,
-  Skeleton,
-  Sparkles,
-  Toggle,
-  TopBar
-} from "@refood/ui"
+import { Button, Download, ListGroup, ListRow, LogOut, Skeleton, Sparkles, Toggle, TopBar } from "@refood/ui"
 import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { useState } from "react"
@@ -32,6 +20,7 @@ import { useI18n } from "../i18n/I18n.tsx"
 import { Appearance } from "../profile/Appearance.tsx"
 import { householdSection, type HouseholdSection as Section } from "../profile/household.ts"
 import { HouseholdSection } from "../profile/HouseholdSection.tsx"
+import { KitchenNotesSection } from "../profile/KitchenNotesSection.tsx"
 import { ProfilePicture } from "../profile/picture/ProfilePicture.tsx"
 import { useMember, useSession } from "../session/Session.tsx"
 
@@ -77,10 +66,7 @@ const WhatsNewRows = () => {
   )
 }
 
-/**
- * Profile: who is signed in, appearance, the Household, and the sections later slices fill (targets,
- * KitchenNotes, connections), each with its empty state for now.
- */
+/** Profile: who is signed in, appearance, the Household, its KitchenNotes and what is connected. */
 export const ProfileTab = () => {
   const { t } = useI18n()
   const member = useMember()
@@ -143,12 +129,8 @@ export const ProfileTab = () => {
         household.replace(Option.some(view))
       }}
     />,
-    <ListGroup key="targets" heading={t.profile.targets}>
-      <ListRow icon={Flame} title={t.profile.targetsEmpty} description={t.profile.targetsHint} />
-    </ListGroup>,
-    <ListGroup key="notes" heading={t.profile.kitchenNotes}>
-      <ListRow icon={NotebookPen} title={t.profile.kitchenNotesEmpty} description={t.profile.kitchenNotesHint} />
-    </ListGroup>,
+    // Notes belong to a Household, so there are none to ask for before there is one.
+    ...(section._tag === "Ready" ? [<KitchenNotesSection key="notes" />] : []),
     <SilpoSection key="silpo" me={member.id} />,
     <ConnectionsSection key="connections" />
   ]

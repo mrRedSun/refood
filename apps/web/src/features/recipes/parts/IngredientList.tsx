@@ -3,7 +3,8 @@ import {
   type Ingredient,
   type NutritionTotals,
   type RecipeContent,
-  figureText
+  figureText,
+  scaleTotals
 } from "@refood/domain"
 import { Check, cx, Icon } from "@refood/ui"
 import { Option } from "effect"
@@ -24,9 +25,10 @@ const weightUnits = new Set(["g", "kg"])
 
 /**
  * What else is known about an ingredient, shown under the chosen one: what the Recipe says, and what
- * it is counted with, saying what of that is an estimate.
+ * it is counted with, saying what of that is an estimate. Its figures are one person's share of the
+ * line, in a Recipe written for `servings`.
  */
-const useDetails = () => {
+const useDetails = (servings: number) => {
   const { t, locale } = useI18n()
   const words = t.kitchen.cards
   const foods = useFoods()
@@ -54,7 +56,7 @@ const useDetails = () => {
     const food =
       source._tag === "Food" && source.food.source._tag !== "Estimate" ? source.food[locale][0] : written.name
     return [
-      `${words.nutritionForAmount}: ${nutritionText(totals, estimates.length > 0)}`,
+      `${words.nutritionPerPerson}: ${nutritionText(scaleTotals(totals, 1 / servings), estimates.length > 0)}`,
       ...estimates.map((estimate) => words.estimate[estimate](food)),
       ...(source._tag === "Food" ? [words.figuresFrom[source.food.source._tag]] : [])
     ]
@@ -104,6 +106,7 @@ const Amount = ({ ingredient }: { readonly ingredient: Ingredient }) => {
 const Row = ({
   content,
   written,
+  servings,
   index,
   ingredient,
   chosen,
@@ -111,6 +114,7 @@ const Row = ({
 }: {
   readonly content: RecipeContent
   readonly written: Ingredient
+  readonly servings: number
   readonly index: number
   readonly ingredient: Ingredient
   readonly chosen: Chosen
@@ -118,7 +122,7 @@ const Row = ({
 }) => {
   const { t } = useI18n()
   const words = t.kitchen.cards
-  const details = useDetails()
+  const details = useDetails(servings)
   const marked = chosen.isChosen(index)
   const pinned = chosen.isPinned(index)
   const ticked = ticking?.checked.has(index) === true
@@ -189,13 +193,13 @@ const Row = ({
 /** The ingredients of a Recipe at the servings on screen: amount and name in two columns. */
 export const IngredientList = ({
   content,
-  counted,
+  written,
   chosen,
   ticking
 }: {
   readonly content: RecipeContent
-  /** What the nutrition is counted from: the Recipe as written, at the servings on screen. */
-  readonly counted: RecipeContent
+  /** What the nutrition is counted from: the Recipe as written, neither translated nor scaled. */
+  readonly written: RecipeContent
   readonly chosen: Chosen
   readonly ticking?: Ticking
 }) => (
@@ -212,7 +216,8 @@ export const IngredientList = ({
             <Row
               key={index}
               content={content}
-              written={counted.ingredients[index] ?? ingredient}
+              written={written.ingredients[index] ?? ingredient}
+              servings={written.servings}
               index={index}
               ingredient={ingredient}
               chosen={chosen}

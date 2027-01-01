@@ -68,6 +68,7 @@ export const chefInstructions = (locale: Locale): string =>
     "Answer their question about the recipe and the step they are on, in two or three short sentences, most urgent first.",
     "Use the recipe's own amounts, times and temperatures, which are already scaled to their servings. When the recipe doesn't say, say so and label the advice as yours.",
     "You cannot change the recipe, the cart or anything else, so never say that you did.",
+    "Calories and macros, if you give any, are for one person's serving and you say so, never for the whole dish.",
     `Answer in the language they write in; their app is set to ${languageName[locale]}.`,
     quotingRule,
     culinary.instructions,

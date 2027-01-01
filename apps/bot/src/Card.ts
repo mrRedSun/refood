@@ -17,7 +17,6 @@ import {
   type RecipeContent,
   type RecipeImage,
   type RecipeStep,
-  recipeTotal,
   type FoodLookup,
   servingTotal,
   stepSentence,
@@ -118,23 +117,17 @@ const stepLines = (
 /** What a message shows of a Recipe: an import's draft, or the content of a chat card. */
 type ShownRecipe = Pick<ImportDraft, "title" | "locale" | "servings" | "ingredients" | "steps"> & RecipeDetails
 
-/** The calories of a serving, or of the whole dish when its servings are not known. */
+/** One person's calories. None when the servings are not known, since only a total could be given. */
 const energyLines = (recipe: ShownRecipe, locale: Locale, foods: FoodLookup): readonly string[] => {
   const text = messages[locale]
-  if (recipe.ingredients.length === 0) {
+  if (recipe.ingredients.length === 0 || Option.isNone(recipe.servings)) {
     return []
   }
-  const total = Option.match(recipe.servings, {
-    onNone: () => ({ per: "dish" as const, value: recipeTotal(recipe, foods) }),
-    onSome: (servings) => ({
-      per: "serving" as const,
-      value: servingTotal({ ingredients: recipe.ingredients, servings }, foods)
-    })
-  })
-  const missing = uncountedLines(total.value)
+  const serving = servingTotal({ ingredients: recipe.ingredients, servings: recipe.servings.value }, foods)
+  const missing = uncountedLines(serving)
   return [
     [
-      ...Option.toArray(Option.map(energyFigure(locale, total.value), (figure) => text.energy(figure, total.per))),
+      ...Option.toArray(Option.map(energyFigure(locale, serving), text.energy)),
       ...(missing === 0 ? [] : [text.notCounted(missing)])
     ].join(" · ")
   ]

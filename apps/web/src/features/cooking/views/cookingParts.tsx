@@ -199,11 +199,11 @@ export const CookingIngredients = ({
   <div className="flex flex-col gap-7">
     <IngredientList
       content={cooking.scaled}
-      counted={cooking.counted}
+      written={cooking.written}
       chosen={chosen}
       ticking={{ checked: cooking.session.checked, onCheck: cooking.check }}
     />
-    <Notes content={cooking.scaled} counted={cooking.counted} photo={Option.none()} />
+    <Notes content={cooking.scaled} written={cooking.written} photo={Option.none()} />
   </div>
 )
 
