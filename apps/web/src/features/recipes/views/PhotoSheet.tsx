@@ -27,7 +27,8 @@ const sourceNames: Readonly<Record<PhotoSourceName, string>> = {
   wikipedia: "Wikipedia",
   wikimediaCommons: "Wikimedia Commons",
   theMealDb: "TheMealDB",
-  openverse: "Openverse"
+  openverse: "Openverse",
+  pexels: "Pexels"
 }
 
 /** One found photo. Its preview may still be on its way, so a skeleton holds the place. */
@@ -160,6 +161,17 @@ const Results = ({
               ))}
             </ul>
           )}
+          {/* Pexels asks for a prominent link wherever its search results are shown. */}
+          {shown.some((offer) => offer.ref._tag === "Pexels") ? (
+            <a
+              className="inline-flex min-h-11 items-center self-start text-callout text-accent underline dense:min-h-9"
+              href="https://www.pexels.com"
+              target="_blank"
+              rel="noreferrer"
+            >
+              {words.fromPexels}
+            </a>
+          ) : null}
           {unavailable.length > 0 ? (
             <p className="flex flex-wrap items-center gap-x-2 text-footnote text-text-muted">
               <span>{words.unavailable(unavailable.map((source) => sourceNames[source]).join(", "))}</span>

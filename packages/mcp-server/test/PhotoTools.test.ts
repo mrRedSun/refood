@@ -14,13 +14,14 @@ import {
   MemberId,
   type McpScope,
   type PhotoCandidate,
+  PexelsPhotoId,
   PhotoRef,
   type PhotoSourceName,
   RecipeContent,
   RecipeId
 } from "@refood/domain"
 import { PhotoSearch, SourceUnavailable } from "@refood/importer"
-import { Duration, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
+import { Duration, Effect, FileSystem, Layer, Option, Path, Match, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import sharp from "sharp"
 import { hasTestDatabase, TestDatabase } from "../../db/test/support/TestDatabase.ts"
@@ -65,6 +66,16 @@ const candidate = (file: string): PhotoCandidate => ({
   credit: { license: "CC-BY", sourceUrl: `https://commons.wikimedia.org/wiki/File:${file}`, author: "Test Author" }
 })
 
+const pexelsRef = PhotoRef.cases.Pexels.make({ photoId: PexelsPhotoId.make(11) })
+const pexelsPage = "https://www.pexels.com/photo/invented-11/"
+const pexelsPhoto: PhotoCandidate = {
+  ref: pexelsRef,
+  title: "Borscht",
+  thumbnailUrl: "https://images.pexels.com/photos/11/a.jpg?h=350",
+  imageUrl: "https://images.pexels.com/photos/11/a.jpg",
+  credit: { license: "Pexels", sourceUrl: pexelsPage, author: "Invented Photographer" }
+}
+
 const FakeSearch = Layer.effect(
   PhotoSearch,
   Effect.map(
@@ -84,9 +95,12 @@ const FakeSearch = Layer.effect(
           sources.down
             ? Effect.fail(new SourceUnavailable({ source: "wikimediaCommons", reason: "status-503", cause: "test" }))
             : Effect.sync(() =>
-                Option.fromNullishOr(
-                  wanted._tag === "Commons" && sources.files.includes(wanted.file) ? candidate(wanted.file) : undefined
-                )
+                Match.valueTags(wanted, {
+                  Commons: ({ file }) =>
+                    sources.files.includes(file) ? Option.some(candidate(file)) : Option.none<PhotoCandidate>(),
+                  Openverse: () => Option.none<PhotoCandidate>(),
+                  Pexels: () => Option.some(pexelsPhoto)
+                })
               ),
         preview: () => Effect.succeedNone,
         download: () =>
@@ -132,7 +146,13 @@ const Offers = Schema.Struct({
 })
 const offersOf = (result: ToolResult) => Schema.decodeUnknownSync(Offers)(result.content).data
 const filesOf = (result: ToolResult) =>
-  offersOf(result).offers.map(({ photo }) => (photo._tag === "Commons" ? photo.file : photo.imageId))
+  offersOf(result).offers.map(({ photo }) =>
+    Match.valueTags(photo, {
+      Commons: ({ file }) => file,
+      Openverse: ({ imageId }) => imageId,
+      Pexels: ({ photoId }) => photoId.toString()
+    })
+  )
 
 const call = (name: string, input: unknown, member = olia, scopes: readonly McpScope[] = ["recipes:write"]) =>
   Effect.flatMap(McpTools, (tools) => tools.call(member, scopes, name, input))
@@ -248,6 +268,44 @@ describe.skipIf(!hasTestDatabase)("the chef's photo tools", () => {
         assert.deepStrictEqual(filesOf(yield* find({ id })), [])
         yield* checkpoints.undo(second.checkpoint)
         assert.include(Option.getOrThrow(yield* sourceUrlOf(id)), "Borscht 1.jpg")
+      })
+    )
+
+    it.effect("keep a Pexels photo and its credit through a new revision and a restore", () =>
+      Effect.gen(function* () {
+        const { id, revisionId: unpictured } = yield* create
+        const recipes = yield* RecipeRepository
+        const current = Effect.map(recipes.get(id), (recipe) => ({
+          revisionId: recipe.revisionId,
+          image: Option.map(recipe.image, ({ source, license, sourceUrl, author }) => ({
+            source,
+            license,
+            sourceUrl: String(sourceUrl),
+            author: String(author)
+          }))
+        }))
+        const credited = Option.some({
+          source: "pexels" as const,
+          license: "Pexels" as const,
+          sourceUrl: pexelsPage,
+          author: "Invented Photographer"
+        })
+
+        const set = yield* call("set_recipe_photo", { id, basedOn: unpictured, photo: pexelsRef })
+        assert.strictEqual(errorOf(set), "none")
+        const pictured = yield* current
+        assert.deepStrictEqual(pictured.image, credited)
+
+        const content = { ...soup, servings: 6 }
+        assert.strictEqual(errorOf(yield* call("update_recipe", { id, basedOn: pictured.revisionId, content })), "none")
+        assert.deepStrictEqual((yield* current).image, credited)
+
+        const restore = (revisionId: string) =>
+          Effect.flatMap(current, (now) => call("restore_recipe_revision", { id, revisionId, basedOn: now.revisionId }))
+        assert.strictEqual(errorOf(yield* restore(unpictured)), "none")
+        assert.deepStrictEqual((yield* current).image, Option.none())
+        assert.strictEqual(errorOf(yield* restore(pictured.revisionId)), "none")
+        assert.deepStrictEqual((yield* current).image, credited)
       })
     )
 

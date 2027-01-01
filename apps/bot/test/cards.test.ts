@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
-import { SilpoProductId } from "@refood/domain"
+import { MediaId, SilpoProductId } from "@refood/domain"
 import { Option } from "effect"
-import { cardText, searchesText } from "../src/Card.ts"
+import { cardText, photoCaption, searchesText } from "../src/Card.ts"
 
 const product = (title: string) => ({
   productId: SilpoProductId.make(title),
@@ -34,5 +34,26 @@ describe("the Silpo cards in Telegram", () => {
     )
 
     assert.include(text, "0 кг → 0,4 кг")
+  })
+})
+
+describe("the caption of a Pexels photo", () => {
+  it("names the photographer and links the word Pexels to the photo's page", () => {
+    const caption = photoCaption(
+      "Borscht",
+      {
+        mediaId: MediaId.make("8d7a1c52-19b7-4f0e-9a43-2d3b6c5e7f10"),
+        source: "pexels",
+        license: "Pexels",
+        sourceUrl: "https://www.pexels.com/photo/invented-11/?a=1&b=2",
+        author: "Invented <Photographer>"
+      },
+      "uk"
+    )
+
+    assert.strictEqual(
+      caption,
+      '<b>Borscht</b>\nФото: Invented &lt;Photographer&gt; · <a href="https://www.pexels.com/photo/invented-11/?a=1&amp;b=2">Pexels</a>'
+    )
   })
 })

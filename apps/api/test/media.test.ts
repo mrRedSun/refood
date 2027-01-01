@@ -11,7 +11,7 @@ import {
   PhotoSearchSettings,
   type TransportResponse
 } from "@refood/importer"
-import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
+import { Effect, FileSystem, Layer, Option, Path, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { randomBytes, randomUUID } from "node:crypto"
 import sharp from "sharp"
@@ -61,7 +61,8 @@ const hosts: Readonly<
   "huge.example": { address: "93.184.215.14", type: "image/jpeg", size: 1_000_000 },
   "inward.example": { address: "10.0.0.7", type: "image/jpeg" },
   "bounce.example": { address: "93.184.215.14", location: "https://inward.example/a.jpg" },
-  "upload.wikimedia.org": { address: "93.184.215.14", type: "image/jpeg" }
+  "upload.wikimedia.org": { address: "93.184.215.14", type: "image/jpeg" },
+  "images.pexels.com": { address: "93.184.215.14", type: "image/jpeg" }
 }
 
 /** The files Commons knows, each with how its media host answers for it. */
@@ -98,12 +99,29 @@ const fakeFetch = (image: Uint8Array) =>
     ])
   )
 
+const pexelsPhoto = {
+  id: 11,
+  width: 4000,
+  height: 3000,
+  url: "https://www.pexels.com/photo/invented-11/",
+  photographer: "Invented Photographer",
+  alt: "A bowl of soup",
+  src: {
+    large2x: "https://images.pexels.com/photos/11/a.jpg?dpr=2",
+    medium: "https://images.pexels.com/photos/11/a.jpg?h=350"
+  }
+}
+
 /** A search of Wikimedia Commons finds one file; every other source has nothing. */
 const fakeSources = (asked: URL[]) =>
   Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((request, url) => {
       asked.push(url)
+      if (url.hostname === "api.pexels.com") {
+        const answer = url.pathname === "/v1/search" ? { photos: [pexelsPhoto] } : pexelsPhoto
+        return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(JSON.stringify(answer))))
+      }
       const named = url.searchParams.get("titles")?.slice("File:".length)
       const file = named ?? "Borscht.jpg"
       const page = {
@@ -175,7 +193,7 @@ const member = (state: FakeState, name: string, household: Option.Option<Househo
     return session
   })
 
-const setup = (served?: Uint8Array) =>
+const setup = (served?: Uint8Array, pexelsKey: Option.Option<Redacted.Redacted> = Option.none()) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const root = yield* fs.makeTempDirectoryScoped()
@@ -206,7 +224,8 @@ const setup = (served?: Uint8Array) =>
           Layer.succeed(PhotoSearchSettings, {
             userAgent: "refood-test",
             theMealDbKey: Option.none(),
-            openverse: Option.none()
+            openverse: Option.none(),
+            pexelsKey
           })
         ])
       )
@@ -406,6 +425,45 @@ describe("Recipe photos", () => {
           }
         )
         assert.strictEqual((yield* files).length, 2)
+      })
+    )
+  )
+})
+
+describe("Pexels photos", () => {
+  it.live("are previewed, picked and shown with their credit, and no answer holds the key", () =>
+    run(
+      Effect.gen(function* () {
+        const key = "invented-pexels-key"
+        const { app, olena, recipe, choose, search } = yield* setup(undefined, Option.some(Redacted.make(key)))
+        const answers: string[] = []
+        const text = (response: Response) =>
+          Effect.promise(() => response.clone().text()).pipe(
+            Effect.tap((answer) => Effect.sync(() => answers.push(answer, JSON.stringify([...response.headers])))),
+            Effect.as(response)
+          )
+
+        const found = yield* body(Found, yield* Effect.flatMap(search(), text))
+        const offer = found.candidates.at(-1)
+        assert.isDefined(offer)
+        assert.deepStrictEqual(offer.ref, { _tag: "Pexels", photoId: 11 })
+        const preview = yield* app.request("GET", offer.thumbnailUrl, { session: olena })
+        assert.strictEqual(preview.status, 200)
+
+        const pictured = yield* body(View, yield* Effect.flatMap(choose({ _tag: "Found", ref: offer.ref }), text))
+        const credit = {
+          source: "pexels",
+          license: "Pexels",
+          author: "Invented Photographer",
+          sourceUrl: "https://www.pexels.com/photo/invented-11/"
+        }
+        assert.deepStrictEqual({ ...pictured.image, mediaId: undefined }, { mediaId: undefined, ...credit })
+        const shown = yield* body(
+          View,
+          yield* Effect.flatMap(app.request("GET", `/api/recipes/${recipe.id}`, { session: olena }), text)
+        )
+        assert.deepStrictEqual(shown.image, pictured.image)
+        assert.notInclude(answers.join(), key)
       })
     )
   )

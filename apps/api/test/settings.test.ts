@@ -21,6 +21,15 @@ describe("media settings", () => {
       assert.strictEqual(media.userAgent, "refood-photo-finder/1.0")
       assert.isTrue(Option.isNone(media.theMealDbKey))
       assert.isTrue(Option.isNone(media.openverse))
+      assert.isTrue(Option.isNone(media.pexelsKey))
+    })
+  )
+
+  it.effect("take a Pexels key, kept redacted", () =>
+    Effect.gen(function* () {
+      const { media } = yield* parse({ PEXELS_API_KEY: "invented-pexels-key" })
+      assert.isTrue(Option.isSome(media.pexelsKey))
+      assert.notInclude(JSON.stringify(media.pexelsKey), "invented-pexels-key")
     })
   )
 

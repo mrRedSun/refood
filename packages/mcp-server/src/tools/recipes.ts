@@ -9,6 +9,8 @@ import {
   fittingPhotos,
   linkStepReferences,
   Locale,
+  ImageSource,
+  imageSourceOf,
   PhotoRef,
   PhotoSourceName,
   RecipeCatalogue,
@@ -61,7 +63,7 @@ const PhotoOffers = Schema.Struct({
     Schema.Struct({
       photo: PhotoRef,
       title: Schema.String,
-      source: Schema.Literals(["wikimediaCommons", "openverse"]),
+      source: ImageSource.pick(["wikimediaCommons", "openverse", "pexels"]),
       license: Schema.String,
       author: Schema.NullOr(Schema.String)
     })
@@ -208,7 +210,7 @@ export const recipeTools = Effect.gen(function* () {
     defineTool({
       name: "find_recipe_photos",
       description:
-        "Openly licensed photos that show a saved Recipe's dish, best first, with their credit. query searches by other words; without it the dish is named as dishName does, or by its title. Photos the Recipe has or had are left out, and so are those in without.",
+        "Freely licensed photos that show a saved Recipe's dish, best first, with their credit. query searches by other words; without it the dish is named as dishName does, or by its title. Photos the Recipe has or had are left out, and so are those in without.",
       input: Schema.Struct({
         id: RecipeId,
         query: Schema.optionalKey(Query),
@@ -235,7 +237,7 @@ export const recipeTools = Effect.gen(function* () {
             .map(({ credit, ref, title }) => ({
               photo: ref,
               title,
-              source: ref._tag === "Commons" ? ("wikimediaCommons" as const) : ("openverse" as const),
+              source: imageSourceOf(ref),
               license: credit.license,
               author: typeof credit.author === "string" ? credit.author : Option.getOrNull(credit.author)
             }))

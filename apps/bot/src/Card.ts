@@ -162,15 +162,23 @@ const stated = (value: string | Option.Option<string>): string | null =>
 export const photoCaption = (title: string, photo: RecipeImage, locale: Locale): string => {
   const author = stated(photo.author)
   const url = stated(photo.sourceUrl)
+  // A link too long to keep whole is left out rather than cut.
+  const link = url === null || url.length > 500 ? null : escapeHtml(url)
+  // Pexels asks for its name to be the link; the other licenses are named beside the address.
+  const license =
+    photo.license === "uploaded"
+      ? []
+      : photo.license === "Pexels"
+        ? [link === null ? photo.license : `<a href="${link}">${photo.license}</a>`]
+        : [photo.license, ...(link === null ? [] : [link])]
   const credit = [
-    ...(author === null ? [] : [clip(author, 200)]),
-    ...(photo.license === "uploaded" ? [] : [photo.license]),
-    // A link too long to keep whole is left out rather than cut.
-    ...(url === null || url.length > 500 ? [] : [url])
+    ...(author === null ? [] : [escapeHtml(clip(author, 200))]),
+    // An uploaded photo may still name the page it came from.
+    ...(photo.license === "uploaded" && link !== null ? [link] : license)
   ].join(" · ")
   return [
     `<b>${escapeHtml(clip(title, 100))}</b>`,
-    ...(credit === "" ? [] : [escapeHtml(messages[locale].photoCredit(credit))])
+    ...(credit === "" ? [] : [messages[locale].photoCredit(credit)])
   ].join("\n")
 }
 
