@@ -6,11 +6,11 @@ import {
   type FoodFigures,
   FoodKey,
   foodGaps,
-  foodKeys,
+  foodSubject,
   foodQuestions,
   Ingredient,
   ingredientNutrition,
-  plausible,
+  judgeEstimate,
   referenceFoods,
   restAfter,
   withEstimates
@@ -26,7 +26,7 @@ const line = (name: string, quantity: number | null = 100, unit = "g", note?: st
     ...(note === undefined ? {} : { note })
   })
 
-const keyOf = (name: string, note?: string) => foodKeys({ name, note }, referenceFoods)[0]
+const keyOf = (name: string, note?: string) => foodSubject({ name, note }, referenceFoods).key
 
 const figures = (more: Partial<FoodFigures> = {}): FoodFigures => ({
   per100g: { kcal: 200, proteinG: 10, fatG: 8, carbsG: 22 },
@@ -55,15 +55,24 @@ describe("food keys", () => {
     assert.strictEqual(keyOf("Натто свіжий"), keyOf("натто"))
     assert.strictEqual(keyOf("натто", "за смаком"), keyOf("натто"))
     assert.strictEqual(keyOf("паста", "дрібно нарізана"), keyOf("паста"))
+    // The list reads the two as one food, which the note names.
     assert.notStrictEqual(keyOf("паста", "кунжутна"), keyOf("паста"))
     assert.notStrictEqual(keyOf("нут", "консервований"), keyOf("нут"))
   })
 
-  it("go by the bare name when the note does not say which food it is", () => {
-    assert.deepStrictEqual(foodKeys({ name: "цибуля", note: "для засмажки" }, referenceFoods), [keyOf("цибуля")])
-    assert.deepStrictEqual(foodKeys({ name: "молоко", note: "кокосове" }, referenceFoods), [
-      FoodKey.make("молоко | кокосове")
-    ])
+  it("send only the name, and a note's state or percentage", () => {
+    assert.deepStrictEqual(foodSubject({ name: "паста", note: "від Олі, консервована" }, referenceFoods), {
+      key: FoodKey.make("паста | консервована"),
+      name: "паста (консервована)"
+    })
+  })
+
+  it("ask about a food the list knows by the list's own names", () => {
+    assert.deepStrictEqual(
+      foodSubject({ name: "цибуля", note: "для засмажки" }, referenceFoods),
+      foodSubject({ name: "Цибуля" }, referenceFoods)
+    )
+    assert.match(keyOf("цибуля"), /^#/u)
   })
 })
 
@@ -89,8 +98,11 @@ describe("with estimates", () => {
 
   it("stands where a name is not believed in that amount", () => {
     assert.strictEqual(summary(line("перець", 300)), "noFood")
-    assert.deepStrictEqual(summary(line("перець", 300), estimate("перець")), [600, "modelEstimate"])
-    assert.notInclude(summary(line("перець", 2), estimate("перець")), "modelEstimate")
+    const heavy = { ...estimate("перець"), key: foodSubject(line("перець", 300), referenceFoods).key }
+    assert.deepStrictEqual(summary(line("перець", 300), heavy), [600, "modelEstimate"])
+    const pinch = read(line("перець", 2), estimate("перець"))
+    assert.strictEqual(pinch._tag, "Counted")
+    assert.notInclude(pinch._tag === "Counted" ? pinch.estimates : [], "modelEstimate")
   })
 
   it("counts a pinch of an unknown seasoning as nothing only when the estimate says so", () => {
@@ -105,44 +117,50 @@ describe("with estimates", () => {
 })
 
 describe("what is asked", () => {
-  it("is each unknown food once, with its note, amount and Recipe", () => {
-    const uses = [
-      { title: "Хумус", ingredient: line("тахіні особлива", 50) },
-      { title: "Соус", ingredient: line("особлива тахіні", 20) },
-      { title: "Соус", ingredient: line("цибуля") },
-      { title: "Соус", ingredient: line("гречка", 2, "piece") }
-    ]
+  it("is each unknown food once", () => {
+    const lines = [line("тахіні особлива", 50), line("особлива тахіні", 20), line("цибуля"), line("гречка", 2, "piece")]
     assert.deepStrictEqual(
-      foodQuestions(uses, referenceFoods).map(({ name, title }) => [name, title]),
-      [
-        ["тахіні особлива", "Хумус"],
-        ["гречка", "Соус"]
-      ]
+      foodQuestions(lines, referenceFoods).map(({ name }) => name),
+      ["тахіні особлива", "dry buckwheat / гречка суха"]
     )
   })
 })
 
-describe("plausible figures", () => {
+describe("judging an answer", () => {
+  const answer = (kcal: number | null, proteinG: number, fatG: number, carbsG: number) =>
+    judgeEstimate(Option.some({ kcal, proteinG, fatG, carbsG, gramsPerPiece: 9000, gramsPerMl: 1, negligible: false }))
+  const outcome = (verdict: ReturnType<typeof judgeEstimate>) =>
+    verdict._tag === "Accepted" ? "accepted" : verdict.reason
+
   it.each([
-    [{ kcal: 370, proteinG: 13, fatG: 3, carbsG: 70 }, true],
-    [{ kcal: 250, proteinG: 4, fatG: 1, carbsG: 80 }, true],
-    [{ kcal: 0, proteinG: 0, fatG: 0, carbsG: 0 }, true],
-    [{ kcal: 30, proteinG: 13, fatG: 3, carbsG: 70 }, false],
-    [{ kcal: 800, proteinG: 1, fatG: 1, carbsG: 1 }, false],
-    [{ kcal: 600, proteinG: 60, fatG: 20, carbsG: 60 }, false]
-  ])("%o is %s", (per100g, expected) => {
-    assert.strictEqual(plausible(per100g), expected)
+    [answer(370, 13, 3, 70), "accepted"],
+    [answer(250, 4, 1, 80), "accepted"],
+    [answer(0, 0, 0, 0), "accepted"],
+    [answer(30, 13, 3, 70), "energyMismatch"],
+    [answer(800, 1, 1, 1), "energyMismatch"],
+    [answer(600, 60, 20, 60), "energyMismatch"],
+    [answer(950, 0, 100, 0), "impossible"],
+    [answer(-1, 0, 0, 0), "impossible"],
+    [answer(null, 1, 1, 1), "noFigures"],
+    [judgeEstimate(Option.none()), "noFigures"]
+  ])("%o is %s", (verdict, expected) => {
+    assert.strictEqual(outcome(verdict), expected)
+  })
+
+  it("leaves out a weight that cannot be one", () => {
+    const verdict = answer(370, 13, 3, 70)
+    assert.deepStrictEqual(
+      verdict._tag === "Accepted" ? [verdict.figures.gramsPerPiece, verdict.figures.gramsPerMl] : [],
+      [null, 1]
+    )
   })
 })
 
 describe("asking again", () => {
-  it("waits longer after each refusal, then gives the food up", () => {
+  it("waits longer after each refusal, and never gives a food up", () => {
     const now = DateTime.makeUnsafe("2027-01-01T00:00:00Z")
-    const hours = [1, 2, 3].map((refused) =>
-      Option.map(askAgain(refused, now), (due) => Duration.toHours(DateTime.distance(now, due)))
-    )
-    assert.deepStrictEqual(hours, [Option.some(1), Option.some(12), Option.some(72)])
-    assert.deepStrictEqual(askAgain(4, now), Option.none())
+    const hours = [1, 2, 3, 4, 9].map((refused) => Duration.toHours(DateTime.distance(now, askAgain(refused, now))))
+    assert.deepStrictEqual(hours, [1, 12, 72, 720, 720])
   })
 
   it("rests longer after each unanswered call, up to six hours", () => {

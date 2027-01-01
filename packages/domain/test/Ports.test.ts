@@ -146,7 +146,8 @@ describe("RefoodApi", () => {
       "GET /api/telegram/links",
       "DELETE /api/telegram/links/:userId",
       "GET /api/whats-new",
-      "PATCH /api/whats-new"
+      "PATCH /api/whats-new",
+      "GET /api/foods/estimates"
     ])
   })
 })

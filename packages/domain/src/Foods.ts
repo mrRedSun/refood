@@ -155,8 +155,15 @@ const statesOf = (words: readonly string[]): readonly string[] =>
 
 const percentage = /^\d+(?:\.\d+)?%$/u
 
-/** A line that says its bones are gone, or that names the meat and not the animal. */
-const boneless = /без кіст|м'якоть|м'яс|boneless|bone removed|deboned|\bmeat\b/iu
+const bonesGone = /без кіст|м'якоть|boneless|bone removed|deboned/u
+const bonesIn = /на кіст|з кіст|bone-in|with (?:the )?bones?/u
+const meatItself = /(?<![\p{L}])(?:м'яс|meat(?![\p{L}]))/u
+
+/** Whether a line says its bones are gone, or names the meat and not the bird or animal. */
+const isBoneless = (text: string): boolean => {
+  const read = text.toLowerCase().replace(/[’ʼ]/gu, "'")
+  return bonesGone.test(read) || (meatItself.test(read) && !bonesIn.test(read))
+}
 
 /** Words that say how a food is bought: dry, or soaked from dry. */
 const drynessWord = /^(?:dry|soaked|raw|сух|замочен|сир(?:ий|а|е|і)$)/u
@@ -304,9 +311,7 @@ export const foodLookup = (foods: readonly Food[]): FoodLookup => {
         return Option.some({
           food,
           assumed: assumed || verdict === "approximate",
-          edibleShare: boneless.test(`${name} ${note ?? ""}`)
-            ? Option.none()
-            : Option.fromUndefinedOr(food.edibleShare),
+          edibleShare: isBoneless(`${name} ${note ?? ""}`) ? Option.none() : Option.fromUndefinedOr(food.edibleShare),
           borrowed: { piece: false, ml: false }
         })
       }

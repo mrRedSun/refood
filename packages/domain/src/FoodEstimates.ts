@@ -1,46 +1,56 @@
 import { DateTime, Duration, Option, Schema } from "effect"
-import { allWords, type FoodLookup, type FoodMatch, identityOfNote, Food, type NamedLine, isFiller } from "./Foods.ts"
+import { allWords, Food, type FoodLookup, type FoodMatch, identityOfNote, isFiller, type NamedLine } from "./Foods.ts"
 import { ingredientGrams, ingredientNutrition } from "./Macros.ts"
 import { NutritionPer100g } from "./Nutrition.ts"
 import type { Ingredient } from "./Recipe.ts"
+import { clipText } from "./Text.ts"
 
 // What is known of a food beyond the reference list: the model's estimate of one it does not know,
 // or lacks a weight for. Pure: which line asks for what, what of an answer is believed, and when a
 // food is asked about again.
 
-/**
- * The key one ingredient line's food is kept under: its name and its note, without the words that
- * change nothing. Two lines share it only when both say the same of the food.
- */
+/** The key a food's estimate is kept under, one per food and never per Recipe. */
 export const FoodKey = Schema.NonEmptyString.pipe(Schema.brand("FoodKey"))
 export type FoodKey = typeof FoodKey.Type
 
-const keyWords = (text: string): string =>
-  allWords(text)
-    .filter((word) => !isFiller(word))
-    .sort()
-    .join(" ")
+/** The longest name sent to the model or kept. */
+const longestName = 100
 
-const keyOf = (name: string, note: string | undefined): FoodKey => {
-  const noted = note === undefined ? "" : keyWords(note)
-  return FoodKey.make(`${keyWords(name) || name.toLowerCase()}${noted === "" ? "" : ` | ${noted}`}`)
+/** One food to ask the model about: its key, and the only text of it that leaves refood. */
+export interface FoodQuestion {
+  readonly key: FoodKey
+  readonly name: string
 }
+
+/** Whether a line states more grams than a name is believed for, as a pepper weighed by the hundred. */
+const tooHeavy = ({ atMostG }: Food, { amount = Option.none(), grams = Option.none() }: NamedLine): boolean =>
+  atMostG !== undefined && Option.exists(ingredientGrams({ amount, grams }), (stated) => stated > atMostG)
+
+const knownTo = (reference: FoodLookup, line: NamedLine): Option.Option<FoodMatch> =>
+  Option.filter(reference(line), ({ food }) => !tooHeavy(food, line))
 
 /**
- * The keys a line's food is looked up under, the first being the one it is kept under. The bare name
- * is enough when the reference list reads the line and its name alone as one food, and the note says
- * no state or percentage: then the note does not say which food it is.
+ * Which food a line asks about. A food the list knows is asked about by the list's own names, and
+ * only for a weight it lacks. Any other is asked about by the line's name and the words of its note
+ * that say a state or a percentage; the rest of a note is the Recipe's text, and stays.
  */
-export const foodKeys = (line: NamedLine, reference: FoodLookup): readonly [FoodKey, ...FoodKey[]] => {
-  const full = keyOf(line.name, line.note)
-  const bare = keyOf(line.name, undefined)
-  if (full === bare || identityOfNote(line.note).length > 0) {
-    return [full]
-  }
-  const id = (match: Option.Option<FoodMatch>) => Option.getOrUndefined(Option.map(match, ({ food }) => food.id))
-  const whole = id(reference(line))
-  return whole !== undefined && whole === id(reference({ ...line, note: undefined })) ? [bare] : [full]
-}
+export const foodSubject = (line: NamedLine, reference: FoodLookup): FoodQuestion =>
+  Option.match(knownTo(reference, line), {
+    onSome: ({ food }) => ({ key: FoodKey.make(`#${food.id}`), name: `${food.en[0]} / ${food.uk[0]}` }),
+    onNone: () => {
+      const name = line.name.trim()
+      const states = [...new Set(identityOfNote(line.note))].sort()
+      const words = allWords(name)
+        .filter((word) => !isFiller(word))
+        .sort()
+      const key = [words.join(" ") || name.toLowerCase(), ...states].join(" | ")
+      const asked = states.length === 0 ? name : `${name} (${states.join(", ")})`
+      return {
+        key: FoodKey.make(clipText(key, longestName, { measure: "utf16" })),
+        name: clipText(asked, longestName, { measure: "utf16" })
+      }
+    }
+  })
 
 const Grams = (least: number, most: number) => Schema.Finite.check(Schema.isBetween({ minimum: least, maximum: most }))
 
@@ -64,15 +74,65 @@ export const EstimatedFood = Schema.Struct({
 export type EstimatedFood = typeof EstimatedFood.Type
 
 /**
- * Whether figures are possible: 100 g holds no more than 100 g of nutrients, and its energy is about
- * what 4 kcal per gram of protein and carbohydrate and 9 per gram of fat give. Fibre lowers it and
- * alcohol and acids raise it, so the margin is wide.
+ * Whether the energy is about what 4 kcal per gram of protein and carbohydrate and 9 per gram of fat
+ * give, and 100 g holds no more than 100 g of them. Fibre lowers the energy and alcohol and acids
+ * raise it, so the margin is wide.
  */
-export const plausible = ({ kcal, proteinG, fatG, carbsG }: NutritionPer100g): boolean => {
+const agrees = ({ kcal, proteinG, fatG, carbsG }: NutritionPer100g): boolean => {
   const sum = 4 * proteinG + 9 * fatG + 4 * carbsG
   return (
     proteinG + fatG + carbsG <= 101 && kcal >= Math.min(sum - 30, sum * 0.6) && kcal <= sum + Math.max(30, sum * 0.2)
   )
+}
+
+/** What the model said of one food, before any of it is believed. */
+export interface RawEstimate {
+  readonly kcal: number | null
+  readonly proteinG: number | null
+  readonly fatG: number | null
+  readonly carbsG: number | null
+  readonly gramsPerPiece: number | null
+  readonly gramsPerMl: number | null
+  readonly negligible: boolean
+}
+
+export type Verdict =
+  | { readonly _tag: "Accepted"; readonly figures: FoodFigures }
+  | {
+      readonly _tag: "Refused"
+      /** No answer or no figures, a value outside what 100 g can hold, or energy that does not add up. */
+      readonly reason: "noFigures" | "impossible" | "energyMismatch"
+    }
+
+const decodePer100g = Schema.decodeUnknownOption(NutritionPer100g)
+const within = (value: number | null, least: number, most: number): number | null =>
+  value !== null && value >= least && value <= most ? value : null
+
+/** What of an answer is believed. A weight outside what one piece or 1 ml can be is left out. */
+export const judgeEstimate = (answer: Option.Option<RawEstimate>): Verdict => {
+  const refused = (reason: "noFigures" | "impossible" | "energyMismatch"): Verdict => ({ _tag: "Refused", reason })
+  if (Option.isNone(answer)) {
+    return refused("noFigures")
+  }
+  const { kcal, proteinG, fatG, carbsG, gramsPerPiece, gramsPerMl, negligible } = answer.value
+  if (kcal === null || proteinG === null || fatG === null || carbsG === null) {
+    return refused("noFigures")
+  }
+  return Option.match(decodePer100g({ kcal, proteinG, fatG, carbsG }), {
+    onNone: () => refused("impossible"),
+    onSome: (per100g) =>
+      agrees(per100g)
+        ? {
+            _tag: "Accepted",
+            figures: {
+              per100g,
+              gramsPerPiece: within(gramsPerPiece, 0.1, 5000),
+              gramsPerMl: within(gramsPerMl, 0.1, 2),
+              negligible
+            }
+          }
+        : refused("energyMismatch")
+  })
 }
 
 const foodOf = ({ key, name, figures }: EstimatedFood): Food =>
@@ -106,10 +166,6 @@ const completed = (match: FoodMatch, estimate: Option.Option<Food>): FoodMatch =
     }
   })
 
-/** Whether a line states more grams than a name is believed for, as a pepper weighed by the hundred. */
-const tooHeavy = ({ atMostG }: Food, { amount = Option.none(), grams = Option.none() }: NamedLine): boolean =>
-  atMostG !== undefined && Option.exists(ingredientGrams({ amount, grams }), (stated) => stated > atMostG)
-
 /**
  * The reference list with the estimates beside it. A food the list knows keeps its figures; an
  * estimate only fills in a weight it lacks, or stands where the list knows no food.
@@ -117,24 +173,17 @@ const tooHeavy = ({ atMostG }: Food, { amount = Option.none(), grams = Option.no
 export const withEstimates = (reference: FoodLookup, estimates: readonly EstimatedFood[]): FoodLookup => {
   const byKey = new Map(estimates.map((estimate) => [estimate.key, foodOf(estimate)]))
   return (line) => {
-    const estimate = Option.fromUndefinedOr(
-      foodKeys(line, reference)
-        .map((key) => byKey.get(key))
-        .find((food) => food !== undefined)
-    )
-    return Option.match(
-      Option.filter(reference(line), ({ food }) => !tooHeavy(food, line)),
-      {
-        onNone: () =>
-          Option.map(estimate, (food): FoodMatch => ({
-            food,
-            assumed: false,
-            edibleShare: Option.none(),
-            borrowed: { piece: false, ml: false }
-          })),
-        onSome: (match) => Option.some(completed(match, estimate))
-      }
-    )
+    const estimate = Option.fromUndefinedOr(byKey.get(foodSubject(line, reference).key))
+    return Option.match(knownTo(reference, line), {
+      onNone: () =>
+        Option.map(estimate, (food): FoodMatch => ({
+          food,
+          assumed: false,
+          edibleShare: Option.none(),
+          borrowed: { piece: false, ml: false }
+        })),
+      onSome: (match) => Option.some(completed(match, estimate))
+    })
   }
 }
 
@@ -144,48 +193,27 @@ export const wantsEstimate = (ingredient: Ingredient, foods: FoodLookup): boolea
   return found._tag === "Uncounted" && (found.reason === "noFood" || found.reason === "noWeight")
 }
 
-/** One food to ask the model about, with what of its line says which food it is. */
-export interface FoodQuestion {
-  readonly key: FoodKey
-  readonly name: string
-  readonly note: Option.Option<string>
-  readonly amount: Ingredient["amount"]
-  /** The title of a Recipe that uses it: "chickpeas" in a hummus are likely dry. */
-  readonly title: string
-}
-
-/** One ingredient line of a Recipe or of a suggestion. */
-export interface IngredientUse {
-  readonly title: string
-  readonly ingredient: Ingredient
-}
-
 /** The foods these lines still want figures for, each asked once. */
-export const foodQuestions = (uses: readonly IngredientUse[], reference: FoodLookup): readonly FoodQuestion[] => {
+export const foodQuestions = (ingredients: readonly Ingredient[], reference: FoodLookup): readonly FoodQuestion[] => {
   const questions = new Map<FoodKey, FoodQuestion>()
-  for (const { title, ingredient } of uses) {
+  for (const ingredient of ingredients) {
     if (wantsEstimate(ingredient, reference)) {
-      const [key] = foodKeys(ingredient, reference)
-      if (!questions.has(key)) {
-        questions.set(key, {
-          key,
-          name: ingredient.name,
-          note: Option.fromUndefinedOr(ingredient.note),
-          amount: ingredient.amount,
-          title
-        })
+      const question = foodSubject(ingredient, reference)
+      if (!questions.has(question.key)) {
+        questions.set(question.key, question)
       }
     }
   }
   return [...questions.values()]
 }
 
-/** The pause before a food whose answer was refused or left out is asked about again. */
-const pauses: readonly Duration.Duration[] = [Duration.hours(1), Duration.hours(12), Duration.days(3)]
+/** The pauses before a food whose answer was refused is asked about again; the last one repeats. */
+const pauses = [Duration.hours(1), Duration.hours(12), Duration.days(3)] as const
+const longestPause = Duration.days(30)
 
-/** When to ask again after `refused` refused answers; none once the food is given up. */
-export const askAgain = (refused: number, now: DateTime.Utc): Option.Option<DateTime.Utc> =>
-  Option.map(Option.fromUndefinedOr(pauses[refused - 1]), (pause) => DateTime.addDuration(now, pause))
+/** When to ask again after `refused` refused answers. */
+export const askAgain = (refused: number, now: DateTime.Utc): DateTime.Utc =>
+  DateTime.addDuration(now, pauses[refused - 1] ?? longestPause)
 
 const longestRest = Duration.hours(6)
 
@@ -220,7 +248,7 @@ export const foodGaps = (
             ? ("estimated" as const)
             : undefined
       if (status !== undefined) {
-        const [key] = foodKeys(ingredient, reference)
+        const { key } = foodSubject(ingredient, reference)
         inThis.set(key, { key, name: ingredient.name, status })
       }
     }
