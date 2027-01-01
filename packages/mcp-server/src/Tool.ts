@@ -7,6 +7,7 @@ import type {
   HouseholdId,
   McpScope,
   MemberId,
+  PantryItemChange,
   SilpoConnectionId,
   ToolCard
 } from "@refood/domain"
@@ -24,6 +25,8 @@ export interface ToolOutput {
   readonly cards: readonly ToolCard[]
   /** The dishes the call changed, for the Member's list beside Undo. */
   readonly changes?: readonly DishChange[]
+  /** What the call did to the Pantry, for a caller that answers with it. */
+  readonly pantry?: readonly PantryItemChange[]
 }
 
 /** What a running tool can reach, all of it bound to the caller. */

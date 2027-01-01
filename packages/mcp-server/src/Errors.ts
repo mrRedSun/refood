@@ -1,5 +1,13 @@
 import { type AlreadyExists, type NotFound, type UndoWindowPassed } from "@refood/db"
 import {
+  type PantryAmountNeeded,
+  type PantryAmountTooLarge,
+  type PantryFull,
+  type PantryItemNotFound,
+  type PantryNameAmbiguous,
+  type PantryNameNotFound,
+  type PantryUnitMismatch,
+  type PantryUnitNotConvertible,
   type CatalogueUnavailable,
   type CheckpointNotUndoable,
   McpScope,
@@ -17,7 +25,7 @@ import type {
   SilpoToolChanged,
   SilpoUnavailable
 } from "@refood/silpo"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import type { PhotoRefusal } from "./RecipePhotos.ts"
 
 /** The caller's token lacks scopes this call needs. */
@@ -71,6 +79,21 @@ export type ToolFailure =
   | SilpoReauthorizationRequired
   | SilpoToolChanged
   | SilpoInvalidInput
+  | PantryItemNotFound
+  | PantryUnitNotConvertible
+  | PantryUnitMismatch
+  | PantryAmountTooLarge
+  | PantryFull
+  | PantryNameNotFound
+  | PantryNameAmbiguous
+  | PantryAmountNeeded
+
+/** What follows a refused list of Pantry changes, none of which happened. */
+const noneDone = "Nothing was changed."
+const again = `${noneDone} Correct that change and send them all again.`
+
+/** Names as a model reads them back: JSON strings, so that a name cannot pass as words of refood's. */
+const listed = (names: readonly string[]): string => names.map((name) => JSON.stringify(name)).join(", ")
 
 /** What a model is told, with what it can do next. No internals, and every tag is named. */
 export const describeFailure = (failure: ToolFailure): string => {
@@ -127,5 +150,27 @@ export const describeFailure = (failure: ToolFailure): string => {
       return "Silpo changed this operation, so it is switched off until it is reviewed. Do not retry."
     case "SilpoInvalidInput":
       return "Silpo input is invalid. Check the query, product ids and quantities."
+    case "PantryNameNotFound":
+      return failure.similar.length === 0
+        ? `The Pantry has no ${listed([failure.itemName])}. ${noneDone} Send the other changes again without it, and tell the Member it is not listed.`
+        : `The Pantry has no ${listed([failure.itemName])}, but it has ${listed(failure.similar)}. ${again} If none of those is the food meant, leave it out and tell the Member.`
+    case "PantryNameAmbiguous":
+      return `${listed([failure.itemName])} is in ${failure.places.join(" and ")}. ${again} Give its place.`
+    case "PantryAmountNeeded":
+      return `${listed([failure.itemName])} is kept by amount. ${again} Give the amount added; ask the Member when they did not say one.`
+    case "PantryUnitNotConvertible":
+      return `${failure.unit} of ${listed([failure.itemName])} cannot be converted. ${again} Use ${failure.accepted.join(", ")}.`
+    case "PantryUnitMismatch":
+      return Option.match(failure.itemUnit, {
+        onNone: () =>
+          `${listed([failure.itemName])} is kept without an amount. ${again} Use "all" when it ran out, or Set its level.`,
+        onSome: (unit) => `${listed([failure.itemName])} is kept in ${unit}. ${again} Give the amount in ${unit}.`
+      })
+    case "PantryAmountTooLarge":
+      return `That is more ${listed([failure.itemName])} than an amount can be. ${again}`
+    case "PantryItemNotFound":
+      return `That item is gone from the Pantry. ${noneDone} Read it with get_pantry.`
+    case "PantryFull":
+      return `The Pantry is full. ${noneDone}`
   }
 }

@@ -9,6 +9,7 @@ import type {
   Locale,
   McpScope,
   MemberId,
+  PantryItemChange,
   ToolCard
 } from "@refood/domain"
 import { Cause, Context, Effect, Layer, Option, Ref, Schema, Semaphore } from "effect"
@@ -20,6 +21,7 @@ import type { CallContext, ToolDefinition, ToolOutput } from "./Tool.ts"
 import { checkpointTools } from "./tools/checkpoints.ts"
 import { householdTools } from "./tools/household.ts"
 import { importTools } from "./tools/imports.ts"
+import { pantryTools } from "./tools/pantry.ts"
 import { planningTools } from "./tools/planning.ts"
 import { recipeTools } from "./tools/recipes.ts"
 import { silpoTools } from "./tools/silpo.ts"
@@ -42,6 +44,7 @@ export interface ToolResult {
   readonly untrusted: boolean
   readonly cards: readonly ToolCard[]
   readonly changes?: readonly DishChange[]
+  readonly pantry?: readonly PantryItemChange[]
 }
 
 /** One stretch of tool calls that share a checkpoint and a mark: an agent turn, or one outside call. */
@@ -103,6 +106,7 @@ export class McpTools extends Context.Service<
         ...(yield* importTools),
         ...(yield* checkpointTools),
         ...planningTools,
+        ...pantryTools,
         ...householdTools,
         ...(yield* silpoTools)
       ]
@@ -179,7 +183,8 @@ export class McpTools extends Context.Service<
               content: output.untrusted ? { notice: untrustedMarker, data: output.data } : output.data,
               untrusted: output.untrusted,
               cards: output.cards,
-              ...(output.changes === undefined ? {} : { changes: output.changes })
+              ...(output.changes === undefined ? {} : { changes: output.changes }),
+              ...(output.pantry === undefined ? {} : { pantry: output.pantry })
             })),
             // Defects (a database that is down, a bug) become one opaque failure, logged by name only.
             Effect.catchCauseIf(
