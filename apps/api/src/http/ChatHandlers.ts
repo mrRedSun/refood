@@ -1,7 +1,15 @@
 import { AgentRuntime, AskChef } from "@refood/agent"
 import { ChatPhotoRepository, ChatThreadRepository, type HouseholdScope, SuggestionStore } from "@refood/db"
-import { ChefEvent, type ChefQuestionPayload, CurrentMember, HouseholdContextSource, RefoodApi } from "@refood/domain"
-import { deleteChatPhotos, keepChatPhoto, MediaStore } from "@refood/mcp-server"
+import {
+  type ChatHistoryMessage,
+  type ChatMessage,
+  ChefEvent,
+  type ChefQuestionPayload,
+  CurrentMember,
+  HouseholdContextSource,
+  RefoodApi
+} from "@refood/domain"
+import { deleteChatPhotos, keepChatPhoto, MediaStore, PlanningAccess } from "@refood/mcp-server"
 import { Effect, Option, Stream } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
@@ -31,6 +39,7 @@ export const ChatHandlers = HttpApiBuilder.group(
     const suggestions = yield* SuggestionStore
     const photos = { store: yield* MediaStore, records: yield* ChatPhotoRepository }
     const { maxImageBytes } = (yield* ApiSettings).media
+    const planning = yield* PlanningAccess
 
     const viewer = Effect.flatMap(Effect.service(CurrentMember), householdScope)
 
@@ -62,6 +71,24 @@ export const ChatHandlers = HttpApiBuilder.group(
         })
       )
 
+    /**
+     * The thread's messages, each change with where its Undo stands now. Only the owner changes a
+     * thread, so the rest of the Household reads it without Undo.
+     */
+    const history = (scope: HouseholdScope["Service"], messages: readonly ChatMessage[], owner: boolean) =>
+      Effect.gen(function* () {
+        const ids = owner ? messages.flatMap((message) => message.changes.map((change) => change.checkpointId)) : []
+        const store = yield* planning.forScope(scope)
+        const standings = yield* store.checkpoints.standings(ids)
+        return messages.map((message): ChatHistoryMessage => ({
+          ...message,
+          changes: message.changes.flatMap((change) => {
+            const standing = standings.get(change.checkpointId)
+            return standing === undefined ? [] : [{ ...change, standing }]
+          })
+        }))
+      })
+
     return handlers
       .handle("threads", () =>
         Effect.flatMap(viewer, threads.list).pipe(Effect.catchTag("ChatStoreUnavailable", Effect.die))
@@ -70,9 +97,12 @@ export const ChatHandlers = HttpApiBuilder.group(
         Effect.flatMap(viewer, threads.createNew).pipe(Effect.catchTag("ChatStoreUnavailable", Effect.die))
       )
       .handle("messages", ({ params }) =>
-        Effect.flatMap(viewer, (scope) => threads.messages(scope, params.id, maxMessages)).pipe(
-          Effect.catchTag("ChatStoreUnavailable", Effect.die)
-        )
+        Effect.gen(function* () {
+          const scope = yield* viewer
+          const thread = yield* threads.get(scope, params.id)
+          const messages = yield* threads.messages(scope, params.id, maxMessages)
+          return yield* history(scope, messages, thread.memberId === scope.memberId)
+        }).pipe(Effect.catchTag("ChatStoreUnavailable", Effect.die))
       )
       .handle("share", ({ params, payload }) =>
         Effect.flatMap(viewer, (scope) => threads.setShared(scope, params.id, payload.shared)).pipe(

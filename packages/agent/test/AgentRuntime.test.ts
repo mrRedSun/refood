@@ -55,6 +55,12 @@ describeEngines("a turn", (engine) => {
           ["agent", "Renamed.", false]
         ]
       )
+      // The reply keeps the turn's checkpoint, so its Undo survives a reload.
+      const checkpoint = events.flatMap((event) => (event._tag === "Checkpoint" ? [event.checkpointId] : []))
+      assert.deepStrictEqual(
+        threads.messages.map((message) => message.changes),
+        [[], checkpoint.map((checkpointId) => ({ checkpointId, of: { _tag: "Turn" } as const }))]
+      )
     })
   )
 
@@ -264,6 +270,12 @@ describeEngines("imported content", () => {
       assert.deepStrictEqual(tags(first), ["Checkpoint", "Done"])
       assert.deepStrictEqual(second, [{ _tag: "Failed", reason: "actionFailed" }])
       assert.deepStrictEqual(kitchen.executed, ["delete_recipe"])
+      // The tapped card keeps the checkpoint of its call, for its Undo after a reload.
+      const applied = first.flatMap((event) => (event._tag === "Checkpoint" ? [event.checkpointId] : []))
+      assert.deepStrictEqual(
+        [...threads.applied],
+        Option.toArray(cardId).map((id) => [id, applied[0]])
+      )
     })
   )
 

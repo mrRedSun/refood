@@ -17,7 +17,7 @@ import {
   type Shown
 } from "./proposal.ts"
 import { toolKind } from "./tools.ts"
-import type { Conversation, Proposal } from "./turn.ts"
+import type { Conversation, Proposal, Recorded } from "./turn.ts"
 
 interface RowProps {
   readonly turnKey: number
@@ -113,6 +113,22 @@ const Described = ({ turnKey, index, proposal, description }: RowProps & { reado
   )
 }
 
+/** The Undo of a change tapped before the thread was read back, when the app can no longer name it. */
+const AppliedUndo = ({ turnKey, recorded }: { readonly turnKey: number; readonly recorded: Recorded }) => {
+  const { t } = useI18n()
+  const { undo } = useChatSession()
+  return (
+    <UndoableCard
+      title={t.chat.changesTitle}
+      changes={[{ kind: "changed", text: t.chat.changesSaved }]}
+      state={recorded.undo}
+      onUndo={() => {
+        undo(turnKey, recorded.checkpointId)
+      }}
+    />
+  )
+}
+
 const shownIn = (conversation: Conversation): Shown => {
   const cards = conversation.flatMap((entry) => (entry._tag === "Agent" ? entry.turn.cards : []))
   return {
@@ -166,13 +182,21 @@ const Untapped = (props: RowProps) => {
       return Option.match(
         Option.flatMap(change, (parsed) => describeChange(parsed, state.value, shown, { t, locale })),
         {
-          onNone: () =>
-            // Read back with the thread and naming nothing there is now: it no longer fits.
-            props.proposal.restored ? null : (
-              <Frame>
-                <p className="text-callout text-text">{t.chat.proposal.unknown}</p>
-              </Frame>
-            ),
+          onNone: () => {
+            if (!props.proposal.restored) {
+              return (
+                <Frame>
+                  <p className="text-callout text-text">{t.chat.proposal.unknown}</p>
+                </Frame>
+              )
+            }
+            // Read back with the thread and naming nothing there is now: a waiting one no longer
+            // fits, and an applied one keeps only its Undo.
+            return Option.match(props.proposal.recorded, {
+              onNone: () => null,
+              onSome: (recorded) => <AppliedUndo turnKey={props.turnKey} recorded={recorded} />
+            })
+          },
           onSome: (description) => <Described {...props} description={description} />
         }
       )

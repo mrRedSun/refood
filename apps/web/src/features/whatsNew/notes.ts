@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-01",
+    "better",
+    "undo-after-reload",
+    "Undo now stays on earlier chef replies after a reload or on another device, and says when a later change prevents it.",
+    "«Скасувати» тепер лишається на давніших відповідях шефа після перезавантаження чи на іншому пристрої й каже, коли вже не можна."
+  ),
+  note(
+    "2027-01-01",
     "fixed",
     "proposed-cart-names",
     "A proposed Silpo cart change now names every product, so you can apply it, and Silpo lookups are no longer listed as changes.",
