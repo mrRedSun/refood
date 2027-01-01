@@ -3,6 +3,7 @@ import {
   McpTools,
   memoryPantry,
   refusal,
+  type Repositories,
   silpoToolsWith,
   type ToolDefinition,
   type ToolResult,
@@ -150,11 +151,16 @@ export type MadeUpShop = ReturnType<typeof madeUpShop>
 
 const unusedTool = () => Effect.die(new Error("Outside clients don't go through the agent"))
 
-/** The tool surface of the given tools, with the real rule for a turn that has read outside text. */
-export const toolSurface = (definitions: readonly ToolDefinition[]) => {
+/**
+ * The tool surface of the given tools, with the real rule for a turn that has read outside text.
+ * `repositories` is the Household behind them; without it the tools reach none.
+ */
+export const toolSurface = (
+  definitions: readonly ToolDefinition[],
+  repositories: Repositories = unusedRepositories(memoryPantry(householdId, []).repository)
+) => {
   let marked = false
   let changed = false
-  const pantry = memoryPantry(householdId, []).repository
   const call = (name: string, input: unknown): Effect.Effect<ToolResult> => {
     const tool = definitions.find((candidate) => candidate.name === name)
     const failed = (error: string): ToolResult => ({
@@ -171,7 +177,7 @@ export const toolSurface = (definitions: readonly ToolDefinition[]) => {
         locale: "uk",
         threadId: Option.none(),
         afterImport: "keepDraft",
-        repositories: unusedRepositories(pantry),
+        repositories,
         change: unrecorded,
         authorize: (scopes, risk) =>
           Effect.suspend(() =>
@@ -217,5 +223,5 @@ export const toolSurface = (definitions: readonly ToolDefinition[]) => {
 }
 
 /** refood's Silpo tools as they are, over a made-up shop. */
-export const madeUpSilpoSurface = (shop: MadeUpShop) =>
-  Layer.unwrap(Effect.map(silpoToolsWith(shop.withSession), toolSurface))
+export const madeUpSilpoSurface = (shop: MadeUpShop, repositories?: Repositories) =>
+  Layer.unwrap(Effect.map(silpoToolsWith(shop.withSession), (tools) => toolSurface(tools, repositories)))
