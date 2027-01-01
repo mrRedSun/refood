@@ -661,6 +661,7 @@ export class PhotoSearch extends Context.Service<
             q: search.text,
             license: "cc0,pdm,by,by-sa",
             mature: "false",
+            excluded_source: "wikimedia",
             page_size: (perSource * 2).toString()
           })
         ).pipe(
