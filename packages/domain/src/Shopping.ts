@@ -18,17 +18,46 @@ export const ShoppingNeed = Schema.Struct({
 export type ShoppingNeed = typeof ShoppingNeed.Type
 
 /**
- * One line of a stored ShoppingList. `checked` means it needs no buying, being in the basket or
- * already in the pantry. `source` says whether the plan still owns the line: a Member who adds or
- * edits one takes it over, and regenerating the list leaves it alone.
+ * What a plan line says about the Pantry, as it stood when the list was generated. `Covered` needs
+ * no buying, and keeps the whole need as its amount. `Part` asks to buy its amount, which is the
+ * need less `atHome`. `Maybe` names an item that may be the same food, which changes nothing until a
+ * Member accepts it. The name is data, never instructions.
  */
-export const ShoppingListItem = Schema.Struct({
+export const LineHome = Schema.TaggedUnion({
+  Covered: {},
+  Part: { atHome: DerivedAmount },
+  Maybe: { name: Schema.NonEmptyString, amount: Schema.OptionFromNullOr(DerivedAmount), accepted: Schema.Boolean }
+})
+export type LineHome = typeof LineHome.Type
+
+/** A line as a writer states it, without the facts the api keeps about the Pantry. */
+export const ShoppingLineInput = Schema.Struct({
   id: ShoppingListItemId,
   ...ShoppingNeed.fields,
   checked: Schema.Boolean,
   source: Schema.Literals(["plan", "member"])
 })
+export type ShoppingLineInput = typeof ShoppingLineInput.Type
+
+/**
+ * One line of a stored ShoppingList. `checked` means it needs no buying, being in the basket or
+ * already in the pantry. `source` says whether the plan still owns the line: a Member who adds or
+ * edits one takes it over, and regenerating the list leaves it alone. Lines saved before the Pantry
+ * have neither `home` nor `addedToPantry`, which marks a bought line that has gone into it.
+ */
+export const ShoppingListItem = Schema.Struct({
+  ...ShoppingLineInput.fields,
+  home: Schema.optionalKey(LineHome),
+  addedToPantry: Schema.optionalKey(Schema.Literal(true))
+})
 export type ShoppingListItem = typeof ShoppingListItem.Type
+
+/** What a plan asks for, compared with the Pantry: what is to buy, and what is said about home. */
+export type PlannedLine = ShoppingNeed & { readonly home?: LineHome }
+
+/** Whether nothing of the line is to be bought because it is at home. */
+export const isAtHome = (line: Pick<ShoppingListItem, "home">): boolean =>
+  line.home?._tag === "Covered" || (line.home?._tag === "Maybe" && line.home.accepted)
 
 /** The key two ingredient lines are merged under: the same name in any case, spacing or Unicode form. */
 export const ingredientKey = (name: string): string => name.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase()
@@ -66,33 +95,118 @@ export const aggregateShoppingList = (lines: readonly Ingredient[]): readonly Sh
 const needKey = (need: ShoppingNeed): string =>
   `${ingredientKey(need.name)}|${Option.match(need.amount, { onNone: () => "none", onSome: ({ unit }) => dimensionOf(unit) })}`
 
-const quantityOf = (need: ShoppingNeed): number =>
-  Option.match(need.amount, { onNone: () => 0, onSome: ({ quantity }) => quantity })
+/** Amounts are compared to thousandths, which is as fine as any of them is kept. */
+const thousandths = (amount: Option.Option<{ readonly quantity: number }>): number =>
+  Option.match(amount, { onNone: () => 0, onSome: ({ quantity }) => Math.round(quantity * 1000) })
+
+const toBuy = (line: PlannedLine): number => thousandths(line.amount)
+
+/** All a line needs, which for a partly covered one is more than what is to buy. */
+const needed = (line: PlannedLine): number =>
+  toBuy(line) + (line.home?._tag === "Part" ? thousandths(Option.some(line.home.atHome)) : 0)
+
+/** Whether two lines say the same about home, however a hint was answered. */
+const sameHome = (left: PlannedLine, right: PlannedLine): boolean => {
+  const a = left.home
+  const b = right.home
+  switch (a?._tag) {
+    case undefined:
+      return b === undefined
+    case "Covered":
+      return b?._tag === "Covered"
+    case "Part":
+      return b?._tag === "Part" && thousandths(Option.some(a.atHome)) === thousandths(Option.some(b.atHome))
+    case "Maybe":
+      return b?._tag === "Maybe" && a.name === b.name && thousandths(a.amount) === thousandths(b.amount)
+  }
+}
+
+/**
+ * A regenerated plan line over the one it replaces. While neither the need nor what is at home has
+ * changed, the line keeps its tick, its hint's answer and its mark. Otherwise it is ticked when it
+ * is now at home, or when it was bought and no more is to buy; a line that has gone into the Pantry
+ * is part of what is at home, so anything still to buy is new.
+ */
+const replaced = (before: ShoppingListItem, next: ShoppingListItem): ShoppingListItem => {
+  const mark = before.addedToPantry === undefined ? {} : { addedToPantry: before.addedToPantry }
+  if (needed(before) === needed(next) && sameHome(before, next)) {
+    return {
+      ...next,
+      checked: before.checked,
+      ...(before.home === undefined ? {} : { home: before.home }),
+      ...mark
+    }
+  }
+  if (next.home?._tag === "Covered") {
+    return { ...next, checked: true, ...(needed(next) <= needed(before) ? mark : {}) }
+  }
+  const bought = before.checked && !isAtHome(before) && before.addedToPantry === undefined
+  return { ...next, checked: bought && toBuy(next) <= toBuy(before) }
+}
+
+/** The needs no Member's own line of the same ingredient already covers. */
+export const needsBesideOwn = (
+  current: readonly ShoppingListItem[],
+  needs: readonly ShoppingNeed[]
+): readonly ShoppingNeed[] => {
+  const covered = new Set(current.filter((item) => item.source === "member").map(needKey))
+  return needs.filter((need) => !covered.has(needKey(need)))
+}
 
 /**
  * A ShoppingList regenerated from what the plan needs now. Members' own lines stay as they are, and
- * cover the plan's line of the same ingredient. A plan line keeps its id, and stays ticked unless
- * more of it is needed than before. `freshIds` supplies an id for each need that is new.
+ * cover the plan's line of the same ingredient. A plan line keeps its id. `freshIds` supplies an id
+ * for each line that is new.
  */
 export const mergeShoppingList = (
   current: readonly ShoppingListItem[],
-  needs: readonly ShoppingNeed[],
+  lines: readonly PlannedLine[],
   freshIds: readonly ShoppingListItemId[]
 ): readonly ShoppingListItem[] => {
   const own = current.filter((item) => item.source === "member")
   const covered = new Set(own.map(needKey))
   const planned = new Map(current.filter((item) => item.source === "plan").map((item) => [needKey(item), item]))
   const spare = [...freshIds]
-  const fromPlan = needs
-    .filter((need) => !covered.has(needKey(need)))
-    .flatMap((need): ShoppingListItem[] => {
-      const before = planned.get(needKey(need))
+  const fromPlan = lines
+    .filter((line) => !covered.has(needKey(line)))
+    .flatMap((line): ShoppingListItem[] => {
+      const before = planned.get(needKey(line))
       const id = before?.id ?? spare.shift()
       if (id === undefined) {
         return []
       }
-      const checked = before !== undefined && before.checked && quantityOf(need) <= quantityOf(before)
-      return [{ id, name: need.name, amount: need.amount, checked, source: "plan" }]
+      const next: ShoppingListItem = { ...line, id, checked: line.home?._tag === "Covered", source: "plan" }
+      return [before === undefined ? next : replaced(before, next)]
     })
   return [...fromPlan, ...own]
+}
+
+/**
+ * A line after a writer changed it. While its name and amount stay, what the api knows about it
+ * stays too, except that a tick or untick answers a hint anew. A renamed or re-measured line is a
+ * new thing to buy.
+ */
+export const editedLine = (before: ShoppingListItem, next: ShoppingLineInput): ShoppingListItem => {
+  const line: ShoppingListItem = {
+    id: next.id,
+    name: next.name,
+    amount: next.amount,
+    checked: next.checked,
+    source: next.source
+  }
+  const unit = (amount: ShoppingNeed["amount"]) => Option.getOrNull(Option.map(amount, (value) => value.unit))
+  const same =
+    before.name === next.name &&
+    thousandths(before.amount) === thousandths(next.amount) &&
+    unit(before.amount) === unit(next.amount)
+  if (!same) {
+    return line
+  }
+  const home =
+    before.home?._tag === "Maybe" && before.checked !== next.checked ? { ...before.home, accepted: false } : before.home
+  return {
+    ...line,
+    ...(home === undefined ? {} : { home }),
+    ...(before.addedToPantry === undefined ? {} : { addedToPantry: before.addedToPantry })
+  }
 }
