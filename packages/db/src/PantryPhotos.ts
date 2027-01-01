@@ -32,10 +32,7 @@ export class PantryPhotoStore extends Context.Service<
       viewer: ChatViewer,
       cardId: ChatCardId,
       request: PantryPhotoApplyRequest
-    ) => Effect.Effect<
-      PantryPhotoApplied,
-      PantryPhotoNotFound | PantryPhotoSuperseded | PantryPhotoStale | PantryFull
-    >
+    ) => Effect.Effect<PantryPhotoApplied, PantryPhotoNotFound | PantryPhotoSuperseded | PantryPhotoStale | PantryFull>
   }
 >()("@refood/db/PantryPhotoStore") {}
 
@@ -94,9 +91,7 @@ export const PantryPhotoStoreLive = Layer.effect(
             const { changed } = yield* pantry
               .applyTo((items) => {
                 const decided = decidePhotoApply(items, card.proposal.places, request)
-                return decided._tag === "Write"
-                  ? Result.succeed(decided.changes)
-                  : Result.fail(new PantryPhotoStale())
+                return decided._tag === "Write" ? Result.succeed(decided.changes) : Result.fail(new PantryPhotoStale())
               })
               .pipe(
                 Effect.provideService(ChangeContext, { checkpoint: Option.some(checkpointId), origin: "member" }),
