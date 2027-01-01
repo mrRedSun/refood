@@ -440,6 +440,7 @@ const kitchen = (start: readonly Held[]) => {
       state: unused,
       summary: unused,
       recent: unused,
+      standings: unused,
       undo: unused
     },
     notes: { list: Effect.succeed([]), create: unused, update: unused, remove: unused },

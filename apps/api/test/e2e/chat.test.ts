@@ -1,5 +1,5 @@
 import { assert, describe, layer } from "@effect/vitest"
-import { AgentEvent, ChatMessage, ChatThread, ChefEvent, RecipeView, SavedSuggestion } from "@refood/domain"
+import { AgentEvent, ChatHistoryMessage, ChatThread, ChefEvent, RecipeView, SavedSuggestion } from "@refood/domain"
 import { Deferred, Effect, Fiber, Option, Schema, Stream } from "effect"
 import { type Browser, json } from "./support/Browser.ts"
 import { hasTestDatabase } from "./support/Database.ts"
@@ -11,7 +11,7 @@ const newThread = (browser: Browser) =>
 
 const messagesOf = (browser: Browser, thread: ChatThread) =>
   Effect.flatMap(browser.request("GET", `/api/chat/threads/${thread.id}/messages`), (page) =>
-    json(Schema.Array(ChatMessage), page)
+    json(Schema.Array(ChatHistoryMessage), page)
   )
 
 const turnPath = (thread: ChatThread) => `/api/chat/threads/${thread.id}/turns`
@@ -96,10 +96,21 @@ describe.skipIf(!hasTestDatabase)("chat end to end", () => {
         assert.strictEqual(button.recipe.id, saved?.id)
         assert.deepStrictEqual(button.checkpointId, Option.some(checkpoint?.checkpointId))
 
+        // The reply keeps the turn's checkpoint, so its Undo is offered after a reload too.
+        const undoOf = Effect.map(messagesOf(browser, thread), (messages) =>
+          messages.flatMap((message) => message.changes.map((change) => [change.of._tag, change.standing]))
+        )
+        assert.deepStrictEqual(yield* undoOf, [
+          ["Turn", "ready"],
+          ["Save", "ready"]
+        ])
+
         const undone = yield* browser.request("POST", `/api/checkpoints/${checkpoint?.checkpointId ?? ""}/undo`)
         assert.strictEqual(undone.status, 200, undone.text)
         assert.deepStrictEqual(yield* recipes(), [])
         assert.isNull(yield* savedAs)
+        // The save went with the turn, and its Recipe with it.
+        assert.deepStrictEqual(yield* undoOf, [["Turn", "undone"]])
       })
     )
 
@@ -236,6 +247,19 @@ describe.skipIf(!hasTestDatabase)("chat end to end", () => {
         )
         assert.deepStrictEqual(tags(applied).slice(-2), ["Checkpoint", "Done"])
         assert.strictEqual((yield* browser.request("GET", `/api/recipes/${recipe.id}`)).status, 404)
+        // A tap without a card id takes each waiting card of the change, and each keeps its call's Undo.
+        const tapped = applied.find((event) => event._tag === "Checkpoint")?.checkpointId
+        assert.deepStrictEqual(
+          (yield* messagesOf(browser, thread)).flatMap((message) =>
+            message.changes.flatMap((change) =>
+              change.of._tag === "Applied" ? [[change.checkpointId, change.standing]] : []
+            )
+          ),
+          [
+            [tapped, "ready"],
+            [tapped, "ready"]
+          ]
+        )
         const deleted = yield* json(Schema.Array(RecipeView), yield* browser.request("GET", "/api/recipes/deleted"))
         assert.deepStrictEqual(
           deleted.map((found) => found.id),
