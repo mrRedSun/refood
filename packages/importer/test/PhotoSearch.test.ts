@@ -331,6 +331,8 @@ describe("PhotoSearch", () => {
       })
       assert.include(result.candidates[1]?.thumbnailUrl, "/500px-")
       assert.isTrue(requests.every((request) => request.userAgent === "test-agent"))
+      const openverse = requests.find(({ url }) => url.hostname === "api.openverse.org")
+      assert.strictEqual(openverse?.url.searchParams.get("excluded_source"), "wikimedia")
     }).pipe(Effect.provide(layer))
   })
 
