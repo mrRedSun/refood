@@ -18,6 +18,22 @@ export const pantryBlock = (items: readonly PantryItem[]): string => {
   return `## The Pantry\nWhat the Household has at home now, by place.\n${quote(byPlace)}${rest}`
 }
 
-/** What the model reads when it sends a recorded food again (`repeatedPantryFoods`). */
+const quoted = (names: readonly string[]): string => names.map((name) => JSON.stringify(name)).join(", ")
+
+/** What the model reads when it writes a recorded food again (`rewrittenPantryFoods`). */
 export const alreadyRecorded = (names: readonly string[]): string =>
-  `Refused: an earlier call already recorded ${names.map((name) => JSON.stringify(name)).join(", ")}, and this would count it twice. Nothing in this call was changed. Send only what is not recorded yet; if that is nothing, you are done.`
+  `Refused: an earlier call already recorded ${quoted(names)}, and a recorded food is not changed again. Nothing in this call was changed. Send only what is not recorded yet; if that is nothing, you are done.`
+
+/** What the model reads when a later call changes a food the Member did not speak of (`namesFood`). */
+export const notNamed = (names: readonly string[]): string =>
+  `Refused: the Member's message does not name ${quoted(names)}. Nothing in this call was changed. Send only a food the message names that is not recorded yet; if there is none, write nothing and stop.`
+
+/**
+ * What stands under the result of a call that wrote, where a small model reads it last: it is what
+ * gets a food left out recorded, and nothing else.
+ */
+export const recordedNote = (names: readonly string[]): string =>
+  `\n\nRecorded so far: ${quoted(names)}. Compare this with the Member's message. If the message names a food that is not in this list, send only that food. Otherwise write nothing and stop.`
+
+/** The log line of a call these two refuse, which the Pantry evaluation counts. */
+export const refusedAgainLog = "A Pantry call was refused after a recorded one"

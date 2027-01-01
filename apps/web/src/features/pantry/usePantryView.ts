@@ -60,6 +60,8 @@ export const usePantryView = () => {
     store,
     online,
     state: store.state.items,
+    /** Every item, whatever is searched for or filtered out. */
+    all,
     total: all.length,
     items,
     query,

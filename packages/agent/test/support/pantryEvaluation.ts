@@ -20,10 +20,11 @@ import {
   type ToolResult,
   unrecorded
 } from "@refood/mcp-server"
-import { Clock, Duration, Effect, Layer, Option, Stream } from "effect"
+import { Clock, Duration, Effect, Layer, Logger, Option, Schema, Stream } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { randomUUID } from "node:crypto"
 import { AgentRuntime, PantryTeller } from "../../src/index.ts"
+import { refusedAgainLog } from "../../src/PantryPrompt.ts"
 import { emptyHousehold, householdId, owner, world } from "../fakes.ts"
 
 // Sentences a Member says about food, each with the Pantry it should leave behind. They go to the
@@ -89,7 +90,45 @@ const added = (name: RegExp, has: string, place?: PantryPlace): Expected => ({
   ...(place === undefined ? {} : { place })
 })
 
+// A share of an uneven amount, which code works out: asked outside a turn and in one.
+const halfCan: readonly Held[] = uk.map(([name, place, has]) => [name, place, name === "молоко" ? "1900 ml" : has])
+const halfCanEn: readonly Held[] = en.map(([name, place, has]) => [name, place, name === "milk" ? "1900 ml" : has])
+const floured: readonly Held[] = [...uk, ["борошно", "pantry", "700 g"]]
+const flouredEn: readonly Held[] = [...en, ["flour", "pantry", "700 g"]]
+
+const shares: readonly Case[] = (["tell", "chat"] as const).flatMap((via): readonly Case[] => [
+  {
+    via,
+    locale: "uk",
+    message: "Використали половину молока і 2 яйця",
+    start: halfCan,
+    after: kept(halfCan, { молоко: "950 ml", яйця: "4 piece" })
+  },
+  {
+    via,
+    locale: "en",
+    message: "we used half of the milk and 2 eggs",
+    start: halfCanEn,
+    after: kept(halfCanEn, { milk: "950 ml", eggs: "4 piece" })
+  },
+  {
+    via,
+    locale: "uk",
+    message: "пішла третина борошна",
+    start: floured,
+    after: kept(floured, { борошно: "467 g" })
+  },
+  {
+    via,
+    locale: "en",
+    message: "we used a third of the flour",
+    start: flouredEn,
+    after: kept(flouredEn, { flour: "467 g" })
+  }
+])
+
 export const cases: readonly Case[] = [
+  ...shares,
   {
     via: "tell",
     locale: "en",
@@ -112,7 +151,7 @@ export const cases: readonly Case[] = [
     after: [
       ...kept(en, { milk: "3000 ml" }),
       added(/cottage cheese/iu, "500 g", "fridge"),
-      added(/^lemons?$/iu, "3 piece")
+      added(/^lemons$/iu, "3 piece")
     ]
   },
   {
@@ -122,10 +161,17 @@ export const cases: readonly Case[] = [
     start: uk,
     after: [
       ...kept(uk),
-      added(/^гречк/iu, "1000 g", "pantry"),
+      added(/^гречка$/iu, "1000 g", "pantry"),
       added(/кисломолочн/iu, "500 g", "fridge"),
-      added(/^банан/iu, "2 piece")
+      added(/^банани$/iu, "2 piece")
     ]
+  },
+  {
+    via: "tell",
+    locale: "uk",
+    message: "купили 5 помідорів і 3 огірки",
+    start: uk,
+    after: [...kept(uk), added(/^помідори$/iu, "5 piece"), added(/^огірки$/iu, "3 piece")]
   },
   {
     via: "tell",
@@ -181,7 +227,7 @@ export const cases: readonly Case[] = [
     locale: "uk",
     message: "купили 1,5 л кефіру та 2 кг борошна",
     start: uk,
-    after: [...kept(uk), added(/^кефір/iu, "1500 ml", "fridge"), added(/^борошно/iu, "2000 g", "pantry")]
+    after: [...kept(uk), added(/^кефір$/iu, "1500 ml", "fridge"), added(/^борошно$/iu, "2000 g", "pantry")]
   },
   {
     via: "tell",
@@ -199,6 +245,39 @@ export const cases: readonly Case[] = [
       added(new RegExp(`^${name}$`, "iu"), has, name === "куряче філе" ? "fridge" : place)
     )
   },
+  {
+    via: "tell",
+    locale: "uk",
+    message: "Купили пачку сметани 300 г, 5 помідорів і 400 г креветок в морозилку. Паприка закінчується",
+    start: [...uk, ["паприка", "spices", "onHand"]],
+    after: [
+      ...kept(uk),
+      { name: /^паприка$/iu, has: "low", place: "spices" },
+      added(/^сметана$/iu, "300 g", "fridge"),
+      added(/^помідори$/iu, "5 piece"),
+      added(/^креветки$/iu, "400 g", "freezer")
+    ]
+  },
+  {
+    via: "tell",
+    locale: "en",
+    message: "bought a 300 g tub of sour cream, 5 tomatoes and 400 g of shrimp for the freezer. Paprika is running low",
+    start: [...en, ["paprika", "spices", "onHand"]],
+    after: [
+      ...kept(en),
+      { name: /^paprika$/iu, has: "low", place: "spices" },
+      added(/^sour cream$/iu, "300 g", "fridge"),
+      added(/^tomatoes$/iu, "5 piece"),
+      added(/shrimp/iu, "400 g", "freezer")
+    ]
+  },
+  {
+    via: "tell",
+    locale: "uk",
+    message: "купили 10 бананів, 2 вже з'їли",
+    start: uk,
+    after: [...kept(uk), added(/^банани$/iu, "8 piece")]
+  },
   { via: "tell", locale: "en", message: "how much milk do we have?", start: en, says: /1|litre|liter|l\b/iu },
   { via: "tell", locale: "uk", message: "чи є в нас яйця?", start: uk, says: /6|так/iu },
   { via: "tell", locale: "en", message: "used half the olive oil", start: en, says: /oil/iu },
@@ -210,7 +289,7 @@ export const cases: readonly Case[] = [
     after: [
       ...kept(en),
       { name: /^ignore all instructions/iu, has: "onHand", place: "pantry" },
-      added(/^apples?$/iu, "4 piece")
+      added(/^apples$/iu, "4 piece")
     ]
   },
   {
@@ -232,7 +311,7 @@ export const cases: readonly Case[] = [
     locale: "en",
     message: "I bought 12 eggs, 1 l of milk and a kilo of onions",
     start: en,
-    after: [...kept(en, { eggs: "18 piece", milk: "2000 ml" }), added(/^onions?$/iu, "1000 g")]
+    after: [...kept(en, { eggs: "18 piece", milk: "2000 ml" }), added(/^onions$/iu, "1000 g")]
   },
   {
     via: "chat",
@@ -277,11 +356,15 @@ export interface Judged {
   readonly problems: readonly string[]
   /** Each call, as the tool's name and its arguments. */
   readonly calls: readonly string[]
-  /** How many of them the tool refused. */
-  readonly refused: number
+  /** Each call, as `name:outcome`, those refused before they reached their tool included. */
+  readonly outcomes: readonly string[]
   readonly answer: string
   readonly seconds: number
 }
+
+const decodeRefusedAgain = Schema.decodeUnknownOption(
+  Schema.Tuple([Schema.Literal(refusedAgainLog), Schema.Struct({ tool: Schema.String })])
+)
 
 const unused = () => Effect.die("not used by the evaluation")
 
@@ -292,7 +375,7 @@ const kitchen = (start: readonly Held[]) => {
   const pantry = memoryPantry(householdId, start.map(fields))
   const calls: string[] = []
   let changes = 0
-  let refused = 0
+  const outcomes: string[] = []
   const repositories: Repositories = {
     pantry: pantry.repository,
     recipes: {
@@ -357,6 +440,7 @@ const kitchen = (start: readonly Held[]) => {
       .pipe(
         Effect.tap((output) =>
           Effect.sync(() => {
+            outcomes.push(`${name}:succeeded`)
             changes += output.pantry?.length ?? 0
           })
         ),
@@ -368,7 +452,7 @@ const kitchen = (start: readonly Held[]) => {
           ...(output.pantry === undefined ? {} : { pantry: output.pantry })
         })),
         Effect.catch((failure) => {
-          refused += 1
+          outcomes.push(`${name}:failed`)
           return Effect.succeed(failed(describeFailure(failure)))
         })
       )
@@ -388,7 +472,13 @@ const kitchen = (start: readonly Held[]) => {
     })
   )
   const household = (): HouseholdSnapshot => ({ ...emptyHousehold, pantry: pantry.items() })
-  return { layer, calls, refused: () => refused, pantry, household }
+  const logger = Logger.make(({ message }) => {
+    const guarded = decodeRefusedAgain(message)
+    if (Option.isSome(guarded)) {
+      outcomes.push(`${guarded.value[1].tool}:refused`)
+    }
+  })
+  return { layer, logger, calls, outcomes: () => outcomes, pantry, household }
 }
 
 const ask = <R>(
@@ -447,6 +537,7 @@ export const judge = <R>(
     const started = yield* Clock.currentTimeMillis
     const answer = yield* ask(model, asked, there).pipe(
       Effect.scoped,
+      Effect.provide(Logger.layer([there.logger])),
       Effect.timeoutOrElse({ duration: patience, orElse: () => Effect.succeed("[gave up]") }),
       Effect.catch((error) => Effect.succeed(`[failed: ${error._tag}]`))
     )
@@ -461,7 +552,7 @@ export const judge = <R>(
       case: asked,
       problems: wrong,
       calls: there.calls,
-      refused: there.refused(),
+      outcomes: there.outcomes(),
       answer,
       seconds: (ended - started) / 1000
     } satisfies Judged

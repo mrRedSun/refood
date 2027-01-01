@@ -6,6 +6,7 @@ import {
   type PantryItem,
   type PantryItemChange,
   PantryName,
+  pantryNameKey,
   PantryPlace,
   type PantryStock,
   PantryStockInput,
@@ -13,8 +14,8 @@ import {
   StapleLevel
 } from "./Pantry.ts"
 import { clipText } from "./Text.ts"
-import { toKitchenAmount } from "./Measure.ts"
-import { Amount, dimensionOf } from "./Quantity.ts"
+import { roundedAmount, toKitchenAmount } from "./Measure.ts"
+import { Amount, dimensionOf, PositiveQuantity } from "./Quantity.ts"
 
 // Changes that name their items instead of numbering them, which is how the chef and outside clients
 // write them: a model copies a food's name far more reliably than an id and a version. The names are
@@ -22,6 +23,11 @@ import { Amount, dimensionOf } from "./Quantity.ts"
 
 /** A food's name as a tool takes it: shorter than the Pantry allows, since it is one food. */
 export const FoodName = PantryName.check(Schema.isMaxLength(80))
+
+/** The shares of a food a Member says they used, and into how many each cuts it. */
+const parts = { half: 2, third: 3, quarter: 4 }
+const Share = Schema.Literals(["half", "third", "quarter"])
+type Share = typeof Share.Type
 
 // Every key is required, and `null` stands for what was not said. A model held to a tool's schema
 // writes the keys in the order the schema lists them, so a key it may leave out is one it can skip
@@ -49,8 +55,9 @@ export const NamedPantryChange = Schema.TaggedUnion({
   },
   Use: {
     ...selected,
-    used: Schema.Union([Schema.Literal("all"), Amount]).annotate({
-      description: '"all" when it is used up or has run out, else the amount taken.'
+    used: Schema.Union([Schema.Literal("all"), Share, Amount]).annotate({
+      description:
+        '"all" when it is used up or has run out; "half", "third" or "quarter" for that share of it; else the amount taken.'
     })
   },
   Set: {
@@ -80,7 +87,10 @@ export class PantryNameAmbiguous extends Data.TaggedError("PantryNameAmbiguous")
 /** Food was added without an amount to an item that is measured. */
 export class PantryAmountNeeded extends Data.TaggedError("PantryAmountNeeded")<{ readonly itemName: string }> {}
 
-export type PantryNameRefusal = PantryNameNotFound | PantryNameAmbiguous | PantryAmountNeeded
+/** A share was used of a food kept without an amount, so how much that is is not known. */
+export class PantryShareUnknown extends Data.TaggedError("PantryShareUnknown")<{ readonly itemName: string }> {}
+
+export type PantryNameRefusal = PantryNameNotFound | PantryNameAmbiguous | PantryAmountNeeded | PantryShareUnknown
 
 const sameName = (items: readonly PantryItem[], name: string) =>
   items.filter((item) => matchNames(name, item.name) === "same")
@@ -93,23 +103,23 @@ const takes = (item: PantryItem, amount: Amount): boolean =>
   )
 
 /**
- * The one item a change names. Among several, an item the amount can be taken from is preferred,
- * then the one in the given place; of several in one place, the older, as `Add` does.
+ * The one item a change names. Among several, one in the given place is preferred, then one what was
+ * used can be taken from, then one of exactly that name rather than another form of it; of several
+ * in one place, the older, as `Add` does.
  */
 const find = (
   items: readonly PantryItem[],
   name: string,
   place: PantryPlace | null,
-  amount: Option.Option<Amount>
+  fits: (item: PantryItem) => boolean
 ): Result.Result<PantryItem, PantryNameRefusal> => {
   const named = sameName(items, name)
   const placed = named.filter((item) => item.place === place)
   const here = placed.length > 0 ? placed : named
-  const fitting = Option.match(amount, {
-    onNone: () => [],
-    onSome: (taken) => here.filter((item) => takes(item, taken))
-  })
-  const found = fitting.length > 0 ? fitting : here
+  const fitting = here.filter(fits)
+  const usable = fitting.length > 0 ? fitting : here
+  const exact = usable.filter((item) => pantryNameKey(item.name) === pantryNameKey(name))
+  const found = exact.length > 0 ? exact : usable
   const [first] = found
   if (first === undefined) {
     const similar = [
@@ -149,6 +159,34 @@ const added = (
   return Result.succeed(add(staple(change.level ?? "onHand")))
 }
 
+/** What was used as `planPantry` takes it: a share is worked out here, from what the item holds. */
+const usedOf = (item: PantryItem, used: NamedOf<"Use">["used"]): Result.Result<PantryUsed, PantryNameRefusal> => {
+  if (used === "all") {
+    return Result.succeed(PantryUsed.cases.All.make({}))
+  }
+  if (typeof used !== "string") {
+    return Result.succeed(PantryUsed.cases.Part.make({ amount: used }))
+  }
+  if (item.stock._tag === "Staple") {
+    return Result.fail(new PantryShareUnknown({ itemName: item.name }))
+  }
+  const { quantity, unit } = item.stock.amount
+  const share = quantity / parts[used]
+  // A share of very little rounds to nothing, and is then taken as it is.
+  const amount = { quantity: PositiveQuantity.make(roundedAmount(share) || share), unit }
+  return Result.succeed(PantryUsed.cases.Part.make({ amount }))
+}
+
+/** Whether what a `Use` says was used can be taken from an item. */
+const usable =
+  (used: NamedOf<"Use">["used"]) =>
+  (item: PantryItem): boolean => {
+    if (used === "all") {
+      return false
+    }
+    return typeof used === "string" ? item.stock._tag === "Measured" : takes(item, used)
+  }
+
 const resolveOne = (
   items: readonly PantryItem[],
   change: NamedPantryChange
@@ -156,29 +194,28 @@ const resolveOne = (
   if (change._tag === "Add") {
     return added(items, change)
   }
-  const amount = change._tag === "Use" && change.used !== "all" ? Option.some(change.used) : Option.none()
-  return Result.map(find(items, change.name, change.place, amount), ({ id: itemId, version }): PantryChange => {
+  const fits = change._tag === "Use" ? usable(change.used) : () => false
+  const found = find(items, change.name, change.place, fits)
+  return Result.flatMap(found, (item): Result.Result<PantryChange, PantryNameRefusal> => {
+    const { id: itemId, version } = item
     switch (change._tag) {
       case "Use":
-        return Change.cases.Use.make({
-          itemId,
-          version,
-          used:
-            change.used === "all" ? PantryUsed.cases.All.make({}) : PantryUsed.cases.Part.make({ amount: change.used })
-        })
+        return Result.map(usedOf(item, change.used), (used) => Change.cases.Use.make({ itemId, version, used }))
       case "Set": {
         const stock =
           change.amount !== null ? measured(change.amount) : change.level === null ? undefined : staple(change.level)
-        return Change.cases.Set.make({
-          itemId,
-          version,
-          ...(change.rename === null ? {} : { name: change.rename }),
-          ...(change.moveTo === null ? {} : { place: change.moveTo }),
-          ...(stock === undefined ? {} : { stock })
-        })
+        return Result.succeed(
+          Change.cases.Set.make({
+            itemId,
+            version,
+            ...(change.rename === null ? {} : { name: change.rename }),
+            ...(change.moveTo === null ? {} : { place: change.moveTo }),
+            ...(stock === undefined ? {} : { stock })
+          })
+        )
       }
       case "Remove":
-        return Change.cases.Remove.make({ itemId, version })
+        return Result.succeed(Change.cases.Remove.make({ itemId, version }))
     }
   })
 }
@@ -210,26 +247,33 @@ const clears = (change: NamedPantryChange): boolean => {
 export const clearsMany = (changes: readonly NamedPantryChange[]): boolean =>
   changes.filter(clears).length > maxClearedAtOnce
 
+/** The names and places a change leaves written: where it found the food, and where it put it. */
+const written = (change: NamedPantryChange) => {
+  const found = { name: change.name, place: change.place }
+  return change._tag === "Set"
+    ? [found, { name: change.rename ?? change.name, place: change.moveTo ?? change.place }]
+    : [found]
+}
+
 /**
- * The foods a call would add to, or take from, once more after an earlier call of the same run did.
- * A run records one message, so such a call is the model sending it again, which would count twice.
+ * The foods a call would write again after an earlier call of the same run wrote them. A run records
+ * one message, so such a call is the model repeating or second-guessing what is already recorded.
  */
-export const repeatedPantryFoods = (
+export const rewrittenPantryFoods = (
   done: readonly NamedPantryChange[],
   next: readonly NamedPantryChange[]
-): readonly string[] =>
-  next
-    .filter(
-      (change) =>
-        (change._tag === "Add" || change._tag === "Use") &&
-        done.some(
-          (earlier) =>
-            earlier._tag === change._tag &&
-            matchNames(earlier.name, change.name) === "same" &&
-            (earlier.place === null || change.place === null || earlier.place === change.place)
-        )
+): readonly string[] => {
+  const earlier = done.flatMap(written)
+  return next
+    .filter((change) =>
+      earlier.some(
+        ({ name, place }) =>
+          matchNames(name, change.name) === "same" &&
+          (place === null || change.place === null || place === change.place)
+      )
     )
     .map((change) => change.name)
+}
 
 /** Changes of several lists as what they came to, one entry for each item, in the order first touched. */
 export const mergePantryChanges = (changes: readonly PantryItemChange[]): readonly PantryItemChange[] => {

@@ -1,6 +1,6 @@
 import { OpenAiLanguageModel } from "@effect/ai-openai-compat"
 import type { AgentFailure } from "@refood/domain"
-import type { ToolDefinition } from "@refood/mcp-server"
+import { strictModeHolds, type ToolDefinition } from "@refood/mcp-server"
 import { Clock, Data, Duration, Effect, Option, Schema, Stream } from "effect"
 import { AiError, type LanguageModel, type Prompt, type Response, Tool, type Toolkit } from "effect/ai"
 import { diagnose } from "./Diagnosis.ts"
@@ -25,9 +25,15 @@ export interface StepLimits {
   readonly stepTimeout: Duration.Duration
 }
 
-/** The tools as a step offers them: described to the model, and resolved by the loop itself. */
+/**
+ * The tools as a step offers them: described to the model, and resolved by the loop itself. A tool
+ * is strict only where its schema keeps strict mode's rules (`strictModeHolds`).
+ */
 export const modelTool = (tool: Pick<ToolDefinition, "name" | "chatDescription" | "inputSchema">) =>
-  Tool.dynamic(tool.name, { description: tool.chatDescription, parameters: tool.inputSchema })
+  Tool.dynamic(tool.name, { description: tool.chatDescription, parameters: tool.inputSchema }).annotate(
+    Tool.Strict,
+    strictModeHolds(tool.inputSchema)
+  )
 
 export type ModelTools = Record<string, ReturnType<typeof modelTool>>
 

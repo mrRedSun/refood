@@ -266,7 +266,7 @@ describe("boughtProposals", () => {
     assert.deepStrictEqual(
       boughtProposals(items, []).map(({ itemId, stock, place }): unknown => [itemId, stock, place]),
       [
-        [id(1), { _tag: "Measured", amount: { quantity: 1000, unit: "ml" } }, "pantry"],
+        [id(1), { _tag: "Measured", amount: { quantity: 1000, unit: "ml" } }, "fridge"],
         [id(2), { _tag: "Staple", level: "onHand" }, "spices"]
       ]
     )

@@ -94,21 +94,21 @@ describe.skipIf(!hasTestDatabase)("PantryRepository", () => {
           const checkpoints = yield* CheckpointRepository
           const before = (yield* turn(add("milk", 1, "l"), add("eggs", 10, "piece"), staple("salt"))).items
           assert.deepStrictEqual(listed(before), [
-            ["eggs", "10 piece"],
-            ["milk", "1000 ml"],
-            ["salt", "onHand"]
+            ["Eggs", "10 piece"],
+            ["Milk", "1000 ml"],
+            ["Salt", "onHand"]
           ])
           const made = yield* turn(
-            on(named(before, "milk"), { _tag: "Use", used: { _tag: "Part", amount: { quantity: 500, unit: "ml" } } }),
-            useUp(named(before, "eggs")),
-            useUp(named(before, "salt")),
+            on(named(before, "Milk"), { _tag: "Use", used: { _tag: "Part", amount: { quantity: 500, unit: "ml" } } }),
+            useUp(named(before, "Eggs")),
+            useUp(named(before, "Salt")),
             add("flour", 1, "kg")
           )
           assert.deepStrictEqual(kinds(made.changed), ["Changed", "Removed", "Changed", "Added"])
           assert.deepStrictEqual(listed(made.items), [
-            ["flour", "1000 g"],
-            ["milk", "500 ml"],
-            ["salt", "out"]
+            ["Flour", "1000 g"],
+            ["Milk", "500 ml"],
+            ["Salt", "out"]
           ])
           yield* checkpoints.undo(made.id)
           assert.deepStrictEqual(listed(yield* current), listed(before))
@@ -123,10 +123,10 @@ describe.skipIf(!hasTestDatabase)("PantryRepository", () => {
           yield* clear
           const checkpoints = yield* CheckpointRepository
           const made = yield* turn(add("rice", 1, "kg"), add("oats", 500, "g"))
-          yield* turn(useUp(named(made.items, "rice")))
+          yield* turn(useUp(named(made.items, "Rice")))
           const error = yield* Effect.flip(checkpoints.undo(made.id))
           assert.strictEqual(error._tag, "UndoConflict")
-          assert.deepStrictEqual(listed(yield* current), [["oats", "500 g"]])
+          assert.deepStrictEqual(listed(yield* current), [["Oats", "500 g"]])
         })
       )
     )
@@ -142,10 +142,10 @@ describe.skipIf(!hasTestDatabase)("PantryRepository", () => {
           const { items } = yield* turn(add("milk", 1, "l"))
           const id = yield* checkpoints.open
           const error = yield* pantry
-            .apply([add("flour", 1, "kg"), useUp(named(items, "milk")), add("jackfruit", 1, "cup")])
+            .apply([add("flour", 1, "kg"), useUp(named(items, "Milk")), add("jackfruit", 1, "cup")])
             .pipe(Effect.provideService(ChangeContext, { checkpoint: Option.some(id) }), Effect.flip)
           assert.strictEqual(error._tag, "PantryUnitNotConvertible")
-          assert.deepStrictEqual(listed(yield* current), [["milk", "1000 ml"]])
+          assert.deepStrictEqual(listed(yield* current), [["Milk", "1000 ml"]])
           assert.strictEqual((yield* sql`SELECT 1 FROM checkpoint_entries WHERE checkpoint_id = ${id}`).length, 0)
         })
       )
@@ -155,7 +155,7 @@ describe.skipIf(!hasTestDatabase)("PantryRepository", () => {
       Effect.gen(function* () {
         yield* clear
         const { items } = yield* as(home, turn(add("honey", 300, "g")))
-        const honey = named(items, "honey")
+        const honey = named(items, "Honey")
         yield* as(
           neighbour,
           Effect.gen(function* () {
@@ -181,7 +181,7 @@ describe.skipIf(!hasTestDatabase)("PantryRepository", () => {
           yield* clear
           const pantry = yield* PantryRepository
           for (let round = 0; round < 5; round += 1) {
-            const name = `food ${String(round)}`
+            const name = `Food ${String(round)}`
             yield* Effect.all([inApp(pantry.apply([add(name, 1, "kg")])), inApp(pantry.apply([add(name, 1, "kg")]))], {
               concurrency: 2
             })
@@ -201,7 +201,7 @@ describe.skipIf(!hasTestDatabase)("PantryRepository", () => {
           home,
           Effect.gen(function* () {
             const { items } = yield* turn(add("figs", 3, "piece"))
-            yield* turn(useUp(named(items, "figs")))
+            yield* turn(useUp(named(items, "Figs")))
           })
         )
         yield* sql`UPDATE pantry_items SET deleted_at = now() - interval '8 days'`

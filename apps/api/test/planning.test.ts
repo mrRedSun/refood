@@ -339,8 +339,8 @@ describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
         assert.deepStrictEqual(
           added.items.map((item) => [item.name, item.place]),
           [
-            ["milk", "fridge"],
-            ["flour", "pantry"]
+            ["Milk", "fridge"],
+            ["Flour", "pantry"]
           ]
         )
         assert.deepStrictEqual(yield* entryKinds(added.checkpointId), ["PantryItem", "PantryItem"])
@@ -674,7 +674,7 @@ describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
         const { list } = yield* generate
         const [line] = list.items
         assert.isDefined(line)
-        const hint = { _tag: "Maybe", name: "буряк печений", amount: { quantity: 500, unit: "g" }, accepted: false }
+        const hint = { _tag: "Maybe", name: "Буряк печений", amount: { quantity: 500, unit: "g" }, accepted: false }
         assert.deepStrictEqual(said(list.items), [["Буряк", 400, false, hint]])
         const path = `/api/shopping-lists/${list.id}/items/${line.id}`
         const accepted = yield* read(Listed, yield* call("PATCH", path, { version: list.version, acceptHint: true }))

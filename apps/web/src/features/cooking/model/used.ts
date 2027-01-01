@@ -1,4 +1,4 @@
-import { PantryChange, type PantryItemId, PantryUsed, type UsedFromPantry } from "@refood/domain"
+import { capitalized, PantryChange, type PantryItemId, PantryUsed, type UsedFromPantry } from "@refood/domain"
 import { Option } from "effect"
 import type { Reviewed, ReviewRow } from "../../../components/review.ts"
 
@@ -11,9 +11,6 @@ export interface UsedWords {
   readonly hasAtHome: (amount: string) => string
   readonly allAtHome: string
 }
-
-/** A name as a list shows it: with a capital first letter, whoever wrote it without one. */
-const capitalized = (name: string): string => name.replace(/^\p{Ll}/u, (letter) => letter.toLocaleUpperCase())
 
 /** The offer's rows: clear matches ticked, unsure ones not, each with one hint. */
 export const usedRows = (used: readonly UsedFromPantry[], words: UsedWords): readonly ReviewRow<PantryItemId>[] =>

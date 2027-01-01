@@ -19,7 +19,7 @@ import {
 } from "@refood/domain"
 import { jsonSchemaOf } from "@refood/mcp-server"
 import { Option, Predicate, Result, Schema, SchemaIssue, Struct } from "effect"
-import { Tool } from "effect/ai"
+import { modelTool } from "./ModelStep.ts"
 import { inKitchenUnit, isWater, settled, tidied, withStepUses } from "./SuggestionRepair.ts"
 
 // The chat-only tool that suggests a Recipe and saves nothing. The model names a step's ingredients
@@ -128,10 +128,11 @@ const DraftRecipe = Schema.Struct({
 
 type Draft = typeof DraftRecipe.Type
 
-export const suggestTool = Tool.dynamic(suggestToolName, {
-  description:
+export const suggestTool = modelTool({
+  name: suggestToolName,
+  chatDescription:
     "Shows the Member one complete Recipe as a card, and saves nothing. Call it once for each dish you suggest.",
-  parameters: jsonSchemaOf(SuggestedRecipe)
+  inputSchema: jsonSchemaOf(SuggestedRecipe)
 })
 
 /** One thing to correct, under a rule's name, which is fit for the log. */

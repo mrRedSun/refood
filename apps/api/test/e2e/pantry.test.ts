@@ -51,7 +51,7 @@ describe.skipIf(!hasTestDatabase)("the Pantry in plain words, end to end", () =>
         const cards = answered.filter((event) => event._tag === "Card")
         assert.strictEqual(cards.length, 1)
         assert.strictEqual(answered.filter((event) => event._tag === "ToolFinished").length, 1)
-        assert.deepStrictEqual(yield* names(browser), ["chicken", "eggs", "salt"])
+        assert.deepStrictEqual(yield* names(browser), ["Chicken", "Eggs", "Salt"])
         const checkpoint = answered.find((event) => event._tag === "Checkpoint")
         yield* undo(browser, checkpoint?.checkpointId ?? "")
         assert.deepStrictEqual(yield* names(browser), [])

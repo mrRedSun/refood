@@ -6,6 +6,7 @@ import {
   type PantryItemNotFound,
   type PantryNameAmbiguous,
   type PantryNameNotFound,
+  type PantryShareUnknown,
   type PantryUnitMismatch,
   type PantryUnitNotConvertible,
   type CatalogueUnavailable,
@@ -87,6 +88,7 @@ export type ToolFailure =
   | PantryNameNotFound
   | PantryNameAmbiguous
   | PantryAmountNeeded
+  | PantryShareUnknown
 
 /** What follows a refused list of Pantry changes, none of which happened. */
 const noneDone = "Nothing was changed."
@@ -158,6 +160,8 @@ export const describeFailure = (failure: ToolFailure): string => {
       return `${listed([failure.itemName])} is in ${failure.places.join(" and ")}. ${again} Give its place.`
     case "PantryAmountNeeded":
       return `${listed([failure.itemName])} is kept by amount. ${again} Give the amount added; ask the Member when they did not say one.`
+    case "PantryShareUnknown":
+      return `${listed([failure.itemName])} is kept without an amount, so how much that share is is not known. ${again} Use "all" when it ran out, or Set its level.`
     case "PantryUnitNotConvertible":
       return `${failure.unit} of ${listed([failure.itemName])} cannot be converted. ${again} Use ${failure.accepted.join(", ")}.`
     case "PantryUnitMismatch":

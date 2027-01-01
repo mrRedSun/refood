@@ -8,6 +8,7 @@ import {
   type PantryPlace,
   type PantryStockInput,
   PositiveQuantity,
+  proposedPlace,
   type StapleLevel
 } from "@refood/domain"
 import { Option, Schema } from "effect"
@@ -21,7 +22,7 @@ export const formUnits: readonly FormUnit[] = ["g", "kg", "ml", "l", "piece"]
 export interface Draft {
   readonly name: string
   readonly place: PantryPlace
-  /** Whether the Member, or the place being shown, picked the place; else it follows the kind. */
+  /** Whether the Member, or the place being shown, picked the place; else it follows the food (`placeOf`). */
   readonly placeChosen: boolean
   readonly kind: StockKind
   readonly quantity: string
@@ -53,6 +54,16 @@ export const draftOf = (item: PantryItem, locale: Locale): Draft => {
     unit: shown?.unit ?? "piece",
     level: item.stock._tag === "Staple" ? item.stock.level : "onHand"
   }
+}
+
+/**
+ * The place of the draft. Until one is picked, it follows the name: where the Pantry keeps that food,
+ * or else where it usually goes. Before there is a name, a staple goes with the spices.
+ */
+export const placeOf = (draft: Draft, pantry: readonly PantryItem[]): PantryPlace => {
+  if (draft.placeChosen) return draft.place
+  if (draft.name.trim() !== "") return proposedPlace(draft.name, pantry)
+  return draft.kind === "staple" ? "spices" : "pantry"
 }
 
 const decodeAmount = Schema.decodeUnknownOption(Amount)
@@ -92,14 +103,16 @@ export type Filled =
   | { readonly _tag: "Change"; readonly change: PantryChange }
 
 /** A new item without `item`, else what differs from it, based on its version. */
-export const changeFrom = (draft: Draft, item: PantryItem | undefined): Filled => {
+export const changeFrom = (draft: Draft, item: PantryItem | undefined, pantry: readonly PantryItem[]): Filled => {
   const name = decodeName(draft.name)
   if (Option.isNone(name)) return { _tag: "Invalid", field: "name" }
   const stock = stockFrom(draft)
   if (Option.isNone(stock)) return { _tag: "Invalid", field: "amount" }
   if (item === undefined) {
-    const place = !draft.placeChosen && draft.kind === "staple" ? "spices" : draft.place
-    return { _tag: "Change", change: { _tag: "Add", name: name.value, place, stock: stock.value } }
+    return {
+      _tag: "Change",
+      change: { _tag: "Add", name: name.value, place: placeOf(draft, pantry), stock: stock.value }
+    }
   }
   const changes = {
     ...(name.value === item.name ? {} : { name: name.value }),

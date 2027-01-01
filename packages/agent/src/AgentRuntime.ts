@@ -17,7 +17,7 @@ import {
   PhotoTarget,
   type ProposedAction,
   type RecipeImage,
-  repeatedPantryFoods,
+  rewrittenPantryFoods,
   todayAt,
   ToolCard
 } from "@refood/domain"
@@ -53,7 +53,7 @@ import { diagnose } from "./Diagnosis.ts"
 import { statesNote } from "./Guard.ts"
 import { askModel, type ModelTools, modelTool, type ToolRequest } from "./ModelStep.ts"
 import { makePlaceholders, writtenTitle } from "./Placeholders.ts"
-import { alreadyRecorded } from "./PantryPrompt.ts"
+import { alreadyRecorded, refusedAgainLog } from "./PantryPrompt.ts"
 import { assemblePrompt, brokenOff, quoteImported, type TurnMark } from "./PromptAssembly.ts"
 import { dishFrom, linkedSave, readSuggestion, type Refusal, suggestTool, suggestToolName } from "./Suggestion.ts"
 
@@ -254,7 +254,7 @@ const noteAllowed = (input: Schema.Json, message: string): boolean =>
   isNoteRemoval(input) || (isNoteText(input) && statesNote(message, input.change.text))
 
 /** The tools as the model sees them. The loop runs the calls itself, so the toolkit never does. */
-const toolkitOf = (definitions: readonly ToolDefinition[]): Toolkit.WithHandler<ModelTools> => ({
+export const toolkitOf = (definitions: readonly ToolDefinition[]): Toolkit.WithHandler<ModelTools> => ({
   tools: {
     ...Object.fromEntries(definitions.map((tool) => [tool.name, modelTool(tool)])),
     [suggestToolName]: suggestTool
@@ -488,9 +488,10 @@ export class AgentRuntime extends Context.Service<
                   return { outcome: "refused", result: clearsTooMuch }
                 }
                 const asked = tool.name === updatePantryToolName ? pantryChangesIn(input) : []
-                const repeated = repeatedPantryFoods(recorded, asked)
-                if (repeated.length > 0) {
-                  return { outcome: "refused", result: alreadyRecorded(repeated) }
+                const rewritten = rewrittenPantryFoods(recorded, asked)
+                if (rewritten.length > 0) {
+                  yield* Effect.logInfo(refusedAgainLog, { tool: tool.name })
+                  return { outcome: "refused", result: alreadyRecorded(rewritten) }
                 }
                 // A marked turn's note goes on to `mcp-server`, which refuses it and gets it proposed.
                 if (tool.risk === "memory" && state.mark() === "unmarked" && !noteAllowed(input, message)) {
