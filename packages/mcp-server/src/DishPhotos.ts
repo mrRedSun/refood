@@ -60,6 +60,9 @@ const targetKey = (target: PhotoTarget): string =>
 /** How long a try is left to whoever took it, before another process takes it up. */
 const lease = Duration.minutes(5)
 
+/** How long a Recipe that got no photo waits before it is looked for again. */
+const restsFor = Duration.days(1)
+
 /** How often the lookups that are due are looked at. */
 const retriesEvery = "30 seconds"
 
@@ -194,7 +197,11 @@ export const DishPhotosLive = Layer.effect(
         if (Option.isSome(id)) {
           yield* Attempt.$match(result, {
             Found: () => lookups.settle(id.value),
-            Nothing: () => lookups.settle(id.value),
+            // A Recipe that gets nothing is not looked for again that day, however often it is opened.
+            Nothing: () =>
+              target._tag === "Recipe"
+                ? lookups.rest(id.value, DateTime.addDuration(now, restsFor))
+                : lookups.settle(id.value),
             Busy: ({ wait }) =>
               Effect.flatMap(DateTime.now, (later) =>
                 Option.match(nextTry({ attempts: 0, createdAt: now, now: later, wait }), {

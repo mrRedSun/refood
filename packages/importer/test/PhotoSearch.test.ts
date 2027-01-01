@@ -1430,6 +1430,23 @@ describe("PhotoSearch by plainer names", () => {
     }).pipe(Effect.provide(layer))
   })
 
+  it.effect("asks Openverse by the plainer names too with a registered client", () => {
+    const { layer, requests } = setup(
+      holding({ meatballs: "Meatballs in tomato sauce Photo" }),
+      Option.some(Redacted.make("test-key")),
+      {},
+      Option.some(client),
+      Option.some(Redacted.make("invented-pixabay-key"))
+    )
+    return Effect.gen(function* () {
+      yield* lookUp(dish)
+      assert.deepStrictEqual(
+        askedBy(requests.filter(({ url }) => url.pathname !== "/v1/auth_tokens/token/")).openverse,
+        names
+      )
+    }).pipe(Effect.provide(layer))
+  })
+
   it.effect("passes over raw food found by a plainer name", () => {
     const { layer } = withSources(
       holding({ "turkey meatballs": "Raw turkey meatballs Photo", meatballs: "Meatballs Photo" })
