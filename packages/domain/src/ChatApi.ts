@@ -1,10 +1,11 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { AgentEvent, ProposedAction, ModelFailure } from "./AgentEvent.ts"
 import { HouseholdRequired, ImageTooLarge, ImageUnsupported, RecipeView, SessionAuth } from "./Api.ts"
 import { AgentCheckpointId, ChatCardId, ChatPhotoId, ChatThreadId, RecipeId, RecipeRevisionId } from "./Ids.ts"
 import { Locale } from "./Locale.ts"
-import { ChatMessage, ChatThreadNotFound } from "./Ports.ts"
+import { UndoStanding } from "./Checkpoint.ts"
+import { ChatMessage, ChatThreadNotFound, MessageChange } from "./Ports.ts"
 import { Servings } from "./Recipe.ts"
 import { ChatThread } from "./Records.ts"
 
@@ -80,6 +81,20 @@ export class SuggestionNotFound extends Schema.TaggedError<SuggestionNotFound>()
   { httpApiStatus: 404 }
 ) {}
 
+/** A change a message holds, with whether its Undo would go through now. */
+export const StandingChange = Schema.Struct({ ...MessageChange.fields, standing: UndoStanding })
+export type StandingChange = typeof StandingChange.Type
+
+/** A message as a thread's history gives it: its changes say where their Undo stands. */
+export const ChatHistoryMessage = Schema.Struct({
+  ...ChatMessage.fields,
+  changes: Schema.Array(StandingChange).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+    Schema.withConstructorDefault(Effect.succeed([]))
+  )
+})
+export type ChatHistoryMessage = typeof ChatHistoryMessage.Type
+
 /** The Recipe a suggestion was saved as. `checkpointId` is what Undo of that save names. */
 export const SavedSuggestion = Schema.Struct({
   recipe: RecipeView,
@@ -93,7 +108,7 @@ export class ChatGroup extends HttpApiGroup.make("chat")
     HttpApiEndpoint.post("createThread", "/threads", { success: ChatThread, error: HouseholdRequired }),
     HttpApiEndpoint.get("messages", "/threads/:id/messages", {
       params: threadParams,
-      success: Schema.Array(ChatMessage),
+      success: Schema.Array(ChatHistoryMessage),
       error: [HouseholdRequired, ChatThreadNotFound]
     }),
     HttpApiEndpoint.put("share", "/threads/:id/sharing", {

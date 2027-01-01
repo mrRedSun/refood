@@ -1,4 +1,5 @@
 import {
+  AggregateKind,
   AggregateRef,
   AggregateVersion,
   AgentCheckpointId,
@@ -9,7 +10,8 @@ import {
   MemberId,
   planUndo,
   RecipeId,
-  UndoConflict
+  UndoConflict,
+  type UndoStanding
 } from "@refood/domain"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
@@ -71,6 +73,14 @@ export class CheckpointRepository extends Context.Service<
     readonly summary: (id: AgentCheckpointId) => Effect.Effect<CheckpointSummary, NotFound>
     /** The Household's checkpoints that changed something, newest first. */
     readonly recent: (limit: number) => Effect.Effect<readonly CheckpointSummary[]>
+    /**
+     * Where Undo of each checkpoint would stand now, read without locking anything, so a history
+     * can say so before a tap; the tap itself still decides. Checkpoints of another Household are
+     * left out. A change to the cart is not foreseen: its undo applies to what it can.
+     */
+    readonly standings: (
+      ids: readonly AgentCheckpointId[]
+    ) => Effect.Effect<ReadonlyMap<AgentCheckpointId, UndoStanding>>
     /**
      * Undoes a closed checkpoint, all or nothing, in one transaction: a compare-and-set from
      * `Closed` to `Undone`, a version check of every entry, the restoring writes, and a checkpoint
@@ -186,6 +196,65 @@ export const makeCheckpointRepository = Effect.gen(function* () {
 
   const recent = Effect.fn("CheckpointRepository.recent")((limit: number) => run(summaries(Option.none(), limit)))
 
+  const StandingRow = Schema.Struct({ id: AgentCheckpointId, state: CheckpointState, within: Schema.Boolean })
+  const LastEntryRow = Schema.Struct({
+    checkpoint_id: AgentCheckpointId,
+    kind: Schema.String,
+    aggregate_id: Schema.String,
+    version_after: Schema.Int
+  })
+
+  const standings = Effect.fn("CheckpointRepository.standings")((ids: readonly AgentCheckpointId[]) =>
+    run(
+      Effect.gen(function* () {
+        const result = new Map<AgentCheckpointId, UndoStanding>()
+        if (ids.length === 0) return result
+        const rows = yield* Schema.decodeUnknownEffect(Schema.Array(StandingRow))(
+          yield* sql`
+            SELECT id, state,
+              coalesce(purged_at IS NULL AND closed_at > now() - ${undoWindowDays} * interval '1 day', false) AS within
+            FROM agent_checkpoints
+            WHERE household_id = ${scope.householdId} AND id IN ${sql.in([...new Set(ids)])}
+          `
+        )
+        const closed: AgentCheckpointId[] = []
+        for (const row of rows) {
+          if (row.state === "Undone") result.set(row.id, "undone")
+          else if (row.state === "Open") result.set(row.id, "ready")
+          else if (!row.within) result.set(row.id, "expired")
+          else closed.push(row.id)
+        }
+        if (closed.length === 0) return result
+        // What undo compares: the version each aggregate had after the checkpoint's last change to it.
+        const entries = yield* Schema.decodeUnknownEffect(Schema.Array(LastEntryRow))(
+          yield* sql`
+            SELECT DISTINCT ON (checkpoint_id, kind, aggregate_id) checkpoint_id, kind, aggregate_id, version_after
+            FROM checkpoint_entries
+            WHERE checkpoint_id IN ${sql.in(closed)}
+            ORDER BY checkpoint_id, kind, aggregate_id, position DESC
+          `
+        )
+        const current = new Map<string, number>()
+        for (const kind of new Set(entries.map((entry) => entry.kind))) {
+          const table = tableOf[yield* Schema.decodeUnknownEffect(AggregateKind)(kind)]
+          const wanted = entries.filter((entry) => entry.kind === kind).map((entry) => entry.aggregate_id)
+          const versions = yield* sql<{ id: string; version: number }>`
+            SELECT id::text AS id, version FROM ${sql(table)} WHERE id IN ${sql.in([...new Set(wanted)])}
+          `
+          for (const { id, version } of versions) current.set(`${kind}:${id}`, version)
+        }
+        for (const id of closed) {
+          const changed = entries.some(
+            (entry) =>
+              entry.checkpoint_id === id && current.get(`${entry.kind}:${entry.aggregate_id}`) !== entry.version_after
+          )
+          result.set(id, changed ? "changedSince" : "ready")
+        }
+        return result
+      })
+    )
+  )
+
   const currentVersion = Effect.fnUntraced(function* (ref: AggregateRef) {
     const table = sql(tableOf[ref.kind])
     const rows = yield* sql<{ version: number }>`SELECT version FROM ${table} WHERE id = ${ref.id} FOR UPDATE`
@@ -299,7 +368,7 @@ export const makeCheckpointRepository = Effect.gen(function* () {
     )
   )
 
-  return CheckpointRepository.of({ summary, recent, open, close, state, undo })
+  return CheckpointRepository.of({ summary, recent, open, close, state, standings, undo })
 })
 
 export const CheckpointRepositoryLive = Layer.effect(CheckpointRepository, makeCheckpointRepository)

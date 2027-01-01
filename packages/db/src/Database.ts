@@ -17,6 +17,7 @@ import photoAnswers from "./migrations/0013_photo_answers.ts"
 import whatsNew from "./migrations/0014_whats_new.ts"
 import chatPhotos from "./migrations/0015_chat_photos.ts"
 import foodEstimates from "./migrations/0016_food_estimates.ts"
+import chatCheckpoints from "./migrations/0017_chat_checkpoints.ts"
 
 /**
  * Migrations, in order. They are forward-only and must be safe to run while the previous release
@@ -38,7 +39,8 @@ const files = {
   "0013_photo_answers": photoAnswers,
   "0014_whats_new": whatsNew,
   "0015_chat_photos": chatPhotos,
-  "0016_food_estimates": foodEstimates
+  "0016_food_estimates": foodEstimates,
+  "0017_chat_checkpoints": chatCheckpoints
 }
 
 export const migrations = Migrator.fromRecord(files)

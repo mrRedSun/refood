@@ -218,13 +218,16 @@ const describeCart = (
     ...shown.products,
     ...matches.flatMap((match) => match.candidates).map((product) => [product.productId, product.title] as const)
   ])
+  const proposal = t.chat.proposal
+  // The lines name every product, removals first, so the button itself stays short.
   return Option.map(namedCartChange(cart, titles), (named) => {
-    const parts = named.map(({ quantity, title }) =>
-      quantity === 0
-        ? t.chat.proposal.cartRemove(title)
-        : t.chat.proposal.cartSet(title, formatNumber(locale, quantity))
-    )
-    return described(t.chat.proposal.cart(parts.join(", ")))
+    // A proposal with no mode is applied as one that sets (`asProposed` in the agent).
+    const amount = cart.mode === "fill" ? proposal.cartAtLeast : proposal.cartAmount
+    const removed = named.filter(({ quantity }) => quantity === 0).map(({ title }) => proposal.cartRemoved(title))
+    const kept = named
+      .filter(({ quantity }) => quantity !== 0)
+      .map(({ title, quantity }) => amount(title, formatNumber(locale, quantity)))
+    return described(kept.length === 0 ? proposal.cartClear : proposal.cartChange, ...removed, ...kept)
   })
 }
 

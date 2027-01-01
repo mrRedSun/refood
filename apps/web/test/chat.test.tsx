@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
 import { screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
-import { AgentCheckpointId, AgentEvent, ChatCardId, ChatMessage, SavedSuggestion, UndoConflict } from "@refood/domain"
+import {
+  AgentCheckpointId,
+  AgentEvent,
+  ChatCardId,
+  ChatHistoryMessage,
+  SavedSuggestion,
+  UndoConflict
+} from "@refood/domain"
 import { Deferred, Effect, Option, Queue, Schema, Stream } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { ApiUnavailable, type WebApiShape } from "../src/api/WebApi.ts"
@@ -14,7 +21,7 @@ import { setupViewTests } from "./setup.ts"
 setupViewTests()
 
 const event = Schema.decodeUnknownSync(AgentEvent)
-const chatMessage = Schema.decodeUnknownSync(ChatMessage)
+const chatMessage = Schema.decodeUnknownSync(ChatHistoryMessage)
 
 const cardId = ChatCardId.make("5b0e2c9a-4f1d-4f7a-8b2e-6c9d1a3e5f70")
 
@@ -106,7 +113,7 @@ describe("a suggested recipe", () => {
   it("is read from its card after a reload, saved once tapped, and can be undone", async () => {
     const messages = () =>
       Effect.succeed([
-        Schema.decodeUnknownSync(Schema.toCodecJson(ChatMessage))({
+        Schema.decodeUnknownSync(Schema.toCodecJson(ChatHistoryMessage))({
           author: "agent",
           text: "A quick one.",
           at: "2026-12-30T10:00:00.000Z",
@@ -157,7 +164,7 @@ describe("a suggested recipe", () => {
   it("opens from its own URL, which survives a reload", async () => {
     const messages = () =>
       Effect.succeed([
-        Schema.decodeUnknownSync(Schema.toCodecJson(ChatMessage))({
+        Schema.decodeUnknownSync(Schema.toCodecJson(ChatHistoryMessage))({
           author: "agent",
           text: "A quick one.",
           at: "2026-12-30T10:00:00.000Z",
@@ -193,7 +200,7 @@ describe("a saved recipe's card", () => {
   it("puts the recipe on the week from the card", async () => {
     const messages = () =>
       Effect.succeed([
-        Schema.decodeUnknownSync(Schema.toCodecJson(ChatMessage))({
+        Schema.decodeUnknownSync(Schema.toCodecJson(ChatHistoryMessage))({
           author: "agent",
           text: "Here it is.",
           at: "2026-12-30T10:00:00.000Z",
@@ -224,7 +231,7 @@ describe("a saved recipe's card", () => {
   it("leads back from its page to the chat it lies in, and from the library to the library", async () => {
     const messages = () =>
       Effect.succeed([
-        Schema.decodeUnknownSync(Schema.toCodecJson(ChatMessage))({
+        Schema.decodeUnknownSync(Schema.toCodecJson(ChatHistoryMessage))({
           author: "agent",
           text: "Here it is.",
           at: "2026-12-30T10:00:00.000Z",
@@ -372,6 +379,7 @@ describe("a chat turn", () => {
     await user.click(button)
     expect(apply).toHaveBeenCalledWith(action, Option.none())
     expect(await screen.findByText("Applied")).toBeDefined()
+    expect(screen.queryByText("Nothing has changed yet. The button below applies it.")).toBeNull()
   })
 
   it("offers a waiting proposal again after a reload, and names its card in the tap", async () => {
@@ -379,7 +387,7 @@ describe("a chat turn", () => {
     const action = { tool: "delete_recipe", input: { id: planIds.recipe, version: 1 } }
     const gone = { tool: "delete_recipe", input: { id: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3aff", version: 1 } }
     const history = [
-      Schema.decodeUnknownSync(ChatMessage)({
+      Schema.decodeUnknownSync(ChatHistoryMessage)({
         author: "agent",
         text: "Tap to delete.",
         at: "2027-01-01T10:00:00Z",
@@ -476,6 +484,28 @@ describe("a chat turn", () => {
       await screen.findByText("The app can't show what this would change, so it can't be applied here.")
     ).toBeDefined()
     expect(screen.getAllByRole("button").map((button) => button.textContent)).not.toContain("Apply")
+  })
+
+  it("offers Undo on earlier replies after a reload, and says when it can't go through", async () => {
+    const other = "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3aa1"
+    const reply = (text: string, changes: readonly unknown[]) =>
+      chatMessage({ author: "agent", text, at: "2027-01-01T10:00:00Z", holdsImported: false, cards: [], changes })
+    const history = [
+      reply("Renamed borshch.", [{ checkpointId: planIds.checkpoint, of: { _tag: "Turn" }, standing: "ready" }]),
+      reply("Planned dinner.", [{ checkpointId: other, of: { _tag: "Turn" }, standing: "changedSince" }]),
+      // Kept before replies kept their checkpoint.
+      reply("Saved the note.", [])
+    ]
+    const undo = vi.fn(() => Effect.succeed({ undoCheckpointId: AgentCheckpointId.make(other), cart: Option.none() }))
+    renderApp(`/chat?thread=${planIds.thread}`, { api: fakeApi({ messages: () => Effect.succeed(history), undo }) })
+    const user = userEvent.setup()
+
+    expect(await screen.findByText("Something has changed since, so this can't be undone here.")).toBeDefined()
+    const buttons = screen.getAllByRole("button", { name: "Undo" })
+    expect(buttons).toHaveLength(2)
+    await user.click(buttons[0] ?? document.body)
+    expect(undo).toHaveBeenCalledWith(planIds.checkpoint)
+    expect(await screen.findByText("Undone")).toBeDefined()
   })
 
   it("holds Undo while it is on its way, and says why it could not undo", async () => {

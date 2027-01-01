@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, screen, waitFor } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
-import { ChatMessage } from "@refood/domain"
+import { ChatHistoryMessage } from "@refood/domain"
 import { Effect, Schema, Stream } from "effect"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeApi, renderApp } from "./harness.tsx"
@@ -36,7 +36,7 @@ const end = (where: "far" | "near") => {
   })
 }
 
-const reply = Schema.decodeUnknownSync(ChatMessage)({
+const reply = Schema.decodeUnknownSync(ChatHistoryMessage)({
   author: "agent",
   text: "Cook beets.",
   at: "2027-01-04T09:02:00.000Z",
