@@ -164,18 +164,15 @@ export const photoCaption = (title: string, photo: RecipeImage, locale: Locale):
   const url = stated(photo.sourceUrl)
   // A link too long to keep whole is left out rather than cut.
   const link = url === null || url.length > 500 ? null : escapeHtml(url)
-  // Pexels asks for its name to be the link; the other licenses are named beside the address.
+  const address = link === null ? [] : [link]
+  // Pexels asks for its name to be the link; another license is named beside the address.
   const license =
     photo.license === "uploaded"
-      ? []
+      ? address
       : photo.license === "Pexels"
         ? [link === null ? photo.license : `<a href="${link}">${photo.license}</a>`]
-        : [photo.license, ...(link === null ? [] : [link])]
-  const credit = [
-    ...(author === null ? [] : [escapeHtml(clip(author, 200))]),
-    // An uploaded photo may still name the page it came from.
-    ...(photo.license === "uploaded" && link !== null ? [link] : license)
-  ].join(" · ")
+        : [photo.license, ...address]
+  const credit = [...(author === null ? [] : [escapeHtml(clip(author, 200))]), ...license].join(" · ")
   return [
     `<b>${escapeHtml(clip(title, 100))}</b>`,
     ...(credit === "" ? [] : [messages[locale].photoCredit(credit)])
