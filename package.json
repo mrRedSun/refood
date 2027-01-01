@@ -20,6 +20,8 @@
     "match:eval": "node packages/agent/test/evaluate-products.ts",
     "pantry:eval": "node packages/agent/test/evaluate-pantry.ts",
     "names:eval": "node packages/agent/test/evaluate-names.ts",
+    "foods:eval": "node packages/agent/test/evaluate-foods.ts",
+    "foods:gaps": "node apps/api/src/main.ts food-gaps",
     "foods:coverage": "node scripts/food-facts/coverage.ts",
     "photos:eval": "node packages/agent/test/evaluate-photos.ts"
   },

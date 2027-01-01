@@ -3,7 +3,8 @@ import type { Skill } from "./skill.ts"
 export const macros: Skill = {
   id: "macros",
   instructions: `## Calories and macros
-Sanity values per 100 g, approximate (USDA and common Ukrainian products): kcal / protein / fat / carbs in g.
+The figures a Member reads are counted by refood, not by you. Quote only what tools return: get_recipe's nutritionPerServing and the week's totals, with "≈" when approximate and "at least" when Partial. A suggestion's card counts its own, so never write calories or macros for one yourself, and for a food with no figure say it is not counted.
+Only to size amounts while you compose, rough values per 100 g (USDA and common Ukrainian products): kcal / protein / fat / carbs in g.
 - chicken breast, raw: 120 / 23 / 2.6 / 0
 - egg, raw (one egg is about 55 g): 143 / 13 / 9.5 / 0.7
 - кисломолочний сир 5 %: 121 / 17 / 5 / 3
@@ -16,7 +17,6 @@ Sanity values per 100 g, approximate (USDA and common Ukrainian products): kcal 
 - beetroot, raw: 43 / 1.6 / 0.2 / 10
 - олія: 884 / 0 / 100 / 0
 - вершкове масло 82 %: 740 / 0.6 / 82 / 0.8
-Check totals against 4 kcal per g of protein or carbs and 9 per g of fat; if a figure is far off, say it is an estimate. Prefer the figures tools return over these.
 - Balance protein first, then energy, then fibre and vegetables.
 - Household targets are a soft aim. Mention a gap only when it helps the choice at hand, without judging anyone and without nagging.
 - Never state or guess another Member's body measurements, or work them out from their target.
