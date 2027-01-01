@@ -138,6 +138,7 @@ const repositoriesWith = (media: ReturnType<typeof mediaWith>) =>
       Layer.provide([media, MediaSettingsLive, PhotoLookupStoreLive])
     ),
     PlanningAccess.layer.pipe(Layer.provide([HouseholdRepositoryLive, KnownFoodsLive])),
+    PhotoLookupStoreLive,
     HouseholdData.layer,
     MediaAccess.layer,
     AvatarRepositoryLive,

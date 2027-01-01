@@ -381,7 +381,10 @@ interface Round {
   /** What the other sources are asked. */
   readonly search: SearchText
   readonly pixabayFor: SearchText
-  /** Openverse allows ten searches a day without a registered client, so only the exact name goes there. */
+  /**
+   * Openverse allows ten searches a day without a registered client, so without one only the exact
+   * name goes there. A registered client has 10,000 a day, so plainer names go there too.
+   */
   readonly openverse: boolean
   readonly fit: (candidates: readonly PhotoCandidate[]) => readonly PhotoCandidate[]
   /** Pixabay's answer, those that show the dish apart from those only to choose from. */
@@ -944,7 +947,7 @@ export class PhotoSearch extends Context.Service<
         names: [{ language: "en", text: name }],
         search: new SearchText(name),
         pixabayFor: new SearchText(searchWords(name)),
-        openverse: false,
+        openverse: Option.isSome(settings.openverse),
         fit: (candidates) => fittingPlainPhotos(name, candidates),
         rank: (candidates) => ({ fitting: fittingPlainPhotos(name, candidates).slice(0, perSource), others: [] })
       })

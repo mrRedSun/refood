@@ -173,7 +173,10 @@ describe("fittingPlainPhotos", () => {
     ["pancakes", "Pancake batter for pancakes"],
     ["vegetable soup", "Vegetable soup ingredients"],
     ["meatballs", "Unbaked meatballs"],
-    ["dumplings", "Preparing dumplings"]
+    ["dumplings", "Preparing dumplings"],
+    ["breaded cod", "Breaded cod product recall package"],
+    ["fish fingers", "Fish fingers box label"],
+    ["fish fingers", "Fish fingers packaging"]
   ])("refuses for %s the heading %s", (name, heading) => {
     assert.deepStrictEqual(titles(name, heading), [])
   })
@@ -181,6 +184,7 @@ describe("fittingPlainPhotos", () => {
   it("takes such a heading when the name says the same", () => {
     assert.deepStrictEqual(titles("cookie dough", "Cookie dough.jpg"), ["Cookie dough.jpg"])
     assert.deepStrictEqual(titles("frozen yogurt", "Frozen yogurt.jpg"), ["Frozen yogurt.jpg"])
+    assert.deepStrictEqual(titles("lunch box", "Lunch box.jpg"), ["Lunch box.jpg"])
   })
 
   it("keeps the strict rule, and refuses a raw lead image too", () => {

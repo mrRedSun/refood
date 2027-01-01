@@ -1,5 +1,5 @@
-import { ChatPhotoRepository, FoodEstimateStore } from "@refood/db"
-import { KnownFoods, ProductMatcher, referenceFoods } from "@refood/domain"
+import { ChatPhotoRepository, FoodEstimateStore, PhotoLookupStore } from "@refood/db"
+import { DishPhotos, KnownFoods, ProductMatcher, referenceFoods } from "@refood/domain"
 import { GuardedFetch, PhotoSearch } from "@refood/importer"
 import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
 import type { SilpoClient } from "@refood/silpo"
@@ -126,6 +126,23 @@ export const UnusedMedia = Layer.mergeAll(
   Layer.succeed(PhotoSearch, { find: unused, resolve: unused, preview: unused, download: unused })
 )
 
+/** Dish photos found by themselves, never reached here; `e2e/recipePhotos.test.ts` runs them. */
+export const UnusedDishPhotos = Layer.mergeAll(
+  Layer.succeed(DishPhotos, { find: unused }),
+  Layer.succeed(PhotoLookupStore, {
+    open: unused,
+    settle: unused,
+    rest: unused,
+    heldFor: unused,
+    postpone: unused,
+    claim: unused,
+    wanted: unused,
+    shownPhotos: unused,
+    deliver: unused,
+    give: unused
+  })
+)
+
 const noMatching = () => Effect.die(new Error("Matching is not part of this test"))
 
 /** Planning that is never reached; `planning.test.ts` runs it against Postgres. */
@@ -178,6 +195,7 @@ const testServices = (
     UnusedChat,
     UnusedImports,
     media,
+    UnusedDishPhotos,
     SecureRandom.layerWebCrypto,
     Layer.succeed(ApiSettings, { ...testSettings(issuer), ...(legal === undefined ? {} : { legal }) }),
     HttpServer.layerServices,

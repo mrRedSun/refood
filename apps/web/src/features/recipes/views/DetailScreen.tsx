@@ -1,5 +1,15 @@
 import { scaleRecipe, type Locale, type RecipeId, type Servings } from "@refood/domain"
-import { ArrowLeft, Button, CalendarDays, CloudOff, IconButton, RotateCcw, Skeleton, TopBar } from "@refood/ui"
+import {
+  ArrowLeft,
+  Button,
+  CalendarDays,
+  CloudOff,
+  IconButton,
+  RotateCcw,
+  Skeleton,
+  TopBar,
+  useLatest
+} from "@refood/ui"
 import { Equal, Option } from "effect"
 import { useEffect, useMemo } from "react"
 import { outcomeOf } from "../../../api/remote.ts"
@@ -35,6 +45,24 @@ export interface DetailScreenProps {
 const Loaded = (props: DetailProps) => {
   const { recipe, onRecipe } = props
   const run = useRun()
+  const shown = useLatest({ recipe, onRecipe })
+  // Opening a Recipe without a photo asks for one, once per Recipe opened; the page does not wait.
+  useEffect(() => {
+    if (Option.isSome(shown.current.recipe.photo)) return
+    void run(recipeCalls.lookForPhoto(recipe.id)).then((exit) => {
+      const outcome = outcomeOf(exit)
+      const now = shown.current
+      // Only the photo is news here, as below.
+      if (
+        outcome._tag === "Ok" &&
+        Option.isSome(outcome.value) &&
+        Option.isNone(now.recipe.photo) &&
+        Equal.equals(outcome.value.value.content, now.recipe.content)
+      ) {
+        now.onRecipe(outcome.value.value)
+      }
+    })
+  }, [recipe.id, run, shown])
   useLookForPhotos(Option.isNone(recipe.photo) ? recipe.id : "", () => {
     void run(recipeCalls.get(recipe.id)).then((exit) => {
       const outcome = outcomeOf(exit)
