@@ -9,8 +9,15 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   /** The translated accessible name; an icon-only control has no other. */
   readonly label: string
   readonly variant?: IconButtonVariant
+  /** `lg` stands beside a large Button in a phone's action bar. */
+  readonly size?: "md" | "lg"
   readonly ref?: Ref<HTMLButtonElement>
 }
+
+const sizeClass = {
+  md: "size-11 rounded-control dense:size-9",
+  lg: "size-13 rounded-tall"
+} as const
 
 const variantClass: Readonly<Record<IconButtonVariant, string>> = {
   ghost: "bg-transparent text-text hover:bg-surface-muted",
@@ -23,6 +30,7 @@ export const IconButton = ({
   icon,
   label,
   variant = "ghost",
+  size = "md",
   className,
   type = "button",
   ...rest
@@ -32,7 +40,8 @@ export const IconButton = ({
     aria-label={label}
     title={label}
     className={cx(
-      "inline-flex size-11 shrink-0 cursor-pointer select-none items-center justify-center rounded-full dense:size-9 dense:rounded-md",
+      "inline-flex shrink-0 cursor-pointer select-none items-center justify-center",
+      sizeClass[size],
       "transition-[transform,background-color,opacity] duration-150 ease-out active:scale-[0.94]",
       "disabled:pointer-events-none disabled:opacity-40",
       variantClass[variant],

@@ -55,7 +55,7 @@ const RecipeDetail = ({
     <div className="flex flex-col gap-6 pb-2">
       <div className="flex items-center justify-between gap-3">
         <p className="text-callout text-text-muted">{t.recipes.minutes(recipe.minutes)}</p>
-        <div className="flex items-center gap-1 rounded-full bg-surface-muted">
+        <div className="flex items-center gap-1 rounded-control bg-surface-muted">
           <IconButton
             icon={Minus}
             label={t.recipes.fewer}

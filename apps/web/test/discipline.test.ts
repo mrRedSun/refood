@@ -23,6 +23,27 @@ const uiSources: Readonly<Record<string, string>> = import.meta.glob(["../../../
   eager: true
 })
 
+// One family of soft squares (packages/ui/src/theme/tokens.ts): only a circle by nature is round. Each
+// is counted where it is drawn, so a pill added beside one fails too.
+const round = /rounded(?:-[a-z]{1,2})?-(?:full\b|\[\d{3,})|var\(--(?:rf-)?radius-full\)/g
+const circles: Readonly<Record<string, number>> = {
+  // A picture of a person, and the badge on it.
+  "ui/components/Avatar.tsx": 1,
+  "web/profile/picture/ProfilePicture.tsx": 2,
+  "web/profile/picture/Cropper.tsx": 1,
+  "web/profile/HouseholdSection.tsx": 1,
+  // Check and radio marks, and the switch with its knob.
+  "ui/components/CheckRow.tsx": 1,
+  "ui/components/Chip.tsx": 2,
+  "web/features/recipes/parts/IngredientList.tsx": 1,
+  "web/features/recipes/views/AddRecipeSheet.tsx": 1,
+  // The sheet's handle, a dot, and a progress line.
+  "ui/components/Sheet.tsx": 1,
+  "web/features/chat/ChatDock.tsx": 1,
+  "web/features/chat/cards/ImportJobCard.tsx": 1
+}
+const named = (path: string): string => path.replace(/^.*\/packages\/ui\/src\//, "ui/").replace(/^\.\.\/src\//, "web/")
+
 describe("web app discipline", () => {
   it("finds the sources", () => {
     expect(Object.keys(sources).length).toBeGreaterThan(20)
@@ -39,5 +60,9 @@ describe("web app discipline", () => {
   it.each(Object.entries({ ...sources, ...uiSources }))("%s inserts no inline <style>", (_path, source) => {
     // Comments may name what the code avoids.
     expect(source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")).not.toMatch(inlineStyle)
+  })
+
+  it.each(Object.entries({ ...sources, ...uiSources }))("%s draws no pill", (path, source) => {
+    expect([...source.matchAll(round)]).toHaveLength(circles[named(path)] ?? 0)
   })
 })

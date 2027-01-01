@@ -97,7 +97,7 @@ const AmountControl = ({ item, view }: { readonly item: PantryItem; readonly vie
           open && "invisible"
         )}
       >
-        <span className="-mr-2.5 rounded-full px-2.5 py-0.5 text-body tabular-nums text-text transition-colors group-hover/amount:bg-surface-muted group-active/amount:bg-surface-pressed dense:text-callout">
+        <span className="-mr-2.5 rounded-tag px-2.5 py-0.5 text-body tabular-nums text-text transition-colors group-hover/amount:bg-surface-muted group-active/amount:bg-surface-pressed dense:text-callout">
           {usedUp ? t.pantry.willRemove : text}
         </span>
       </button>
@@ -113,7 +113,7 @@ const AmountControl = ({ item, view }: { readonly item: PantryItem; readonly vie
             role="group"
             aria-label={item.name}
             title={item.name}
-            className="flex items-center rounded-full bg-surface-muted"
+            className="flex items-center rounded-control bg-surface-muted"
             onKeyDown={(event) => {
               if (event.key !== "Escape") return
               event.stopPropagation()
@@ -254,7 +254,7 @@ export const Rows = ({
 }) => (
   <ul
     className={cx(
-      "overflow-hidden rounded-xl border border-border bg-surface shadow-card",
+      "overflow-hidden rounded-tall border border-border bg-surface shadow-card",
       // A line above each row, which at the top of a column falls on the card's own edge.
       columns
         ? "columns-[17rem] gap-x-0 [column-rule:1px_solid_var(--rf-color-border)] [&>li]:shadow-[0_-1px_0_var(--rf-color-border)]"

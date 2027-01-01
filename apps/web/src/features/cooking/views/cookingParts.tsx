@@ -73,7 +73,7 @@ export const OtherTimers = ({ cooking }: { readonly cooking: CookingControls }) 
   return others.length === 0 ? null : (
     <ul className="flex flex-col gap-1">
       {others.map((timer) => (
-        <li key={timer.id} className="flex items-center gap-2 rounded-lg bg-accent-soft pl-3 text-on-accent-soft">
+        <li key={timer.id} className="flex items-center gap-2 nest-control-1 bg-accent-soft pl-3 text-on-accent-soft">
           <Icon icon={Timer} size={16} />
           <button
             type="button"

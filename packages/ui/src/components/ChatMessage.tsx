@@ -27,7 +27,7 @@ export interface UserMessageProps {
 /** What the Member wrote, in a bubble at the end of the line. */
 export const UserMessage = ({ text }: UserMessageProps) => (
   <Enter className="flex justify-end">
-    <p className="max-w-[85%] whitespace-pre-wrap rounded-xl rounded-br-sm bg-primary px-4 py-2.5 text-body text-on-primary">
+    <p className="max-w-[85%] whitespace-pre-wrap rounded-tall rounded-br-sm bg-primary px-4 py-2.5 text-body text-on-primary">
       {text}
     </p>
   </Enter>

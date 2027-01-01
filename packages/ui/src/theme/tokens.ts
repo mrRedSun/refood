@@ -400,6 +400,12 @@ export const typeScale: Readonly<Record<TypeScaleToken, TypeStep>> = {
   poster: { size: "3.375rem", lineHeight: "3.4375rem", weight: 700, tracking: "-0.032em" }
 }
 
+/**
+ * One family of soft squares. What is pressed, typed into or floats takes its corner by its height:
+ * `sm` for a mark under 32px (`rounded-tag`), `md` for a control of 32 to 44px (`rounded-control`),
+ * `lg` for one of 48px or more (`rounded-tall`). Cards and panels take `lg` or `xl`, sheets and photo
+ * cards `sheet`. `full` is for what is a circle by nature.
+ */
 export const radiusTokens = ["sm", "md", "lg", "xl", "sheet", "full"] as const
 export type RadiusToken = (typeof radiusTokens)[number]
 

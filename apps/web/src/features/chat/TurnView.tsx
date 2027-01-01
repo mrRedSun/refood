@@ -47,7 +47,7 @@ const ToolPill = ({ run }: { readonly run: ToolRun }) => {
       initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
       animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1 }}
       transition={transition}
-      className="flex min-h-8 items-center gap-1.5 rounded-full bg-surface-muted px-3 text-footnote text-text-muted"
+      className="flex min-h-8 items-center gap-1.5 rounded-tag bg-surface-muted px-3 text-footnote text-text-muted"
     >
       <Icon
         icon={stateIcon[state]}

@@ -276,7 +276,7 @@ const Picker = ({ recipe, onRecipe, onReload, onClose }: Omit<PhotoSheetProps, "
           choose({ _tag: "Found", ref })
         }}
       />
-      <label className="relative flex min-h-13 cursor-pointer items-center justify-center gap-2 rounded-full bg-surface-muted text-body font-medium text-text focus-within:outline-2 focus-within:outline-focus dense:min-h-9 dense:self-start dense:rounded-md dense:px-4 dense:text-callout">
+      <label className="relative flex min-h-13 cursor-pointer items-center justify-center gap-2 rounded-tall bg-surface-muted text-body font-medium text-text focus-within:outline-2 focus-within:outline-focus dense:min-h-9 dense:self-start dense:rounded-control dense:px-4 dense:text-callout">
         <Icon icon={Upload} size={20} />
         {words.upload}
         <input

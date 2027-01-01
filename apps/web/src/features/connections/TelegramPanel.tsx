@@ -19,7 +19,7 @@ export const TelegramPanel = <E,>({ accounts }: { readonly accounts: RemoteHandl
           href={telegramBotAddress}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-5 text-callout font-medium text-on-primary transition-opacity hover:opacity-90"
+          className="inline-flex min-h-11 items-center justify-center rounded-control bg-primary px-5 text-callout font-medium text-on-primary transition-opacity hover:opacity-90"
         >
           {words.linkTelegram}
         </a>

@@ -1,5 +1,5 @@
 import { type ChatCardId, type RecipeContent, type ToolCard, energyFigure, uncountedLines } from "@refood/domain"
-import { ArrowRight, Bookmark, CalendarDays, PhotoFoot, RoundButton, Simmer } from "@refood/ui"
+import { ArrowRight, Bookmark, CalendarDays, PhotoFoot, FloatingButton, Simmer } from "@refood/ui"
 import { useNavigate, useRouter } from "@tanstack/react-router"
 import { Option } from "effect"
 import { useId, useRef, useState, type ReactNode } from "react"
@@ -116,7 +116,7 @@ export const WritingCard = ({ title }: { readonly title: string }) => {
 
 /**
  * A Recipe in the chat, suggested or saved: its photo with the title set into its foot. Pressing it
- * opens its page; the round buttons plan it, save it and open it.
+ * opens its page; its buttons plan it, save it and open it.
  */
 export const ChatRecipeCard = ({
   turnKey,
@@ -182,7 +182,7 @@ export const ChatRecipeCard = ({
             <div data-hero="row" className="flex items-end justify-between gap-2 @xs:gap-3">
               <Times content={content} />
               <div className="relative z-10 flex shrink-0 gap-1.5 @xs:gap-2">
-                <RoundButton
+                <FloatingButton
                   tone="photo"
                   icon={CalendarDays}
                   label={words.addToPlan}
@@ -193,7 +193,7 @@ export const ChatRecipeCard = ({
                     })
                   }}
                 />
-                <RoundButton
+                <FloatingButton
                   tone="photo"
                   icon={Bookmark}
                   filled={Option.isSome(recipeId)}
@@ -204,7 +204,7 @@ export const ChatRecipeCard = ({
                     withRecipe(() => undefined)
                   }}
                 />
-                <RoundButton tone="photoAction" icon={ArrowRight} label={words.open(content.title)} onClick={open} />
+                <FloatingButton tone="photoAction" icon={ArrowRight} label={words.open(content.title)} onClick={open} />
               </div>
             </div>
           </div>

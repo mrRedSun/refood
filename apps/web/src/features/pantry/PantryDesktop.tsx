@@ -40,7 +40,7 @@ const Columns = ({ view }: { readonly view: PantryView }) => {
               <section key={place} className="flex min-w-0 flex-col gap-2">
                 <PlaceHeading place={place} count={items.length} className="px-3" />
                 {items.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-border px-3 py-2 text-callout text-text-muted">
+                  <p className="rounded-control border border-dashed border-border px-3 py-2 text-callout text-text-muted">
                     {t.pantry.emptyPlace}
                   </p>
                 ) : (
