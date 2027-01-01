@@ -10,7 +10,7 @@ An AI-native, bilingual (English and Ukrainian) app for meal prep, recipes and g
 - An agent that edits recipes and plans, with one-tap undo of each turn.
 - Shopping through a Member's own Silpo MCP connection (`mcp.silpo.ua/mcp`), whose cart they can share with the household. The agent cannot check out or place orders.
 - Guided cooking mode.
-- Light, Dark and Pretty Pink themes.
+- Light, Dark, Pretty Pink and Midnight Pink themes.
 - Sign-in through Authelia (OIDC), and an MCP server protected by OAuth 2.1 that is backed by Authelia.
 - `kimi-k3.2-flash` through OpenCode Go as the default model. It reads pictures and video.
 
@@ -41,7 +41,7 @@ pnpm check       # format, workspace layout, lint, typecheck and tests: the same
 pnpm format      # rewrite formatting
 pnpm --filter @refood/api start   # needs Postgres and the settings in .env.example
 pnpm --filter @refood/bot start   # needs Postgres, a bot token and the settings in .env.example
-pnpm --filter @refood/ui dev   # the design prototype: four tabs, three themes, uk/en
+pnpm --filter @refood/ui dev   # the design prototype: four tabs, four themes, uk/en
 pnpm --filter @refood/web dev   # the web app on Vite, proxying api routes to localhost:3000
 pnpm --filter @refood/web build # static files in apps/web/dist
 ```

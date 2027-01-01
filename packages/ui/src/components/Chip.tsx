@@ -79,6 +79,11 @@ export interface SegmentedControlProps<Value extends string> {
   readonly onChange: (value: Value) => void
   /** The group's accessible name. */
   readonly label: string
+  /**
+   * For four choices or long names: two columns where the control is narrow, one row where it has
+   * 32rem, so no name is cut off.
+   */
+  readonly wrap?: boolean
   readonly className?: string
 }
 
@@ -88,6 +93,7 @@ export const SegmentedControl = <Value extends string>({
   value,
   onChange,
   label,
+  wrap = false,
   className
 }: SegmentedControlProps<Value>) => {
   const layoutId = useId()
@@ -110,13 +116,17 @@ export const SegmentedControl = <Value extends string>({
     group.current?.querySelector<HTMLElement>(`[data-value="${next.value}"]`)?.focus()
   }
 
-  return (
+  const radios = (
     <div
       ref={group}
       role="radiogroup"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={cx("flex rounded-full bg-surface-muted p-1 dense:rounded-lg dense:p-0.5", className)}
+      className={cx(
+        "bg-surface-muted p-1 dense:rounded-lg dense:p-0.5",
+        wrap ? "grid grid-cols-2 rounded-sheet @lg:flex @lg:rounded-full" : "flex rounded-full",
+        className
+      )}
     >
       {options.map((option) => {
         const selected = option.value === value
@@ -149,4 +159,6 @@ export const SegmentedControl = <Value extends string>({
       })}
     </div>
   )
+
+  return wrap ? <div className="@container">{radios}</div> : radios
 }

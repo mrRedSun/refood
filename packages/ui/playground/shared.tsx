@@ -33,6 +33,7 @@ export const AppearanceControls = ({ t, theme, locale, onTheme, onLocale }: Appe
         label={t.appearance.theme}
         value={theme}
         onChange={onTheme}
+        wrap
         options={themeNames.map((name) => ({ value: name, label: t.appearance.themes[name] }))}
       />
     </div>

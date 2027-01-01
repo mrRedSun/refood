@@ -4,7 +4,7 @@
  * that `themeRules` defines.
  */
 
-export const themeNames = ["light", "dark", "pink"] as const
+export const themeNames = ["light", "dark", "pink", "pink-dark"] as const
 export type ThemeName = (typeof themeNames)[number]
 
 /** Colour roles. Every theme gives each of them a value. */
@@ -203,7 +203,47 @@ const pink: Theme = {
   }
 }
 
-export const themes: Readonly<Record<ThemeName, Theme>> = { light, dark, pink }
+/**
+ * Midnight Pink: Pretty Pink in the evening. Plum planes that lighten as they rise, blush text, and one
+ * rose for what is chosen or pressed. Danger leans orange and the focus ring lilac, so neither reads as it.
+ */
+const pinkDark: Theme = {
+  name: "pink-dark",
+  colorScheme: "dark",
+  colors: {
+    bg: "#1c0d19",
+    surface: "#2b1527",
+    "surface-muted": "#3c1f36",
+    "surface-pressed": "#4c2a45",
+    text: "#fcebf2",
+    "text-muted": "#d3aec2",
+    border: "#4b2a43",
+    "border-strong": "#a87694",
+    primary: "#ff9ec5",
+    "on-primary": "#38091f",
+    accent: "#ff9ec5",
+    "on-accent": "#38091f",
+    mark: "#735214",
+    track: "#5e2c4c",
+    "accent-soft": "#5f2349",
+    "on-accent-soft": "#ffd6e7",
+    success: "#86d6a4",
+    danger: "#ff9170",
+    "warning-soft": "#48340f",
+    "on-warning-soft": "#f7d78a",
+    focus: "#cdb0ff",
+    scrim: "rgb(12 2 10 / 0.6)"
+  },
+  materials: {
+    "surface-glass": "rgb(54 27 48 / 0.86)",
+    "surface-glass-strong": "rgb(48 23 43 / 0.94)",
+    "border-glass": "rgb(255 210 232 / 0.14)",
+    highlight: "rgb(255 210 232 / 0.24)"
+  },
+  shadows: dark.shadows
+}
+
+export const themes: Readonly<Record<ThemeName, Theme>> = { light, dark, pink, "pink-dark": pinkDark }
 
 /** Text and background pairs that must reach 4.5:1 (WCAG AA for body text). */
 export const textPairs: readonly (readonly [foreground: ColorToken, background: ColorToken])[] = [

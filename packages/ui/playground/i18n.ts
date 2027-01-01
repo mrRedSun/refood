@@ -1,4 +1,4 @@
-import type { ChangeKind, TimerLabels } from "../src/index.ts"
+import type { ChangeKind, ThemeName, TimerLabels } from "../src/index.ts"
 
 /**
  * The prototype's own en/uk dictionaries. Components receive every string from here; `uk` is typed
@@ -37,7 +37,7 @@ export interface Dictionary {
     readonly open: string
     readonly title: string
     readonly theme: string
-    readonly themes: { readonly light: string; readonly dark: string; readonly pink: string }
+    readonly themes: Readonly<Record<ThemeName, string>>
     readonly language: string
   }
   readonly chat: {
@@ -121,7 +121,7 @@ export const uk: Dictionary = {
     open: "Тема і мова",
     title: "Вигляд",
     theme: "Тема",
-    themes: { light: "Світла", dark: "Темна", pink: "Рожева" },
+    themes: { light: "Світла", dark: "Темна", pink: "Рожева", "pink-dark": "Темно-рожева" },
     language: "Мова"
   },
   chat: {
@@ -217,7 +217,7 @@ export const en: Dictionary = {
     open: "Theme and language",
     title: "Appearance",
     theme: "Theme",
-    themes: { light: "Light", dark: "Dark", pink: "Pretty Pink" },
+    themes: { light: "Light", dark: "Dark", pink: "Pretty Pink", "pink-dark": "Midnight Pink" },
     language: "Language"
   },
   chat: {

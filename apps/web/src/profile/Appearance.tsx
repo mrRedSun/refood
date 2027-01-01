@@ -14,6 +14,7 @@ export const Appearance = () => {
           label={t.profile.theme}
           value={theme}
           onChange={setTheme}
+          wrap
           options={themeNames.map((name) => ({ value: name, label: t.profile.themes[name] }))}
         />
       </div>

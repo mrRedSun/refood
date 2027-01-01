@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { AlreadyInHousehold, SignInRequired } from "@refood/domain"
 import { themes } from "@refood/ui"
-import { screen, waitFor, within } from "@testing-library/react"
+import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Effect, Option } from "effect"
 import { describe, expect, it, vi } from "vitest"
@@ -189,6 +189,19 @@ describe("Profile", () => {
     expect(meta.content).toBe(themes.pink.colors.bg)
     expect(state.value).toBe('{"theme":"pink"}')
     meta.remove()
+  })
+
+  it("offers Midnight Pink, and starts from it on the next visit", async () => {
+    const user = userEvent.setup()
+    const { store, state } = memoryStore()
+    renderApp("/profile", { store })
+    await user.click(await screen.findByRole("radio", { name: "Midnight Pink" }))
+    expect(state.value).toBe('{"theme":"pink-dark"}')
+    cleanup()
+    renderApp("/profile", { store })
+    const chosen = await screen.findByRole("radio", { name: "Midnight Pink" })
+    expect(chosen.getAttribute("aria-checked")).toBe("true")
+    expect(document.documentElement.dataset["theme"]).toBe("pink-dark")
   })
 
   it("switches the language at once and keeps it", async () => {

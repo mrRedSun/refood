@@ -515,7 +515,7 @@ export const en: Dictionary = {
     noHouseholdLine: "Not in a Household yet",
     appearance: "Appearance",
     theme: "Theme",
-    themes: { light: "Light", dark: "Dark", pink: "Pretty Pink" },
+    themes: { light: "Light", dark: "Dark", pink: "Pretty Pink", "pink-dark": "Midnight Pink" },
     language: "Language",
     household: "Household",
     householdFailed: "Couldn't load your Household.",

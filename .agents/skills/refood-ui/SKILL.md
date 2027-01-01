@@ -11,7 +11,7 @@ The app is used one-handed in a kitchen, on a phone, often with wet hands, and a
 
 - **Reuse before building.** Look in `packages/ui` first. A pattern used by two screens moves there.
 - **Colors, radii, shadows and type sizes come from semantic tokens** (`surface`, `text-muted`, `accent`, `danger`), named for their role. A raw color belongs only in the theme definitions.
-- **Three themes ship together:** Light, Dark and Pretty Pink. A new token gets a value in all three, with text contrast of at least 4.5:1 and 3:1 for icons and control outlines.
+- **Four themes ship together:** Light, Dark, Pretty Pink and Midnight Pink. A new token gets a value in all four, with text contrast of at least 4.5:1 and 3:1 for icons and control outlines.
 - **Depth has three planes.** The canvas (`bg-bg`); solid planes on it (`bg-surface border border-border shadow-card`), for cards and groups; and glass floating over content that scrolls behind it. A small raised part, such as a selected segment, takes `shadow-raised`.
 - **Glass is for the few floating layers:** `glass` for bars and docks, `glass-strong` for sheets, dialogs, side panels and popovers, with `glass-rim` for the hairline (a bar with one edge takes `border-border-glass`) and `shadow-floating`, `shadow-popover` or `shadow-sheet`. A scrim is `glass-scrim`. The utilities turn solid by themselves without `backdrop-filter` or with reduced transparency. Never put them on cards in a list: each blur costs a phone another pass.
 - **On `glass`, write `text` and `text-muted`.** Accent and danger text, and control outlines, go on it only over calm content, or on `glass-strong`; `glassPairs` in `tokens.ts` lists what is tested.
@@ -71,6 +71,6 @@ Add a row when a review corrects a term.
 
 ## Done
 
-- The screen has been looked at in all three themes and both languages, at 360px and at the desktop widths above.
+- The screen has been looked at in all four themes and both languages, at 360px and at the desktop widths above.
 - It works by keyboard, and with reduced motion on.
 - Each view state has been rendered, including empty and failed.
