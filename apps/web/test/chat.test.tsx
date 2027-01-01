@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { screen, waitFor } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { AgentCheckpointId, AgentEvent, ChatCardId, ChatMessage, SavedSuggestion, UndoConflict } from "@refood/domain"
 import { Deferred, Effect, Option, Queue, Schema, Stream } from "effect"
@@ -321,11 +321,12 @@ describe("a chat turn", () => {
     renderApp("/chat", { api: fakeApi({ turn }) })
     const user = await send("Plan dinner")
     expect(await screen.findByText("Couldn't send the message.")).toBeDefined()
-    expect(screen.getByText("Plan dinner")).toBeDefined()
+    const log = within(screen.getByRole("log"))
+    expect(log.getByText("Plan dinner")).toBeDefined()
     await user.click(screen.getByRole("button", { name: "Retry" }))
     expect(await screen.findByText("Borshch.")).toBeDefined()
     expect(screen.queryByText("Couldn't send the message.")).toBeNull()
-    expect(screen.getAllByText("Plan dinner")).toHaveLength(1)
+    expect(log.getAllByText("Plan dinner")).toHaveLength(1)
   })
 
   it("says at the message that it was not sent when no chat could be started", async () => {

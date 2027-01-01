@@ -5,6 +5,7 @@ import { ChatSessionProvider } from "../features/chat/ChatSession.tsx"
 import { PantryReports } from "../features/pantry/PantryReports.tsx"
 import { SilpoReturnNotice } from "../features/silpo/SilpoReturnNotice.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
+import { useMember } from "../session/Session.tsx"
 import { Sidebar } from "./desktop/Sidebar.tsx"
 import { useLayout } from "./layout.tsx"
 import { NoticesProvider } from "./Notices.tsx"
@@ -22,14 +23,19 @@ const tabIcons: Readonly<Record<Tab, IconGlyph>> = {
 }
 
 /** What every composition of the signed-in app shares. */
-const Signed = ({ children }: { readonly children: ReactNode }) => (
-  <NoticesProvider>
-    <PantryReports />
-    <KeptProvider>
-      <ChatSessionProvider>{children}</ChatSessionProvider>
-    </KeptProvider>
-  </NoticesProvider>
-)
+const Signed = ({ children }: { readonly children: ReactNode }) => {
+  const member = useMember()
+  // The signed-in gate is above this.
+  if (member === undefined) return null
+  return (
+    <NoticesProvider>
+      <PantryReports />
+      <KeptProvider>
+        <ChatSessionProvider member={member.id}>{children}</ChatSessionProvider>
+      </KeptProvider>
+    </NoticesProvider>
+  )
+}
 
 /**
  * The signed-in app: on a phone the active tab above the bottom navigation, on a desktop beside the

@@ -8,6 +8,7 @@ import { calls } from "../api/WebApi.ts"
 import { useLayout } from "../app/layout.tsx"
 import { useNotices } from "../app/Notices.tsx"
 import { LegalLinks } from "../components/LegalLinks.tsx"
+import { useChatSession } from "../features/chat/ChatSession.tsx"
 import { ConnectionsSection } from "../features/connections/ConnectionsSection.tsx"
 import { DesktopScreen, Toolbar } from "../components/Toolbar.tsx"
 import { SilpoSection } from "../features/silpo/SilpoSection.tsx"
@@ -47,6 +48,7 @@ export const ProfileTab = () => {
   const { markSignedOut } = useSession()
   const { notify } = useNotices()
   const run = useRun()
+  const { drafts } = useChatSession()
   const household = useRemote(calls.currentHousehold)
   const section = householdSection(household.state)
   const [signingOut, setSigningOut] = useState(false)
@@ -60,6 +62,7 @@ export const ProfileTab = () => {
       const outcome = outcomeOf(exit)
       switch (outcome._tag) {
         case "Ok":
+          drafts.forget()
           markSignedOut()
           return
         case "Err":
