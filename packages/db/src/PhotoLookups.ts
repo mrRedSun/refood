@@ -13,7 +13,7 @@ import {
   ToolCard
 } from "@refood/domain"
 import { Context, DateTime, Effect, Layer, Match, Option, Schema } from "effect"
-import { SqlClient } from "effect/sql"
+import { SqlClient, type Statement } from "effect/sql"
 import { attachInCheckpoint, attachSavedPhoto } from "./Suggestions.ts"
 
 /** A dish that is still without its photo, and who it is looked for. */
@@ -59,6 +59,11 @@ export class PhotoLookupStore extends Context.Service<
      */
     readonly wanted: (lookup: PhotoLookup) => Effect.Effect<boolean>
     /**
+     * The source pages of the photos that other cards of the target's thread and other Recipes of the
+     * Household show. Those of the target itself, and of the Recipe saved from it, are left out.
+     */
+    readonly shownPhotos: (viewer: ChatViewer, target: PhotoTarget) => Effect.Effect<ReadonlySet<string>>
+    /**
      * Puts the photo on the card and on the Recipe saved from it, or on the Recipe, unless the target
      * no longer waits for one. A Recipe takes it as a revision in the AgentCheckpoint that saved it.
      */
@@ -88,6 +93,8 @@ const targetOf = (row: typeof Row.Type): PhotoTarget => {
   }
   return PhotoTarget.cases.Recipe.make({ recipeId: row.recipe_id, revisionId: row.revision_id })
 }
+
+const decodeShown = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ page: Schema.String })))
 
 const encodeDish = Schema.encodeEffect(Dish)
 const encodeCard = Schema.encodeEffect(ToolCard)
@@ -204,6 +211,36 @@ export const PhotoLookupStoreLive = Layer.effect(
       )
     )
 
+    /** The current photos of the Household's Recipes, without `except`. */
+    const recipePages = (household: HouseholdId, except: Statement.Fragment) => sql`
+      SELECT v.image->>'sourceUrl' AS page
+      FROM recipes r JOIN recipe_revisions v ON v.id = r.current_revision_id
+      WHERE r.household_id = ${household} AND r.deleted_at IS NULL AND v.image->>'sourceUrl' IS NOT NULL
+        AND r.id IS DISTINCT FROM ${except}
+    `
+
+    const shownPhotos = Effect.fn("PhotoLookupStore.shownPhotos")(function* (viewer: ChatViewer, target: PhotoTarget) {
+      const { householdId } = viewer
+      const rows = yield* run(
+        Match.valueTags(target, {
+          Card: ({ cardId }) => sql`
+            SELECT c.card->'photo'->>'sourceUrl' AS page
+            FROM chat_cards own
+            JOIN chat_threads t ON t.id = own.thread_id
+            JOIN chat_cards c ON c.thread_id = own.thread_id AND c.id <> own.id
+            WHERE own.id = ${cardId} AND t.household_id = ${householdId}
+              AND c.card->'photo'->>'sourceUrl' IS NOT NULL
+              AND (own.saved_recipe_id IS NULL OR c.card->>'recipeId' IS DISTINCT FROM own.saved_recipe_id::text)
+            UNION
+            ${recipePages(householdId, sql`(SELECT saved_recipe_id FROM chat_cards WHERE id = ${cardId})`)}
+          `,
+          Recipe: ({ recipeId }) => recipePages(householdId, sql`${recipeId}::uuid`)
+        })
+      )
+      const shown = yield* Effect.orDie(decodeShown(rows))
+      return new Set(shown.map(({ page }) => page))
+    })
+
     const toCard = Effect.fnUntraced(function* (cardId: ChatCardId, photo: RecipeImage) {
       const rows = yield* waitingSuggestion(cardId)
       if (rows[0] === undefined) return
@@ -263,7 +300,7 @@ export const PhotoLookupStoreLive = Layer.effect(
       )
     )
 
-    return PhotoLookupStore.of({ open, settle, postpone, claim, wanted, deliver })
+    return PhotoLookupStore.of({ open, settle, postpone, claim, wanted, shownPhotos, deliver })
   })
 )
 

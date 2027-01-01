@@ -56,7 +56,13 @@ let requests = 0
 /** Whether the sources know a second file, and the first one is mostly a white border. */
 let firstIsBordered = false
 
-const files = () => (firstIsBordered ? ["Borscht.jpg", "Borscht again.jpg"] : ["Borscht.jpg"])
+/** The files the sources know instead, when a test sets them. */
+let otherFiles: readonly string[] = []
+
+const files = () => {
+  if (otherFiles.length > 0) return otherFiles
+  return firstIsBordered ? ["Borscht.jpg", "Borscht again.jpg"] : ["Borscht.jpg"]
+}
 
 /** What Pixabay's heading says of its one photo; empty, it has none to answer. */
 let pixabayHeading = ""
@@ -201,15 +207,21 @@ const waiting = Effect.gen(function* () {
   return rows[0]?.count
 })
 
+/** Another suggestion's card in the same thread. */
+const besideCard = (threadId: ChatThread["id"]) =>
+  Effect.gen(function* () {
+    const store = yield* ChatThreadStore
+    const id = ChatCardId.make(randomUUID())
+    const card = ToolCard.cases.Suggestion.make({ content: soup, photo: Option.none(), savedAs: Option.none() })
+    yield* store.showCard(olia, threadId, { id, card })
+    return { id, target: PhotoTarget.cases.Card.make({ cardId: id }), threadId, card }
+  })
+
 /** A suggestion's card, shown in a thread of its own. */
 const suggestion = Effect.gen(function* () {
   const threads = yield* ChatThreadRepository
-  const store = yield* ChatThreadStore
   const thread = yield* threads.createNew(olia)
-  const id = ChatCardId.make(randomUUID())
-  const card = ToolCard.cases.Suggestion.make({ content: soup, photo: Option.none(), savedAs: Option.none() })
-  yield* store.showCard(olia, thread.id, { id, card })
-  return { id, target: PhotoTarget.cases.Card.make({ cardId: id }), threadId: thread.id, card }
+  return yield* besideCard(thread.id)
 })
 
 const cardPhoto = (cardId: ChatCardId) =>
@@ -318,6 +330,54 @@ describe.skipIf(!hasTestDatabase)("dish photos that are tried again", () => {
         })
       )
     }
+
+    /** The source page of the photo a lookup found, and that photo put on its card as a turn does. */
+    const shownBy = (card: Effect.Success<typeof suggestion>, image: Option.Option<RecipeImage>) =>
+      Effect.gen(function* () {
+        const store = yield* ChatThreadStore
+        yield* store.showCard(olia, card.threadId, { id: card.id, card: { ...card.card, photo: image } })
+        return pageOf(image)
+      })
+    const pageOf = (image: Option.Option<RecipeImage>) =>
+      Option.match(image, {
+        onNone: () => null,
+        onSome: ({ sourceUrl }) => (typeof sourceUrl === "string" ? sourceUrl : Option.getOrNull(sourceUrl))
+      })
+    const page = (file: string) => `https://commons.wikimedia.org/wiki/File:${file}`
+
+    it.effect("give a dish another photo than one a Recipe or card already shows, while there is one", () =>
+      Effect.gen(function* () {
+        sources = "answering"
+        otherFiles = ["One.jpg", "Two.jpg"]
+        const first = yield* suggestion
+        assert.strictEqual(yield* shownBy(first, yield* find(first.target)), page("One.jpg"))
+        // Its own card's photo does not count against it.
+        assert.strictEqual(pageOf(yield* find(first.target)), page("One.jpg"))
+        // A card of another thread is not seen beside it until it is a Recipe.
+        assert.strictEqual(pageOf(yield* find((yield* suggestion).target)), page("One.jpg"))
+
+        const beside = yield* besideCard(first.threadId)
+        assert.strictEqual(yield* shownBy(beside, yield* find(beside.target)), page("Two.jpg"))
+        // With both shown in the thread there is no other, so one of them is given.
+        const last = yield* besideCard(first.threadId)
+        assert.strictEqual(pageOf(yield* find(last.target)), page("One.jpg"))
+
+        yield* (yield* SuggestionStore).save(olia, first.id)
+        assert.strictEqual(pageOf(yield* find((yield* suggestion).target)), page("Two.jpg"))
+      }).pipe(Effect.ensuring(Effect.sync(() => (otherFiles = []))))
+    )
+
+    it.effect("give two dishes looked up at once different photos", () =>
+      Effect.gen(function* () {
+        sources = "answering"
+        otherFiles = ["Three.jpg", "Four.jpg"]
+        const targets = [(yield* suggestion).target, (yield* suggestion).target]
+        const images = yield* Effect.flatMap(DishPhotos, (photos) =>
+          Effect.forEach(targets, (target) => photos.find(olia, { title: "Борщ" }, target), { concurrency: 2 })
+        ).pipe(Effect.provide(Photos))
+        assert.sameMembers(images.map(pageOf), [page("Three.jpg"), page("Four.jpg")])
+      }).pipe(Effect.ensuring(Effect.sync(() => (otherFiles = []))))
+    )
 
     it.effect("pass over a photo that is mostly border for the next one", () =>
       Effect.gen(function* () {
