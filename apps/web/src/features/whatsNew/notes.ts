@@ -26,8 +26,8 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "2027-01-01",
     "better",
     "cart-against-plan",
-    "The chef fills the Silpo cart much faster, shows how far it is, and checks it against your meals and the Pantry: what is missing, too little, or already at home.",
-    "Шеф набагато швидше наповнює кошик Сільпо, показує, скільки вже зроблено, і звіряє його з меню та коморою: чого бракує, чого замало, а що вже є вдома."
+    "The chef fills the Silpo cart faster and checks it against your meals and the Pantry.",
+    "Шеф швидше наповнює кошик Сільпо і звіряє його з меню та коморою."
   ),
   note(
     "2027-01-01",
