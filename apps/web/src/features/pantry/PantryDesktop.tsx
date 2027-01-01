@@ -28,7 +28,7 @@ const Columns = ({ view }: { readonly view: PantryView }) => {
         return (
           <section className="flex flex-col gap-2 p-5">
             <PlaceHeading place={group.place} count={group.items.length} className="justify-start px-3" />
-            <Rows items={group.items} view={view} className="columns-[17rem] gap-x-0" />
+            <Rows items={group.items} view={view} columns />
           </section>
         )
       }
@@ -88,7 +88,7 @@ const Panel = ({ view }: { readonly view: PantryView }) => {
       onKeyDown={(event) => {
         if (event.key === "Escape") close()
       }}
-      className="flex w-80 shrink-0 flex-col overflow-y-auto border-l border-border bg-bg 2xl:w-96"
+      className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-border bg-bg 2xl:w-96"
     >
       <div className="flex items-center gap-2 py-3 pr-3 pl-5">
         <h2 className="min-w-0 flex-1 truncate text-headline text-text">{title}</h2>
@@ -129,8 +129,12 @@ export const PantryDesktop = ({ view }: { readonly view: PantryView }) => {
       <div className="flex min-h-0 flex-1">
         <div className="@container flex min-w-0 flex-1 scroll-pb-28 flex-col overflow-y-auto">
           <Columns view={view} />
+          {/* As wide as two of the four columns, so its edges are theirs. */}
           {view.state._tag === "Failed" ? null : (
-            <div data-dock="" className="sticky bottom-0 z-10 mt-auto w-full max-w-2xl px-5 pt-1 pb-4">
+            <div
+              data-dock=""
+              className="sticky bottom-0 z-10 mt-auto w-full px-5 pt-1 pb-4 @[50rem]:w-[calc(50%+0.75rem)]"
+            >
               <TellBar view={view} />
             </div>
           )}

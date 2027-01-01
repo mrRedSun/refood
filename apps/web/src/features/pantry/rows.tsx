@@ -48,7 +48,7 @@ const StapleButton = ({
         view.setStepping(undefined)
         view.store.tap(item.id, { _tag: "Cycle" })
       }}
-      className="group/level flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-end disabled:cursor-default dense:min-h-9"
+      className="group/level ml-auto flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-end disabled:cursor-default dense:min-h-9"
     >
       <span
         className={cx(
@@ -70,7 +70,8 @@ const StapleButton = ({
 const AmountControl = ({ item, view }: { readonly item: PantryItem; readonly view: PantryView }) => {
   const { t, locale } = useI18n()
   const taps = view.store.state.waiting.get(item.id) ?? view.store.state.sending.get(item.id)
-  const open = view.stepping === item.id
+  // A conflict asks for an answer first.
+  const open = view.stepping === item.id && !view.store.state.conflicts.has(item.id)
   const opener = useRef<HTMLButtonElement>(null)
   const more = useRef<HTMLButtonElement>(null)
   const group = useRef<HTMLDivElement>(null)
@@ -113,7 +114,7 @@ const AmountControl = ({ item, view }: { readonly item: PantryItem; readonly vie
         onClick={() => {
           setStepping(item.id)
         }}
-        className="group/amount flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-end disabled:cursor-default dense:min-h-9"
+        className="group/amount ml-auto flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-end disabled:cursor-default dense:min-h-9"
       >
         <span className="-mr-2.5 rounded-full px-2.5 py-0.5 text-body tabular-nums text-text transition-colors group-hover/amount:bg-surface-muted group-active/amount:bg-surface-pressed dense:text-callout">
           {usedUp ? t.pantry.willRemove : text}
@@ -127,7 +128,7 @@ const AmountControl = ({ item, view }: { readonly item: PantryItem; readonly vie
       ref={group}
       role="group"
       aria-label={item.name}
-      className="-mr-2 ml-auto flex shrink-0 items-center rounded-full bg-surface-muted"
+      className="my-0.5 -mr-2 ml-auto flex shrink-0 items-center rounded-full bg-surface-muted"
       onKeyDown={(event) => {
         if (event.key !== "Escape") return
         event.stopPropagation()
@@ -180,7 +181,8 @@ const Conflict = ({ item, view }: { readonly item: PantryItem; readonly view: Pa
         <Icon icon={TriangleAlert} size={14} className="mt-0.5 shrink-0" />
         <span>{t.pantry.conflict(item.name, itemText({ locale, t }, item))}</span>
       </p>
-      <div className="-ml-3.5 flex flex-wrap gap-1 pl-0.5">
+      {/* Pulled left by a ghost button's padding, so that the words keep the left edge. */}
+      <div className="-ml-5 flex flex-wrap dense:-ml-3.5">
         <Button
           variant="ghost"
           className="text-accent"
@@ -231,7 +233,7 @@ export const ItemRow = ({ item, view }: { readonly item: PantryItem; readonly vi
           view.edit(item)
         }}
         className={cx(
-          "min-h-11 min-w-28 flex-1 cursor-pointer py-1.5 text-left text-body wrap-anywhere decoration-border-strong underline-offset-4 hover:underline dense:min-h-9 dense:min-w-24 dense:text-callout",
+          "min-h-11 min-w-28 flex-1 cursor-pointer py-1.5 text-left text-body wrap-anywhere decoration-border-strong underline-offset-4 hover:underline dense:min-h-9 dense:min-w-20 dense:text-callout",
           out ? "text-text-muted" : "text-text"
         )}
       >
@@ -247,19 +249,23 @@ export const ItemRow = ({ item, view }: { readonly item: PantryItem; readonly vi
   )
 }
 
+/** One card of rows. `columns` flows them into as many columns as fit, ruled apart. */
 export const Rows = ({
   items,
   view,
-  className
+  columns = false
 }: {
   readonly items: readonly PantryItem[]
   readonly view: PantryView
-  readonly className?: string
+  readonly columns?: boolean
 }) => (
   <ul
     className={cx(
-      "overflow-hidden rounded-xl border border-border bg-surface shadow-card [&>li+li]:border-t [&>li+li]:border-border",
-      className
+      "overflow-hidden rounded-xl border border-border bg-surface shadow-card",
+      // A line above each row, which at the top of a column falls on the card's own edge.
+      columns
+        ? "columns-[17rem] gap-x-0 [column-rule:1px_solid_var(--rf-color-border)] [&>li]:shadow-[0_-1px_0_var(--rf-color-border)]"
+        : "[&>li+li]:border-t [&>li+li]:border-border"
     )}
   >
     <AnimatePresence initial={false}>

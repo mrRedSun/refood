@@ -1,5 +1,6 @@
 import { PantryPlace } from "@refood/domain"
 import { Button, Chip, CloudOff, cx, Refrigerator, RotateCcw, Search, Skeleton } from "@refood/ui"
+import { useEffect, useRef } from "react"
 import { EmptyState } from "../../components/EmptyState.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { formatNumber } from "../../i18n/plural.ts"
@@ -8,8 +9,14 @@ import type { PantryView } from "./usePantryView.ts"
 /** One place at a time, or all of them. */
 export const PlaceFilter = ({ view, className }: { readonly view: PantryView; readonly className: string }) => {
   const { t } = useI18n()
+  const row = useRef<HTMLDivElement>(null)
+  // The chosen place may lie beyond a narrow screen's edge.
+  useEffect(() => {
+    const chosen = row.current?.querySelector('[aria-pressed="true"]')
+    chosen?.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }, [view.place])
   return (
-    <div role="group" aria-label={t.pantry.filterLabel} className={className}>
+    <div ref={row} role="group" aria-label={t.pantry.filterLabel} className={className}>
       <Chip
         label={t.pantry.allPlaces}
         selected={view.place === undefined}

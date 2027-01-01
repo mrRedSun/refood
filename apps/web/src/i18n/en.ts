@@ -409,7 +409,7 @@ export const en: Dictionary = {
     removed: (name) => `Removed ${name}`,
     andMore: (count) => `and ${formatNumber("en", count)} more`,
     tellLabel: "Say what you bought, used or ran out of",
-    tellPlaceholder: "Bought 10 eggs, milk ran out…",
+    tellPlaceholder: "What did you buy or use?",
     tellSend: "Send to the chef",
     tellWorking: "The chef is putting it away",
     tellFailed: "The chef couldn't be asked. Your text is still here; try again."

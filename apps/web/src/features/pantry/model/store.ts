@@ -66,6 +66,8 @@ export type PantryEvent<E> =
   /** The api refused: what was collected for the item is dropped. */
   | { readonly _tag: "Dropped"; readonly itemId: PantryItemId }
   | { readonly _tag: "Conflicted"; readonly taps: Taps }
+  /** Refused taps, made again on what the item is now and on their way. */
+  | { readonly _tag: "Resent"; readonly taps: Taps }
   | { readonly _tag: "Dismissed"; readonly itemId: PantryItemId }
   | { readonly _tag: "Reported"; readonly report: Report }
   | { readonly _tag: "Noticed" }
@@ -176,6 +178,12 @@ export const pantryReducer = <E>(state: PantryState<E>, event: PantryEvent<E>): 
       }
     case "Conflicted":
       return { ...state, conflicts: new Map(state.conflicts).set(event.taps.itemId, event.taps) }
+    case "Resent":
+      return {
+        ...state,
+        conflicts: without(state.conflicts, event.taps.itemId),
+        sending: new Map(state.sending).set(event.taps.itemId, event.taps)
+      }
     case "Dismissed":
       return { ...state, conflicts: without(state.conflicts, event.itemId) }
     case "Reported":

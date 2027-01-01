@@ -361,7 +361,7 @@ export const uk: Dictionary = {
     filterLabel: "Місця",
     allPlaces: "Усе",
     places: { fridge: "Холодильник", freezer: "Морозилка", pantry: "Шафа", spices: "Спеції" },
-    levels: { onHand: "Є", low: "Закінчується", out: "Немає" },
+    levels: { onHand: "Є вдома", low: "Мало", out: "Немає" },
     count: (count) => countOf("uk", count, { one: "позиція", few: "позиції", many: "позицій", other: "позиції" }),
     emptyPlace: "Тут порожньо",
     emptyTitle: "Комора порожня",
@@ -412,7 +412,7 @@ export const uk: Dictionary = {
     removed: (name) => `Прибрано: ${name}`,
     andMore: (count) => `і ще ${formatNumber("uk", count)}`,
     tellLabel: "Напишіть, що купили, використали чи що закінчилося",
-    tellPlaceholder: "Купили 10 яєць, молоко скінчилося…",
+    tellPlaceholder: "Що купили чи спожили?",
     tellSend: "Надіслати кухареві",
     tellWorking: "Кухар розкладає все по місцях",
     tellFailed: "Не вдалося запитати кухаря. Текст збережено, спробуйте ще раз."

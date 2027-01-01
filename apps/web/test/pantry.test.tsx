@@ -210,6 +210,67 @@ describe("the Pantry", () => {
   }, 20_000)
 })
 
+describe("the Pantry when things go wrong", () => {
+  it("keeps taps made while the ones before are on their way, as one change after another", async () => {
+    const pantry = home()
+    const changePantry: WebApiShape["changePantry"] = (changes) =>
+      Effect.sleep("300 millis").pipe(Effect.andThen(pantry.api.changePantry(changes)))
+    const { user } = open("/pantry", pantry, { changePantry })
+    await user.click(await screen.findByRole("button", { name: "Change the amount of Eggs: 10 pcs" }))
+    await user.click(screen.getByRole("button", { name: "More Eggs" }))
+    await new Promise((resolve) => setTimeout(resolve, 750))
+    await user.click(screen.getByRole("button", { name: "More Eggs" }))
+    await waitFor(
+      () => {
+        expect(pantry.sent).toHaveLength(2)
+      },
+      { timeout: 3000 }
+    )
+    expect(pantry.sent[1]).toMatchObject([{ version: 2, stock: { amount: { quantity: 12 } } }])
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  it("shows in the form what somebody else wrote, and saves the Member's change on a second try", async () => {
+    const { user, pantry } = open("/pantry")
+    await user.click(await screen.findByRole("button", { name: "Edit Milk" }))
+    const sheet = await screen.findByRole("dialog")
+    const milk = pantry.items().find((item) => item.name === "Milk")
+    if (milk === undefined) throw new Error("no Milk")
+    pantry.elsewhere([{ _tag: "Set", itemId: milk.id, version: milk.version, place: "freezer" }])
+    const name = within(sheet).getByRole("textbox", { name: "Name" })
+    await user.clear(name)
+    await user.type(name, "Oat milk")
+    await user.click(within(sheet).getByRole("button", { name: "Save" }))
+    expect((await within(sheet).findByRole("alert")).textContent).toBe(
+      "Someone else changed Milk first. It is now 1 l, freezer."
+    )
+    await user.click(within(sheet).getByRole("button", { name: "Save my change" }))
+    await waitFor(() => {
+      expect(pantry.items().find((item) => item.id === milk.id)).toMatchObject({ name: "Oat milk", place: "freezer" })
+    })
+  })
+
+  it("says that an item somebody else removed is gone", async () => {
+    const { user, pantry } = open("/pantry")
+    const salt = pantry.items().find((item) => item.name === "Salt")
+    if (salt === undefined) throw new Error("no Salt")
+    await screen.findByRole("button", { name: "Edit Salt" })
+    pantry.elsewhere([{ _tag: "Remove", itemId: salt.id, version: salt.version }])
+    await user.click(screen.getByRole("button", { name: "Salt: On hand. Mark as Low" }))
+    expect(await screen.findByText("Salt is no longer in the Pantry.", undefined, { timeout: 3000 })).toBeDefined()
+    expect(screen.queryByRole("button", { name: "Edit Salt" })).toBeNull()
+  })
+
+  it("can be read but not changed offline", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
+    open("/pantry")
+    const amount = await screen.findByRole<HTMLButtonElement>("button", { name: "Change the amount of Milk: 1 l" })
+    expect(amount.disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Add item" }).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send to the chef" }).disabled).toBe(true)
+  })
+})
+
 describe("the plain-words bar", () => {
   const field = () => screen.findByRole("textbox", { name: "Say what you bought, used or ran out of" })
 

@@ -103,10 +103,12 @@ export const PantryProvider = ({ children }: { readonly children: ReactNode }) =
     return next
   }, [])
 
-  const read = useCallback(async () => {
+  /** Whether the items were read. */
+  const read = useCallback(async (): Promise<boolean> => {
     const outcome = outcomeOf(await run(calls.pantry))
     if (outcome._tag === "Ok") dispatch({ _tag: "Read", action: { _tag: "Succeeded", value: outcome.value } })
     else if (outcome._tag === "Err") dispatch({ _tag: "Read", action: { _tag: "Failed", error: outcome.error } })
+    return outcome._tag === "Ok"
   }, [run, dispatch])
 
   const refresh = useCallback(() => {
@@ -134,12 +136,13 @@ export const PantryProvider = ({ children }: { readonly children: ReactNode }) =
     [run]
   )
 
-  /** The item of that id as the api last gave it, after reading again. */
+  /** The item as it is now, or whether it is gone, or that it could not be read. */
   const readItem = useCallback(
     async (itemId: PantryItemId) => {
-      await read()
+      if (!(await read())) return { _tag: "Unread" } as const
       const { items } = latest.current
-      return items._tag === "Ready" ? items.value.find((item) => item.id === itemId) : undefined
+      const item = items._tag === "Ready" ? items.value.find((candidate) => candidate.id === itemId) : undefined
+      return item === undefined ? ({ _tag: "Gone" } as const) : ({ _tag: "There", item } as const)
     },
     [read]
   )
@@ -170,10 +173,10 @@ export const PantryProvider = ({ children }: { readonly children: ReactNode }) =
       // Whether it was written is not known after every failure, so the items are read again.
       const now = await readItem(taps.itemId)
       dispatch({ _tag: "Dropped", itemId: taps.itemId })
-      if (sent.error._tag === "RevisionConflict" && now !== undefined) dispatch({ _tag: "Conflicted", taps })
-      else if (sent.error._tag === "RevisionConflict" || sent.error._tag === "PantryItemNotFound") {
-        dispatch({ _tag: "Reported", report: { _tag: "Gone", name } })
-      } else dispatch({ _tag: "Reported", report: { _tag: "Refused", reason: refusalOf(sent.error) } })
+      const stale = sent.error._tag === "RevisionConflict" || sent.error._tag === "PantryItemNotFound"
+      if (stale && now._tag === "There") dispatch({ _tag: "Conflicted", taps })
+      else if (stale && now._tag === "Gone") dispatch({ _tag: "Reported", report: { _tag: "Gone", name } })
+      else dispatch({ _tag: "Reported", report: { _tag: "Refused", reason: refusalOf(sent.error) } })
     },
     [send, readItem, dispatch, report]
   )
@@ -234,7 +237,9 @@ export const PantryProvider = ({ children }: { readonly children: ReactNode }) =
           (sent.error._tag === "RevisionConflict" || sent.error._tag === "PantryItemNotFound")
         ) {
           const now = await readItem(change.itemId)
-          return now === undefined ? { _tag: "Gone" } : { _tag: "Conflict", now }
+          if (now._tag === "Gone") return { _tag: "Gone" }
+          if (now._tag === "There") return { _tag: "Conflict", now: now.item }
+          return { _tag: "Refused", reason: "unreachable" }
         }
         await read()
         return { _tag: "Refused", reason: refusalOf(sent.error) }
@@ -248,23 +253,17 @@ export const PantryProvider = ({ children }: { readonly children: ReactNode }) =
       const taps = latest.current.conflicts.get(itemId)
       const { items } = latest.current
       const now = items._tag === "Ready" ? items.value.find((item) => item.id === itemId) : undefined
-      dispatch({ _tag: "Dismissed", itemId })
       if (taps === undefined || now === undefined) return
       const again = repeatOn(taps, now)
-      if (again === undefined) return
-      void enqueue(async () => {
-        const sent = await send(changeOf(again, again.version))
-        if (sent._tag === "Written") {
-          dispatch({ _tag: "Written", result: sent.result, taps: undefined, pointOut: true })
-          report(sent.result)
-        } else if (sent._tag === "Failed") {
-          await read()
-          if (sent.error._tag === "RevisionConflict") dispatch({ _tag: "Conflicted", taps })
-          else dispatch({ _tag: "Reported", report: { _tag: "Refused", reason: refusalOf(sent.error) } })
-        }
-      })
+      if (again === undefined) {
+        // Somebody else has already done what was asked.
+        dispatch({ _tag: "Dismissed", itemId })
+        return
+      }
+      dispatch({ _tag: "Resent", taps: again })
+      void enqueue(() => write(again, now.name))
     },
-    [dispatch, enqueue, send, report, read]
+    [dispatch, enqueue, write]
   )
 
   const dismiss = useCallback(

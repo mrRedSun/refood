@@ -73,7 +73,7 @@ export const SelectField = <Value extends string>({
           const picked = options.find((option) => option.value === event.target.value)
           if (picked !== undefined) onChange(picked.value)
         }}
-        className="h-12 w-full rounded-md bg-surface-muted px-3 text-body text-text focus-visible:outline-2 focus-visible:outline-focus"
+        className="h-12 w-full rounded-md bg-surface-muted px-3 text-body text-text focus-visible:outline-2 focus-visible:outline-focus dense:h-9 dense:text-callout"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
