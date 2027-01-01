@@ -1,4 +1,4 @@
-import { assert, describe, it } from "@effect/vitest"
+import { assert, it } from "@effect/vitest"
 import { Duration, Effect, Fiber, Logger, Option, References, Stream } from "effect"
 import { AiError } from "effect/ai"
 import { TestClock } from "effect/testing"
@@ -20,7 +20,9 @@ import {
   scriptedModel,
   tags,
   threadId,
-  world
+  world,
+  describeEngines,
+  passes
 } from "./fakes.ts"
 
 const rename = ["update_recipe", { id: borshch, title: "Green borshch" }] as const
@@ -30,7 +32,7 @@ const note = (text: string) => ["update_kitchen_notes", { change: { _tag: "Add",
 const providerError = (reason: AiError.AiErrorReason) =>
   Stream.fail(AiError.make({ module: "test", method: "streamText", reason }))
 
-describe("a turn", () => {
+describeEngines("a turn", (engine) => {
   it.effect("streams tool calls, a card, one Undo reference, the answer and Done", () =>
     Effect.gen(function* () {
       const model = scriptedModel(callsTools(rename), says("Renamed."))
@@ -40,7 +42,10 @@ describe("a turn", () => {
 
       assert.deepStrictEqual(tags(events), ["ToolStarted", "Card", "ToolFinished", "TextDelta", "Checkpoint", "Done"])
       assert.include(model.asked[1]?.prompt, "tool-result")
-      assert.deepStrictEqual(model.asked[0]?.session, Option.some(threadId))
+      // Claude's session is the SDK's own and is thrown away.
+      if (engine === "opencode") {
+        assert.deepStrictEqual(model.asked[0]?.session, Option.some(threadId))
+      }
       assert.deepStrictEqual(
         threads.messages.map((message) => [message.author, message.text, message.holdsImported]),
         [
@@ -118,7 +123,11 @@ describe("a turn", () => {
 
       const events = yield* run("Order it")
 
-      assert.deepStrictEqual(outcomes(events), ["place_order:failed", "delete_recipe:failed"])
+      // Claude Code answers these itself, so its engine never hears of them.
+      assert.deepStrictEqual(
+        outcomes(events),
+        engine === "opencode" ? ["place_order:failed", "delete_recipe:failed"] : []
+      )
       assert.deepStrictEqual(kitchen.calls, [])
     })
   )
@@ -136,7 +145,7 @@ describe("a turn", () => {
   )
 })
 
-describe("imported content", () => {
+describeEngines("imported content", () => {
   it.effect("cannot delete, remove cart items or write a KitchenNote: the Member gets buttons", () =>
     Effect.gen(function* () {
       const model = scriptedModel(
@@ -245,7 +254,7 @@ describe("imported content", () => {
   )
 })
 
-describe("KitchenNotes", () => {
+describeEngines("KitchenNotes", () => {
   it.effect("saves a note the Member stated, shows it, and can undo it", () =>
     Effect.gen(function* () {
       const model = scriptedModel(callsTools(note("ми не їмо свинину")), says("Добре"))
@@ -272,21 +281,26 @@ describe("KitchenNotes", () => {
   )
 })
 
-describe("limits and failures", () => {
-  it.effect("names a used-up quota and a provider failure apart, keeping Undo for what was done", () =>
-    Effect.gen(function* () {
-      const quota = world({ model: scriptedModel(providerError(new AiError.QuotaExhaustedError({}))) })
-      const broken = world({
-        model: scriptedModel(callsTools(rename), providerError(new AiError.InternalProviderError({ description: "x" })))
+describeEngines("limits and failures", (engine) => {
+  it.effect.skipIf(engine !== "opencode")(
+    "names a used-up quota and a provider failure apart, keeping Undo for what was done",
+    () =>
+      Effect.gen(function* () {
+        const quota = world({ model: scriptedModel(providerError(new AiError.QuotaExhaustedError({}))) })
+        const broken = world({
+          model: scriptedModel(
+            callsTools(rename),
+            providerError(new AiError.InternalProviderError({ description: "x" }))
+          )
+        })
+
+        const first = yield* quota.run("Hi")
+        const second = yield* broken.run("Rename")
+
+        assert.deepStrictEqual(first, [{ _tag: "Failed", reason: "quotaExhausted" }])
+        assert.strictEqual(checkpointIds(second).length, 1)
+        assert.deepStrictEqual(second.at(-1), { _tag: "Failed", reason: "modelBroken" })
       })
-
-      const first = yield* quota.run("Hi")
-      const second = yield* broken.run("Rename")
-
-      assert.deepStrictEqual(first, [{ _tag: "Failed", reason: "quotaExhausted" }])
-      assert.strictEqual(checkpointIds(second).length, 1)
-      assert.deepStrictEqual(second.at(-1), { _tag: "Failed", reason: "modelBroken" })
-    })
   )
 
   it.effect("tells the model when a tool call times out, without repeating it", () =>
@@ -296,7 +310,7 @@ describe("limits and failures", () => {
       const { run } = world({ model, kitchen })
 
       const fiber = yield* Effect.forkChild(run("Add milk"))
-      yield* TestClock.adjust("2 minutes")
+      yield* passes("2 minutes")
       const events = yield* Fiber.join(fiber)
 
       assert.deepStrictEqual(outcomes(events), ["silpo_sync_cart:failed"])
@@ -344,7 +358,7 @@ describe("limits and failures", () => {
       })
 
       const fiber = yield* Effect.forkChild(run("Rename and add milk"))
-      yield* TestClock.adjust("1 minute")
+      yield* passes("1 minute")
       const events = yield* Fiber.join(fiber)
 
       assert.deepStrictEqual(events.at(-1), { _tag: "Done" })
@@ -362,7 +376,7 @@ describe("limits and failures", () => {
       const { run } = world({ model, kitchen })
 
       const fiber = yield* Effect.forkChild(run("Rename and add milk"))
-      yield* TestClock.adjust("1 second")
+      yield* passes("1 second")
       yield* Fiber.interrupt(fiber)
 
       assert.deepStrictEqual(
@@ -373,7 +387,7 @@ describe("limits and failures", () => {
   )
 })
 
-describe("emptying the Pantry", () => {
+describeEngines("emptying the Pantry", () => {
   const remove = (count: number) =>
     [
       "update_pantry",

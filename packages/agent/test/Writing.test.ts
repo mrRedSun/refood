@@ -1,10 +1,10 @@
-import { assert, describe, it } from "@effect/vitest"
+import { assert, it } from "@effect/vitest"
 import type { AgentEvent } from "@refood/domain"
 import { Effect, Option, Stream } from "effect"
 import type { Response } from "effect/ai"
 import { writtenString, writtenTitle } from "../src/Placeholders.ts"
 import { readSuggestion } from "../src/Suggestion.ts"
-import { callsTools, finish, says, scriptedModel, world } from "./fakes.ts"
+import { callsTools, finish, says, scriptedModel, world, describeEngines } from "./fakes.ts"
 import { omelette, suggest } from "./support/recipes.ts"
 
 type Part = Response.StreamPartEncoded
@@ -44,7 +44,7 @@ const unused = {
   ingredients: [...omelette().ingredients, { name: "dill", quantity: 5, unit: "g" }]
 }
 
-describe("the title of a Recipe being written", () => {
+describeEngines("the title of a Recipe being written", () => {
   it("is read once its string is closed, however far the rest has got", () => {
     const written = `{"dishName":{"title":"no"},"tips":["title",{"title":"no"}],"title":"A \\"soft\\" омлет"`
     for (let length = 0; length < written.length; length += 1) {
@@ -61,7 +61,7 @@ describe("the title of a Recipe being written", () => {
   })
 })
 
-describe("a Recipe being written", () => {
+describeEngines("a Recipe being written", () => {
   it.effect("is announced by its title before its card, which takes the same id", () =>
     Effect.gen(function* () {
       const model = scriptedModel(writes(["c1", omelette()], ["c2", omelette("Frittata")]), says("Here."))
@@ -116,7 +116,7 @@ describe("a Recipe being written", () => {
   )
 })
 
-describe("whether a step is hands-on", () => {
+describeEngines("whether a step is hands-on", () => {
   const stepsOf = (handsOn: unknown) => {
     const recipe = omelette()
     const read = readSuggestion({ ...recipe, steps: recipe.steps.map((step) => ({ ...step, handsOn })) })

@@ -1,4 +1,4 @@
-import { assert, describe, it } from "@effect/vitest"
+import { assert, it } from "@effect/vitest"
 import { type ChatMessage, IsoDate, type Locale } from "@refood/domain"
 import { Effect, Option, Schema } from "effect"
 import { assemblePrompt } from "../src/index.ts"
@@ -12,7 +12,8 @@ import {
   scriptedModel,
   tags,
   type fakeThreads,
-  world
+  world,
+  describeEngines
 } from "./fakes.ts"
 import { omelette, suggest } from "./support/recipes.ts"
 import { type StopKind, stoppedThread } from "./support/stopEvaluation.ts"
@@ -26,7 +27,8 @@ const Sent = Schema.fromJsonString(Schema.Array(Schema.Struct({ role: Schema.Str
 const askedAfterStop = (threads: ReturnType<typeof fakeThreads>, message: string) =>
   Effect.gen(function* () {
     const model = scriptedModel(says("Ok."))
-    yield* world({ model, threads }).run(message)
+    // Read back through the engine whose prompt is the conversation itself.
+    yield* world({ model, threads, engine: "opencode" }).run(message)
     const sent = yield* Schema.decodeUnknownEffect(Sent)(model.asked[0]?.prompt)
     return sent
       .filter((each) => each.role !== "system")
@@ -34,7 +36,7 @@ const askedAfterStop = (threads: ReturnType<typeof fakeThreads>, message: string
   })
 
 // Stopping takes a real half second, so these run on the live clock.
-describe("after a Member's Stop", () => {
+describeEngines("after a Member's Stop", () => {
   const remember = "Remember: we don't eat coriander."
   const cases: readonly (readonly [StopKind, readonly string[]])[] = [
     ["nothing", [unanswered]],
@@ -83,7 +85,7 @@ const prompt = (history: readonly ChatMessage[]) =>
     today: IsoDate.make("2026-12-31")
   }).messages
 
-describe("the thread in a prompt", () => {
+describeEngines("the thread in a prompt", () => {
   it("adds no note to a finished answer", () => {
     const sent = JSON.stringify(prompt([agentMessage("Enjoy your meal.", false)]))
 
@@ -107,7 +109,7 @@ describe("the thread in a prompt", () => {
   })
 })
 
-describe("an answer of cards alone", () => {
+describeEngines("an answer of cards alone", () => {
   const closing: readonly (readonly [Locale, string])[] = [
     ["en", "Done."],
     ["uk", "Готово."]

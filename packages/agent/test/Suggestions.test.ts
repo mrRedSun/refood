@@ -1,4 +1,4 @@
-import { assert, describe, it } from "@effect/vitest"
+import { assert, it } from "@effect/vitest"
 import { type AgentEvent, MediaId, type RecipeImage, ingredientPosition, RecipeContent } from "@refood/domain"
 import { Effect, Option, Stream, Struct, Schema } from "effect"
 import type { Response } from "effect/ai"
@@ -15,7 +15,8 @@ import {
   scriptedModel,
   tags,
   type World,
-  world
+  world,
+  describeEngines
 } from "./fakes.ts"
 import { frittata } from "./support/frittata.ts"
 import { omelette, suggest } from "./support/recipes.ts"
@@ -30,7 +31,7 @@ const photo: RecipeImage = {
 
 const cardsIn = (events: readonly AgentEvent[]) => events.flatMap((event) => (event._tag === "Card" ? [event] : []))
 
-describe("reading a suggestion", () => {
+describeEngines("reading a suggestion", () => {
   it("counts a step's ingredients from their names", () => {
     const content = readSuggestion(omelette())
     assert.strictEqual(content._tag, "Success")
@@ -94,7 +95,7 @@ const step = {
   uses: []
 }
 
-describe("a suggestion our own rules can settle", () => {
+describeEngines("a suggestion our own rules can settle", () => {
   it("reads nulls, empty texts, stray spaces and keys, and numbers written as text", () => {
     const content = read((recipe) => ({
       ...recipe,
@@ -288,7 +289,7 @@ describe("a suggestion our own rules can settle", () => {
   })
 })
 
-describe("suggesting in a turn", () => {
+describeEngines("suggesting in a turn", () => {
   it.effect("shows a card for each dish, saves nothing, and keeps them with the reply", () =>
     Effect.gen(function* () {
       const model = scriptedModel(callsTools(suggest(omelette()), suggest(omelette("Frittata"))), says("Two ideas."))
@@ -395,7 +396,7 @@ describe("suggesting in a turn", () => {
   }
 })
 
-describe("the ingredients a suggestion's sentences name", () => {
+describeEngines("the ingredients a suggestion's sentences name", () => {
   const withStep = (text: string) =>
     read((recipe) => ({ ...recipe, steps: recipe.steps.map((given) => ({ ...given, text })) })).steps[0]?.text
 
@@ -457,7 +458,7 @@ describe("the ingredients a suggestion's sentences name", () => {
   )
 })
 
-describe("ingredients a suggestion's sentences name and its uses leave out", () => {
+describeEngines("ingredients a suggestion's sentences name and its uses leave out", () => {
   const unlisted = (texts: readonly string[]) =>
     readSuggestion({
       ...omelette(),

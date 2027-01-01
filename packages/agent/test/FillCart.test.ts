@@ -1,6 +1,6 @@
-import { assert, describe, it } from "@effect/vitest"
+import { assert, it } from "@effect/vitest"
 import { Effect } from "effect"
-import { callsTools, outcomes, says, scriptedModel, tags, world } from "./fakes.ts"
+import { callsTools, outcomes, says, scriptedModel, tags, world, describeEngines } from "./fakes.ts"
 import { madeUpShop, madeUpSilpoSurface, productId, weekOfIngredients } from "./support/madeUpSilpo.ts"
 
 const names = weekOfIngredients.map(([food]) => food)
@@ -11,7 +11,7 @@ const fill = (from: number, to: number) =>
     { items: names.slice(from, to).map((_, index) => ({ productId: productId(from + index), quantity: 1 })) }
   ] as const
 
-describe("a week's shopping of 35 ingredients", () => {
+describeEngines("a week's shopping of 35 ingredients", () => {
   it.effect("fills the cart in one message, in parts, with four tool calls", () =>
     Effect.gen(function* () {
       assert.strictEqual(names.length, 35)

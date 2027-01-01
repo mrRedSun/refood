@@ -50,8 +50,12 @@ import {
   type Scope,
   Stream
 } from "effect"
-import { LanguageModel, Toolkit } from "effect/ai"
+import { LanguageModel, Tool, Toolkit } from "effect/ai"
 import { cardEvent, makeTurnCards } from "./Cards.ts"
+import { chefEngine } from "./ChefEngine.ts"
+import { ChefEngineSettings } from "./ChefEngineSettings.ts"
+import { ClaudeCode } from "./ClaudeCode.ts"
+import type { ClaudeTool } from "./ClaudeEngine.ts"
 import { diagnose } from "./Diagnosis.ts"
 import { statesNote } from "./Guard.ts"
 import {
@@ -280,7 +284,27 @@ export class AgentRuntime extends Context.Service<
         const photos = yield* DishPhotos
         const offered = tools.definitions.filter((tool) => tool.offeredTo !== "outside")
         const byName = new Map(offered.map((tool) => [tool.name, tool]))
-        const openCode = openCodeAnswer(model, toolkitOf(offered))
+        /** The same tools for either engine: refood's own, and the chat's suggestion. */
+        const claudeTools: readonly ClaudeTool[] = [
+          ...offered.map(({ chatDescription, inputSchema, name, readOnly }) => ({
+            name,
+            description: chatDescription,
+            inputSchema,
+            readOnly
+          })),
+          {
+            name: suggestToolName,
+            description: suggestTool.description ?? suggestToolName,
+            inputSchema: { ...Tool.getJsonSchema(suggestTool) },
+            readOnly: false
+          }
+        ]
+        const engine = yield* chefEngine(
+          yield* ChefEngineSettings,
+          yield* ClaudeCode,
+          claudeTools,
+          openCodeAnswer(model, toolkitOf(offered))
+        )
 
         const stored = <A, E extends { readonly _tag: string }>(effect: Effect.Effect<A, E>) =>
           effect.pipe(
@@ -579,7 +603,7 @@ export class AgentRuntime extends Context.Service<
               conclude
             }
 
-            const answered = openCode(desk).pipe(
+            const answered = engine(desk).pipe(
               // A backstop for a step that ran past the time kept for the last one.
               Effect.timeoutOrElse({
                 duration: limits.turnTimeout,

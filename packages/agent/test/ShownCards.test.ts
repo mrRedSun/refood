@@ -1,8 +1,8 @@
-import { assert, describe, it } from "@effect/vitest"
+import { assert, it } from "@effect/vitest"
 import { type AgentEvent, SilpoProductId, ToolCard } from "@refood/domain"
 import { McpTools, type ToolDefinition, type ToolResult } from "@refood/mcp-server"
 import { Effect, Layer } from "effect"
-import { callsTools, fakeThreads, says, scriptedModel, tags, world } from "./fakes.ts"
+import { callsTools, fakeThreads, says, scriptedModel, tags, world, describeEngines } from "./fakes.ts"
 
 const tool = (name: string, readOnly: boolean): ToolDefinition => ({
   name,
@@ -70,7 +70,7 @@ const turn = (cart: "changes" | "fails", ...scripts: readonly ReturnType<typeof 
   }))
 }
 
-describe("the cards of a turn", () => {
+describeEngines("the cards of a turn", () => {
   it.effect("that reads and then writes are the change alone, also after many searches", () =>
     Effect.gen(function* () {
       const { events, kept } = yield* turn(
