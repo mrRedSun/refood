@@ -160,21 +160,46 @@ export const brokenOff = (words: string, limit: number): string =>
 
 const wasCutShort = ({ text }: ChatMessage): boolean => text === "" || text.endsWith(brokenOffMark)
 
-/** The reply with a note of the Recipes its cards showed, so the chef can talk about them again. */
+/** What a photo's card listed, so the chef can talk about it again. The names come from the photo. */
+const photographed = (message: ChatMessage): readonly string[] =>
+  message.cards.flatMap(({ card }) =>
+    card._tag === "PantryPhoto"
+      ? [
+          `[Shown as a card of the photo's food: ${card.proposal.foods
+            .map(({ amount, name, place }) =>
+              Option.match(amount, {
+                onNone: () => `${name} (${place})`,
+                onSome: ({ quantity, unit }) => `${name} ${String(quantity)} ${unit} (${place})`
+              })
+            )
+            .join(", ")}]`
+        ]
+      : []
+  )
+
+/** The reply with a note of what its cards showed, so the chef can talk about it again. */
 const said = (message: ChatMessage): string => {
   const shown = message.cards.flatMap(({ card, id }) =>
     card._tag === "Suggestion" ? [suggestionDigest(id, card.content, card.savedAs)] : []
   )
   // A reply stored before repetitions were cut must not teach the model to repeat itself.
   const text = message.author === "agent" ? withoutRepetition(clip(message.text, maxHistoryMessage * 3)) : message.text
-  return shown.length === 0
-    ? clip(text, maxHistoryMessage)
-    : clip(`${text}\n\n[Shown as Recipe cards: ${shown.join(", ")}]`, maxHistoryMessage * 3)
+  const cards = [
+    ...(shown.length === 0 ? [] : [`[Shown as Recipe cards: ${shown.join(", ")}]`]),
+    ...photographed(message)
+  ]
+  return cards.length === 0 ? clip(text, maxHistoryMessage) : clip([text, ...cards].join("\n\n"), maxHistoryMessage * 3)
 }
 
 /** A note of each button a reply left, so the chef knows whether the Member tapped it. */
 const tapNotes = (message: ChatMessage): readonly string[] =>
-  message.cards.flatMap(({ card }) => (card._tag === "Proposal" ? [`[${tapNote(card.action.tool, card.state)}]`] : []))
+  message.cards.flatMap(({ card }) => {
+    if (card._tag === "Proposal") return [`[${tapNote(card.action.tool, card.state)}]`]
+    if (card._tag !== "PantryPhoto") return []
+    return Option.isSome(card.applied)
+      ? ["[The Member applied the photo's card to the Pantry. The Pantry below is what stands.]"]
+      : ["[The Member has not applied the photo's card, so the Pantry is unchanged by it.]"]
+  })
 
 /** Each photo behind the label that names it, so that the model can say which one it means. */
 const photoParts = (photos: readonly PromptPhoto[]): readonly Prompt.UserMessagePartEncoded[] =>

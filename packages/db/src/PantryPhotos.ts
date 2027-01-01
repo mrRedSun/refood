@@ -88,7 +88,7 @@ export const PantryPhotoStoreLive = Layer.effect(
             const found = yield* Effect.fromOption(Option.fromNullishOr(rows[0]), () => new PantryPhotoNotFound())
             const { card, stands, superseded } = yield* Effect.orDie(Schema.decodeUnknownEffect(Row)(found))
             if (stands && Option.isSome(card.applied)) return card.applied.value
-            if (superseded) return yield* new PantryPhotoSuperseded()
+            if (superseded) yield* new PantryPhotoSuperseded()
 
             const checkpointId = yield* checkpoints.open
             const { changed } = yield* pantry

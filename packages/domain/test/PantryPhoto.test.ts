@@ -218,10 +218,7 @@ describe("comparePantry", () => {
   }
 
   it("reads what is at home as replacing, and bought food as added", () => {
-    assert.deepStrictEqual(
-      ["home", "groceries", "receipt"].map((shows) => meaningOf(shows as "home")),
-      ["replace", "add", "add"]
-    )
+    assert.deepStrictEqual((["home", "groceries", "receipt"] as const).map(meaningOf), ["replace", "add", "add"])
   })
 })
 
