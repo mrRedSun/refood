@@ -207,7 +207,8 @@ describe("the Pantry in the prompt", () => {
     })
   const blockFor = (pantry: readonly PantryItem[]) => {
     const { messages, mark } = assemblePrompt({ ...input, household: { ...household, pantry } })
-    return { context: String(messages[1]?.content), mark }
+    const content = messages[1]?.content
+    return { context: typeof content === "string" ? content : "", mark }
   }
 
   it("keeps an item named like an instruction as quoted data", () => {

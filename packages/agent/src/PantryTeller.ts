@@ -63,6 +63,22 @@ interface Answer {
   readonly result: string
 }
 
+/** What the model said last and what its calls changed, as one run goes on. */
+const hearing = () => {
+  let words = ""
+  const changed: PantryItemChange[] = []
+  return {
+    say: (text: string) => {
+      words = text
+    },
+    record: (next: readonly PantryItemChange[]) => {
+      changed.push(...next)
+    },
+    words: () => words,
+    changed: (): readonly PantryItemChange[] => changed
+  }
+}
+
 const refused = (result: string): Effect.Effect<Answer> => Effect.succeed({ isFailure: true, result })
 
 export class PantryTeller extends Context.Service<
@@ -94,11 +110,7 @@ export class PantryTeller extends Context.Service<
           )
 
         /** Runs the model until it stops calling tools. What was said and changed lands in `heard`. */
-        const converse = (
-          session: Session,
-          assembled: Prompt.Prompt,
-          heard: { words: string; readonly changed: PantryItemChange[] }
-        ) =>
+        const converse = (session: Session, assembled: Prompt.Prompt, heard: ReturnType<typeof hearing>) =>
           Effect.gen(function* () {
             const modelSession = randomUUID()
             let prompt = assembled
@@ -118,7 +130,7 @@ export class PantryTeller extends Context.Service<
               }
               return session.call(call.name, input).pipe(
                 Effect.map((result) => {
-                  heard.changed.push(...(result.pantry ?? []))
+                  heard.record(result.pantry ?? [])
                   return { isFailure: result.isError, result: JSON.stringify(result.content) }
                 }),
                 Effect.timeoutOrElse({
@@ -148,7 +160,7 @@ export class PantryTeller extends Context.Service<
                       })
                   },
                   // After a change there is something to show, so ending with no words is an answer.
-                  hasCards: () => heard.changed.length > 0,
+                  hasCards: () => heard.changed().length > 0,
                   holdText: false,
                   early: { name: "", handle: () => Effect.die(new Error("No tool runs early")) },
                   drafting: { begin: () => undefined, read: () => Effect.succeed(true) },
@@ -159,7 +171,7 @@ export class PantryTeller extends Context.Service<
                 step
               )
               // Only the last step's words answer the Member: earlier ones announce a call.
-              heard.words = text.trim()
+              heard.say(text.trim())
               toolCalls += answer.calls.length
               if (answer.calls.length === 0 || toolCalls > limits.maxToolCalls || tokens >= limits.maxTokens) {
                 return
@@ -195,7 +207,7 @@ export class PantryTeller extends Context.Service<
             },
             { role: "user", content: told.text }
           ])
-          const heard: { words: string; readonly changed: PantryItemChange[] } = { words: "", changed: [] }
+          const heard = hearing()
           const { failed, checkpoint } = yield* tools.turn({ ...viewer, locale: told.locale }, (session) =>
             converse(session, prompt, heard).pipe(
               Effect.timeout(limits.turnTimeout),
@@ -213,10 +225,10 @@ export class PantryTeller extends Context.Service<
               )
             )
           )
-          const words = clipText(heard.words, maxWords, { ellipsis: "…" })
+          const words = clipText(heard.words(), maxWords, { ellipsis: "…" })
           if (Option.isNone(checkpoint)) {
             if (failed) {
-              return yield* new PantryChefUnavailable()
+              yield* new PantryChefUnavailable()
             }
             return PantryTold.cases.Unchanged.make({ words: words === "" ? nothingChanged[told.locale] : words })
           }
@@ -224,7 +236,7 @@ export class PantryTeller extends Context.Service<
           return PantryTold.cases.Changed.make({
             checkpointId: checkpoint.value,
             items,
-            changed: mergePantryChanges(heard.changed),
+            changed: mergePantryChanges(heard.changed()),
             words: words === "" || failed ? Option.none() : Option.some(words)
           })
         })

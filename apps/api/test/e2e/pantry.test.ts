@@ -20,9 +20,9 @@ const tell = (browser: Browser, text: string) =>
 const told = (browser: Browser, text: string) => Effect.flatMap(tell(browser, text), (page) => json(PantryTold, page))
 
 const undo = (browser: Browser, checkpointId: string) =>
-  Effect.map(browser.request("POST", `/api/checkpoints/${checkpointId}/undo`), (page) =>
+  Effect.map(browser.request("POST", `/api/checkpoints/${checkpointId}/undo`), (page) => {
     assert.strictEqual(page.status, 200, page.text)
-  )
+  })
 
 const shopping = callsTool("update_pantry", {
   changes: [

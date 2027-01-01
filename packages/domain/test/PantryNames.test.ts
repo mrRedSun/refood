@@ -21,7 +21,7 @@ const item = (index: number, name: string, stock: unknown, place = "pantry") =>
 const named = Schema.decodeUnknownSync(Schema.Array(NamedPantryChange))
 
 /** What the changes do to the items, as the planner writes it. */
-const done = (items: readonly PantryItem[], ...changes: readonly unknown[]) =>
+const done = (items: readonly PantryItem[], ...changes: readonly unknown[]): readonly unknown[] =>
   Result.getOrThrow(
     Result.flatMap(resolvePantryChanges(items, named(changes)), (found) => planPantry(items, found))
   ).map((write) =>
@@ -41,13 +41,13 @@ describe("resolvePantryChanges", () => {
   it("takes an amount from the item of that name, not from one that shares a word", () => {
     assert.deepStrictEqual(done([oatMilk, milk], { _tag: "Use", name: "Молоко", used: { quantity: 0.5, unit: "l" } }), [
       ["Update", "молоко", "fridge", measured(500, "ml")]
-    ] as never)
+    ])
   })
 
   it("marks a used-up staple out and removes a used-up measured item", () => {
     assert.deepStrictEqual(done([milk, salt], { _tag: "Use", name: "сіль", used: "all" }), [
       ["Update", "сіль", "spices", staple("out")]
-    ] as never)
+    ])
     assert.deepStrictEqual(done([milk, salt], { _tag: "Use", name: "молоко", used: "all" }), [["Remove", "молоко"]])
   })
 
@@ -65,7 +65,7 @@ describe("resolvePantryChanges", () => {
     ])
     assert.deepStrictEqual(
       done([milk, frozen], { _tag: "Use", name: "молоко", used: { quantity: 1, unit: "piece" } }),
-      [["Update", "молоко", "freezer", measured(1, "piece")]] as never
+      [["Update", "молоко", "freezer", measured(1, "piece")]]
     )
   })
 
@@ -73,13 +73,11 @@ describe("resolvePantryChanges", () => {
     const empty = item(2, "сіль", staple("out"), "spices")
     assert.deepStrictEqual(done([empty], { _tag: "Add", name: "сіль", amount: { quantity: 1, unit: "kg" } }), [
       ["Update", "сіль", "spices", staple("onHand")]
-    ] as never)
+    ])
   })
 
   it("keeps food added without an amount as on hand, but asks how much of a measured one", () => {
-    assert.deepStrictEqual(done([], { _tag: "Add", name: "хліб" }), [
-      ["Create", "хліб", "spices", staple("onHand")]
-    ] as never)
+    assert.deepStrictEqual(done([], { _tag: "Add", name: "хліб" }), [["Create", "хліб", "spices", staple("onHand")]])
     assert.strictEqual(refused([milk], { _tag: "Add", name: "молоко" })._tag, "PantryAmountNeeded")
   })
 
@@ -92,7 +90,7 @@ describe("resolvePantryChanges", () => {
         moveTo: "pantry",
         amount: { quantity: 200, unit: "ml" }
       }),
-      [["Update", "кефір", "pantry", measured(200, "ml")]] as never
+      [["Update", "кефір", "pantry", measured(200, "ml")]]
     )
   })
 })
