@@ -96,7 +96,7 @@ export const makeTurnCards = () => {
       return released
     },
     /** Whether the answer has or will have a card. */
-    any: (): boolean => cards.size > 0 || (!acted && held.size > 0),
+    any: (): boolean => [...cards.values()].some(({ card }) => card._tag !== "CartNames") || (!acted && held.size > 0),
     /** Adds the photo found for a suggestion. None when the card is no suggestion. */
     photograph: (id: ChatCardId, photo: RecipeImage): Option.Option<ChatCard> => {
       const card = cards.get(id)?.card
