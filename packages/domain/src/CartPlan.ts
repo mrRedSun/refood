@@ -228,12 +228,7 @@ interface Held {
 }
 
 /** Lines lowered, the last first, by as many whole packs or steps as the excess holds. */
-const lowered = (
-  held: readonly Held[],
-  sizes: readonly number[],
-  excess: number,
-  all: boolean
-): readonly CartQuantityChange[] => {
+const lowered = (held: readonly Held[], sizes: readonly number[], excess: number): readonly CartQuantityChange[] => {
   let left = excess
   return held
     .map((entry, index) => ({ ...entry, size: sizes[index] ?? 0 }))
@@ -241,7 +236,7 @@ const lowered = (
     .flatMap(({ facts, line, size }) => {
       const step = stepOf(facts)
       const steps = Math.floor(left / (size * step) + 1e-6)
-      const removed = all ? line.quantity : Math.min(line.quantity, round3(steps * step))
+      const removed = Math.min(line.quantity, round3(steps * step))
       if (removed <= 0) return []
       left -= removed * size
       return [{ productId: line.productId, from: line.quantity, to: round3(line.quantity - removed) }]
@@ -286,7 +281,7 @@ const verdictOf = (food: Option.Option<Food>, toBuy: readonly ShoppingNeed[], he
       add: { productId, from: quantity, to: round3(quantity + steps * step) }
     }
   }
-  const lower = lowered(held, each, have - needed, false)
+  const lower = lowered(held, each, have - needed)
   return lower.length === 0 ? { _tag: "Enough" } : { _tag: "Surplus", lower }
 }
 

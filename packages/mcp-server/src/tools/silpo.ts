@@ -197,8 +197,13 @@ const namedLines = (
       code === undefined || shown.has(productId) ? [] : [String(code)]
     )
     for (let from = 0; from < codes.length; from += lookedUpAtOnce) {
-      const { found } = yield* session.searchProductsBatch(codes.slice(from, from + lookedUpAtOnce), offersPerQuery)
-      yield* products.see(context.memberId, found.flat())
+      // A lookup that fails leaves its lines unnamed; the cart is still read.
+      yield* session.searchProductsBatch(codes.slice(from, from + lookedUpAtOnce), offersPerQuery).pipe(
+        Effect.flatMap(({ found }) => products.see(context.memberId, found.flat())),
+        Effect.catch((error) =>
+          Effect.logWarning("cart lines not looked up").pipe(Effect.annotateLogs({ errorTag: error._tag }))
+        )
+      )
     }
     return entries.map(({ productId, quantity, title }) => {
       const seen = Option.map(products.find(context.memberId, productId), (found) =>
