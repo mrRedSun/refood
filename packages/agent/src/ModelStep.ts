@@ -410,9 +410,11 @@ const attemptStep = <A>(request: StepRequest<A>, step: string) => {
         orElse: () => Effect.fail(fault("modelSilent", `${step} timed out`))
       }),
       Effect.ensuring(
-        Effect.sync(() => {
+        Effect.suspend(() => {
           // A provider that reports no usage is counted by length, so the limit still holds.
-          request.spent(seen.used ?? Math.ceil((JSON.stringify(request.prompt.content).length + seen.size) / 4))
+          const tokens = seen.used ?? Math.ceil((JSON.stringify(request.prompt.content).length + seen.size) / 4)
+          request.spent(tokens)
+          return Effect.logDebug("A model call ends", { step, tokens })
         })
       )
     )

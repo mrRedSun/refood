@@ -6,9 +6,13 @@ import { useI18n } from "../../../i18n/I18n.tsx"
 import { formatMoney } from "../../../i18n/plural.ts"
 import { actionStyle, CardSection, Nothing } from "./Section.tsx"
 
-/** How much of one search shows until asked for the rest, and of each when there are several. */
+/**
+ * How much of one search shows until asked for the rest, of each when there are several, and of each
+ * when there are so many that the list is a week's shopping.
+ */
 const alone = 8
 const each = 3
+const many = { searches: 6, each: 1 }
 
 const Row = ({ product }: { readonly product: ProductCandidate }) => {
   const { t, locale } = useI18n()
@@ -54,7 +58,7 @@ export const ProductsCard = ({ searches }: { readonly searches: readonly Product
   const several = searches.length > 1
   const total = searches.reduce((sum, { products }) => sum + products.length, 0)
   // Hiding one row behind a button would save nothing.
-  const cap = several ? each : alone
+  const cap = searches.length > many.searches ? many.each : several ? each : alone
   const long = searches.some(({ products }) => products.length > cap + 1)
   const shown = (products: readonly ProductCandidate[]) =>
     open || products.length <= cap + 1 ? products : products.slice(0, cap)

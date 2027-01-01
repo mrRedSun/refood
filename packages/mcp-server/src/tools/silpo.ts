@@ -336,3 +336,20 @@ export const silpoTools = Effect.gen(function* () {
     })
   ]
 })
+
+/**
+ * The Silpo tools over sessions the caller makes up, for an evaluation or a test that must not reach
+ * Silpo or anyone's account.
+ */
+export const silpoToolsWith = (withSession: SilpoClient["Service"]["withSession"]) => {
+  const unused = () => Effect.die("A made-up Silpo only opens sessions")
+  return Effect.provideService(silpoTools, SilpoClient, {
+    withSession,
+    startAuthorization: unused,
+    completeAuthorization: unused,
+    cartConnection: unused,
+    setShared: unused,
+    disconnect: unused,
+    reencryptTokens: unused
+  })
+}

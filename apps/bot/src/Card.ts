@@ -227,8 +227,9 @@ const dayName = (weekStart: string, day: number, locale: Locale): string =>
 /** A card that reads as a few lines of plain text in the reply. A Recipe is sent on its own. */
 export type ShortCard = Exclude<ToolCard, { readonly _tag: "Recipe" | "Suggestion" | "Products" }>
 
-/** How many products of each search are listed when a reply made several. */
+/** How many products of each search are listed when a reply made several, and when it made very many. */
 const perSearch = 3
+const manySearches = { above: 6, perSearch: 1 }
 
 const productLine = (product: ProductCandidate, locale: Locale): string => {
   const price = new Intl.NumberFormat(locale, { style: "currency", currency: "UAH" }).format(product.price)
@@ -245,7 +246,9 @@ export const searchesText = (searches: readonly ProductSearch[], locale: Locale)
         ? products.map((product) => productLine(product, locale))
         : [
             ...Option.match(query, { onNone: () => [], onSome: (asked) => [`${asked}:`] }),
-            ...products.slice(0, perSearch).map((product) => productLine(product, locale))
+            ...products
+              .slice(0, searches.length > manySearches.above ? manySearches.perSearch : perSearch)
+              .map((product) => productLine(product, locale))
           ]
     )
   )

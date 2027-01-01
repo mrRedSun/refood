@@ -32,5 +32,6 @@ export {
   updatePantryToolName
 } from "./tools/pantry.ts"
 export { householdTools } from "./tools/household.ts"
+export { silpoToolsWith } from "./tools/silpo.ts"
 export { unrecorded } from "./Unrecorded.ts"
 export { memoryPantry } from "./MemoryPantry.ts"
