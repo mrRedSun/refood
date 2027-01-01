@@ -1,9 +1,12 @@
 import { ChatCardId, ChatThreadId, RecipeId } from "@refood/domain"
-import { useNavigate } from "@tanstack/react-router"
+import { useNavigate, useRouter } from "@tanstack/react-router"
 import { Option } from "effect"
+import type { Week } from "../api/planApi.ts"
+import { tabPaths } from "../app/tabs.ts"
 import { travelOrigin } from "../app/transitions/travel.ts"
 import { useI18n } from "../i18n/I18n.tsx"
-import { parseLibrarySearch, read, type CookSearch } from "./search.ts"
+import { weekOf } from "./plan/week.ts"
+import { parseLibrarySearch, read, type CookSearch, type RecipeSearch } from "./search.ts"
 import { SuggestionScreen } from "./chat/SuggestionScreen.tsx"
 import { CookingScreen } from "./cooking/views/CookingScreen.tsx"
 import { DetailScreen } from "./recipes/views/DetailScreen.tsx"
@@ -24,33 +27,51 @@ export const Library = ({ search }: { readonly search: LibrarySearch }) => {
   )
 }
 
-export const Detail = ({ recipeId }: { readonly recipeId: string }) => {
+export const Detail = ({ recipeId, search }: { readonly recipeId: string; readonly search: RecipeSearch }) => {
   const navigate = useNavigate()
+  const router = useRouter()
+  const { t } = useI18n()
   const id = read(RecipeId, recipeId)
   const back = () => {
     void navigate({ to: "/recipes" })
   }
   // An id that is not a UUID cannot name a Recipe.
   if (id === undefined) return <Library search={{}} />
-  const saved = travelOrigin()?.saved
-  const chat = saved?.recipeId === id ? saved.threadId : undefined
+  const origin = travelOrigin()
+  const chat = origin?.saved?.recipeId === id ? origin.saved.threadId : undefined
+  const week = search.plan
+  const backToPlan = (planned: Week) => () => {
+    // The very address the dish was pressed at, so that it is found again and scrolled back into place.
+    if (origin?.href.startsWith(tabPaths.plan) === true) router.history.push(origin.href)
+    else void navigate({ to: tabPaths.plan, search: planned === weekOf(new Date()) ? {} : { week: planned } })
+  }
+  const elsewhere =
+    week !== undefined
+      ? { label: t.tabs.plan, run: backToPlan(week) }
+      : chat === undefined
+        ? undefined
+        : {
+            label: t.chat.title,
+            run: () => {
+              void navigate({ to: "/chat", search: { thread: chat } })
+            }
+          }
   return (
     <DetailScreen
       key={id}
       id={id}
+      servings={Option.fromUndefinedOr(search.servings)}
       onBack={back}
-      {...(chat === undefined
-        ? {}
-        : {
-            onBackToChat: () => {
-              void navigate({ to: "/chat", search: { thread: chat } })
-            }
-          })}
+      {...(elsewhere === undefined ? {} : { openedFrom: elsewhere })}
       onRestored={() => {
         void navigate({ to: "/recipes/$recipeId", params: { recipeId } })
       }}
       onCook={(servings, lang) => {
-        void navigate({ to: "/recipes/$recipeId/cook", params: { recipeId }, search: { servings, lang } })
+        void navigate({
+          to: "/recipes/$recipeId/cook",
+          params: { recipeId },
+          search: { servings, lang, ...(week === undefined ? {} : { plan: week }) }
+        })
       }}
     />
   )
@@ -61,14 +82,20 @@ export const Cook = ({ recipeId, search }: { readonly recipeId: string; readonly
   const { locale } = useI18n()
   const id = read(RecipeId, recipeId)
   if (id === undefined) return <Library search={{}} />
+  const { plan, servings } = search
   return (
     <CookingScreen
       key={id}
       id={id}
-      servings={Option.fromUndefinedOr(search.servings)}
+      servings={Option.fromUndefinedOr(servings)}
       language={search.lang ?? locale}
       onExit={() => {
-        void navigate({ to: "/recipes/$recipeId", params: { recipeId } })
+        void navigate({
+          to: "/recipes/$recipeId",
+          params: { recipeId },
+          // Cooking a planned dish leaves for the same page it started from, way back included.
+          search: plan === undefined ? {} : { plan, ...(servings === undefined ? {} : { servings }) }
+        })
       }}
     />
   )

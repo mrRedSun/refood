@@ -1,10 +1,11 @@
 import { Meal, type MealSlot, type WeekView, energyFigure, uncountedLines } from "@refood/domain"
-import { ChefHat, cx, Icon, Plus } from "@refood/ui"
+import { cx, Icon, Plus } from "@refood/ui"
 import { Option } from "effect"
 import { useMemo, useState } from "react"
 import type { MacroTotalView, Week } from "../../api/planApi.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import type { RecipeRecord } from "../recipes/api/RecipeApi.ts"
+import { Dish, DishPicture } from "./Dish.tsx"
 import { dayName, days, shortDayName } from "./format.ts"
 import { Totals, useRecipeTitle, useTargetLines } from "./parts.tsx"
 import { writeFor, type Carried } from "./placing.ts"
@@ -53,18 +54,6 @@ const DayTotals = ({ total }: { readonly total: MacroTotalView }) => {
     </span>
   )
 }
-
-/** A tall window has room to show each meal, not only name it. */
-const MealPicture = ({ photo }: { readonly photo: RecipeRecord["photo"] }) => (
-  <span className="hidden aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-md bg-surface-muted text-text-muted [@media(min-height:75rem)]:flex">
-    {Option.match(photo, {
-      onNone: () => <Icon icon={ChefHat} size={32} />,
-      onSome: ({ thumbnailUrl }) => (
-        <img src={thumbnailUrl} alt="" draggable={false} className="size-full object-cover" />
-      )
-    })}
-  </span>
-)
 
 /** The week's total, the targets to compare it with and what is worth cooking once, side by side. */
 const Summary = ({
@@ -142,7 +131,7 @@ export interface WeekBoardProps {
 export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag, onPlaced }: WeekBoardProps) => {
   const { t, locale } = useI18n()
   const titleOf = useRecipeTitle(recipes)
-  const photos = useMemo(() => new Map(recipes.map((recipe) => [recipe.id, recipe.photo])), [recipes])
+  const byId = useMemo(() => new Map(recipes.map((recipe) => [recipe.id, recipe])), [recipes])
   const [over, setOver] = useState<string | undefined>(undefined)
   const today = new Date()
 
@@ -223,44 +212,61 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
                       over === cell && "bg-accent-soft ring-2 ring-focus"
                     )}
                   >
-                    {filled.map(({ slot, macros }) => (
-                      <div
-                        key={slot.id}
-                        draggable
-                        onDragStart={(event) => {
-                          event.dataTransfer.setData("text/plain", titleOf(slot.recipeId))
-                          onDrag({ _tag: "Slot", slot, title: titleOf(slot.recipeId) })
-                        }}
-                        onDragEnd={() => {
-                          onDrag(undefined)
-                          setOver(undefined)
-                        }}
-                        className="flex flex-1"
-                      >
-                        <button
-                          type="button"
-                          aria-label={t.plan.editSlot(label, name, titleOf(slot.recipeId))}
-                          aria-describedby={`slot-${slot.id}`}
-                          title={titleOf(slot.recipeId)}
-                          onClick={() => {
-                            editor.setTarget({ _tag: "Filled", slot })
+                    {filled.map(({ slot, macros }) => {
+                      const recipe = Option.flatMapNullishOr(slot.recipeId, (id) => byId.get(id))
+                      const dish = titleOf(slot.recipeId)
+                      return (
+                        <div
+                          key={slot.id}
+                          draggable
+                          onDragStart={(event) => {
+                            event.dataTransfer.setData("text/plain", dish)
+                            onDrag({ _tag: "Slot", slot, title: dish })
                           }}
-                          className="flex w-full min-w-0 cursor-grab flex-col justify-between gap-1 rounded-lg border border-border bg-surface px-1.5 py-2 text-left shadow-card transition-[background-color,box-shadow] hover:bg-surface-muted hover:shadow-floating active:cursor-grabbing"
+                          onDragEnd={() => {
+                            onDrag(undefined)
+                            setOver(undefined)
+                          }}
+                          className="relative flex flex-1"
                         >
-                          <MealPicture photo={Option.flatMap(slot.recipeId, (id) => photos.get(id) ?? Option.none())} />
-                          <span className="line-clamp-4 text-footnote font-semibold break-words hyphens-auto text-text">
-                            {titleOf(slot.recipeId)}
-                          </span>
-                          <span id={`slot-${slot.id}`} className="block text-caption tabular-nums text-text-muted">
-                            {t.plan.servingsCount(slot.servings)}
-                            {Option.match(macros, {
-                              onNone: () => null,
-                              onSome: (total) => <Energy total={total} />
-                            })}
-                          </span>
-                        </button>
-                      </div>
-                    ))}
+                          <Dish
+                            week={week}
+                            slot={slot}
+                            recipe={recipe}
+                            names={{
+                              open: t.plan.openSlot(label, name, dish),
+                              change: t.plan.editSlot(label, name, dish)
+                            }}
+                            describedBy={`slot-${slot.id}`}
+                            title={dish}
+                            onChange={() => {
+                              editor.setTarget({ _tag: "Filled", slot })
+                            }}
+                            className="flex w-full min-w-0 cursor-pointer flex-col gap-1 rounded-lg border border-border bg-surface p-1.5 text-left shadow-card transition-[background-color,box-shadow] hover:bg-surface-muted hover:shadow-floating active:cursor-grabbing"
+                            changeClassName="absolute top-1.5 right-1.5 shadow-raised"
+                          >
+                            <DishPicture
+                              recipe={recipe}
+                              name={dish}
+                              className="aspect-[4/3] w-full shrink-0 rounded-md"
+                            />
+                            <span
+                              data-hero="title"
+                              className="line-clamp-4 text-footnote font-semibold break-words hyphens-auto text-text"
+                            >
+                              {dish}
+                            </span>
+                            <span id={`slot-${slot.id}`} className="block text-caption tabular-nums text-text-muted">
+                              {t.plan.servingsCount(slot.servings)}
+                              {Option.match(macros, {
+                                onNone: () => null,
+                                onSome: (total) => <Energy total={total} />
+                              })}
+                            </span>
+                          </Dish>
+                        </div>
+                      )
+                    })}
                     {filled.length === 0 || picked !== undefined ? (
                       <button
                         type="button"

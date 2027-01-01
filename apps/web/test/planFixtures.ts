@@ -65,16 +65,25 @@ export const mondaySlot = {
   version: 1
 } as const
 
-export const weekView = (weekStart: Week, options: { readonly planned?: boolean } = {}): WeekView =>
-  Schema.decodeUnknownSync(WeekView)({
+export const weekView = (
+  weekStart: Week,
+  options: { readonly planned?: boolean; readonly servings?: number; readonly recipeId?: string | null } = {}
+): WeekView => {
+  const slot = {
+    ...mondaySlot,
+    servings: options.servings ?? mondaySlot.servings,
+    recipeId: options.recipeId === undefined ? mondaySlot.recipeId : options.recipeId
+  }
+  return Schema.decodeUnknownSync(WeekView)({
     weekStart,
     planId: options.planned === true ? planIds.plan : null,
-    slots: options.planned === true ? [{ slot: mondaySlot, macros: soup }] : [],
+    slots: options.planned === true ? [{ slot, macros: soup }] : [],
     days: [options.planned === true ? soup : zero, zero, zero, zero, zero, zero, zero],
     week: options.planned === true ? soup : zero,
     batches: [],
     targets: { household: [{ _tag: "DailyEnergy", kcal: 2100 }], members: [] }
   })
+}
 
 export const shoppingList = (checked = false, version = 1): ShoppingList =>
   Schema.decodeUnknownSync(ShoppingList)({
