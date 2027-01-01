@@ -9,6 +9,7 @@ import {
   callsTools,
   checkpointIds,
   fakeKitchen,
+  happens,
   fakeThreads,
   hostileText,
   importedRecipe,
@@ -376,7 +377,7 @@ describeEngines("limits and failures", (engine) => {
       const { run } = world({ model, kitchen })
 
       const fiber = yield* Effect.forkChild(run("Rename and add milk"))
-      yield* passes("1 second")
+      yield* happens(() => kitchen.executed.length > 0)
       yield* Fiber.interrupt(fiber)
 
       assert.deepStrictEqual(

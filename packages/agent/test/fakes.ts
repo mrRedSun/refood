@@ -458,6 +458,9 @@ const settle = Effect.promise(
     })
 )
 
+/** Waits, in real time, until something the turn does has happened. */
+export const happens = (done: () => boolean) => Effect.repeat(settle, { until: done })
+
 /**
  * Moves the test clock on a second at a time. Between the seconds, the promises and files the Claude
  * engine waits for get their turn, which the test clock knows nothing of.
@@ -478,6 +481,8 @@ export interface World {
   }
   /** A Claude of the test's own, with the model above behind it as the engine to fall back to. */
   readonly claude?: ReturnType<typeof fakeClaude>
+  /** The engine's own layers, such as the live Claude of an evaluation. */
+  readonly chef?: Layer.Layer<ChefEngineSettings | ClaudeCode>
   /** The engine to run on, whatever the suite's. */
   readonly engine?: EngineName
   readonly kitchen?: ReturnType<typeof fakeKitchen>
@@ -499,8 +504,9 @@ export const world = (setup: World) => {
   const threads = setup.threads ?? fakeThreads()
   /** On the Claude engine, the model's scripts are what Claude says, and `asked` counts its calls. */
   const engine = (): Layer.Layer<ChefEngineSettings | ClaudeCode> => {
-    if (setup.claude !== undefined) {
-      return setup.claude.layer
+    const given = setup.chef ?? setup.claude?.layer
+    if (given !== undefined) {
+      return given
     }
     const { asked, scripts } = setup.model
     return (setup.engine ?? chosen) === "opencode" || scripts === undefined

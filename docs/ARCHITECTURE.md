@@ -234,7 +234,7 @@ The one tool surface, over Streamable HTTP, targeting the MCP specification date
 
 ### `packages/agent`
 
-The built-in agent: an Effect loop that calls `packages/mcp-server` in process: each turn is one `McpTools.turn`. A turn is a `Stream` of `AgentEvent` (declared in `domain`, so the web app can read it) that ends in `Done` or `Failed`.
+The built-in agent, which calls `packages/mcp-server` in process: each turn is one `McpTools.turn`. A turn is a `Stream` of `AgentEvent` (declared in `domain`, so the web app can read it) that ends in `Done` or `Failed`.
 
 - The model is a swappable `LanguageModel` layer, chosen by `Config`. The default is `kimi-k3.2-flash` on OpenCode Go (it reads pictures and video), which expects the app's own `User-Agent` and a stable `x-opencode-session` for each thread, used for routing and prompt caching. The session value is the thread's id, which is a random UUID stored with it. `ModelProvider` is the one model layer, shared with the translator and the importer, and reads the `MODEL_*` variables. The primary endpoint is asked for a `low` `reasoning_effort`: at the default model's own effort it thought for over a minute before the first Recipe. `MODEL_REASONING_EFFORT` sets another level for both endpoints, or `default` to send none to either; unset, the fallback is sent none, since it may not take the field.
 - OpenCode Go is a subscription meant for coding agents, with a monthly allowance and 5-hour and weekly caps. Before it is the production default, its terms are checked for this kind of use. The fallback is any OpenAI-compatible pay-as-you-go endpoint behind the same `LanguageModel` layer, chosen by `Config`, serving the same model or one tested to match it in Ukrainian. It takes over automatically when Go answers that its quota or rate limit is spent; a server error or a silent endpoint is retried, and in a chat turn the second attempt described below goes to the fallback; which endpoint and model it is, and whether it is enabled, are configuration, not code. Each Household has a daily model budget, so one Household cannot use up the allowance for the others (not built yet).
@@ -248,6 +248,18 @@ The built-in agent: an Effect loop that calls `packages/mcp-server` in process: 
 - Chat threads belong to one Member, who can share a thread with the Household and stop sharing it.
 - KitchenNotes shape every turn, and Members can read, edit and delete them. Because they reach every later turn for the whole Household, the agent creates or changes a KitchenNote only when the Member's own message in that turn asks for it, never on the strength of a tool result or imported content, and never in a marked turn (below). Code checks the first part: the note's text must be whole sentences of the Member's message, none of them a question, leaving out only a greeting or "remember that", so it cannot drop a negation, a condition or an exception. Each new or changed note is shown in the chat with Undo.
 - Each mutating turn records one AgentCheckpoint. An answer that is blocked, or is still cut off or empty after the second attempt described below, ends the turn as `replyIncomplete`, and none of its tool calls run. A turn that fails logs its reason and thread id with the tags, codes and HTTP status along the chain of causes (`diagnose`), and leaves out every message and body, since a provider may repeat the prompt in them.
+
+#### Two engines
+
+`REFOOD_CHEF_ENGINE` chooses what runs the steps of a chat turn, behind one seam (`Engine.ts`). Both engines are given the same turn: its prompt, tools, limits and stream of `AgentEvent`. Each calls a tool only through that turn, so marked turns, confirm-tap proposals, checkpoints, Undo and cards work the same. Only chat turns move; translation, product matching, food estimates and imports stay on the `MODEL_*` endpoint.
+
+- `opencode`, the default, is refood's own Effect loop over the `MODEL_*` endpoint, which the bullets above describe.
+- `claude-agent-sdk` answers through the Claude Agent SDK, which runs a Claude Code process for each answer, against Anthropic or an Anthropic-compatible gateway (`REFOOD_CLAUDE_*`).
+  - The process has none of Claude Code's built-in tools (`tools: []`), reads no settings or instructions from disk (`settingSources: []`), keeps no session and works in empty temporary directories that are removed with the turn. Its environment is built from nothing, so no secret of the server but the Claude key reaches it. A session that offers a tool that is not refood's is not used.
+  - refood's tools reach it through an MCP server inside the agent's process. None of them orders or pays ([ADR 0004](adr/0004-silpo-no-checkout-guardrail.md)).
+  - PostgreSQL stays the record of a chat: each turn sends the earlier messages as data.
+  - The turn limits above apply, and the calls of one model call run together or not at all. Claude Code retries a failed request twice; the second attempt described above is the `opencode` engine's alone.
+  - When Claude cannot answer (no key or a refused one, a spent allowance or rate limit, a breakdown or silence, or four answers already running in the process), the Member is told in a sentence, with when the limit returns if known, and the `opencode` engine finishes the turn, knowing what Claude already did.
 
 #### Strict tool schemas
 
