@@ -42,8 +42,19 @@ import {
   type PhotosSeen
 } from "@refood/mcp-server"
 import { DateTime, Duration, Effect, Layer, Option, Result, Schema, Stream } from "effect"
+import { TestClock } from "effect/testing"
+import { afterAll, beforeAll, describe } from "vitest"
 import { type AiError, LanguageModel, type Response } from "effect/ai"
-import { AgentRuntime, defaultTurnLimits, ModelSession, type TurnLimits, type TurnRequest } from "../src/index.ts"
+import {
+  AgentRuntime,
+  type ChefEngineSettings,
+  type ClaudeCode,
+  defaultTurnLimits,
+  ModelSession,
+  type TurnLimits,
+  type TurnRequest
+} from "../src/index.ts"
+import { fakeClaude, openCodeOnly } from "./support/fakeClaude.ts"
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
 
@@ -471,15 +482,69 @@ export const scriptedModel = (...scripts: readonly Script[]) => {
         )
     })
   )
-  return { layer, asked }
+  return { layer, asked, scripts }
 }
 
 // ---------------------------------------------------------------------------
 // Running turns
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Both engines
+// ---------------------------------------------------------------------------
+
+export const engines = ["opencode", "claude-agent-sdk"] as const
+export type EngineName = (typeof engines)[number]
+
+let chosen: EngineName = "opencode"
+
+/** A `describe` run once with each engine answering the turns of `world`. */
+export const describeEngines = (name: string, body: (engine: EngineName) => void): void => {
+  describe.each(engines)(`${name}, on %s`, (engine) => {
+    beforeAll(() => {
+      chosen = engine
+    })
+    afterAll(() => {
+      chosen = "opencode"
+    })
+    body(engine)
+  })
+}
+
+const settle = Effect.promise(
+  () =>
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, 2)
+    })
+)
+
+/** Waits, in real time, until something the turn does has happened. */
+export const happens = (done: () => boolean) => Effect.repeat(settle, { until: done })
+
+/**
+ * Moves the test clock on a second at a time. Between the seconds, the promises and files the Claude
+ * engine waits for get their turn, which the test clock knows nothing of.
+ */
+export const passes = (duration: Duration.Input) =>
+  Effect.gen(function* () {
+    const seconds = Math.ceil(Duration.toSeconds(Duration.fromInputUnsafe(duration)))
+    for (let second = 0; second < seconds; second++) {
+      yield* settle
+      yield* TestClock.adjust("1 second")
+    }
+    yield* settle
+  })
+
 export interface World {
-  readonly model: ReturnType<typeof scriptedModel>
+  readonly model: Pick<ReturnType<typeof scriptedModel>, "layer" | "asked"> & {
+    readonly scripts?: readonly Script[]
+  }
+  /** A Claude of the test's own, with the model above behind it as the engine to fall back to. */
+  readonly claude?: ReturnType<typeof fakeClaude>
+  /** The engine's own layers, such as the live Claude of an evaluation. */
+  readonly chef?: Layer.Layer<ChefEngineSettings | ClaudeCode>
+  /** The engine to run on, whatever the suite's. */
+  readonly engine?: EngineName
   readonly kitchen?: ReturnType<typeof fakeKitchen>
   /** The chat photos that can be read; without this, every one a message names. */
   readonly photos?: ReadonlySet<ChatPhotoId>
@@ -501,9 +566,23 @@ export interface World {
 export const world = (setup: World) => {
   const kitchen = setup.kitchen ?? fakeKitchen()
   const threads = setup.threads ?? fakeThreads()
+  /** On the Claude engine, the model's scripts are what Claude says, and `asked` counts its calls. */
+  const engine = (): Layer.Layer<ChefEngineSettings | ClaudeCode> => {
+    const given = setup.chef ?? setup.claude?.layer
+    if (given !== undefined) {
+      return given
+    }
+    const { asked, scripts } = setup.model
+    return (setup.engine ?? chosen) === "opencode" || scripts === undefined
+      ? openCodeOnly
+      : fakeClaude(scripts, (prompt) => {
+          asked.push({ prompt, session: Option.none(), tools: 0, toolChoice: undefined })
+        }).layer
+  }
   const layer = AgentRuntime.layerWith({ ...defaultTurnLimits, ...setup.limits }).pipe(
     Layer.provide(
       Layer.mergeAll(
+        engine(),
         setup.model.layer,
         setup.mcp ?? kitchen.layer,
         threads.layer,

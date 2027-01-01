@@ -139,7 +139,7 @@ const modelFault = (error: AiError.AiError | Schema.SchemaError): Fault => {
 }
 
 /** The arguments of a call once they have all arrived: an object that parses is complete. */
-const completeArguments = (text: string): Option.Option<unknown> =>
+export const completeArguments = (text: string): Option.Option<unknown> =>
   text.trimEnd().endsWith("}") ? Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))(text) : Option.none()
 
 const sentenceEnd = /[.!?…]["»”')\]*_]*$/u
