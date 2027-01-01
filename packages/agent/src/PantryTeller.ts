@@ -6,19 +6,28 @@ import {
   type HouseholdSnapshot,
   type Locale,
   mergePantryChanges,
+  type NamedPantryChange,
   PantryChefUnavailable,
   type PantryItemChange,
   type PantryTell,
-  PantryTold
+  PantryTold,
+  repeatedPantryFoods
 } from "@refood/domain"
-import { getPantryToolName, McpTools, pantryClearsMany, type Session, updatePantryToolName } from "@refood/mcp-server"
+import {
+  getPantryToolName,
+  McpTools,
+  pantryChangesIn,
+  pantryClearsMany,
+  type Session,
+  updatePantryToolName
+} from "@refood/mcp-server"
 import { Context, Duration, Effect, Layer, Option, Schema } from "effect"
 import { LanguageModel, Prompt, Toolkit } from "effect/ai"
 import { randomUUID } from "node:crypto"
 import { defaultTurnLimits, type TurnLimits } from "./AgentRuntime.ts"
 import { diagnose } from "./Diagnosis.ts"
 import { askModel, type ModelTools, modelTool, type ToolRequest } from "./ModelStep.ts"
-import { pantryBlock } from "./PantryPrompt.ts"
+import { alreadyRecorded, pantryBlock } from "./PantryPrompt.ts"
 import { quotingRule } from "./Quoting.ts"
 import { pantryRules } from "./skills/pantry.ts"
 
@@ -50,6 +59,12 @@ const nothingChanged: Readonly<Record<Locale, string>> = {
   uk: "Нічого не змінено. Напишіть, що ви купили, використали або що закінчилося."
 }
 
+/** What is said when the run gave up, or its calls were refused and it said nothing about it. */
+const didNotWork: Readonly<Record<Locale, string>> = {
+  en: "That did not work, and nothing was changed. Try again.",
+  uk: "Не вдалося, нічого не змінено. Спробуйте ще раз."
+}
+
 const clearsTooMuch =
   "Refused: that empties more than ten foods at once, which needs the Member's confirmation. Nothing was changed. Tell them to do it on the Pantry screen or to ask in the chat."
 
@@ -63,19 +78,35 @@ interface Answer {
   readonly result: string
 }
 
-/** What the model said last and what its calls changed, as one run goes on. */
+/** What the model said last and what its calls did, as one run goes on. */
 const hearing = () => {
   let words = ""
+  let refusals = 0
+  let answered = false
   const changed: PantryItemChange[] = []
+  const recorded: NamedPantryChange[] = []
   return {
     say: (text: string) => {
       words = text
     },
-    record: (next: readonly PantryItemChange[]) => {
+    /** A call that wrote: what it asked for, and what came of it. */
+    record: (asked: readonly NamedPantryChange[], next: readonly PantryItemChange[]) => {
+      recorded.push(...asked)
       changed.push(...next)
     },
+    refuse: () => {
+      refusals += 1
+    },
+    /** The model stopped calling by itself. */
+    finish: () => {
+      answered = true
+    },
     words: () => words,
-    changed: (): readonly PantryItemChange[] => changed
+    wasRefused: () => refusals > 0,
+    changed: (): readonly PantryItemChange[] => changed,
+    recorded: (): readonly NamedPantryChange[] => recorded,
+    /** Nothing came of the run for a reason that is not the Member's. */
+    gaveUp: () => !answered || (words === "" && refusals > 0)
   }
 }
 
@@ -128,9 +159,18 @@ export class PantryTeller extends Context.Service<
               if (call.name === updatePantryToolName && pantryClearsMany(input)) {
                 return refused(clearsTooMuch)
               }
+              const asked = call.name === updatePantryToolName ? pantryChangesIn(input) : []
+              const repeated = repeatedPantryFoods(heard.recorded(), asked)
+              if (repeated.length > 0) {
+                return refused(alreadyRecorded(repeated))
+              }
               return session.call(call.name, input).pipe(
                 Effect.map((result) => {
-                  heard.record(result.pantry ?? [])
+                  if (result.isError) {
+                    heard.refuse()
+                  } else {
+                    heard.record(asked, result.pantry ?? [])
+                  }
                   return { isFailure: result.isError, result: JSON.stringify(result.content) }
                 }),
                 Effect.timeoutOrElse({
@@ -173,7 +213,11 @@ export class PantryTeller extends Context.Service<
               // Only the last step's words answer the Member: earlier ones announce a call.
               heard.say(text.trim())
               toolCalls += answer.calls.length
-              if (answer.calls.length === 0 || toolCalls > limits.maxToolCalls || tokens >= limits.maxTokens) {
+              if (answer.calls.length === 0) {
+                heard.finish()
+                return
+              }
+              if (toolCalls > limits.maxToolCalls || tokens >= limits.maxTokens) {
                 return
               }
               const results: Prompt.ToolMessagePartEncoded[] = []
@@ -227,10 +271,13 @@ export class PantryTeller extends Context.Service<
           )
           const words = clipText(heard.words(), maxWords, { ellipsis: "…" })
           if (Option.isNone(checkpoint)) {
-            if (failed) {
+            // A model that fell silent over its refused calls was reached: it is the run that did not work.
+            if (failed && !heard.wasRefused()) {
               yield* new PantryChefUnavailable()
             }
-            return PantryTold.cases.Unchanged.make({ words: words === "" ? nothingChanged[told.locale] : words })
+            // Words written before a call the run never got back to are no answer.
+            const fallback = heard.gaveUp() ? didNotWork[told.locale] : nothingChanged[told.locale]
+            return PantryTold.cases.Unchanged.make({ words: heard.gaveUp() || words === "" ? fallback : words })
           }
           const { pantry: items } = yield* load(viewer).pipe(Effect.orDie)
           return PantryTold.cases.Changed.make({

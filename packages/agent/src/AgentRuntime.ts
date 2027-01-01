@@ -13,15 +13,18 @@ import {
   DishPhotos,
   HouseholdContextSource,
   type Locale,
+  type NamedPantryChange,
   PhotoTarget,
   type ProposedAction,
   type RecipeImage,
+  repeatedPantryFoods,
   todayAt,
   ToolCard
 } from "@refood/domain"
 import {
   type McpTools as McpToolsService,
   McpTools,
+  pantryChangesIn,
   pantryClearsMany,
   SavedCardResult,
   saveSuggestionToolName,
@@ -50,6 +53,7 @@ import { diagnose } from "./Diagnosis.ts"
 import { statesNote } from "./Guard.ts"
 import { askModel, type ModelTools, modelTool, type ToolRequest } from "./ModelStep.ts"
 import { makePlaceholders, writtenTitle } from "./Placeholders.ts"
+import { alreadyRecorded } from "./PantryPrompt.ts"
 import { assemblePrompt, brokenOff, quoteImported, type TurnMark } from "./PromptAssembly.ts"
 import { dishFrom, linkedSave, readSuggestion, type Refusal, suggestTool, suggestToolName } from "./Suggestion.ts"
 
@@ -452,6 +456,8 @@ export class AgentRuntime extends Context.Service<
               return emit(event)
             }
 
+            /** What this turn's calls have written to the Pantry. */
+            const recorded: NamedPantryChange[] = []
             /** A call that was not handled early shows nothing an attempt has to know about. */
             const alreadyAnswered = (): void => undefined
             /** Whether a call of the step before was refused by the checks. */
@@ -481,6 +487,11 @@ export class AgentRuntime extends Context.Service<
                   yield* emitOnce(AgentEvent.cases.Proposal.make({ action: { tool: tool.name, input } }))
                   return { outcome: "refused", result: clearsTooMuch }
                 }
+                const asked = tool.name === updatePantryToolName ? pantryChangesIn(input) : []
+                const repeated = repeatedPantryFoods(recorded, asked)
+                if (repeated.length > 0) {
+                  return { outcome: "refused", result: alreadyRecorded(repeated) }
+                }
                 // A marked turn's note goes on to `mcp-server`, which refuses it and gets it proposed.
                 if (tool.risk === "memory" && state.mark() === "unmarked" && !noteAllowed(input, message)) {
                   return { outcome: "refused", result: notStated }
@@ -491,6 +502,7 @@ export class AgentRuntime extends Context.Service<
                     : show(card, card._tag === "Recipe" ? placeholders.fill(call.id) : Option.none())
                 )
                 if (!tool.readOnly && answered.outcome === "succeeded") {
+                  recorded.push(...asked)
                   state.cards.acted()
                 }
                 if (answered.holdsImported) {

@@ -150,7 +150,7 @@ export const en: Dictionary = {
       modelUnavailable: "The chef can't answer right now. Try again shortly.",
       quotaExhausted: "The chef has reached its limit for now. Try again later.",
       storageUnavailable: "Couldn't save the conversation. Try again.",
-      stepLimit: "That took too many steps. Try asking for less at once.",
+      stepLimit: "That did not finish: it took too many steps. Try again, or ask for less at once.",
       tokenLimit: "That was too much for one reply. Try asking for less at once.",
       timedOut: "The reply took too long. Try again.",
       actionFailed: "The change couldn't be applied.",

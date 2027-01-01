@@ -17,3 +17,7 @@ export const pantryBlock = (items: readonly PantryItem[]): string => {
   const rest = more === 0 ? "" : `\n${String(more)} more items are not listed here; get_pantry has them all.`
   return `## The Pantry\nWhat the Household has at home now, by place.\n${quote(byPlace)}${rest}`
 }
+
+/** What the model reads when it sends a recorded food again (`repeatedPantryFoods`). */
+export const alreadyRecorded = (names: readonly string[]): string =>
+  `Refused: an earlier call already recorded ${names.map((name) => JSON.stringify(name)).join(", ")}, and this would count it twice. Nothing in this call was changed. Send only what is not recorded yet; if that is nothing, you are done.`

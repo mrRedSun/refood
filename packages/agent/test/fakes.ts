@@ -355,7 +355,7 @@ export const fakeKitchen = (
 // A scripted model
 // ---------------------------------------------------------------------------
 
-type Script = Stream.Stream<Response.StreamPartEncoded, AiError.AiError>
+export type Script = Stream.Stream<Response.StreamPartEncoded, AiError.AiError>
 
 export const finish = (reason: Response.FinishReason, tokens: number): Response.StreamPartEncoded => ({
   type: "finish",
