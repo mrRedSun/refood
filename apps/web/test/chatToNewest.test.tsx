@@ -61,7 +61,14 @@ const open = async () => {
 /** The Member scrolls, which is listened for from the second frame after the chat opened. */
 const scroll = async () => {
   await act(
-    () => new Promise((done) => window.requestAnimationFrame(() => window.requestAnimationFrame(() => done(undefined))))
+    () =>
+      new Promise<boolean>((done) => {
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            done(true)
+          })
+        })
+      })
   )
   act(() => {
     window.dispatchEvent(new Event("scroll"))
