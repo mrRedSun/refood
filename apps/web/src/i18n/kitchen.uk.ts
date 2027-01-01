@@ -117,6 +117,7 @@ export const kitchenUk: KitchenStrings = {
       amount: () => "Приблизно: сама кількість є оцінкою",
       toTaste: () => "Приблизно: без ваги, враховано як майже нуль",
       typicalFigures: () => "Приблизно: не з довідкової таблиці",
+      modelEstimate: () => "Приблизно: оцінка шефа, не з довідкової таблиці",
       edibleShare: () => "Приблизно: вагу з кістками перераховано на їстівну частину"
     },
     uncountedLine: {
@@ -124,7 +125,11 @@ export const kitchenUk: KitchenStrings = {
       noWeight: "Не враховано: невідома вага",
       noAmount: "Не враховано: не вказано кількість"
     },
-    figuresFrom: { Usda: "Дані: USDA FoodData Central", Typical: "Дані: типові значення для цього продукту" },
+    figuresFrom: {
+      Usda: "Дані: USDA FoodData Central",
+      Typical: "Дані: типові значення для цього продукту",
+      Estimate: "Дані: оцінка шефа"
+    },
     optional: "за бажанням",
     stepNumber: (position) => `Крок ${String(position)}`,
     handsOnLabel: "роботи",

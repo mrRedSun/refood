@@ -1,6 +1,7 @@
 import type {
   ChefFailure,
   Estimate,
+  FoodSource,
   Heat,
   ImportAsk,
   ImportFailure,
@@ -120,7 +121,7 @@ export interface KitchenStrings {
     /** Why an ingredient's figures are approximate; `food` is the food they are counted as. */
     readonly estimate: Readonly<Record<Estimate, (food: string) => string>>
     readonly uncountedLine: Readonly<Record<"noFood" | "noWeight" | "noAmount", string>>
-    readonly figuresFrom: Readonly<Record<"Usda" | "Typical", string>>
+    readonly figuresFrom: Readonly<Record<FoodSource["_tag"], string>>
     readonly optional: string
     readonly stepNumber: (position: number) => string
     /** After a duration, as in "25 min hands-on". */

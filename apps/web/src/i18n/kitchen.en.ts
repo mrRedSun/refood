@@ -114,6 +114,7 @@ export const kitchenEn: KitchenStrings = {
       amount: () => "Approximate: the amount itself is an estimate",
       toTaste: () => "Approximate: no weight, counted as next to nothing",
       typicalFigures: () => "Approximate: not from a reference table",
+      modelEstimate: () => "Approximate: the chef’s estimate, not from a reference table",
       edibleShare: () => "Approximate: the weight includes bones, so only the usual edible part is counted"
     },
     uncountedLine: {
@@ -121,7 +122,11 @@ export const kitchenEn: KitchenStrings = {
       noWeight: "Not counted: its weight isn’t known",
       noAmount: "Not counted: no amount given"
     },
-    figuresFrom: { Usda: "Figures: USDA FoodData Central", Typical: "Figures: usual values for this product" },
+    figuresFrom: {
+      Usda: "Figures: USDA FoodData Central",
+      Typical: "Figures: usual values for this product",
+      Estimate: "Figures: the chef’s estimate"
+    },
     optional: "optional",
     stepNumber: (position) => `Step ${String(position)}`,
     handsOnLabel: "hands-on",
