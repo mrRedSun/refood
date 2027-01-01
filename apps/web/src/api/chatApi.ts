@@ -14,7 +14,7 @@ import type {
   SignInRequired,
   SuggestionNotFound
 } from "@refood/domain"
-import { Data, Effect, Stream } from "effect"
+import { Data, Effect, Option, Stream } from "effect"
 import type { HttpApiClient } from "effect/http-api"
 import { callTimeout, requestFailures, transportFailures, type ApiUnavailable } from "./errors.ts"
 import { streamed } from "./streamed.ts"
@@ -45,7 +45,7 @@ export interface ChatApiShape {
   /** One turn. Interrupting the stream closes the request, which stops the turn. */
   readonly turn: (id: ChatThreadId, message: string, photos: readonly ChatPhotoId[], locale: Locale) => TurnStream
   /** Applies a change the agent proposed. Only ever called from a Member's own tap. */
-  readonly apply: (action: ProposedAction) => TurnStream
+  readonly apply: (action: ProposedAction, cardId: Option.Option<ChatCardId>) => TurnStream
   /** Saves a suggested Recipe as its card showed it, once however often it is asked. */
   readonly saveSuggestion: (cardId: ChatCardId) => Effect.Effect<SavedSuggestion, Common | SuggestionNotFound>
 }
@@ -85,5 +85,8 @@ export const chatApi = (client: HttpApiClient.Client<typeof ChatGroup>): ChatApi
     client.chat
       .saveSuggestion({ params: { cardId } })
       .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
-  apply: (action) => streamed(client.chat.apply({ payload: action }).pipe(Effect.catchTags(requestFailures)))
+  apply: (action, cardId) => {
+    const payload = Option.match(cardId, { onNone: () => action, onSome: (id) => ({ ...action, cardId: id }) })
+    return streamed(client.chat.apply({ payload }).pipe(Effect.catchTags(requestFailures)))
+  }
 })

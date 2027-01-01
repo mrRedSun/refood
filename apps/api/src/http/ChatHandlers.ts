@@ -2,7 +2,7 @@ import { AgentRuntime, AskChef } from "@refood/agent"
 import { ChatPhotoRepository, ChatThreadRepository, type HouseholdScope, SuggestionStore } from "@refood/db"
 import { ChefEvent, type ChefQuestionPayload, CurrentMember, HouseholdContextSource, RefoodApi } from "@refood/domain"
 import { deleteChatPhotos, keepChatPhoto, MediaStore } from "@refood/mcp-server"
-import { Effect, Stream } from "effect"
+import { Effect, Option, Stream } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { ApiSettings } from "../Settings.ts"
@@ -104,7 +104,11 @@ export const ChatHandlers = HttpApiBuilder.group(
           })
         )
       )
-      .handle("apply", ({ payload }) => Effect.map(viewer, (scope) => agent.apply(scope, payload)))
+      .handle("apply", ({ payload }) =>
+        Effect.map(viewer, (scope) =>
+          agent.apply(scope, { tool: payload.tool, input: payload.input }, Option.fromUndefinedOr(payload.cardId))
+        )
+      )
       .handle("saveSuggestion", ({ params }) =>
         Effect.gen(function* () {
           const saved = yield* suggestions.save(yield* viewer, params.cardId)

@@ -83,7 +83,7 @@ const Described = ({ turnKey, index, proposal, description }: RowProps & { reado
           disabled={proposal.status === "applying"}
           aria-busy={proposal.status === "applying"}
           onClick={() => {
-            apply(turnKey, index, proposal.action, description)
+            apply(turnKey, index, proposal, description)
           }}
         >
           {description.label}

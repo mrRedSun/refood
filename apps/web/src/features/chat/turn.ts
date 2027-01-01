@@ -8,7 +8,8 @@ import {
   type ImportJobId,
   type ProposedAction,
   type RecipeId,
-  type DishChange
+  type DishChange,
+  waitingProposals
 } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { readyToUndo, type UndoState } from "../undo/undo.ts"
@@ -47,6 +48,8 @@ export type ProposalStatus = "open" | "applying" | "applied" | "failed"
 
 export interface Proposal {
   readonly action: ProposedAction
+  /** The card that keeps it, which a tap names; none when it was not kept. */
+  readonly cardId: Option.Option<ChatCardId>
   readonly status: ProposalStatus
   /** The words of the button the Member tapped, which the applied change keeps. */
   readonly tapped: Option.Option<Description>
@@ -212,6 +215,16 @@ const attributed = (turn: AgentTurn, cardId: ChatCardId): AgentTurn["shownBy"] =
     : { ...turn.shownBy, [cardId]: tool }
 }
 
+/** A proposal nobody has tapped. */
+const offered = (action: ProposedAction, cardId: Option.Option<ChatCardId>): Proposal => ({
+  action,
+  cardId,
+  status: "open",
+  tapped: Option.none(),
+  recorded: Option.none(),
+  importJob: Option.none()
+})
+
 const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
   switch (event._tag) {
     case "TextDelta":
@@ -246,16 +259,7 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
     case "Proposal":
       return {
         ...turn,
-        proposals: [
-          ...turn.proposals,
-          {
-            action: event.action,
-            status: "open",
-            tapped: Option.none(),
-            recorded: Option.none(),
-            importJob: Option.none()
-          }
-        ]
+        proposals: [...turn.proposals, offered(event.action, Option.fromUndefinedOr(event.cardId))]
       }
     case "Checkpoint":
       return { ...turn, recorded: Option.some({ checkpointId: event.checkpointId, undo: readyToUndo }) }
@@ -382,32 +386,41 @@ const sameLocal = (first: readonly ShownPhoto[], second: readonly ShownPhoto[]):
   return keys(first) === keys(second)
 }
 
+/** A saved thread as a conversation, with the proposals that still wait for a tap. */
+const loaded = (messages: readonly ChatMessage[]): Conversation => {
+  const waiting = waitingProposals(messages)
+  return messages.map((message, key): Entry =>
+    message.author === "member"
+      ? {
+          _tag: "Member",
+          key,
+          text: message.text,
+          photos: message.photos.map((id) => ({ _tag: "Stored", id })),
+          delivery: "sent"
+        }
+      : {
+          _tag: "Agent",
+          key,
+          turn: {
+            ...emptyReply,
+            text: message.text,
+            cards: message.cards,
+            proposals: waiting
+              .filter((proposal) => proposal.message === key)
+              .map(({ action, cardId }) => offered(action, Option.some(cardId))),
+            imported: message.holdsImported,
+            status: { _tag: "Done" }
+          }
+        }
+  )
+}
+
 const reduced = (state: Conversation, action: ConversationAction): Conversation => {
   switch (action._tag) {
     case "PhotosRead":
       return photographed(state, action.messages)
     case "Loaded":
-      return action.messages.map((message, key): Entry =>
-        message.author === "member"
-          ? {
-              _tag: "Member",
-              key,
-              text: message.text,
-              photos: message.photos.map((id) => ({ _tag: "Stored", id })),
-              delivery: "sent"
-            }
-          : {
-              _tag: "Agent",
-              key,
-              turn: {
-                ...emptyReply,
-                text: message.text,
-                cards: message.cards,
-                imported: message.holdsImported,
-                status: { _tag: "Done" }
-              }
-            }
-      )
+      return loaded(action.messages)
     case "Sent":
       return [
         ...state,

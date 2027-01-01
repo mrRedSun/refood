@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { AgentEvent, ChatThreadId, RecipeId, RecipeRevisionId, Servings } from "@refood/domain"
-import { Duration, Effect, Fiber, Layer, Schema, Stream } from "effect"
+import { Duration, Effect, Fiber, Layer, Schema, Stream, Option } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { WebApi } from "../src/api/WebApi.ts"
@@ -63,7 +63,7 @@ describe("a call that answers with a stream", () => {
       assert.deepStrictEqual(events, [Schema.decodeUnknownSync(AgentEvent)(done)])
       const applied = Effect.gen(function* () {
         const api = yield* WebApi
-        return yield* Stream.runCollect(api.apply({ tool: "delete_recipe", input: {} }))
+        return yield* Stream.runCollect(api.apply({ tool: "delete_recipe", input: {} }, Option.none()))
       })
       assert.lengthOf(yield* settle(yield* Effect.forkChild(applied)), 1)
     }).pipe(Effect.provide(WebApi.layer(base).pipe(Layer.provide(slow("12 seconds", done)))))

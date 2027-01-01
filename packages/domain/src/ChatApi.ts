@@ -122,7 +122,7 @@ export class ChatGroup extends HttpApiGroup.make("chat")
     }),
     // Applies a change the agent proposed, when the Member taps it.
     HttpApiEndpoint.post("apply", "/actions", {
-      payload: ProposedAction,
+      payload: Schema.Struct({ ...ProposedAction.fields, cardId: Schema.optionalKey(ChatCardId) }),
       success: HttpApiSchema.StreamSse({ data: AgentEvent, keepAlive: sseKeepAlive }),
       error: HouseholdRequired
     }),

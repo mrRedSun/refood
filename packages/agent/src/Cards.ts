@@ -31,6 +31,7 @@ export const cardSubject = (card: ToolCard): Option.Option<string> => {
       return card.shows._tag === "Contents" ? Option.some("Pantry") : Option.none()
     case "CartNames":
       return Option.some("CartNames")
+    case "Proposal":
     case "Suggestion":
     case "RecipeList":
     case "Products":
