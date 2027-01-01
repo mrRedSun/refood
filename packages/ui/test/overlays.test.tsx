@@ -67,11 +67,14 @@ describe("Sheet", () => {
     expect(document.activeElement).toBe(close)
     await userEvent.tab({ shift: true })
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Додати в кошик Сільпо" }))
+    const returned = vi.spyOn(opener, "focus")
     await userEvent.keyboard("{Escape}")
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull()
     })
     expect(document.activeElement).toBe(opener)
+    // Giving focus back moves nothing: an opener in a sticky bar would otherwise scroll the page.
+    expect(returned).toHaveBeenCalledWith({ preventScroll: true })
   })
 
   it.each([
