@@ -319,9 +319,12 @@ export const polish = (text: string, today: IsoDate): string => repairDays(repai
 
 /** A word still being written, at the end of the text. */
 const openWord = /[\p{L}\p{M}'’ʼ]+$/u
-/** Weekdays, dates and the words among them at the end of the text, which the next piece may go on with. */
+/**
+ * Weekdays, dates and the words among them at the end of the text, which the next piece may go on
+ * with. A number may have a unit right after it ("5.01кг"), so it waits for that word too.
+ */
 const openRun = new RegExp(
-  `(?:${quoteMark})?(?:(?:${lead}|${weekday}|${monthName}|(?<![\\p{L}'’ʼ])${joiner}|(?<!\\d)\\d{1,4}(?:\\.\\d{1,4}){0,2}(?!\\d))${gapMark}{1,12})*(?:(?<![\\p{L}'’ʼ])[\\p{L}'’ʼ]*|(?<!\\d)\\d{1,4}(?:\\.\\d{0,4}){0,2})$`,
+  `(?:${quoteMark})?(?:(?:${lead}|${weekday}|${monthName}|(?<![\\p{L}'’ʼ])${joiner})${gapMark}{1,12}|(?<!\\d)\\d{1,4}(?:\\.\\d{1,4}){0,2}(?!\\d)${gapMark}{0,12})*(?:(?<![\\p{L}'’ʼ])[\\p{L}'’ʼ]*|(?<!\\d)\\d{1,4}(?:\\.\\d{0,4}){0,2})$`,
   "iu"
 )
 

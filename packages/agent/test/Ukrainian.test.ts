@@ -152,6 +152,14 @@ describe("mending a streamed reply", () => {
     })
   }
 
+  it("waits for a unit written right after a number, which is no date then", () => {
+    for (const reply of ["Понеділок (5.01кг борошна).", "| Понеділок | 5.01грн |"]) {
+      const mender = makeMender(today)
+      const shown = Array.from(reply, (letter) => mender.push(letter)).join("")
+      assert.strictEqual(shown + mender.flush(), reply)
+    }
+  })
+
   it("holds back only what may still change", () => {
     const mender = makeMender(today)
     assert.strictEqual(mender.push("Зваріть суп. Смач"), "Зваріть суп. ")
