@@ -494,6 +494,7 @@ const kitchen = (start: readonly Held[]) => {
         use({
           call,
           markUntrusted: Effect.void,
+          markPhotos: () => Effect.void,
           // A run that changed something has a checkpoint, which is what `tell` answers with.
           recorded: Effect.sync(() => (changes > 0 ? Option.some(checkpoint) : Option.none()))
         }),

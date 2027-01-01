@@ -10,7 +10,7 @@ import sharp from "sharp"
 import { MediaAccess } from "../src/media/MediaAccess.ts"
 import { hashToken } from "../src/Tokens.ts"
 import { addSession, emptyState, type FakeState } from "./support/Fakes.ts"
-import { makeTestApp, testSettings, UnusedOidc } from "./support/TestApp.ts"
+import { makeTestApp, testSettings, UnusedOidc, UnusedChatPhotos } from "./support/TestApp.ts"
 
 const maxImageBytes = 64 * 1024
 
@@ -61,6 +61,7 @@ const setup = Effect.gen(function* () {
   )
   const media = Layer.mergeAll(
     store,
+    UnusedChatPhotos,
     Layer.succeed(MediaAccess, { forScope: unused }),
     Layer.succeed(PhotoSearch, { find: unused, resolve: unused, preview: unused, download: unused })
   )

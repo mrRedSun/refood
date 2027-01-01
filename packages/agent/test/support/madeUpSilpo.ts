@@ -204,6 +204,7 @@ export const toolSurface = (definitions: readonly ToolDefinition[]) => {
       turn: (_member, use) =>
         use({
           call,
+          markPhotos: () => Effect.void,
           markUntrusted: Effect.sync(() => {
             marked = true
           }),

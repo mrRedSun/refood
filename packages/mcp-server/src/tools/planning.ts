@@ -175,6 +175,7 @@ export const planningTools = [
     }),
     scopes: ["plan:write"],
     readOnly: false,
+    proposable: true,
     risk: "mayDestroy",
     run: ({ weekStart, day, meal, recipeId, servings }, context) =>
       Effect.gen(function* () {
@@ -207,6 +208,7 @@ export const planningTools = [
     input: Schema.Struct({ weekStart: MondayDate, day: Day, meal: Meal }),
     scopes: ["plan:write"],
     readOnly: false,
+    proposable: true,
     risk: "destructive",
     run: ({ weekStart, day, meal }, context) =>
       Effect.gen(function* () {
@@ -267,6 +269,7 @@ export const planningTools = [
     input: Schema.Struct({ weekStart: MondayDate }),
     scopes: ["plan:write"],
     readOnly: false,
+    proposable: true,
     risk: "mayDestroy",
     run: ({ weekStart }, context) =>
       Effect.gen(function* () {
@@ -312,6 +315,7 @@ export const planningTools = [
     }),
     scopes: ["plan:write"],
     readOnly: false,
+    proposable: true,
     risk: "mayDestroy",
     run: ({ listId, version, items }, context) =>
       Effect.gen(function* () {

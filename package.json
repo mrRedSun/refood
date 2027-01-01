@@ -20,7 +20,8 @@
     "match:eval": "node packages/agent/test/evaluate-products.ts",
     "pantry:eval": "node packages/agent/test/evaluate-pantry.ts",
     "names:eval": "node packages/agent/test/evaluate-names.ts",
-    "foods:coverage": "node scripts/food-facts/coverage.ts"
+    "foods:coverage": "node scripts/food-facts/coverage.ts",
+    "photos:eval": "node packages/agent/test/evaluate-photos.ts"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

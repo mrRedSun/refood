@@ -16,7 +16,7 @@ import { Cause, Context, Effect, Layer, Option, Ref, Schema, Semaphore } from "e
 import type { AfterImport } from "./ImportJobs.ts"
 import { describeFailure, type ToolFailure, ToolCrashed, UnknownTool } from "./Errors.ts"
 import { HouseholdData, type Repositories } from "./HouseholdData.ts"
-import { type Principal, refusal, type Risk } from "./Policy.ts"
+import { photoRefusal, type PhotosSeen, type Principal, refusal, type Risk } from "./Policy.ts"
 import type { CallContext, ToolDefinition, ToolOutput } from "./Tool.ts"
 import { checkpointTools } from "./tools/checkpoints.ts"
 import { householdTools } from "./tools/household.ts"
@@ -52,6 +52,8 @@ export interface Session {
   readonly call: (name: string, input: unknown) => Effect.Effect<ToolResult>
   /** Marks the turn, as prompt assembly does when the prompt already holds imported content. */
   readonly markUntrusted: Effect.Effect<void>
+  /** Says which photos the turn looks at, which holds changes back (`photoRefusal`). */
+  readonly markPhotos: (seen: PhotosSeen) => Effect.Effect<void>
   /**
    * The session's AgentCheckpoint when it holds a change to undo. It is none after only reading, or
    * after writes that all failed.
@@ -115,6 +117,7 @@ export class McpTools extends Context.Service<
       const openSession = Effect.fnUntraced(function* (member: Member, kind: Kind, afterImport: AfterImport) {
         const repositories: Repositories = yield* data.forScope(member)
         const marked = yield* Ref.make(false)
+        const seenPhotos = yield* Ref.make<PhotosSeen>("none")
         const checkpoint = yield* Ref.make(Option.none<AgentCheckpointId>())
         const cart = yield* Ref.make(Option.none<CheckpointCart>())
         const opening = yield* Semaphore.make(1)
@@ -170,6 +173,10 @@ export class McpTools extends Context.Service<
               Option.fromNullishOr(byName.get(name)),
               () => new UnknownTool({ tool: name })
             )
+            yield* Option.match(photoRefusal(yield* Ref.get(seenPhotos), tool), {
+              onNone: () => Effect.void,
+              onSome: (held) => Effect.fail(held)
+            })
             const risk = tool.risk === "mayDestroy" ? "none" : tool.risk
             yield* authorize(tool.name, tool.scopes, risk)
             return yield* tool.execute(input, context(tool))
@@ -230,7 +237,12 @@ export class McpTools extends Context.Service<
           return summary.changes.length > 0 ? id : Option.none()
         })
 
-        const session: Session = { call, markUntrusted: Ref.set(marked, true), recorded }
+        const session: Session = {
+          call,
+          markUntrusted: Ref.set(marked, true),
+          markPhotos: (seen) => Ref.set(seenPhotos, seen),
+          recorded
+        }
         return { session, close }
       })
 

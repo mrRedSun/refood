@@ -45,6 +45,7 @@ describe("a thread's history", () => {
         text: "**Member** - raw",
         at: "2027-01-04T09:01:00.000Z",
         holdsImported: false,
+        photos: [],
         cards: []
       }),
       chatMessage({
@@ -52,6 +53,7 @@ describe("a thread's history", () => {
         text: "### Plan\n\n1. Cook **Syrnyky**\n2. Keep `foo_bar_baz` intact",
         at: "2027-01-04T09:02:00.000Z",
         holdsImported: false,
+        photos: [],
         cards: []
       })
     ]
@@ -125,6 +127,7 @@ describe("a suggested recipe", () => {
           text: "A quick one.",
           at: "2026-12-30T10:00:00.000Z",
           holdsImported: false,
+          photos: [],
           cards: [{ id: cardId, card }]
         })
       ])
@@ -175,6 +178,7 @@ describe("a suggested recipe", () => {
           text: "A quick one.",
           at: "2026-12-30T10:00:00.000Z",
           holdsImported: false,
+          photos: [],
           cards: [{ id: cardId, card }]
         })
       ])
@@ -210,6 +214,7 @@ describe("a saved recipe's card", () => {
           text: "Here it is.",
           at: "2026-12-30T10:00:00.000Z",
           holdsImported: false,
+          photos: [],
           cards: [{ id: cardId, card }]
         })
       ])
@@ -240,6 +245,7 @@ describe("a saved recipe's card", () => {
           text: "Here it is.",
           at: "2026-12-30T10:00:00.000Z",
           holdsImported: false,
+          photos: [],
           cards: [{ id: cardId, card }]
         })
       ])

@@ -65,6 +65,9 @@ export interface ToolDefinition {
   readonly offeredTo: "chef" | "outside" | "both"
   /** What every call risks. `mayDestroy` marks tools that decide it per call with `authorize`. */
   readonly risk: Risk | "mayDestroy"
+  /** The web app can offer a refused call as a button (see `photoRefusal`). */
+  readonly proposable: boolean
+  readonly heldAfterPhoto: boolean
   readonly execute: (input: unknown, context: CallContext) => Effect.Effect<ToolOutput, ToolFailure>
 }
 
@@ -112,6 +115,8 @@ export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definiti
   readonly scopes: readonly McpScope[]
   readonly readOnly: boolean
   readonly risk?: ToolDefinition["risk"]
+  readonly proposable?: boolean
+  readonly heldAfterPhoto?: boolean
   readonly offeredTo?: ToolDefinition["offeredTo"]
   /**
    * For input a model gets wrong: a refused call names every wrong field and ends with this, which
@@ -136,6 +141,8 @@ export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definiti
     scopes: definition.scopes,
     readOnly: definition.readOnly,
     risk: definition.risk ?? "none",
+    proposable: definition.proposable ?? false,
+    heldAfterPhoto: definition.heldAfterPhoto ?? false,
     offeredTo: definition.offeredTo ?? "both",
     execute: (input, context) =>
       decode(input, { onExcessProperty: "error", errors: correction === undefined ? "first" : "all" }).pipe(

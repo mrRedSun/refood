@@ -2,6 +2,8 @@ import {
   ChatCard,
   ChatCardId,
   ChatMessage,
+  ChatPhotoId,
+  ChatPhotoNotFound,
   ChatStoreUnavailable,
   ChatThread,
   ChatThreadId,
@@ -57,11 +59,18 @@ const toCard = (row: typeof CardRow.Type): ChatCard => ({
   card: row.card._tag === "Suggestion" ? { ...row.card, savedAs: Option.fromNullOr(row.saved) } : row.card
 })
 
-const toMessage = (row: typeof MessageRow.Type, cards: readonly (typeof CardRow.Type)[]): ChatMessage => ({
+const PhotoRow = Schema.Struct({ id: ChatPhotoId, position: Schema.Int })
+
+const toMessage = (
+  row: typeof MessageRow.Type,
+  cards: readonly (typeof CardRow.Type)[],
+  photos: readonly (typeof PhotoRow.Type)[]
+): ChatMessage => ({
   author: row.author,
   text: row.text,
   at: row.at,
   holdsImported: row.holds_imported,
+  photos: photos.filter((photo) => photo.position === row.position).map((photo) => photo.id),
   cards: cards.filter((card) => card.position === row.position).map(toCard)
 })
 
@@ -178,6 +187,20 @@ const makeChatStore = Effect.gen(function* () {
             )
             RETURNING position
           `
+          for (const [ordinal, photo] of message.photos.entries()) {
+            // Only the Member's own photo that no message has yet; anything else fails the append.
+            const taken = yield* sql`
+              UPDATE chat_photos SET thread_id = ${id}, position = ${inserted[0]?.position ?? 0}, ordinal = ${ordinal}
+              WHERE id = ${photo}
+                AND member_id = ${viewer.memberId}
+                AND household_id = ${viewer.householdId}
+                AND thread_id IS NULL
+              RETURNING id
+            `
+            if (taken.length === 0) {
+              yield* new ChatPhotoNotFound()
+            }
+          }
           for (const [ordinal, card] of message.cards.entries()) {
             yield* putCard(id, card, inserted[0]?.position ?? 0, ordinal)
           }
@@ -190,7 +213,11 @@ const makeChatStore = Effect.gen(function* () {
           }
         })
       )
-      .pipe(Effect.mapError((error) => (error._tag === "ChatThreadNotFound" ? error : unavailable(error))))
+      .pipe(
+        Effect.mapError((error) =>
+          error._tag === "ChatThreadNotFound" || error._tag === "ChatPhotoNotFound" ? error : unavailable(error)
+        )
+      )
   })
 
   const setShared = Effect.fn("ChatThreadStore.setShared")(function* (
@@ -238,7 +265,27 @@ const makeChatStore = Effect.gen(function* () {
       ORDER BY c.position, c.ordinal
     `.pipe(Effect.mapError(unavailable))
     const cards = yield* Schema.decodeUnknownEffect(Schema.Array(CardRow))(cardRows).pipe(Effect.orDie)
-    return decoded.map((row) => toMessage(row, cards))
+    const photoRows = yield* sql`
+      SELECT id, position FROM chat_photos
+      WHERE thread_id = ${id} AND position >= ${first.position}
+      ORDER BY position, ordinal
+    `.pipe(Effect.mapError(unavailable))
+    const photos = yield* Schema.decodeUnknownEffect(Schema.Array(PhotoRow))(photoRows).pipe(Effect.orDie)
+    return decoded.map((row) => toMessage(row, cards, photos))
+  })
+
+  /** Hides the chat for good; what it held is purged after the undo window, its photos at once. */
+  const remove = Effect.fn("ChatThreadRepository.remove")(function* (viewer: ChatViewer, id: ChatThreadId) {
+    const rows = yield* sql`
+      UPDATE chat_threads
+      SET deleted_at = now()
+      WHERE id = ${id}
+        AND member_id = ${viewer.memberId}
+        AND household_id = ${viewer.householdId}
+        AND deleted_at IS NULL
+      RETURNING id
+    `.pipe(Effect.mapError(unavailable))
+    yield* firstRow(rows)
   })
 
   const list = Effect.fn("ChatThreadRepository.list")(function* (viewer: ChatViewer) {
@@ -326,6 +373,7 @@ const makeChatStore = Effect.gen(function* () {
     showCard,
     setShared,
     recent,
+    remove,
     list,
     createNew,
     forConversation,
@@ -357,6 +405,11 @@ export class ChatThreadRepository extends Context.Service<
       id: ChatThreadId,
       shared: boolean
     ) => Effect.Effect<ChatThread, ChatThreadNotFound | ChatStoreUnavailable>
+    /** Deletes the Member's own chat. */
+    readonly remove: (
+      viewer: ChatViewer,
+      id: ChatThreadId
+    ) => Effect.Effect<void, ChatThreadNotFound | ChatStoreUnavailable>
     readonly forConversation: (
       viewer: ChatViewer,
       conversationKey: string
@@ -393,6 +446,7 @@ export const ChatThreadRepositoryLive = Layer.effect(
       get: store.get,
       messages: store.recent,
       setShared: store.setShared,
+      remove: store.remove,
       forConversation: store.forConversation,
       resetConversation: store.resetConversation
     })

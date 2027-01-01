@@ -1,5 +1,6 @@
 import {
   AvatarId,
+  ChatPhotoId,
   type HouseholdId,
   ImageTooLarge,
   type ImageUnsupported,
@@ -30,12 +31,24 @@ export interface StoredAvatar {
   readonly modifiedAt: number
 }
 
+/** The directory of the chat photos, whose readers are their thread's and not their Household. */
+const chatDirectory = "chats"
+
+/** A chat photo's file, as `chatPhotos` finds it. */
+export interface StoredChatPhoto {
+  readonly id: ChatPhotoId
+  readonly modifiedAt: number
+}
+
+const parseChatPhotoId = Schema.decodeUnknownOption(ChatPhotoId)
+
 /** `<memberId>/<avatarId>.webp`, the only names under `avatarDirectory` that are pictures. */
 const parseAvatarPath = Schema.decodeUnknownOption(Schema.Tuple([MemberId, AvatarId]))
 
 /**
- * The image files under `REFOOD_MEDIA_DIR`: one directory per Household for its dish photos, and
- * `members/<memberId>/` for profile pictures, which go with their Member and not with a Household.
+ * The image files under `REFOOD_MEDIA_DIR`: one directory per Household for its dish photos,
+ * `members/<memberId>/` for profile pictures, which go with their Member and not with a Household,
+ * and `chats/` for the photos of chat messages.
  * Paths are built only from ids, all UUIDs, so no caller-supplied text reaches the file system. A
  * file appears whole or not at all: it is written beside its place and renamed into it. Disk
  * failures are defects.
@@ -65,6 +78,15 @@ export class MediaStore extends Context.Service<
     readonly removeAvatar: (memberId: MemberId, id: AvatarId) => Effect.Effect<void>
     /** Every profile picture on disk. */
     readonly avatars: Effect.Effect<readonly StoredAvatar[]>
+    /** Checks and re-encodes a chat photo and stores it with its thumbnail. */
+    readonly saveChatPhoto: (
+      id: ChatPhotoId,
+      bytes: Uint8Array
+    ) => Effect.Effect<void, ImageUnsupported | ImageTooLarge>
+    readonly readChatPhoto: (id: ChatPhotoId, variant: MediaVariant) => Effect.Effect<Option.Option<Uint8Array>>
+    readonly removeChatPhoto: (id: ChatPhotoId) => Effect.Effect<void>
+    /** Every chat photo on disk. */
+    readonly chatPhotos: Effect.Effect<readonly StoredChatPhoto[]>
   }
 >()("@refood/mcp-server/MediaStore") {
   static readonly layer = Layer.effect(
@@ -184,7 +206,71 @@ export class MediaStore extends Context.Service<
         return found.flatMap(Option.toArray)
       }).pipe(Effect.orDie, Effect.withSpan("MediaStore.avatars"))
 
-      return MediaStore.of({ save, read, remove, saveAvatar, readAvatar, removeAvatar, avatars })
+      const chatPlace = (id: ChatPhotoId, variant: MediaVariant) =>
+        path.join(root, chatDirectory, variant === "full" ? `${id}.webp` : `${id}.thumb.webp`)
+
+      const removeChatPhoto = (id: ChatPhotoId) =>
+        Effect.forEach(
+          ["full", "thumbnail"] as const,
+          (variant) => fs.remove(chatPlace(id, variant), { force: true }),
+          { concurrency: 1, discard: true }
+        ).pipe(Effect.orDie)
+
+      const saveChatPhoto = Effect.fn("MediaStore.saveChatPhoto")(function* (id: ChatPhotoId, bytes: Uint8Array) {
+        if (bytes.length > maxImageBytes) {
+          yield* Effect.fail(new ImageTooLarge())
+        }
+        const images = yield* encoding.withPermit(toWebp(bytes))
+        yield* Effect.gen(function* () {
+          yield* fs.makeDirectory(path.join(root, chatDirectory), { recursive: true })
+          yield* writeAtomic(chatPlace(id, "full"), images.full)
+          yield* writeAtomic(chatPlace(id, "thumbnail"), images.thumbnail)
+        }).pipe(
+          Effect.orDie,
+          Effect.onError(() => removeChatPhoto(id))
+        )
+      })
+
+      const readChatPhoto = Effect.fn("MediaStore.readChatPhoto")((id: ChatPhotoId, variant: MediaVariant) =>
+        readFile(chatPlace(id, variant))
+      )
+
+      const chatPhotos = Effect.gen(function* () {
+        const directory = path.join(root, chatDirectory)
+        if (!(yield* fs.exists(directory))) {
+          return []
+        }
+        const found = yield* Effect.forEach(
+          yield* fs.readDirectory(directory),
+          (name) => {
+            // A thumbnail goes with its photo, which is listed.
+            const id = name.endsWith(".webp") ? parseChatPhotoId(name.slice(0, -".webp".length)) : Option.none()
+            if (Option.isNone(id)) {
+              return Effect.succeed(Option.none<StoredChatPhoto>())
+            }
+            return fs.stat(path.join(directory, name)).pipe(
+              Effect.map((info) => Option.map(info.mtime, (mtime) => ({ id: id.value, modifiedAt: mtime.getTime() }))),
+              Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(Option.none<StoredChatPhoto>()))
+            )
+          },
+          { concurrency: 8 }
+        )
+        return found.flatMap(Option.toArray)
+      }).pipe(Effect.orDie, Effect.withSpan("MediaStore.chatPhotos"))
+
+      return MediaStore.of({
+        save,
+        read,
+        remove,
+        saveAvatar,
+        readAvatar,
+        removeAvatar,
+        avatars,
+        saveChatPhoto,
+        readChatPhoto,
+        removeChatPhoto,
+        chatPhotos
+      })
     })
   )
 }

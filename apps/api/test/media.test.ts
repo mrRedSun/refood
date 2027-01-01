@@ -30,7 +30,7 @@ import { hashToken } from "../src/Tokens.ts"
 import { type FakeTranslator, fakeTranslations, fakeTranslator } from "./support/FakeTranslations.ts"
 import { type FakeRecipeState, fakeRecipeAccess } from "./support/FakeRecipes.ts"
 import { addSession, emptyState, type FakeState } from "./support/Fakes.ts"
-import { appOrigin, makeTestApp, testSettings, UnusedOidc } from "./support/TestApp.ts"
+import { appOrigin, makeTestApp, testSettings, UnusedChatPhotos, UnusedOidc } from "./support/TestApp.ts"
 
 /** A small JPEG, sideways by its EXIF orientation, with a camera description. */
 const photo = Effect.promise(() =>
@@ -222,6 +222,7 @@ const setup = (
     const kept = new Map<string, string>()
     const media = Layer.mergeAll(
       fakeMediaAccess(records),
+      UnusedChatPhotos,
       MediaStore.layer.pipe(
         Layer.provide([
           NodeFileSystem.layer,

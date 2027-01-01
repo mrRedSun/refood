@@ -41,6 +41,7 @@ const reply = Schema.decodeUnknownSync(ChatMessage)({
   text: "Cook beets.",
   at: "2027-01-04T09:02:00.000Z",
   holdsImported: false,
+  photos: [],
   cards: []
 })
 

@@ -1,11 +1,15 @@
 import { AgentRuntime, AskChef } from "@refood/agent"
-import { ChatThreadRepository, type HouseholdScope, SuggestionStore } from "@refood/db"
+import { ChatPhotoRepository, ChatThreadRepository, type HouseholdScope, SuggestionStore } from "@refood/db"
 import { ChefEvent, type ChefQuestionPayload, CurrentMember, HouseholdContextSource, RefoodApi } from "@refood/domain"
+import { deleteChatPhotos, keepChatPhoto, MediaStore } from "@refood/mcp-server"
 import { Effect, Stream } from "effect"
+import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
+import { ApiSettings } from "../Settings.ts"
 import { householdScope } from "./HouseholdScope.ts"
 import { RecipeAccess, view } from "./RecipeHandlers.ts"
 import { revisionState } from "./Revisions.ts"
+import { readUpload } from "./Upload.ts"
 
 /** The most messages a thread shows. */
 const maxMessages = 200
@@ -25,6 +29,8 @@ export const ChatHandlers = HttpApiBuilder.group(
     const recipes = yield* RecipeAccess
     const context = yield* HouseholdContextSource
     const suggestions = yield* SuggestionStore
+    const photos = { store: yield* MediaStore, records: yield* ChatPhotoRepository }
+    const { maxImageBytes } = (yield* ApiSettings).media
 
     const viewer = Effect.flatMap(Effect.service(CurrentMember), householdScope)
 
@@ -73,9 +79,29 @@ export const ChatHandlers = HttpApiBuilder.group(
           Effect.catchTag("ChatStoreUnavailable", Effect.die)
         )
       )
+      .handle("removeThread", ({ params }) =>
+        Effect.gen(function* () {
+          yield* threads.remove(yield* viewer, params.id)
+          yield* deleteChatPhotos(photos, params.id)
+          return HttpServerResponse.empty({ status: 204 })
+        }).pipe(Effect.catchTag("ChatStoreUnavailable", Effect.die))
+      )
+      .handle("uploadPhoto", ({ payload }) =>
+        Effect.gen(function* () {
+          const scope = yield* viewer
+          const bytes = yield* readUpload(payload, maxImageBytes)
+          return { id: yield* keepChatPhoto(photos, scope, bytes) }
+        })
+      )
       .handle("turn", ({ params, payload }) =>
         Effect.map(viewer, (scope) =>
-          agent.run({ viewer: scope, threadId: params.id, message: payload.message, locale: payload.locale })
+          agent.run({
+            viewer: scope,
+            threadId: params.id,
+            message: payload.message,
+            photos: payload.photos ?? [],
+            locale: payload.locale
+          })
         )
       )
       .handle("apply", ({ payload }) => Effect.map(viewer, (scope) => agent.apply(scope, payload)))
