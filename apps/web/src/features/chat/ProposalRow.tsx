@@ -25,12 +25,13 @@ interface RowProps {
   readonly proposal: Proposal
 }
 
-const Frame = ({ children }: { readonly children: ReactNode }) => {
+const Frame = ({ children, applied = false }: { readonly children: ReactNode; readonly applied?: boolean }) => {
   const { t } = useI18n()
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-card">
       <p className="text-callout font-semibold text-text">{t.chat.proposalTitle}</p>
-      <p className="text-footnote text-text-muted">{t.chat.proposalHint}</p>
+      {/* Once applied, "nothing has changed yet" is no longer true; the card says it was applied. */}
+      {applied ? null : <p className="text-footnote text-text-muted">{t.chat.proposalHint}</p>}
       {children}
     </div>
   )
@@ -70,7 +71,7 @@ const Described = ({ turnKey, index, proposal, description }: RowProps & { reado
   const { t } = useI18n()
   const { apply, undo } = useChatSession()
   return (
-    <Frame>
+    <Frame applied={proposal.status === "applied"}>
       {description.lines.map((line) => (
         <p key={line} className="text-callout text-text">
           {line}

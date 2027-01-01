@@ -372,6 +372,7 @@ describe("a chat turn", () => {
     await user.click(button)
     expect(apply).toHaveBeenCalledWith(action, Option.none())
     expect(await screen.findByText("Applied")).toBeDefined()
+    expect(screen.queryByText("Nothing has changed yet. The button below applies it.")).toBeNull()
   })
 
   it("offers a waiting proposal again after a reload, and names its card in the tap", async () => {
