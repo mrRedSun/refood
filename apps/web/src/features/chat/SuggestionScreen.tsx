@@ -28,7 +28,7 @@ const findCard = (conversation: Conversation, cardId: ChatCardId): Option.Option
       return Option.some({
         turnKey: entry.key,
         card: shown.card,
-        saved: Option.fromUndefinedOr(entry.turn.saves.find((save) => save.cardId === cardId)?.recorded)
+        saved: Option.fromUndefinedOr(entry.turn.cardWrites.find((save) => save.cardId === cardId)?.recorded)
       })
     }
   }

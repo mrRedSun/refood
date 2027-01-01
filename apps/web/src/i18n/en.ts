@@ -363,6 +363,37 @@ export const en: Dictionary = {
     nothingLastWeek: "There's nothing in last week to copy."
   },
   chatCards: {
+    photoPantry: {
+      title: "Update the Pantry",
+      count: (count) => `${countOf("en", count, { one: "food", other: "foods" })} in the photos`,
+      meaning: "What the photos show",
+      meanings: { replace: "What is there now", add: "Newly bought" },
+      meaningHints: {
+        replace: "The amounts replace what the Pantry says.",
+        add: "The amounts are added to what the Pantry says."
+      },
+      changed: (count) => `To change · ${formatNumber("en", count)}`,
+      fresh: (count) => `New · ${formatNumber("en", count)}`,
+      same: (count) => `Already there · ${formatNumber("en", count)}`,
+      notSeen: (count) => `Not in the photos · ${formatNumber("en", count)}`,
+      notSeenHint: "Tick what is gone. The rest stays as it is.",
+      unsure: "Not sure",
+      alsoAs: (amount) => `also listed as ${amount}`,
+      remove: (name) => `Remove ${name}`,
+      edit: (name) => `Edit ${name}`,
+      done: "Done",
+      apply: (count) => (count === 0 ? "Apply" : `Apply ${countOf("en", count, { one: "change", other: "changes" })}`),
+      applying: "Applying…",
+      nothing: "Nothing is ticked that would change the Pantry.",
+      appliedAt: (time, count) => `Applied at ${time} · ${countOf("en", count, { one: "change", other: "changes" })}`,
+      undone: "Undone. You can apply it again.",
+      replaced: "A newer photo has its own card, so this one no longer applies.",
+      stale: "The Pantry changed meanwhile. Check the new comparison, then apply.",
+      missing: "This card is no longer kept.",
+      failed: "Couldn't apply. Try again.",
+      reading: "Reading the Pantry…",
+      unread: "Couldn't read the Pantry."
+    },
     showAll: (count) => `Show all ${formatNumber("en", count)}`,
     showFewer: "Show fewer",
     recipes: {

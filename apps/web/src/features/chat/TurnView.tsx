@@ -23,12 +23,13 @@ import { CartChangeCard } from "./cards/CartChangeCard.tsx"
 import { ImportJobCard } from "./cards/ImportJobCard.tsx"
 import { KitchenNoteCard } from "./cards/KitchenNoteCard.tsx"
 import { PantryCard } from "./cards/PantryCard.tsx"
+import { PhotoPantryCard } from "./cards/PhotoPantryCard.tsx"
 import { ProductsCard } from "./cards/ProductsCard.tsx"
 import { ChatRecipeCard, WritingCard } from "./cards/RecipeCard.tsx"
 import { RecipeListCard } from "./cards/RecipeListCard.tsx"
 import { ShoppingListCard } from "./cards/ShoppingListCard.tsx"
 import { WeeklyPlanCard } from "./cards/WeeklyPlanCard.tsx"
-import { onePerKind, toolKind, writesRecipe } from "./tools.ts"
+import { onePerKind, toolKind, shownByItsCard } from "./tools.ts"
 import { cardChange, changedWithoutCard, type AgentTurn, type ToolRun } from "./turn.ts"
 
 const stateIcon: Readonly<Record<"running" | "succeeded" | "failed" | "refused", IconGlyph>> = {
@@ -81,6 +82,8 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
       // Its card names each product and number, so the Undo does not repeat them.
       case "CartChange":
         return [{ kind: "changed", text: t.chatCards.cart.changed }]
+      // The photo card has its own button and its own Undo.
+      case "PantryPhoto":
       case "ImportJob":
       case "Suggestion":
       case "RecipeList":
@@ -132,7 +135,7 @@ export const TurnView = ({
   // placeholder and then its card, so no chip repeats it, or the attempts it took.
   const tools = onePerKind(
     turn.tools.filter(
-      (run) => !writesRecipe(run.tool) && (turn.status._tag !== "Streaming" || Option.isSome(run.outcome))
+      (run) => !shownByItsCard(run.tool) && (turn.status._tag !== "Streaming" || Option.isSome(run.outcome))
     )
   )
   return (
@@ -163,7 +166,7 @@ export const TurnView = ({
                         turnKey={turnKey}
                         cardId={id}
                         card={card}
-                        saved={Option.fromUndefinedOr(turn.saves.find((save) => save.cardId === id)?.recorded)}
+                        saved={Option.fromUndefinedOr(turn.cardWrites.find((write) => write.cardId === id)?.recorded)}
                       />
                     )
                   case "ImportJob":
@@ -180,6 +183,17 @@ export const TurnView = ({
                     return <PantryCard key={id} card={card} />
                   case "KitchenNote":
                     return <KitchenNoteCard key={id} card={card} />
+                  case "PantryPhoto":
+                    return (
+                      <PhotoPantryCard
+                        key={id}
+                        turnKey={turnKey}
+                        cardId={id}
+                        card={card}
+                        write={turn.cardWrites.find((write) => write.cardId === id)?.recorded}
+                        writing={turn.status._tag === "Streaming"}
+                      />
+                    )
                 }
               })}
               {turn.writing.map((place) => (

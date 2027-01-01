@@ -84,12 +84,28 @@ const ChangeRow = ({ change }: { readonly change: PantryLineChange }) => {
   )
 }
 
-const Changes = ({ changes }: { readonly changes: readonly PantryLineChange[] }) => {
+export const PantryChanges = ({
+  changes,
+  summary,
+  action,
+  children
+}: {
+  readonly changes: readonly PantryLineChange[]
+  /** In place of how many there are. */
+  readonly summary?: string
+  readonly action?: ReactNode
+  readonly children?: ReactNode
+}) => {
   const { t } = useI18n()
   const words = t.chatCards.pantry
   const { shown, toggle } = useCapped(changes, 10)
   return (
-    <CardSection title={words.changed} summary={words.count(changes.length)} className="max-w-[68ch]">
+    <CardSection
+      title={words.changed}
+      summary={summary ?? words.count(changes.length)}
+      action={action}
+      className="max-w-[68ch]"
+    >
       <ul>
         {shown.map((change, index) => (
           // A card never changes, so a line's place in it identifies it.
@@ -97,6 +113,7 @@ const Changes = ({ changes }: { readonly changes: readonly PantryLineChange[] })
         ))}
       </ul>
       {toggle}
+      {children}
     </CardSection>
   )
 }
@@ -135,4 +152,4 @@ const Contents = ({ items }: { readonly items: readonly PantryLine[] }) => {
 
 /** What the chef changed in the Pantry, or what it read there, as it was at that moment. */
 export const PantryCard = ({ card }: { readonly card: Card }) =>
-  card.shows._tag === "Changes" ? <Changes changes={card.shows.changes} /> : <Contents items={card.shows.items} />
+  card.shows._tag === "Changes" ? <PantryChanges changes={card.shows.changes} /> : <Contents items={card.shows.items} />

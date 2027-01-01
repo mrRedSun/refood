@@ -2,12 +2,7 @@ import { Effect, Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { AgentEvent, PantryPhotoApplied, ProposedAction, ModelFailure, TurnRefusal } from "./AgentEvent.ts"
 import { PantryFull } from "./Pantry.ts"
-import {
-  PantryPhotoApplyRequest,
-  PantryPhotoNotFound,
-  PantryPhotoStale,
-  PantryPhotoSuperseded
-} from "./PantryPhoto.ts"
+import { PantryPhotoApplyRequest, PantryPhotoNotFound, PantryPhotoStale, PantryPhotoSuperseded } from "./PantryPhoto.ts"
 import {
   HouseholdRequired,
   ImageTooLarge,

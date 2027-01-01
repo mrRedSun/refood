@@ -365,6 +365,42 @@ export const uk: Dictionary = {
     nothingLastWeek: "У минулому тижні нічого копіювати."
   },
   chatCards: {
+    photoPantry: {
+      title: "Оновити комору",
+      count: (count) =>
+        `${countOf("uk", count, { one: "продукт", few: "продукти", many: "продуктів", other: "продукту" })} на фото`,
+      meaning: "Що на фото",
+      meanings: { replace: "Те, що є зараз", add: "Щойно куплене" },
+      meaningHints: {
+        replace: "Кількості замінять ті, що записані в коморі.",
+        add: "Кількості додадуться до тих, що записані в коморі."
+      },
+      changed: (count) => `Зміниться · ${formatNumber("uk", count)}`,
+      fresh: (count) => `Нове · ${formatNumber("uk", count)}`,
+      same: (count) => `Уже є · ${formatNumber("uk", count)}`,
+      notSeen: (count) => `Немає на фото · ${formatNumber("uk", count)}`,
+      notSeenHint: "Позначте, що вже закінчилося. Решта залишиться як є.",
+      unsure: "Не напевно",
+      alsoAs: (amount) => `ще записано як ${amount}`,
+      remove: (name) => `Прибрати «${name}»`,
+      edit: (name) => `Виправити «${name}»`,
+      done: "Готово",
+      apply: (count) =>
+        count === 0
+          ? "Застосувати"
+          : `Застосувати ${countOf("uk", count, { one: "зміну", few: "зміни", many: "змін", other: "зміни" })}`,
+      applying: "Застосовую…",
+      nothing: "Серед позначеного немає нічого, що змінило б комору.",
+      appliedAt: (time, count) =>
+        `Застосовано о ${time} · ${countOf("uk", count, { one: "зміна", few: "зміни", many: "змін", other: "зміни" })}`,
+      undone: "Скасовано. Можна застосувати ще раз.",
+      replaced: "Є новіше фото зі своєю карткою, тож ця вже не діє.",
+      stale: "Тим часом комора змінилася. Перегляньте нове порівняння й застосуйте.",
+      missing: "Цієї картки вже немає.",
+      failed: "Не вдалося застосувати. Спробуйте ще раз.",
+      reading: "Читаю комору…",
+      unread: "Не вдалося прочитати комору."
+    },
     showAll: (count) => `Показати всі ${formatNumber("uk", count)}`,
     showFewer: "Згорнути",
     recipes: {
