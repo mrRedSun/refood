@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect"
 import { CartChange, SilpoProductId } from "./Cart.ts"
+import { CartPreview } from "./CartProposal.ts"
 import {
   AgentCheckpointId,
   ChatCardId,
@@ -176,7 +177,12 @@ export const ToolCard = Schema.TaggedUnion({
    * A change that waits for the Member's tap, kept with the message so that it survives a reload and
    * shows on every device. Nothing draws it: the chat offers its button.
    */
-  Proposal: { action: ProposedAction, state: Schema.Literals(["waiting", "applied"]) },
+  Proposal: {
+    action: ProposedAction,
+    state: Schema.Literals(["waiting", "applied"]),
+    /** What a cart change showed of its products. Absent on other changes, and on older ones. */
+    cart: Schema.optionalKey(CartPreview)
+  },
   /** The names of the cart's products, for a confirm button to use. Nothing draws it. */
   CartNames: { products: Schema.Array(Schema.Struct({ productId: SilpoProductId, title: Schema.String })) },
   KitchenNote: { noteId: KitchenNoteId, text: Schema.String },
@@ -199,28 +205,6 @@ export const productTitles = (cards: readonly ChatCard[]): ReadonlyMap<SilpoProd
       return card.diff.flatMap(({ productId, title }) => (title === undefined ? [] : [[productId, title] as const]))
     })
   )
-
-/** What a proposed `silpo_sync_cart` call would put in the cart, as far as naming it needs. */
-export const ProposedCart = Schema.Struct({
-  items: Schema.NonEmptyArray(Schema.Struct({ productId: SilpoProductId, quantity: Schema.Finite })),
-  mode: Schema.optionalKey(Schema.Literals(["fill", "set"]))
-})
-export type ProposedCart = typeof ProposedCart.Type
-
-/**
- * Every product of a proposed cart change by name, or none: a change is never offered with a product
- * the Member was not told of. Filling removes nothing, so a fill to zero cannot be told truthfully.
- */
-export const namedCartChange = (
-  { items, mode }: ProposedCart,
-  titles: ReadonlyMap<SilpoProductId, string>
-): Option.Option<readonly { readonly title: string; readonly quantity: number }[]> => {
-  const named = items.flatMap(({ productId, quantity }) => {
-    const title = titles.get(productId)
-    return title === undefined || (mode === "fill" && quantity === 0) ? [] : [{ title, quantity }]
-  })
-  return named.length === items.length ? Option.some(named) : Option.none()
-}
 
 /** One product search of a reply: what was asked for, when the card says, and what was offered. */
 export interface ProductSearch {
@@ -422,7 +406,7 @@ export const AgentEvent = Schema.TaggedUnion({
    */
   SuggestionSaved: { cardId: ChatCardId, recipeId: RecipeId },
   /** `cardId` is the card that keeps the proposal, which a tap names so that it is applied once. */
-  Proposal: { action: ProposedAction, cardId: Schema.optionalKey(ChatCardId) },
+  Proposal: { action: ProposedAction, cardId: Schema.optionalKey(ChatCardId), cart: Schema.optionalKey(CartPreview) },
   Checkpoint: { checkpointId: AgentCheckpointId },
   Done: {},
   Failed: { reason: AgentFailure }
@@ -434,6 +418,7 @@ export interface WaitingProposal {
   readonly message: number
   readonly cardId: ChatCardId
   readonly action: ProposedAction
+  readonly cart?: CartPreview
 }
 
 const isCartProposal = (card: ToolCard): boolean => card._tag === "Proposal" && card.action.tool === "silpo_sync_cart"
@@ -455,7 +440,7 @@ export const waitingProposals = (
     cards.flatMap(({ card, id }) =>
       card._tag !== "Proposal" || card.state !== "waiting" || (isCartProposal(card) && message < lastCart)
         ? []
-        : [{ message, cardId: id, action: card.action }]
+        : [{ message, cardId: id, action: card.action, ...(card.cart === undefined ? {} : { cart: card.cart }) }]
     )
   )
 }

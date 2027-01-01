@@ -246,6 +246,24 @@ describe("a cart change that waits for a tap", () => {
           { _tag: "CartNames", products: [{ productId: SilpoProductId.make("id-milk"), title: "milk" }] }
         ])
         assert.deepStrictEqual([...world.cart.values()], [5])
+        // What the Member is shown: the offer as Silpo gave it, and what the cart holds now.
+        assert.deepStrictEqual(result.cart, {
+          products: [
+            {
+              productId: SilpoProductId.make("id-milk"),
+              title: "milk",
+              offer: {
+                weighted: false,
+                price: 40,
+                inStock: true,
+                stock: 5,
+                size: "400г",
+                image: "https://img.example/1.png"
+              },
+              inCart: 5
+            }
+          ]
+        })
       }),
       searched
     )

@@ -179,7 +179,7 @@ export const CurrentStep = ({
             step={step}
             chosen={chosen}
             onDuration={cooking.startTimer}
-            className="text-title font-sans font-normal"
+            className="text-title font-normal"
           />
           <DoneWhen step={step} lang={scaled.locale} />
         </motion.article>

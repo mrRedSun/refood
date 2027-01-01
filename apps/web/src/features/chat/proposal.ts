@@ -7,7 +7,7 @@ import {
   Meal,
   MealSlot,
   MondayDate,
-  namedCartChange,
+  proposedLines,
   NamedPantryChange,
   RecipeId,
   Servings,
@@ -17,7 +17,11 @@ import {
   type ItemMatch,
   type Locale,
   type ProposedAction,
+  type CartPreview,
+  type ProductOffer,
   type ProposedCart,
+  type ProposedLine,
+  type ProposedProduct,
   type ShoppingList,
   type WeekView
 } from "@refood/domain"
@@ -96,9 +100,14 @@ const slotKnown = (weekStart: Week) =>
     week: Option.some(week)
   }))
 
-/** Whether the conversation has already named every product of a cart change, so nothing has to be read. */
-export const namedInChat = (change: ProposedChange, shown: Shown): boolean =>
-  change.tool === "silpo_sync_cart" && change.input.items.every(({ productId }) => shown.products.has(productId))
+/** Whether every product of a cart change is already named here, so nothing has to be read. */
+export const namedInChat = (change: ProposedChange, shown: Shown, preview: Option.Option<CartPreview>): boolean => {
+  if (change.tool !== "silpo_sync_cart") return false
+  const kept = new Set(Option.match(preview, { onNone: () => [], onSome: ({ products }) => products }).map(idOf))
+  return change.input.items.every(({ productId }) => kept.has(productId) || shown.products.has(productId))
+}
+
+const idOf = ({ productId }: { readonly productId: SilpoProductId }): SilpoProductId => productId
 
 export const knownFor = (
   change: ProposedChange
@@ -135,6 +144,8 @@ export interface Description {
   readonly label: string
   /** More about its effect. */
   readonly lines: readonly string[]
+  /** The products of a cart change, each by name. */
+  readonly cart?: readonly ProposedLine[]
 }
 
 interface Words {
@@ -208,28 +219,36 @@ const describeList = (
   )
 }
 
-const describeCart = (
-  cart: ProposedCart,
+/** What is known of each product: what the proposal kept, else what the conversation has shown of it. */
+const knownProducts = (
   matches: readonly ItemMatch[],
   shown: Shown,
-  { t, locale }: Words
-): Option.Option<Description> => {
+  preview: Option.Option<CartPreview>
+): ReadonlyMap<SilpoProductId, ProposedProduct> => {
   const titles = new Map([
     ...shown.products,
     ...matches.flatMap((match) => match.candidates).map((product) => [product.productId, product.title] as const)
   ])
-  const proposal = t.chat.proposal
-  // The lines name every product, removals first, so the button itself stays short.
-  return Option.map(namedCartChange(cart, titles), (named) => {
-    // A proposal with no mode is applied as one that sets (`asProposed` in the agent).
-    const amount = cart.mode === "fill" ? proposal.cartAtLeast : proposal.cartAmount
-    const removed = named.filter(({ quantity }) => quantity === 0).map(({ title }) => proposal.cartRemoved(title))
-    const kept = named
-      .filter(({ quantity }) => quantity !== 0)
-      .map(({ title, quantity }) => amount(title, formatNumber(locale, quantity)))
-    return described(kept.length === 0 ? proposal.cartClear : proposal.cartChange, ...removed, ...kept)
+  const seen = [...titles].map(([productId, title]): readonly [SilpoProductId, ProposedProduct] => {
+    const offer = shown.offers.get(productId)
+    return [productId, { productId, title, ...(offer === undefined ? {} : { offer }) }]
   })
+  const kept = Option.match(preview, { onNone: () => [], onSome: ({ products }) => products })
+  return new Map([...seen, ...kept.map((product) => [product.productId, product] as const)])
 }
+
+const describeCart = (
+  cart: ProposedCart,
+  products: ReadonlyMap<SilpoProductId, ProposedProduct>,
+  { t }: Words
+): Option.Option<Description> =>
+  Option.map(proposedLines(cart, products), (lines) => ({
+    label: lines.every(({ effect }) => effect._tag === "Removed")
+      ? t.chat.proposal.cartClear
+      : t.chat.proposal.cartChange,
+    lines: [],
+    cart: lines
+  }))
 
 type NoteChange = Extract<ProposedChange, { readonly tool: "update_kitchen_notes" }>["input"]["change"]
 
@@ -269,6 +288,8 @@ const describePantry = (changes: readonly NamedPantryChange[], words: Words): De
 /** What the conversation has shown: a note's words, a suggestion's dish and Silpo's product names. */
 export interface Shown {
   readonly products: ReadonlyMap<SilpoProductId, string>
+  /** Price and pack of the products whose cards were shown. */
+  readonly offers: ReadonlyMap<SilpoProductId, ProductOffer>
   readonly notes: ReadonlyMap<KitchenNoteId, string>
   readonly suggestions: ReadonlyMap<ChatCardId, string>
 }
@@ -278,7 +299,8 @@ export const describeChange = (
   change: ProposedChange,
   known: Known,
   shown: Shown,
-  words: Words
+  words: Words,
+  preview: Option.Option<CartPreview> = Option.none()
 ): Option.Option<Description> => {
   const { t, locale } = words
   const proposal = t.chat.proposal
@@ -326,7 +348,7 @@ export const describeChange = (
       return Option.flatMap(current, (list) => describeList(list, items, words))
     }
     case "silpo_sync_cart":
-      return describeCart(change.input, known.matches, shown, words)
+      return describeCart(change.input, knownProducts(known.matches, shown, preview), words)
     case "update_kitchen_notes":
       return describeNote(change.input.change, shown.notes, words)
     case "import_recipe_from_url":

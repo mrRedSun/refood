@@ -47,7 +47,36 @@ describe("a proposed cart change in Telegram", () => {
     const offer = offerOf(action, [{ id: ChatCardId.make("00000000-0000-4000-8000-000000000001"), card: named }], "en")
 
     assert.strictEqual(offer._tag, "Listed")
-    assert.include(JSON.stringify(offer), "• Black tea × 2")
+    assert.include(JSON.stringify(offer), "• Black tea — 2")
+  })
+
+  it("lists amount, price and total, by the piece and by weight", () => {
+    const cart = {
+      products: [
+        {
+          productId: SilpoProductId.make("tea"),
+          title: "Black tea",
+          offer: { weighted: false, price: 45, inStock: true },
+          inCart: 0
+        },
+        {
+          productId: SilpoProductId.make("apples"),
+          title: "Apples",
+          offer: { weighted: true, price: 60, inStock: true },
+          inCart: 1
+        }
+      ]
+    }
+    const items = [
+      { productId: "tea", quantity: 2 },
+      { productId: "apples", quantity: 0.5 }
+    ]
+    const offer = offerOf({ tool: "silpo_sync_cart", input: { items, mode: "set" } }, [], "en", cart)
+    const text = offer._tag === "Listed" ? offer.text : ""
+
+    assert.include(text, "• add “Black tea” — 2 pcs × UAH\u00a045.00 = UAH\u00a090.00")
+    assert.include(text, "• Apples — 1 kg → 0.5 kg × UAH\u00a060.00 per kg = UAH\u00a030.00")
+    assert.include(text, "≈ UAH\u00a0120.00")
   })
 
   it("gets no button while a product has no name", () => {

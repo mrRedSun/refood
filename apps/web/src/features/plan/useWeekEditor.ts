@@ -1,7 +1,7 @@
 import type { AgentCheckpointId, MealSlot, SlotWrite } from "@refood/domain"
 import type { Effect } from "effect"
 import { useState } from "react"
-import type { SlotError, Week } from "../../api/planApi.ts"
+import type { CopyError, SlotError, Week } from "../../api/planApi.ts"
 import { outcomeOf } from "../../api/remote.ts"
 import { useRun } from "../../api/Run.tsx"
 import { withApi, type WebApiShape } from "../../api/WebApi.ts"
@@ -9,6 +9,7 @@ import { useNotices } from "../../app/Notices.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { useChangeNotice } from "../undo/useChangeNotice.ts"
 import type { Target } from "./SlotSheet.tsx"
+import { addWeeks } from "./week.ts"
 
 export interface BatchControl {
   readonly open: boolean
@@ -16,20 +17,17 @@ export interface BatchControl {
 }
 
 /** Changes to one week's meals, each with its Undo, and the dialog that is open for one. */
-export const useWeekEditor = (week: Week, reload: () => void, batch?: BatchControl) => {
+export const useWeekEditor = (week: Week, reload: () => void, batch: BatchControl) => {
   const { t } = useI18n()
   const run = useRun()
   const { notify } = useNotices()
   const changed = useChangeNotice()
   const [target, setTarget] = useState<Target | undefined>(undefined)
-  const [ownBatching, setOwnBatching] = useState(false)
   const [saving, setSaving] = useState(false)
-  const batching = batch?.open ?? ownBatching
-  const setBatching = batch?.setOpen ?? setOwnBatching
 
-  const write = (
-    call: (api: WebApiShape) => Effect.Effect<{ readonly checkpointId: AgentCheckpointId }, SlotError>,
-    message: string
+  const write = <A extends { readonly checkpointId: AgentCheckpointId }>(
+    call: (api: WebApiShape) => Effect.Effect<A, SlotError | CopyError>,
+    done: (value: A) => string
   ) => {
     setSaving(true)
     void run(withApi(call)).then((exit) => {
@@ -37,13 +35,20 @@ export const useWeekEditor = (week: Week, reload: () => void, batch?: BatchContr
       const outcome = outcomeOf(exit)
       if (outcome._tag === "Ok") {
         setTarget(undefined)
-        setBatching(false)
-        changed(message, outcome.value.checkpointId, reload)
+        batch.setOpen(false)
+        changed(done(outcome.value), outcome.value.checkpointId, reload)
       } else if (outcome._tag === "Err" && outcome.error._tag === "RevisionConflict") {
         setTarget(undefined)
         notify(t.plan.conflict)
       } else {
-        notify(t.plan.saveFailed)
+        const tag = outcome._tag === "Err" ? outcome.error._tag : undefined
+        notify(
+          tag === "PlanNotFound"
+            ? t.plan.nothingLastWeek
+            : tag === "WeekNotEmpty"
+              ? t.plan.weekNotEmpty
+              : t.plan.saveFailed
+        )
       }
       reload()
     })
@@ -52,16 +57,26 @@ export const useWeekEditor = (week: Week, reload: () => void, batch?: BatchContr
   return {
     target,
     setTarget,
-    batching,
-    setBatching: (open: boolean) => {
-      setBatching(open)
-    },
+    batching: batch.open,
+    setBatching: batch.setOpen,
     saving,
     save: (slotWrite: SlotWrite) => {
-      write((api) => api.putSlots(week, slotWrite), t.plan.saved)
+      write(
+        (api) => api.putSlots(week, slotWrite),
+        () => t.plan.saved
+      )
     },
     clear: (slot: MealSlot) => {
-      write((api) => api.removeSlot(week, slot.id, slot.version), t.plan.cleared)
+      write(
+        (api) => api.removeSlot(week, slot.id, slot.version),
+        () => t.plan.cleared
+      )
+    },
+    copyLastWeek: () => {
+      write(
+        (api) => api.copyWeek(addWeeks(week, -1), week),
+        ({ skipped }) => (skipped.length === 0 ? t.plan.copied : t.plan.copiedSkipping(skipped.length))
+      )
     }
   }
 }

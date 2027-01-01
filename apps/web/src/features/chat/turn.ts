@@ -10,8 +10,9 @@ import {
   type ProposedAction,
   type RecipeId,
   type DishChange,
-  type StandingChange,
-  waitingProposals
+  waitingProposals,
+  type CartPreview,
+  type StandingChange
 } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { readyToUndo, undoStateOfStanding, type UndoState } from "../undo/undo.ts"
@@ -49,6 +50,8 @@ export interface Recorded {
 export type ProposalStatus = "open" | "applying" | "applied" | "failed"
 
 export interface Proposal {
+  /** What a cart change showed of its products when it was proposed. */
+  readonly cart: Option.Option<CartPreview>
   readonly action: ProposedAction
   /** The card that keeps it, which a tap names; none when it was not kept. */
   readonly cardId: Option.Option<ChatCardId>
@@ -220,9 +223,15 @@ const attributed = (turn: AgentTurn, cardId: ChatCardId): AgentTurn["shownBy"] =
 }
 
 /** A proposal nobody has tapped. */
-const offered = (action: ProposedAction, cardId: Option.Option<ChatCardId>, restored = false): Proposal => ({
+const offered = (
+  action: ProposedAction,
+  cardId: Option.Option<ChatCardId>,
+  cart: CartPreview | undefined,
+  restored = false
+): Proposal => ({
   action,
   cardId,
+  cart: Option.fromUndefinedOr(cart),
   restored,
   status: "open",
   tapped: Option.none(),
@@ -264,7 +273,7 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
     case "Proposal":
       return {
         ...turn,
-        proposals: [...turn.proposals, offered(event.action, Option.fromUndefinedOr(event.cardId))]
+        proposals: [...turn.proposals, offered(event.action, Option.fromUndefinedOr(event.cardId), event.cart)]
       }
     case "Checkpoint":
       return { ...turn, recorded: Option.some({ checkpointId: event.checkpointId, undo: readyToUndo }) }
@@ -397,8 +406,13 @@ const recordedOf = (change: StandingChange): Recorded => ({
 })
 
 /** A proposal tapped before the thread was read back, with the Undo of the call it ran. */
-const appliedBefore = (action: ProposedAction, cardId: ChatCardId, change: StandingChange): Proposal => ({
-  ...offered(action, Option.some(cardId), true),
+const appliedBefore = (
+  action: ProposedAction,
+  cardId: ChatCardId,
+  cart: CartPreview | undefined,
+  change: StandingChange
+): Proposal => ({
+  ...offered(action, Option.some(cardId), cart, true),
   status: "applied",
   recorded: Option.some(recordedOf(change))
 })
@@ -434,9 +448,9 @@ const loaded = (messages: readonly ChatHistoryMessage[]): Conversation => {
     const proposals = message.cards.flatMap(({ card, id }): readonly Proposal[] => {
       if (card._tag !== "Proposal") return []
       const still = waiting.find((proposal) => proposal.message === key && proposal.cardId === id)
-      if (still !== undefined) return [offered(still.action, Option.some(id), true)]
+      if (still !== undefined) return [offered(still.action, Option.some(id), still.cart, true)]
       const call = message.changes.find((change) => change.of._tag === "Applied" && change.of.cardId === id)
-      return call === undefined ? [] : [appliedBefore(card.action, id, call)]
+      return call === undefined ? [] : [appliedBefore(card.action, id, card.cart, call)]
     })
     return {
       _tag: "Agent",
