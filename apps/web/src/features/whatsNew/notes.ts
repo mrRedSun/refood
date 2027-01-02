@@ -39,6 +39,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "fixed",
+    "photo-labels-and-desktop-cooking",
+    "Labels and buttons on a dish's photo in the plan stay readable on light photos, and cooking on a computer shows your theme's picture.",
+    "Підписи й кнопки на фото страви в плані добре видно й на світлих фото, а готування на комп’ютері показує картинку вашої теми."
+  ),
+  note(
+    "2027-01-02",
+    "fixed",
     "answers-run-on",
     "The chef finishes an answer even when you leave the app or lose the connection, and it is there when you come back.",
     "Шеф завершує відповідь, навіть якщо ви вийшли із застосунку чи зник зв’язок, і вона чекатиме на вас, коли повернетеся."

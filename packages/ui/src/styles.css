@@ -293,7 +293,7 @@
 /* A dish with no photo: its colour, lit from the top corner like the glass around it. */
 @utility dish-sheen {
   background-image:
-    radial-gradient(120% 90% at 22% 8%, var(--rf-color-photo-button), transparent 58%),
+    radial-gradient(120% 90% at 22% 8%, var(--rf-color-photo-rim), transparent 58%),
     linear-gradient(to bottom, transparent 45%, var(--rf-color-scrim));
 }
 

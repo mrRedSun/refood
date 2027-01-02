@@ -15,6 +15,7 @@ import {
   relativeLuminance,
   materialTokens,
   nonTextPairs,
+  photoColors,
   shadowTokens,
   sharedVariables,
   textPairs,
@@ -103,6 +104,12 @@ describe("theme tokens", () => {
         expect(luminance, colour).toBeLessThanOrEqual(high)
       }
     })
+  })
+
+  // A label or a button on a photo carries white text and icons, over whatever the photo is.
+  it.each(["#ffffff", "#000000", "#808080"])("reads on-photo on photo-button over a %s photo", (photo) => {
+    const seen = composite(photoColors["photo-button"], photo) ?? ""
+    expect(contrastRatio(photoColors["on-photo"], seen) ?? 0, seen).toBeGreaterThanOrEqual(4.5)
   })
 
   it("composites a translucent fill over a colour", () => {
