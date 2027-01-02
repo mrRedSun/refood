@@ -99,6 +99,7 @@ export interface Messages {
   readonly doneWhen: (sign: string) => string
   readonly hob: Readonly<Record<HobLevel, string>>
   readonly oven: (celsius: number) => string
+  readonly airFryer: (celsius: number) => string
   readonly photoCredit: (credit: string) => string
   readonly save: string
   readonly recipeList: string
@@ -285,6 +286,7 @@ const en: Messages = {
     high: "high heat"
   },
   oven: (celsius) => `oven ${celsius.toString()} °C`,
+  airFryer: (celsius) => `air fryer ${celsius.toString()} °C`,
   photoCredit: (credit) => `Photo: ${credit}`,
   save: "Save recipe",
   recipeList: "Recipes",
@@ -442,6 +444,7 @@ const uk: Messages = {
     high: "сильний вогонь"
   },
   oven: (celsius) => `духовка ${celsius.toString()} °C`,
+  airFryer: (celsius) => `аерогриль ${celsius.toString()} °C`,
   photoCredit: (credit) => `Фото: ${credit}`,
   save: "Зберегти рецепт",
   recipeList: "Рецепти",

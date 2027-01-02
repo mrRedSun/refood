@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
-import { ChatCardId, IsoDate, MealPrepId, MediaId, SilpoProductId, ToolCard } from "@refood/domain"
-import { Option } from "effect"
-import { cardText, offerOf, photoCaption, searchesText } from "../src/Card.ts"
+import { ChatCardId, IsoDate, MealPrepId, MediaId, RecipeContent, SilpoProductId, ToolCard } from "@refood/domain"
+import { Option, Schema } from "effect"
+import { cardText, offerOf, photoCaption, renderRecipeMessages, searchesText } from "../src/Card.ts"
 
 const product = (title: string) => ({
   productId: SilpoProductId.make(title),
@@ -125,5 +125,27 @@ describe("the caption of a Pixabay photo", () => {
       caption,
       '<b>Borscht</b>\nФото: Invented &lt;Photographer&gt; · <a href="https://pixabay.com/photos/invented-11/?a=1&amp;b=2">Pixabay</a>'
     )
+  })
+})
+
+describe("a Recipe's steps in Telegram", () => {
+  const withHeat = (heat: object) =>
+    Schema.decodeUnknownSync(RecipeContent)({
+      title: "Крильця",
+      locale: "uk",
+      servings: 2,
+      ingredients: [
+        { name: "Крильця", amount: { quantity: 600, unit: "g" }, confidence: null, grams: null, nutrition: null }
+      ],
+      steps: [{ text: "Запекти крильця.", timerSeconds: 1200, heat }]
+    })
+
+  it("name the air fryer, and the oven and the hob as before", () => {
+    const shown = (heat: object, locale: "en" | "uk") =>
+      renderRecipeMessages(withHeat(heat), locale, () => Option.none()).join("\n")
+    assert.include(shown({ _tag: "Oven", celsius: 200, appliance: "airFryer" }, "uk"), "аерогриль 200 °C")
+    assert.include(shown({ _tag: "Oven", celsius: 200, appliance: "airFryer" }, "en"), "air fryer 200 °C")
+    assert.include(shown({ _tag: "Oven", celsius: 180 }, "uk"), "духовка 180 °C")
+    assert.notInclude(shown({ _tag: "Oven", celsius: 180 }, "uk"), "аерогриль")
   })
 })

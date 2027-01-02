@@ -326,6 +326,7 @@ export const kitchenUk: KitchenStrings = {
       high: "сильний вогонь"
     },
     oven: (celsius) => `духовка ${String(celsius)} °C`,
+    airFryer: (celsius) => `аерогриль ${String(celsius)} °C`,
     details: {
       description: "Опис",
       prepMinutes: "Підготовка, хв",

@@ -45,12 +45,25 @@ export const Ingredient = Schema.Struct({
 })
 export type Ingredient = typeof Ingredient.Type
 
-/** The heat a step is cooked at. */
+/**
+ * The heat a step is cooked at. An air fryer is an `Oven` with its `appliance`, so content written
+ * with one still reads, as an oven, where that key is not known.
+ */
 export const Heat = Schema.TaggedUnion({
   Hob: { level: Schema.Literals(["low", "mediumLow", "medium", "mediumHigh", "high"]) },
-  Oven: { celsius: Schema.Int.check(Schema.isBetween({ minimum: 30, maximum: 300 })) }
+  Oven: {
+    celsius: Schema.Int.check(Schema.isBetween({ minimum: 30, maximum: 300 })),
+    appliance: Schema.optionalKey(
+      Schema.Literals(["airFryer"]).annotate({
+        description: "airFryer when the step cooks in an air fryer; left out for an oven"
+      })
+    )
+  }
 })
 export type Heat = typeof Heat.Type
+
+/** Whether a step cooks in an air fryer. */
+export const inAirFryer = (heat: Heat | undefined): boolean => heat?._tag === "Oven" && heat.appliance === "airFryer"
 
 /**
  * One ingredient that goes in at a step. `ingredient` is its position in the Recipe's

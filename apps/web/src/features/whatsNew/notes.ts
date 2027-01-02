@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "fixed",
+    "air-fryer-steps",
+    "Steps cooked in an air fryer now say air fryer and its temperature, not oven.",
+    "Кроки в аерогрилі тепер показують аерогриль і його температуру, а не духовку."
+  ),
+  note(
+    "2027-01-02",
     "new",
     "chef-week-one-tap",
     "Ask the chef for a week of meals, leave out what you don't want, and fill your plan with one tap.",
