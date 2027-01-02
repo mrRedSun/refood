@@ -14,6 +14,13 @@ const ids = {
   otherPlan: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a55"
 }
 
+/** Takes 0022 back, for a test that runs the migrations again from before it. */
+const dropMealPreps = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`DROP TABLE meal_preps, meal_prep_revisions CASCADE`
+  yield* sql`DROP FUNCTION meal_prep_revisions_append_only`
+})
+
 describe.skipIf(!hasTestDatabase)("migrations", () => {
   layer(TestDatabase)((it) => {
     it.effect("create every table from an empty database", () =>
@@ -47,6 +54,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
             "mcp_codes",
             "mcp_grants",
             "mcp_tokens",
+            "meal_prep_revisions",
+            "meal_preps",
             "meal_slots",
             "media",
             "member_avatars",
@@ -140,6 +149,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         yield* sql`ALTER TABLE recipe_revisions DROP COLUMN origin CASCADE`
         yield* sql`ALTER TABLE meal_slots DROP COLUMN eaten_by, DROP COLUMN state, DROP COLUMN eaten, DROP COLUMN reserved`
         yield* sql`DROP TABLE chef_model`
+        yield* dropMealPreps
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 12`
         assert.deepStrictEqual(yield* migrate, [
           [12, "pantry"],
@@ -151,7 +161,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [18, "recipe_origins"],
           [19, "meal_slot_eaters"],
           [20, "chef_model"],
-          [21, "meal_states"]
+          [21, "meal_states"],
+          [22, "meal_preps"]
         ])
       })
     )
@@ -170,6 +181,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         yield* sql`ALTER TABLE meal_slots DROP COLUMN eaten_by, DROP COLUMN state, DROP COLUMN eaten, DROP COLUMN reserved`
         yield* sql`ALTER TABLE pantry_items DROP COLUMN home_made`
         yield* sql`DROP TABLE chef_model`
+        yield* dropMealPreps
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 18`
         yield* sql.withTransaction(
           Effect.gen(function* () {
@@ -207,7 +219,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [18, "recipe_origins"],
           [19, "meal_slot_eaters"],
           [20, "chef_model"],
-          [21, "meal_states"]
+          [21, "meal_states"],
+          [22, "meal_preps"]
         ])
         const origins = yield* sql<{ id: string; origin: string | null }>`
           SELECT id, origin FROM recipe_revisions WHERE id IN (${saved.revision}, ${ids.revision}) ORDER BY id
@@ -233,6 +246,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         yield* sql`ALTER TABLE meal_slots DROP COLUMN eaten_by, DROP COLUMN state, DROP COLUMN eaten, DROP COLUMN reserved`
         yield* sql`ALTER TABLE pantry_items DROP COLUMN home_made`
         yield* sql`DROP TABLE chef_model`
+        yield* dropMealPreps
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 19`
         yield* sql`
           INSERT INTO meal_slots (id, weekly_plan_id, day, meal, recipe_id, servings, version)
@@ -241,7 +255,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         assert.deepStrictEqual(yield* migrate, [
           [19, "meal_slot_eaters"],
           [20, "chef_model"],
-          [21, "meal_states"]
+          [21, "meal_states"],
+          [22, "meal_preps"]
         ])
         const rows = yield* sql<{ day: number; meal: string; servings: number; version: number; everyone: boolean }>`
           SELECT day, meal, servings, version, eaten_by IS NULL AS everyone FROM meal_slots WHERE id = ${slot}
@@ -262,6 +277,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         const item = "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a81"
         yield* sql`ALTER TABLE meal_slots DROP COLUMN state, DROP COLUMN eaten, DROP COLUMN reserved`
         yield* sql`ALTER TABLE pantry_items DROP COLUMN home_made`
+        yield* dropMealPreps
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 21`
         yield* sql`
           INSERT INTO meal_slots (id, weekly_plan_id, day, meal, recipe_id, servings, eaten_by, version)
@@ -271,7 +287,10 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           INSERT INTO pantry_items (id, household_id, name, place, quantity, unit, version)
           VALUES (${item}, ${ids.household}, 'Rice', 'pantry', 500, 'g', 2)
         `
-        assert.deepStrictEqual(yield* migrate, [[21, "meal_states"]])
+        assert.deepStrictEqual(yield* migrate, [
+          [21, "meal_states"],
+          [22, "meal_preps"]
+        ])
         assert.deepStrictEqual(
           yield* sql`SELECT day, meal, servings, version, state, eaten, reserved FROM meal_slots WHERE id = ${slot}`,
           [{ day: 2, meal: "dinner", servings: 3, version: 4, state: null, eaten: false, reserved: [] }]
@@ -298,6 +317,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         yield* sql`DROP TABLE chef_model`
         yield* sql`ALTER TABLE meal_slots DROP COLUMN state, DROP COLUMN eaten, DROP COLUMN reserved`
         yield* sql`ALTER TABLE pantry_items DROP COLUMN home_made`
+        yield* dropMealPreps
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 20`
         const everything = Effect.all(
           ["households", "members", "recipes", "recipe_revisions", "weekly_plans", "chat_messages"].map((table) =>
@@ -309,7 +329,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
 
         assert.deepStrictEqual(yield* migrate, [
           [20, "chef_model"],
-          [21, "meal_states"]
+          [21, "meal_states"],
+          [22, "meal_preps"]
         ])
 
         assert.deepStrictEqual(yield* everything, before)
@@ -325,6 +346,53 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           assert.strictEqual((yield* Effect.flip(refused))._tag, "SqlError")
         }
         yield* sql`DELETE FROM chef_model`
+      })
+    )
+
+    it.effect("add MealPreps to a database with data, which stays as it was", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* dropMealPreps
+        yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 22`
+        const everything = Effect.all(
+          [
+            "households",
+            "members",
+            "recipes",
+            "recipe_revisions",
+            "weekly_plans",
+            "agent_checkpoints",
+            "checkpoint_entries"
+          ].map((table) => sql.unsafe<{ row: string }>(`SELECT t::text AS row FROM ${table} t ORDER BY 1`))
+        )
+        const before = yield* everything
+        assert.isTrue(before.every((rows) => rows.length > 0))
+        assert.deepStrictEqual(yield* migrate, [[22, "meal_preps"]])
+        assert.deepStrictEqual(yield* everything, before)
+
+        const prep = "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a90"
+        const revision = "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a91"
+        yield* sql.withTransaction(
+          Effect.gen(function* () {
+            yield* sql`
+              INSERT INTO meal_preps (id, household_id, cook_on, current_revision_id)
+              VALUES (${prep}, ${ids.household}, '2027-01-03', ${revision})
+            `
+            yield* sql`
+              INSERT INTO meal_prep_revisions (id, meal_prep_id, number, content, covers, author_id, origin)
+              VALUES (${revision}, ${prep}, 1, '{}', '[]', ${ids.member}, 'chef')
+            `
+          })
+        )
+        for (const refused of [
+          sql`UPDATE meal_prep_revisions SET content = '{"title": "x"}' WHERE id = ${revision}`,
+          sql`UPDATE meal_prep_revisions SET content = NULL, purged_at = now() WHERE id = ${revision}`,
+          sql`DELETE FROM meal_prep_revisions WHERE id = ${revision}`,
+          sql`UPDATE meal_preps SET finished = '{}' WHERE id = ${prep}`
+        ]) {
+          assert.strictEqual((yield* Effect.flip(refused))._tag, "SqlError")
+        }
+        yield* sql`UPDATE meal_prep_revisions SET content = NULL, covers = NULL, purged_at = now() WHERE id = ${revision}`
       })
     )
 

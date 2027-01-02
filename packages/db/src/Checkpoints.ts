@@ -7,6 +7,7 @@ import {
   CheckpointEntry,
   CheckpointNotUndoable,
   CheckpointState,
+  MealPrepId,
   MemberId,
   planUndo,
   RecipeId,
@@ -19,6 +20,7 @@ import { appendEntry, type Change } from "./Entries.ts"
 import { NotFound, UndoWindowPassed } from "./Errors.ts"
 import { restoreHousehold } from "./Households.ts"
 import { restoreKitchenNote } from "./KitchenNotes.ts"
+import { lockMealPreps, restoreMealPrep } from "./MealPreps.ts"
 import { lockPantry, restorePantryItem } from "./Pantry.ts"
 import { restoreMealSlot, restoreWeeklyPlan } from "./Plans.ts"
 import { restoreRecipe } from "./Recipes.ts"
@@ -54,12 +56,13 @@ const CheckpointRow = Schema.Struct({
 /** The order in which undo locks aggregates of each kind, matching the order writes take them. */
 const lockRank: Record<AggregateRef["kind"], number> = {
   Household: 0,
-  WeeklyPlan: 1,
-  Recipe: 2,
-  MealSlot: 3,
-  ShoppingList: 4,
-  KitchenNote: 5,
-  PantryItem: 6
+  MealPrep: 1,
+  WeeklyPlan: 2,
+  Recipe: 3,
+  MealSlot: 4,
+  ShoppingList: 5,
+  KitchenNote: 6,
+  PantryItem: 7
 }
 
 export class CheckpointRepository extends Context.Service<
@@ -109,7 +112,8 @@ const tableOf: Record<AggregateRef["kind"], string> = {
   ShoppingList: "shopping_lists",
   KitchenNote: "kitchen_notes",
   Household: "households",
-  PantryItem: "pantry_items"
+  PantryItem: "pantry_items",
+  MealPrep: "meal_preps"
 }
 
 /** A `CheckpointRepository` for the `HouseholdScope` in context, which it captures. */
@@ -288,6 +292,8 @@ export const makeCheckpointRepository = Effect.gen(function* () {
         return restoreHousehold(ref.id, before, basedOn)
       case "PantryItem":
         return restorePantryItem(ref.id, before, basedOn)
+      case "MealPrep":
+        return restoreMealPrep(MealPrepId.make(ref.id), before, basedOn)
     }
   }
 
@@ -331,6 +337,9 @@ export const makeCheckpointRepository = Effect.gen(function* () {
           const keyOf = (entry: (typeof entries)[number]) => `${String(lockRank[entry.ref.kind])}:${entry.ref.id}`
           const lockOrder = [...entries].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0))
           let pantryLocked = false
+          if (entries.some((entry) => entry.ref.kind === "MealPrep")) {
+            yield* lockMealPreps
+          }
           for (const entry of lockOrder) {
             // Before the first item, as every writer of the Pantry does.
             if (entry.ref.kind === "PantryItem" && !pantryLocked) {
