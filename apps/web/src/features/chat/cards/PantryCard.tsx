@@ -30,7 +30,7 @@ const useStockText = () => {
   return { amount, stock, figure }
 }
 
-const ChangeRow = ({ change }: { readonly change: PantryLineChange }) => {
+const ChangeRow = ({ change, corrected }: { readonly change: PantryLineChange; readonly corrected: boolean }) => {
   const { t } = useI18n()
   const words = t.chatCards.pantry
   const { amount, stock, figure: shownStock } = useStockText()
@@ -64,7 +64,9 @@ const ChangeRow = ({ change }: { readonly change: PantryLineChange }) => {
     }
   }
   const { name, figure, notes } = line()
-  const kind = pantryChangeKind(change)
+  const told = pantryChangeKind(change)
+  // A corrected amount says nothing of food used or bought.
+  const kind = corrected && change._tag === "Changed" ? "set" : told
   return (
     <li className="flex min-h-11 flex-wrap items-baseline gap-x-3 border-t border-border py-2">
       <span className="min-w-0 flex-1 basis-40">
@@ -84,19 +86,39 @@ const ChangeRow = ({ change }: { readonly change: PantryLineChange }) => {
   )
 }
 
-const Changes = ({ changes }: { readonly changes: readonly PantryLineChange[] }) => {
+export const PantryChanges = ({
+  changes,
+  summary,
+  action,
+  corrected = false,
+  children
+}: {
+  readonly changes: readonly PantryLineChange[]
+  /** The amounts were set to what was seen, so a changed line reads as changed. */
+  readonly corrected?: boolean
+  /** In place of how many there are. */
+  readonly summary?: string
+  readonly action?: ReactNode
+  readonly children?: ReactNode
+}) => {
   const { t } = useI18n()
   const words = t.chatCards.pantry
   const { shown, toggle } = useCapped(changes, 10)
   return (
-    <CardSection title={words.changed} summary={words.count(changes.length)} className="max-w-[68ch]">
+    <CardSection
+      title={words.changed}
+      summary={summary ?? words.count(changes.length)}
+      action={action}
+      className="max-w-[68ch]"
+    >
       <ul>
         {shown.map((change, index) => (
           // A card never changes, so a line's place in it identifies it.
-          <ChangeRow key={index} change={change} />
+          <ChangeRow key={index} change={change} corrected={corrected} />
         ))}
       </ul>
       {toggle}
+      {children}
     </CardSection>
   )
 }
@@ -135,4 +157,4 @@ const Contents = ({ items }: { readonly items: readonly PantryLine[] }) => {
 
 /** What the chef changed in the Pantry, or what it read there, as it was at that moment. */
 export const PantryCard = ({ card }: { readonly card: Card }) =>
-  card.shows._tag === "Changes" ? <Changes changes={card.shows.changes} /> : <Contents items={card.shows.items} />
+  card.shows._tag === "Changes" ? <PantryChanges changes={card.shows.changes} /> : <Contents items={card.shows.items} />

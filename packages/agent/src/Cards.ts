@@ -2,6 +2,7 @@ import {
   type AgentEvent,
   ChatCard,
   ChatCardId,
+  mergeProposals,
   type RecipeContent,
   type RecipeId,
   type RecipeImage,
@@ -31,6 +32,9 @@ export const cardSubject = (card: ToolCard): Option.Option<string> => {
       return card.shows._tag === "Contents" ? Option.some("Pantry") : Option.none()
     case "CartNames":
       return Option.some("CartNames")
+    // The photos of one message make one card.
+    case "PantryPhoto":
+      return Option.some("PantryPhoto")
     case "Proposal":
     case "Suggestion":
     case "RecipeList":
@@ -40,8 +44,14 @@ export const cardSubject = (card: ToolCard): Option.Option<string> => {
   }
 }
 
-/** The cart's names add up over a turn: a button may need any product that any of them named. */
-const withNamed = (before: ToolCard | undefined, next: ToolCard): ToolCard => {
+/**
+ * What adds up over a turn: the cart's names, since a button may need any product that any of them
+ * named, and what the photos of one message show.
+ */
+const joined = (before: ToolCard | undefined, next: ToolCard): ToolCard => {
+  if (before?._tag === "PantryPhoto" && next._tag === "PantryPhoto") {
+    return { ...next, proposal: mergeProposals(before.proposal, next.proposal) }
+  }
   if (before?._tag !== "CartNames" || next._tag !== "CartNames") return next
   const products = new Map([...before.products, ...next.products].map((product) => [product.productId, product]))
   return { ...next, products: [...products.values()] }
@@ -68,7 +78,7 @@ export const makeTurnCards = () => {
     if (Option.isSome(subject)) {
       subjects.set(subject.value, id)
     }
-    return ChatCard.make({ id, card: withNamed(cards.get(id)?.card, card) })
+    return ChatCard.make({ id, card: joined(cards.get(id)?.card, card) })
   }
   /** Shows a card now. `placeholder` is an id a client already holds a place under. */
   const put = (card: ToolCard, placeholder: Option.Option<ChatCardId> = Option.none()): ChatCard => {

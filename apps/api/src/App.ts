@@ -17,6 +17,8 @@ import {
   ChatPhotoRepository,
   ChatThreadRepositoryLive,
   ChatThreadStoreLive,
+  ChefModelRepositoryLive,
+  ChefModelSourceLive,
   DatabaseLive,
   HouseholdContextSourceLive,
   HouseholdRepositoryLive,
@@ -30,6 +32,7 @@ import {
   PhotoSourcePausesLive,
   SessionRepositoryLive,
   SignInAttemptRepositoryLive,
+  PantryPhotoStoreLive,
   SuggestionStoreLive,
   TelegramLinkRepositoryLive
 } from "@refood/db"
@@ -128,12 +131,15 @@ const repositoriesWith = (media: ReturnType<typeof mediaWith>) =>
     TelegramLinkRepositoryLive,
     ChatThreadStoreLive,
     ChatThreadRepositoryLive,
+    ChefModelRepositoryLive,
+    ChefModelSourceLive,
     HouseholdContextSourceLive,
     ImportJobStoreLive,
     RecipeAccess.layer,
     TranslationCacheAccess.layer,
     SilpoLive,
     SuggestionStoreLive,
+    PantryPhotoStoreLive,
     KnownFoodsLive,
     Layer.mergeAll(DishPhotosLive, PhotoRetries, RecipePhotos.layer).pipe(
       Layer.provide([media, MediaSettingsLive, PhotoLookupStoreLive])
@@ -199,10 +205,10 @@ const ModelFeatures = Layer.mergeAll(
   RecipeTranslations.layer.pipe(Layer.provideMerge(TranslationLimiter.layer), Layer.provideMerge(RecipeTranslatorLive))
 )
 
-/** The chef, on the engine `REFOOD_CHEF_ENGINE` names. */
-const ChefLive = AgentRuntime.layer.pipe(
-  Layer.provide([ChefEngineSettings.layer.pipe(Layer.provide(NodeFileSystem.layer)), ClaudeCode.layer])
-)
+/** The engine `REFOOD_CHEF_ENGINE` names. The chef runs on it, and the model settings say so. */
+const ChefEngineLive = ChefEngineSettings.layer.pipe(Layer.provide(NodeFileSystem.layer))
+
+const ChefLive = AgentRuntime.layer.pipe(Layer.provide(ClaudeCode.layer))
 
 /**
  * The services behind `AppRoutes`: Postgres from `DATABASE_URL` (migrated first), the OIDC client,
@@ -213,6 +219,7 @@ const ChefLive = AgentRuntime.layer.pipe(
 export const servicesWith = <E>(parts: ServiceParts<E>) => {
   const media = mediaWith(parts.photoHttp)
   return Layer.merge(ChefLive, PantryTeller.layer).pipe(
+    Layer.provideMerge(ChefEngineLive),
     Layer.provideMerge(McpTools.layer),
     Layer.provideMerge(probesWith(parts.silpoHttp).pipe(Layer.provide([parts.probeHttp, ModelProviderSettings.layer]))),
     Layer.provideMerge(ModelFeatures),

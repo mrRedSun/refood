@@ -113,7 +113,11 @@ describe("a turn over the provider", () => {
     Effect.gen(function* () {
       const { events } = yield* turn(sse(chunk({ content: "First, chop" }, "length")))
 
-      assert.deepStrictEqual(events, [{ _tag: "TextDelta", text: "First, chop" }, incomplete])
+      assert.deepStrictEqual(events, [
+        { _tag: "TextDelta", text: "First, " },
+        { _tag: "TextDelta", text: "chop" },
+        incomplete
+      ])
     })
   )
 

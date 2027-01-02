@@ -1,4 +1,5 @@
-import { ChatPhotoRepository, FoodEstimateStore, PhotoLookupStore } from "@refood/db"
+import { ChefEngineSettings } from "@refood/agent"
+import { ChatPhotoRepository, ChefModelRepository, FoodEstimateStore, PhotoLookupStore } from "@refood/db"
 import { DishPhotos, KnownFoods, ProductMatcher, referenceFoods } from "@refood/domain"
 import { GuardedFetch, PhotoSearch } from "@refood/importer"
 import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
@@ -161,6 +162,15 @@ export const UnusedFoods = Layer.mergeAll(
   })
 )
 
+// `e2e/chefModel.test.ts` runs the model settings against Postgres.
+export const UnusedChefModel = Layer.mergeAll(
+  ChefEngineSettings.openCode,
+  Layer.succeed(ChefModelRepository, {
+    chosen: Effect.die(new Error("The chef model is not part of this test")),
+    choose: () => Effect.die(new Error("The chef model is not part of this test"))
+  })
+)
+
 export const UnusedPlanning = Layer.mergeAll(
   Layer.succeed(
     PlanningAccess,
@@ -201,7 +211,8 @@ const testServices = (
     HttpServer.layerServices,
     Faults.layer,
     Layer.succeed(Probes, []),
-    UnusedFoods
+    UnusedFoods,
+    UnusedChefModel
   )
   return Layer.provideMerge(TestTools, services)
 }

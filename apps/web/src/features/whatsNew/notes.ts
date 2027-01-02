@@ -24,6 +24,27 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "better",
+    "chef-one-voice",
+    "The chef's Ukrainian is cleaner: one way of addressing you, fewer odd words and no weekday that does not match its date.",
+    "Шеф пише кращою українською: завжди звертається до вас однаково, рідше помиляється в словах і не плутає днів тижня."
+  ),
+  note(
+    "2027-01-02",
+    "new",
+    "pantry-from-photo",
+    "Send the chef a photo of your fridge, shopping or receipt, check what would change in the Pantry, and apply it with one tap.",
+    "Надішліть шефу фото холодильника, покупок чи чека: перевірте, що зміниться в коморі, і застосуйте одним дотиком."
+  ),
+  note(
+    "2027-01-02",
+    "new",
+    "chef-model",
+    "If you run the server, pick the chef's Claude model and how hard it thinks, under Chef in Profile.",
+    "Якщо сервер ваш, виберіть у профілі в розділі «Шеф» модель Claude і наскільки ретельно вона думає."
+  ),
+  note(
+    "2027-01-02",
     "new",
     "meals-cooked-ahead",
     "Tell the chef what you've already cooked, prepped or frozen, and the shopping list stops asking for what you no longer need.",
@@ -48,7 +69,7 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "new",
     "kitchen-notes-edit",
     "You can now add and edit kitchen notes in Profile yourself, and each one shows who added it and when.",
-    "Тепер нотатки кухні можна самим додавати й змінювати в профілі, і біля кожної видно, хто й коли її додав."
+    "Тепер кухонні нотатки можна додавати й змінювати в профілі, і біля кожної видно, хто й коли її додав."
   ),
   note(
     "2027-01-02",
@@ -62,7 +83,7 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "better",
     "cart-change-details",
     "Before a Silpo cart change, open it to see each product with its photo, price, amount and an estimated total.",
-    "Перед зміною кошика Сільпо відкрийте її: кожен товар із фото, ціною й кількістю та орієнтовна сума."
+    "Перш ніж підтвердити зміну кошика Сільпо, відкрийте її: там видно фото, ціну й кількість кожного товару та орієнтовну суму."
   ),
   note(
     "2027-01-01",
@@ -76,7 +97,7 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "better",
     "plan-around-today",
     "The plan now starts with today, with big photos. The “…” button on a dish swaps, moves or takes it off in a tap or two.",
-    "План тепер починається з сьогодні, з великими фото. Кнопкою «…» страву можна замінити, перенести чи прибрати в один-два дотики."
+    "План тепер починається з сьогодні, з великими фото. Кнопкою «…» страву можна замінити, перенести чи прибрати за один-два дотики."
   ),
   note(
     "2027-01-01",
@@ -97,21 +118,21 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "better",
     "undo-after-reload",
     "Undo now stays on earlier chef replies after a reload or on another device, and says when a later change prevents it.",
-    "«Скасувати» тепер лишається на давніших відповідях шефа після перезавантаження чи на іншому пристрої й каже, коли вже не можна."
+    "«Скасувати» тепер лишається на давніших відповідях шефа після перезавантаження чи на іншому пристрої й показує, коли скасувати вже не можна."
   ),
   note(
     "2027-01-01",
     "fixed",
     "proposed-cart-names",
     "A proposed Silpo cart change now names every product, so you can apply it, and Silpo lookups are no longer listed as changes.",
-    "Запропонована шефом зміна кошика називає кожен товар, тож її можна застосувати, а пошук у Сільпо вже не значиться змінами."
+    "Запропонована шефом зміна кошика називає кожен товар, тож її можна застосувати, а пошук у Сільпо більше не позначено як зміну."
   ),
   note(
     "2027-01-01",
     "new",
     "kitchen-notes-in-profile",
     "Profile now lists the kitchen notes the chef keeps, and you can delete any of them.",
-    "У профілі тепер видно нотатки кухні, які зберігає шеф, і будь-яку можна видалити."
+    "У профілі тепер видно кухонні нотатки, які зберігає шеф, і будь-яку можна видалити."
   ),
   note(
     "2027-01-01",
@@ -195,7 +216,7 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "new",
     "whats-new",
     "A What's new page in your profile, and a short note after an update, which you can switch off.",
-    "У профілі з'явилася сторінка «Що нового», а після оновлення refood коротко розповість про зміни, якщо захочете."
+    "У профілі з’явилася сторінка «Що нового», а після оновлення refood коротко розповість про зміни, якщо захочете."
   ),
   note(
     "2027-01-01",
@@ -237,21 +258,21 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "new",
     "midnight-pink",
     "A dark pink theme, Midnight Pink, has joined the others.",
-    "З'явилася темно-рожева тема."
+    "З’явилася темно-рожева тема."
   ),
   note(
     "2027-01-01",
     "better",
     "chat-unsent",
     "A message you have not sent yet stays in its chat, even after a reload.",
-    "Ненадіслане повідомлення чекає у своїй розмові навіть після перезавантаження сторінки."
+    "Ненадіслане повідомлення чекає у своєму чаті навіть після перезавантаження сторінки."
   ),
   note(
     "2027-01-01",
     "better",
     "chat-newest",
     "A chat opens at its newest message, and a button brings you back down from anywhere.",
-    "Розмова відкривається на останньому повідомленні, а кнопка повертає вниз із будь-якого місця."
+    "Чат відкривається на останньому повідомленні, а кнопка повертає вниз із будь-якого місця."
   ),
   note(
     "2027-01-01",
@@ -293,7 +314,7 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "fixed",
     "silpo-connect",
     "Silpo connects and answers again.",
-    "Сільпо знову підключається й відповідає."
+    "Сільпо знову під’єднується й відповідає."
   ),
   note(
     "2026-12-31",
@@ -314,7 +335,7 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "new",
     "recipes",
     "A shared recipe book that keeps every earlier version, so nothing is lost by editing.",
-    "Спільна книга рецептів, яка пам'ятає всі попередні версії, тож редагувати не страшно."
+    "Спільна книга рецептів, яка пам’ятає всі попередні версії, тож редагувати не страшно."
   ),
   note(
     "2026-12-31",
@@ -357,7 +378,7 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "new",
     "assistants",
     "Claude, ChatGPT and other assistants can be connected to your recipes and plan.",
-    "Claude, ChatGPT та інших помічників можна підключити до своїх рецептів і плану."
+    "Claude, ChatGPT та інших помічників можна під’єднати до своїх рецептів і плану."
   ),
   note(
     "2026-12-31",
@@ -371,7 +392,7 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "new",
     "desktop",
     "On a computer every screen has a layout of its own.",
-    "На комп'ютері кожен екран має власне компонування."
+    "На комп’ютері кожен екран розкладено під велику ширину."
   ),
   note(
     "2026-12-31",
@@ -399,6 +420,6 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "fixed",
     "silpo-matching",
     "Silpo suggestions are the right products in the right amount, without a second brand or an extra pack.",
-    "Сільпо пропонує саме ті продукти й стільки, скільки треба, без зайвого бренду чи пачки."
+    "Шеф підбирає в Сільпо саме ті продукти й у тій кількості, що треба, без зайвих брендів і пачок."
   )
 ]

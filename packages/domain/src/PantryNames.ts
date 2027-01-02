@@ -26,7 +26,8 @@ import { Amount, dimensionOf, PositiveQuantity } from "./Quantity.ts"
 // resolved against the items read under the Pantry's lock, so what is written is never stale.
 
 /** A food's name as a tool takes it: shorter than the Pantry allows, since it is one food. */
-export const FoodName = PantryName.check(Schema.isMaxLength(80))
+export const maxFoodNameLength = 80
+export const FoodName = PantryName.check(Schema.isMaxLength(maxFoodNameLength))
 
 /** The shares of a food a Member says they used, and into how many each cuts it. */
 const parts = { half: 2, third: 3, quarter: 4 }

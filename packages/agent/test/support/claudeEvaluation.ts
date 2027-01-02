@@ -2,6 +2,7 @@ import {
   AggregateVersion,
   addDays,
   type AgentEvent,
+  type ClaudeEffort,
   IsoDate,
   everyone,
   uncooked,
@@ -30,13 +31,7 @@ import {
 } from "@refood/mcp-server"
 import { Clock, DateTime, Duration, Effect, Layer, Logger, Option, References, Schema, Stream } from "effect"
 import { readdirSync, readFileSync } from "node:fs"
-import {
-  AgentRuntime,
-  ChefEngineSettings,
-  ClaudeCode,
-  type ClaudeEffort,
-  type ClaudeSettings
-} from "../../src/index.ts"
+import { AgentRuntime, ChefEngineSettings, ClaudeCode, type ClaudeSettings } from "../../src/index.ts"
 import { fakeThreads, householdId, owner, says, scriptedModel, threadId, world } from "../fakes.ts"
 import { request } from "./cartEvaluation.ts"
 import { madeUpShop, productId, toolSurface, weekOfIngredients } from "./madeUpSilpo.ts"

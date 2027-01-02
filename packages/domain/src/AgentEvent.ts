@@ -11,6 +11,7 @@ import {
   ShoppingListId
 } from "./Ids.ts"
 import { PantryAmount, type PantryItem, type PantryItemChange, PantryName, PantryPlace, PantryStock } from "./Pantry.ts"
+import { PantryPhotoProposal } from "./PantryPhoto.ts"
 import { RecipeImage } from "./Photo.ts"
 import { type Amount, PositiveQuantity } from "./Quantity.ts"
 import { ProductCandidate } from "./PlanningApi.ts"
@@ -112,6 +113,14 @@ export const PantryShown = Schema.TaggedUnion({
 })
 export type PantryShown = typeof PantryShown.Type
 
+/** What a tap on a photo's card wrote, when, and the checkpoint whose Undo takes it back. */
+export const PantryPhotoApplied = Schema.Struct({
+  at: Schema.DateTimeUtcFromString,
+  checkpointId: AgentCheckpointId,
+  changes: Schema.Array(PantryLineChange)
+})
+export type PantryPhotoApplied = typeof PantryPhotoApplied.Type
+
 /**
  * A change the agent wanted to make in a marked turn (docs/ARCHITECTURE.md, "Untrusted content in
  * turns"). It has not happened. The Member applies it with a button, which runs it as a new call
@@ -190,6 +199,12 @@ export const ToolCard = Schema.TaggedUnion({
   CartNames: { products: Schema.Array(Schema.Struct({ productId: SilpoProductId, title: Schema.String })) },
   KitchenNote: { noteId: KitchenNoteId, text: Schema.String },
   Pantry: { shows: PantryShown },
+  /**
+   * What the chef read off a message's photos, for the Member to correct and apply. How it stands to
+   * the Pantry is worked out where it is drawn, from the Pantry as it is then. It writes nothing until
+   * tapped; `applied` is set by refood then, never by the model.
+   */
+  PantryPhoto: { proposal: PantryPhotoProposal, applied: Schema.OptionFromNullOr(PantryPhotoApplied) },
   ImportJob: { jobId: ImportJobId }
 })
 export type ToolCard = typeof ToolCard.Type
@@ -355,8 +370,8 @@ export const turnRefusalTexts = (locale: Locale): Readonly<Record<TurnRefusal, s
       }
     case "uk":
       return {
-        turnsRunning: "Шеф ще відповідає вам в іншому місці. Надішліть це знову, коли та відповідь завершиться.",
-        turnsLimited: "За останню годину ви багато запитали в шефа. Спробуйте знову за кілька хвилин."
+        turnsRunning: "Шеф ще відповідає вам в іншому місці. Надішліть це ще раз, коли він договорить.",
+        turnsLimited: "За останню годину ви поставили шефу дуже багато запитань. Спробуйте знову за кілька хвилин."
       }
   }
 }

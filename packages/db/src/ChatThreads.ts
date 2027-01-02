@@ -170,6 +170,7 @@ const makeChatStore = Effect.gen(function* () {
       SET card = CASE
             -- A proposal tapped while its reply was still being written stays applied.
             WHEN chat_cards.card->>'state' = 'applied' THEN chat_cards.card
+            WHEN chat_cards.card->>'applied' IS NOT NULL THEN chat_cards.card
             WHEN EXCLUDED.card->>'photo' IS NULL AND chat_cards.card->>'photo' IS NOT NULL
             THEN jsonb_set(EXCLUDED.card, '{photo}', chat_cards.card->'photo')
             ELSE EXCLUDED.card

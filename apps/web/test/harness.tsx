@@ -1,5 +1,6 @@
 import { render } from "@testing-library/react"
 import { createMemoryHistory } from "@tanstack/react-router"
+import { ChefModelForbidden } from "@refood/domain"
 import { Effect, Layer, ManagedRuntime, Option, Stream } from "effect"
 import { ApiUnavailable, WebApi, type WebApiShape } from "../src/api/WebApi.ts"
 import type { AppServices, Run } from "../src/api/Run.tsx"
@@ -24,6 +25,10 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       currentHousehold: Effect.succeed(Option.some(household)),
       createHousehold: () => Effect.fail(new ApiUnavailable({ cause: "not faked" })),
       createInvite: Effect.fail(new ApiUnavailable({ cause: "not faked" })),
+      // Refused, as for any Household but the server's first; chefModel.test.tsx lets Marta in.
+      chefModel: Effect.fail(new ChefModelForbidden()),
+      chooseChefModel: notFaked,
+      resetChefModel: notFaked(),
       threads: Effect.succeed([]),
       createThread: Effect.succeed(thread),
       messages: () => Effect.succeed([]),
@@ -44,6 +49,7 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       removeKitchenNote: notFaked,
       pantry: Effect.succeed([]),
       changePantry: notFaked,
+      applyPantryPhoto: notFaked,
       tellPantry: notFaked,
       pictures: Effect.succeed([]),
       uploadPicture: notFaked,

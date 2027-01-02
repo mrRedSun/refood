@@ -314,10 +314,13 @@ export const offerOf = (
   )
 }
 
-/** A card that reads as a few lines of plain text in the reply. A Recipe is sent on its own. */
+/**
+ * A card that reads as a few lines of plain text in the reply. A Recipe is sent on its own, and what a
+ * photo showed is applied in the app.
+ */
 export type ShortCard = Exclude<
   ToolCard,
-  { readonly _tag: "Recipe" | "Suggestion" | "Products" | "CartNames" | "Proposal" }
+  { readonly _tag: "Recipe" | "Suggestion" | "Products" | "CartNames" | "Proposal" | "PantryPhoto" }
 >
 
 /** How many products of each search are listed when a reply made several, and when it made very many. */

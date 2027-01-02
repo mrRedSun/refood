@@ -16,6 +16,20 @@ export interface CheckRowProps {
   readonly className?: string
 }
 
+/** The round mark of a checkbox, drawn after the native `peer` input that it stands for. */
+export const CheckMark = ({ checked }: { readonly checked: boolean }) => (
+  <span
+    aria-hidden="true"
+    className={cx(
+      "flex size-6 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors duration-150 dense:size-5",
+      "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus",
+      checked ? "border-accent bg-accent text-on-accent" : "border-border-strong text-transparent"
+    )}
+  >
+    <Icon icon={Check} size={14} />
+  </span>
+)
+
 /** A ShoppingList line the Member ticks off. A native checkbox underneath keeps keyboard and screen readers right. */
 export const CheckRow = ({
   title,
@@ -47,16 +61,7 @@ export const CheckRow = ({
         }}
         className="peer sr-only"
       />
-      <span
-        aria-hidden="true"
-        className={cx(
-          "flex size-6 shrink-0 items-center dense:size-5 justify-center rounded-full border-[1.5px] transition-colors duration-150",
-          "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus",
-          checked ? "border-accent bg-accent text-on-accent" : "border-border-strong text-transparent"
-        )}
-      >
-        <Icon icon={Check} size={14} />
-      </span>
+      <CheckMark checked={checked} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span
           className={cx(

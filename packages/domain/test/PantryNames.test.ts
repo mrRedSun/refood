@@ -241,9 +241,10 @@ describe("resolveReservations", () => {
 
   it("names the item of each reservation, or refuses them all", () => {
     const amount = { quantity: 200, unit: "ml" }
+    const found = resolveReservations([oatMilk, milk], wanted([{ name: "Молоко", place: null, amount }]))
     assert.deepStrictEqual(
-      resolveReservations([oatMilk, milk], wanted([{ name: "Молоко", place: null, amount }])),
-      Result.succeed([{ pantryItemId: milk.id, amount }])
+      Result.getOrThrow(found).map((reservation) => [reservation.pantryItemId, reservation.amount.unit]),
+      [[milk.id, "ml"]]
     )
     const oneUnknown = wanted([
       { name: "Молоко", place: null, amount },

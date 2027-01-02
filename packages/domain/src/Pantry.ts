@@ -112,14 +112,16 @@ const existing = { itemId: PantryItemId, version: AggregateVersion }
  */
 export const PantryChange = Schema.TaggedUnion({
   /**
-   * Adds to a clear match, or creates an item. For a staple, the level given becomes its level.
-   * Food made at home is always an item of its own, and nothing else is added to it.
+   * Adds to a clear match, or creates an item; with `separate`, always creates one. For a staple, the
+   * level given becomes its level. Food made at home is always an item of its own, and nothing else
+   * is added to it.
    */
   Add: {
     name: PantryName,
     stock: PantryStockInput,
     place: Schema.optionalKey(PantryPlace),
-    homeMade: Schema.optionalKey(HomeMadeInput)
+    homeMade: Schema.optionalKey(HomeMadeInput),
+    separate: Schema.optionalKey(Schema.Boolean)
   },
   /** Takes away. An amount that reaches zero removes the item; a used-up staple stays, marked out. */
   Use: { ...existing, used: PantryUsed },
@@ -534,9 +536,10 @@ export const planPantry = (
   const addOne = (change: ChangeOf<"Add">, index: number): Planned<void> =>
     Result.flatMap(inPantryStock(change.stock, change.name), (stock): Planned<void> => {
       const homeMade = detailsAfter(Option.none(), change.homeMade, writer)
-      const match = Option.isSome(homeMade)
-        ? Option.none()
-        : clearMatch(change.name, stock, Option.fromNullishOr(change.place))
+      const match =
+        change.separate === true || Option.isSome(homeMade)
+          ? Option.none()
+          : clearMatch(change.name, stock, Option.fromNullishOr(change.place))
       if (Option.isNone(match)) {
         const fields = { name: capitalized(change.name), place: change.place ?? defaultPlace(stock), stock, homeMade }
         put(`new:${String(index)}`, { before: Option.none(), fields: Option.some(fields), shortBy: Option.none() })

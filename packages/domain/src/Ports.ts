@@ -1,5 +1,6 @@
 import { Context, Data, Effect, type Option, Schema } from "effect"
 import { ChatCard, type ProposedAction } from "./AgentEvent.ts"
+import type { ChefModelChoice } from "./ChefModel.ts"
 import type { HouseholdTarget, KitchenNote, MemberPrivateData, MemberProfile } from "./Household.ts"
 import {
   AgentCheckpointId,
@@ -491,6 +492,17 @@ export class HouseholdContextSource extends Context.Service<
     readonly load: (viewer: ChatViewer) => Effect.Effect<HouseholdSnapshot, HouseholdContextUnavailable>
   }
 >()("@refood/domain/HouseholdContextSource") {}
+
+/** An I/O failure, handled like `HouseholdContextUnavailable`: the turn goes on without the choice. */
+export class ChefModelUnavailable extends Data.TaggedError("ChefModelUnavailable")<{
+  readonly cause: unknown
+}> {}
+
+/** What the app's settings chose for the chef, read anew before each turn. */
+export class ChefModelSource extends Context.Service<
+  ChefModelSource,
+  { readonly chosen: Effect.Effect<Option.Option<ChefModelChoice>, ChefModelUnavailable> }
+>()("@refood/domain/ChefModelSource") {}
 
 /** The foods the reference list and the kept estimates know, for the lines someone is about to read. */
 export class KnownFoods extends Context.Service<

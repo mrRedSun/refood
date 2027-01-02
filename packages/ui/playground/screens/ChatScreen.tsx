@@ -21,9 +21,9 @@ interface Entry {
 }
 
 const suggestions: readonly Localized[] = [
-  { uk: "Сплануй вечері на будні до 40 хвилин", en: "Plan weeknight dinners under 40 minutes" },
+  { uk: "Сплануйте вечері на будні до 40 хвилин", en: "Plan weeknight dinners under 40 minutes" },
   { uk: "Що зробити з буряком, який лишився?", en: "What can I do with leftover beetroot?" },
-  { uk: "Імпортуй рецепт з посилання", en: "Import a recipe from a link" }
+  { uk: "Імпортуйте рецепт із посилання", en: "Import a recipe from a link" }
 ]
 
 const reply: Localized = { uk: dictionaries.uk.chat.cannedReply, en: dictionaries.en.chat.cannedReply }

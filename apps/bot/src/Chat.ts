@@ -218,7 +218,9 @@ export class Chats extends Context.Service<
             turn.answer,
             ...drawnCards(turn.cards).flatMap((drawn) => {
               if (drawn._tag === "Searches") return [searchesText(drawn.searches, locale)]
-              return drawn.card._tag === "Recipe" || drawn.card._tag === "Suggestion"
+              return drawn.card._tag === "Recipe" ||
+                drawn.card._tag === "Suggestion" ||
+                drawn.card._tag === "PantryPhoto"
                 ? []
                 : [cardText(drawn.card, locale)]
             }),

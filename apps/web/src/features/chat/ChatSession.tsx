@@ -7,6 +7,7 @@ import type {
   ChatThreadId,
   Locale,
   MemberId,
+  PantryPhotoApplyRequest,
   RecipeId
 } from "@refood/domain"
 import { Effect, Option, Stream } from "effect"
@@ -46,6 +47,9 @@ import {
 
 export type History = "ready" | "loading" | "failed"
 
+/** How a tap on a photo's card ended. Only `applied` wrote anything, as far as is known. */
+export type PhotoApplyOutcome = "applied" | "stale" | "superseded" | "missing" | "full" | "failed"
+
 /** The Member's chats, loaded once for the sidebar, the list beside a chat and the phone's sheet. */
 export type Threads = RemoteHandle<readonly ChatThread[], Effect.Error<typeof calls.threads>>
 
@@ -79,6 +83,12 @@ export interface ChatSession {
   readonly undo: (key: number, checkpointId: AgentCheckpointId) => void
   /** Saves a suggested Recipe from its card, answering with the Recipe. None when it could not be saved. */
   readonly saveSuggestion: (key: number, cardId: ChatCardId) => Promise<Option.Option<RecipeId>>
+  /** Writes what is ticked on a photo's card. */
+  readonly applyPantryPhoto: (
+    key: number,
+    cardId: ChatCardId,
+    request: PantryPhotoApplyRequest
+  ) => Promise<PhotoApplyOutcome>
   /** The entry to bring into view once, after the Member sends. Replies never move the scroll. */
   readonly takeScrollTarget: () => number | undefined
 }
@@ -394,6 +404,34 @@ export const ChatSessionProvider = ({
     [run]
   )
 
+  const applyPantryPhoto = useCallback(
+    async (key: number, cardId: ChatCardId, request: PantryPhotoApplyRequest): Promise<PhotoApplyOutcome> => {
+      const thread = current.current
+      const outcome = outcomeOf(await run(withApi((api) => api.applyPantryPhoto(cardId, request))))
+      if (outcome._tag === "Ok") {
+        if (current.current === thread) dispatch({ _tag: "CardApplied", key, cardId, applied: outcome.value })
+        return "applied"
+      }
+      if (outcome._tag !== "Err") return "failed"
+      switch (outcome.error._tag) {
+        case "PantryPhotoStale":
+          return "stale"
+        case "PantryPhotoSuperseded":
+          return "superseded"
+        case "PantryPhotoNotFound":
+          return "missing"
+        case "PantryFull":
+          return "full"
+        case "SignInRequired":
+        case "HouseholdRequired":
+        case "ApiUnavailable":
+        case "UnexpectedFailure":
+          return "failed"
+      }
+    },
+    [run]
+  )
+
   const takeScrollTarget = useCallback(() => {
     const target = scrollTarget.current
     scrollTarget.current = undefined
@@ -419,6 +457,7 @@ export const ChatSessionProvider = ({
       apply,
       undo,
       saveSuggestion,
+      applyPantryPhoto,
       takeScrollTarget
     }),
     [
@@ -439,6 +478,7 @@ export const ChatSessionProvider = ({
       apply,
       undo,
       saveSuggestion,
+      applyPantryPhoto,
       takeScrollTarget
     ]
   )

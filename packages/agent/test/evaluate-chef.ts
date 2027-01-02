@@ -18,7 +18,8 @@
 // EVAL_GO_ON_RUNS to go on, which must bring the stopped work back.
 // EVAL_SUGGEST_RUNS=1 asks the twenty fixed requests for new Recipes that many times and ends with
 // the refusals by rule and the seconds to the first and the last card, to compare a change to the
-// suggestions before and after. With REFOOD_CHEF_ENGINE=claude-agent-sdk and REFOOD_CLAUDE_API_KEY
+// suggestions before and after, and EVAL_PRINT_RECIPES=1 beside it prints one `RECIPES <json>` line
+// per request with the cards' full Recipes and the reply. With REFOOD_CHEF_ENGINE=claude-agent-sdk and REFOOD_CLAUDE_API_KEY
 // or REFOOD_CLAUDE_API_KEY_FILE set, as the live chef runs, these questions and the default ones are answered by Claude
 // (`REFOOD_CLAUDE_*`, `.env.example`); the other groups stay on the `MODEL_*` model.
 // EVAL_REPLACE_RUNS=1 asks ten corrections, half in each language, of three dishes the chef
@@ -28,6 +29,9 @@
 // added), a correction of a note the Household has (that note edited or removed, none added), a
 // request for this time only (no note) and a wish in a chat that read outside text (a button, and no
 // word of failure or of a page), and prints what was saved and what the chef said in each.
+// EVAL_UKRAINIAN=1 asks 20 requests in Ukrainian and prints the slips by kind, on the engine
+// REFOOD_CHEF_ENGINE names. For the figures before a change, copy `src/Ukrainian.ts`, this script and
+// `test/support/{chef,ukrainian}Evaluation.ts` over a checkout of the older code and run it there.
 import { todayAt } from "@refood/domain"
 import { NodeFileSystem } from "@effect/platform-node"
 import { Config, DateTime, Duration, Effect, Layer, Option } from "effect"
@@ -40,6 +44,7 @@ import { evaluateNotes } from "./support/notesEvaluation.ts"
 import { evaluateReplacements } from "./support/replaceEvaluation.ts"
 import { refusedByTool } from "./support/refusals.ts"
 import { evaluateStops } from "./support/stopEvaluation.ts"
+import { evaluateUkrainian } from "./support/ukrainianEvaluation.ts"
 
 const Model = ModelProviderLive.pipe(Layer.provide(Layer.mergeAll(FetchHttpClient.layer, SecureRandom.layerWebCrypto)))
 
@@ -49,6 +54,7 @@ const program = Effect.gen(function* () {
   const patience = yield* Config.Int("EVAL_PATIENCE_SECONDS").pipe(Config.withDefault(150))
   const saveRuns = yield* Config.Int("EVAL_SAVE_RUNS").pipe(Config.withDefault(0))
   const suggestRuns = yield* Config.Int("EVAL_SUGGEST_RUNS").pipe(Config.withDefault(0))
+  const printRecipes = yield* Config.Boolean("EVAL_PRINT_RECIPES").pipe(Config.withDefault(false))
   const groups: readonly (readonly [Group, number])[] = yield* Effect.forEach(
     [
       ["cards", "EVAL_CARD_RUNS"],
@@ -63,6 +69,7 @@ const program = Effect.gen(function* () {
     remember: yield* Config.Int("EVAL_STOP_RUNS").pipe(Config.withDefault(0)),
     goOn: yield* Config.Int("EVAL_GO_ON_RUNS").pipe(Config.withDefault(0))
   }
+  const ukrainian = yield* Config.Boolean("EVAL_UKRAINIAN").pipe(Config.withDefault(false))
   const noteRuns = yield* Config.Int("EVAL_NOTE_RUNS").pipe(Config.withDefault(0))
   const replaceRuns = yield* Config.Int("EVAL_REPLACE_RUNS").pipe(Config.withDefault(0))
   const engine = yield* ChefEngineSettings
@@ -86,6 +93,18 @@ const program = Effect.gen(function* () {
       concurrency,
       patience: Duration.seconds(patience),
       ...Option.match(chef, { onNone: () => ({}), onSome: (layer) => ({ chef: layer }) }),
+      print: (line) => {
+        console.log(line)
+      }
+    })
+    return 0
+  }
+  if (ukrainian) {
+    yield* evaluateUkrainian(Model, {
+      ...Option.match(chef, { onNone: () => ({}), onSome: (layer) => ({ chef: layer }) }),
+      concurrency,
+      patience: Duration.seconds(patience),
+      today: todayAt(yield* DateTime.now),
       print: (line) => {
         console.log(line)
       }
@@ -140,6 +159,7 @@ const program = Effect.gen(function* () {
         : saveRuns === 0
           ? questions
           : saveQuestions.flatMap((question) => Array.from({ length: saveRuns }, () => question)),
+    printRecipes: printRecipes && suggestRuns > 0,
     print: (line) => {
       console.log(line)
     }

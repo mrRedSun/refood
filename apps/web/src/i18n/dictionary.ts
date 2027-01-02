@@ -6,7 +6,9 @@ import type {
   McpScope,
   PantryChangeKind,
   PantryPlace,
-  StapleLevel
+  StapleLevel,
+  PhotoMeaning,
+  ClaudeEffort
 } from "@refood/domain"
 import type { ChangeKind, ThemeName } from "@refood/ui"
 import type { ToolKind } from "../features/chat/tools.ts"
@@ -301,6 +303,35 @@ export interface Dictionary {
   }
   /** The cards of the chat that list, tabulate or follow something. */
   readonly chatCards: {
+    readonly photoPantry: {
+      readonly title: string
+      readonly count: (count: number) => string
+      readonly meaning: string
+      readonly meanings: Readonly<Record<PhotoMeaning, string>>
+      readonly meaningHints: Readonly<Record<PhotoMeaning, string>>
+      readonly changed: (count: number) => string
+      readonly fresh: (count: number) => string
+      readonly same: (count: number) => string
+      readonly notSeen: (count: number) => string
+      readonly notSeenHint: string
+      readonly unsure: string
+      readonly alsoAs: (amount: string) => string
+      readonly was: (amount: string) => string
+      readonly remove: (name: string) => string
+      readonly edit: (name: string) => string
+      readonly done: string
+      readonly apply: (count: number) => string
+      readonly applying: string
+      readonly nothing: string
+      readonly appliedAt: (time: string, count: number) => string
+      readonly undone: string
+      readonly replaced: string
+      readonly stale: string
+      readonly missing: string
+      readonly failed: string
+      readonly reading: string
+      readonly unread: string
+    }
     readonly showAll: (count: number) => string
     readonly showFewer: string
     /** A suggestion the chef replaced by a newer one. */
@@ -593,6 +624,15 @@ export interface Dictionary {
     readonly noteAddedByYou: (date: string) => string
     readonly noteAddedBy: (name: string, date: string) => string
     readonly noteAddedOn: (date: string) => string
+    readonly chef: string
+    readonly chefModel: string
+    readonly chefEffort: string
+    readonly chefEfforts: Readonly<Record<ClaudeEffort, string>>
+    readonly chefCost: string
+    readonly chefFollowsServer: string
+    readonly chefServerDefault: (model: string, effort: string) => string
+    readonly chefUseServerDefault: string
+    readonly chefSaveFailed: string
     readonly connections: string
     readonly silpo: string
     readonly mcpClients: string

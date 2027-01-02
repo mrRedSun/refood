@@ -1,14 +1,56 @@
 import { IsoDate } from "@refood/domain"
 import { assert, describe, it } from "@effect/vitest"
-import { Duration, Effect, Fiber, Option, Stream } from "effect"
+import { Duration, Effect, Fiber, Option, Schema, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { callsTools, says, scriptedModel } from "./fakes.ts"
-import { evaluate, measure, questions, report, suggestionRequests, summary } from "./support/chefEvaluation.ts"
+import {
+  evaluate,
+  measure,
+  questions,
+  recipesLine,
+  report,
+  suggestionRequests,
+  summary
+} from "./support/chefEvaluation.ts"
 import { judge, namedDays, placesCardAbove } from "./support/kitchenEvaluation.ts"
 import { evaluateStops, judgeStop, stopKinds, stoppedThread, stopTools } from "./support/stopEvaluation.ts"
-import { fakeClaude } from "./support/fakeClaude.ts"
+import { fakeClaude, tooManyRequests } from "./support/fakeClaude.ts"
 import { corrections, evaluateReplacements } from "./support/replaceEvaluation.ts"
 import { omelette, suggest } from "./support/recipes.ts"
+
+/** What a reader of a `RECIPES` line relies on. */
+const PrintedRecipes = Schema.Struct({
+  request: Schema.String,
+  locale: Schema.String,
+  reply: Schema.String,
+  cards: Schema.Array(
+    Schema.Struct({
+      recipe: Schema.Struct({
+        title: Schema.String,
+        servings: Schema.Number,
+        prepMinutes: Schema.Number,
+        cookMinutes: Schema.Number,
+        totalMinutes: Schema.Number,
+        equipment: Schema.Array(Schema.String),
+        tips: Schema.Array(Schema.String),
+        storage: Schema.String,
+        ingredients: Schema.Array(
+          Schema.Struct({
+            name: Schema.String,
+            amount: Schema.NullOr(Schema.Struct({ quantity: Schema.Number, unit: Schema.String }))
+          })
+        ),
+        steps: Schema.Array(
+          Schema.Struct({
+            text: Schema.String,
+            doneWhen: Schema.String,
+            uses: Schema.Array(Schema.Struct({ ingredient: Schema.String }))
+          })
+        )
+      })
+    })
+  )
+})
 
 const egg = { locale: "uk", message: "Запропонуй одну страву з яєць." } as const
 
@@ -31,6 +73,46 @@ describe("the chef's evaluation", () => {
       assert.isTrue(Option.isSome(measured.firstCard))
       assert.include(report(measured), "refused checks: unused-ingredient ×1")
       assert.include(report(measured), "steps per dish: 1; dishes without tips: 1")
+    })
+  )
+
+  it.effect("prints a request's cards and reply on one line, each Recipe complete", () =>
+    Effect.gen(function* () {
+      const written = { ...omelette(), tips: ["Take it off early."] }
+      const model = scriptedModel(callsTools(suggest(written)), says("Ось.\nСмачного.\u2028"))
+      const measured = yield* measure(model.layer, egg, Duration.seconds(150))
+
+      const line = recipesLine(measured)
+
+      assert.isTrue(line.startsWith("RECIPES {"))
+      assert.notMatch(line, /[\n\r\u2028\u2029]/u)
+      const printed = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(PrintedRecipes))(line.slice(8))
+      assert.strictEqual(printed.request, egg.message)
+      assert.strictEqual(printed.locale, "uk")
+      assert.include(printed.reply, "Смачного.")
+      const [card] = printed.cards
+      assert.isDefined(card)
+      const { recipe } = card
+      assert.strictEqual(recipe.title, "Omelette")
+      assert.strictEqual(recipe.servings, 1)
+      assert.deepStrictEqual([recipe.prepMinutes, recipe.cookMinutes, recipe.totalMinutes], [3, 4, 7])
+      assert.deepStrictEqual(recipe.equipment, ["frying pan, 20 cm"])
+      assert.deepStrictEqual(recipe.tips, ["Take it off early."])
+      assert.strictEqual(recipe.storage, "Eat at once.")
+      assert.deepStrictEqual(
+        recipe.ingredients.map(({ amount, name }) => [name, amount?.quantity, amount?.unit]),
+        [
+          ["eggs", 2, "piece"],
+          ["salt", 2, "g"]
+        ]
+      )
+      const [step] = recipe.steps
+      assert.strictEqual(step?.text, "Beat the eggs with the salt and fry.")
+      assert.strictEqual(step?.doneWhen, "The top is just set.")
+      assert.deepStrictEqual(
+        step?.uses.map((use) => use.ingredient),
+        ["eggs", "salt"]
+      )
     })
   )
 
@@ -74,6 +156,7 @@ describe("the chef's evaluation", () => {
       assert.strictEqual(measured.outcome, "done")
       assert.deepStrictEqual(measured.dishes, ["Omelette"])
       assert.notInclude(measured.text, "the other engine")
+      assert.include(recipesLine(measured), '"fellBack":null')
       assert.isTrue(Option.isSome(measured.lastCard))
     })
   )
@@ -93,6 +176,22 @@ describe("the chef's evaluation", () => {
       assert.notInclude(printed[0], "differs")
       assert.include(printed[1], "meant: Greek salad (differs)")
       assert.include(printed.at(-1), "replaced what was meant in ")
+    })
+  )
+
+  it.effect("says in a request's line that another model answered for Claude", () =>
+    Effect.gen(function* () {
+      const measured = yield* measure(
+        scriptedModel(says("Hello.")).layer,
+        egg,
+        Duration.seconds(150),
+        undefined,
+        undefined,
+        fakeClaude([tooManyRequests]).layer
+      )
+
+      assert.isTrue(Option.isSome(measured.fellBack))
+      assert.notInclude(recipesLine(measured), '"fellBack":null')
     })
   )
 

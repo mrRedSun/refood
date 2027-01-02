@@ -118,7 +118,7 @@ export const uk: Dictionary = {
   tabBarLabel: "Основні розділи",
   close: "Закрити",
   appearance: {
-    open: "Тема і мова",
+    open: "Тема й мова",
     title: "Вигляд",
     theme: "Тема",
     themes: { light: "Світла", dark: "Темна", pink: "Рожева", "pink-dark": "Темно-рожева" },
@@ -126,8 +126,8 @@ export const uk: Dictionary = {
   },
   chat: {
     title: "Шеф",
-    newChat: "Нова розмова",
-    composerLabel: "Повідомлення для шефа",
+    newChat: "Новий чат",
+    composerLabel: "Повідомлення шефу",
     placeholder: "Запитайте про страву або план",
     send: "Надіслати",
     stop: "Зупинити відповідь",
@@ -196,7 +196,7 @@ export const uk: Dictionary = {
       `${new Intl.NumberFormat("uk").format(kcal)} ккал · білки ${new Intl.NumberFormat("uk").format(protein)} г`,
     household: "Домогосподарство",
     invite: "Запросити учасника",
-    kitchenNotes: "Нотатки кухні",
+    kitchenNotes: "Кухонні нотатки",
     kitchenNotesHint: "Шеф враховує їх у кожній пропозиції.",
     connections: "Під'єднання",
     silpo: "Сільпо",

@@ -14,6 +14,14 @@ _Avoid_: Family, team, account
 A person who belongs to a Household.
 _Avoid_: User, account
 
+**FirstHousehold**:
+The instance's oldest Household, taken to be the people who run the server. Only its Members see and change what is set for the whole instance. In words, the first Household.
+_Avoid_: Admin household, owner
+
+**ChefModel**:
+The Claude model and effort the chef answers with, one choice for the whole instance. Until the FirstHousehold chooses, the server's environment says.
+_Avoid_: Chef settings, AI settings
+
 **ProfilePicture**:
 The one picture a Member sets for themselves, which their Household sees beside their name. In code, an avatar.
 _Avoid_: Photo (a Recipe's)

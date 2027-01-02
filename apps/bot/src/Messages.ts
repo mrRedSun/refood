@@ -150,7 +150,7 @@ const actionsUk = new Map([
   ["remove_meal_slot", "прибрати страву з плану"],
   ["generate_shopping_list", "скласти список покупок"],
   ["update_shopping_list_items", "змінити список покупок"],
-  ["silpo_sync_cart", "змінити кошик Silpo"],
+  ["silpo_sync_cart", "змінити кошик Сільпо"],
   ["revert_checkpoint", "скасувати попередню зміну"]
 ])
 
@@ -306,20 +306,20 @@ const en: Messages = {
 }
 
 const uk: Messages = {
-  help: "Надішліть посилання на YouTube чи Instagram Reel або фото рецепта, і я його імпортую. В особистому чаті зі мною можна просто розмовляти.\n\nУ групах: /recipe <посилання>, /ask <питання>, згадайте мене або відповідайте на мої повідомлення.\n\n/reset — почати розмову спочатку\n/unlink — відв'язати цей Telegram від refood",
+  help: "Надішліть посилання на YouTube чи Instagram Reel або фото рецепта, і я його імпортую. В особистому чаті зі мною можна просто розмовляти.\n\nУ групах: /recipe <посилання>, /ask <запитання>, згадайте мене або відповідайте на мої повідомлення.\n\n/reset — почати розмову спочатку\n/unlink — відв’язати цей Telegram від refood",
   linkPrompt:
-    "Ваш Telegram ще не прив'язано до refood. Щоб прив'язати, натисніть «Прив'язати Telegram», увійдіть і підтвердьте. Кнопка діє один раз, 10 хвилин і лише для цього Telegram, тому не пересилайте це повідомлення.\n\n«Під'єднання» — ваші прив'язані облікові записи в застосунку.",
-  linkButton: "Прив'язати Telegram",
-  connectionsButton: "Під'єднання",
+    "Ваш Telegram ще не прив’язано до refood. Щоб прив’язати, натисніть «Прив’язати Telegram», увійдіть і підтвердьте. Кнопка діє один раз, 10 хвилин і лише для цього Telegram, тому не пересилайте це повідомлення.\n\n«Під’єднання» — ваші прив’язані облікові записи в застосунку.",
+  linkButton: "Прив’язати Telegram",
+  connectionsButton: "Під’єднання",
   somethingWrong:
-    "У мене щось пішло не так. Спробуйте ще раз за хвилину. Прив'язані облікові записи — у розділі «Під'єднання» в застосунку.",
+    "У мене щось пішло не так. Спробуйте ще раз за хвилину. Прив’язані облікові записи — у розділі «Під’єднання» в застосунку.",
   unsupported: "Я читаю текст, посилання та фото рецептів. Надішліть щось із цього.",
-  linkSentPrivately: "Спершу прив'яжіть обліковий запис refood. Я надіслав посилання в особистий чат.",
+  linkSentPrivately: "Спершу прив’яжіть обліковий запис refood. Посилання вже в особистому чаті.",
   linkOpenPrivately: (deepLink) =>
-    `Спершу прив'яжіть обліковий запис refood. Відкрийте особистий чат зі мною і натисніть «Почати»: ${deepLink}`,
-  linked: "Обліковий запис refood прив'язано. Надішліть посилання на рецепт або запитання.",
-  alreadyLinked: "Цей Telegram уже прив'язано. Щоб відв'язати, надішліть /unlink.",
-  unlinked: "Відв'язано. Я більше не можу діяти від вашого імені.",
+    `Спершу прив’яжіть обліковий запис refood. Відкрийте особистий чат зі мною і натисніть «Почати»: ${deepLink}`,
+  linked: "Обліковий запис refood прив’язано. Надішліть посилання на рецепт або запитання.",
+  alreadyLinked: "Цей Telegram уже прив’язано. Щоб відв’язати, надішліть /unlink.",
+  unlinked: "Відв’язано. Я більше не можу діяти від вашого імені.",
   needHousehold: "Спершу створіть домогосподарство або приєднайтеся до нього у вебзастосунку refood.",
   reset: "Розмову почато спочатку.",
   busy: "Я ще працюю над попередніми повідомленнями. Спробуйте трохи згодом.",
@@ -328,7 +328,7 @@ const uk: Messages = {
   missingQuestion: "Напишіть запитання після /ask.",
   thinking: "Думаю…",
   progress: (done, total) => `Продуктів у кошику: ${String(done)} з ${String(total)}`,
-  assistantUnavailable: "Помічник зараз недоступний. Спробуйте пізніше.",
+  assistantUnavailable: "Шеф зараз недоступний. Спробуйте пізніше.",
   agentFailed: {
     threadNotFound: "Ця розмова зникла. Надішліть /reset, щоб почати спочатку.",
     ...modelFailureTexts("uk"),
@@ -348,7 +348,7 @@ const uk: Messages = {
     Extracting: "Записую рецепт",
     Grounding: "Заповнюю прогалини"
   },
-  step: (number, total, label) => `Крок ${number.toString()}/${total.toString()} — ${label}…`,
+  step: (number, total, label) => `Крок ${number.toString()} з ${total.toString()} — ${label}…`,
   importFailed: {
     ...importOutageTexts("uk"),
     unsupportedSource: "З цього джерела імпортувати не можна.",
@@ -379,10 +379,10 @@ const uk: Messages = {
   shortened: "Скорочено, щоб уміститися в Telegram.",
   undo: "Скасувати",
   apply: (tool) => `Застосувати: ${actionsUk.get(tool) ?? "запропоновану зміну"}`,
-  cartProposed: "Пропозиція для кошика Silpo, ще нічого не змінено:",
+  cartProposed: "Пропозиція для кошика Сільпо, ще нічого не змінено:",
   cartRemove: (product) => `прибрати «${product}»`,
   cartAdd: (product) => `додати «${product}»`,
-  cartPieces: (amount) => `${amount} шт`,
+  cartPieces: (amount) => `${amount} шт.`,
   cartKilos: (amount) => `${amount} кг`,
   cartPerKg: (price) => `${price} за кг`,
   cartWas: (amount) => `було ${amount}`,
@@ -391,7 +391,7 @@ const uk: Messages = {
   cartTotal: (sum) => `Орієнтовна сума за ці товари: ≈ ${sum}, за цінами на момент пропозиції.`,
   cartUnpriced: (count) => `Без ціни, не враховано: ${String(count)}.`,
   cartUnnamed:
-    "У запропонованій зміні кошика Silpo є товар без назви, тому застосувати її не можна. Попросіть мене знайти товари ще раз.",
+    "У запропонованій зміні кошика Сільпо є товар без назви, тому застосувати її не можна. Попросіть мене знайти товари ще раз.",
   expiredAction: "Ця кнопка вже не діє.",
   undone: {
     undone: "Скасовано.",
@@ -399,7 +399,7 @@ const uk: Messages = {
     changedSince: "Не скасовано: відтоді щось змінилося.",
     windowPassed: "Не скасовано: час для скасування минув.",
     notFound: "Нема чого скасовувати.",
-    cartNotRestored: "Скасовано в refood. Кошик Silpo відновити не вдалося: перевірте його в Silpo."
+    cartNotRestored: "Скасовано в refood. Кошик Сільпо відновити не вдалося: перевірте його в Сільпо."
   },
   units: {
     g: "г",
@@ -410,7 +410,7 @@ const uk: Messages = {
     tbsp: "ст. л.",
     cup: "чашка",
     glass: "склянка",
-    piece: "шт"
+    piece: "шт."
   },
   minutes: (count) => `${count.toString()} хв`,
   prepTime: (time) => `Підготовка ${time}`,
@@ -440,11 +440,11 @@ const uk: Messages = {
   emptyPlan: "Ще нічого не заплановано.",
   shoppingList: "Список покупок",
   emptyShoppingList: "Список покупок порожній.",
-  products: "Товари Silpo",
+  products: "Товари із Сільпо",
   outOfStock: "немає в наявності",
-  cartUnits: { kg: "кг", pcs: "шт" },
+  cartUnits: { kg: "кг", pcs: "шт." },
   cartCard: (added, removed, changed) =>
-    `Кошик Silpo: додано ${added.toString()}, прибрано ${removed.toString()}, змінено ${changed.toString()}`,
+    `Кошик Сільпо: додано ${added.toString()}, прибрано ${removed.toString()}, змінено ${changed.toString()}`,
   noteCard: (text) => `Кухонну нотатку збережено: ${text}`,
   pantryChanged: "Комору оновлено",
   pantryContents: "Комора",

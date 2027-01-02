@@ -9,6 +9,7 @@ import {
   type ChatPhotoId,
   type ChatThreadId,
   ChatThreadStore,
+  ChefModelSource,
   type ChatViewer,
   clipText,
   type Dish,
@@ -84,6 +85,14 @@ import {
 } from "./PromptAssembly.ts"
 import { awaitsTap } from "./Taps.ts"
 import { stoppedWords } from "./TurnBudget.ts"
+import { makeMender, polish, repairScripts, repairStrings } from "./Ukrainian.ts"
+import {
+  proposalRefusals,
+  proposalShown,
+  proposePantryTool,
+  proposePantryToolName,
+  readPantryProposal
+} from "./PantryPhotoTool.ts"
 import {
   dishFrom,
   linkedSave,
@@ -210,6 +219,14 @@ const turnState = () => {
   }
 }
 
+/** The arguments of a call that rewrites a Recipe, with its words repaired. */
+const worded = (tool: string, input: Schema.Json): Schema.Json => {
+  const repaired = tool === "update_recipe" ? repairStrings(input) : input
+  return isJson(repaired) ? repaired : input
+}
+
+const isJson = Schema.is(Schema.Json)
+
 /** The longest tool result a model reads, and the longest reply the thread keeps. */
 const maxToolResult = 40_000
 const maxReply = 20_000
@@ -274,7 +291,8 @@ const noteAllowed = (input: Schema.Json, message: string): boolean =>
 export const toolkitOf = (definitions: readonly ToolDefinition[]): Toolkit.WithHandler<ModelTools> => ({
   tools: {
     ...Object.fromEntries(definitions.map((tool) => [tool.name, modelTool(tool)])),
-    [suggestToolName]: suggestTool
+    [suggestToolName]: suggestTool,
+    [proposePantryToolName]: proposePantryTool
   },
   handle: () => Effect.die(new Error("The agent loop resolves tool calls itself"))
 })
@@ -311,7 +329,7 @@ export class AgentRuntime extends Context.Service<
         const chatPhotos = yield* ChatPhotoFiles
         const offered = tools.definitions.filter((tool) => tool.offeredTo !== "outside")
         const byName = new Map(offered.map((tool) => [tool.name, tool]))
-        /** The same tools for either engine: refood's own, and the chat's suggestion. */
+        /** The same tools for either engine: refood's own, and the two that only the chat has. */
         const claudeTools: readonly ClaudeTool[] = [
           ...offered.map(({ chatDescription, inputSchema, name, readOnly }) => ({
             name,
@@ -324,13 +342,20 @@ export class AgentRuntime extends Context.Service<
             description: suggestTool.description ?? suggestToolName,
             inputSchema: { ...Tool.getJsonSchema(suggestTool) },
             readOnly: false
+          },
+          {
+            name: proposePantryToolName,
+            description: proposePantryTool.description ?? proposePantryToolName,
+            inputSchema: { ...Tool.getJsonSchema(proposePantryTool) },
+            readOnly: false
           }
         ]
         const engine = yield* chefEngine(
           yield* ChefEngineSettings,
           yield* ClaudeCode,
           claudeTools,
-          openCodeAnswer(model, toolkitOf(offered))
+          openCodeAnswer(model, toolkitOf(offered)),
+          (yield* ChefModelSource).chosen
         )
 
         const stored = <A, E extends { readonly _tag: string }>(effect: Effect.Effect<A, E>) =>
@@ -494,7 +519,7 @@ export class AgentRuntime extends Context.Service<
 
             /** Checks a suggestion and shows its card. */
             const suggest = (callId: string, input: unknown, shows: () => void): Effect.Effect<SuggestionAnswer> =>
-              Result.match(readSuggestion(input), {
+              Result.match(readSuggestion(repairStrings(input)), {
                 onFailure: (refusal) =>
                   Effect.as(logRefused(suggestToolName, refusal.problems), {
                     outcome: "failed",
@@ -540,6 +565,20 @@ export class AgentRuntime extends Context.Service<
                       refusedByChecks: false
                     } as const
                   })
+              })
+
+            /** Shows what photos of food would change in the Pantry, as a card. Nothing is written. */
+            const proposePantry = (input: unknown) =>
+              Effect.gen(function* () {
+                // Without a photo there is nothing to have read, and the words go to `update_pantry`.
+                const read = assembled.photos === "none" ? Result.fail("noPhoto" as const) : readPantryProposal(input)
+                if (Result.isFailure(read)) {
+                  yield* Effect.logInfo("A Pantry proposal was refused", { reason: read.failure })
+                  return { outcome: "refused", result: proposalRefusals[read.failure] } as const
+                }
+                state.cards.acted()
+                yield* show(ToolCard.cases.PantryPhoto.make({ proposal: read.success, applied: Option.none() }))
+                return { outcome: "succeeded", result: proposalShown } as const
               })
 
             const proposed = new Set<string>()
@@ -606,6 +645,9 @@ export class AgentRuntime extends Context.Service<
                   correcting ||= answered.refusedByChecks
                   return answered
                 }
+                if (call.name === proposePantryToolName) {
+                  return yield* proposePantry(call.params)
+                }
                 const tool = byName.get(call.name)
                 if (tool === undefined) {
                   return { outcome: "failed", result: "There is no such tool." }
@@ -632,7 +674,7 @@ export class AgentRuntime extends Context.Service<
                 }
                 // Reads run side by side, so their cards wait to be placed in the order asked.
                 const looked: ToolCard[] = []
-                const answered = yield* callTool(session, tool.name, input, emitOnce, (card) => {
+                const answered = yield* callTool(session, tool.name, worded(tool.name, input), emitOnce, (card) => {
                   count(card)
                   return tool.readOnly
                     ? Effect.sync(() => looked.push(card))
@@ -659,17 +701,24 @@ export class AgentRuntime extends Context.Service<
             const started = yield* Clock.currentTimeMillis
             const elapsed = Effect.map(Clock.currentTimeMillis, (now) => now - started)
 
-            /** Says `words` as a paragraph of the reply. */
-            const add = (words: string) =>
+            /** What the Member is shown of the reply, corrected as it is said (`Ukrainian.ts`). */
+            const mender = makeMender(todayAt(yield* DateTime.now))
+            const shown = (text: string) =>
+              text === "" ? Effect.void : emit(AgentEvent.cases.TextDelta.make({ text }))
+            const speak = (text: string) =>
               Effect.suspend(() => {
-                const text = `${state.length() > 0 ? "\n\n" : ""}${words}`
                 state.say(text)
-                return emit(AgentEvent.cases.TextDelta.make({ text }))
+                return shown(mender.push(text))
               })
+            const sayRest = Effect.suspend(() => shown(mender.flush()))
+
+            /** Says `words` as a paragraph of the reply. */
+            const add = (words: string) => Effect.suspend(() => speak(`${state.length() > 0 ? "\n\n" : ""}${words}`))
 
             /** Ends the answer: it is whole, whatever it took to get there. */
             const conclude = Effect.gen(function* () {
               state.finish()
+              yield* sayRest
               yield* release
               yield* FiberSet.awaitEmpty(lookups).pipe(Effect.timeoutOption(photoPatience))
             })
@@ -687,11 +736,11 @@ export class AgentRuntime extends Context.Service<
               elapsed,
               voice: {
                 length: state.length,
-                rewrite: state.rewrite,
-                say: (delta) => {
-                  state.say(delta)
-                  return emit(AgentEvent.cases.TextDelta.make({ text: delta }))
-                }
+                rewrite: (from, text) => {
+                  state.rewrite(from, text)
+                  mender.drop()
+                },
+                say: speak
               },
               hasCards: state.cards.any,
               drafting: {
@@ -699,8 +748,13 @@ export class AgentRuntime extends Context.Service<
                 read: ({ id, name, text }) =>
                   Option.match(writtenTitle(name, text), {
                     onNone: () => Effect.succeed(false),
-                    onSome: (title) =>
-                      Effect.as(emit(AgentEvent.cases.Writing.make({ id: placeholders.write(id, title), title })), true)
+                    onSome: (written) => {
+                      const title = repairScripts(written)
+                      return Effect.as(
+                        emit(AgentEvent.cases.Writing.make({ id: placeholders.write(id, title), title })),
+                        true
+                      )
+                    }
                   })
               },
               emit,
@@ -733,7 +787,7 @@ export class AgentRuntime extends Context.Service<
               })
             )
             // A failed turn still shows what it looked up. A stopped one has nobody to show it to.
-            yield* answered.pipe(Effect.tapError(() => release))
+            yield* answered.pipe(Effect.tapError(() => Effect.andThen(sayRest, release)))
           })
 
         /**
@@ -815,13 +869,14 @@ export class AgentRuntime extends Context.Service<
                 }
                 kept = true
                 return Effect.gen(function* () {
+                  const said = polish(reply, todayAt(yield* DateTime.now))
                   yield* stored(
                     threads.append(
                       request.viewer,
                       request.threadId,
                       ChatMessage.make({
                         author: "agent",
-                        text: state.finished() ? clip(reply, maxReply) : brokenOff(reply, maxReply),
+                        text: state.finished() ? clip(said, maxReply) : brokenOff(said, maxReply),
                         at: yield* DateTime.now,
                         holdsImported: state.mark() === "marked",
                         cards,

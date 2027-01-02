@@ -1,4 +1,6 @@
+import { ChefEngineSettings } from "@refood/agent"
 import {
+  ChefModelRepository,
   HouseholdRepository,
   HouseholdScope,
   InviteRepository,
@@ -8,7 +10,9 @@ import {
   FoodEstimateStore
 } from "@refood/db"
 import {
+  ChefNotOnClaude,
   CurrentMember,
+  type ChefModelChoice,
   McpAccessNotFound,
   RefoodApi,
   SessionAuth,
@@ -190,6 +194,37 @@ export const FoodHandlers = HttpApiBuilder.group(
   })
 )
 
+/** The chef's model and effort, which only the Members of the first Household may read or change. */
+export const ChefModelHandlers = HttpApiBuilder.group(
+  RefoodApi,
+  "chefModel",
+  Effect.fn(function* (handlers) {
+    const engine = yield* ChefEngineSettings
+    const models = yield* ChefModelRepository
+
+    /** Permission first, so that nobody else learns which engine the server runs. */
+    const settings = models.chosen.pipe(
+      Effect.flatMap((chosen) =>
+        engine._tag === "Claude"
+          ? Effect.succeed({
+              server: { model: engine.model, effort: engine.effort },
+              chosen: Option.getOrNull(chosen)
+            })
+          : Effect.fail(new ChefNotOnClaude())
+      )
+    )
+
+    /** `settings` refuses before anything is written. */
+    const write = (choice: Option.Option<ChefModelChoice>) =>
+      settings.pipe(Effect.andThen(models.choose(choice)), Effect.andThen(settings))
+
+    return handlers
+      .handle("get", () => inHousehold(settings))
+      .handle("choose", ({ payload }) => inHousehold(write(Option.some(payload))))
+      .handle("reset", () => inHousehold(write(Option.none())))
+  })
+)
+
 /** The `HttpApi` routes, with their handlers and the session middleware. */
 export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
   Layer.provide([
@@ -206,7 +241,8 @@ export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
     ImportHandlers,
     SilpoHandlers,
     WhatsNewHandlers,
-    FoodHandlers
+    FoodHandlers,
+    ChefModelHandlers
   ]),
   Layer.provide(SessionAuthLive)
 )
