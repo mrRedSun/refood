@@ -22,6 +22,8 @@ import { useVast } from "../../app/layout.tsx"
 import { EmptyState } from "../../components/EmptyState.tsx"
 import { DesktopScreen, Toolbar } from "../../components/Toolbar.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
+import { useRemote } from "../../api/useRemote.ts"
+import { calls } from "../../api/WebApi.ts"
 import { PrepBand } from "../mealPrep/list/PrepBand.tsx"
 import { mealPrepsPath } from "../mealPrep/paths.ts"
 import { weekRange } from "./format.ts"
@@ -72,6 +74,8 @@ const DesktopWeek = ({
   const { t } = useI18n()
   const vast = useVast()
   const { view, recipes, retry } = useWeek(week)
+  const { state: active } = useRemote(calls.activeMealPreps)
+  const preps = active._tag === "Ready" ? active.value : undefined
   const editor = useWeekEditor(week, view.reload, { open: batching, setOpen: onBatchingChange })
   const [picked, setPicked] = useState<Carried | undefined>(undefined)
   const [dragged, setDragged] = useState<Carried | undefined>(undefined)
@@ -108,11 +112,12 @@ const DesktopWeek = ({
     return (
       <>
         <PersonFilter value={person} onChange={onPerson} className="shrink-0 px-5 pt-3" />
-        <PrepBand view={view.state.value} wide />
+        <PrepBand view={view.state.value} preps={preps} wide />
         <WeekBoard
           week={week}
           view={viewFor(view.state.value, person)}
           recipes={recipes.state.value}
+          preps={preps ?? []}
           editor={editor}
           picked={picked}
           dragged={dragged}

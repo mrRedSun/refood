@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { MealPrepId, MealPrepNotFound, MealSlotId, type MealPrep } from "@refood/domain"
+import { MealPrepId, MealPrepNotFound, MealSlotId, type MealPrep, type MealPrepSummary } from "@refood/domain"
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { DateTime, Effect, Option } from "effect"
@@ -302,6 +302,55 @@ describe("a MealPrep in the plan", () => {
     if (made === undefined) throw new Error("no made-ahead line")
     await user.click(made)
     expect(await button("Start cooking")).toBeDefined()
+  })
+
+  describe("the plan on a phone opens", () => {
+    // Each element stands 10px below the one before it in the page, so that where the page scrolls to
+    // names what it scrolled to.
+    const placed = () => {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        const top = [...document.body.querySelectorAll("*")].indexOf(this) * 10
+        return DOMRect.fromRect({ x: 0, y: top, width: 0, height: 0 })
+      })
+      return vi.spyOn(window, "scrollTo").mockImplementation(() => undefined)
+    }
+    const topOf = (element: Element | null) => element?.getBoundingClientRect().top
+    const planned = (preps: (status: "active" | "archived") => readonly MealPrepSummary[]) => {
+      const server = prepServer()
+      return open("/plan", {
+        ...server,
+        api: {
+          ...server.api,
+          week: (weekStart) => Effect.succeed(weekView(weekStart, { planned: true })),
+          mealPreps: (status) => Effect.succeed(preps(status))
+        }
+      })
+    }
+    const opened = (scroll: ReturnType<typeof placed>) => scroll.mock.calls.at(-1)?.[0]
+
+    it("at the meal prep still to cook, right above today", async () => {
+      const scroll = placed()
+      planned((status) => (status === "active" ? [prepSummary()] : []))
+      const band = (await screen.findByRole("region", { name: "Cooking ahead" })).parentElement
+      const today = screen.getAllByRole("region").find((region) => region.previousElementSibling === band)
+      expect(today).toBeDefined()
+      await waitFor(() => {
+        expect(opened(scroll)).toEqual({ top: (topOf(band) ?? 0) - 8, behavior: "instant" })
+      })
+    })
+
+    it("at today, without a meal prep to cook", async () => {
+      const scroll = placed()
+      planned(() => [])
+      const [today] = await screen.findAllByText("Today", { selector: "section[aria-label] span" })
+      await waitFor(() => {
+        expect(opened(scroll)).toEqual({
+          top: (topOf(today?.closest("section") ?? null) ?? 0) - 8,
+          behavior: "instant"
+        })
+      })
+      expect(screen.queryByRole("region", { name: "Cooking ahead" })).toBeNull()
+    })
   })
 
   it("moves to another day", async () => {

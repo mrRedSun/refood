@@ -8,9 +8,14 @@ import { dayAt } from "./model/dishes.ts"
 /**
  * Keeps the strip of days and the scrolled page in step. The page opens at `opensAt`, unless it is
  * the way back from a Recipe, which puts the dish where it was pressed; a tap goes to a day, and
- * scrolling moves the mark. `header` is what stays above the days.
+ * scrolling moves the mark. `header` is what stays above the days. While `lead.first` holds, the page
+ * opens at `lead.element` instead, which stands right above that day: the meal prep still to cook.
  */
-export const useDayScroll = (opensAt: number | undefined, header: RefObject<HTMLElement | null>) => {
+export const useDayScroll = (
+  opensAt: number | undefined,
+  header: RefObject<HTMLElement | null>,
+  lead?: { readonly element: RefObject<HTMLElement | null>; readonly first: boolean }
+) => {
   const router = useRouter()
   const reduced = usePrefersReducedMotion()
   const sections = useRef<(HTMLElement | null)[]>([])
@@ -24,24 +29,36 @@ export const useDayScroll = (opensAt: number | undefined, header: RefObject<HTML
   /** Until the reader moves the page, the mark stays on the day it was sent to. */
   const held = useRef(true)
 
-  const scrollToDay = useCallback(
-    (day: number, behavior: ScrollBehavior) => {
-      const section = sections.current[day]
+  const scrollTo = useCallback(
+    (section: HTMLElement | null | undefined, behavior: ScrollBehavior) => {
       if (section === null || section === undefined) return
       const under = header.current?.getBoundingClientRect().height ?? 0
       window.scrollTo({ top: section.getBoundingClientRect().top + window.scrollY - under - 8, behavior })
     },
     [header]
   )
+  const scrollToDay = useCallback(
+    (day: number, behavior: ScrollBehavior) => {
+      scrollTo(sections.current[day], behavior)
+    },
+    [scrollTo]
+  )
+  const leadFirst = lead?.first === true
+  const leadElement = lead?.element
 
   useLayoutEffect(() => {
     if (opening === undefined) return
-    scrollToDay(opening, "instant")
+    // The meal prep may be known only after the days are drawn: then the page moves up to it, once.
+    const open = () => {
+      if (leadFirst && leadElement?.current) scrollTo(leadElement.current, "instant")
+      else scrollToDay(opening, "instant")
+    }
+    if (held.current) open()
     // The router puts a new page at its top once it has drawn it, so the day is found again then.
     return router.subscribe("onRendered", () => {
-      if (held.current) scrollToDay(opening, "instant")
+      if (held.current) open()
     })
-  }, [opening, router, scrollToDay])
+  }, [opening, router, scrollTo, scrollToDay, leadFirst, leadElement])
 
   useEffect(() => {
     const release = () => {

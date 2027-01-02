@@ -19,6 +19,13 @@ const fedDays = (locale: Locale, weekStart: IsoDate, days: readonly number[]): s
   days.map((day) => weekdayShort(locale, addDays(weekStart, day))).join(", ")
 
 /** Seven small marks, Monday to Sunday, the days a session feeds filled and outlined. */
+/** "· part 2 of 2", kept on one line so that no line starts with the dot. */
+export const Part = ({ part }: { readonly part: Session["part"] }) => {
+  const { t } = useI18n()
+  if (part === undefined) return null
+  return <span className="whitespace-nowrap">{` · ${t.mealPrep.part(part.number, part.of)}`}</span>
+}
+
 const DayMarks = ({ session, weekStart }: { readonly session: Session; readonly weekStart: IsoDate }) => {
   const { t, locale } = useI18n()
   const fed = new Set(session.days)
@@ -83,7 +90,8 @@ const NextCard = ({
     <article className="flex min-w-0 flex-1 flex-col gap-3 rounded-tall border border-border bg-surface p-4 shadow-card">
       <div className="flex items-baseline justify-between gap-3 text-footnote text-text-muted">
         <span className="first-letter:uppercase">
-          {part === undefined ? day : `${day} · ${words.part(part.number, part.of)}`}
+          {day}
+          <Part part={part} />
         </span>
         {standing._tag === "Underway" ? (
           <span className="tabular-nums">{words.stepOf(standing.step, prep.steps)}</span>
@@ -140,7 +148,8 @@ const SessionRow = ({ session, weekStart }: { readonly session: Session; readonl
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="line-clamp-2 text-callout font-semibold text-text">
-            {part === undefined ? prep.title : `${prep.title} · ${words.part(part.number, part.of)}`}
+            {prep.title}
+            <Part part={part} />
           </span>
           <span className="line-clamp-2 text-footnote text-text-muted">
             {`${words.dishes(prep.dishes.length)}, ${minutes(prep.totalMinutes)} · ${days}`}
@@ -277,7 +286,7 @@ export const WeekMap = ({
               <span className="flex min-w-0 flex-col">
                 <span className="line-clamp-2 text-footnote font-semibold text-text">{row.session.prep.title}</span>
                 <span className="truncate text-caption text-text-muted">
-                  {dayInSentence(locale, row.session.prep.cookOn)}
+                  {`${weekdayShort(locale, row.session.prep.cookOn)} ${dayOfMonth(locale, row.session.prep.cookOn)}`}
                 </span>
               </span>
             </span>
@@ -291,7 +300,8 @@ export const WeekMap = ({
                     key={meal}
                     className={cx(
                       "h-1.5 w-4 rounded-tag",
-                      meals.includes(meal) ? toneOf(index) : "border border-border",
+                      // A fed meal is drawn in the text's own colour, which stands out in every theme.
+                      meals.includes(meal) ? "bg-text" : "border border-border",
                       meal === "snack" && !meals.includes(meal) && "hidden"
                     )}
                   />

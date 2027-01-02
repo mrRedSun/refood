@@ -3,12 +3,16 @@ import { Button, CloudOff, cx, Icon, Plus, RotateCcw, Skeleton, useSpring } from
 import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { motion } from "motion/react"
-import type { RefObject } from "react"
+import { Fragment, useRef, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import type { Week } from "../../api/planApi.ts"
 import { EmptyState } from "../../components/EmptyState.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
+import { useRemote } from "../../api/useRemote.ts"
+import { calls } from "../../api/WebApi.ts"
 import { PrepBand } from "../mealPrep/list/PrepBand.tsx"
+import { opensAtPreps } from "../mealPrep/model/cookingAhead.ts"
+import { useToday } from "../mealPrep/useToday.ts"
 import type { RecipeRecord } from "../recipes/api/RecipeApi.ts"
 import { DayStrip } from "./DayStrip.tsx"
 import { DishCard, Energy } from "./DishCard.tsx"
@@ -48,9 +52,12 @@ const Days = ({ week, view: whole, recipes, reload, header, strip, batch, person
   const { reduced, transition } = useSpring("layout")
   const editor = useWeekEditor(week, reload, batch)
   const titleOf = useRecipeTitle(recipes)
+  const { state: loaded } = useRemote(calls.activeMealPreps)
+  const preps = loaded._tag === "Ready" ? loaded.value : undefined
   const progressOf = useMealProgress(
     week,
-    view.slots.map(({ slot }) => slot)
+    view.slots.map(({ slot }) => slot),
+    preps ?? []
   )
   const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]))
   const recipeOf = (id: Option.Option<RecipeRecord["id"]>) => Option.flatMapNullishOr(id, (value) => byId.get(value))
@@ -61,8 +68,20 @@ const Days = ({ week, view: whole, recipes, reload, header, strip, batch, person
   // Only a meal still to be cooked from the start is offered Cooking Mode.
   const toCook = view.slots.filter(({ slot }) => !slot.eaten && slot.state._tag === "Uncooked")
   const next = today === undefined ? undefined : nextDish(dishesOn(toCook, today), hourOf(now))
-  // An empty week opens at its top, where the ways to start it are.
-  const { active, section, goTo } = useDayScroll(empty ? undefined : today, header)
+  // In the current week the meal preps stand right above today, and the page opens at them while one
+  // is still to cook. An empty week opens at its top, where the ways to start it are.
+  const band = useRef<HTMLDivElement>(null)
+  const todayDate = useToday()
+  const prepsFirst = preps !== undefined && opensAtPreps(whole, preps, todayDate)
+  const { active, section, goTo } = useDayScroll(empty ? undefined : today, header, {
+    element: band,
+    first: prepsFirst
+  })
+  const prepBand = (
+    <div ref={band} className="empty:hidden">
+      <PrepBand view={whole} preps={preps} wide={false} />
+    </div>
+  )
 
   const cook = (servings: PlannedDish["slot"]["servings"], recipeId: RecipeRecord["id"]) => () => {
     void navigate({
@@ -89,7 +108,7 @@ const Days = ({ week, view: whole, recipes, reload, header, strip, batch, person
               strip
             )}
 
-        <PrepBand view={whole} wide={false} />
+        {today === undefined || empty ? prepBand : null}
 
         {empty ? <EmptyWeek week={week} editor={editor} today={today} className="mx-4" /> : null}
 
@@ -100,77 +119,80 @@ const Days = ({ week, view: whole, recipes, reload, header, strip, batch, person
           const total = view.days[day]
           const open = openMeals(view.slots, day)
           return (
-            <section key={day} ref={section(day)} aria-label={name} className="flex flex-col gap-2 px-4">
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <h2
-                  className={cx(
-                    "text-headline first-letter:uppercase",
-                    standing === "past" ? "text-text-muted" : "text-text"
-                  )}
-                >
-                  {name}
-                </h2>
-                {standing === "today" ? (
-                  <span className="rounded-tag bg-primary px-2 py-0.5 text-caption font-semibold text-on-primary">
-                    {t.plan.today}
-                  </span>
-                ) : null}
-                {/* One dish says its own calories, so a day adds up only from two. */}
-                {dishes.length > 1 && total !== undefined ? (
-                  <span className="text-footnote tabular-nums text-text-muted">
-                    <Energy total={total} />
-                  </span>
-                ) : null}
-              </div>
-              {dishes.length === 0 ? null : (
-                <ul className={cx("grid grid-cols-1 md:grid-cols-2", standing === "today" ? "gap-3" : "gap-2")}>
-                  {dishes.map((entry) => {
-                    const recipe = recipeOf(entry.slot.recipeId)
-                    return (
-                      <motion.li
-                        key={entry.slot.id}
-                        {...(reduced ? {} : { layoutId: `dish-${entry.slot.id}` })}
-                        transition={transition}
-                      >
-                        <DishCard
-                          week={week}
-                          entry={entry}
-                          recipe={recipe}
-                          name={titleOf(entry.slot.recipeId)}
-                          day={name}
-                          shape={standing === "today" ? "hero" : "row"}
-                          past={standing === "past"}
-                          progress={progressOf(entry.slot)}
-                          editor={editor}
-                          onCook={Option.match(recipe, {
-                            onNone: () => undefined,
-                            onSome: ({ id }) => (entry === next ? cook(entry.slot.servings, id) : undefined)
-                          })}
-                        />
-                      </motion.li>
-                    )
-                  })}
-                </ul>
-              )}
-              {open.length === 0 ? null : (
-                <div className="flex flex-wrap gap-1.5">
-                  {open.map((meal) => (
-                    <button
-                      key={meal}
-                      type="button"
-                      aria-label={t.plan.addSlot(t.plan.meals[meal], name)}
-                      onClick={() => {
-                        editor.setTarget({ _tag: "Add", day, meal, choose: false })
-                      }}
-                      className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-0.5 rounded-control border border-border bg-surface px-1.5 text-footnote font-medium whitespace-nowrap text-text-muted shadow-raised transition-[background-color,transform] hover:bg-surface-muted hover:text-text active:scale-[0.96] active:bg-surface-pressed sm:px-2.5"
-                    >
-                      <Icon icon={Plus} size={12} />
-                      {t.plan.meals[meal]}
-                    </button>
-                  ))}
+            <Fragment key={day}>
+              {day === today && !empty ? prepBand : null}
+              <section ref={section(day)} aria-label={name} className="flex flex-col gap-2 px-4">
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <h2
+                    className={cx(
+                      "text-headline first-letter:uppercase",
+                      standing === "past" ? "text-text-muted" : "text-text"
+                    )}
+                  >
+                    {name}
+                  </h2>
+                  {standing === "today" ? (
+                    <span className="rounded-tag bg-primary px-2 py-0.5 text-caption font-semibold text-on-primary">
+                      {t.plan.today}
+                    </span>
+                  ) : null}
+                  {/* One dish says its own calories, so a day adds up only from two. */}
+                  {dishes.length > 1 && total !== undefined ? (
+                    <span className="text-footnote tabular-nums text-text-muted">
+                      <Energy total={total} />
+                    </span>
+                  ) : null}
                 </div>
-              )}
-            </section>
+                {dishes.length === 0 ? null : (
+                  <ul className={cx("grid grid-cols-1 md:grid-cols-2", standing === "today" ? "gap-3" : "gap-2")}>
+                    {dishes.map((entry) => {
+                      const recipe = recipeOf(entry.slot.recipeId)
+                      return (
+                        <motion.li
+                          key={entry.slot.id}
+                          {...(reduced ? {} : { layoutId: `dish-${entry.slot.id}` })}
+                          transition={transition}
+                        >
+                          <DishCard
+                            week={week}
+                            entry={entry}
+                            recipe={recipe}
+                            name={titleOf(entry.slot.recipeId)}
+                            day={name}
+                            shape={standing === "today" ? "hero" : "row"}
+                            past={standing === "past"}
+                            progress={progressOf(entry.slot)}
+                            editor={editor}
+                            onCook={Option.match(recipe, {
+                              onNone: () => undefined,
+                              onSome: ({ id }) => (entry === next ? cook(entry.slot.servings, id) : undefined)
+                            })}
+                          />
+                        </motion.li>
+                      )
+                    })}
+                  </ul>
+                )}
+                {open.length === 0 ? null : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {open.map((meal) => (
+                      <button
+                        key={meal}
+                        type="button"
+                        aria-label={t.plan.addSlot(t.plan.meals[meal], name)}
+                        onClick={() => {
+                          editor.setTarget({ _tag: "Add", day, meal, choose: false })
+                        }}
+                        className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-0.5 rounded-control border border-border bg-surface px-1.5 text-footnote font-medium whitespace-nowrap text-text-muted shadow-raised transition-[background-color,transform] hover:bg-surface-muted hover:text-text active:scale-[0.96] active:bg-surface-pressed sm:px-2.5"
+                      >
+                        <Icon icon={Plus} size={12} />
+                        {t.plan.meals[meal]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </Fragment>
           )
         })}
 

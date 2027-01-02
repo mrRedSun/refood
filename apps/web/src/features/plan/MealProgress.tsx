@@ -99,10 +99,21 @@ const eatable = (slot: MealSlot, { standing }: MealProgress): boolean =>
 const madeAhead = (slot: MealSlot, { madeAhead: maker }: MealProgress) => (slot.eaten ? Option.none() : maker)
 
 export const hasActions = (slot: MealSlot, progress: MealProgress): boolean =>
-  finishable(slot, progress) || eatable(slot, progress) || Option.isSome(madeAhead(slot, progress))
+  finishable(slot, progress) || eatable(slot, progress)
+
+export const hasMadeAhead = (slot: MealSlot, progress: MealProgress): boolean =>
+  Option.isSome(madeAhead(slot, progress))
 
 /** "Made ahead today, part 1": the meal prep that makes a meal, as a link to it. */
-const MadeAhead = ({ slot, progress }: { readonly slot: MealSlot; readonly progress: MealProgress }) => {
+export const MadeAhead = ({
+  slot,
+  progress,
+  className
+}: {
+  readonly slot: MealSlot
+  readonly progress: MealProgress
+  readonly className?: string
+}) => {
   const { t, locale } = useI18n()
   const today = useToday()
   return Option.match(madeAhead(slot, progress), {
@@ -111,17 +122,23 @@ const MadeAhead = ({ slot, progress }: { readonly slot: MealSlot; readonly progr
       <Link
         to={mealPrepPath}
         params={{ mealPrepId }}
-        className="mr-auto inline-flex min-h-11 items-center gap-1.5 text-footnote text-text-muted underline-offset-2 hover:underline dense:min-h-9"
-      >
-        <Icon icon={CookingPot} size={14} />
-        {t.mealPrep.madeAhead(
-          cookOn === today
-            ? "today"
-            : cookOn === addDays(today, 1)
-              ? "tomorrow"
-              : { day: dayInSentence(locale, cookOn) },
-          part
+        // A line of text that a finger still finds: the touch area reaches above and below it.
+        className={cx(
+          "relative flex items-start gap-1.5 text-footnote text-text-muted underline-offset-2 after:absolute after:inset-x-0 after:-inset-y-3 hover:underline",
+          className
         )}
+      >
+        <Icon icon={CookingPot} size={14} className="mt-0.5 shrink-0" />
+        <span className="min-w-0">
+          {t.mealPrep.madeAhead(
+            cookOn === today
+              ? "today"
+              : cookOn === addDays(today, 1)
+                ? "tomorrow"
+                : { day: dayInSentence(locale, cookOn) },
+            part
+          )}
+        </span>
       </Link>
     )
   })
@@ -145,8 +162,7 @@ export const MealActions = ({
   const { open: openFinish } = useOpenFinish()
   if (!hasActions(slot, progress)) return null
   return (
-    <div className={cx("flex flex-wrap items-center gap-2", className)}>
-      <MadeAhead slot={slot} progress={progress} />
+    <div className={cx("flex gap-2", className)}>
       {finishable(slot, progress) ? (
         <Button
           aria-label={t.plan.finishDish(name)}

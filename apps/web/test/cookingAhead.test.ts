@@ -1,6 +1,12 @@
 import { IsoDate, MealPrepId } from "@refood/domain"
 import { describe, expect, it } from "vitest"
-import { cookingAhead, madeAheadBy, sessionsOf, weekMap } from "../src/features/mealPrep/model/cookingAhead.ts"
+import {
+  cookingAhead,
+  madeAheadBy,
+  opensAtPreps,
+  sessionsOf,
+  weekMap
+} from "../src/features/mealPrep/model/cookingAhead.ts"
 import { mealPrep, monday, prepSummary, wednesday } from "./mealPrepFixtures.ts"
 
 const week = IsoDate.make("2027-01-04")
@@ -48,5 +54,16 @@ describe("cooking ahead", () => {
     expect(row?.days[1]).toEqual([])
     expect(row?.days[2]).toEqual(["dinner"])
     expect(madeAheadBy(sessions).has(wednesday.slotId)).toBe(true)
+  })
+
+  it("opens the plan at them in the current week, while one is still to cook", () => {
+    const view = { weekStart: week, slots: [] }
+    const monday = IsoDate.make("2027-01-04")
+    const cooked = { ...base.progress, done: base.content.steps.map((_, index) => index) }
+    expect(opensAtPreps(view, preps, monday)).toBe(true)
+    expect(opensAtPreps(view, preps, IsoDate.make("2027-01-11"))).toBe(false)
+    expect(opensAtPreps(view, [], monday)).toBe(false)
+    // Cooked and not put away yet is still something to do.
+    expect(opensAtPreps(view, [prepSummary({ cookOn: monday, progress: cooked })], monday)).toBe(true)
   })
 })

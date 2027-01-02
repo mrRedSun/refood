@@ -16,7 +16,7 @@ import { mealPrepPath } from "../paths.ts"
 import { Loading, LoadFailed } from "../states.tsx"
 import { useShape } from "../useShape.ts"
 import { sessionsOf } from "../model/cookingAhead.ts"
-import { WeekMap } from "./CookingAhead.tsx"
+import { Part, WeekMap } from "./CookingAhead.tsx"
 import { useStandingText } from "./standing.ts"
 
 const Item = ({
@@ -28,7 +28,7 @@ const Item = ({
   readonly quiet: boolean
   readonly part?: { readonly number: number; readonly of: number } | undefined
 }) => {
-  const { t, locale } = useI18n()
+  const { locale } = useI18n()
   const standing = useStandingText()
   return (
     <li className="border-b border-border last:border-b-0">
@@ -39,9 +39,8 @@ const Item = ({
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className={cx("text-text-muted first-letter:uppercase", quiet ? "text-footnote" : "text-callout")}>
-            {part === undefined
-              ? dayInSentence(locale, prep.cookOn)
-              : `${dayInSentence(locale, prep.cookOn)} · ${t.mealPrep.part(part.number, part.of)}`}
+            {dayInSentence(locale, prep.cookOn)}
+            <Part part={part} />
           </span>
           <span className={cx("text-text", quiet ? "text-callout" : "text-title")}>{prep.title}</span>
           <span className={cx("text-text-muted", quiet ? "text-footnote" : "text-callout")}>{standing(prep)}</span>

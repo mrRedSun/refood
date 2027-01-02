@@ -1,7 +1,7 @@
 // What the Plan and the list of meal preps say about cooking ahead: which session is next, the
 // others in the order they are cooked, and which days and meals each one feeds. Pure.
-import { addDays, type IsoDate, type Meal, type MealPrepSummary, type MealSlotId } from "@refood/domain"
-import { standingOf, type Standing } from "./weekBand.ts"
+import { addDays, type IsoDate, type Meal, type MealPrepSummary, type MealSlotId, type WeekView } from "@refood/domain"
+import { standingOf, weekBand, type Standing } from "./weekBand.ts"
 
 /** One meal prep as the Plan lists it. */
 export interface Session {
@@ -89,3 +89,17 @@ export const weekMap = (
       return mapMeals.filter((meal) => fed.has(meal))
     })
   }))
+
+/**
+ * Whether the plan of the week it shows opens at its meal preps: in the current week, while one of them
+ * is under way or still to cook. They stand right above today, which follows them.
+ */
+export const opensAtPreps = (
+  view: Pick<WeekView, "weekStart" | "slots">,
+  preps: readonly MealPrepSummary[],
+  today: IsoDate
+): boolean => {
+  if (today < view.weekStart || today > addDays(view.weekStart, 6)) return false
+  const band = weekBand(view, preps, today)
+  return band._tag === "Preps" && cookingAhead(sessionsOf(band.preps, view.weekStart)).next !== undefined
+}

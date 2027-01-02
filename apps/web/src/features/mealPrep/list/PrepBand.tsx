@@ -1,8 +1,6 @@
 // What the Plan says about cooking ahead in the week it shows: an offer, or its meal preps.
-import type { WeekView } from "@refood/domain"
+import type { MealPrepSummary, WeekView } from "@refood/domain"
 import { Button, CookingPot, cx } from "@refood/ui"
-import { calls } from "../../../api/WebApi.ts"
-import { useRemote } from "../../../api/useRemote.ts"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { useChefDraft } from "../../chat/useChefDraft.ts"
 import { weekRange } from "../../plan/format.ts"
@@ -35,16 +33,26 @@ const Line = ({
   </div>
 )
 
-/** `wide` is the desktop's Plan, where the band runs from edge to edge over the board. */
-export const PrepBand = ({ view, wide }: { readonly view: WeekView; readonly wide: boolean }) => {
+/**
+ * `wide` is the desktop's Plan, where the band runs from edge to edge over the board. `preps` are the
+ * active MealPreps, or `undefined` while they load.
+ */
+export const PrepBand = ({
+  view,
+  preps,
+  wide
+}: {
+  readonly view: WeekView
+  readonly preps: readonly MealPrepSummary[] | undefined
+  readonly wide: boolean
+}) => {
   const { t, locale } = useI18n()
   const words = t.mealPrep
   const draft = useChefDraft()
   const today = useToday()
-  const { state } = useRemote(calls.activeMealPreps)
   // An offer that comes late or not at all leaves the plan as it is.
-  if (state._tag !== "Ready") return null
-  const band = weekBand(view, state.value, today)
+  if (preps === undefined) return null
+  const band = weekBand(view, preps, today)
   if (band._tag === "Nothing") return null
   if (band._tag === "Preps") {
     const ahead = cookingAhead(sessionsOf(band.preps, view.weekStart))
