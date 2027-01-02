@@ -212,10 +212,10 @@ export const recipeTools = Effect.gen(function* () {
       input: Schema.Struct({ id: RecipeId }),
       scopes: ["recipes:read"],
       readOnly: true,
-      run: ({ id }, { repositories }) =>
+      run: ({ id }, { repositories, householdId }) =>
         Effect.gen(function* () {
           const recipe = yield* repositories.recipes.get(id)
-          const known = yield* foods.forLines(recipe.content.ingredients)
+          const known = yield* foods.forLines(recipe.content.ingredients, Option.some(householdId))
           const data = yield* encoded(CountedRecipe, {
             ...view(recipe),
             nutritionPerServing: servingMacros(recipe.content, Option.none(), known)
