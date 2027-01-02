@@ -27,3 +27,6 @@ export const weekdayRange = (locale: Locale, week: Week, from: number, to: numbe
 /** "Mon", a day as the strip of days names it. */
 export const weekdayName = (locale: Locale, week: Week, day: number): string =>
   new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(dayOfWeek(week, day))
+
+/** "600 g · chicken", an amount beside its food, which reads the same in every language. */
+export const amountOfFood = (amount: string, name: string): string => `${amount} · ${name}`

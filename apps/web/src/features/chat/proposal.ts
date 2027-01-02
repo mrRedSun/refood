@@ -35,7 +35,7 @@ import type { CartError, RecipeSummary, Week } from "../../api/planApi.ts"
 import { withApi, type WebApi } from "../../api/WebApi.ts"
 import type { Dictionary } from "../../i18n/dictionary.ts"
 import { formatNumber } from "../../i18n/plural.ts"
-import { dayName, weekRange } from "../plan/format.ts"
+import { amountOfFood, dayName, weekRange } from "../plan/format.ts"
 import { formatAmount } from "../recipes/model/amounts.ts"
 import { recipeCalls, type RecipeApi, type RecipeFailure } from "../recipes/api/RecipeApi.ts"
 
@@ -331,9 +331,7 @@ const asideLines = (reserve: readonly NamedReservation[], words: Words): readonl
   const proposal = words.t.chat.proposal
   return reserve.length === 0
     ? [proposal.nothingAside]
-    : reserve.map(({ name, amount }) =>
-        proposal.aside(words.t.plan.finishing.food(formatAmount(words.t, words.locale, amount), name))
-      )
+    : reserve.map(({ name, amount }) => proposal.aside(amountOfFood(formatAmount(words.t, words.locale, amount), name)))
 }
 
 const describeMark = (input: Mark, known: Known, words: Words): Option.Option<Description> => {

@@ -1,9 +1,12 @@
 import { pantryScaled, type PantryItem, type StapleLevel } from "@refood/domain"
 import { Button, cx, Icon, IconButton, Minus, Plus, TriangleAlert, useSpring } from "@refood/ui"
+import { Option } from "effect"
 import { AnimatePresence, motion } from "motion/react"
 import { useEffect, useRef } from "react"
 import { useI18n } from "../../i18n/I18n.tsx"
+import { keepsText, mealName } from "./HomeMadeDetail.tsx"
 import { LevelMark } from "./level.tsx"
+import { mealsFor } from "./model/homeMade.ts"
 import { nextLevel } from "./model/stock.ts"
 import { formatQuantity, itemText } from "./model/words.ts"
 import type { PantryView } from "./usePantryView.ts"
@@ -195,13 +198,40 @@ const Conflict = ({ item, view }: { readonly item: PantryItem; readonly view: Pa
   )
 }
 
+/** Under the name of food made at home: how long it keeps and the meals it is set aside for. */
+const About = ({ item, view }: { readonly item: PantryItem; readonly view: PantryView }) => {
+  const { t, locale } = useI18n()
+  const words = { t, locale }
+  const planned = Option.map(view.meals.meals, (all) => mealsFor(item.id, all))
+  return (
+    <span id={`about-${item.id}`} className="block text-footnote text-text-muted">
+      {Option.match(keepsText(words, item), {
+        onNone: () => null,
+        onSome: (text) => <span className="block first-letter:uppercase">{text}</span>
+      })}
+      {Option.match(planned, {
+        onNone: () => null,
+        onSome: (meals) => (
+          <span className="block">
+            {meals.length === 0
+              ? t.pantry.home.free
+              : t.pantry.home.forMeals(meals.map((meal) => mealName(words, meal)).join("; "))}
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
 /** One item: its name, which opens it, and how much there is. */
 export const ItemRow = ({ item, view }: { readonly item: PantryItem; readonly view: PantryView }) => {
   const { t } = useI18n()
   const { transition } = useSpring("layout")
   const fresh = view.store.state.fresh.has(item.id)
   const out = item.stock._tag === "Staple" && item.stock.level === "out"
-  const editing = view.editor._tag === "Edit" && view.editor.item.id === item.id
+  const editing = view.editor._tag !== "Closed" && view.editor._tag !== "New" && view.editor.item.id === item.id
+  /** Food made at home opens in full first, and says how long it keeps and what it is for. */
+  const homeMade = Option.isSome(item.homeMade)
   return (
     <motion.li
       layout="position"
@@ -218,11 +248,13 @@ export const ItemRow = ({ item, view }: { readonly item: PantryItem; readonly vi
     >
       <button
         type="button"
-        aria-label={t.pantry.edit(item.name)}
+        aria-label={homeMade ? t.pantry.home.open(item.name) : t.pantry.edit(item.name)}
+        aria-describedby={homeMade ? `about-${item.id}` : undefined}
         title={item.name}
         aria-current={editing ? "true" : undefined}
         onClick={() => {
-          view.edit(item)
+          if (homeMade) view.detail(item)
+          else view.edit(item)
         }}
         className={cx(
           // As wide as its longest word at least, so that the amount moves down before a word is broken.
@@ -231,6 +263,7 @@ export const ItemRow = ({ item, view }: { readonly item: PantryItem; readonly vi
         )}
       >
         {item.name}
+        {homeMade ? <About item={item} view={view} /> : null}
       </button>
       {item.stock._tag === "Staple" ? (
         <StapleButton item={item} level={item.stock.level} view={view} />
@@ -262,9 +295,12 @@ export const Rows = ({
     )}
   >
     <AnimatePresence initial={false}>
-      {items.map((item) => (
-        <ItemRow key={item.id} item={item} view={view} />
-      ))}
+      {/* What was cooked comes first: it is the food that has to be eaten in time. */}
+      {[...items]
+        .sort((left, right) => Number(Option.isSome(right.homeMade)) - Number(Option.isSome(left.homeMade)))
+        .map((item) => (
+          <ItemRow key={item.id} item={item} view={view} />
+        ))}
     </AnimatePresence>
   </ul>
 )

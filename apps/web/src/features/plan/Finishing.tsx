@@ -36,6 +36,7 @@ import { recipeCalls, type RecipeRecord } from "../recipes/api/RecipeApi.ts"
 import { formatAmount } from "../recipes/model/amounts.ts"
 import { DoneWhen, HeatLine, StepSentence, useStepLength, useTimerLabels } from "../recipes/parts/Method.tsx"
 import { useChosen } from "../recipes/parts/useChosen.ts"
+import { amountOfFood } from "./format.ts"
 import { finishingMinutes } from "./progress.ts"
 import { StateMark } from "./StateMark.tsx"
 import { useFinishingTimers } from "./useFinishingTimers.ts"
@@ -176,7 +177,7 @@ const Needs = ({
             {taken.map(({ item, amount }) => (
               <li key={item.id} className="flex flex-col">
                 <span className="text-title break-words">
-                  {t.plan.finishing.food(stockText({ locale, t }, { _tag: "Measured", amount }), item.name)}
+                  {amountOfFood(stockText({ locale, t }, { _tag: "Measured", amount }), item.name)}
                 </span>
                 <span className="text-callout text-text-muted">{t.pantry.places[item.place]}</span>
               </li>

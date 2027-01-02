@@ -330,7 +330,6 @@ export interface Dictionary {
       readonly back: string
       readonly readyIn: (minutes: number) => string
       readonly fromPantry: string
-      readonly food: (amount: string, name: string) => string
       readonly alsoNeed: string
       readonly steps: string
     }
@@ -467,6 +466,29 @@ export interface Dictionary {
     readonly changeLevel: (name: string, level: string, next: string) => string
     readonly newTitle: string
     readonly editTitle: string
+    /** Food made at home. */
+    readonly home: {
+      readonly open: (name: string) => string
+      readonly made: string
+      readonly keeps: string
+      readonly planned: string
+      readonly free: string
+      readonly forMeals: (meals: string) => string
+      readonly goodUntil: (date: string) => string
+      readonly wasGoodUntil: (date: string) => string
+      readonly howToUse: string
+      readonly useInMeal: string
+      readonly openRecipe: string
+      readonly editFood: string
+      readonly whichMeal: string
+      readonly noMeals: string
+      readonly amountIn: (unit: string) => string
+      readonly reheatOnly: string
+      readonly setAside: string
+      readonly back: string
+      readonly description: string
+      readonly notEmptied: string
+    }
     readonly name: string
     readonly place: string
     readonly kind: string
