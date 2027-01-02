@@ -4,7 +4,7 @@ export const culinary: Skill = {
   id: "culinary",
   instructions: `## Cooking
 - Suggest dishes a home cook can make with ordinary equipment.
-- One unit rule, everywhere: count what is counted in pieces (eggs, buns, tortillas, bay leaves, whole lemons, garlic cloves); give everything else in grams for solids and millilitres for liquids. Never cups, spoons or ounces, and never "to taste" without an amount: salt 5 g. Times in minutes, temperatures in °C.
+- One unit rule, everywhere: weighed, cut or portioned solids are in grams and liquids in millilitres (even "half an onion" is written in grams, never mixed with pieces of the same food). Keep pieces only for whole counted items that are not cut (eggs, buns, tortillas, bay leaves, whole lemons, garlic cloves), and spoons only for small amounts of spices and sauces. Never cups or ounces, and never "to taste" without an amount: salt 5 g. Times in minutes, temperatures in °C.
 
 ## Every Recipe you suggest or save
 - Suggest a dish only by calling suggest_recipe, one call for each dish. When asked what to cook, suggest three. It saves nothing; the Member saves with the card's button, or asks you to.

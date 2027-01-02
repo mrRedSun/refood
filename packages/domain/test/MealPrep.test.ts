@@ -23,6 +23,7 @@ import {
   type PrepKitchen,
   PrepEvent,
   type PrepProgress,
+  PrepStep,
   prepShopping,
   prepStorage,
   prepTimeline,
@@ -558,6 +559,36 @@ describe("shopping for a MealPrep", () => {
     const { items, week } = needs(prepOf())
     assert.strictEqual(week, "2027-01-04")
     assert.deepStrictEqual(items, [
+      ["Onion", 3],
+      ["Tomatoes", 1000],
+      ["Pork", 600],
+      ["Oil", 150]
+    ])
+  })
+
+  it("still excludes fromStep uses from shopping even when they carry explicit amounts", () => {
+    const base = prepOf()
+    const steps = [
+      ...base.content.steps,
+      Schema.decodeUnknownSync(PrepStep)({
+        title: "Saute onion",
+        actions: [{ text: "Saute the chopped onion." }],
+        minutes: 5,
+        dishes: [0, 1],
+        uses: [
+          {
+            food: "Onion",
+            fromStep: 0,
+            dishes: [
+              { dish: 0, amount: { quantity: 1, unit: "piece" } },
+              { dish: 1, amount: { quantity: 2, unit: "piece" } }
+            ]
+          }
+        ]
+      })
+    ]
+    const withFromStepAmounts = prepOf({ content: { ...base.content, steps } })
+    assert.deepStrictEqual(needs(withFromStepAmounts).items, [
       ["Onion", 3],
       ["Tomatoes", 1000],
       ["Pork", 600],
