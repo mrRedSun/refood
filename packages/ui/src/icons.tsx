@@ -10,6 +10,7 @@ export {
   ArrowLeftRight,
   ArrowRight,
   ArrowUp,
+  Bell,
   BookOpen,
   Bookmark,
   CakeSlice,

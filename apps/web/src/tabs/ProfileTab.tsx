@@ -24,6 +24,7 @@ import { LegalLinks } from "../components/LegalLinks.tsx"
 import { ConnectionsSection } from "../features/connections/ConnectionsSection.tsx"
 import { DesktopScreen, Toolbar } from "../components/Toolbar.tsx"
 import { useInstall } from "../features/install/InstallContext.tsx"
+import { NotificationsRow } from "../features/notifications/NotificationsRow.tsx"
 import { SilpoSection } from "../features/silpo/SilpoSection.tsx"
 import { useWhatsNew } from "../features/whatsNew/WhatsNewContext.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
@@ -139,6 +140,7 @@ export const ProfileTab = () => {
   )
   const sections = [
     <Appearance key="appearance" />,
+    <NotificationsRow key="notifications" />,
     <WhatsNewRows key="whats-new" />,
     ...(offer._tag === "Available"
       ? [

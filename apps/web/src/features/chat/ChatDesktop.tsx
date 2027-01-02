@@ -24,6 +24,7 @@ import { useMediaQuery, useRoomy } from "../../app/layout.tsx"
 import { DesktopScreen, Toolbar } from "../../components/Toolbar.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { recipeBesideTalk } from "./context.ts"
+import { NotificationsOffer } from "../notifications/NotificationsOffer.tsx"
 import { ChatDock } from "./ChatDock.tsx"
 import { ContextPanel } from "./ContextPanel.tsx"
 import { DeleteChat } from "./DeleteChat.tsx"
@@ -281,6 +282,7 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
             className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-6 py-5"
           >
             <Transcript view={view} />
+            <NotificationsOffer />
             {view.empty ? <Start view={view} /> : null}
           </div>
           <ChatDock view={view} className="sticky bottom-0 z-10 mx-auto w-full max-w-6xl px-5 pt-1 pb-3" edge="right-6">

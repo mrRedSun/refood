@@ -703,6 +703,17 @@ export const en: Dictionary = {
     accept: "Install",
     later: "Not now"
   },
+  notifications: {
+    title: "Tell me when an answer is ready",
+    row: "On this device, when the chat is not on screen",
+    offer: "Want a notification when an answer is ready? Then you can leave the chat and carry on with something else.",
+    accept: "Turn on",
+    later: "Not now",
+    blocked: "Your browser blocks notifications from refood. Allow them in its site settings to turn them on here.",
+    needsHomeScreen:
+      "On an iPhone or iPad, add refood to the home screen from the Share menu and open it there to turn this on.",
+    failed: "Notifications could not be turned on. Try again."
+  },
   whatsNew: {
     title: "What's new",
     tell: "Tell me what's new after an update",

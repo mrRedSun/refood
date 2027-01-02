@@ -27,6 +27,7 @@ import { kitchenNotesApi, type KitchenNotesApiShape } from "./kitchenNotesApi.ts
 import { mealPrepApi, type MealPrepApiShape } from "./mealPrepApi.ts"
 import { pantryApi, type PantryApiShape } from "./pantryApi.ts"
 import { planApi, type PlanApiShape } from "./planApi.ts"
+import { pushApi, type PushApiShape } from "./pushApi.ts"
 import { silpoApi, type SilpoApiShape } from "./silpoApi.ts"
 import { whatsNewApi, type WhatsNewApiShape } from "./whatsNewApi.ts"
 import { wholeBodies } from "./wholeBodies.ts"
@@ -44,6 +45,7 @@ export interface WebApiShape
     MealPrepApiShape,
     PantryApiShape,
     PlanApiShape,
+    PushApiShape,
     SilpoApiShape,
     WhatsNewApiShape {
   /** The estimated figures of the foods in the Recipes the Member can see. */
@@ -93,6 +95,7 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
           ...mealPrepApi(client),
           ...pantryApi(client),
           ...planApi(client),
+          ...pushApi(client),
           ...silpoApi(client),
           ...whatsNewApi(client, http),
           me: client.auth.me().pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
@@ -169,6 +172,8 @@ export const calls = {
   archivedMealPreps: withApi((api) => api.mealPreps("archived")),
   pictures: withApi((api) => api.pictures),
   removePicture: withApi((api) => api.removePicture),
+  pushAvailability: withApi((api) => api.pushAvailability),
+  unsubscribePush: withApi((api) => api.unsubscribePush),
   silpoStatus: withApi((api) => api.silpoStatus),
   whatsNew: withApi((api) => api.whatsNew),
   changeWhatsNew: (change: WhatsNewChange) => withApi((api) => api.changeWhatsNew(change)),

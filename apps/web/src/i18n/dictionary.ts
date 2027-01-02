@@ -640,6 +640,16 @@ export interface Dictionary {
     readonly accept: string
     readonly later: string
   }
+  readonly notifications: {
+    readonly title: string
+    readonly row: string
+    readonly offer: string
+    readonly accept: string
+    readonly later: string
+    readonly blocked: string
+    readonly needsHomeScreen: string
+    readonly failed: string
+  }
   readonly whatsNew: {
     readonly title: string
     readonly tell: string
