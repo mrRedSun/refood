@@ -26,8 +26,15 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "2027-01-02",
     "new",
     "timer-notifications",
-    "Close the app while something cooks: your phone or computer tells you when a timer ends, and what to do next. Turn it on in Profile.",
-    "Можна закрити застосунок, поки щось готується: телефон чи комп’ютер повідомить, коли вийде час таймера, і підкаже, що робити далі. Увімкніть це в профілі."
+    "Close the app while dinner cooks: your phone or computer can tell you when a timer ends. Turn it on in Profile.",
+    "Закривайте застосунок, поки страва готується: телефон чи комп’ютер повідомить, коли вийде час. Увімкніть це в профілі."
+  ),
+  note(
+    "2027-01-02",
+    "new",
+    "chef-week-one-tap",
+    "Ask the chef for a week of meals, leave out what you don't want, and fill your plan with one tap.",
+    "Попросіть шефа скласти тиждень, приберіть зайве й заповніть план одним дотиком."
   ),
   note(
     "2027-01-02",
@@ -35,6 +42,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "answer-notifications",
     "Leave the chat while the chef thinks: your phone or computer can tell you when the answer is ready. Turn it on in Profile.",
     "Можна вийти з чату, поки шеф думає: телефон чи комп’ютер повідомить, коли відповідь буде готова. Увімкніть це в профілі."
+  ),
+  note(
+    "2027-01-02",
+    "fixed",
+    "photo-labels-and-desktop-cooking",
+    "Labels and buttons on a dish's photo in the plan stay readable on light photos, and cooking on a computer shows your theme's picture.",
+    "Підписи й кнопки на фото страви в плані добре видно й на світлих фото, а готування на комп’ютері показує картинку вашої теми."
   ),
   note(
     "2027-01-02",

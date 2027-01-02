@@ -21,6 +21,7 @@ import { RecipeContent, Servings, ShortText } from "./Recipe.ts"
 import { IsoDate, MondayDate } from "./Dates.ts"
 import { Meal, MealSlot } from "./Records.ts"
 import { ShoppingListItem } from "./Shopping.ts"
+import { WeekDraft, WeekDraftApplied } from "./WeekDraft.ts"
 import type { Locale } from "./Locale.ts"
 import { outageText, ServiceCause } from "./Outage.ts"
 
@@ -226,7 +227,12 @@ export const ToolCard = Schema.TaggedUnion({
    * tapped; `applied` is set by refood then, never by the model.
    */
   PantryPhoto: { proposal: PantryPhotoProposal, applied: Schema.OptionFromNullOr(PantryPhotoApplied) },
-  ImportJob: { jobId: ImportJobId }
+  ImportJob: { jobId: ImportJobId },
+  /**
+   * A week the chef put together, which saves nothing until tapped. A later draft of the chat stands
+   * in front of it. `applied` is set by refood when the Member takes it over, never by the model.
+   */
+  WeekDraft: { draft: WeekDraft, applied: Schema.OptionFromNullOr(WeekDraftApplied) }
 })
 export type ToolCard = typeof ToolCard.Type
 

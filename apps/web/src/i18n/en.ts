@@ -447,6 +447,26 @@ export const en: Dictionary = {
       title: (count) => (count === 0 ? "Recipes" : countOf("en", count, { one: "recipe", other: "recipes" })),
       empty: "No recipes to show."
     },
+    weekDraft: {
+      title: "A week from the chef",
+      include: (dish) => `Include ${dish}`,
+      apply: "Save Recipes and fill the week",
+      applying: "Filling the week…",
+      taken: (meals) => `These meals already have a dish: ${meals}.`,
+      keep: "Keep what's planned",
+      replace: "Replace with these",
+      applied: (saved, planned) =>
+        saved === 0
+          ? `Planned ${countOf("en", planned, { one: "dish", other: "dishes" })}.`
+          : `Saved ${countOf("en", saved, { one: "Recipe", other: "Recipes" })} and planned ${countOf("en", planned, { one: "dish", other: "dishes" })}.`,
+      openPlan: "Open plan",
+      nothingLeft: "Every dish is left out.",
+      stale: "A Recipe or person of this week is gone. Ask the chef for the week again.",
+      superseded: "The chef made a newer week below. Fill the week from that one.",
+      missing: "This week can no longer be found.",
+      failed: "The week could not be filled. Try again.",
+      mealOf: (day, meal) => `${day}, ${meal}`
+    },
     week: {
       title: "Meals of the week",
       open: "Open plan",

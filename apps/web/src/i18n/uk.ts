@@ -457,6 +457,28 @@ export const uk: Dictionary = {
           : countOf("uk", count, { one: "рецепт", few: "рецепти", many: "рецептів", other: "рецепта" }),
       empty: "Рецептів немає."
     },
+    weekDraft: {
+      title: "Тиждень від шефа",
+      include: (dish) => `Залишити «${dish}»`,
+      apply: "Зберегти рецепти й заповнити тиждень",
+      applying: "Заповнюю тиждень…",
+      taken: (meals) => `У цих прийомах їжі вже є страва: ${meals}.`,
+      keep: "Залишити заплановане",
+      replace: "Замінити цими",
+      applied: (saved, planned) => {
+        const dishes = countOf("uk", planned, { one: "страву", few: "страви", many: "страв", other: "страви" })
+        return saved === 0
+          ? `Заплановано ${dishes}.`
+          : `Збережено ${countOf("uk", saved, { one: "рецепт", few: "рецепти", many: "рецептів", other: "рецепта" })} і заплановано ${dishes}.`
+      },
+      openPlan: "Відкрити план",
+      nothingLeft: "Усі страви вилучено.",
+      stale: "Рецепта або людини з цього тижня вже немає. Попросіть шефа скласти тиждень ще раз.",
+      superseded: "Шеф склав новіший тиждень нижче. Заповнюйте тиждень із нього.",
+      missing: "Цей тиждень більше не знайти.",
+      failed: "Не вдалося заповнити тиждень. Спробуйте ще раз.",
+      mealOf: (day, meal) => `${day}, ${meal}`
+    },
     week: {
       title: "Меню тижня",
       open: "Відкрити план",

@@ -86,7 +86,11 @@ describe("a MealPrep's timers", () => {
 
   it("say what to do now, or what was cooking, for each dish, and only those that end then", () => {
     const keeps = [{ place: "fridge", days: 3 }]
-    const dish = (name: string) => ({ name, foods: [{ name, unit: "piece", meals: [], extra: 1, keeps }] })
+    const dish = (name: string) => ({
+      recipeId: null,
+      name,
+      foods: [{ name, unit: "piece", meals: [], extra: 1, keeps }]
+    })
     const step = (dishes: readonly number[], timer?: unknown) => ({
       title: "Step",
       actions: [{ text: "Do it." }],

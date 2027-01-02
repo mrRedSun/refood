@@ -102,8 +102,9 @@ describe("the Claude Code process", () => {
       assert.include(listed, "silpo_sync_cart")
       assert.include(listed, "suggest_recipe")
       assert.include(listed, "propose_pantry_update")
-      // Beside the shop's, the chat adds only its own two tools, and neither writes.
-      const chatOnly = new Set(["suggest_recipe", "propose_pantry_update"])
+      assert.include(listed, "propose_week")
+      // Beside the shop's, the chat adds only its own three tools, and none writes.
+      const chatOnly = new Set(["suggest_recipe", "propose_pantry_update", "propose_week"])
       assert.deepStrictEqual(
         listed.filter((name) => !chatOnly.has(name) && !name.startsWith("silpo_")),
         []

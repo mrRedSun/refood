@@ -355,8 +355,11 @@ export const photoColors = {
   "on-photo": "#ffffff",
   /** The darkening at the foot of a photo, under its title. */
   "photo-shade": "rgb(22 10 10 / 0.66)",
-  /** A round button on the photo, and its rim. */
-  "photo-button": "rgb(255 255 255 / 0.2)",
+  /**
+   * A button or label on the photo, and its rim. Dark enough that white text reads over a white photo,
+   * and a light rim that shows it over a black one.
+   */
+  "photo-button": "rgb(22 10 10 / 0.6)",
   "photo-rim": "rgb(255 255 255 / 0.3)",
   /** The one filled button on a photo. */
   "photo-action": "#ffffff",
