@@ -1,15 +1,16 @@
 // @vitest-environment happy-dom
-import { MealPrepNotFound, MealSlotId, type MealPrep } from "@refood/domain"
+import { MealPrepId, MealPrepNotFound, MealSlotId, type MealPrep, type MealPrepSummary } from "@refood/domain"
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { DateTime, Effect, Option } from "effect"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiUnavailable } from "../src/api/WebApi.ts"
+import { weekOf } from "../src/features/plan/model/week.ts"
 import { fakeApi, renderApp } from "./harness.tsx"
 import { fakeKitchen } from "./kitchen.ts"
-import { clock as running, prepId, sunday, wednesday } from "./mealPrepFixtures.ts"
+import { clock as running, mealPrep, prepId, prepSummary, sunday, wednesday } from "./mealPrepFixtures.ts"
 import { prepServer } from "./mealPrepServer.ts"
-import { planKitchen } from "./planFixtures.ts"
+import { planIds, planKitchen, weekView } from "./planFixtures.ts"
 import { mediaQueries, setupViewTests } from "./setup.ts"
 
 const bell = vi.hoisted(() => ({ prime: vi.fn(), ring: vi.fn(), close: vi.fn() }))
@@ -259,14 +260,96 @@ describe("putting food away", () => {
 describe("a MealPrep in the plan", () => {
   it("is opened from the week it is for, and the list from the week's menu", async () => {
     const { user, router } = open("/plan", prepServer())
-    const band = await screen.findByRole("region", { name: "Meal prep" })
-    expect(band.textContent).toContain("2 dishes")
-    await user.click(within(band).getByRole("button", { name: "Open" }))
+    const band = await screen.findByRole("region", { name: "Cooking ahead" })
+    expect(band.textContent).toContain("2 dishes, for these days:")
+    expect(within(band).getByRole("button", { name: "Start cooking" })).toBeDefined()
+    await user.click(within(band).getByRole("link", { name: /Soup and cutlets/u }))
     expect(await button("Start cooking")).toBeDefined()
     await act(() => router.navigate({ to: "/plan" }))
     await user.click(await button("More actions for the week"))
     await user.click(await screen.findByRole("menuitem", { name: "Meal prep" }))
     expect(await screen.findByRole("link", { name: /Soup and cutlets/u })).toBeDefined()
+  })
+
+  it("tells two meal preps of one day apart by their titles and parts, and names each meal's", async () => {
+    const server = prepServer()
+    const base = mealPrep()
+    const shown = weekOf(new Date(noon))
+    const part = (last: string, title: string) => ({
+      ...prepSummary({
+        id: MealPrepId.make(`0193f0a4-6c1e-7a3b-9f2d-4b8e1c0dac${last}`),
+        content: { ...base.content, title }
+      }),
+      meals: [{ slotId: MealSlotId.make(planIds.slot), date: shown, meal: "dinner" as const }]
+    })
+    const { user } = open("/plan", {
+      ...server,
+      api: {
+        ...server.api,
+        week: (weekStart) => Effect.succeed(weekView(weekStart, { planned: true })),
+        mealPreps: (status) =>
+          Effect.succeed(status === "active" ? [part("11", "Soups"), part("12", "For the freezer")] : [])
+      }
+    })
+    const band = await screen.findByRole("region", { name: "Cooking ahead" })
+    expect(within(band).getByText("Soups")).toBeDefined()
+    expect(within(band).getByText(/part 1 of 2/u)).toBeDefined()
+    expect(within(band).getByRole("link", { name: /For the freezer · part 2 of 2/u })).toBeDefined()
+    expect(within(band).getAllByRole("button", { name: "Start cooking" })).toHaveLength(1)
+    // The Monday dinner names the first session that makes it, and leads there.
+    const [made] = await screen.findAllByRole("link", { name: /^Made ahead today, part 1$/u })
+    if (made === undefined) throw new Error("no made-ahead line")
+    await user.click(made)
+    expect(await button("Start cooking")).toBeDefined()
+  })
+
+  describe("the plan on a phone opens", () => {
+    // Each element stands 10px below the one before it in the page, so that where the page scrolls to
+    // names what it scrolled to.
+    const placed = () => {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        const top = [...document.body.querySelectorAll("*")].indexOf(this) * 10
+        return DOMRect.fromRect({ x: 0, y: top, width: 0, height: 0 })
+      })
+      return vi.spyOn(window, "scrollTo").mockImplementation(() => undefined)
+    }
+    const topOf = (element: Element | null) => element?.getBoundingClientRect().top
+    const planned = (preps: (status: "active" | "archived") => readonly MealPrepSummary[]) => {
+      const server = prepServer()
+      return open("/plan", {
+        ...server,
+        api: {
+          ...server.api,
+          week: (weekStart) => Effect.succeed(weekView(weekStart, { planned: true })),
+          mealPreps: (status) => Effect.succeed(preps(status))
+        }
+      })
+    }
+    const opened = (scroll: ReturnType<typeof placed>) => scroll.mock.calls.at(-1)?.[0]
+
+    it("at the meal prep still to cook, right above today", async () => {
+      const scroll = placed()
+      planned((status) => (status === "active" ? [prepSummary()] : []))
+      const band = (await screen.findByRole("region", { name: "Cooking ahead" })).parentElement
+      const today = screen.getAllByRole("region").find((region) => region.previousElementSibling === band)
+      expect(today).toBeDefined()
+      await waitFor(() => {
+        expect(opened(scroll)).toEqual({ top: (topOf(band) ?? 0) - 8, behavior: "instant" })
+      })
+    })
+
+    it("at today, without a meal prep to cook", async () => {
+      const scroll = placed()
+      planned(() => [])
+      const [today] = await screen.findAllByText("Today", { selector: "section[aria-label] span" })
+      await waitFor(() => {
+        expect(opened(scroll)).toEqual({
+          top: (topOf(today?.closest("section") ?? null) ?? 0) - 8,
+          behavior: "instant"
+        })
+      })
+      expect(screen.queryByRole("region", { name: "Cooking ahead" })).toBeNull()
+    })
   })
 
   it("moves to another day", async () => {

@@ -30,6 +30,10 @@ Replace each secret with `<REDACTED>`, and leave out Members' data, in anything 
 - Look for the same cause elsewhere, and fix it there too.
 - Ask what the bug already wrote. Saved data that is wrong is put right, or the pull request says why it stays.
 
+## A test that fails by chance
+
+A test that passes and fails on the same code is fixed at once or removed completely ([Testing](../../../docs/testing.md#tests-that-fail-by-chance)). Report it on your issue; PVE makes it somebody's next task, ahead of features. Show first that the test is at fault and not the app, by making it fail on purpose, and then that the fix holds over many repeats. Never skip it, retry it or sleep longer. When it can't be made reliable quickly, delete it, and the pull request says what is no longer covered.
+
 ## Done
 
 - The command of step 1 passes on the full original case.

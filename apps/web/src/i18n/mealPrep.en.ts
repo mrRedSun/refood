@@ -26,6 +26,27 @@ export const mealPrepEn: MealPrepStrings = {
   back: "Back",
   toPlan: "Plan",
 
+  ahead: "Cooking ahead",
+  aheadCount: (underway, toGo) =>
+    [underway > 0 ? `${String(underway)} under way` : "", toGo > 0 ? `${String(toGo)} to go` : ""]
+      .filter((part) => part !== "")
+      .join(", "),
+  today: "Today",
+  tomorrow: "Tomorrow",
+  part: (number, of) => `part ${String(number)} of ${String(of)}`,
+  feedsDays: (count) => `${countOf("en", count, { one: "dish", other: "dishes" })}, for these days:`,
+  forDays: (days) => `for ${days}`,
+  noDays: "for no planned meal",
+  finishedCount: (count) => `${String(count)} finished`,
+  madeAhead: (when, part) => {
+    const day = typeof when === "string" ? when : `on ${when.day}`
+    return part === undefined ? `Made ahead ${day}` : `Made ahead ${day}, part ${String(part)}`
+  },
+  mapTitle: "What each session feeds",
+  mapSession: (number, title, day, meals) => `Session ${String(number)}, ${title}, cooked ${day}: ${meals}.`,
+  mapNoMeals: "no planned meal this week",
+  mapMeal: (day, meals) => `${day} ${meals}`,
+
   makes: "What you make",
   extra: "Extra",
   hands: "Your hands",

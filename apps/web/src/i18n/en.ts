@@ -754,6 +754,8 @@ export const en: Dictionary = {
     appearance: "Appearance",
     theme: "Theme",
     themes: { auto: "Auto", light: "Light", dark: "Dark", pink: "Pretty Pink", "pink-dark": "Midnight Pink" },
+    background: "Background",
+    backgrounds: { original: "Neon", aurora: "Aurora", bokeh: "Lights", dusk: "Sunset" },
     language: "Language",
     household: "Household",
     householdFailed: "Couldn't load your Household.",

@@ -24,10 +24,24 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "new",
+    "midnight-pink-backgrounds",
+    "Midnight Pink has three more backgrounds to pick from: Aurora, Lights and Sunset. Find them under Theme in Profile.",
+    "Темно-рожева тема має ще три тла на вибір: Сяйво, Вогники й Захід сонця. Їх можна знайти під темою в профілі."
+  ),
+  note(
+    "2027-01-02",
     "fixed",
     "clearer-controls",
     "Picked filters, choices, switches and fields are easier to see in every theme.",
     "Вибрані фільтри, варіанти, перемикачі й поля тепер краще видно в кожній темі."
+  ),
+  note(
+    "2027-01-02",
+    "better",
+    "cooking-ahead",
+    "Two meal preps on one day are easy to tell apart: each shows its own name and part, and every meal says which one makes it.",
+    "Два готування наперед в один день легко розрізнити: кожне показує свою назву й частину, а кожна страва каже, яке з них її готує."
   ),
   note(
     "2027-01-02",

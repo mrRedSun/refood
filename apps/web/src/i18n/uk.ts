@@ -777,6 +777,8 @@ export const uk: Dictionary = {
     appearance: "Вигляд",
     theme: "Тема",
     themes: { auto: "Авто", light: "Світла", dark: "Темна", pink: "Рожева", "pink-dark": "Темно-рожева" },
+    background: "Тло",
+    backgrounds: { original: "Неон", aurora: "Сяйво", bokeh: "Вогники", dusk: "Захід сонця" },
     language: "Мова",
     household: "Домогосподарство",
     householdFailed: "Не вдалося завантажити домогосподарство.",

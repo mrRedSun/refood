@@ -26,6 +26,27 @@ export interface MealPrepStrings {
   readonly back: string
   readonly toPlan: string
 
+  /** The Plan's section of meal preps, and how many are under way and to come. */
+  readonly ahead: string
+  readonly aheadCount: (underway: number, toGo: number) => string
+  readonly today: string
+  readonly tomorrow: string
+  /** A session's place among those of its day. */
+  readonly part: (number: number, of: number) => string
+  /** The dishes a session makes, before the marks of the days it feeds. */
+  readonly feedsDays: (dishes: number) => string
+  /** The days a session feeds, for a screen reader, or in a row's line. */
+  readonly forDays: (days: string) => string
+  readonly noDays: string
+  readonly finishedCount: (count: number) => string
+  /** A meal's own line in the week, naming the session that makes it. */
+  readonly madeAhead: (when: "today" | "tomorrow" | { readonly day: string }, part: number | undefined) => string
+  readonly mapTitle: string
+  /** One session of the week map, as a screen reader hears it. */
+  readonly mapSession: (number: number, title: string, day: string, meals: string) => string
+  readonly mapNoMeals: string
+  readonly mapMeal: (day: string, meals: string) => string
+
   readonly makes: string
   readonly extra: string
   readonly hands: string

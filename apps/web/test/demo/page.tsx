@@ -16,6 +16,14 @@ export const demoPage = (scene: Scene) => (
   <App
     run={demoRun(weekOf(new Date()), scene.locale)}
     router={createAppRouter(createMemoryHistory({ initialEntries: [scene.path] }))}
-    store={memoryStore(serializePreferences({ theme: scene.theme, locale: scene.locale })).store}
+    store={
+      memoryStore(
+        serializePreferences({
+          theme: scene.theme,
+          locale: scene.locale,
+          ...(scene.background === undefined ? {} : { backgrounds: { [scene.theme]: scene.background } })
+        })
+      ).store
+    }
   />
 )

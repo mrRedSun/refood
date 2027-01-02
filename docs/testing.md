@@ -2,6 +2,17 @@
 
 `pnpm check` is the one gate: format, workspace layout, lint, typecheck and every test. CI runs the same parts at once, in separate jobs: lint, the static checks, and the tests in two shards (`vitest run --shard=N/2`), each shard with a Postgres 16 service, so the tests below that need a database always run there. A last job named `pnpm check` passes only when all of them do, and `pnpm check:workspace` fails if a part of the `check` script is missing from the workflow.
 
+## Tests that fail by chance
+
+A check that fails when nothing is broken makes every red check mean less and keeps pull requests waiting for reruns. So a test that passes and fails on the same code is fixed at once or removed completely (the owner's rule, 2027-01-02):
+
+- Whoever meets one reports it on the issue they are working on, and PVE makes it somebody's next task, ahead of features.
+- First show that the test is at fault and not the app: make it fail on purpose, for example with a slowed step or many runs at once, and then show that the fix holds over many repeats.
+- No skip, no retry and no longer sleep. A `TestClock` moves only once what runs on real time, such as encryption, files or the network, has reached the point the test waits for.
+- When it can't be made reliable quickly, delete it, and the pull request says what is no longer covered.
+
+The same holds for the builds: a download in an image build tries again on its own when the connection drops, with a time limit, and a checksum that differs still stops it.
+
 ## Tests that need Postgres
 
 Three suites run against a real Postgres, read from `REFOOD_TEST_DATABASE_URL`: a server where the user may create databases. Without the variable they are skipped, and Vitest names the reason in the skipped suite's title, so `pnpm check` still runs anywhere.

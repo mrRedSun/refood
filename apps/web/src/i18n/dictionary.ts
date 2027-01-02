@@ -11,7 +11,7 @@ import type {
   PhotoMeaning,
   ClaudeEffort
 } from "@refood/domain"
-import type { ChangeKind, ThemeName } from "@refood/ui"
+import type { BackgroundName, ChangeKind, ThemeName } from "@refood/ui"
 import type { ToolKind } from "../features/chat/tools.ts"
 import type { NoteKind } from "../features/whatsNew/notes.ts"
 import type { SendProblem, ToolOutcome } from "../features/chat/model/turn.ts"
@@ -692,6 +692,8 @@ export interface Dictionary {
     readonly appearance: string
     readonly theme: string
     readonly themes: Readonly<Record<ThemeName | "auto", string>>
+    readonly background: string
+    readonly backgrounds: Readonly<Record<BackgroundName, string>>
     readonly language: string
     readonly household: string
     readonly householdFailed: string

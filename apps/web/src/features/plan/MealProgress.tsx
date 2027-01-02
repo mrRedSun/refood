@@ -1,7 +1,11 @@
-import type { MealSlot, RecipeContent } from "@refood/domain"
-import { Button, Check, cx, Icon } from "@refood/ui"
+import { addDays, type MealSlot, type RecipeContent } from "@refood/domain"
+import { Button, Check, CookingPot, cx, Icon } from "@refood/ui"
+import { Link } from "@tanstack/react-router"
 import { Option } from "effect"
 import { useI18n } from "../../i18n/I18n.tsx"
+import { dayInSentence } from "../mealPrep/format.ts"
+import { mealPrepPath } from "../mealPrep/paths.ts"
+import { useToday } from "../mealPrep/useToday.ts"
 import type { Dictionary } from "../../i18n/dictionary.ts"
 import { todoOf, type Thaw, type Todo } from "./progress.ts"
 import { StateMark } from "./StateMark.tsx"
@@ -91,8 +95,54 @@ const finishable = (slot: MealSlot, { standing }: MealProgress): boolean =>
 const eatable = (slot: MealSlot, { standing }: MealProgress): boolean =>
   standing === "today" && !slot.eaten && Option.isSome(slot.recipeId)
 
+/** A meal still to eat that a meal prep makes ahead names it, and leads there. */
+const madeAhead = (slot: MealSlot, { madeAhead: maker }: MealProgress) => (slot.eaten ? Option.none() : maker)
+
 export const hasActions = (slot: MealSlot, progress: MealProgress): boolean =>
   finishable(slot, progress) || eatable(slot, progress)
+
+export const hasMadeAhead = (slot: MealSlot, progress: MealProgress): boolean =>
+  Option.isSome(madeAhead(slot, progress))
+
+/** "Made ahead today, part 1": the meal prep that makes a meal, as a link to it. */
+export const MadeAhead = ({
+  slot,
+  progress,
+  className
+}: {
+  readonly slot: MealSlot
+  readonly progress: MealProgress
+  readonly className?: string
+}) => {
+  const { t, locale } = useI18n()
+  const today = useToday()
+  return Option.match(madeAhead(slot, progress), {
+    onNone: () => null,
+    onSome: ({ mealPrepId, cookOn, part }) => (
+      <Link
+        to={mealPrepPath}
+        params={{ mealPrepId }}
+        // A line of text that a finger still finds: the touch area reaches above and below it.
+        className={cx(
+          "relative flex items-start gap-1.5 text-footnote text-text-muted underline-offset-2 after:absolute after:inset-x-0 after:-inset-y-3 hover:underline",
+          className
+        )}
+      >
+        <Icon icon={CookingPot} size={14} className="mt-0.5 shrink-0" />
+        <span className="min-w-0">
+          {t.mealPrep.madeAhead(
+            cookOn === today
+              ? "today"
+              : cookOn === addDays(today, 1)
+                ? "tomorrow"
+                : { day: dayInSentence(locale, cookOn) },
+            part
+          )}
+        </span>
+      </Link>
+    )
+  })
+}
 
 /** The one-tap actions of a dish: finishing a prepped meal, and saying it was eaten. */
 export const MealActions = ({

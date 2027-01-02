@@ -80,14 +80,27 @@ export interface Backdrop {
   readonly brightest: string
 }
 
+/** The pictures a theme can be shown over. `original` is each theme's own, and its default. */
+export const backgroundNames = ["original", "aurora", "bokeh", "dusk"] as const
+export type BackgroundName = (typeof backgroundNames)[number]
+
+/**
+ * A picture made for one theme, so the theme's text reads over it. `styles.css` draws the original
+ * from `backgrounds/<theme>.svg` and any other from `backgrounds/<theme>-<name>.svg`.
+ */
+export interface Background {
+  readonly name: BackgroundName
+  readonly backdrop: Backdrop
+}
+
 export interface Theme {
   readonly name: ThemeName
   readonly colorScheme: "light" | "dark"
   readonly colors: Readonly<Record<ColorToken, string>>
   readonly materials: Readonly<Record<MaterialToken, string>>
   readonly shadows: Readonly<Record<ShadowToken, string>>
-  /** The theme's picture, drawn by `styles.css` from `backgrounds/<name>.svg`. */
-  readonly backdrop: Backdrop
+  /** The pictures the Member can pick from, the theme's own first. */
+  readonly backgrounds: readonly [Background, ...Background[]]
 }
 
 const light: Theme = {
@@ -125,7 +138,7 @@ const light: Theme = {
     "border-glass": "rgb(20 20 30 / 0.1)",
     highlight: "rgb(255 255 255 / 0.95)"
   },
-  backdrop: { darkest: "#9fb0e6", brightest: "#ffffff" },
+  backgrounds: [{ name: "original", backdrop: { darkest: "#9fb0e6", brightest: "#ffffff" } }],
   shadows: {
     raised: "0 1px 2px rgb(20 20 30 / 0.08), 0 1px 1px rgb(20 20 30 / 0.04)",
     card: "0 1px 2px rgb(20 20 30 / 0.06), 0 4px 16px -4px rgb(20 20 30 / 0.1)",
@@ -170,7 +183,7 @@ const dark: Theme = {
     "border-glass": "rgb(255 255 255 / 0.1)",
     highlight: "rgb(255 255 255 / 0.2)"
   },
-  backdrop: { darkest: "#04050f", brightest: "#7fe7ff" },
+  backgrounds: [{ name: "original", backdrop: { darkest: "#04050f", brightest: "#7fe7ff" } }],
   shadows: {
     raised: "0 1px 2px rgb(0 0 0 / 0.4)",
     card: "0 1px 2px rgb(0 0 0 / 0.4), 0 6px 18px -4px rgb(0 0 0 / 0.45)",
@@ -216,7 +229,7 @@ const pink: Theme = {
     "border-glass": "rgb(122 32 69 / 0.14)",
     highlight: "rgb(255 255 255 / 0.95)"
   },
-  backdrop: { darkest: "#e59ac0", brightest: "#ffffff" },
+  backgrounds: [{ name: "original", backdrop: { darkest: "#e59ac0", brightest: "#ffffff" } }],
   shadows: {
     raised: "0 1px 2px rgb(122 32 69 / 0.1)",
     card: "0 1px 2px rgb(122 32 69 / 0.07), 0 4px 16px -4px rgb(122 32 69 / 0.13)",
@@ -230,6 +243,9 @@ const pink: Theme = {
  * Midnight Pink: Pretty Pink in the evening. Plum planes that lighten as they rise, blush text, and one
  * rose for what is chosen or pressed. Danger leans orange and the focus ring lilac, so neither reads as it.
  */
+/** Midnight Pink's pictures all keep between the same darkest and brightest colours. */
+const midnight: Backdrop = { darkest: "#050216", brightest: "#d9a0ff" }
+
 const pinkDark: Theme = {
   name: "pink-dark",
   colorScheme: "dark",
@@ -265,11 +281,24 @@ const pinkDark: Theme = {
     "border-glass": "rgb(255 210 232 / 0.14)",
     highlight: "rgb(255 210 232 / 0.24)"
   },
-  backdrop: { darkest: "#050216", brightest: "#d9a0ff" },
+  // Night pictures in the theme's own colours: glowing ribbons, an aurora, lights out of focus, and a
+  // sun going down behind hills.
+  backgrounds: [
+    { name: "original", backdrop: midnight },
+    { name: "aurora", backdrop: midnight },
+    { name: "bokeh", backdrop: midnight },
+    { name: "dusk", backdrop: midnight }
+  ],
   shadows: dark.shadows
 }
 
 export const themes: Readonly<Record<ThemeName, Theme>> = { light, dark, pink, "pink-dark": pinkDark }
+
+/** The picture a theme is shown over: the one picked, if the theme has it, or the theme's own. */
+export const backgroundOf = (theme: ThemeName, picked: string | undefined): Background => {
+  const { backgrounds } = themes[theme]
+  return backgrounds.find((background) => background.name === picked) ?? backgrounds[0]
+}
 
 /** Text and background pairs that must reach 4.5:1 (WCAG AA for body text). */
 export const textPairs: readonly (readonly [foreground: ColorToken, background: ColorToken])[] = [

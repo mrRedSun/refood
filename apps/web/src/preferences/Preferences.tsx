@@ -1,5 +1,5 @@
 import type { Locale } from "@refood/domain"
-import type { ThemeName } from "@refood/ui"
+import type { BackgroundName, ThemeName } from "@refood/ui"
 import { Option } from "effect"
 import {
   createContext,
@@ -12,12 +12,14 @@ import {
   type ReactNode
 } from "react"
 import {
+  backgroundIn,
   choiceOf,
   parseStoredPreferences,
   resolveTheme,
   serializePreferences,
   storageKey,
   themeColor,
+  withBackground,
   withTheme,
   type StoredPreferences,
   type ThemeChoice
@@ -62,11 +64,15 @@ const systemPrefersDark = (): boolean =>
   typeof window.matchMedia === "function" ? window.matchMedia(darkQuery).matches : false
 
 /**
- * Puts a theme on the page: the `data-theme` packages/ui reads, and the browser chrome's colour. Every
- * theme-color tag gets it, whatever scheme its `media` names, so a chosen theme wins on either system.
+ * Puts a theme on the page: the `data-theme` and `data-background` packages/ui reads, and the browser
+ * chrome's colour. Every theme-color tag gets it, whatever scheme its `media` names, so a chosen theme
+ * wins on either system. The theme's own picture needs no `data-background`.
  */
-export const applyTheme = (theme: ThemeName): void => {
-  document.documentElement.dataset["theme"] = theme
+export const applyTheme = (theme: ThemeName, background: BackgroundName = "original"): void => {
+  const { dataset } = document.documentElement
+  dataset["theme"] = theme
+  if (background === "original") delete dataset["background"]
+  else dataset["background"] = background
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
     meta.content = themeColor(theme)
   }
@@ -77,17 +83,23 @@ export interface Preferences {
   readonly theme: ThemeName
   /** What the Member picked, `auto` until they pick a theme. */
   readonly choice: ThemeChoice
+  /** The picture the theme on screen is shown over. */
+  readonly background: BackgroundName
   /** The language picked on this device, if any; see `resolveLocale`. */
   readonly chosenLocale: Option.Option<Locale>
   readonly setTheme: (choice: ThemeChoice) => void
+  /** Picks a picture for the theme on screen; each theme keeps its own. */
+  readonly setBackground: (background: BackgroundName) => void
   readonly setLocale: (locale: Locale) => void
 }
 
 const PreferencesContext = createContext<Preferences>({
   theme: "light",
   choice: "auto",
+  background: "original",
   chosenLocale: Option.none(),
   setTheme: () => undefined,
+  setBackground: () => undefined,
   setLocale: () => undefined
 })
 
@@ -101,10 +113,11 @@ export const PreferencesProvider = ({ store = localPreferenceStore, children }: 
   const [stored, setStored] = useState<StoredPreferences>(() => parseStoredPreferences(store.read()))
   const prefersDark = useSyncExternalStore(subscribeToScheme, systemPrefersDark, () => false)
   const theme = resolveTheme(stored.theme, prefersDark)
+  const background = backgroundIn(stored, theme)
 
   useEffect(() => {
-    applyTheme(theme)
-  }, [theme])
+    applyTheme(theme, background)
+  }, [theme, background])
 
   const update = useCallback(
     (next: StoredPreferences) => {
@@ -118,15 +131,19 @@ export const PreferencesProvider = ({ store = localPreferenceStore, children }: 
     () => ({
       theme,
       choice: choiceOf(stored),
+      background,
       chosenLocale: Option.fromUndefinedOr(stored.locale),
       setTheme: (next) => {
         update(withTheme(stored, next))
+      },
+      setBackground: (next) => {
+        update(withBackground(stored, theme, next))
       },
       setLocale: (next) => {
         update({ ...stored, locale: next })
       }
     }),
-    [theme, stored, update]
+    [theme, background, stored, update]
   )
 
   return <PreferencesContext value={value}>{children}</PreferencesContext>

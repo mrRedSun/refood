@@ -26,6 +26,28 @@ export const mealPrepUk: MealPrepStrings = {
   back: "Назад",
   toPlan: "План",
 
+  ahead: "Готування наперед",
+  aheadCount: (underway, toGo) =>
+    [underway > 0 ? `${String(underway)} триває` : "", toGo > 0 ? `${String(toGo)} попереду` : ""]
+      .filter((part) => part !== "")
+      .join(", "),
+  today: "Сьогодні",
+  tomorrow: "Завтра",
+  part: (number, of) => `частина ${String(number)} з ${String(of)}`,
+  feedsDays: (count) =>
+    `${countOf("uk", count, { one: "страва", few: "страви", many: "страв", other: "страви" })} на ці дні:`,
+  forDays: (days) => `на ${days}`,
+  noDays: "не для запланованих страв",
+  finishedCount: (count) => `Завершено: ${String(count)}`,
+  madeAhead: (when, part) => {
+    const day = when === "today" ? "сьогодні" : when === "tomorrow" ? "завтра" : when.day
+    return part === undefined ? `Готується наперед: ${day}` : `Готується наперед: ${day}, частина ${String(part)}`
+  },
+  mapTitle: "Що годує кожне готування",
+  mapSession: (number, title, day, meals) => `Готування ${String(number)}, ${title}, ${day}: ${meals}.`,
+  mapNoMeals: "цього тижня немає запланованих страв",
+  mapMeal: (day, meals) => `${day} ${meals}`,
+
   makes: "Що готуємо",
   extra: "Про запас",
   hands: "Ваша робота",

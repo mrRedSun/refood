@@ -1,4 +1,4 @@
-import { Meal, type WeekView } from "@refood/domain"
+import { Meal, type MealPrepSummary, type WeekView } from "@refood/domain"
 import { cx, Icon, Plus, useSpring } from "@refood/ui"
 import { Option } from "effect"
 import { motion } from "motion/react"
@@ -19,6 +19,8 @@ export interface WeekBoardProps {
   readonly week: Week
   readonly view: WeekView
   readonly recipes: readonly RecipeRecord[]
+  /** The active MealPreps, so a meal can say which one makes it. */
+  readonly preps: readonly MealPrepSummary[]
   readonly editor: WeekEditor
   /** A Recipe chosen in the picker and waiting for a meal. */
   readonly picked: Carried | undefined
@@ -32,7 +34,17 @@ export interface WeekBoardProps {
  * The whole week at once: a column a day, a row a meal. A meal is filled from its "+", by dropping a
  * Recipe or another meal on it, or, for the keyboard, by choosing a Recipe and then a meal.
  */
-export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag, onPlaced }: WeekBoardProps) => {
+export const WeekBoard = ({
+  week,
+  view,
+  recipes,
+  preps,
+  editor,
+  picked,
+  dragged,
+  onDrag,
+  onPlaced
+}: WeekBoardProps) => {
   const { t, locale } = useI18n()
   const { reduced, transition } = useSpring("layout")
   const titleOf = useRecipeTitle(recipes)
@@ -44,7 +56,8 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
   const placing = picked !== undefined || dragged !== undefined
   const progressOf = useMealProgress(
     week,
-    view.slots.map(({ slot }) => slot)
+    view.slots.map(({ slot }) => slot),
+    preps
   )
 
   const place = (carried: Carried, day: number, meal: Meal) => {
