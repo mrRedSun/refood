@@ -18,9 +18,9 @@ import { useState } from "react"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { IngredientList } from "../../recipes/parts/IngredientList.tsx"
 import {
-  DoneWhen,
   HeatLine,
   StepHeading,
+  StepNotes,
   StepSentence,
   useStepLength,
   useTimerLabels
@@ -181,7 +181,7 @@ export const CurrentStep = ({
             onDuration={cooking.startTimer}
             className="text-title font-normal"
           />
-          <DoneWhen step={step} lang={scaled.locale} />
+          <StepNotes step={step} lang={scaled.locale} />
         </motion.article>
       </AnimatePresence>
     </div>

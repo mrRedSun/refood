@@ -63,10 +63,14 @@ export const StepUse = Schema.Struct({
 })
 export type StepUse = typeof StepUse.Type
 
+/** The most steps of a Recipe that say why. A reason on every step is one nobody reads. */
+export const maxStepReasons = 3
+
 /**
  * One step of a method. `timerSeconds` is how long the step takes, which a CookingSession can start
  * inline, `doneWhen` how to tell it is done, and `handsOn` whether the cook works through it or
- * mostly waits. An older step does not say.
+ * mostly waits. `why` is the reason for a choice a home cook may not know. An older step says
+ * neither.
  */
 export const RecipeStep = Schema.Struct({
   text: Schema.NonEmptyString.check(Schema.isMaxLength(4000)),
@@ -75,6 +79,11 @@ export const RecipeStep = Schema.Struct({
   uses: Schema.optionalKey(lines(StepUse, 100)),
   heat: Schema.optionalKey(Heat),
   doneWhen: Schema.optionalKey(LongText),
+  why: Schema.optionalKey(
+    ShortText.annotate({
+      description: `why the step is done so, in one short sentence that does not repeat it, only where a home cook may not know; at most ${String(maxStepReasons)} steps of a Recipe have one`
+    })
+  ),
   handsOn: Schema.optionalKey(
     Schema.Boolean.annotate({
       description:
@@ -125,6 +134,11 @@ export const RecipeContent = Schema.Struct({
     ({ ingredients, steps }) =>
       steps.every((step) => (step.uses ?? []).every((use) => use.ingredient < ingredients.length)) ||
       "a step uses an ingredient the recipe does not list"
+  ),
+  Schema.makeFilter(
+    ({ steps }) =>
+      steps.filter((step) => step.why !== undefined).length <= maxStepReasons ||
+      `at most ${String(maxStepReasons)} steps may say why`
   )
 )
 export type RecipeContent = typeof RecipeContent.Type

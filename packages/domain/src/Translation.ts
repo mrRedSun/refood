@@ -33,7 +33,8 @@ const IngredientText = Schema.Struct({
 const StepWords = Schema.Struct({
   text: StepText,
   title: Schema.optionalKey(ShortText),
-  doneWhen: Schema.optionalKey(LongText)
+  doneWhen: Schema.optionalKey(LongText),
+  why: Schema.optionalKey(ShortText)
 })
 
 /** The text of one field, as the translator receives and returns it. */
@@ -69,7 +70,7 @@ const present = <A extends object, K extends keyof A>(source: A, keys: readonly 
 
 const detailKeys = ["description", "equipment", "tips", "storage"] as const
 const ingredientKeys = ["note", "group", "substitutes"] as const
-const stepKeys = ["title", "doneWhen"] as const
+const stepKeys = ["title", "doneWhen", "why"] as const
 
 /** Whether the Recipe has any text of its own in `field`. An empty one needs no translator. */
 export const hasText = (content: RecipeContent, field: TranslatableField): boolean =>
