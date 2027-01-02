@@ -1144,6 +1144,22 @@ describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
 
         const made = yield* tool("create_meal_prep", input)
         const saved = yield* savedFrom(made)
+        assert.deepStrictEqual(
+          made.cards.flatMap((card) =>
+            card._tag === "MealPrep"
+              ? card.dishes.map(({ days, name, places }) => ({
+                  id: String(card.mealPrepId),
+                  name,
+                  days: days.length,
+                  places
+                }))
+              : []
+          ),
+          [
+            { id: saved.id, name: "Борщ", days: 2, places: ["fridge"] },
+            { id: saved.id, name: "Бульйон", days: 0, places: ["freezer"] }
+          ]
+        )
         const taken = yield* tool("create_meal_prep", input)
         assert.include(JSON.stringify(taken.content), saved.id)
 

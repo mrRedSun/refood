@@ -460,6 +460,14 @@ export const uk: Dictionary = {
       empty: "На цей тиждень ще нічого не заплановано.",
       noDish: "Нічого не заплановано"
     },
+    mealPrep: {
+      title: "Готування наперед",
+      archived: "Готування наперед, в архіві",
+      time: (total, handsOn) => `${total}, з них ${handsOn} роботи`,
+      forDays: (days) => `Дні: ${days}`,
+      noMeal: "Про запас, без запланованої страви",
+      cooked: "Приготовлено"
+    },
     list: {
       title: "Список покупок",
       open: "Відкрити список",
@@ -661,6 +669,8 @@ export const uk: Dictionary = {
     countedWith: (name) => `Пораховано разом із «${name}»`,
     outOfStock: "Немає в наявності",
     total: (uah) => `Приблизно ${formatMoney("uk", uah)}`,
+    unpriced: (count) =>
+      `Без ціни від Сільпо, не враховано: ${countOf("uk", count, { one: "товар", few: "товари", many: "товарів", other: "товару" })}`,
     price: (uah, unit) => `${formatMoney("uk", uah)} / ${unit}`,
     synced: (added) => `Кошик Сільпо: +${String(added)}`,
     quantityChange: (from, to) => `Кількість: було ${from}, стало ${to}`,

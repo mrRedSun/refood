@@ -450,6 +450,14 @@ export const en: Dictionary = {
       empty: "Nothing planned this week yet.",
       noDish: "Nothing planned"
     },
+    mealPrep: {
+      title: "Meal prep",
+      archived: "Archived meal prep",
+      time: (total, handsOn) => `${total}, ${handsOn} of it hands-on`,
+      forDays: (days) => `For ${days}`,
+      noMeal: "Extra, for no planned meal",
+      cooked: "Cooked"
+    },
     list: {
       title: "Shopping list",
       open: "Open list",
@@ -641,6 +649,10 @@ export const en: Dictionary = {
     countedWith: (name) => `Counted with ${name}`,
     outOfStock: "Out of stock",
     total: (uah) => `About ${formatMoney("en", uah)}`,
+    unpriced: (count) =>
+      count === 1
+        ? "1 product has no price from Silpo and isn’t counted"
+        : `${String(count)} products have no price from Silpo and aren’t counted`,
     price: (uah, unit) => `${formatMoney("en", uah)} / ${unit}`,
     synced: (added) => `Silpo cart: +${String(added)}`,
     quantityChange: (from, to) => `Quantity ${from} to ${to}`,

@@ -22,6 +22,7 @@ import { ProposalRow } from "./ProposalRow.tsx"
 import { CartChangeCard } from "./cards/CartChangeCard.tsx"
 import { ImportJobCard } from "./cards/ImportJobCard.tsx"
 import { KitchenNoteCard } from "./cards/KitchenNoteCard.tsx"
+import { MealPrepCard } from "./cards/MealPrepCard.tsx"
 import { PantryCard } from "./cards/PantryCard.tsx"
 import { PhotoPantryCard } from "./cards/PhotoPantryCard.tsx"
 import { ProductsCard } from "./cards/ProductsCard.tsx"
@@ -88,6 +89,7 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
       case "Suggestion":
       case "RecipeList":
       case "WeeklyPlan":
+      case "MealPrep":
       case "ShoppingList":
       case "Products":
       case "CartNames":
@@ -188,6 +190,8 @@ export const TurnView = ({
                     return <RecipeListCard key={id} card={card} />
                   case "WeeklyPlan":
                     return <WeeklyPlanCard key={id} card={card} />
+                  case "MealPrep":
+                    return <MealPrepCard key={id} card={card} />
                   case "ShoppingList":
                     return <ShoppingListCard key={id} card={card} />
                   case "CartChange":

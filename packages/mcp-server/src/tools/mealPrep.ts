@@ -15,6 +15,7 @@ import {
   viewMealPrep
 } from "@refood/domain"
 import { DateTime, Effect, Option, Schema } from "effect"
+import { mealPrepCard } from "../Cards.ts"
 import { type CallContext, defineTool, encoded, trusted, untrusted } from "../Tool.ts"
 
 const correction = `Nothing was saved. Call again with every wrong field put right. Dishes, steps and ingredients are named by position, from 0. The smallest correct call: {"cookOn":"2027-01-03","title":"Sunday cooking","equipment":[{"name":"Big pot","count":1}],"storingMinutes":10,"dishes":[{"name":"Lentil soup","foods":[{"name":"Lentil soup","unit":"piece","meals":[{"slotId":"<id from get_weekly_plan>","quantity":2}],"keeps":[{"place":"fridge","days":3}]}]}],"steps":[{"title":"Simmer the soup","actions":[{"text":"Put everything in the pot."}],"minutes":10,"dishes":[0],"uses":[{"food":"lentils","dishes":[{"dish":0,"amount":{"quantity":200,"unit":"g"}}]}],"timer":{"name":"Soup","seconds":1800}}]}`
@@ -61,7 +62,7 @@ const saved = (context: CallContext, found: PrepWithMeals) =>
   Effect.gen(function* () {
     const view = yield* viewNow(found)
     const { mealPrep, planChanges, timeline } = view
-    return readOut([found])({
+    const answer = {
       id: mealPrep.id,
       version: mealPrep.version,
       cookOn: day(context, mealPrep.cookOn),
@@ -70,7 +71,8 @@ const saved = (context: CallContext, found: PrepWithMeals) =>
       totalMinutes: timeline.totalMinutes,
       warnings: warningsOf(context, view),
       planChanges: yield* encoded(Schema.Array(PlanChange), planChanges)
-    })
+    }
+    return readOut([found])(answer, mealPrepCard(view))
   })
 
 export const mealPrepTools = [
@@ -128,12 +130,13 @@ export const mealPrepTools = [
       Effect.gen(function* () {
         const found = yield* context.repositories.preps.get(id)
         const view = yield* viewNow(found)
-        return readOut([found])({
+        const answer = {
           cookOn: day(context, found.prep.cookOn),
           ...(yield* encodedView(view)),
           mealDays: view.meals.map(({ date, slotId }) => ({ slotId, ...day(context, date) })),
           warnings: warningsOf(context, view)
-        })
+        }
+        return readOut([found])(answer, mealPrepCard(view))
       })
   }),
   defineTool({

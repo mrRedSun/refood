@@ -389,6 +389,16 @@ export interface Dictionary {
       readonly empty: string
       readonly noDish: string
     }
+    readonly mealPrep: {
+      readonly title: string
+      readonly archived: string
+      /** The whole time and the cook's own work, both written out. */
+      readonly time: (total: string, handsOn: string) => string
+      readonly forDays: (days: string) => string
+      /** Under a dish that is for no planned meal. */
+      readonly noMeal: string
+      readonly cooked: string
+    }
     readonly list: {
       readonly title: string
       readonly open: string
@@ -586,6 +596,8 @@ export interface Dictionary {
     readonly countedWith: (name: string) => string
     readonly outOfStock: string
     readonly total: (uah: number) => string
+    /** Chosen products Silpo gave no price for, which the total leaves out. */
+    readonly unpriced: (count: number) => string
     readonly price: (uah: number, unit: string) => string
     readonly synced: (added: number) => string
     readonly quantityChange: (from: string, to: string) => string

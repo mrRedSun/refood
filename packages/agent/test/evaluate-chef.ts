@@ -29,6 +29,11 @@
 // added), a correction of a note the Household has (that note edited or removed, none added), a
 // request for this time only (no note) and a wish in a chat that read outside text (a button, and no
 // word of failure or of a page), and prints what was saved and what the chef said in each.
+// EVAL_PREP_RUNS=1 asks for each of six fixed MealPreps that many times: a soup for five days, a
+// breaded cutlet, three dishes with one meat, a large batch for the freezer, a limit of one hour, and
+// a plan changed after cooking. It checks each against fixed days in the fridge, prints what was
+// written and the reply, and counts the good ones. A long one takes minutes, so give it
+// EVAL_PATIENCE_SECONDS=600. It runs on the engine REFOOD_CHEF_ENGINE names.
 // EVAL_UKRAINIAN=1 asks 20 requests in Ukrainian and prints the slips by kind, on the engine
 // REFOOD_CHEF_ENGINE names. For the figures before a change, copy `src/Ukrainian.ts`, this script and
 // `test/support/{chef,ukrainian}Evaluation.ts` over a checkout of the older code and run it there.
@@ -41,6 +46,7 @@ import { ChefEngineSettings, ClaudeCode, ModelProviderLive, ModelProviderSetting
 import { evaluate, questions, saveQuestions, suggestionRequests, summary } from "./support/chefEvaluation.ts"
 import { evaluateGroup, type Group } from "./support/kitchenEvaluation.ts"
 import { evaluateNotes } from "./support/notesEvaluation.ts"
+import { evaluateMealPreps } from "./support/mealPrepEvaluation.ts"
 import { evaluateReplacements } from "./support/replaceEvaluation.ts"
 import { refusedByTool } from "./support/refusals.ts"
 import { evaluateStops } from "./support/stopEvaluation.ts"
@@ -72,6 +78,7 @@ const program = Effect.gen(function* () {
   const ukrainian = yield* Config.Boolean("EVAL_UKRAINIAN").pipe(Config.withDefault(false))
   const noteRuns = yield* Config.Int("EVAL_NOTE_RUNS").pipe(Config.withDefault(0))
   const replaceRuns = yield* Config.Int("EVAL_REPLACE_RUNS").pipe(Config.withDefault(0))
+  const prepRuns = yield* Config.Int("EVAL_PREP_RUNS").pipe(Config.withDefault(0))
   const engine = yield* ChefEngineSettings
   const chef =
     engine._tag === "Claude" && Option.isSome(engine.apiKey)
@@ -98,6 +105,19 @@ const program = Effect.gen(function* () {
       }
     })
     return 0
+  }
+  if (prepRuns > 0) {
+    const judged = yield* evaluateMealPreps(Model, {
+      ...Option.match(chef, { onNone: () => ({}), onSome: (layer) => ({ chef: layer }) }),
+      runs: prepRuns,
+      concurrency,
+      patience: Duration.seconds(patience),
+      today: todayAt(yield* DateTime.now),
+      print: (line) => {
+        console.log(line)
+      }
+    })
+    return judged.every(({ problems }) => problems.length === 0) ? 0 : 1
   }
   if (ukrainian) {
     yield* evaluateUkrainian(Model, {

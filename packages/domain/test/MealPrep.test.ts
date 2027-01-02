@@ -541,7 +541,7 @@ describe("shopping for a MealPrep", () => {
       (id) => Option.fromUndefinedOr(recipes.get(id)),
       () => Option.map(Option.fromUndefinedOr(recipes.get(schnitzel.recipeId)), ({ content }) => content),
       pantry,
-      held.flatMap((slot) => slot.reserved.map((hold) => ({ ...hold, slotId: slot.id }))),
+      held.flatMap((slot) => slot.reserved.map((hold) => ({ ...hold, slotId: slot.id, date: monday.date }))),
       [shopping]
     )
     return {
