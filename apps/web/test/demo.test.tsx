@@ -26,7 +26,7 @@ describe("the README demo", () => {
   it.each(scenes)("draws the $name scene", async (scene) => {
     mediaQueries({ desktop: scene.device === "laptop", dark: scene.theme.endsWith("dark") })
     render(demoPage(scene))
-    expect((await screen.findAllByText(scene.waitFor, { exact: false }, { timeout: 5000 })).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText(scene.waitFor, { exact: false })).length).toBeGreaterThan(0)
   })
 
   it("shows a picture on every suggestion card", () => {

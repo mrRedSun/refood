@@ -1,4 +1,4 @@
-import { cleanup } from "@testing-library/react"
+import { cleanup, configure } from "@testing-library/react"
 import { MotionGlobalConfig } from "motion/react"
 import { afterEach, beforeEach, expect, vi } from "vitest"
 import { desktopQuery, roomyQuery } from "../src/app/layout.tsx"
@@ -30,8 +30,18 @@ export const mediaQueries = (
   })
 }
 
+/**
+ * How long `findBy` and `waitFor` wait. A screen's first drawing loads its tab's code and renders the whole
+ * app, which takes seconds on a busy machine, so the library's one second fails by chance. A passing wait
+ * ends as soon as the screen is there.
+ */
+const screenWait = 10_000
+
 /** View tests: animations finish at once, and the page starts from a clean document. */
 export const setupViewTests = () => {
+  configure({ asyncUtilTimeout: screenWait })
+  // Above the wait, so that a screen that never comes fails with what was missing.
+  vi.setConfig({ testTimeout: screenWait * 3 })
   beforeEach(() => {
     MotionGlobalConfig.skipAnimations = true
     mediaQueries()

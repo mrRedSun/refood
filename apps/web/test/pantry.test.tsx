@@ -29,12 +29,9 @@ const open = (path: string, pantry = home(), overrides: Parameters<typeof fakeAp
 
 /** The amounts on screen settle once the taps have been sent. */
 const sentOnce = (pantry: ReturnType<typeof home>) =>
-  waitFor(
-    () => {
-      expect(pantry.sent).toHaveLength(1)
-    },
-    { timeout: 3000 }
-  )
+  waitFor(() => {
+    expect(pantry.sent).toHaveLength(1)
+  })
 
 describe.each([
   ["phone", false],
@@ -136,7 +133,7 @@ describe.each([
     const four = { _tag: "Measured" as const, amount: { quantity: PositiveQuantity.make(4), unit: "piece" as const } }
     pantry.elsewhere([{ _tag: "Set", itemId: eggs.id, version: eggs.version, stock: four }])
     await user.click(screen.getByRole("button", { name: "More Eggs" }))
-    const alert = await screen.findByRole("alert", undefined, { timeout: 3000 })
+    const alert = await screen.findByRole("alert")
     expect(alert.textContent).toContain("Someone else changed Eggs first. It is now 4 pcs, fridge.")
     await user.click(within(alert).getByRole("button", { name: "Do it again" }))
     await waitFor(() => {
@@ -190,11 +187,7 @@ describe("the Pantry", () => {
     const changePantry = () => Effect.fail(new ApiUnavailable({ cause: "down" }))
     const { user } = open("/pantry", home(), { changePantry })
     await user.click(await screen.findByRole("button", { name: "Salt: On hand. Mark as Low" }))
-    expect(
-      await screen.findByText("The change wasn't saved. Check your connection and try again.", undefined, {
-        timeout: 3000
-      })
-    ).toBeDefined()
+    expect(await screen.findByText("The change wasn't saved. Check your connection and try again.")).toBeDefined()
     expect(screen.getByRole("button", { name: "Salt: On hand. Mark as Low" })).toBeDefined()
   })
 
@@ -220,12 +213,9 @@ describe("the Pantry when things go wrong", () => {
     await user.click(screen.getByRole("button", { name: "More Eggs" }))
     await new Promise((resolve) => setTimeout(resolve, 750))
     await user.click(screen.getByRole("button", { name: "More Eggs" }))
-    await waitFor(
-      () => {
-        expect(pantry.sent).toHaveLength(2)
-      },
-      { timeout: 3000 }
-    )
+    await waitFor(() => {
+      expect(pantry.sent).toHaveLength(2)
+    })
     expect(pantry.sent[1]).toMatchObject([{ version: 2, stock: { amount: { quantity: 12 } } }])
     expect(screen.queryByRole("alert")).toBeNull()
   })
@@ -257,7 +247,7 @@ describe("the Pantry when things go wrong", () => {
     await screen.findByRole("button", { name: "Edit Salt" })
     pantry.elsewhere([{ _tag: "Remove", itemId: salt.id, version: salt.version }])
     await user.click(screen.getByRole("button", { name: "Salt: On hand. Mark as Low" }))
-    expect(await screen.findByText("Salt is no longer in the Pantry.", undefined, { timeout: 3000 })).toBeDefined()
+    expect(await screen.findByText("Salt is no longer in the Pantry.")).toBeDefined()
     expect(screen.queryByRole("button", { name: "Edit Salt" })).toBeNull()
   })
 
