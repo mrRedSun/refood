@@ -19,17 +19,25 @@ for (const [screenName, viewport] of Object.entries(screens)) {
           await page.evaluate(
             `localStorage.setItem("refood.preferences", ${JSON.stringify(JSON.stringify({ theme, locale }))})`
           )
-          for (const path of [...tabs, `/recipes/${id}`]) {
+          for (const path of tabs) {
             await page.goto(`${app.origin}${path}`)
             await expect(page.locator("html")).toHaveAttribute("data-theme", theme)
             await expect(page.locator("html")).toHaveAttribute("lang", locale)
             const sections = page.getByRole("navigation").first()
             await expect(sections).toBeVisible()
             await expectFitsTheScreen(page)
-            for (const section of await sections.getByRole("link").all()) {
+            // A phone's tab bar holds buttons, a desktop's sidebar links.
+            for (const section of await sections.getByRole("button").or(sections.getByRole("link")).all()) {
               await expectUsable(page, section)
             }
+            // The page's last control, scrolled to, is not left under the tab bar.
+            const controls = page.getByRole("main").getByRole("button").or(page.getByRole("main").getByRole("link"))
+            if ((await controls.count()) > 0) await expectUsable(page, controls.last())
           }
+          // A Recipe's page, which has no tab bar on a phone.
+          await page.goto(`${app.origin}/recipes/${id}`)
+          await expect(page.getByRole("heading").first()).toBeVisible()
+          await expectFitsTheScreen(page)
         }
       })
     })
