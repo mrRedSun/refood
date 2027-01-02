@@ -1,6 +1,7 @@
 import { aiLimitText, turnRefusalTexts, modelFailureTexts } from "@refood/domain"
 import type { Dictionary } from "./dictionary.ts"
 import { kitchenEn } from "./kitchen.en.ts"
+import { mealPrepEn } from "./mealPrep.en.ts"
 import { countOf, formatDate, formatMoney, formatNumber } from "./plural.ts"
 
 export const en: Dictionary = {
@@ -297,6 +298,7 @@ export const en: Dictionary = {
     emptyHint: "Recipes you add or import will show up here."
   },
   kitchen: kitchenEn,
+  mealPrep: mealPrepEn,
   plan: {
     title: "This week",
     otherWeek: "Weekly plan",

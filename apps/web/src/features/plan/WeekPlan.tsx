@@ -8,6 +8,7 @@ import { createPortal } from "react-dom"
 import type { Week } from "../../api/planApi.ts"
 import { EmptyState } from "../../components/EmptyState.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
+import { PrepBand } from "../mealPrep/list/PrepBand.tsx"
 import type { RecipeRecord } from "../recipes/api/RecipeApi.ts"
 import { DayStrip } from "./DayStrip.tsx"
 import { DishCard, Energy } from "./DishCard.tsx"
@@ -87,6 +88,8 @@ const Days = ({ week, view: whole, recipes, reload, header, strip, batch, person
               />,
               strip
             )}
+
+        <PrepBand view={whole} wide={false} />
 
         {empty ? <EmptyWeek week={week} editor={editor} today={today} className="mx-4" /> : null}
 

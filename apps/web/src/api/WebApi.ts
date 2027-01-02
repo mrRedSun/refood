@@ -22,6 +22,7 @@ import { chefModelApi, type ChefModelApiShape } from "./chefModelApi.ts"
 import { connectionsApi, type ConnectionsApiShape } from "./connectionsApi.ts"
 import { ApiUnavailable, callTimeout, transportFailures } from "./errors.ts"
 import { kitchenNotesApi, type KitchenNotesApiShape } from "./kitchenNotesApi.ts"
+import { mealPrepApi, type MealPrepApiShape } from "./mealPrepApi.ts"
 import { pantryApi, type PantryApiShape } from "./pantryApi.ts"
 import { planApi, type PlanApiShape } from "./planApi.ts"
 import { silpoApi, type SilpoApiShape } from "./silpoApi.ts"
@@ -38,6 +39,7 @@ export interface WebApiShape
     ChefModelApiShape,
     ConnectionsApiShape,
     KitchenNotesApiShape,
+    MealPrepApiShape,
     PantryApiShape,
     PlanApiShape,
     SilpoApiShape,
@@ -82,6 +84,7 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
           ...chefModelApi(client),
           ...connectionsApi(client),
           ...kitchenNotesApi(client),
+          ...mealPrepApi(client),
           ...pantryApi(client),
           ...planApi(client),
           ...silpoApi(client),
@@ -151,6 +154,8 @@ export const calls = {
   currentList: withApi((api) => api.currentList),
   pantry: withApi((api) => api.pantry),
   kitchenNotes: withApi((api) => api.kitchenNotes),
+  activeMealPreps: withApi((api) => api.mealPreps("active")),
+  archivedMealPreps: withApi((api) => api.mealPreps("archived")),
   pictures: withApi((api) => api.pictures),
   removePicture: withApi((api) => api.removePicture),
   silpoStatus: withApi((api) => api.silpoStatus),

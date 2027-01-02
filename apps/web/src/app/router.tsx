@@ -7,6 +7,7 @@ import {
   type RouterHistory
 } from "@tanstack/react-router"
 import { chatSearch } from "../features/chat/search.ts"
+import { cookPrepPath, mealPrepPath, mealPrepsPath, storePrepPath } from "../features/mealPrep/paths.ts"
 import { pantrySearch } from "../features/pantry/search.ts"
 import { planSearch } from "../features/plan/search.ts"
 import { parseCookSearch, parseLibrarySearch, parseRecipeSearch } from "../features/search.ts"
@@ -75,6 +76,30 @@ const planRoute = createRoute({
   component: lazyRouteComponent(() => import("../tabs/PlanTab.tsx"), "PlanTab")
 })
 
+const mealPrepsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: mealPrepsPath,
+  component: lazyRouteComponent(() => import("../tabs/MealPrepTab.tsx"), "MealPrepsTab")
+})
+
+const mealPrepRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: mealPrepPath,
+  component: lazyRouteComponent(() => import("../tabs/MealPrepTab.tsx"), "MealPrepTab")
+})
+
+const cookPrepRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: cookPrepPath,
+  component: lazyRouteComponent(() => import("../tabs/MealPrepTab.tsx"), "CookPrepTab")
+})
+
+const storePrepRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: storePrepPath,
+  component: lazyRouteComponent(() => import("../tabs/MealPrepTab.tsx"), "StorePrepTab")
+})
+
 const pantryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: tabPaths.pantry,
@@ -109,6 +134,10 @@ const routeTree = rootRoute.addChildren([
   recipeRoute,
   cookRoute,
   planRoute,
+  mealPrepsRoute,
+  mealPrepRoute,
+  cookPrepRoute,
+  storePrepRoute,
   pantryRoute,
   profileRoute,
   whatsNewRoute,
@@ -123,6 +152,7 @@ export const preloadScreens = () => {
     recipeRoute,
     cookRoute,
     planRoute,
+    mealPrepRoute,
     pantryRoute,
     profileRoute,
     kitchenNotesRoute,

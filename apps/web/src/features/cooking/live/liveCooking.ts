@@ -1,7 +1,8 @@
-// What the pill shows, whoever supplies it: a Recipe cooked on this device, and later a MealPrep whose
+// What the pill shows, whoever supplies it: a Recipe cooked on this device, or a MealPrep whose
 // progress is on the server. Pure.
 import type { Locale } from "@refood/domain"
 import { isDone, remainingMs, type TimerState } from "@refood/ui"
+import { Option } from "effect"
 
 export interface LiveTimer {
   readonly key: string
@@ -49,3 +50,29 @@ export const liveNow = (timers: readonly LiveTimer[], at: number): LiveNow => {
   const kind = first.state._tag === "Running" ? "counting" : "paused"
   return { kind, timer: first, leftMs: remainingMs(first.state, at), more }
 }
+
+/** How soon a cooking asks for the cook: what has ended first, then what ends first. */
+const urgency = ({ timers }: LiveCooking, at: number): number => {
+  const now = liveNow(timers, at)
+  switch (now.kind) {
+    case "ended":
+      return now.timer.state._tag === "Running" ? now.timer.state.endsAt - at : 0
+    case "counting":
+      return now.leftMs
+    case "paused":
+    case "step":
+      return Infinity
+  }
+}
+
+/** The one the pill shows when both a Recipe and a MealPrep are being cooked; the Recipe when it does not matter. */
+export const foremost = (
+  recipe: Option.Option<LiveCooking>,
+  prep: Option.Option<LiveCooking>,
+  at: number
+): Option.Option<LiveCooking> =>
+  Option.isSome(recipe) && Option.isSome(prep)
+    ? urgency(prep.value, at) < urgency(recipe.value, at)
+      ? prep
+      : recipe
+    : Option.orElse(recipe, () => prep)

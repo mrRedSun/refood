@@ -21,12 +21,13 @@ export const kitchenNotesPath = "/profile/kitchen-notes"
 export const tabFromPath = (pathname: string): Tab =>
   tabs.find((tab) => pathname === tabPaths[tab] || pathname.startsWith(`${tabPaths[tab]}/`)) ?? "chat"
 
-/** Whether a path fills the screen, hiding the tab bar: Guided Cooking Mode. */
-export const isImmersive = (pathname: string): boolean => /^\/recipes\/[^/]+\/cook\/?$/u.test(pathname)
+/** Whether a path fills the screen, hiding the tab bar: cooking a Recipe or a MealPrep, and putting its food away. */
+export const isImmersive = (pathname: string): boolean =>
+  /^\/(?:recipes\/[^/]+\/cook|plan\/meal-preps\/[^/]+\/(?:cook|store))\/?$/u.test(pathname)
 
 /**
- * Whether a path is a Recipe's page, saved or suggested. On a phone it has its own way back and its
- * own dock, so the tab bar gives way.
+ * Whether a path is the page of a Recipe, saved or suggested, or of a MealPrep. On a phone it has its
+ * own way back and its own dock, so the tab bar gives way.
  */
 export const hasOwnDock = (pathname: string): boolean =>
-  /^\/(?:recipes\/[^/]+|chat\/suggestions\/[^/]+\/[^/]+)\/?$/u.test(pathname)
+  /^\/(?:recipes\/[^/]+|chat\/suggestions\/[^/]+\/[^/]+|plan\/meal-preps\/[^/]+)\/?$/u.test(pathname)

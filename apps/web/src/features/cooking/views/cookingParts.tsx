@@ -29,6 +29,7 @@ import {
 import { Notes } from "../../recipes/parts/Notes.tsx"
 import type { Chosen } from "../../recipes/parts/useChosen.ts"
 import { stepDurations, timerId, timerState } from "../model/session.ts"
+import { askChef } from "../api/ChefApi.ts"
 import { AskChefSheet } from "./AskChefSheet.tsx"
 import type { CookingControls } from "./useCooking.ts"
 
@@ -209,20 +210,19 @@ export const CookingIngredients = ({
 )
 
 export const ChefSheet = ({ cooking }: { readonly cooking: CookingControls }) => {
+  const { t } = useI18n()
   const { recipe, session, locale, sheet, setSheet } = cooking
+  const { servings, step } = session
   return (
     <AskChefSheet
       open={sheet === "chef"}
       onClose={() => {
         setSheet("none")
       }}
-      context={{
-        recipeId: recipe.id,
-        revisionId: recipe.revisionId,
-        step: session.step,
-        servings: session.servings,
-        locale
-      }}
+      intro={t.kitchen.chef.intro(step + 1)}
+      ask={(question, onText) =>
+        askChef({ recipeId: recipe.id, revisionId: recipe.revisionId, step, servings, locale, question }, onText)
+      }
     />
   )
 }

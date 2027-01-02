@@ -7,6 +7,7 @@ import {
   Copy,
   CookingPot,
   cx,
+  Refrigerator,
   IconButton,
   RotateCcw,
   SegmentedControl,
@@ -14,12 +15,15 @@ import {
   Skeleton,
   X
 } from "@refood/ui"
+import { useNavigate } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import type { Week } from "../../api/planApi.ts"
 import { useVast } from "../../app/layout.tsx"
 import { EmptyState } from "../../components/EmptyState.tsx"
 import { DesktopScreen, Toolbar } from "../../components/Toolbar.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
+import { PrepBand } from "../mealPrep/list/PrepBand.tsx"
+import { mealPrepsPath } from "../mealPrep/paths.ts"
 import { weekRange } from "./format.ts"
 import { WeekDialogs } from "./parts.tsx"
 import { PeopleProvider, PersonFilter, viewFor } from "./people.tsx"
@@ -104,6 +108,7 @@ const DesktopWeek = ({
     return (
       <>
         <PersonFilter value={person} onChange={onPerson} className="shrink-0 px-5 pt-3" />
+        <PrepBand view={view.state.value} wide />
         <WeekBoard
           week={week}
           view={viewFor(view.state.value, person)}
@@ -233,11 +238,29 @@ const DesktopWeek = ({
 
 export const PlanDesktop = ({ plan }: { readonly plan: PlanView }) => {
   const { t, locale } = useI18n()
+  const navigate = useNavigate()
   const vast = useVast()
   const [chosen, setChosen] = useState<boolean | undefined>(undefined)
   // The week has the window to itself unless it is wide enough for both, or shopping was asked for.
   const panel = chosen ?? (vast || plan.view === "shopping")
   const [batching, setBatching] = useState(false)
+  // Named by their icons alone until the window is wide enough for the words.
+  const weekActions = [
+    {
+      icon: Copy,
+      label: t.plan.copyWeek,
+      act: () => {
+        plan.setCopying(true)
+      }
+    },
+    {
+      icon: CookingPot,
+      label: t.plan.batchAdd,
+      act: () => {
+        setBatching(true)
+      }
+    }
+  ]
   const { week, thisWeek, view, show } = plan
 
   return (
@@ -263,22 +286,22 @@ export const PlanDesktop = ({ plan }: { readonly plan: PlanView }) => {
           <div className="ml-auto flex items-center gap-2">
             <Button
               variant="ghost"
-              icon={Copy}
+              icon={Refrigerator}
               onClick={() => {
-                plan.setCopying(true)
+                void navigate({ to: mealPrepsPath })
               }}
             >
-              {t.plan.copyWeek}
+              {t.mealPrep.title}
             </Button>
-            <Button
-              variant="ghost"
-              icon={CookingPot}
-              onClick={() => {
-                setBatching(true)
-              }}
-            >
-              {t.plan.batchAdd}
-            </Button>
+            {weekActions.map(({ icon, label, act }) =>
+              vast ? (
+                <Button key={label} variant="ghost" icon={icon} onClick={act}>
+                  {label}
+                </Button>
+              ) : (
+                <IconButton key={label} icon={icon} label={label} onClick={act} />
+              )
+            )}
             {panel ? null : (
               <Button
                 variant="secondary"
