@@ -17,6 +17,7 @@ import { KitchenNotesGroup } from "./KitchenNoteApi.ts"
 import { MealPrepsGroup } from "./MealPrepApi.ts"
 import { PantryGroup } from "./PantryApi.ts"
 import { CheckpointsGroup, PlansGroup, ShoppingListsGroup } from "./PlanningApi.ts"
+import { PushGroup } from "./PushApi.ts"
 import { SilpoGroup } from "./SilpoApi.ts"
 import { WhatsNewGroup } from "./WhatsNewApi.ts"
 
@@ -47,4 +48,5 @@ export class RefoodApi extends HttpApi.make("refood")
   .add(TelegramGroup)
   .add(WhatsNewGroup)
   .add(FoodsGroup)
-  .add(ChefModelGroup) {}
+  .add(ChefModelGroup)
+  .add(PushGroup) {}

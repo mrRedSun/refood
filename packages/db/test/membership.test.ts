@@ -83,6 +83,11 @@ const household = (name: string) =>
         VALUES (${`session-${member.id}`}, ${member.id}, now() + interval '1 day')
       `
       yield* sql`
+        INSERT INTO push_subscriptions (session_hash, endpoint, p256dh, auth, locale)
+        VALUES (${`session-${member.id}`}, ${`https://web.push.apple.com/${member.id}`}, ${`B${"a".repeat(86)}`},
+          ${"b".repeat(22)}, 'uk')
+      `
+      yield* sql`
         INSERT INTO personal_tokens (token_hash, member_id, name, scopes, created_at, expires_at)
         VALUES (${`token-${member.id}`}, ${member.id}, 'Laptop', 'recipes:read', now(), now() + interval '30 days')
       `
@@ -123,10 +128,11 @@ const waysIn = (member: MemberId, telegramUser: number) =>
     const telegram = yield* Effect.flatMap(TelegramLinkRepository, (links) =>
       links.memberFor(TelegramUserId.make(telegramUser))
     )
-    const counts = yield* sql<{ grants: number; silpo: number }>`
+    const counts = yield* sql<{ grants: number; silpo: number; pushes: number }>`
       SELECT
         (SELECT count(*)::int FROM mcp_grants WHERE member_id = ${member}) AS grants,
-        (SELECT count(*)::int FROM silpo_connections WHERE member_id = ${member}) AS silpo
+        (SELECT count(*)::int FROM silpo_connections WHERE member_id = ${member}) AS silpo,
+        (SELECT count(*)::int FROM push_subscriptions WHERE endpoint LIKE ${`%/${member}`}) AS pushes
     `
     return {
       session: Option.isSome(session),
@@ -134,12 +140,13 @@ const waysIn = (member: MemberId, telegramUser: number) =>
       member: Option.isSome(found),
       telegram: Option.isSome(telegram),
       grants: counts[0]?.grants,
-      silpo: counts[0]?.silpo
+      silpo: counts[0]?.silpo,
+      pushes: counts[0]?.pushes
     }
   })
 
-const open = { session: true, token: true, member: true, telegram: true, grants: 1, silpo: 1 }
-const closed = { session: false, token: false, member: false, telegram: false, grants: 0, silpo: 0 }
+const open = { session: true, token: true, member: true, telegram: true, grants: 1, silpo: 1, pushes: 1 }
+const closed = { session: false, token: false, member: false, telegram: false, grants: 0, silpo: 0, pushes: 0 }
 
 const unusedInvites = (householdId: HouseholdId) =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
