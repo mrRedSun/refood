@@ -10,9 +10,11 @@ import {
   foodQuestions,
   Ingredient,
   ingredientNutrition,
+  judgeCorrection,
   judgeEstimate,
   referenceFoods,
   restAfter,
+  withCorrections,
   withEstimates
 } from "../src/index.ts"
 
@@ -113,6 +115,70 @@ describe("with estimates", () => {
       "modelEstimate",
       "toTaste"
     ])
+  })
+})
+
+describe("a Household's corrections", () => {
+  const corrected = (
+    ingredient: Ingredient,
+    estimates: readonly EstimatedFood[],
+    ...corrections: readonly EstimatedFood[]
+  ) => {
+    const found = ingredientNutrition(
+      ingredient,
+      withCorrections(referenceFoods, withEstimates(referenceFoods, estimates), corrections)
+    )
+    return found._tag === "Counted"
+      ? [
+          Math.round(found.totals.kcal),
+          found.source._tag === "Food" ? found.source.food.source._tag : "",
+          ...found.estimates
+        ]
+      : found.reason
+  }
+  const own = (name: string, more: Partial<FoodFigures> = {}) => ({
+    ...estimate(name, more),
+    figures: figures({ per100g: { kcal: 100, proteinG: 5, fatG: 2, carbsG: 14 }, ...more })
+  })
+
+  it("come before the reference list, for the food the list knows", () => {
+    assert.deepStrictEqual(corrected(line("цибуля"), [], own("цибуля")), [100, "Household"])
+    assert.deepStrictEqual(corrected(line("Цибуля", 100, "g", "для засмажки"), [], own("цибуля")), [100, "Household"])
+  })
+
+  it("come before the chef's estimate, and are no estimate", () => {
+    assert.deepStrictEqual(corrected(line("натто"), [estimate("натто")], own("натто")), [100, "Household"])
+  })
+
+  it("give a piece its weight, which stays approximate", () => {
+    // A typical piece stays approximate, whoever gave its weight.
+    assert.deepStrictEqual(corrected(line("натто", 2, "piece"), [], own("натто", { gramsPerPiece: 50 })), [
+      100,
+      "Household",
+      "pieceWeight"
+    ])
+    assert.strictEqual(corrected(line("натто", 2, "piece"), [], own("натто")), "noWeight")
+  })
+
+  it("leave every other food as it was", () => {
+    assert.deepStrictEqual(corrected(line("цибуля"), [], own("натто")), corrected(line("цибуля"), []))
+  })
+
+  it("are kept only when 100 g can hold them and the energy adds up", () => {
+    assert.strictEqual(judgeCorrection(figures())._tag, "Accepted")
+    assert.deepStrictEqual(judgeCorrection(figures({ per100g: { kcal: 950, proteinG: 0, fatG: 100, carbsG: 0 } })), {
+      _tag: "Refused",
+      reason: "impossible"
+    })
+    assert.deepStrictEqual(judgeCorrection(figures({ per100g: { kcal: 40, proteinG: 30, fatG: 20, carbsG: 30 } })), {
+      _tag: "Refused",
+      reason: "energyMismatch"
+    })
+    const weighed = judgeCorrection(figures({ gramsPerPiece: 60, gramsPerMl: 1.03 }))
+    assert.deepStrictEqual(
+      weighed._tag === "Accepted" ? [weighed.figures.gramsPerPiece, weighed.figures.gramsPerMl] : [],
+      [60, 1.03]
+    )
   })
 })
 
