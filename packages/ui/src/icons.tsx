@@ -57,6 +57,7 @@ export {
   Search,
   Send,
   ShoppingBasket,
+  Snowflake,
   Soup,
   Sparkles,
   Square,

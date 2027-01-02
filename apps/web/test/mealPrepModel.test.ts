@@ -1,4 +1,4 @@
-import { IsoDate, MealPrepRevisionId, MondayDate, PrepEvent } from "@refood/domain"
+import { IsoDate, MealPrepRevisionId, MondayDate, PositiveQuantity, PrepEvent, type Unit } from "@refood/domain"
 import { DateTime, Option } from "effect"
 import { describe, expect, it } from "vitest"
 import { ahead, cookingNow, extended, ringing } from "../src/features/mealPrep/model/clocks.ts"
@@ -11,6 +11,7 @@ import {
   shown,
   type Following
 } from "../src/features/mealPrep/model/following.ts"
+import { dishRows, mealDays, rhythm, standingOfView } from "../src/features/mealPrep/model/overview.ts"
 import {
   finishWith,
   placeIn,
@@ -19,8 +20,19 @@ import {
   togglePlaced,
   type Placed
 } from "../src/features/mealPrep/model/storing.ts"
+import { wholeAmount } from "../src/features/mealPrep/model/uses.ts"
 import { standingOf, weekBand } from "../src/features/mealPrep/model/weekBand.ts"
-import { clock, mealPrep, prepId, prepSummary, prepView, sunday } from "./mealPrepFixtures.ts"
+import {
+  clock,
+  friday,
+  mealPrep,
+  monday,
+  prepId,
+  prepSummary,
+  prepView,
+  sunday,
+  wednesday
+} from "./mealPrepFixtures.ts"
 import { weekView } from "./planFixtures.ts"
 
 const noon = Date.parse("2027-01-03T12:00:00Z")
@@ -199,5 +211,68 @@ describe("the Plan's week", () => {
       finished: [{ dish: 1, cookedOn: sunday, stored: [] }]
     })
     expect(standingOf(ended)).toEqual({ _tag: "Ended", left: ["Lentil soup"] })
+  })
+})
+
+describe("a MealPrep at a glance", () => {
+  it("puts each dish on the days it is eaten, and marks what is frozen", () => {
+    const rows = dishRows(prepView())
+    expect(rows.map(({ name, meals }) => [name, meals.map(({ date, frozen }) => [date, frozen])])).toEqual([
+      [
+        "Lentil soup",
+        [
+          [wednesday.date, true],
+          [friday.date, true]
+        ]
+      ],
+      ["Cutlets", [[monday.date, false]]]
+    ])
+    expect(mealDays(rows)).toEqual(Option.some([monday.date, wednesday.date, friday.date]))
+    expect(mealDays([])).toEqual(Option.none())
+  })
+
+  it("shares the time between the hands and what cooks by itself", () => {
+    const { hands, marks, runs, storing } = rhythm(prepView())
+    // 75 minutes: the soup cooks from 15 to 55, and the last 15 are for putting away.
+    expect(hands[1]?.from).toBeCloseTo(10 / 75)
+    expect(runs).toHaveLength(1)
+    expect(runs[0]?.from).toBeCloseTo(15 / 75)
+    expect(runs[0]?.length).toBeCloseTo(40 / 75)
+    expect(storing.from).toBeCloseTo(60 / 75)
+    expect(marks.map(({ minutes }) => minutes)).toEqual([15, 30, 45, 60])
+  })
+
+  it("knows how far it is", () => {
+    expect(standingOfView(prepView())).toEqual({ _tag: "Planned" })
+    expect(standingOfView(prepView({ progress: { done: [0], timers: [] } }))).toEqual({ _tag: "Underway", step: 2 })
+    expect(standingOfView(prepView({ progress: { done: [0, 1, 2, 3], timers: [] } }))).toEqual({ _tag: "Cooked" })
+    expect(standingOfView(prepView({ archivedAt: Option.some(DateTime.makeUnsafe(noon)) }))).toEqual({
+      _tag: "Ended",
+      left: ["Lentil soup", "Cutlets"]
+    })
+  })
+})
+
+describe("how much of a food a step takes", () => {
+  const grams = (quantity: number, unit: Unit = "g") => ({ quantity: PositiveQuantity.make(quantity), unit })
+  it("adds up what the dishes take in one unit", () => {
+    const dishes = [
+      { dish: 0, amount: grams(0.1, "kg") },
+      { dish: 1, amount: grams(0.2, "kg") }
+    ]
+    expect(wholeAmount({ food: "Onion", dishes })).toEqual(Option.some({ quantity: 0.3, unit: "kg" }))
+  })
+  it("says none when a part is not known or counted otherwise", () => {
+    expect(wholeAmount({ food: "Salt", dishes: [{ dish: 0 }] })).toEqual(Option.none())
+    expect(wholeAmount({ food: "Salt", dishes: [{ dish: 0, amount: grams(1) }, { dish: 1 }] })).toEqual(Option.none())
+    expect(
+      wholeAmount({
+        food: "Onion",
+        dishes: [
+          { dish: 0, amount: grams(1) },
+          { dish: 1, amount: grams(1, "piece") }
+        ]
+      })
+    ).toEqual(Option.none())
   })
 })

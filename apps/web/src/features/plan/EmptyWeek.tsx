@@ -1,9 +1,7 @@
 import { Button, Copy, cx, Plus, Sparkles } from "@refood/ui"
-import { useNavigate } from "@tanstack/react-router"
 import type { Week } from "../../api/planApi.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
-import { useChatSession } from "../chat/ChatSession.tsx"
-import { returnedToDraft } from "../chat/drafts.ts"
+import { useChefDraft } from "../chat/useChefDraft.ts"
 import { weekRange } from "./format.ts"
 import type { WeekEditor } from "./useWeekEditor.ts"
 
@@ -21,8 +19,7 @@ export const EmptyWeek = ({
   readonly className?: string
 }) => {
   const { t, locale } = useI18n()
-  const navigate = useNavigate()
-  const { drafts } = useChatSession()
+  const askChef = useChefDraft()
   return (
     <section
       aria-label={t.plan.emptyTitle}
@@ -36,9 +33,7 @@ export const EmptyWeek = ({
         <Button
           icon={Sparkles}
           onClick={() => {
-            // Written into the field, not sent: the Member reads it, adds their wishes and sends it.
-            drafts.write("new", returnedToDraft(drafts.read("new"), t.plan.askDraft(weekRange(locale, week))))
-            void navigate({ to: "/chat" })
+            askChef(t.plan.askDraft(weekRange(locale, week)))
           }}
         >
           {t.plan.askChef}
