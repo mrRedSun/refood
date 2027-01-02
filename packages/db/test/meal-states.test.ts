@@ -7,6 +7,8 @@ import {
   type MealSlot,
   PantryChange,
   type PantryItem,
+  PositiveQuantity,
+  Servings,
   RecipeContent,
   type ReservationInput
 } from "@refood/domain"
@@ -78,7 +80,7 @@ const uncooked = decodeState({ _tag: "Uncooked" })
 
 const grams = (item: PantryItem, quantity: number): ReservationInput => ({
   pantryItemId: item.id,
-  amount: { quantity: quantity as never, unit: "g" }
+  amount: { quantity: PositiveQuantity.make(quantity), unit: "g" }
 })
 
 const put = (name: string, quantity: number, homeMade?: Record<string, unknown>) =>
@@ -96,7 +98,7 @@ const put = (name: string, quantity: number, homeMade?: Record<string, unknown>)
     )
     const [change] = changed
     assert.strictEqual(change?._tag, "Added")
-    return change?._tag === "Added" ? change.after : yield* Effect.die("nothing was added")
+    return Option.getOrThrow(Option.fromNullishOr(change?._tag === "Added" ? change.after : undefined))
   })
 
 const stocks = Effect.gen(function* () {
@@ -125,7 +127,7 @@ const dish = (day: number) =>
     const found = yield* plans.forWeek(monday)
     const plan = Option.isSome(found) ? found.value.plan : yield* Effect.orDie(byChef(plans.create(monday)))
     const slot = yield* byChef(
-      plans.addSlot(plan.id, { day, meal: "dinner", recipeId: Option.some(recipe.id), servings: 2 as never })
+      plans.addSlot(plan.id, { day, meal: "dinner", recipeId: Option.some(recipe.id), servings: Servings.make(2) })
     )
     return { plan, recipe, slot }
   })
@@ -140,7 +142,8 @@ const slotNow = (slot: MealSlot) =>
   Effect.gen(function* () {
     const plans = yield* PlanRepository
     const found = yield* plans.forWeek(monday)
-    return Option.getOrThrow(found).slots.find((other) => other.id === slot.id) ?? (yield* Effect.die("no slot"))
+    const slots = Option.getOrThrow(found).slots
+    return Option.getOrThrow(Option.fromNullishOr(slots.find((other) => other.id === slot.id)))
   })
 
 const held = Effect.gen(function* () {
@@ -174,10 +177,10 @@ describe.skipIf(!hasTestDatabase)("meal states", () => {
           assert.deepStrictEqual([slot.state._tag, slot.eaten, slot.reserved], ["Uncooked", false, []])
 
           const first = yield* progress(slot, { state: prepped() })
-          assert.deepStrictEqual(
-            first.state._tag === "Prepped" ? [first.state.revisionId, first.state.origin] : null,
-            [recipe.revisionId, "chef"]
-          )
+          assert.deepStrictEqual(first.state._tag === "Prepped" ? [first.state.revisionId, first.state.origin] : null, [
+            recipe.revisionId,
+            "chef"
+          ])
           const second = yield* turn(plans.setProgress(first.id, first.version, { state: cooked }), "outside")
           assert.deepStrictEqual(second.result.state, {
             _tag: "Cooked",
@@ -202,7 +205,7 @@ describe.skipIf(!hasTestDatabase)("meal states", () => {
           const beyond = yield* Effect.flip(progress(slot, { state: prepped(1) }))
           assert.strictEqual(beyond._tag, "UnknownIngredient")
           const empty = yield* byChef(
-            plans.addSlot(plan.id, { day: 1, meal: "dinner", recipeId: Option.none(), servings: 2 as never })
+            plans.addSlot(plan.id, { day: 1, meal: "dinner", recipeId: Option.none(), servings: Servings.make(2) })
           )
           assert.strictEqual((yield* Effect.flip(progress(empty, { state: prepped() })))._tag, "NotFound")
         })
@@ -329,7 +332,7 @@ describe.skipIf(!hasTestDatabase)("meal states", () => {
           const rice = yield* put("rice", 500)
           const { recipe, slot } = yield* dish(0)
           const holding = yield* progress(slot, { state: cooked, reserved: [grams(rice, 500)] })
-          const input = { day: 0, meal: "dinner" as const, servings: 2 as never }
+          const input = { day: 0, meal: "dinner" as const, servings: Servings.make(2) }
 
           const same = yield* byChef(
             plans.updateSlot(holding.id, holding.version, { ...input, recipeId: Option.some(recipe.id) })

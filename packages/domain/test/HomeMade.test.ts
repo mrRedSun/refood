@@ -6,7 +6,8 @@ import {
   PantryItem,
   PantryName,
   planPantry,
-  type PantryWrite
+  type PantryWrite,
+  PositiveQuantity
 } from "../src/index.ts"
 
 const details = {
@@ -31,7 +32,12 @@ const item = (homeMade: unknown) =>
 
 const change = Schema.decodeUnknownSync(PantryChange)
 const add = (extra: Record<string, unknown> = {}) =>
-  change({ _tag: "Add", name: "tomato sauce", stock: { _tag: "Measured", amount: { quantity: 200, unit: "ml" } }, ...extra })
+  change({
+    _tag: "Add",
+    name: "tomato sauce",
+    stock: { _tag: "Measured", amount: { quantity: 200, unit: "ml" } },
+    ...extra
+  })
 const set = (homeMade: unknown) =>
   change({ _tag: "Set", itemId: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3b01", version: 0, homeMade })
 
@@ -44,8 +50,8 @@ const detailsOf = (write: PantryWrite | undefined) =>
     : Option.getOrNull(
         Option.map(write.fields.homeMade, (homeMade) => ({
           description: Option.getOrNull(homeMade.description),
-          madeOn: Option.getOrNull(homeMade.madeOn),
-          bestBefore: Option.getOrNull(homeMade.bestBefore),
+          madeOn: Option.getOrNull<string>(homeMade.madeOn),
+          bestBefore: Option.getOrNull<string>(homeMade.bestBefore),
           howToUse: Option.getOrNull(homeMade.howToUse),
           origin: homeMade.origin
         }))
@@ -74,9 +80,8 @@ describe("food made at home", () => {
       [
         {
           name: PantryName.make("tomato sauce"),
-          stock: { _tag: "Measured", amount: { quantity: 200 as never, unit: "ml" } },
-          place: "pantry",
-          move: undefined as never
+          stock: { _tag: "Measured", amount: { quantity: PositiveQuantity.make(200), unit: "ml" } },
+          place: "pantry"
         }
       ],
       [item(details)]

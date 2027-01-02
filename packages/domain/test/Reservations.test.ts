@@ -9,7 +9,10 @@ import {
   PantryItem,
   PantryItemId,
   pantryForMeals,
+  PantryChange,
+  PositiveQuantity,
   putBack,
+  ReservationInput,
   type Reservation,
   takenBy
 } from "../src/index.ts"
@@ -33,8 +36,10 @@ const item = (id: PantryItemId, name: string, stock: unknown) =>
 const grams = (quantity: number) => ({ _tag: "Measured", amount: { quantity, unit: "g" } })
 const pantry = [item(mince, "mince", grams(800)), item(salt, "salt", { _tag: "Staple", level: "onHand" })]
 
-const reserved = (pantryItemId: PantryItemId, quantity: number, unit = "g") =>
-  ({ pantryItemId, amount: { quantity, unit } }) as Reservation
+const reserved = (pantryItemId: PantryItemId, quantity: number): Reservation => ({
+  pantryItemId,
+  amount: { quantity: PositiveQuantity.make(quantity), unit: "g" }
+})
 
 const hold = (slotId: MealSlotId, quantity: number): Hold => ({ slotId, ...reserved(mince, quantity) })
 
@@ -43,7 +48,7 @@ const amounts = (items: readonly PantryItem[]) =>
 
 const line = (name: string, quantity: number): Ingredient => ({
   name,
-  amount: Option.some({ quantity: quantity as never, unit: "g" }),
+  amount: Option.some({ quantity: PositiveQuantity.make(quantity), unit: "g" }),
   confidence: Option.none(),
   grams: Option.none(),
   nutrition: Option.none()
@@ -73,11 +78,15 @@ describe("what the Pantry still offers", () => {
   })
 })
 
-describe("reserving food", () => {
-  const check = (wanted: readonly { pantryItemId: PantryItemId; amount: unknown }[], others: readonly Hold[] = []) =>
-    checkReservations(wanted as never, pantry, others)
+const decodeWanted = Schema.decodeUnknownSync(Schema.Array(ReservationInput))
+const decodeChanges = Schema.decodeUnknownSync(Schema.Array(PantryChange))
 
-  const refusal = (result: ReturnType<typeof check>) => Result.match(result, { onFailure: (e) => e, onSuccess: () => null })
+describe("reserving food", () => {
+  const check = (wanted: readonly unknown[], others: readonly Hold[] = []) =>
+    checkReservations(decodeWanted(wanted), pantry, others)
+
+  const refusal = (result: ReturnType<typeof check>) =>
+    Result.match(result, { onFailure: (e) => e, onSuccess: () => null })
 
   it("takes an amount that is free, in the item's unit, one entry for an item", () => {
     const result = check(
@@ -93,15 +102,29 @@ describe("reserving food", () => {
   it("refuses more than is left, and says how much is free", () => {
     const more = refusal(check([{ pantryItemId: mince, amount: { quantity: 600, unit: "g" } }], [hold(friday, 300)]))
     assert.strictEqual(more?._tag, "PantryAmountNotFree")
-    assert.deepStrictEqual(more?._tag === "PantryAmountNotFree" ? more.free : null, Option.some({ quantity: 500, unit: "g" }))
+    assert.deepStrictEqual(
+      more?._tag === "PantryAmountNotFree"
+        ? Option.map(more.free, ({ quantity, unit }): unknown[] => [quantity, unit])
+        : null,
+      Option.some([500, "g"])
+    )
     const nothing = refusal(check([{ pantryItemId: mince, amount: { quantity: 1, unit: "g" } }], [hold(friday, 800)]))
     assert.deepStrictEqual(nothing?._tag === "PantryAmountNotFree" ? nothing.free : null, Option.none())
   })
 
   it("refuses a staple, another measure and an item that is not there", () => {
-    assert.strictEqual(refusal(check([{ pantryItemId: salt, amount: { quantity: 1, unit: "g" } }]))?._tag, "PantryUnitMismatch")
-    assert.strictEqual(refusal(check([{ pantryItemId: mince, amount: { quantity: 1, unit: "ml" } }]))?._tag, "PantryUnitMismatch")
-    assert.strictEqual(refusal(check([{ pantryItemId: unknown, amount: { quantity: 1, unit: "g" } }]))?._tag, "PantryItemNotFound")
+    assert.strictEqual(
+      refusal(check([{ pantryItemId: salt, amount: { quantity: 1, unit: "g" } }]))?._tag,
+      "PantryUnitMismatch"
+    )
+    assert.strictEqual(
+      refusal(check([{ pantryItemId: mince, amount: { quantity: 1, unit: "ml" } }]))?._tag,
+      "PantryUnitMismatch"
+    )
+    assert.strictEqual(
+      refusal(check([{ pantryItemId: unknown, amount: { quantity: 1, unit: "g" } }]))?._tag,
+      "PantryItemNotFound"
+    )
   })
 })
 
@@ -109,16 +132,17 @@ describe("eating a meal", () => {
   it("takes what is reserved, or what is left when that is less", () => {
     const { took, changes } = takenBy([reserved(mince, 900), reserved(unknown, 5)], pantry)
     assert.deepStrictEqual(took, [reserved(mince, 800)])
-    assert.deepStrictEqual(changes, [
-      { _tag: "Use", itemId: mince, version: 3, used: { _tag: "Part", amount: { quantity: 800, unit: "g" } } } as never
-    ])
+    assert.deepStrictEqual(
+      changes,
+      decodeChanges([
+        { _tag: "Use", itemId: mince, version: 3, used: { _tag: "Part", amount: { quantity: 800, unit: "g" } } }
+      ])
+    )
   })
 
   it("puts back what it took, and names food whose item is gone", () => {
     const { changes, gone } = putBack([reserved(mince, 500), reserved(unknown, 5)], pantry)
-    assert.deepStrictEqual(changes, [
-      { _tag: "Set", itemId: mince, version: 3, stock: grams(1300) } as never
-    ])
+    assert.deepStrictEqual(changes, decodeChanges([{ _tag: "Set", itemId: mince, version: 3, stock: grams(1300) }]))
     assert.deepStrictEqual(gone, [reserved(unknown, 5)])
   })
 })

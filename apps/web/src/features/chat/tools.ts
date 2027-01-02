@@ -42,6 +42,7 @@ const kinds: Readonly<Record<string, ToolKind>> = {
   get_household_context: "planRead",
   plan_week: "planWrite",
   set_meal_slot: "planWrite",
+  mark_meal_slot: "planWrite",
   remove_meal_slot: "planWrite",
   copy_weekly_plan: "planWrite",
   generate_shopping_list: "listWrite",

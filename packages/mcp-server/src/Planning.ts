@@ -1,5 +1,5 @@
 import type { NotFound } from "@refood/db"
-import { ChangeContext } from "@refood/db"
+import { ChangeContext, type RecipeRepository } from "@refood/db"
 import {
   batchPrepTray,
   type GenerateList,
@@ -29,8 +29,9 @@ import {
   type PlannedRecipe,
   PlanNotFound,
   planMacros,
-  planShopping,
+  shopForMeals,
   RecipeId,
+  type RecipeRevisionId,
   RecipeNotFound,
   RevisionConflict,
   type ShoppingList,
@@ -42,6 +43,7 @@ import {
   ShoppingListNotFound,
   SlotNotFound,
   type SlotWrite,
+  type SlotProgressWrite,
   type AggregateVersion,
   type WeeklyPlan,
   WeekNotEmpty,
@@ -131,6 +133,21 @@ const recipeLookup = Effect.fnUntraced(function* (slots: readonly MealSlot[]) {
   )
   const recipes = new Map(found.flatMap((entry) => Option.toArray(entry)))
   return (id: RecipeId) => Option.fromNullishOr(recipes.get(id))
+})
+
+/** The content of the revisions that prepped slots' finishing steps were written for. */
+export const revisionLookup = Effect.fnUntraced(function* (
+  recipes: RecipeRepository["Service"],
+  slots: readonly MealSlot[]
+) {
+  const ids = new Set(slots.flatMap((slot) => (slot.state._tag === "Prepped" ? Option.toArray(slot.recipeId) : [])))
+  const histories = yield* Effect.forEach(
+    ids,
+    (id) => recipes.history(id).pipe(Effect.catchTag("NotFound", () => Effect.succeed([]))),
+    { concurrency: 1 }
+  )
+  const revisions = new Map(histories.flat().map((revision) => [revision.id, revision.content]))
+  return (id: RecipeRevisionId) => revisions.get(id) ?? Option.none()
 })
 
 const slotsOf = (week: Option.Option<{ readonly slots: readonly MealSlot[] }>): readonly MealSlot[] =>
@@ -285,6 +302,24 @@ export const putSlots = Effect.fn("Planning.putSlots")(function* (weekStart: Iso
   )
 })
 
+/** Says how far a dish of the week has come, and what of the Pantry it holds. */
+export const markSlot = Effect.fn("Planning.markSlot")(function* (
+  weekStart: IsoDate,
+  slotId: MealSlotId,
+  { version, ...progress }: SlotProgressWrite
+) {
+  const store = yield* PlanningStore
+  yield* slotOfWeek(weekStart, slotId)
+  return yield* store.plans.setProgress(slotId, version, progress).pipe(
+    Effect.catchTags({
+      NotFound: (error) => Effect.fail(error.kind === "Recipe" ? new RecipeNotFound() : new SlotNotFound()),
+      // Marking a meal adds no item to the Pantry and links none to a Recipe.
+      PantryFull: Effect.die,
+      PantryRecipeNotFound: Effect.die
+    })
+  )
+})
+
 export const removeSlot = Effect.fn("Planning.removeSlot")(function* (
   weekStart: IsoDate,
   slotId: MealSlotId,
@@ -342,11 +377,20 @@ export const generateList = Effect.fn("Planning.generateList")(function* (reques
         Option.filter(week, () => chosen.length > 0),
         () => new PlanNotFound()
       )
-      const { items: needs, missingRecipes } = planShopping(chosen, yield* recipeLookup(chosen))
+      const {
+        items: needs,
+        missingRecipes,
+        pantry
+      } = shopForMeals(
+        chosen,
+        yield* recipeLookup(chosen),
+        yield* revisionLookup(store.recipes, chosen),
+        yield* store.pantry.list,
+        yield* store.plans.holds
+      )
       const planId = plan.id
       const existing = yield* store.lists.forPlan(planId)
       const current = Option.match(existing, { onNone: () => [], onSome: (list) => list.items })
-      const pantry = yield* store.pantry.list
       const items = listFromPlan(current, needs, pantry, yield* Effect.forEach(needs, () => newItemId))
       const list = yield* Option.match(existing, {
         onNone: () => store.lists.create(Option.some(planId), items),
@@ -470,7 +514,12 @@ export const addBought = Effect.fn("Planning.addBought")(function* (id: Shopping
       return marked
     }).pipe(
       // An item that moved since it was read is the Member's to try again; none can be missing.
-      Effect.catchTags({ PantryItemNotFound: Effect.die, PantryUnitMismatch: Effect.die })
+      // A bought line names no Recipe.
+      Effect.catchTags({
+        PantryItemNotFound: Effect.die,
+        PantryUnitMismatch: Effect.die,
+        PantryRecipeNotFound: Effect.die
+      })
     )
   )
 })

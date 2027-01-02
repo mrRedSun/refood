@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { CartDiff } from "./Cart.ts"
 import { CheckpointEntry, CheckpointState } from "./Checkpoint.ts"
-import { IsoDate, MondayDate } from "./Dates.ts"
+import { MondayDate } from "./Dates.ts"
 import {
   AgentCheckpointId,
   ChatThreadId,
@@ -198,7 +198,7 @@ export const MealSlot = Schema.Struct({
     Schema.withConstructorDefault(Effect.succeed(everyone))
   ),
   state: MealState.pipe(
-    Schema.withDecodingDefaultKey(Effect.succeed(uncooked)),
+    Schema.withDecodingDefaultKey(Effect.succeed({ _tag: "Uncooked" as const })),
     Schema.withConstructorDefault(Effect.succeed(uncooked))
   ),
   /** Whether the meal has been eaten, which says nothing of how far its food had come. */

@@ -89,6 +89,7 @@ describe("the chef's tools, as the provider gets them", () => {
           "find_recipe_photos",
           "list_checkpoints",
           "list_recipes",
+          "mark_meal_slot",
           "search_foodcom_reference",
           "search_recipes",
           "set_meal_slot",

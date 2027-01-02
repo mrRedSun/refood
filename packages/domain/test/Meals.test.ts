@@ -1,13 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Option, Schema } from "effect"
-import {
-  MealSlot,
-  type PlannedRecipe,
-  planShopping,
-  RecipeContent,
-  RecipeId,
-  RecipeRevisionId
-} from "../src/index.ts"
+import { MealSlot, type PlannedRecipe, planShopping, RecipeContent, RecipeId, RecipeRevisionId } from "../src/index.ts"
 
 const pasta = RecipeId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3a01")
 const firstRevision = RecipeRevisionId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3a02")
@@ -49,7 +42,9 @@ const slot = (day: number, extra: Record<string, unknown> = {}) =>
     ...extra
   })
 
-const prepped = (uses: readonly (readonly { ingredient: number; amount?: { quantity: number; unit: string } }[])[]) => ({
+const prepped = (
+  uses: readonly (readonly { ingredient: number; amount?: { quantity: number; unit: string } }[])[]
+) => ({
   state: {
     _tag: "Prepped",
     revisionId: firstRevision,
@@ -61,7 +56,7 @@ const prepped = (uses: readonly (readonly { ingredient: number; amount?: { quant
 const bought = (slots: readonly MealSlot[]) =>
   planShopping(slots, recipeOf, revisionOf).items.map(({ name, amount }) => [
     name,
-    Option.getOrNull(Option.map(amount, (value) => value.quantity))
+    Option.getOrNull(Option.map(amount, (value): unknown => value.quantity))
   ])
 
 describe("a MealSlot's progress", () => {

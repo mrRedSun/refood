@@ -51,7 +51,7 @@ export const PantryName = Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxL
 const homeText = LongText.check(storable)
 
 /** What is said of food made at home, which may be used weeks later. Every part may be unsaid. */
-const homeMadeFields = {
+export const homeMadeFields = {
   description: homeText,
   madeOn: IsoDate,
   bestBefore: IsoDate,
@@ -312,13 +312,20 @@ type Planned<A> = Result.Result<A, PantryRefusal>
 /** Amounts are kept to thousandths, so that adding and using the same amount cancels exactly. */
 const thousandths = (value: number): number => Math.round(value * 1000) / 1000
 
-const amountOf = (quantity: number, unit: PantryUnit, name: string): Planned<PantryAmount> => {
+const amountOf = (
+  quantity: number,
+  unit: PantryUnit,
+  name: string
+): Result.Result<PantryAmount, PantryAmountTooLarge> => {
   const decoded = Schema.decodeUnknownOption(PantryAmount)({ quantity: thousandths(quantity), unit })
   return Result.fromOption(decoded, () => new PantryAmountTooLarge({ itemName: name }))
 }
 
 /** An amount in pieces, grams or millilitres, for a food of this name. */
-export const inPantryUnits = (amount: Amount, name: string): Planned<PantryAmount> => {
+export const inPantryUnits = (
+  amount: Amount,
+  name: string
+): Result.Result<PantryAmount, PantryAmountTooLarge | PantryUnitNotConvertible> => {
   const converted = toKitchenAmount(amount, name)
   if (Option.isSome(converted) && Schema.is(PantryAmount.fields.unit)(converted.value.unit)) {
     return amountOf(converted.value.quantity, converted.value.unit, name)
@@ -396,24 +403,42 @@ const useUp = (working: Working, fields: PantryFields): Working =>
     ? changed(working, { ...fields, stock: PantryStock.cases.Staple.make({ level: "out" }) })
     : removed(working, Option.none())
 
+/** A part given replaces the one there was. */
+const part = <A>(given: A | undefined, before: Option.Option<A>): Option.Option<A> =>
+  given === undefined ? before : Option.some(given)
+
 /** The details after a writer gave some of them. */
 const detailed = (before: Option.Option<HomeMade>, given: HomeMadeInput, writer: RecipeOrigin): HomeMade => {
-  const part = <K extends keyof HomeMadeInput>(key: K): HomeMade[K] =>
-    // A part given replaces the one there was; `HomeMade` and its input name the same parts.
-    given[key] === undefined
-      ? (Option.getOrUndefined(before)?.[key] ?? (Option.none() as HomeMade[K]))
-      : (Option.some(given[key]) as HomeMade[K])
-  const words = ["description", "howToUse"] as const
-  const kept = words.some((key) => given[key] === undefined && Option.isSome(part(key)))
-  const origin = words.some((key) => given[key] !== undefined)
-    ? mixedOrigin(writer, ...(kept ? Option.toArray(Option.map(before, (value) => value.origin)) : []))
-    : Option.match(before, { onNone: () => writer, onSome: (value) => value.origin })
+  const description = part(
+    given.description,
+    Option.flatMap(before, (value) => value.description)
+  )
+  const howToUse = part(
+    given.howToUse,
+    Option.flatMap(before, (value) => value.howToUse)
+  )
+  const kept =
+    (given.description === undefined && Option.isSome(description)) ||
+    (given.howToUse === undefined && Option.isSome(howToUse))
+  const origin =
+    given.description !== undefined || given.howToUse !== undefined
+      ? mixedOrigin(writer, ...(kept ? Option.toArray(Option.map(before, (value) => value.origin)) : []))
+      : Option.match(before, { onNone: () => writer, onSome: (value) => value.origin })
   return {
-    description: part("description"),
-    madeOn: part("madeOn"),
-    bestBefore: part("bestBefore"),
-    howToUse: part("howToUse"),
-    recipeId: part("recipeId"),
+    description,
+    madeOn: part(
+      given.madeOn,
+      Option.flatMap(before, (value) => value.madeOn)
+    ),
+    bestBefore: part(
+      given.bestBefore,
+      Option.flatMap(before, (value) => value.bestBefore)
+    ),
+    howToUse,
+    recipeId: part(
+      given.recipeId,
+      Option.flatMap(before, (value) => value.recipeId)
+    ),
     origin
   }
 }

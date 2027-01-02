@@ -23,7 +23,9 @@ export const unusedRepositories = (pantry: Repositories["pantry"]): Repositories
     addSlot: unused,
     remove: unused,
     updateSlot: unused,
-    removeSlot: unused
+    removeSlot: unused,
+    setProgress: unused,
+    holds: Effect.succeed([])
   },
   lists: { forPlan: unused, get: unused, latest: never, create: unused, setItems: unused, remove: unused },
   checkpoints: {

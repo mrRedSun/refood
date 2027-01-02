@@ -22,7 +22,7 @@ import {
   MondayDate,
   RecipeId,
   RecipeRevisionId,
-  type RevisionConflict,
+  RevisionConflict,
   takenBy,
   uncooked,
   UnknownIngredient,
@@ -53,7 +53,7 @@ export const SlotState = Schema.Struct({
   recipeId: MealSlot.fields.recipeId,
   servings: MealSlot.fields.servings,
   eatenBy: Eaters.pipe(Schema.withDecodingDefaultKey(Effect.succeed(everyone))),
-  state: MealState.pipe(Schema.withDecodingDefaultKey(Effect.succeed(uncooked))),
+  state: MealState.pipe(Schema.withDecodingDefaultKey(Effect.succeed({ _tag: "Uncooked" as const }))),
   eaten: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   reserved: Reservations.pipe(Schema.withDecodingDefaultKey(Effect.succeed([])))
 })
@@ -198,12 +198,7 @@ export interface SlotProgress {
   readonly reserved?: readonly ReservationInput[] | undefined
 }
 
-export type ProgressRefusal =
-  | NotFound
-  | RevisionConflict
-  | UnknownIngredient
-  | ReservationRefusal
-  | PantryRefusal
+export type ProgressRefusal = NotFound | RevisionConflict | UnknownIngredient | ReservationRefusal | PantryRefusal
 
 /** The reservations of every meal not yet eaten, in a Household's live plans. */
 export const readHolds = Effect.fnUntraced(function* (householdId: HouseholdId) {
@@ -493,9 +488,7 @@ export const makePlanRepository = Effect.gen(function* () {
           .flatMap((step) => step.uses ?? [])
           .find((use) => use.ingredient >= ingredients.length)
         if (unknown !== undefined) {
-          yield* Effect.fail(
-            new UnknownIngredient({ ingredient: unknown.ingredient, ingredients: ingredients.length })
-          )
+          yield* Effect.fail(new UnknownIngredient({ ingredient: unknown.ingredient, ingredients: ingredients.length }))
         }
         return MealState.cases.Prepped.make({
           steps: input.steps,
@@ -524,9 +517,7 @@ export const makePlanRepository = Effect.gen(function* () {
             }
             const { origin } = yield* ChangeContext
             const state =
-              progress.state === undefined
-                ? current.state
-                : yield* stamped(progress.state, current.recipeId, origin)
+              progress.state === undefined ? current.state : yield* stamped(progress.state, current.recipeId, origin)
             const eaten = progress.eaten ?? current.eaten
             let reserved = progress.reserved === undefined ? current.reserved : []
             // What a meal took goes back before it is counted anew.

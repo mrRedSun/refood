@@ -289,7 +289,14 @@ const describePantry = (changes: readonly NamedPantryChange[], words: Words): De
   // The label names what goes; the lines name every food the button changes.
   const label =
     cleared.length > 0 ? t.chat.proposal.pantryClear(listed(cleared)) : t.chat.proposal.pantry(listed(changes))
-  const kinds = { Add: "added", Use: "used", Set: "set", Remove: "removed" } as const
+  const kinds = {
+    Add: "added",
+    Use: "used",
+    Set: "set",
+    Remove: "removed",
+    AddMade: "added",
+    Describe: "set"
+  } as const
   return described(label, ...changes.map((change) => `${t.chatCards.pantry.kinds[kinds[change._tag]]}: ${change.name}`))
 }
 

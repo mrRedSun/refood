@@ -5,6 +5,7 @@ import {
   IsoDate,
   type Locale,
   everyone,
+  uncooked,
   MealSlot,
   MealSlotId,
   mondayOf,
@@ -139,6 +140,9 @@ const kitchenWith = (locale: Locale, today: IsoDate) => {
   const slots: MealSlot[] = [0, 2].map((day, index) =>
     Schema.decodeUnknownSync(Schema.toType(MealSlot))({
       id: MealSlotId.make(uuid(300 + index)),
+      state: uncooked,
+      eaten: false,
+      reserved: [],
       weeklyPlanId: plan.id,
       day,
       meal: "dinner",
@@ -171,6 +175,9 @@ const kitchenWith = (locale: Locale, today: IsoDate) => {
             eatenBy: everyone,
             ...input,
             id: MealSlotId.make(uuid(400 + slots.length)),
+            state: uncooked,
+            eaten: false,
+            reserved: [],
             weeklyPlanId: plan.id,
             version: 0
           })

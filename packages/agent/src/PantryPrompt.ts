@@ -1,4 +1,4 @@
-import { clipText, type Locale, type PantryItem, PantryPlace, pantryLineText, type Reservation } from "@refood/domain"
+import { clipText, type Locale, type PantryItem, PantryPlace, heldLineText, type Reservation } from "@refood/domain"
 import { quote } from "./Quoting.ts"
 
 /** The most items the chef is told of with every message. */
@@ -13,7 +13,7 @@ export const pantryBlock = (items: readonly PantryItem[], held: readonly Reserva
   const byPlace = Object.fromEntries(
     PantryPlace.literals.map((place) => [
       place,
-      listed.filter((item) => item.place === place).map((item) => pantryLineText(item, held))
+      listed.filter((item) => item.place === place).map((item) => heldLineText(item, held))
     ])
   )
   const aside = held.length === 0 ? "" : " What is reserved is for a planned meal: do not offer it to another."

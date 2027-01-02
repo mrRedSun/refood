@@ -121,7 +121,12 @@ export const revivePantryItem = Effect.fnUntraced(function* (id: PantryItemId, a
   yield* itemSql.write(id, state, versionAfter, false)
   const after = yield* Schema.encodeEffect(ItemState)(state)
   // There was no live item before, so undoing this removes it again.
-  yield* recordChange({ ref: { kind: "PantryItem", id }, before: Option.none(), after: Option.some(after), versionAfter })
+  yield* recordChange({
+    ref: { kind: "PantryItem", id },
+    before: Option.none(),
+    after: Option.some(after),
+    versionAfter
+  })
 })
 
 /**

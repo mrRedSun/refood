@@ -15,7 +15,9 @@ import {
   type PantryAmountTooLarge
 } from "./Pantry.ts"
 import { PositiveQuantity } from "./Quantity.ts"
+import { mealLines, planShopping, type RecipeLookup, type RevisionLookup } from "./Planning.ts"
 import type { Ingredient } from "./Recipe.ts"
+import type { MealSlot } from "./Records.ts"
 import { aggregateShoppingList, inThousandths } from "./Shopping.ts"
 
 // What meals hold of the Pantry. Food held for a meal is not offered to another one, and eating the
@@ -35,11 +37,7 @@ export class PantryAmountNotFree extends Schema.TaggedError<PantryAmountNotFree>
 ) {}
 
 export type ReservationRefusal =
-  | PantryItemNotFound
-  | PantryUnitMismatch
-  | PantryUnitNotConvertible
-  | PantryAmountTooLarge
-  | PantryAmountNotFree
+  PantryItemNotFound | PantryUnitMismatch | PantryUnitNotConvertible | PantryAmountTooLarge | PantryAmountNotFree
 
 const stockOf = (item: PantryItem): number =>
   item.stock._tag === "Measured" ? inThousandths(item.stock.amount.quantity) : 0
@@ -82,7 +80,8 @@ const ownUse = (item: PantryItem, held: number, meal: ShoppedMeal): number => {
   const needed = aggregateShoppingList(meal.lines).filter((need) => matchNeed(need, item) === "clear")
   const wanted = needed.reduce(
     // A need without an amount is answered by any amount of the food.
-    (sum, need) => sum + Option.match(need.amount, { onNone: () => held, onSome: ({ quantity }) => inThousandths(quantity) }),
+    (sum, need) =>
+      sum + Option.match(need.amount, { onNone: () => held, onSome: ({ quantity }) => inThousandths(quantity) }),
     0
   )
   return Math.min(held, wanted)
@@ -107,6 +106,23 @@ export const pantryForMeals = (
     }, 0)
     return withStock(item, free(item, holds) + own)
   })
+
+/**
+ * What the meals in `slots` need shopped for, and the Pantry as they may draw on it: what is free,
+ * and what each holds for itself.
+ */
+export const shopForMeals = (
+  slots: readonly MealSlot[],
+  recipeOf: RecipeLookup,
+  revisionOf: RevisionLookup,
+  pantry: readonly PantryItem[],
+  holds: readonly Hold[]
+) => {
+  const meals = slots.flatMap((slot) =>
+    Option.toArray(mealLines(slot, recipeOf, revisionOf)).map((lines) => ({ slotId: slot.id, lines }))
+  )
+  return { ...planShopping(slots, recipeOf, revisionOf), pantry: pantryForMeals(pantry, holds, meals) }
+}
 
 /**
  * The reservations a meal may make, in each item's unit with one entry for an item, or the first

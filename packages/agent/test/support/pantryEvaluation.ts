@@ -58,7 +58,12 @@ const stockOf = (has: string): PantryStock => {
     : PantryStock.cases.Staple.make({ level: has === "out" ? "out" : has === "low" ? "low" : "onHand" })
 }
 
-const fields = ([name, place, has]: Held): PantryFields => ({ name, place, stock: stockOf(has) })
+const fields = ([name, place, has]: Held): PantryFields => ({
+  name,
+  place,
+  stock: stockOf(has),
+  homeMade: Option.none()
+})
 
 const en: readonly Held[] = [
   ["milk", "fridge", "1000 ml"],
@@ -424,7 +429,9 @@ const kitchen = (start: readonly Held[]) => {
       addSlot: unused,
       remove: unused,
       updateSlot: unused,
-      removeSlot: unused
+      removeSlot: unused,
+      setProgress: unused,
+      holds: Effect.succeed([])
     },
     lists: {
       forPlan: unused,

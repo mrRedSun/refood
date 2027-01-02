@@ -8,11 +8,16 @@ import {
   ingredientKey,
   Meal,
   MealSlot,
+  MealSlotId,
+  MealStateInput,
+  maxReservations,
+  NamedReservation,
+  resolveReservations,
   editedLine,
   listFromPlan,
   MondayDate,
   type PlannedRecipe,
-  planShopping,
+  shopForMeals,
   type RecipeId,
   RecipeId as RecipeIdSchema,
   Servings,
@@ -34,6 +39,7 @@ import {
 import { Effect, Option, Schema } from "effect"
 import { randomUUID } from "node:crypto"
 import { TargetWeekNotEmpty } from "../Errors.ts"
+import { revisionLookup } from "../Planning.ts"
 import { type CallContext, defineTool, encoded, trusted, untrusted } from "../Tool.ts"
 
 const Day = MealSlot.fields.day
@@ -110,11 +116,39 @@ const dayOf = (context: CallContext, weekStart: typeof MondayDate.Type, day: num
 const weekDays = (context: CallContext, weekStart: typeof MondayDate.Type) =>
   [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, ...dayOf(context, weekStart, day) }))
 
-/** The stored slots, each with its date. */
+/** The stored slots, each with its date and what it holds of the Pantry by name. */
 const datedSlots = (context: CallContext, weekStart: typeof MondayDate.Type, slots: readonly MealSlot[]) =>
-  Effect.forEach(slots, (slot) =>
-    Effect.map(encoded(MealSlot, slot), (stored) => Object.assign({}, stored, dayOf(context, weekStart, slot.day)))
-  )
+  Effect.gen(function* () {
+    const pantry = slots.some((slot) => slot.reserved.length > 0) ? yield* context.repositories.pantry.list : []
+    const names = new Map(pantry.map((item) => [item.id, item.name]))
+    return yield* Effect.forEach(slots, (slot) =>
+      Effect.map(encoded(MealSlot, slot), (stored) =>
+        Object.assign({}, stored, dayOf(context, weekStart, slot.day), {
+          // An item eaten whole is gone, and has no name to give.
+          reserved: slot.reserved.map(({ amount, pantryItemId }) => ({
+            name: names.get(pantryItemId) ?? null,
+            amount
+          }))
+        })
+      )
+    )
+  })
+
+/** Whether a slot's finishing steps or reheating note were written from outside content. */
+const saysOutsideWords = ({ state }: MealSlot): boolean => {
+  switch (state._tag) {
+    case "Uncooked":
+      return false
+    case "Prepped":
+      return state.origin === "outside"
+    case "Cooked":
+      return state.origin === "outside" && Option.isSome(state.reheat)
+  }
+}
+
+/** An answer that shows `slots`, which marks the turn when one of them holds outside words. */
+const showing = (slots: readonly MealSlot[], data: Schema.Json, ...cards: readonly ToolCard[]) =>
+  slots.some(saysOutsideWords) ? untrusted(data, ...cards) : trusted(data, ...cards)
 
 /** The dishes a week card shows, each as one change to tell the Member; of one place only, when named. */
 const dishAt = (
@@ -151,12 +185,23 @@ export const plannedNeeds = (context: CallContext, from: typeof IsoDate.Type, to
         })
       )
     )
-    const slots = planned.flat()
+    return yield* shoppingFor(context, planned.flat())
+  })
+
+/** What `slots` need shopped for, and the Pantry as they may draw on it (`shopForMeals`). */
+const shoppingFor = (context: CallContext, slots: readonly MealSlot[]) =>
+  Effect.gen(function* () {
     const recipes = yield* recipesOf(
       context,
       slots.flatMap((slot) => Option.toArray(slot.recipeId))
     )
-    return planShopping(slots, (id) => Option.fromNullishOr(recipes.get(id)))
+    return shopForMeals(
+      slots,
+      (id) => Option.fromNullishOr(recipes.get(id)),
+      yield* revisionLookup(context.repositories.recipes, slots),
+      yield* context.repositories.pantry.list,
+      yield* context.repositories.plans.holds
+    )
   })
 
 const listCard = (list: ShoppingList) => ToolCard.cases.ShoppingList.make({ listId: list.id, items: list.items })
@@ -197,7 +242,7 @@ export const planningTools = [
           ...Option.toArray(Option.map(list, listCard))
         ]
         // Shopping lines are ingredient names, which may come from imported Recipes.
-        return Option.isSome(list) ? untrusted(data, ...cards) : trusted(data, ...cards)
+        return Option.isSome(list) ? untrusted(data, ...cards) : showing(found.value.slots, data, ...cards)
       })
   }),
   defineTool({
@@ -265,9 +310,44 @@ export const planningTools = [
         // What stood there before: nothing makes the new dish an addition.
         const replaced = dishAt(before, "removed", slot)
         return {
-          ...trusted(dated ?? null, card),
+          ...showing([slot], dated ?? null, card),
           changes: recipeId === null ? replaced : dishAt(card, replaced.length === 0 ? "added" : "changed", slot)
         }
+      })
+  }),
+  defineTool({
+    name: "mark_meal_slot",
+    description:
+      "Records how far one dish of a week has come, by its slot id from get_weekly_plan: its state, whether it was eaten, and the Pantry food set aside for it. Prepped takes the finishing steps still to do, whose `uses` count the Recipe's ingredients from 0. Eating takes the set-aside food out of the Pantry. null leaves a part as it is; `reserve` replaces all of it.",
+    input: Schema.Struct({
+      weekStart: MondayDate,
+      slotId: MealSlotId,
+      state: Schema.NullOr(MealStateInput),
+      eaten: Schema.NullOr(Schema.Boolean),
+      reserve: Schema.NullOr(Schema.Array(NamedReservation).check(Schema.isMaxLength(maxReservations)))
+    }),
+    scopes: ["plan:write"],
+    readOnly: false,
+    run: ({ weekStart, slotId, state, eaten, reserve }, context) =>
+      Effect.gen(function* () {
+        const { slots } = yield* planFor(context, weekStart)
+        const current = yield* Effect.fromOption(
+          Option.fromNullishOr(slots.find((slot) => slot.id === slotId)),
+          () => new NotFound({ kind: "MealSlot" })
+        )
+        const reserved =
+          reserve === null
+            ? undefined
+            : yield* Effect.fromResult(resolveReservations(yield* context.repositories.pantry.list, reserve))
+        const slot = yield* context.change(
+          context.repositories.plans.setProgress(current.id, current.version, {
+            ...(state === null ? {} : { state }),
+            ...(eaten === null ? {} : { eaten }),
+            ...(reserved === undefined ? {} : { reserved })
+          })
+        )
+        const [dated] = yield* datedSlots(context, weekStart, [slot])
+        return showing([slot], dated ?? null, yield* currentWeekCard(context, weekStart))
       })
   }),
   defineTool({
@@ -343,17 +423,13 @@ export const planningTools = [
     run: ({ weekStart }, context) =>
       Effect.gen(function* () {
         const { plan, slots } = yield* planFor(context, weekStart)
-        const recipes = yield* recipesOf(
-          context,
-          slots.flatMap((slot) => Option.toArray(slot.recipeId))
-        )
-        const { items: needs, missingRecipes } = planShopping(slots, (id) => Option.fromNullishOr(recipes.get(id)))
+        const { items: needs, missingRecipes, pantry } = yield* shoppingFor(context, slots)
         const existing = yield* context.repositories.lists.forPlan(plan.id)
         // Members' own lines and ticks stay, as when the app regenerates the list.
         const items = listFromPlan(
           Option.match(existing, { onNone: () => [], onSome: (list) => list.items }),
           needs,
-          yield* context.repositories.pantry.list,
+          pantry,
           yield* Effect.forEach(needs, () => Effect.sync(() => ShoppingListItemId.make(randomUUID())))
         )
         if (Option.isSome(existing) && dropsItems(existing.value.items, items)) {
