@@ -6,6 +6,14 @@ import {
   changePantry,
   copyWeek,
   currentList,
+  endMealPrep,
+  finishDishes,
+  listMealPreps,
+  moveMealPrep,
+  readMealPrep,
+  recordPrepEvent,
+  resumeMealPrep,
+  startMealPrepOver,
   generateList,
   kitchenNotes,
   matchList,
@@ -144,6 +152,38 @@ const ShoppingListHandlers = HttpApiBuilder.group(
   })
 )
 
+const viewOf = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+  Effect.map(recorded(work), ({ checkpointId, value }) => ({ checkpointId, view: value }))
+
+const MealPrepHandlers = HttpApiBuilder.group(
+  RefoodApi,
+  "mealPreps",
+  Effect.fn(function* (handlers) {
+    const inStore = yield* storeRunner
+
+    return handlers
+      .handle("list", ({ query }) => inStore(listMealPreps(query.status)))
+      .handle("get", ({ params }) => inStore(readMealPrep(params.id)))
+      .handle("progress", ({ params, payload }) =>
+        inStore(recordPrepEvent(params.id, payload.revisionId, payload.event))
+      )
+      .handle("finish", ({ params, payload }) =>
+        inStore(
+          Effect.map(recorded(finishDishes(params.id, payload)), ({ checkpointId, value }) => ({
+            checkpointId,
+            ...value
+          }))
+        )
+      )
+      .handle("move", ({ params, payload }) =>
+        inStore(viewOf(moveMealPrep(params.id, payload.version, payload.cookOn)))
+      )
+      .handle("end", ({ params }) => inStore(viewOf(endMealPrep(params.id))))
+      .handle("resume", ({ params }) => inStore(viewOf(resumeMealPrep(params.id))))
+      .handle("startOver", ({ params }) => inStore(viewOf(startMealPrepOver(params.id))))
+  })
+)
+
 const PantryHandlers = HttpApiBuilder.group(
   RefoodApi,
   "pantry",
@@ -222,6 +262,7 @@ const CheckpointHandlers = HttpApiBuilder.group(
 export const PlanningHandlers = Layer.mergeAll(
   PlanHandlers,
   ShoppingListHandlers,
+  MealPrepHandlers,
   PantryHandlers,
   KitchenNoteHandlers,
   CheckpointHandlers

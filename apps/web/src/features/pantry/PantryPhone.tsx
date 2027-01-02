@@ -1,6 +1,6 @@
 import { IconButton, Plus, Search, Sheet, TextField, TopBar } from "@refood/ui"
 import { useI18n } from "../../i18n/I18n.tsx"
-import { ItemForm } from "./ItemForm.tsx"
+import { EditorBody, editorKey, editorTitle } from "./Editor.tsx"
 import { groupByPlace } from "./model/list.ts"
 import { Failed, Loading, Nothing, PlaceFilter, PlaceHeading } from "./parts.tsx"
 import { Rows } from "./rows.tsx"
@@ -86,15 +86,11 @@ export const PantryPhone = ({ view }: { readonly view: PantryView }) => {
       <Sheet
         open={view.editor._tag !== "Closed"}
         onClose={view.close}
-        title={view.editor._tag === "Edit" ? words.editTitle : words.newTitle}
+        title={view.editor._tag === "Closed" ? words.title : editorTitle(view.editor, t)}
         closeLabel={t.close}
       >
         {view.editor._tag === "Closed" ? null : (
-          <ItemForm
-            key={view.editor._tag === "Edit" ? view.editor.item.id : "new"}
-            item={view.editor._tag === "Edit" ? view.editor.item : undefined}
-            view={view}
-          />
+          <EditorBody key={editorKey(view.editor)} editor={view.editor} view={view} />
         )}
       </Sheet>
     </div>

@@ -5,10 +5,12 @@ import {
   type KitchenNoteRepository,
   makeCheckpointRepository,
   makeKitchenNoteRepository,
+  makeMealPrepRepository,
   makePantryRepository,
   makePlanRepository,
   makeRecipeRepository,
   makeShoppingListRepository,
+  type MealPrepRepository,
   type PantryRepository,
   type PlanRepository,
   type RecipeRepository,
@@ -24,6 +26,7 @@ export class PlanningStore extends Context.Service<
   {
     readonly actor: HouseholdScope["Service"]
     readonly plans: PlanRepository["Service"]
+    readonly preps: MealPrepRepository["Service"]
     readonly lists: ShoppingListRepository["Service"]
     readonly pantry: PantryRepository["Service"]
     readonly notes: KitchenNoteRepository["Service"]
@@ -59,6 +62,7 @@ export class PlanningAccess extends Context.Service<
         forScope: (scope) =>
           Effect.gen(function* () {
             const plans = yield* makePlanRepository
+            const preps = yield* makeMealPrepRepository
             const lists = yield* makeShoppingListRepository
             const pantry = yield* makePantryRepository
             const notes = yield* makeKitchenNoteRepository
@@ -67,6 +71,7 @@ export class PlanningAccess extends Context.Service<
             return PlanningStore.of({
               actor: scope,
               plans,
+              preps,
               lists,
               pantry,
               notes,

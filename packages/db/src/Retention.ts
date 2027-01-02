@@ -15,6 +15,7 @@ export interface PurgeReport {
   readonly pantryItemsPurged: number
   readonly mealSlotsPurged: number
   readonly revisionsPurged: number
+  readonly mealPrepRevisionsPurged: number
   readonly chatThreadsPurged: number
   readonly leftMembersCleared: number
   readonly importJobsPurged: number
@@ -30,7 +31,8 @@ export interface PurgeReport {
  *   aggregate changed, which one, who changed it and when.
  * - A KitchenNote deleted before the window keeps its tombstone without its text, a PantryItem
  *   without its name or what was said of it, a removed MealSlot without its state, and a Recipe
- *   deleted before the window keeps its revisions without content, macros or image. None is
+ *   deleted before the window keeps its revisions without content, macros or image, as a MealPrep
+ *   does without content or the meals it covered. None is
  *   purged while a checkpoint that can still be undone names it, since undoing that checkpoint
  *   brings the content back. A checkpoint closes after the delete, so its window ends later.
  * - A chat thread deleted before the window loses its messages and title.
@@ -99,6 +101,16 @@ export const purgeExpired = Effect.gen(function* () {
       )
     RETURNING id
   `)
+  // Only undoing the turn that made a MealPrep deletes it.
+  const prepRevisions = yield* step(sql`
+    UPDATE meal_prep_revisions SET content = NULL, covers = NULL, purged_at = now()
+    WHERE purged_at IS NULL
+      AND meal_prep_id IN (
+        SELECT p.id FROM meal_preps p
+        WHERE p.deleted_at < ${window} AND NOT ${stillUndoable("MealPrep", sql`p.id`)}
+      )
+    RETURNING id
+  `)
   const threads = yield* step(sql`
     WITH expired AS (
       UPDATE chat_threads SET title = NULL
@@ -145,6 +157,7 @@ export const purgeExpired = Effect.gen(function* () {
     pantryItemsPurged: pantryItems.length,
     mealSlotsPurged: mealSlots.length,
     revisionsPurged: revisions.length,
+    mealPrepRevisionsPurged: prepRevisions.length,
     chatThreadsPurged: new Set(threads.map((row) => row["thread_id"])).size,
     leftMembersCleared: left,
     importJobsPurged: imports.length,

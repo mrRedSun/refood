@@ -1,6 +1,7 @@
 import type { McpTools } from "@refood/mcp-server"
 import {
   ChatThreadId,
+  type HouseholdSnapshot,
   type Locale,
   RecipeContent,
   referenceFoods,
@@ -179,7 +180,9 @@ export const measure = <R>(
   // The thread the question is asked in; an empty one without it.
   threads?: ReturnType<typeof fakeThreads>,
   // The engine that answers, Claude's with its settings; the OpenCode engine over `model` without it.
-  chef?: Layer.Layer<ChefEngineSettings | ClaudeCode>
+  chef?: Layer.Layer<ChefEngineSettings | ClaudeCode>,
+  // What the Household has and wants; nothing without it.
+  household?: HouseholdSnapshot
 ) =>
   Effect.gen(function* () {
     const log = turnLog()
@@ -187,7 +190,8 @@ export const measure = <R>(
       model: { layer: Layer.succeedContext(yield* Layer.build(model)), asked: [] },
       mcp,
       ...(threads === undefined ? {} : { threads }),
-      ...(chef === undefined ? {} : { chef })
+      ...(chef === undefined ? {} : { chef }),
+      ...(household === undefined ? {} : { household })
     })
     const started = yield* Clock.currentTimeMillis
     let firstText = Option.none<number>()

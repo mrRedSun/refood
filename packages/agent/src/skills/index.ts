@@ -15,7 +15,15 @@ export const skills: readonly Skill[] = [culinary, technique, ukrainian, macros,
 /** Words, or word beginnings, in either language that call for a skill. */
 const triggers: Readonly<Record<Exclude<Skill["id"], "culinary" | "technique" | "ukrainian">, RegExp>> = {
   macros: /kcal|calor|protein|macro|carbs|\bfat\b|калор|білк|білок|жир|вуглевод|бжу|кбжу|дієт/iu,
-  mealPrep: /meal ?prep|batch|\bweek|\bplan|тиждень|тижн|план|заготов|наперед|меню/iu,
+  mealPrep: new RegExp(
+    [
+      "meal ?prep|batch|\\bweek|\\bplan|ahead|in advance|leftover|reheat|freez(?!er)|for the freezer",
+      "(?:\\d|two|three|four|five|six|seven) days",
+      "тиждень|тижн|план|заготов|наперед|меню|залишк|розігр|заморо|для морозил|про запас",
+      "(?:\\d|два|три|чотири|п.ять|шість|сім) дні"
+    ].join("|"),
+    "iu"
+  ),
   silpo: /silpo|сільпо|\bcart\b|shopping|\bbuy\b|grocer|кошик|купи|покуп|замов|продукт/iu,
   importer: /import|https?:\/\/|youtu|instagram|\breel|\bvideo\b|\bphoto\b|імпорт|відео|фото|посиланн/iu
 }

@@ -1,6 +1,7 @@
 import type {
   AgentFailure,
   Meal,
+  MealState,
   SilpoReturn,
   Unit,
   McpScope,
@@ -185,6 +186,14 @@ export interface Dictionary {
       readonly clearSlot: (slot: string, recipes: string) => string
       readonly addToSlot: (recipe: string, slot: string) => string
       readonly replaceInSlot: (old: string, recipe: string, slot: string) => string
+      readonly markEaten: (recipe: string, slot: string) => string
+      readonly markNotEaten: (recipe: string, slot: string) => string
+      readonly markState: (recipe: string, slot: string) => string
+      readonly setAside: (recipe: string, slot: string) => string
+      readonly aside: (food: string) => string
+      readonly nothingAside: string
+      readonly eatenTakes: string
+      readonly uneatenReturns: string
       readonly rebuildList: (week: string) => string
       readonly rebuildHint: string
       readonly listRemove: (names: string) => string
@@ -294,6 +303,36 @@ export interface Dictionary {
     readonly moveTo: (meal: string, day: string) => string
     readonly remove: string
     readonly cook: string
+    /** How far a meal has come, and what each step of that means. */
+    readonly states: Readonly<Record<MealState["_tag"], string>>
+    readonly stateMeans: Readonly<Record<MealState["_tag"], string>>
+    readonly whatsDone: string
+    readonly stateSaved: string
+    /** What is left to do before a meal is on the table, with the minutes when they are known. */
+    readonly toCook: (minutes?: number) => string
+    readonly toFinish: (minutes?: number) => string
+    readonly toReheat: (note?: string) => string
+    readonly thawNow: string
+    readonly thawToday: string
+    /** The day to move food out of the freezer; 0 is Monday. */
+    readonly thawOn: (day: number) => string
+    readonly eaten: string
+    readonly markEaten: (name: string) => string
+    readonly markAsEaten: string
+    readonly notEaten: string
+    readonly markedEaten: string
+    readonly unmarkedEaten: string
+    readonly finish: string
+    readonly finishDish: (name: string) => string
+    readonly notFree: string
+    /** The short guide that finishes a prepped meal. */
+    readonly finishing: {
+      readonly back: string
+      readonly readyIn: (minutes: number) => string
+      readonly fromPantry: string
+      readonly alsoNeed: string
+      readonly steps: string
+    }
     readonly addDish: string
     readonly emptyStart: string
     readonly askChef: string
@@ -347,6 +386,16 @@ export interface Dictionary {
       readonly open: string
       readonly empty: string
       readonly noDish: string
+    }
+    readonly mealPrep: {
+      readonly title: string
+      readonly archived: string
+      /** The whole time and the cook's own work, both written out. */
+      readonly time: (total: string, handsOn: string) => string
+      readonly forDays: (days: string) => string
+      /** Under a dish that is for no planned meal. */
+      readonly noMeal: string
+      readonly cooked: string
     }
     readonly list: {
       readonly title: string
@@ -427,6 +476,29 @@ export interface Dictionary {
     readonly changeLevel: (name: string, level: string, next: string) => string
     readonly newTitle: string
     readonly editTitle: string
+    /** Food made at home. */
+    readonly home: {
+      readonly open: (name: string) => string
+      readonly made: string
+      readonly keeps: string
+      readonly planned: string
+      readonly free: string
+      readonly forMeals: (meals: string) => string
+      readonly goodUntil: (date: string) => string
+      readonly wasGoodUntil: (date: string) => string
+      readonly howToUse: string
+      readonly useInMeal: string
+      readonly openRecipe: string
+      readonly editFood: string
+      readonly whichMeal: string
+      readonly noMeals: string
+      readonly amountIn: (unit: string) => string
+      readonly reheatOnly: string
+      readonly setAside: string
+      readonly back: string
+      readonly description: string
+      readonly notEmptied: string
+    }
     readonly name: string
     readonly place: string
     readonly kind: string
@@ -522,6 +594,8 @@ export interface Dictionary {
     readonly countedWith: (name: string) => string
     readonly outOfStock: string
     readonly total: (uah: number) => string
+    /** Chosen products Silpo gave no price for, which the total leaves out. */
+    readonly unpriced: (count: number) => string
     readonly price: (uah: number, unit: string) => string
     readonly synced: (added: number) => string
     readonly quantityChange: (from: string, to: string) => string

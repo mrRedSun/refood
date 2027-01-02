@@ -1,12 +1,13 @@
-import type { AgentCheckpointId, MealSlot, SlotWrite } from "@refood/domain"
+import type { AgentCheckpointId, MealSlot, SlotProgressWrite, SlotWrite } from "@refood/domain"
 import type { Effect } from "effect"
 import { useState } from "react"
-import type { CopyError, SlotError, Week } from "../../api/planApi.ts"
+import type { CopyError, MarkError, SlotError, Week } from "../../api/planApi.ts"
 import { outcomeOf } from "../../api/remote.ts"
 import { useRun } from "../../api/Run.tsx"
 import { withApi, type WebApiShape } from "../../api/WebApi.ts"
 import { useNotices } from "../../app/Notices.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
+import { usePantryStore } from "../pantry/PantryStore.tsx"
 import { useChangeNotice } from "../undo/useChangeNotice.ts"
 import type { Target } from "./SlotSheet.tsx"
 import { addWeeks } from "./week.ts"
@@ -22,12 +23,15 @@ export const useWeekEditor = (week: Week, reload: () => void, batch: BatchContro
   const run = useRun()
   const { notify } = useNotices()
   const changed = useChangeNotice()
+  const { refreshIfRead } = usePantryStore()
   const [target, setTarget] = useState<Target | undefined>(undefined)
   const [saving, setSaving] = useState(false)
 
   const write = <A extends { readonly checkpointId: AgentCheckpointId }>(
-    call: (api: WebApiShape) => Effect.Effect<A, SlotError | CopyError>,
-    done: (value: A) => string
+    call: (api: WebApiShape) => Effect.Effect<A, SlotError | CopyError | MarkError>,
+    done: (value: A) => string,
+    /** Reads again what the write changed, after it and after its Undo. */
+    again: () => void = reload
   ) => {
     setSaving(true)
     void run(withApi(call)).then((exit) => {
@@ -36,7 +40,7 @@ export const useWeekEditor = (week: Week, reload: () => void, batch: BatchContro
       if (outcome._tag === "Ok") {
         setTarget(undefined)
         batch.setOpen(false)
-        changed(done(outcome.value), outcome.value.checkpointId, reload)
+        changed(done(outcome.value), outcome.value.checkpointId, again)
       } else if (outcome._tag === "Err" && outcome.error._tag === "RevisionConflict") {
         setTarget(undefined)
         notify(t.plan.conflict)
@@ -47,10 +51,12 @@ export const useWeekEditor = (week: Week, reload: () => void, batch: BatchContro
             ? t.plan.nothingLastWeek
             : tag === "WeekNotEmpty"
               ? t.plan.weekNotEmpty
-              : t.plan.saveFailed
+              : tag === "PantryAmountNotFree"
+                ? t.plan.notFree
+                : t.plan.saveFailed
         )
       }
-      reload()
+      again()
     })
   }
 
@@ -70,6 +76,18 @@ export const useWeekEditor = (week: Week, reload: () => void, batch: BatchContro
       write(
         (api) => api.removeSlot(week, slot.id, slot.version),
         () => t.plan.cleared
+      )
+    },
+    /** Records a meal's state, whether it was eaten, or the food set aside for it. */
+    mark: (slot: MealSlot, progress: Omit<SlotProgressWrite, "version">, done: string) => {
+      write(
+        (api) => api.markSlot(week, slot.id, { version: slot.version, ...progress }),
+        () => done,
+        // Eating takes the set-aside food out of the Pantry, and undoing it puts it back.
+        () => {
+          reload()
+          refreshIfRead()
+        }
       )
     },
     copyLastWeek: () => {

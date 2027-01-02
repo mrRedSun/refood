@@ -1,9 +1,19 @@
 import { maxPantryItems, type PantryItem, PantryPlace, StapleLevel } from "@refood/domain"
-import { Button, SegmentedControl, TextField } from "@refood/ui"
+import { Button, SegmentedControl, TextArea, TextField } from "@refood/ui"
+import { Option } from "effect"
 import { useRef, useState } from "react"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { SelectField } from "../plan/Fields.tsx"
-import { changeFrom, type Draft, draftOf, emptyDraft, placeOf, formUnits, rebaseDraft } from "./model/form.ts"
+import {
+  changeFrom,
+  type Draft,
+  draftOf,
+  emptyDraft,
+  formUnits,
+  type HomeDraft,
+  placeOf,
+  rebaseDraft
+} from "./model/form.ts"
 import { itemText } from "./model/words.ts"
 import type { Submitted } from "./PantryStore.tsx"
 import type { PantryView } from "./usePantryView.ts"
@@ -20,7 +30,7 @@ export const ItemForm = ({ item, view }: { readonly item: PantryItem | undefined
   const [base, setBase] = useState(item)
   const [draft, setDraft] = useState<Draft>(() => (item === undefined ? emptyDraft(view.place) : draftOf(item, locale)))
   const [status, setStatus] = useState<Status>(editing)
-  const [invalid, setInvalid] = useState<"name" | "amount" | undefined>(undefined)
+  const [invalid, setInvalid] = useState<"name" | "amount" | "home" | undefined>(undefined)
   const form = useRef<HTMLFormElement>(null)
   const saving = status._tag === "Saving"
   const full = item === undefined && view.total >= maxPantryItems
@@ -28,6 +38,11 @@ export const ItemForm = ({ item, view }: { readonly item: PantryItem | undefined
 
   const set = (next: Partial<Draft>) => {
     setDraft((current) => ({ ...current, ...next }))
+    setInvalid(undefined)
+  }
+
+  const setHome = (next: Partial<HomeDraft>) => {
+    setDraft((current) => ({ ...current, home: Option.map(current.home, (home) => ({ ...home, ...next })) }))
     setInvalid(undefined)
   }
 
@@ -172,6 +187,54 @@ export const ItemForm = ({ item, view }: { readonly item: PantryItem | undefined
           }}
         />
       </div>
+      {Option.match(draft.home, {
+        onNone: () => null,
+        onSome: (home) => (
+          <>
+            <TextArea
+              label={words.home.description}
+              value={home.description}
+              maxLength={1000}
+              onValueChange={(description) => {
+                setHome({ description })
+              }}
+            />
+            <TextArea
+              label={words.home.howToUse}
+              value={home.howToUse}
+              maxLength={1000}
+              onValueChange={(howToUse) => {
+                setHome({ howToUse })
+              }}
+            />
+            <div className="flex flex-wrap gap-3">
+              <TextField
+                className="min-w-36 flex-1"
+                type="date"
+                label={words.home.made}
+                value={home.madeOn}
+                onValueChange={(madeOn) => {
+                  setHome({ madeOn })
+                }}
+              />
+              <TextField
+                className="min-w-36 flex-1"
+                type="date"
+                label={words.home.keeps}
+                value={home.bestBefore}
+                onValueChange={(bestBefore) => {
+                  setHome({ bestBefore })
+                }}
+              />
+            </div>
+          </>
+        )
+      })}
+      {invalid === "home" ? (
+        <p role="alert" className="text-footnote text-danger">
+          {words.home.notEmptied}
+        </p>
+      ) : null}
       {message === undefined ? null : (
         <p role="alert" className="text-footnote text-text">
           {message}

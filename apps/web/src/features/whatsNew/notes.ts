@@ -31,6 +31,27 @@ export const releaseNotes: readonly ReleaseNote[] = [
   ),
   note(
     "2027-01-02",
+    "fixed",
+    "silpo-total-unpriced",
+    "The Silpo total on the shopping list now says how many products have no price, instead of quietly counting them as free.",
+    "Сума Сільпо в списку покупок тепер каже, скільки товарів без ціни, а не тихо рахує їх безплатними."
+  ),
+  note(
+    "2027-01-02",
+    "new",
+    "chef-meal-prep",
+    "The chef plans cooking ahead for your week: what to make in one go, what to freeze, and what to do with the food when plans change.",
+    "Шеф планує готування наперед на тиждень: що зробити за один раз, що заморозити і куди подіти їжу, коли плани змінилися."
+  ),
+  note(
+    "2027-01-02",
+    "new",
+    "meal-states-screens",
+    "The plan shows which meals only need reheating or finishing, and the Pantry keeps what you cooked, with how long it is good.",
+    "План показує, які страви лишилося тільки розігріти чи доготувати, а комора пам’ятає приготоване і до коли його вжити."
+  ),
+  note(
+    "2027-01-02",
     "new",
     "cooking-live-pill",
     "Cooking goes on while you use the rest of the app: a small floating card shows your step and timer, and takes you back with one tap.",

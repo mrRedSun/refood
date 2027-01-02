@@ -4,7 +4,7 @@ import { motion } from "motion/react"
 import { useEffect, useRef } from "react"
 import { DesktopScreen, Toolbar } from "../../components/Toolbar.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
-import { ItemForm } from "./ItemForm.tsx"
+import { EditorBody, editorKey, editorTitle } from "./Editor.tsx"
 import { groupByPlace } from "./model/list.ts"
 import { Failed, Loading, Nothing, PlaceFilter, PlaceHeading } from "./parts.tsx"
 import { Rows } from "./rows.tsx"
@@ -61,8 +61,7 @@ const Panel = ({ view }: { readonly view: PantryView }) => {
   const { reduced, transition } = useSpring("layout")
   const panel = useRef<HTMLElement>(null)
   const { editor, close } = view
-  const key = editor._tag === "Edit" ? editor.item.id : editor._tag === "New" ? "new" : undefined
-  const title = editor._tag === "Edit" ? t.pantry.editTitle : t.pantry.newTitle
+  const key = editor._tag === "Closed" ? undefined : editorKey(editor)
 
   // The focus goes into the form, and back to what opened it once the panel is closed.
   const opener = useRef<Element | null>(null)
@@ -74,10 +73,12 @@ const Panel = ({ view }: { readonly view: PantryView }) => {
     }
   }, [])
   useEffect(() => {
-    panel.current?.querySelector("input")?.focus()
+    const first = panel.current?.querySelector("input") ?? panel.current?.querySelector("button")
+    first?.focus()
   }, [key])
 
   if (editor._tag === "Closed") return null
+  const title = editorTitle(editor, t)
   return (
     <motion.aside
       ref={panel}
@@ -91,11 +92,11 @@ const Panel = ({ view }: { readonly view: PantryView }) => {
       className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-border bg-bg 2xl:w-96"
     >
       <div className="flex items-center gap-2 py-3 pr-3 pl-5">
-        <h2 className="min-w-0 flex-1 truncate text-headline text-text">{title}</h2>
+        <h2 className="min-w-0 flex-1 text-headline break-words text-text">{title}</h2>
         <IconButton icon={X} label={t.close} onClick={close} />
       </div>
       <div className="px-5 pb-5">
-        <ItemForm key={key} item={editor._tag === "Edit" ? editor.item : undefined} view={view} />
+        <EditorBody key={key} editor={editor} view={view} />
       </div>
     </motion.aside>
   )

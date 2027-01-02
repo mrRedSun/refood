@@ -6,10 +6,12 @@ import {
   ChatCardId,
   ImportJobId,
   KitchenNoteId,
+  MealPrepId,
   RecipeId,
   RecipeRevisionId,
   ShoppingListId
 } from "./Ids.ts"
+import { PrepPlace } from "./MealPrep.ts"
 import { PantryAmount, type PantryItem, type PantryItemChange, PantryName, PantryPlace, PantryStock } from "./Pantry.ts"
 import { PantryPhotoProposal } from "./PantryPhoto.ts"
 import { RecipeImage } from "./Photo.ts"
@@ -167,6 +169,25 @@ export const ToolCard = Schema.TaggedUnion({
         recipe: Schema.OptionFromNullOr(Schema.Struct({ recipeId: RecipeId, title: Schema.String }))
       })
     )
+  },
+  /** Cooking ahead as it stands: what gets made, for which days, where it goes and how long it takes. */
+  MealPrep: {
+    mealPrepId: MealPrepId,
+    title: Schema.String,
+    cookOn: IsoDate,
+    dishes: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        finished: Schema.Boolean,
+        /** The days of its meals, each once; empty for a dish that is for no planned meal. */
+        days: Schema.Array(IsoDate),
+        places: Schema.Array(PrepPlace)
+      })
+    ),
+    /** The cook's own work, and all of it with the waiting. */
+    handsOnMinutes: Schema.Finite,
+    totalMinutes: Schema.Finite,
+    archived: Schema.Boolean
   },
   ShoppingList: { listId: ShoppingListId, items: Schema.Array(ShoppingListItem) },
   Products: {

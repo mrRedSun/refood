@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes } from "react"
+import { useId, type InputHTMLAttributes, type TextareaHTMLAttributes } from "react"
 import { cx } from "../cx.ts"
 import { Icon, type IconGlyph } from "../icons.tsx"
 
@@ -69,6 +69,34 @@ export const TextField = ({
           {error}
         </p>
       )}
+    </div>
+  )
+}
+
+export interface TextAreaProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "value" | "id"> {
+  readonly label: string
+  readonly value: string
+  readonly onValueChange: (value: string) => void
+}
+
+/** A paragraph of text with its label, as tall as its words up to a few screens' lines. */
+export const TextArea = ({ label, value, onValueChange, className, rows = 3, ...rest }: TextAreaProps) => {
+  const id = useId()
+  return (
+    <div className={cx("flex flex-col gap-1.5", className)}>
+      <label htmlFor={id} className="text-footnote font-medium text-text-muted">
+        {label}
+      </label>
+      <textarea
+        id={id}
+        value={value}
+        rows={rows}
+        onChange={(event) => {
+          onValueChange(event.target.value)
+        }}
+        className="field-sizing-content max-h-60 w-full resize-y rounded-tall border border-border bg-surface px-4 py-2.5 text-body text-text ring-0 outline-none transition-shadow focus-visible:shadow-[0_0_0_2px_var(--rf-color-focus)] dense:rounded-control dense:px-3 dense:py-2 dense:text-callout"
+        {...rest}
+      />
     </div>
   )
 }

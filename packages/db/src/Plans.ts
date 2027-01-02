@@ -10,12 +10,13 @@ import {
   MealState,
   type MealStateInput,
   MemberId,
-  type IsoDate,
+  IsoDate,
   mixedOrigin,
   type PantryRefusal,
   putBack,
   RecipeContent,
   type RecipeOrigin,
+  type Reservation,
   type ReservationInput,
   type ReservationRefusal,
   Reservations,
@@ -27,7 +28,8 @@ import {
   uncooked,
   UnknownIngredient,
   WeeklyPlan,
-  WeeklyPlanId
+  WeeklyPlanId,
+  withReserved
 } from "@refood/domain"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
@@ -180,6 +182,18 @@ export const restoreWeeklyPlan = (id: string, before: Option.Option<unknown>, ba
 export const restoreMealSlot = (id: string, before: Option.Option<unknown>, basedOn: AggregateVersion) =>
   restoreRow(slotSql, id, before, basedOn)
 
+/**
+ * Gives a meal the state its food was brought to, and sets `added` aside for it. Runs inside the
+ * caller's transaction, which already holds the slot's lock.
+ */
+export const readySlot = Effect.fnUntraced(function* (id: MealSlotId, state: MealState, added: readonly Reservation[]) {
+  const locked = yield* slotSql.lock(id)
+  const row = yield* slotSql.read(id)
+  const { version } = yield* Effect.orDie(Effect.fromOption(locked, () => new Error("A locked MealSlot is missing")))
+  const current = yield* Schema.decodeUnknownEffect(SlotState)(Option.getOrNull(row))
+  yield* updateState(slotSql, id, version, { ...current, state, reserved: withReserved(current.reserved, added) })
+})
+
 /** What a caller sets on a MealSlot. */
 export interface SlotInput {
   readonly day: number
@@ -203,15 +217,19 @@ export type ProgressRefusal = NotFound | RevisionConflict | UnknownIngredient | 
 /** The reservations of every meal not yet eaten, in a Household's live plans. */
 export const readHolds = Effect.fnUntraced(function* (householdId: HouseholdId) {
   const sql = yield* SqlClient.SqlClient
-  const rows = yield* sql<{ id: string; reserved: unknown }>`
-    SELECT s.id, s.reserved FROM meal_slots s JOIN weekly_plans p ON p.id = s.weekly_plan_id
+  const rows = yield* sql<{ id: string; date: string; reserved: unknown }>`
+    SELECT s.id, to_char(p.week_start + s.day, 'YYYY-MM-DD') AS date, s.reserved FROM meal_slots s JOIN weekly_plans p ON p.id = s.weekly_plan_id
     WHERE p.household_id = ${householdId} AND p.deleted_at IS NULL AND s.deleted_at IS NULL
       AND NOT s.eaten AND s.reserved <> '[]'
     ORDER BY p.week_start, s.day, s.id
   `
   const slots = yield* Effect.forEach(rows, (row) =>
     Effect.map(Schema.decodeUnknownEffect(Reservations)(row.reserved), (reserved) =>
-      reserved.map((reservation): Hold => ({ ...reservation, slotId: MealSlotId.make(row.id) }))
+      reserved.map((reservation): Hold => ({
+        ...reservation,
+        slotId: MealSlotId.make(row.id),
+        date: IsoDate.make(row.date)
+      }))
     )
   )
   return slots.flat()

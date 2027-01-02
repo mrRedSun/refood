@@ -21,6 +21,8 @@ export const cardSubject = (card: ToolCard): Option.Option<string> => {
       return Option.some(`Recipe ${card.recipeId}`)
     case "WeeklyPlan":
       return Option.some(`WeeklyPlan ${card.weekStart}`)
+    case "MealPrep":
+      return Option.some(`MealPrep ${card.mealPrepId}`)
     case "ShoppingList":
       return Option.some(`ShoppingList ${card.listId}`)
     case "KitchenNote":

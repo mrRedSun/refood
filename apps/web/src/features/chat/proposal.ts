@@ -6,6 +6,9 @@ import {
   KitchenNoteId,
   Meal,
   MealSlot,
+  MealSlotId,
+  MealStateInput,
+  NamedReservation,
   MemberId,
   SharedDishes,
   MondayDate,
@@ -32,7 +35,8 @@ import type { CartError, RecipeSummary, Week } from "../../api/planApi.ts"
 import { withApi, type WebApi } from "../../api/WebApi.ts"
 import type { Dictionary } from "../../i18n/dictionary.ts"
 import { formatNumber } from "../../i18n/plural.ts"
-import { dayName, weekRange } from "../plan/format.ts"
+import { amountOfFood, dayName, weekRange } from "../plan/format.ts"
+import { formatAmount } from "../recipes/model/amounts.ts"
 import { recipeCalls, type RecipeApi, type RecipeFailure } from "../recipes/api/RecipeApi.ts"
 
 // What a proposed change would do, in the Member's words. A proposal comes from a turn that read
@@ -55,6 +59,13 @@ const ProposedChange = Schema.Union([
     shared: Schema.optionalKey(SharedDishes)
   }),
   call("remove_meal_slot", slotFields),
+  call("mark_meal_slot", {
+    weekStart: MondayDate,
+    slotId: MealSlotId,
+    state: Schema.NullOr(MealStateInput),
+    eaten: Schema.NullOr(Schema.Boolean),
+    reserve: Schema.NullOr(Schema.Array(NamedReservation))
+  }),
   call("generate_shopping_list", { weekStart: MondayDate }),
   call("update_shopping_list_items", {
     listId: ShoppingListId,
@@ -125,6 +136,7 @@ export const knownFor = (
       return Effect.map(recipeCalls.list(""), (recipes): Known => ({ ...nothingKnown, recipes }))
     case "set_meal_slot":
     case "remove_meal_slot":
+    case "mark_meal_slot":
       return slotKnown(change.input.weekStart)
     case "update_shopping_list_items":
       return withApi((api) => Effect.map(api.currentList, (list): Known => ({ ...nothingKnown, list })))
@@ -300,6 +312,51 @@ const describePantry = (changes: readonly NamedPantryChange[], words: Words): De
   return described(label, ...changes.map((change) => `${t.chatCards.pantry.kinds[kinds[change._tag]]}: ${change.name}`))
 }
 
+type Mark = Extract<ProposedChange, { readonly tool: "mark_meal_slot" }>["input"]
+
+/** What a state says of a meal: where it stands, and every word it would keep. */
+const stateLines = (state: MealStateInput, { t }: Words): readonly string[] => {
+  switch (state._tag) {
+    case "Uncooked":
+      return [t.plan.states.Uncooked]
+    case "Prepped":
+      return [t.plan.states.Prepped, ...state.steps.map((step, index) => `${String(index + 1)}. ${step.text}`)]
+    case "Cooked":
+      return [t.plan.states.Cooked, ...Option.toArray(Option.map(state.reheat, (note) => t.plan.toReheat(note)))]
+  }
+}
+
+/** The food that would be set aside, which replaces what is; none of it releases everything. */
+const asideLines = (reserve: readonly NamedReservation[], words: Words): readonly string[] => {
+  const proposal = words.t.chat.proposal
+  return reserve.length === 0
+    ? [proposal.nothingAside]
+    : reserve.map(({ name, amount }) => proposal.aside(amountOfFood(formatAmount(words.t, words.locale, amount), name)))
+}
+
+const describeMark = (input: Mark, known: Known, words: Words): Option.Option<Description> => {
+  const proposal = words.t.chat.proposal
+  return Option.flatMap(known.week, (week) => {
+    const slot = week.slots.map((view) => view.slot).find((candidate) => candidate.id === input.slotId)
+    if (slot === undefined) return Option.none()
+    const label = (): Option.Option<(dish: string, at: string) => string> => {
+      if (input.eaten !== null) return Option.some(input.eaten ? proposal.markEaten : proposal.markNotEaten)
+      if (input.state !== null) return Option.some(proposal.markState)
+      return input.reserve === null ? Option.none() : Option.some(proposal.setAside)
+    }
+    const movesFood = (input.reserve ?? slot.reserved).length > 0 && input.eaten !== null
+    const title = Option.flatMap(slot.recipeId, (id) => titleOf(known, id))
+    return Option.map(Option.all([label(), title]), ([say, dish]) =>
+      described(
+        say(dish, slotName({ ...slot, weekStart: input.weekStart }, words)),
+        ...(input.state === null ? [] : stateLines(input.state, words)),
+        ...(input.reserve === null ? [] : asideLines(input.reserve, words)),
+        ...(movesFood ? [input.eaten ? proposal.eatenTakes : proposal.uneatenReturns] : [])
+      )
+    )
+  })
+}
+
 /** What the conversation has shown: a note's words, a suggestion's dish and Silpo's product names. */
 export interface Shown {
   readonly products: ReadonlyMap<SilpoProductId, string>
@@ -352,6 +409,8 @@ export const describeChange = (
           ? Option.none()
           : Option.some(described(proposal.clearSlot(slotName(change.input, words), namesOf(taken, known, words))))
       })
+    case "mark_meal_slot":
+      return describeMark(change.input, known, words)
     case "generate_shopping_list":
       return Option.some(
         described(proposal.rebuildList(weekRange(locale, change.input.weekStart)), proposal.rebuildHint)

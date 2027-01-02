@@ -22,6 +22,7 @@ import type { CallContext, ProposalOutput, ToolDefinition, ToolOutput } from "./
 import { checkpointTools } from "./tools/checkpoints.ts"
 import { householdTools } from "./tools/household.ts"
 import { importTools } from "./tools/imports.ts"
+import { mealPrepTools } from "./tools/mealPrep.ts"
 import { pantryTools } from "./tools/pantry.ts"
 import { planningTools } from "./tools/planning.ts"
 import { recipeTools } from "./tools/recipes.ts"
@@ -111,6 +112,7 @@ export class McpTools extends Context.Service<
         ...(yield* importTools),
         ...(yield* checkpointTools),
         ...planningTools,
+        ...mealPrepTools,
         ...pantryTools,
         ...householdTools,
         ...(yield* silpoTools)
