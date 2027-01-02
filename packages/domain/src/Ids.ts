@@ -51,6 +51,10 @@ export type SilpoConnectionId = typeof SilpoConnectionId.Type
 export const ShoppingListItemId = Uuid.pipe(Schema.brand("ShoppingListItemId"))
 export type ShoppingListItemId = typeof ShoppingListItemId.Type
 
+/** A Member's message, named by the client that sends it, so that sending it again is the same message. */
+export const ChatMessageId = Uuid.pipe(Schema.brand("ChatMessageId"))
+export type ChatMessageId = typeof ChatMessageId.Type
+
 /** One card in a ChatThread. A suggested Recipe is saved by its card's id. */
 export const ChatCardId = Uuid.pipe(Schema.brand("ChatCardId"))
 export type ChatCardId = typeof ChatCardId.Type

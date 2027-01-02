@@ -52,7 +52,7 @@ describe.skipIf(!hasTestDatabase)(
         Effect.gen(function* () {
           const page = yield* (yield* E2e).browser().request("GET", "/health")
           assert.strictEqual(page.status, 200)
-          assert.deepStrictEqual(JSON.parse(page.text), { status: "ok" })
+          assert.deepStrictEqual(JSON.parse(page.text), { status: "ok", runningTurns: 0 })
           assert.strictEqual(page.headers.get("x-content-type-options"), "nosniff")
         })
       )

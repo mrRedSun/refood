@@ -188,7 +188,9 @@ const en: Messages = {
     storageUnavailable: "I could not reach your refood data. Please try again.",
     timedOut: "That took too long. Please try again.",
     actionFailed: "That change did not work.",
-    photoGone: "A photo did not arrive. Please send it again."
+    photoGone: "A photo did not arrive. Please send it again.",
+    threadBusy: "I am still answering your last message. Send this again once I am done.",
+    messageRepeated: "I have answered this message already."
   },
   stage: {
     Validating: "Checking the link",
@@ -340,7 +342,9 @@ const uk: Messages = {
     storageUnavailable: "Не вдалося отримати ваші дані refood. Спробуйте ще раз.",
     timedOut: "Це тривало надто довго. Спробуйте ще раз.",
     actionFailed: "Цю зміну не вдалося внести.",
-    photoGone: "Фото не надійшло. Надішліть його ще раз."
+    photoGone: "Фото не надійшло. Надішліть його ще раз.",
+    threadBusy: "Я ще відповідаю на ваше попереднє повідомлення. Надішліть це ще раз, коли я закінчу.",
+    messageRepeated: "Я вже відповів на це повідомлення."
   },
   stage: {
     Validating: "Перевіряю посилання",

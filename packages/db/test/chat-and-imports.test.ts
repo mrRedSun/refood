@@ -4,6 +4,7 @@ import {
   type RecipeImage,
   MediaId,
   ChatMessage,
+  ChatMessageId,
   ChatThreadId,
   ChatThreadStore,
   HouseholdContextSource,
@@ -154,6 +155,36 @@ describe.skipIf(!hasTestDatabase)("chat threads, ImportJobs, Household context a
         )
         assert.strictEqual((yield* Effect.flip(threads.setShared(taras, thread.id, false)))._tag, "ChatThreadNotFound")
         assert.strictEqual((yield* Effect.flip(threads.get(stranger, thread.id)))._tag, "ChatThreadNotFound")
+      })
+    )
+
+    it.effect("keep a message once, however often and at once it is sent", () =>
+      Effect.gen(function* () {
+        const threads = yield* ChatThreadRepository
+        const store = yield* ChatThreadStore
+        const [thread, other] = [yield* threads.createNew(olia), yield* threads.createNew(olia)]
+        const id = ChatMessageId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d5d01")
+        const message = { ...(yield* said("Що на вечерю?")), id }
+        const sent = yield* Effect.all(
+          Array.from({ length: 4 }, () =>
+            store.append(olia, thread.id, message).pipe(
+              Effect.as("kept"),
+              Effect.catchTag("ChatMessageRepeated", () => Effect.succeed("repeated"))
+            )
+          ),
+          { concurrency: 4 }
+        )
+        assert.deepStrictEqual(sent.toSorted(), ["kept", "repeated", "repeated", "repeated"])
+        assert.deepStrictEqual(
+          (yield* threads.messages(olia, thread.id, 10)).map((found) => found.id),
+          [id]
+        )
+        assert.isTrue(yield* threads.holdsMessage(olia, thread.id, id))
+        assert.isFalse(yield* threads.holdsMessage(olia, other.id, id))
+        assert.strictEqual(
+          (yield* Effect.flip(threads.holdsMessage(stranger, thread.id, id)))._tag,
+          "ChatThreadNotFound"
+        )
       })
     )
 

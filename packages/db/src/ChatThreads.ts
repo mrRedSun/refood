@@ -3,6 +3,8 @@ import {
   ChatCard,
   ChatCardId,
   ChatMessage,
+  ChatMessageId,
+  ChatMessageRepeated,
   ChatPhotoId,
   ChatPhotoNotFound,
   ChatStoreUnavailable,
@@ -33,6 +35,7 @@ const ThreadRow = Schema.Struct({
 })
 
 const MessageRow = Schema.Struct({
+  message_id: Schema.NullOr(ChatMessageId),
   position: Schema.Int,
   author: Schema.Literals(["member", "agent"]),
   text: Schema.String,
@@ -86,6 +89,7 @@ const toMessage = (
 ): ChatMessage => {
   const own = cards.filter((card) => card.position === row.position)
   return {
+    ...(row.message_id === null ? {} : { id: row.message_id }),
     author: row.author,
     text: row.text,
     at: row.at,
@@ -194,6 +198,21 @@ const makeChatStore = Effect.gen(function* () {
       .pipe(Effect.mapError((error) => (error._tag === "ChatThreadNotFound" ? error : unavailable(error))))
   })
 
+  const isStored = (id: ChatThreadId, messageId: ChatMessageId) =>
+    Effect.map(
+      sql`SELECT 1 FROM chat_messages WHERE thread_id = ${id} AND message_id = ${messageId}`,
+      (rows) => rows.length > 0
+    )
+
+  const holdsMessage = Effect.fn("ChatThreadRepository.holdsMessage")(function* (
+    viewer: ChatViewer,
+    id: ChatThreadId,
+    messageId: ChatMessageId
+  ) {
+    yield* readVisible(viewer, id)
+    return yield* Effect.mapError(isStored(id, messageId), unavailable)
+  })
+
   const append = Effect.fn("ChatThreadStore.append")(function* (
     viewer: ChatViewer,
     id: ChatThreadId,
@@ -203,10 +222,13 @@ const makeChatStore = Effect.gen(function* () {
       .withTransaction(
         Effect.gen(function* () {
           const row = yield* lockOwn(viewer, id)
+          const messageId = message.id ?? null
+          // The thread is locked, so nothing adds the message between this look and the insert.
+          if (messageId !== null && (yield* isStored(id, messageId))) yield* new ChatMessageRepeated()
           // A card's changes are kept with the card, as it is saved or tapped; a message keeps its turn's.
           const checkpoint = message.changes.find((change) => change.of._tag === "Turn")?.checkpointId ?? null
           const inserted = yield* sql<{ position: number }>`
-            INSERT INTO chat_messages (thread_id, position, author, text, at, holds_imported, checkpoint_id)
+            INSERT INTO chat_messages (thread_id, position, author, text, at, holds_imported, checkpoint_id, message_id)
             VALUES (
               ${id},
               (SELECT coalesce(max(position), -1) + 1 FROM chat_messages WHERE thread_id = ${id}),
@@ -214,7 +236,8 @@ const makeChatStore = Effect.gen(function* () {
               ${message.text},
               ${message.at.epochMilliseconds}::bigint * interval '1 millisecond' + timestamptz 'epoch',
               ${message.holdsImported},
-              ${checkpoint}
+              ${checkpoint},
+              ${messageId}
             )
             RETURNING position
           `
@@ -246,7 +269,11 @@ const makeChatStore = Effect.gen(function* () {
       )
       .pipe(
         Effect.mapError((error) =>
-          error._tag === "ChatThreadNotFound" || error._tag === "ChatPhotoNotFound" ? error : unavailable(error)
+          error._tag === "ChatThreadNotFound" ||
+          error._tag === "ChatPhotoNotFound" ||
+          error._tag === "ChatMessageRepeated"
+            ? error
+            : unavailable(error)
         )
       )
   })
@@ -273,9 +300,9 @@ const makeChatStore = Effect.gen(function* () {
     yield* readVisible(viewer, id)
     const bounded = Math.min(200, Math.max(0, Math.trunc(limit)))
     const rows = yield* sql`
-      SELECT position, author, text, at, holds_imported, checkpoint_id
+      SELECT position, message_id, author, text, at, holds_imported, checkpoint_id
       FROM (
-        SELECT position, author, text, at, holds_imported, checkpoint_id
+        SELECT position, message_id, author, text, at, holds_imported, checkpoint_id
         FROM chat_messages
         WHERE thread_id = ${id}
         ORDER BY position DESC
@@ -480,6 +507,7 @@ const makeChatStore = Effect.gen(function* () {
     recordApplied,
     releaseProposals,
     append,
+    holdsMessage,
     showCard,
     setShared,
     recent,
@@ -510,6 +538,12 @@ export class ChatThreadRepository extends Context.Service<
       id: ChatThreadId,
       limit: number
     ) => Effect.Effect<readonly ChatMessage[], ChatThreadNotFound | ChatStoreUnavailable>
+    /** Whether a thread the viewer may read has the message its sender named so. */
+    readonly holdsMessage: (
+      viewer: ChatViewer,
+      id: ChatThreadId,
+      messageId: ChatMessageId
+    ) => Effect.Effect<boolean, ChatThreadNotFound | ChatStoreUnavailable>
     readonly setShared: (
       viewer: ChatViewer,
       id: ChatThreadId,
@@ -558,6 +592,7 @@ export const ChatThreadRepositoryLive = Layer.effect(
       createNew: store.createNew,
       get: store.get,
       messages: store.recent,
+      holdsMessage: store.holdsMessage,
       setShared: store.setShared,
       remove: store.remove,
       forConversation: store.forConversation,

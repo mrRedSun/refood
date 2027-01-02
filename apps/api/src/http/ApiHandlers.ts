@@ -1,3 +1,4 @@
+import { RunningTurns } from "@refood/agent"
 import { ChefEngineSettings } from "@refood/agent"
 import {
   ChefModelRepository,
@@ -66,8 +67,13 @@ const inHousehold = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     return yield* Effect.provideService(effect, HouseholdScope, scope)
   })
 
-export const SystemHandlers = HttpApiBuilder.group(RefoodApi, "system", (handlers) =>
-  handlers.handle("health", () => Effect.succeed({ status: "ok" as const }))
+export const SystemHandlers = HttpApiBuilder.group(
+  RefoodApi,
+  "system",
+  Effect.fn(function* (handlers) {
+    const turns = yield* RunningTurns
+    return handlers.handle("health", () => Effect.map(turns.count, (runningTurns) => ({ status: "ok", runningTurns })))
+  })
 )
 
 export const AuthHandlers = HttpApiBuilder.group(

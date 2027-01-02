@@ -14,11 +14,12 @@ const ids = {
   otherPlan: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a55"
 }
 
-/** Takes 0023 back, for a test that runs the migrations again from before it. */
+/** Takes 0023 and what follows it back, for a test that runs the migrations again from before it. */
 const dropMealPreps = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   yield* sql`DROP TABLE meal_preps, meal_prep_revisions CASCADE`
   yield* sql`DROP FUNCTION meal_prep_revisions_append_only`
+  yield* sql`ALTER TABLE chat_messages DROP COLUMN message_id`
 })
 
 describe.skipIf(!hasTestDatabase)("migrations", () => {

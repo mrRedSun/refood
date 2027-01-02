@@ -208,7 +208,10 @@ describe("apps/api web app", () => {
       const get = yield* appServing(yield* writeBundle)
       const health = yield* get("/health")
       assert.strictEqual(health.status, 200)
-      assert.deepStrictEqual(yield* Effect.promise((): Promise<unknown> => health.json()), { status: "ok" })
+      assert.deepStrictEqual(yield* Effect.promise((): Promise<unknown> => health.json()), {
+        status: "ok",
+        runningTurns: 0
+      })
       const me = yield* get("/api/auth/me")
       assert.strictEqual(me.status, 401)
       for (const path of ["/privacy", "/terms"]) {

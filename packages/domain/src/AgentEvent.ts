@@ -409,7 +409,11 @@ export const AgentFailure = Schema.Literals([
   "timedOut",
   "actionFailed",
   // A photo the message names is not there to send: gone, sent before or not the sender's.
-  "photoGone"
+  "photoGone",
+  // The chat's last message is still being answered.
+  "threadBusy",
+  // This very message was sent before, and its answer is over: it is in the stored messages.
+  "messageRepeated"
 ])
 export type AgentFailure = typeof AgentFailure.Type
 
@@ -422,8 +426,8 @@ export const DishChange = Schema.Struct({
 export type DishChange = typeof DishChange.Type
 
 /**
- * One element of a turn's output. `Done` and `Failed` are terminal, and every stream ends with
- * exactly one of them. `Checkpoint` names the turn's AgentCheckpoint, for Undo; it comes before the
+ * One element of a turn's output. `Done`, `Failed` and `Stopped` are terminal, and every turn ends
+ * with exactly one of them. `Checkpoint` names the turn's AgentCheckpoint, for Undo; it comes before the
  * terminal element of a turn that changed something, also when that turn failed.
  */
 export const AgentEvent = Schema.TaggedUnion({
@@ -452,7 +456,9 @@ export const AgentEvent = Schema.TaggedUnion({
   Proposal: { action: ProposedAction, cardId: Schema.optionalKey(ChatCardId), cart: Schema.optionalKey(CartPreview) },
   Checkpoint: { checkpointId: AgentCheckpointId },
   Done: {},
-  Failed: { reason: AgentFailure }
+  Failed: { reason: AgentFailure },
+  /** The Member stopped it. What was said so far is kept. */
+  Stopped: {}
 })
 export type AgentEvent = typeof AgentEvent.Type
 

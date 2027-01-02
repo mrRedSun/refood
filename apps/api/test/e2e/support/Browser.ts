@@ -1,4 +1,4 @@
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 
 export interface BrowserOptions {
   /** The app's public origin, as `PUBLIC_URL` names it. Its addresses are sent to `appAddress`. */
@@ -105,6 +105,35 @@ export const makeBrowser = (options: BrowserOptions) => {
       return { status: response.status, headers: response.headers, url: publicUrl, text: await response.text() }
     })
 
+  /**
+   * The `data:` of each server-sent event of a response, as it arrives. Ending the stream early
+   * closes the connection, as a browser that goes away does.
+   */
+  const listen = (method: string, address: string, request: RequestOptions = {}): Stream.Stream<string> =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const controller = yield* Effect.acquireRelease(
+          Effect.sync(() => new AbortController()),
+          (open) =>
+            Effect.sync(() => {
+              open.abort()
+            })
+        )
+        const response = yield* Effect.promise(() => exchange(method, address, request, controller.signal).response)
+        const { body } = response
+        if (response.status !== 200 || body === null) {
+          return yield* Effect.die(new Error(`${method} ${address} answered ${response.status.toString()}`))
+        }
+        return Stream.fromReadableStream({ evaluate: () => body, onError: (cause) => cause }).pipe(
+          Stream.orDie,
+          Stream.decodeText(),
+          Stream.splitLines,
+          Stream.filter((line) => line.startsWith("data:")),
+          Stream.map((line) => line.slice("data:".length).trim())
+        )
+      })
+    )
+
   /** One request, without following redirects. */
   const request = (method: string, address: string, request: RequestOptions = {}) => send(method, address, request)
 
@@ -129,7 +158,7 @@ export const makeBrowser = (options: BrowserOptions) => {
 
   const cookie = (name: string): Option.Option<string> => Option.fromNullishOr(jar.get(name))
 
-  return { request, navigate, cookie }
+  return { request, listen, navigate, cookie }
 }
 
 export type Browser = ReturnType<typeof makeBrowser>

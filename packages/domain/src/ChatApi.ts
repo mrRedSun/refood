@@ -16,6 +16,7 @@ import { SilpoProductId } from "./Cart.ts"
 import {
   AgentCheckpointId,
   ChatCardId,
+  ChatMessageId,
   ChatPhotoId,
   ChatThreadId,
   MealPrepId,
@@ -40,6 +41,11 @@ export const MessagePhotos = Schema.Array(ChatPhotoId).check(Schema.isMaxLength(
  * their active language. Words or a photo, at least one of them.
  */
 export const TurnPayload = Schema.Struct({
+  /**
+   * The name the client gives the message. Sent again under it, as after a lost connection, the
+   * message joins its own turn and never starts a second one. A client without one cannot do that.
+   */
+  messageId: Schema.optionalKey(ChatMessageId),
   message: Schema.Trim.check(Schema.isMaxLength(20_000)),
   photos: Schema.optionalKey(MessagePhotos),
   locale: Locale
@@ -89,17 +95,24 @@ export const ChefEvent = Schema.TaggedUnion({
 })
 export type ChefEvent = typeof ChefEvent.Type
 
+/**
+ * What following a thread gives. First whether an answer is being written: `Idle` is then all there
+ * is, and the stored messages are complete. `Running` names the message being answered, which may
+ * not be stored yet, and each `Said` is one event of its turn, from the first. A stream that ends
+ * without a terminal event was cut, or its reader may no longer read the thread.
+ */
+export const FollowEvent = Schema.TaggedUnion({
+  Idle: {},
+  Running: { messageId: ChatMessageId, message: Schema.String, photos: Schema.Array(ChatPhotoId) },
+  Said: { event: AgentEvent }
+})
+export type FollowEvent = typeof FollowEvent.Type
+
 const threadParams = { id: ChatThreadId }
 
 /** How often a stream with nothing to say writes an SSE comment, so a proxy keeps it open. */
 export const sseKeepAlive = "15 seconds"
 
-/**
- * Chat threads, the agent's turns and Ask Chef. `turn`, `apply` and `chef` answer with server-sent
- * events, one JSON element per `data:` field, and closing the response stops the work. What goes
- * wrong once a stream has started, a thread that is not the caller's included, is its `Failed`
- * element.
- */
 /** The Member has too many photos uploaded and not sent yet. */
 export class TooManyUnsentPhotos extends Schema.TaggedError<TooManyUnsentPhotos>()(
   "TooManyUnsentPhotos",
@@ -127,6 +140,11 @@ export const ChatHistoryMessage = Schema.Struct({
   changes: Schema.Array(StandingChange).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed([])),
     Schema.withConstructorDefault(Effect.succeed([]))
+  ),
+  /** Its proposals that were tapped and are being applied now. They read as applied already. */
+  applying: Schema.Array(ChatCardId).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+    Schema.withConstructorDefault(Effect.succeed([]))
   )
 })
 export type ChatHistoryMessage = typeof ChatHistoryMessage.Type
@@ -138,6 +156,13 @@ export const SavedSuggestion = Schema.Struct({
 })
 export type SavedSuggestion = typeof SavedSuggestion.Type
 
+/**
+ * Chat threads, the agent's turns and Ask Chef. `turn`, `follow`, `apply` and `chef` answer with
+ * server-sent events, one JSON element per `data:` field. A turn and an applied change belong to the
+ * server: closing the response only ends the following, and `stop` stops a turn. An Ask Chef answer
+ * is not stored, so closing its response does stop it. What goes wrong once a stream has started, a
+ * thread that is not the caller's included, is its `Failed` element.
+ */
 export class ChatGroup extends HttpApiGroup.make("chat")
   .add(
     HttpApiEndpoint.get("threads", "/threads", { success: Schema.Array(ChatThread), error: HouseholdRequired }),
@@ -170,6 +195,20 @@ export class ChatGroup extends HttpApiGroup.make("chat")
       payload: TurnPayload,
       success: HttpApiSchema.StreamSse({ data: AgentEvent, keepAlive: sseKeepAlive }),
       error: HouseholdRequired
+    }),
+    // The answer being written in a thread the caller may read, from its first event.
+    HttpApiEndpoint.get("follow", "/threads/:id/turn", {
+      params: threadParams,
+      success: HttpApiSchema.StreamSse({ data: FollowEvent, keepAlive: sseKeepAlive }),
+      error: [HouseholdRequired, ChatThreadNotFound]
+    }),
+    // Stops the answer to one message, and answers once what was said is kept. Only the thread's
+    // owner can. An answer that is over stays as it is.
+    HttpApiEndpoint.post("stop", "/threads/:id/turn/stop", {
+      params: threadParams,
+      payload: Schema.Struct({ messageId: ChatMessageId }),
+      success: HttpApiSchema.NoContent,
+      error: [HouseholdRequired, ChatThreadNotFound]
     }),
     // Applies a change the agent proposed, when the Member taps it.
     HttpApiEndpoint.post("apply", "/actions", {

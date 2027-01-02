@@ -131,6 +131,8 @@ export class Chats extends Context.Service<
             buttons: [...turn.buttons, { text: text.undo, data: `u:${checkpointId}` }]
           }),
           Done: () => turn,
+          // Only the web app can stop a turn.
+          Stopped: () => turn,
           Failed: ({ reason }): Turn => ({ ...turn, failure: Option.some(reason) })
         })
       }
