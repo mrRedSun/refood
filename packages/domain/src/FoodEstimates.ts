@@ -74,6 +74,18 @@ export const EstimatedFood = Schema.Struct({
 export type EstimatedFood = typeof EstimatedFood.Type
 
 /**
+ * A Household's own figures for a food, which a Member gave from an ingredient's detail. They count
+ * for that Household only, before the reference list and any estimate.
+ */
+export const CorrectedFood = Schema.Struct({
+  key: FoodKey,
+  /** The name as the line wrote it where the Member corrected it, for reading. */
+  name: Schema.NonEmptyString,
+  figures: FoodFigures
+})
+export type CorrectedFood = typeof CorrectedFood.Type
+
+/**
  * Whether the energy is about what 4 kcal per gram of protein and carbohydrate and 9 per gram of fat
  * give, and 100 g holds no more than 100 g of them. Fibre lowers the energy and alcohol and acids
  * raise it, so the margin is wide.
@@ -135,10 +147,10 @@ export const judgeEstimate = (answer: Option.Option<RawEstimate>): Verdict => {
   })
 }
 
-const foodOf = ({ key, name, figures }: EstimatedFood): Food =>
+const foodOf = ({ key, name, figures }: EstimatedFood, source: Food["source"] = { _tag: "Estimate" }): Food =>
   Food.make({
     id: key,
-    source: { _tag: "Estimate" },
+    source,
     per100g: figures.per100g,
     en: [name],
     uk: [name],
@@ -171,7 +183,7 @@ const completed = (match: FoodMatch, estimate: Option.Option<Food>): FoodMatch =
  * estimate only fills in a weight it lacks, or stands where the list knows no food.
  */
 export const withEstimates = (reference: FoodLookup, estimates: readonly EstimatedFood[]): FoodLookup => {
-  const byKey = new Map(estimates.map((estimate) => [estimate.key, foodOf(estimate)]))
+  const byKey = new Map(estimates.map((estimate) => [estimate.key, foodOf(estimate)] as const))
   return (line) => {
     const estimate = Option.fromUndefinedOr(byKey.get(foodSubject(line, reference).key))
     return Option.match(knownTo(reference, line), {
@@ -185,6 +197,50 @@ export const withEstimates = (reference: FoodLookup, estimates: readonly Estimat
       onSome: (match) => Option.some(completed(match, estimate))
     })
   }
+}
+
+/**
+ * `foods` with a Household's corrections before it. A corrected food is counted with the Member's
+ * figures alone; what the list knew of its edible part still applies, since the figures are for
+ * what is eaten.
+ */
+export const withCorrections = (
+  reference: FoodLookup,
+  foods: FoodLookup,
+  corrections: readonly CorrectedFood[]
+): FoodLookup => {
+  if (corrections.length === 0) {
+    return foods
+  }
+  const byKey = new Map(corrections.map((corrected) => [corrected.key, foodOf(corrected, { _tag: "Household" })]))
+  return (line) => {
+    const corrected = byKey.get(foodSubject(line, reference).key)
+    if (corrected === undefined) {
+      return foods(line)
+    }
+    const known = knownTo(reference, line)
+    return Option.some({
+      food: corrected,
+      assumed: false,
+      edibleShare: Option.flatMap(known, (match) => match.edibleShare),
+      borrowed: { piece: false, ml: false }
+    })
+  }
+}
+
+/** Why a Member's figures are not kept: a value 100 g cannot hold, or energy that does not add up. */
+export type CorrectionRefused = "impossible" | "energyMismatch"
+
+/** A Member's figures as they are kept, or why not: the same checks as an estimate. */
+export const judgeCorrection = (
+  figures: FoodFigures
+):
+  | { readonly _tag: "Accepted"; readonly figures: FoodFigures }
+  | { readonly _tag: "Refused"; readonly reason: CorrectionRefused } => {
+  const verdict = judgeEstimate(Option.some({ ...figures.per100g, ...figures }))
+  return verdict._tag === "Accepted"
+    ? { _tag: "Accepted", figures: { ...verdict.figures, negligible: figures.negligible } }
+    : { _tag: "Refused", reason: verdict.reason === "energyMismatch" ? "energyMismatch" : "impossible" }
 }
 
 /** Whether a line lacks something an estimate could give: its food, or a weight for its unit. */

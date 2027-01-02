@@ -504,7 +504,13 @@ export class ChefModelSource extends Context.Service<
 /** The foods the reference list and the kept estimates know, for the lines someone is about to read. */
 export class KnownFoods extends Context.Service<
   KnownFoods,
-  { readonly forLines: (lines: readonly NamedLine[]) => Effect.Effect<FoodLookup> }
+  {
+    /**
+     * The foods to count these lines with: the reference list and the estimates, and first the
+     * corrections of `household` when one is given.
+     */
+    readonly forLines: (lines: readonly NamedLine[], household: Option.Option<HouseholdId>) => Effect.Effect<FoodLookup>
+  }
 >()("@refood/domain/KnownFoods") {}
 
 /**

@@ -2,7 +2,10 @@ import {
   RefoodApi,
   type AlreadyInHousehold,
   type ChefModelChoice,
+  type CorrectedFood,
   type EstimatedFood,
+  type FoodFiguresRefused,
+  type FoodKey,
   type CreatedInvite,
   type HouseholdRequired,
   type SignInRequired,
@@ -41,6 +44,12 @@ export interface WebApiShape
     WhatsNewApiShape {
   /** The estimated figures of the foods in the Recipes the Member can see. */
   readonly foodEstimates: Effect.Effect<readonly EstimatedFood[], SignInRequired | HouseholdRequired | ApiUnavailable>
+  /** The Household's own figures for foods, which count before the reference list and estimates. */
+  readonly foodCorrections: Effect.Effect<readonly CorrectedFood[], SignInRequired | HouseholdRequired | ApiUnavailable>
+  readonly correctFood: (
+    food: CorrectedFood
+  ) => Effect.Effect<void, SignInRequired | HouseholdRequired | FoodFiguresRefused | ApiUnavailable>
+  readonly resetFood: (key: FoodKey) => Effect.Effect<void, SignInRequired | HouseholdRequired | ApiUnavailable>
   /** The signed-in Member, or `SignInRequired` when the session cookie is missing or expired. */
   readonly me: Effect.Effect<SignedInMember, SignInRequired | ApiUnavailable>
   readonly signOut: Effect.Effect<void, ApiUnavailable>
@@ -81,6 +90,17 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
           foodEstimates: client.foods
             .estimates()
             .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+          foodCorrections: client.foods
+            .corrections()
+            .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+          correctFood: (food) =>
+            client.foods
+              .correct({ payload: food })
+              .pipe(Effect.asVoid, Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+          resetFood: (key) =>
+            client.foods
+              .reset({ payload: { key } })
+              .pipe(Effect.asVoid, Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
           signOut: client.auth
             .signOut()
             .pipe(Effect.asVoid, Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
@@ -118,6 +138,7 @@ export const calls = {
   me: withApi((api) => api.me),
   signOut: withApi((api) => api.signOut),
   foodEstimates: withApi((api) => api.foodEstimates),
+  foodCorrections: withApi((api) => api.foodCorrections),
   currentHousehold: withApi((api) => api.currentHousehold),
   createHousehold: (name: string) => withApi((api) => api.createHousehold(name)),
   createInvite: withApi((api) => api.createInvite),
