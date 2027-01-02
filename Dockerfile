@@ -53,11 +53,14 @@ FROM web-${APP} AS web
 # pure-Python wheels from PyPI, each checked against the SHA-256 that PyPI publishes. deno, which
 # yt-dlp-ejs runs, comes from Deno's own npm packages, checked against the SHA-256 of the tarball
 # whose npm integrity (SHA-512) was verified when the pin was taken.
+# Each download starts again from scratch when the connection drops (a reset, a timeout or an error
+# answer), up to 5 more times and 10 minutes in all; the checksum after it still stops the build on
+# a file that differs. apt tries again on its own too, with Acquire::Retries.
 FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS media-tools
 ARG TARGETARCH
 ARG DENO_VERSION=2.9.10
-RUN apt-get update \
-  && apt-get install --yes --no-install-recommends ca-certificates curl unzip \
+RUN apt-get -o Acquire::Retries=5 update \
+  && apt-get -o Acquire::Retries=5 install --yes --no-install-recommends ca-certificates curl unzip \
   && rm -rf /var/lib/apt/lists/*
 RUN <<'EOF'
 set -eu
@@ -67,8 +70,9 @@ case "$TARGETARCH" in
   *) echo "No pinned deno for $TARGETARCH" >&2; exit 1 ;;
 esac
 mkdir -p /tools/bin /tmp/deno
-curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --output /tmp/deno.tgz \
-  "https://registry.npmjs.org/@deno/$package/-/$package-$DENO_VERSION.tgz"
+curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+  --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 --max-time 300 --retry-max-time 600 \
+  --output /tmp/deno.tgz "https://registry.npmjs.org/@deno/$package/-/$package-$DENO_VERSION.tgz"
 echo "$sha256  /tmp/deno.tgz" | sha256sum --check --strict -
 tar -xzf /tmp/deno.tgz -C /tmp/deno package/deno
 install -m 0755 /tmp/deno/package/deno /tools/bin/deno
@@ -80,7 +84,9 @@ mkdir -p /tools/yt-dlp /tmp/wheels
 cd /tmp/wheels
 while read -r sha256 url; do
   file="${url##*/}"
-  curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --output "$file" "$url"
+  curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+    --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 --max-time 300 --retry-max-time 600 \
+    --output "$file" "$url"
   echo "$sha256  $file" | sha256sum --check --strict -
   unzip -q "$file" -d /tools/yt-dlp
 done <<'WHEELS'
@@ -102,8 +108,8 @@ ARG APP
 # drops a version once its security update ships, so this step then fails until the pin moves.
 ARG FFMPEG_VERSION=7:5.1.9-0+deb12u1
 ARG PYTHON3_VERSION=3.11.2-1+b1
-RUN apt-get update \
-  && apt-get install --yes --no-install-recommends "ffmpeg=$FFMPEG_VERSION" "python3=$PYTHON3_VERSION" \
+RUN apt-get -o Acquire::Retries=5 update \
+  && apt-get -o Acquire::Retries=5 install --yes --no-install-recommends "ffmpeg=$FFMPEG_VERSION" "python3=$PYTHON3_VERSION" \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=media-tools /tools/bin/deno /usr/local/bin/deno
 COPY --from=media-tools /tools/yt-dlp /opt/yt-dlp
