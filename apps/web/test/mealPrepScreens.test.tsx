@@ -156,6 +156,7 @@ describe.each([
       expect(router.state.location.pathname).toBe("/plan")
     })
     expect(server.state.finished[0]?.dishes.map(({ dish }) => dish)).toEqual([1])
+    expect(await screen.findByText(/^Ended early/u)).toBeDefined()
 
     await act(() => router.navigate({ to: page }))
     expect(await screen.findByText(/Not made: Lentil soup/u)).toBeDefined()

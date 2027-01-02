@@ -244,6 +244,23 @@ export const PlanDesktop = ({ plan }: { readonly plan: PlanView }) => {
   // The week has the window to itself unless it is wide enough for both, or shopping was asked for.
   const panel = chosen ?? (vast || plan.view === "shopping")
   const [batching, setBatching] = useState(false)
+  // Named by their icons alone until the window is wide enough for the words.
+  const weekActions = [
+    {
+      icon: Copy,
+      label: t.plan.copyWeek,
+      act: () => {
+        plan.setCopying(true)
+      }
+    },
+    {
+      icon: CookingPot,
+      label: t.plan.batchAdd,
+      act: () => {
+        setBatching(true)
+      }
+    }
+  ]
   const { week, thisWeek, view, show } = plan
 
   return (
@@ -276,24 +293,15 @@ export const PlanDesktop = ({ plan }: { readonly plan: PlanView }) => {
             >
               {t.mealPrep.title}
             </Button>
-            <Button
-              variant="ghost"
-              icon={Copy}
-              onClick={() => {
-                plan.setCopying(true)
-              }}
-            >
-              {t.plan.copyWeek}
-            </Button>
-            <Button
-              variant="ghost"
-              icon={CookingPot}
-              onClick={() => {
-                setBatching(true)
-              }}
-            >
-              {t.plan.batchAdd}
-            </Button>
+            {weekActions.map(({ icon, label, act }) =>
+              vast ? (
+                <Button key={label} variant="ghost" icon={icon} onClick={act}>
+                  {label}
+                </Button>
+              ) : (
+                <IconButton key={label} icon={icon} label={label} onClick={act} />
+              )
+            )}
             {panel ? null : (
               <Button
                 variant="secondary"

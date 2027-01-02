@@ -198,7 +198,7 @@ const Away = ({
       <footer
         data-dock=""
         className={cx(
-          "sticky bottom-0 mt-6 flex border-t border-border bg-surface pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]",
+          "notice-motion sticky bottom-[calc(var(--pill-room,0px)+var(--notice-room,0px))] z-10 mt-6 flex border-t border-border bg-surface pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]",
           gutter
         )}
       >

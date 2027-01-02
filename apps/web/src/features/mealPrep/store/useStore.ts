@@ -38,7 +38,7 @@ export const useStore = (view: MealPrepView, onFinishing: (on: boolean) => void)
 
   const said = (leftOut: readonly LeftOutMeal[]): string => {
     const lines = leftOut.map(({ dish, reason }) => words.leftOut[reason](mealPrep.content.dishes[dish]?.name ?? ""))
-    return [words.finished, ...new Set(lines)].join(" ")
+    return [left.length === 0 ? words.finished : words.endedEarly, ...new Set(lines)].join(" ")
   }
 
   const finish = () => {

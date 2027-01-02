@@ -256,7 +256,7 @@ const Upright = ({ cook, step, onLeave }: StageProps) => (
       <Actions cook={cook} step={step} distance="counter" />
       <StepSigns step={step} />
       <div className="mt-auto border-t border-border pt-6 empty:hidden">
-        <ComingUp cook={cook} count={4} />
+        <ComingUp cook={cook} count={4} distance="counter" />
       </div>
     </main>
     <footer className="flex gap-3 border-t border-border bg-surface px-8 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">

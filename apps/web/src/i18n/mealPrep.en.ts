@@ -73,7 +73,7 @@ export const mealPrepEn: MealPrepStrings = {
   allSteps: "All steps",
   everything: "All ingredients",
   cookingNow: "Cooking by itself",
-  nothingOn: "Nothing is on the heat yet.",
+  nothingOn: "Nothing is on the heat.",
   comingUp: "Coming up",
   inMinutes: (minutes) => `in ${String(minutes)} min`,
   minutes: (minutes) => `${String(minutes)} min`,
@@ -117,6 +117,7 @@ export const mealPrepEn: MealPrepStrings = {
     `Not put away: ${dishes}. The plan keeps them as not cooked, and you can continue later.`,
   finishKeep: "Not yet",
   finished: "Meal prep finished. The plan knows what is ready.",
+  endedEarly: "Ended early. You can continue it from your meal preps.",
   leftOut: {
     removed: (dish) => `${dish}: a meal is no longer planned, so its food is free in the Pantry.`,
     otherRecipe: (dish) => `${dish}: a meal has another recipe now, so its food is free in the Pantry.`,

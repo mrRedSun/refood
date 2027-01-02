@@ -93,7 +93,16 @@ export const ClockRow = ({ cook, distance }: { readonly cook: Cook; readonly dis
 }
 
 /** What will ask for the cook, in order: steps, and in bold what will be ready by then. */
-export const ComingUp = ({ cook, count }: { readonly cook: Cook; readonly count: number }) => {
+export const ComingUp = ({
+  cook,
+  count,
+  distance
+}: {
+  readonly cook: Cook
+  readonly count: number
+  readonly distance: Distance
+}) => {
+  const size = distance === "far" ? "text-body xl:text-title xl:font-normal" : "text-body"
   const { t } = useI18n()
   const foods = useFoodsLine()
   const coming = cook.ahead.coming.slice(0, count)
@@ -107,18 +116,18 @@ export const ComingUp = ({ cook, count }: { readonly cook: Cook; readonly count:
             key={entry._tag === "Step" ? `step:${String(entry.index)}` : `ends:${String(entry.cooking.step)}`}
             className="col-span-2 grid grid-cols-subgrid items-baseline"
           >
-            <span className="text-right text-body text-text-muted tabular-nums">
+            <span className={cx("text-right text-text-muted tabular-nums", size)}>
               {t.mealPrep.inMinutes(Math.max(1, Math.round(entry.inMinutes)))}
             </span>
             {entry._tag === "Step" ? (
-              <span className="min-w-0 text-body text-text">
+              <span className={cx("min-w-0 text-text", size)}>
                 {entry.step.title}
                 {entry === nextStep ? (
                   <span className="block text-callout text-text-muted">{foods(entry.step)}</span>
                 ) : null}
               </span>
             ) : (
-              <span className="min-w-0 text-body font-semibold text-text">
+              <span className={cx("min-w-0 text-text", size, "font-semibold xl:font-semibold")}>
                 <Icon icon={Timer} size={18} className="mr-1.5 inline align-[-0.2em] text-accent" />
                 {cueOf(entry.cooking.timer)}
               </span>
@@ -145,7 +154,7 @@ export const Rail = ({ cook }: { readonly cook: Cook }) => {
           <Clock key={entry.step} cook={cook} entry={entry} distance="far" />
         ))}
       </section>
-      <ComingUp cook={cook} count={5} />
+      <ComingUp cook={cook} count={5} distance="far" />
     </aside>
   )
 }

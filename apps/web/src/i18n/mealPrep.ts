@@ -115,6 +115,7 @@ export interface MealPrepStrings {
   readonly finishEarlyText: (dishes: string) => string
   readonly finishKeep: string
   readonly finished: string
+  readonly endedEarly: string
   readonly leftOut: Readonly<Record<LeftOutReason, (dish: string) => string>>
   readonly finishFailed: string
   readonly pantryFull: string

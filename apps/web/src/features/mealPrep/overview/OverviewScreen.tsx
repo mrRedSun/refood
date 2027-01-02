@@ -154,7 +154,10 @@ const Narrow = ({ overview, view, upright }: ArrangementProps & { readonly uprig
       </div>
       <div
         data-dock=""
-        className={cx("sticky bottom-0 bg-bg pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]", gutter)}
+        className={cx(
+          "notice-motion sticky bottom-[calc(var(--pill-room,0px)+var(--notice-room,0px))] z-10 bg-bg pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]",
+          gutter
+        )}
       >
         <BigAction label={next.label} icon={next.icon} disabled={overview.busy} onPress={next.run} className="w-full" />
       </div>

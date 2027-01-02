@@ -149,7 +149,7 @@ export const Rhythm = ({ view }: { readonly view: MealPrepView }) => {
       <div>
         <p className="text-hero text-text">{minutes(totalMinutes)}</p>
         <p className="text-callout text-text-muted">
-          {t.mealPrep.handsOn(minutes(handsOnMinutes), minutes(storingMinutes))}
+          {t.mealPrep.handsOn(minutes(handsOnMinutes - storingMinutes), minutes(storingMinutes))}
         </p>
       </div>
       <div className="grid grid-cols-[fit-content(45%)_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-callout text-text">
