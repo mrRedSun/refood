@@ -48,7 +48,7 @@ export const DayStrip = ({
               <motion.span
                 {...(reduced ? {} : { layoutId: mark })}
                 transition={transition}
-                className="glass-rim absolute inset-0 rounded-control bg-selected shadow-card"
+                className="selected-mark absolute inset-0 rounded-control shadow-card"
               />
             ) : null}
             <span aria-hidden="true" className="relative text-caption leading-tight first-letter:uppercase">

@@ -106,6 +106,55 @@ describe("theme tokens", () => {
     })
   })
 
+  describe.each(themeNames)("%s small controls", (name) => {
+    const { colors, backdrop } = themes[name]
+    // A control lies on the picture, at its darkest or its brightest, or on a card over it.
+    const pictures = [backdrop.darkest, backdrop.brightest]
+    const cards = pictures.map((shade) => composite(colors.surface, shade) ?? shade)
+    const grounds = [...pictures, ...cards]
+    const on = (fill: string, ground: string): string => composite(fill, ground) ?? fill
+    const ratio = (a: string, b: string): number => contrastRatio(a, b) ?? 0
+    /** A colour at half its strength, as a disabled control draws it. */
+    const half = (hex: string): string => {
+      const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16))
+      return `rgb(${String(r)} ${String(g)} ${String(b)} / 0.5)`
+    }
+
+    it.each(grounds)("tells a selected chip from one that is not, over %s", (ground) => {
+      expect(ratio(colors.primary, on(colors.surface, ground))).toBeGreaterThanOrEqual(3)
+    })
+
+    it.each(grounds)("outlines a chip and a field against their own fill, over %s", (ground) => {
+      expect(ratio(colors["border-strong"], on(colors.surface, ground))).toBeGreaterThanOrEqual(3)
+    })
+
+    // The outline stands between the pick and the track, so it shows against one or the other.
+    it.each(grounds)("outlines the pick in a row of choices, over %s", (ground) => {
+      const track = on(colors["surface-muted"], ground)
+      const seen = Math.max(ratio(colors["border-strong"], track), ratio(colors["border-strong"], colors.selected))
+      expect(seen).toBeGreaterThanOrEqual(3)
+    })
+
+    it.each(cards)("shows a switch on a card, and its knob on either track, over %s", (card) => {
+      expect(ratio(colors["border-strong"], card)).toBeGreaterThanOrEqual(3)
+      expect(ratio(colors.accent, card)).toBeGreaterThanOrEqual(3)
+      expect(ratio(colors.selected, colors["border-strong"])).toBeGreaterThanOrEqual(3)
+      expect(ratio(colors.selected, colors.accent)).toBeGreaterThanOrEqual(3)
+    })
+
+    // Disabled may stay under the limits for text, but its label must still be seen.
+    it.each(cards)("keeps a disabled label seen on a card, over %s", (card) => {
+      const fill = on(colors.surface, card)
+      expect(ratio(on(half(colors.text), fill), fill)).toBeGreaterThanOrEqual(3)
+    })
+  })
+
+  it("draws the pick in a row of choices with the strong outline", () => {
+    expect(styles).toMatch(
+      /@utility selected-mark \{[^}]*border: 1px solid var\(--rf-color-border-strong\);[^}]*var\(--rf-color-selected\)/u
+    )
+  })
+
   // A label or a button on a photo carries white text and icons, over whatever the photo is.
   it.each(["#ffffff", "#000000", "#808080"])("reads on-photo on photo-button over a %s photo", (photo) => {
     const seen = composite(photoColors["photo-button"], photo) ?? ""

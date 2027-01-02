@@ -59,7 +59,7 @@ export const TabBar = <Id extends string>({ items, active, onSelect, label, clas
                     aria-hidden="true"
                     layoutId={layoutId}
                     transition={transition}
-                    className="absolute inset-0 rounded-tall bg-selected shadow-raised"
+                    className="selected-mark absolute inset-0 rounded-tall shadow-raised"
                   />
                 ) : null}
                 <motion.span
