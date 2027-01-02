@@ -18,6 +18,7 @@ import { SilpoSection } from "../features/silpo/SilpoSection.tsx"
 import { useWhatsNew } from "../features/whatsNew/WhatsNewContext.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { Appearance } from "../profile/Appearance.tsx"
+import { ChefSection } from "../profile/ChefSection.tsx"
 import { householdSection, type HouseholdSection as Section } from "../profile/household.ts"
 import { HouseholdSection } from "../profile/HouseholdSection.tsx"
 import { KitchenNotesSection } from "../profile/KitchenNotesSection.tsx"
@@ -129,9 +130,10 @@ export const ProfileTab = () => {
         household.replace(Option.some(view))
       }}
     />,
-    // Notes belong to a Household, so there are none to ask for before there is one.
+    // Notes belong to a Household, so there are none to ask for before there is one. The chef's model
+    // is asked for only then too, and draws nothing unless this Household runs the server.
     ...(section._tag === "Ready"
-      ? [<KitchenNotesSection key="notes" members={section.view.members} me={member.id} />]
+      ? [<KitchenNotesSection key="notes" members={section.view.members} me={member.id} />, <ChefSection key="chef" />]
       : []),
     <SilpoSection key="silpo" me={member.id} />,
     <ConnectionsSection key="connections" />
@@ -156,7 +158,7 @@ export const ProfileTab = () => {
           {/* Sections flow into as many columns as the window has room for. */}
           <div className="columns-2 gap-6 2xl:columns-3 min-[137.5rem]:columns-4">
             {[<div key="identity">{identity}</div>, ...sections].map((part) => (
-              <div key={part.key} className="mb-6 break-inside-avoid">
+              <div key={part.key} className="mb-6 break-inside-avoid empty:hidden">
                 {part}
               </div>
             ))}

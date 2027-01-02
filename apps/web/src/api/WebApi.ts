@@ -1,6 +1,7 @@
 import {
   RefoodApi,
   type AlreadyInHousehold,
+  type ChefModelChoice,
   type EstimatedFood,
   type CreatedInvite,
   type HouseholdRequired,
@@ -14,6 +15,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { avatarApi, type AvatarApiShape } from "./avatarApi.ts"
 import { chatApi, type ChatApiShape } from "./chatApi.ts"
+import { chefModelApi, type ChefModelApiShape } from "./chefModelApi.ts"
 import { connectionsApi, type ConnectionsApiShape } from "./connectionsApi.ts"
 import { ApiUnavailable, callTimeout, transportFailures } from "./errors.ts"
 import { kitchenNotesApi, type KitchenNotesApiShape } from "./kitchenNotesApi.ts"
@@ -30,6 +32,7 @@ export interface WebApiShape
   extends
     AvatarApiShape,
     ChatApiShape,
+    ChefModelApiShape,
     ConnectionsApiShape,
     KitchenNotesApiShape,
     PantryApiShape,
@@ -67,6 +70,7 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
         return WebApi.of({
           ...avatarApi(client),
           ...chatApi(client),
+          ...chefModelApi(client),
           ...connectionsApi(client),
           ...kitchenNotesApi(client),
           ...pantryApi(client),
@@ -117,6 +121,9 @@ export const calls = {
   currentHousehold: withApi((api) => api.currentHousehold),
   createHousehold: (name: string) => withApi((api) => api.createHousehold(name)),
   createInvite: withApi((api) => api.createInvite),
+  chefModel: withApi((api) => api.chefModel),
+  chooseChefModel: (choice: ChefModelChoice) => withApi((api) => api.chooseChefModel(choice)),
+  resetChefModel: withApi((api) => api.resetChefModel),
   uploadPicture: (bytes: Uint8Array) => withApi((api) => api.uploadPicture(bytes)),
   threads: withApi((api) => api.threads),
   createThread: withApi((api) => api.createThread),

@@ -65,7 +65,7 @@ Chat turns can be answered by Claude instead of the `MODEL_*` endpoint, which st
 | `REFOOD_CHEF_ENGINE` | `claude-agent-sdk`. Unset or `opencode` keeps the chat on `MODEL_*`. |
 | `REFOOD_CLAUDE_API_KEY` or `REFOOD_CLAUDE_API_KEY_FILE` | An Anthropic API key, or the token of your gateway. One credential serves every Member, so it must be one whose terms allow that: a personal subscription plan does not. A file has to be mounted into both the api and the bot, readable by the `node` user; the variable wins when both are set. |
 | `REFOOD_CLAUDE_BASE_URL` | Optional: a gateway that speaks Anthropic's Messages API. It must use `https` (`http` only for localhost). For a gateway with its own certificate authority, mount the certificate and name it in `NODE_EXTRA_CA_CERTS`. |
-| `REFOOD_CLAUDE_MODEL`, `REFOOD_CLAUDE_EFFORT` | Optional: `claude-sonnet-5-6` and `medium` when unset. |
+| `REFOOD_CLAUDE_MODEL`, `REFOOD_CLAUDE_EFFORT` | Optional: `claude-sonnet-5-6` and `medium` when unset. The effort is `low`, `medium`, `high` or `xhigh`. Members of the instance's oldest Household can choose another model and effort in Profile, which then holds until they return to these. |
 
 The images carry the Claude Code binary that the SDK runs (about 310 MB of each image). Each answer in progress is a process of its own, and one server process runs at most four. Against a stand-in model they added about 135 MB of memory for one answer and 225 MB for four, with about 8 threads each, so plan for that on the host, for the api and the bot alike.
 

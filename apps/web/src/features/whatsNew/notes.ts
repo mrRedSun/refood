@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "new",
+    "chef-model",
+    "If you run the server, pick the chef's Claude model and how hard it thinks, under Chef in Profile.",
+    "Якщо сервер ваш, виберіть у профілі в розділі «Шеф» модель Claude і наскільки ретельно вона думає."
+  ),
+  note(
+    "2027-01-02",
+    "new",
     "replaced-suggestions",
     "When the chef changes a dish you asked about, the old version folds into one line, so it's clear which suggestions count.",
     "Коли шеф змінює страву на ваше прохання, стара версія згортається в один рядок, і видно, які пропозиції актуальні."

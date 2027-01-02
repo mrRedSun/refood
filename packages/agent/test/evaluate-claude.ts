@@ -10,8 +10,9 @@
 //
 // EVAL_EFFORTS (default "medium,high") names the efforts to compare, and EVAL_AT_ONCE (default 2)
 // how many carts run together. Linux only: memory is read from /proc.
+import { ClaudeEffort } from "@refood/domain"
 import { Config, ConfigProvider, Effect, FileSystem, Layer, Schema } from "effect"
-import { ChefEngineSettings, ClaudeCode, ClaudeEffort } from "../src/index.ts"
+import { ChefEngineSettings, ClaudeCode } from "../src/index.ts"
 import { evaluateEfforts } from "./support/claudeEvaluation.ts"
 
 const program = Effect.gen(function* () {

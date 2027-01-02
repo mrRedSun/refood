@@ -1,10 +1,9 @@
+import { ClaudeEffort } from "@refood/domain"
 import { Config, Context, Effect, FileSystem, Layer, Option, Redacted, Schema } from "effect"
 
 // Which engine answers chat turns, and how Claude is reached. Read from the environment once at
-// start. Only the chat is affected: every other model call stays on the `MODEL_*` endpoint.
-
-export const ClaudeEffort = Schema.Literals(["medium", "high", "xhigh"])
-export type ClaudeEffort = typeof ClaudeEffort.Type
+// start; the app's settings may then choose another model and effort (`ChefModelSource`). Only the
+// chat is affected: every other model call stays on the `MODEL_*` endpoint.
 
 export const defaultClaudeModel = "claude-sonnet-5-6"
 export const defaultClaudeEffort: ClaudeEffort = "medium"
