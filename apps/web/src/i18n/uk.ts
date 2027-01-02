@@ -659,6 +659,8 @@ export const uk: Dictionary = {
     countedWith: (name) => `Пораховано разом із «${name}»`,
     outOfStock: "Немає в наявності",
     total: (uah) => `Приблизно ${formatMoney("uk", uah)}`,
+    unpriced: (count) =>
+      `Без ціни від Сільпо, не враховано: ${countOf("uk", count, { one: "товар", few: "товари", many: "товарів", other: "товару" })}`,
     price: (uah, unit) => `${formatMoney("uk", uah)} / ${unit}`,
     synced: (added) => `Кошик Сільпо: +${String(added)}`,
     quantityChange: (from, to) => `Кількість: було ${from}, стало ${to}`,

@@ -295,6 +295,57 @@ describe("shopping", () => {
     expect(await screen.findAllByText(/prices and stock are for the next possible delivery/)).toHaveLength(1)
   })
 
+  it("says how many chosen products have no price, and counts only the others", async () => {
+    const user = userEvent.setup()
+    const lines = [
+      [planIds.milk, "Milk", 42],
+      [planIds.slot, "Flour", 38.5],
+      [planIds.plan, "Saffron", 0]
+    ] as const
+    const priced = Schema.decodeUnknownSync(Schema.Array(ItemMatch))(
+      lines.map(([itemId, title, price]) => ({
+        itemId,
+        candidates: [{ productId: title.toLowerCase(), title, price, unit: "pcs", inStock: true }],
+        suggestion: { productId: title.toLowerCase(), quantity: 1, substituted: false }
+      }))
+    )
+    const list = shoppingList()
+    const [milk] = list.items
+    if (milk === undefined) throw new Error("no line")
+    const items = lines.map(([id, name]) => ({ ...milk, id: ShoppingListItemId.make(id), name }))
+    renderApp(view, {
+      api: fakeApi({
+        currentList: Effect.succeed(Option.some({ ...list, items })),
+        matchList: () => Effect.succeed(priced)
+      })
+    })
+    await user.click(await screen.findByRole("button", { name: "Find products" }))
+
+    expect(await screen.findByText(/About UAH.80\.50/u)).toBeDefined()
+    expect(screen.getByText("1 product has no price from Silpo and isn’t counted")).toBeDefined()
+  })
+
+  it("adds nothing to the total when every price is known", async () => {
+    const user = userEvent.setup()
+    const priced = Schema.decodeUnknownSync(Schema.Array(ItemMatch))([
+      {
+        itemId: planIds.milk,
+        candidates: [{ productId: "plain", title: "Plain milk", price: 42, unit: "l", inStock: true }],
+        suggestion: { productId: "plain", quantity: 1, substituted: false }
+      }
+    ])
+    renderApp(view, {
+      api: fakeApi({
+        currentList: Effect.succeed(Option.some(shoppingList())),
+        matchList: () => Effect.succeed(priced)
+      })
+    })
+    await user.click(await screen.findByRole("button", { name: "Find products" }))
+
+    expect(await screen.findByText(/About UAH.42\.00/u)).toBeDefined()
+    expect(screen.queryByText(/no price from Silpo/u)).toBeNull()
+  })
+
   it("reviews what was bought and adds what is kept to the Pantry", async () => {
     const user = userEvent.setup()
     const base = shoppingList(true, 4)

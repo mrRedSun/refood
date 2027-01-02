@@ -32,7 +32,7 @@ describe("matchedItems", () => {
     const { items } = shoppingList()
     const suggested = matchedItems(items, matches, new Map())
     expect(suggested[0]?.substituted).toBe(true)
-    expect(estimatedTotal(suggested)).toBe(85)
+    expect(estimatedTotal(suggested)).toEqual({ uah: 85, unpriced: 0 })
     expect(cartLines(suggested)).toEqual([{ itemId: planIds.milk, productId: "plain", quantity: 2 }])
   })
 
@@ -86,7 +86,7 @@ describe("matchedItems", () => {
     expect(matched.map((entry) => entry.choice._tag)).toEqual(["Counted", "CountedWith"])
     // The api adds up the lines it is sent, so one product is sent once.
     expect(cartLines(matched)).toEqual([{ itemId: planIds.milk, productId: "oil", quantity: bottles }])
-    expect(estimatedTotal(matched)).toBe(50 * bottles)
+    expect(estimatedTotal(matched)).toEqual({ uah: 50 * bottles, unpriced: 0 })
   })
 
   it("chooses nothing that was not judged until the Member picks", () => {
@@ -101,7 +101,7 @@ describe("matchedItems", () => {
     ])
     const matched = matchedItems(items, unjudged, new Map())
     expect(cartLines(matched)).toEqual([])
-    expect(estimatedTotal(matched)).toBe(0)
+    expect(estimatedTotal(matched)).toEqual({ uah: 0, unpriced: 0 })
     const picked = new Map(items.map((item) => [item.id, SilpoProductId.make("soap")]))
     expect(cartLines(matchedItems(items, unjudged, picked))).toHaveLength(1)
   })

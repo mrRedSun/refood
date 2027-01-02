@@ -2,6 +2,8 @@ import {
   type CartDiff,
   type CartLine,
   type ItemMatch,
+  lineCost,
+  offerOfCandidate,
   productQuantities,
   type ShoppingListItem,
   type ShoppingListItemId,
@@ -138,8 +140,26 @@ export const cartLines = (matched: readonly Matched[]): readonly CartLine[] =>
     ]
   })
 
-export const estimatedTotal = (matched: readonly Matched[]): number =>
-  matched.reduce((sum, { choice }) => sum + (choice._tag === "Counted" ? choice.product.price * choice.quantity : 0), 0)
+/** What the chosen products would cost, and how many of them have no known price, so the sum is short. */
+export interface ShoppingEstimate {
+  readonly uah: number
+  readonly unpriced: number
+}
+
+/** The sum as the chat's cart counts it, in kopiykas, and the products it could not count. */
+export const estimatedTotal = (matched: readonly Matched[]): ShoppingEstimate => {
+  const { kopiykas, unpriced } = matched.reduce(
+    (sum, { choice }) =>
+      choice._tag !== "Counted"
+        ? sum
+        : Option.match(lineCost(offerOfCandidate(choice.product), choice.quantity), {
+            onNone: () => ({ ...sum, unpriced: sum.unpriced + 1 }),
+            onSome: (cost) => ({ ...sum, kopiykas: sum.kopiykas + cost.kopiykas })
+          }),
+    { kopiykas: 0, unpriced: 0 }
+  )
+  return { uah: kopiykas / 100, unpriced }
+}
 
 export interface DiffLine {
   readonly productId: SilpoProductId
