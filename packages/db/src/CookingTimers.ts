@@ -48,6 +48,9 @@ const MealPrepRow = Schema.Struct({
 const decodeBrowserRows = Schema.decodeUnknownEffect(Schema.Array(BrowserRow))
 const decodeMealPrepRows = Schema.decodeUnknownEffect(Schema.Array(MealPrepRow))
 
+/** More places than one browser keeps timers in before the purge forgets the old ones. */
+const mostSources = 200
+
 /**
  * When cooking timers end, for the notices of it. `report` acts on a session, which names the Member.
  * `takeEnded` is the api's own job over every Household, so it takes no `HouseholdScope`. The ends of
@@ -90,7 +93,9 @@ export const CookingTimerRepositoryLive = Layer.effect(
               // The row stays locked to the end, so two reports of one place take turns.
               const newest = yield* sql`
                 INSERT INTO timer_reports AS r (session_hash, source, revision, reported_at)
-                VALUES (${sessionHash}, ${source}, ${revision}, ${at})
+                SELECT ${sessionHash}, ${source}, ${revision}, ${at}
+                WHERE EXISTS (SELECT 1 FROM timer_reports WHERE session_hash = ${sessionHash} AND source = ${source})
+                  OR (SELECT count(*) FROM timer_reports WHERE session_hash = ${sessionHash}) < ${mostSources}
                 ON CONFLICT (session_hash, source) DO UPDATE SET
                   revision = excluded.revision, reported_at = excluded.reported_at
                 WHERE r.revision < excluded.revision

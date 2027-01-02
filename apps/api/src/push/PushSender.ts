@@ -10,6 +10,8 @@ export interface PushMessage {
   readonly notice: (locale: Locale) => PushNotice
   /** How long a push service holds it for a device that is out of reach. After that nobody is told. */
   readonly keepFor: Duration.Duration
+  /** Sessions whose browser knows it already, by their token's hash. */
+  readonly except?: readonly string[]
 }
 
 /** How one browser's push ended. Only these words are logged, never an address. */
@@ -92,7 +94,7 @@ export class PushSender extends Context.Service<
 
       const send = Effect.fn("PushSender.send")(
         function* (memberId: MemberId, message: PushMessage) {
-          const browsers = yield* subscriptions.of(memberId)
+          const browsers = yield* subscriptions.of(memberId, message.except)
           const deliveries = yield* Effect.forEach(browsers, (browser) => deliver(browser, message), { concurrency: 4 })
           const failures = deliveries.filter((delivery) => delivery !== "delivered" && delivery !== "gone")
           if (failures.length > 0) {

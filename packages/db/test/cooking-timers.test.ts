@@ -189,6 +189,20 @@ describe.skipIf(!hasTestDatabase)("a browser's cooking timers", () => {
       })
     )
 
+    it.effect("are kept for a limited number of places in one browser", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* signedIn("many")
+        yield* sql`
+          INSERT INTO timer_reports SELECT 'many', 'recipe-' || n, 1, now() FROM generate_series(1, 200) n
+        `
+        yield* says("many", 1, { new: 60 })
+        yield* says("many", 2, { known: 60 }, { source: "recipe-7" })
+        yield* TestClock.adjust("65 seconds")
+        assert.deepStrictEqual(yield* told, ["known"])
+      })
+    )
+
     it.effect("end with the session: signed out, expired, unknown, or when the Member leaves", () =>
       Effect.gen(function* () {
         const sessions = yield* SessionRepository

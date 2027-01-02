@@ -76,6 +76,9 @@ const NoSilpo = Layer.succeed(
 /** Shorter than in production, so a suite that waits for silence does not wait long. */
 export const seenWithin = Duration.seconds(1)
 
+/** As above, for the browsers that rang a timer. */
+export const rangWithin = Duration.seconds(1)
+
 const NoPush = Layer.succeed(
   HttpClient.HttpClient,
   HttpClient.make(() => Effect.die(new Error("Push services are not part of this suite")))
@@ -123,7 +126,8 @@ export const startApp = Effect.fnUntraced(function* (options: AppOptions = {}) {
     photoHttp: NoPhotoSources,
     probeHttp: AnsweredProbes,
     pushHttp: options.push?.http ?? NoPush,
-    seenWithin
+    seenWithin,
+    rangWithin
   }).pipe(
     Layer.provide(
       ConfigProvider.layer(
