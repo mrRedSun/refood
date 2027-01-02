@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { act, cleanup, screen, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
+import { Deferred, Effect } from "effect"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { nextFrame } from "../src/app/transitions/running.ts"
 import { renderApp } from "./harness.tsx"
-import { fakeKitchen, recipeIds } from "./kitchen.ts"
+import { fakeKitchen, recipeIds, syrnyky } from "./kitchen.ts"
 import { setupViewTests } from "./setup.ts"
 
 const bell = vi.hoisted(() => ({ prime: vi.fn(), ring: vi.fn(), close: vi.fn() }))
@@ -20,14 +22,14 @@ beforeEach(() => {
   vi.spyOn(Date, "now").mockImplementation(() => clock.now)
 })
 
-const open = (path: string) => ({ user: userEvent.setup(), ...renderApp(path, { kitchen: fakeKitchen() }) })
+const open = (path: string, kitchen = fakeKitchen()) => ({ user: userEvent.setup(), ...renderApp(path, { kitchen }) })
 const cookPath = (id: string) => `/recipes/${id}/cook`
 const pill = () => screen.findByRole("button", { name: /Back to cooking/u })
 const noPill = () => screen.queryByRole("button", { name: /Back to cooking/u })
 
 /** Goes to step 2, starts its 5 minute timer and minimises. */
-const leaveCooking = async () => {
-  const app = open(cookPath(recipeIds.syrnyky))
+const leaveCooking = async (kitchen = fakeKitchen()) => {
+  const app = open(cookPath(recipeIds.syrnyky), kitchen)
   await app.user.click(await screen.findByRole("button", { name: "Next step" }))
   await app.user.click(screen.getByRole("button", { name: "Start a timer for 5 min" }))
   await app.user.click(screen.getByRole("button", { name: "Minimise" }))
@@ -81,8 +83,32 @@ describe("cooking left running", () => {
   it("offers to continue or start over on the Recipe's page", async () => {
     const { user, router } = await leaveCooking()
     await act(() => router.navigate({ to: "/recipes/$recipeId", params: { recipeId: recipeIds.syrnyky } }))
-    expect(await screen.findByRole("button", { name: "Continue" })).toBeDefined()
+    // The preview has these buttons too, and loses them when the Recipe is read: wait for the menu.
+    await screen.findByRole("button", { name: "More" })
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDefined()
     await user.click(screen.getByRole("button", { name: "Start over" }))
+    expect(await screen.findByText("Step 1 of 3")).toBeDefined()
+  })
+
+  it("takes a press that was down when the Recipe was read", async () => {
+    const read = Deferred.makeUnsafe<null>()
+    const held = { reads: false }
+    const { user, router } = await leaveCooking(
+      fakeKitchen({
+        recipes: {
+          get: () =>
+            Effect.suspend(() => (held.reads ? Deferred.await(read) : Effect.succeed(null))).pipe(Effect.as(syrnyky))
+        }
+      })
+    )
+    held.reads = true
+    await act(() => router.navigate({ to: "/recipes/$recipeId", params: { recipeId: recipeIds.syrnyky } }))
+    const startOver = screen.getByRole("button", { name: "Start over" })
+    await user.pointer({ keys: "[MouseLeft>]", target: startOver })
+    await act(() => Effect.runPromise(Deferred.succeed(read, null)))
+    // Longer than the page waits before it replaces the preview.
+    await act(() => nextFrame().then(nextFrame).then(nextFrame).then(nextFrame))
+    await user.pointer({ keys: "[/MouseLeft]", target: startOver })
     expect(await screen.findByText("Step 1 of 3")).toBeDefined()
   })
 

@@ -18,6 +18,7 @@ import { useLookForPhotos } from "../../../api/useLookForPhotos.ts"
 import { useRemote } from "../../../api/useRemote.ts"
 import { useLayout } from "../../../app/layout.tsx"
 import { useKept, type Preview } from "../../../app/transitions/kept.tsx"
+import { useHeldPress } from "../../../app/transitions/useHeldPress.ts"
 import { useSettled } from "../../../app/transitions/useSettled.ts"
 import { EmptyState } from "../../../components/EmptyState.tsx"
 import { DesktopScreen, Toolbar } from "../../../components/Toolbar.tsx"
@@ -90,8 +91,11 @@ const Previewed = ({
   servings,
   back,
   onCook,
-  underway
+  underway,
+  onPress
 }: {
+  /** A pointer went down on the page, which must then stay until its click. */
+  readonly onPress: () => void
   /** Given as on the saved page, so the buttons say and do the same while it loads. */
   readonly underway: ReturnType<typeof useUnderway>
   readonly preview: Preview
@@ -107,7 +111,7 @@ const Previewed = ({
     onCook(chosen, content.locale)
   }
   return (
-    <div aria-busy="true" className="h-full">
+    <div aria-busy="true" className="h-full" onPointerDown={onPress}>
       <p role="status" className="sr-only">
         {t.loading}
       </p>
@@ -145,10 +149,13 @@ export const DetailScreen = ({ id, servings, onBack, openedFrom, onRestored, onC
   const { state, reload, replace } = useRemote(query)
   const preview = useKept()?.previews.get(id)
   const settled = useSettled()
+  const [held, hold] = useHeldPress()
   const back = openedFrom ?? { label: desktop ? t.recipes.title : t.kitchen.recipe.back, run: onBack }
   // What is already known stays up while it is being carried onto the screen.
-  if (preview !== undefined && state._tag !== "Failed" && (state._tag === "Loading" || !settled)) {
-    return <Previewed preview={preview} servings={servings} back={back} onCook={onCook} underway={underway} />
+  if (preview !== undefined && state._tag !== "Failed" && (state._tag === "Loading" || !settled || held)) {
+    return (
+      <Previewed preview={preview} servings={servings} back={back} onCook={onCook} underway={underway} onPress={hold} />
+    )
   }
   switch (state._tag) {
     case "Loading":
