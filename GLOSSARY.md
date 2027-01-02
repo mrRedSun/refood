@@ -57,7 +57,7 @@ One thing an ingredient line can name, with its Food facts: what 100 g holds, wh
 _Avoid_: Product (something Silpo sells), PantryItem
 
 **Suggestion**:
-A Recipe the chef proposes in chat, saved nowhere until a Member saves it.
+A Recipe the chef proposes in chat, saved nowhere until a Member saves it. A later Suggestion can replace it, and then it steps back.
 _Avoid_: Proposal (a change waiting for a Member's tap), draft
 
 **ChatCard**:

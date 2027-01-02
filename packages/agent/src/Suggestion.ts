@@ -79,6 +79,12 @@ const dishName = Schema.Struct({
 
 /** What the model is asked for. */
 export const SuggestedRecipe = Schema.Struct({
+  replaces: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({
+      description:
+        "the cardIds of this chat's earlier suggestions that this dish takes the place of, when the Member asked to change, swap or drop them. Leave out for a new dish"
+    })
+  ),
   ...recipeFields,
   dishName,
   locale: Locale,
@@ -349,6 +355,13 @@ export const readSuggestion = (input: unknown): Result.Result<RecipeContent, Ref
   const read = Result.isFailure(decoded) ? Result.fail(schemaProblems(decoded.failure)) : assembled(decoded.success)
   return Result.mapError(read, (problems) => ({ title, problems }))
 }
+
+const Replacing = Schema.Struct({ replaces: Schema.Array(Schema.String) })
+const decodeReplacing = Schema.decodeUnknownOption(Replacing)
+
+/** The cards a suggestion's arguments say it replaces, as written. Anything else names none. */
+export const replacesOf = (input: unknown): readonly string[] =>
+  Option.match(decodeReplacing(input), { onNone: () => [], onSome: ({ replaces }) => replaces })
 
 const Named = Schema.Struct({ dishName: Schema.optional(Schema.Unknown) })
 const decodeNamed = Schema.decodeUnknownOption(Named)
