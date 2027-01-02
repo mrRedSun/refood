@@ -44,7 +44,7 @@ const Eaten = ({
       }}
       className={cx(
         "flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-control px-3 text-callout font-semibold transition-transform active:scale-[0.97]",
-        on ? "text-accent" : "bg-surface-muted text-text",
+        on ? "text-accent" : "bg-surface text-text shadow-raised",
         className
       )}
     >
@@ -90,7 +90,7 @@ const Column = ({ day, board }: { readonly day: number; readonly board: Board })
   return (
     <section
       className={cx(
-        "flex min-w-0 flex-col gap-3 border-l border-border px-3 pt-4 pb-6 first:border-l-0",
+        "flex min-w-0 flex-col gap-3 border-l border-border px-4 pt-4 pb-6 first:border-l-0",
         today && "bg-accent-soft"
       )}
     >
@@ -149,7 +149,7 @@ const Band = ({ board, narrow }: { readonly board: Board; readonly narrow: boole
     <div
       className={cx(
         "flex gap-x-6 gap-y-3",
-        narrow ? "flex-col px-5" : "items-center px-6",
+        narrow ? "flex-col px-5" : "items-center px-6 lg:px-4",
         quiet ? "py-3" : "bg-accent-soft py-5 text-on-accent-soft"
       )}
     >
@@ -283,7 +283,10 @@ export const Plan = ({ go, state }: { readonly go: Go; readonly state: PlanState
                 )}
               >
                 {day === board.today ? w.today : weekday(dayAt(day))}
-                <span className="font-normal text-text-muted">, {longDay(dayAt(day))}</span>
+                <span className={cx("font-normal text-text-muted", upright && "block")}>
+                  {upright ? "" : ", "}
+                  {longDay(dayAt(day))}
+                </span>
               </h2>
               <ul>
                 {meals

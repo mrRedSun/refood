@@ -83,7 +83,12 @@ const FoodLine = ({ food, step, size }: { readonly food: StepFood; readonly step
 
 export const Foods = ({ step, size }: { readonly step: PrepStep; readonly size: Size }) =>
   step.foods.length === 0 ? null : (
-    <ul className={cx("grid grid-cols-[auto_minmax(0,1fr)]", size === "far" ? "gap-x-4 gap-y-3.5" : "gap-x-3 gap-y-2")}>
+    <ul
+      className={cx(
+        "grid content-start grid-cols-[auto_minmax(0,1fr)]",
+        size === "far" ? "gap-x-4 gap-y-3.5" : "gap-x-3 gap-y-2"
+      )}
+    >
       {step.foods.map((food, index) => (
         <FoodLine key={index} food={food} step={step} size={size} />
       ))}
@@ -96,7 +101,9 @@ export const Actions = ({ step, size }: { readonly step: PrepStep; readonly size
     <ol
       className={cx(
         "flex flex-col text-text",
-        size === "far" ? "gap-5 text-section font-medium" : "gap-3 text-title font-medium"
+        size === "far"
+          ? "gap-5 text-section font-medium xl:gap-6 xl:text-display xl:font-medium"
+          : "gap-3 text-title font-medium"
       )}
     >
       {step.actions.map((action, index) => (
@@ -197,12 +204,7 @@ export const ClockRow = ({ cook, size }: { readonly cook: Cook; readonly size: S
               {clockOf(entry)}
             </span>
             <Meter share={shareOf(entry)} className="w-full" />
-            <span
-              className={cx(
-                "w-full text-text",
-                size === "far" ? "text-headline" : "truncate text-footnote font-medium"
-              )}
-            >
+            <span className={cx("w-full text-text", size === "far" ? "text-headline" : "text-footnote font-medium")}>
               {entry.state._tag === "Paused" ? w.paused : tx(entry.run.name)}
             </span>
           </button>

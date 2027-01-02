@@ -74,7 +74,7 @@ export const Finish = ({ go }: { readonly go: Go }) => {
             <h2 className="text-headline text-text">{w.alsoNeed}</h2>
             <ul
               className={cx(
-                "text-step text-text",
+                "text-step font-normal text-text",
                 shape === "wide" ? "flex flex-col gap-1" : "flex flex-wrap gap-x-6 gap-y-1"
               )}
             >
@@ -105,7 +105,9 @@ export const Finish = ({ go }: { readonly go: Go }) => {
                 </span>
                 <div className="min-w-0">
                   <h2 className={narrow ? "text-title text-text" : "text-hero text-text"}>{tx(step.title)}</h2>
-                  <p className={cx("mt-1 text-text", narrow ? "text-body" : "text-step")}>{tx(step.detail)}</p>
+                  <p className={cx("mt-1 text-text", narrow ? "text-body" : "text-step font-normal")}>
+                    {tx(step.detail)}
+                  </p>
                 </div>
               </div>
               {step.minutes === undefined ? null : <StepTimer minutes={step.minutes} />}

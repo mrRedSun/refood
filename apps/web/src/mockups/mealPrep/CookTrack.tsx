@@ -14,7 +14,7 @@ import {
 } from "./cookParts.tsx"
 import { BackButton, Standing } from "./CookFocus.tsx"
 import { Meter } from "./parts.tsx"
-import { runs, steps, type RunId } from "./sample.ts"
+import { runs, steps, type Run, type RunId } from "./sample.ts"
 import type { Cook, Running } from "./useCook.ts"
 import { useMediaQuery } from "../../app/layout.tsx"
 import { useShape } from "./view.ts"
@@ -85,11 +85,11 @@ const Strip = ({ cook, onPause }: { readonly cook: Cook; readonly onPause: () =>
                 cook.setSheet({ _tag: "Timer", run: entry.run.id })
               }}
               className={cx(
-                "flex min-h-16 cursor-pointer items-center gap-5 bg-accent-soft py-1.5 pr-4 pl-8 text-left text-on-accent-soft",
+                "flex min-h-14 cursor-pointer items-center gap-5 bg-accent-soft py-1.5 pr-4 pl-8 text-left text-on-accent-soft",
                 !beyond && "rounded-r-tall"
               )}
             >
-              <span className="w-40 shrink-0 text-poster tabular-nums">{clockOf(entry)}</span>
+              <span className="w-28 shrink-0 text-hero tabular-nums">{clockOf(entry)}</span>
               <span className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <span className="text-step">{tx(entry.run.name)}</span>
                 <Meter share={shareOf(entry)} />
@@ -147,18 +147,33 @@ const laneOf: Readonly<Record<RunId, number>> = { sauce: 0, chicken: 1, curry: 1
 const lanes = [0, 1, 2, 3] as const
 
 /** What runs beside one row of the list: a line for each thing on the heat or planned to be. */
-const Lanes = ({ cook, row, part }: { readonly cook: Cook; readonly row: number; readonly part: "step" | "end" }) => (
+const Lanes = ({
+  cook,
+  row,
+  part,
+  ended,
+  ends
+}: {
+  readonly cook: Cook
+  readonly row: number
+  readonly part: "step" | "end"
+  /** What already stopped in the rows just above. */
+  readonly ended: readonly Run[]
+  /** What stops in this row. */
+  readonly ends: Run | undefined
+}) => (
   <span aria-hidden="true" className="flex w-9 shrink-0 justify-between self-stretch">
     {lanes.map((lane) => {
       const run = runs.find(
         (candidate) =>
           laneOf[candidate.id] === lane &&
+          !ended.includes(candidate) &&
           candidate.from <= row &&
           (part === "step" ? row < candidate.until : row <= candidate.until && candidate.from < row)
       )
       const on = run !== undefined && cook.running.some((entry) => entry.run.id === run.id)
       const begins = part === "step" && run?.from === row
-      const ends = part === "end" && run?.until === row
+      const stops = run !== undefined && run === ends
       return (
         <span
           key={lane}
@@ -166,7 +181,7 @@ const Lanes = ({ cook, row, part }: { readonly cook: Cook; readonly row: number;
             "w-1.5",
             run === undefined ? "" : on ? "bg-accent" : "bg-track",
             begins && "mt-6 rounded-t-tag",
-            ends && "mb-5 rounded-b-tag"
+            stops && "mb-5 rounded-b-tag"
           )}
         />
       )
@@ -189,7 +204,9 @@ const List = ({
   const gutter = upright ? "px-8" : "px-4"
   const size = upright ? "far" : "near"
   useEffect(() => {
-    open.current?.scrollIntoView({ block: "start" })
+    const row = open.current
+    // The list alone: `scrollIntoView` would move the page as well.
+    row?.closest("main")?.scrollTo({ top: row.offsetTop })
   }, [cook.step])
   return (
     <div className="flex h-dvh flex-col bg-surface">
@@ -210,18 +227,18 @@ const List = ({
         <ClockRow cook={cook} size={size} />
       </header>
       {cook.rung.length === 0 ? null : <RungNotice cook={cook} size={size} />}
-      <main className={cx("min-h-0 flex-1 overflow-y-auto", gutter)}>
+      <main className={cx("relative min-h-0 flex-1 overflow-y-auto", gutter)}>
         <ol>
           {steps.map((step, index) => {
             const ending = runs.filter((run) => run.until === index && index > cook.step)
             const here = index === cook.step
             return (
               <li key={index} ref={index === Math.max(0, cook.step - 1) ? open : undefined}>
-                {ending.map((run) => {
+                {ending.map((run, order) => {
                   const entry = cook.running.find((candidate) => candidate.run.id === run.id)
                   return (
                     <div key={run.id} className="flex gap-4">
-                      <Lanes cook={cook} row={index} part="end" />
+                      <Lanes cook={cook} row={index} part="end" ended={ending.slice(0, order)} ends={run} />
                       <p
                         className={cx(
                           "flex min-h-12 flex-1 items-center gap-3 border-t border-border py-2",
@@ -237,7 +254,7 @@ const List = ({
                   )
                 })}
                 <div className="flex gap-4">
-                  <Lanes cook={cook} row={index} part="step" />
+                  <Lanes cook={cook} row={index} part="step" ended={[]} ends={undefined} />
                   {here ? (
                     <article
                       aria-current="step"

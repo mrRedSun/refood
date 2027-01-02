@@ -1,67 +1,6 @@
-/* The web app's Tailwind entry: packages/ui's tokens and utilities, plus this app's own sources. */
-@import "@refood/ui/styles.css";
-@import "./app/transitions/transitions.css";
+/* The web app's Tailwind entry: the shared rules, and the classes of this app's own sources. */
+@import "./base.css";
 
 @source ".";
 /* Development-only pages bring their own entry. */
 @source not "./mockups";
-
-@layer base {
-  html,
-  body {
-    min-height: 100%;
-    overscroll-behavior-y: none;
-  }
-}
-
-/*
- * The room the navigation takes: below `lg` the floating tab dock (its 4rem, rim and the gap under
- * it), from there up a sidebar at the side.
- *
- * A notice takes room of its own while it shows (`--notice-room`, which the Toast sets): above the
- * tab dock, or at the bottom edge where there is none, or where a sheet lies over it. Whatever is
- * docked at the bottom moves up by that much. So does a card that waits above the tab dock for an
- * answer (`--card-room`), and a notice then shows above it.
- */
-:root {
-  --tabs-room: calc(4.125rem + max(0.5rem, env(safe-area-inset-bottom)));
-  --notice-bottom: max(0.5rem, env(safe-area-inset-bottom));
-  --nav-bottom: calc(var(--tabs-room) + var(--card-room, 0px) + var(--notice-room, 0px));
-}
-
-html:has([data-tabs]):not(:has([aria-modal="true"])) {
-  --notice-bottom: calc(var(--tabs-room) + var(--card-room, 0px) + 0.25rem);
-}
-
-/*
- * The top bar and the tab dock float over the page, so scrolling a focused field or a followed message
- * into view stops short of them, and of the composer where one is docked.
- */
-html {
-  scroll-padding-top: calc(4rem + env(safe-area-inset-top));
-  scroll-padding-bottom: calc(var(--nav-bottom) + 0.5rem);
-}
-
-html:has([data-dock]) {
-  scroll-padding-bottom: calc(var(--nav-bottom) + 5rem);
-}
-
-/*
- * A field in the dock itself sits inside that room and cannot leave it, so the browser would scroll
- * the page at every keystroke to get its caret out. Nothing is kept clear while it has the focus.
- */
-html:has([data-dock]:focus-within) {
-  scroll-padding-block: 0;
-}
-
-/* Nothing floats under an open sheet or dialog: the button to a chat's newest message and a waiting card go. */
-:root:has([aria-modal="true"]) [data-to-newest],
-:root:has([aria-modal="true"]) [data-bottom-card] {
-  visibility: hidden;
-}
-
-@media (min-width: 64rem) {
-  :root {
-    --tabs-room: 0px;
-  }
-}

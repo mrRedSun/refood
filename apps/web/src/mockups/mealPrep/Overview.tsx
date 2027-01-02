@@ -14,6 +14,7 @@ import {
   totalMinutes,
   type DishId
 } from "./sample.ts"
+import { storingMinutes } from "./useCook.ts"
 import { useShape, type Go } from "./view.ts"
 import { useWords } from "./words.ts"
 
@@ -122,21 +123,22 @@ const Rhythm = () => {
     <section className="flex flex-col gap-3">
       <div>
         <p className="text-hero text-text">{length(totalMinutes)}</p>
-        <p className="text-callout text-text-muted">{w.handsOn(length(handsOn))}</p>
+        <p className="text-callout text-text-muted">{w.handsOn(length(handsOn), length(storingMinutes))}</p>
       </div>
       <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-callout text-text">
         <span className="font-semibold">{w.hands}</span>
-        <span aria-hidden="true" className="flex h-5 gap-0.5">
+        <span aria-hidden="true" className="flex h-3 gap-0.5">
           {steps.map((step, index) => (
-            <span key={index} className="rounded-tag bg-text" style={{ width: share(step.minutes) }} />
+            <span key={index} className="rounded-xs bg-text" style={{ width: share(step.minutes) }} />
           ))}
+          <span className="rounded-xs bg-border-strong" style={{ width: share(storingMinutes) }} />
         </span>
         {runs.map((run) => (
           <div key={run.id} className="contents">
             <span>{tx(run.name)}</span>
-            <span aria-hidden="true" className="relative h-5">
+            <span aria-hidden="true" className="relative h-3">
               <span
-                className="absolute inset-y-0 rounded-tag bg-accent"
+                className="absolute inset-y-0 rounded-xs bg-accent"
                 style={{ left: share(startOf(run.from + 1)), width: share(run.minutes) }}
               />
             </span>
@@ -146,7 +148,7 @@ const Rhythm = () => {
         <span aria-hidden="true" className="relative h-4 text-caption text-text-muted tabular-nums">
           {[30, 60, 90].map((at) => (
             <span key={at} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: share(at) }}>
-              {length(at)}
+              {at === 90 ? w.minutes(at) : at}
             </span>
           ))}
         </span>

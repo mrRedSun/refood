@@ -35,9 +35,9 @@ const Progress = ({ cook }: { readonly cook: Cook }) => (
 const Standing = ({ cook }: { readonly cook: Cook }) => {
   const { w, length } = useWords()
   return (
-    <p className="text-callout text-text-muted tabular-nums">
-      <b className="font-semibold text-text">{w.stepOf(cook.step + 1, steps.length)}</b>,{" "}
-      {w.left(length(cook.minutesLeft))}
+    <p className="flex flex-wrap gap-x-3 text-callout text-text-muted tabular-nums">
+      <b className="font-semibold text-text">{w.stepOf(cook.step + 1, steps.length)}</b>
+      <span>{w.left(length(cook.minutesLeft))}</span>
     </p>
   )
 }
@@ -58,11 +58,36 @@ const BackButton = ({ cook }: { readonly cook: Cook }) => {
   )
 }
 
+/** What will ask for the cook, in order: steps, and in bold the things on the heat that will be ready. */
+const ComingUp = ({ cook, count }: { readonly cook: Cook; readonly count: number }) => {
+  const { w, tx } = useWords()
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-headline text-text-muted">{w.comingUp}</h2>
+      <ol className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3">
+        {cook.coming.slice(0, count).map((entry) => (
+          <li
+            key={entry._tag === "Step" ? entry.index : entry.running.run.id}
+            className="col-span-2 grid grid-cols-subgrid items-baseline"
+          >
+            <span className="text-right text-body tabular-nums text-text-muted">
+              {w.minutes(Math.max(1, entry.inMinutes))}
+            </span>
+            <span className={cx("text-body text-text", entry._tag === "Ends" && "font-semibold")}>
+              {entry._tag === "Step" ? tx(steps[entry.index]?.title ?? cook.current.title) : tx(entry.running.run.then)}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
 /** Everything that cooks by itself, and what comes up, in the order it will ask for the cook. */
 const Rail = ({ cook }: { readonly cook: Cook }) => {
   const { w, tx } = useWords()
   return (
-    <aside className="flex w-88 shrink-0 flex-col gap-8 overflow-y-auto bg-surface-muted px-7 py-6 xl:w-112 xl:px-9">
+    <aside className="flex w-96 shrink-0 flex-col gap-8 overflow-y-auto bg-surface-muted px-7 py-6 xl:w-112 xl:px-9">
       <section className="flex flex-col gap-5">
         <h2 className="text-headline text-text-muted">{w.cookingNow}</h2>
         {cook.calm.length === 0 ? <p className="text-body text-text">{w.nothingOn}</p> : null}
@@ -87,26 +112,7 @@ const Rail = ({ cook }: { readonly cook: Cook }) => {
           </button>
         ))}
       </section>
-      <section className="flex flex-col gap-3">
-        <h2 className="text-headline text-text-muted">{w.comingUp}</h2>
-        <ol className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3">
-          {cook.coming.slice(0, 4).map((entry) => (
-            <li
-              key={entry._tag === "Step" ? entry.index : entry.running.run.id}
-              className="col-span-2 grid grid-cols-subgrid items-baseline"
-            >
-              <span className="text-right text-body tabular-nums text-text-muted">
-                {w.minutes(Math.max(1, entry.inMinutes))}
-              </span>
-              <span className={cx("text-body text-text", entry._tag === "Ends" && "font-semibold")}>
-                {entry._tag === "Step"
-                  ? tx(steps[entry.index]?.title ?? cook.current.title)
-                  : tx(entry.running.run.then)}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <ComingUp cook={cook} count={5} />
     </aside>
   )
 }
@@ -221,6 +227,11 @@ const Narrow = ({
         <Foods step={cook.current} size={size} />
         <Actions step={cook.current} size={size} />
         <Note step={cook.current} />
+        {upright ? (
+          <div className="mt-auto border-t border-border pt-6">
+            <ComingUp cook={cook} count={4} />
+          </div>
+        ) : null}
       </main>
       <footer className={cx("flex gap-3 border-t border-border bg-surface pt-3 pb-5", gutter)}>
         <BackButton cook={cook} />
