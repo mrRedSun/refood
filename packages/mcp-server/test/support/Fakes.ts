@@ -271,7 +271,8 @@ const repositories = (world: World, scope: typeof home): Repositories => {
       finish: unused,
       end: unused,
       resume: unused,
-      startOver: unused
+      startOver: unused,
+      remove: unused
     },
     lists: {
       get: unused,

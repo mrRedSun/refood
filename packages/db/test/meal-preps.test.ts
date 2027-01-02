@@ -708,6 +708,101 @@ describe.skipIf(!hasTestDatabase)("MealPreps", () => {
       )
     )
 
+    it.effect("is deleted before it is started, and Undo brings it back", () =>
+      as(
+        cook,
+        Effect.gen(function* () {
+          const { content, monday } = yield* freshWeek
+          const preps = yield* MealPrepRepository
+          const prep = yield* cookSunday(content)
+          const deleted = yield* turn(preps.remove(prep.id, prep.version))
+          assert.strictEqual((yield* Effect.flip(preps.get(prep.id)))._tag, "NotFound")
+          assert.deepStrictEqual(yield* preps.active, [])
+          assert.deepStrictEqual(yield* preps.find({ archived: true, words: [], limit: 10 }), [])
+          // Its meals stay planned, for their own day.
+          assert.deepStrictEqual(yield* slotNow(monday), ["Uncooked", []])
+          yield* undo(deleted.id)
+          const back = (yield* preps.get(prep.id)).prep
+          assert.deepStrictEqual([back.content, back.covers, back.progress], [prep.content, prep.covers, prep.progress])
+          assert.deepStrictEqual(
+            (yield* preps.active).map((entry) => entry.prep.id),
+            [prep.id]
+          )
+        })
+      )
+    )
+
+    it.effect(
+      "is deleted half cooked, keeping the food put away, ringing no timer, and Undo brings back the progress",
+      () =>
+        as(
+          cook,
+          Effect.gen(function* () {
+            const { content, monday, tuesday } = yield* freshWeek
+            const preps = yield* MealPrepRepository
+            const prep = yield* cookSunday(content)
+            yield* preps.progress(prep.id, prep.revisionId, StepDone.make({ step: 0 }))
+            yield* preps.progress(prep.id, prep.revisionId, TimerStarted.make({ step: 0 }))
+            const soupDone = yield* byChef(
+              preps.finish(prep.id, { revisionId: prep.revisionId, dishes: [dish(0)], end: false })
+            )
+            const deleted = yield* turn(preps.remove(prep.id, soupDone.prep.version))
+            assert.deepStrictEqual(yield* stock, [soupMade])
+            assert.deepStrictEqual(yield* slotNow(tuesday), ["Cooked", [2]])
+            assert.deepStrictEqual(yield* slotNow(monday), ["Uncooked", []])
+            // The soup's timer would have ended now.
+            yield* timeIs("2027-01-03T09:40:05Z")
+            assert.deepStrictEqual(yield* told, [])
+
+            yield* undo(deleted.id)
+            const back = (yield* preps.get(prep.id)).prep
+            assert.deepStrictEqual(back.progress, soupDone.prep.progress)
+            assert.deepStrictEqual(back.finished, soupDone.prep.finished)
+            assert.deepStrictEqual(yield* stock, [soupMade])
+            assert.deepStrictEqual(yield* told, [])
+          })
+        )
+    )
+
+    it.effect("is deleted when archived, once, and not at a version another device has moved past", () =>
+      as(
+        cook,
+        Effect.gen(function* () {
+          const { content } = yield* freshWeek
+          const preps = yield* MealPrepRepository
+          const prep = yield* cookSunday(content)
+          const ended = yield* byChef(preps.end(prep.id))
+          const stale = yield* Effect.flip(byChef(preps.remove(prep.id, prep.version)))
+          assert.strictEqual(stale._tag, "RevisionConflict")
+          assert.isTrue(Option.isSome((yield* preps.get(prep.id)).prep.archivedAt))
+
+          yield* byChef(preps.remove(prep.id, ended.prep.version))
+          assert.deepStrictEqual(yield* preps.find({ archived: true, words: [], limit: 10 }), [])
+          const again = yield* Effect.flip(byChef(preps.remove(prep.id, ended.prep.version)))
+          assert.strictEqual(again._tag, "NotFound")
+        })
+      )
+    )
+
+    it.effect("frees its meals for another MealPrep, whose cooking Undo then leaves alone", () =>
+      as(
+        cook,
+        Effect.gen(function* () {
+          const { content } = yield* freshWeek
+          const preps = yield* MealPrepRepository
+          const prep = yield* cookSunday(content)
+          const deleted = yield* turn(preps.remove(prep.id, prep.version))
+          const other = yield* cookSunday(content)
+          assert.strictEqual((yield* Effect.flip(undo(deleted.id)))._tag, "UndoConflict")
+          assert.deepStrictEqual(
+            (yield* preps.active).map((entry) => entry.prep.id),
+            [other.id]
+          )
+          assert.strictEqual((yield* Effect.flip(preps.get(prep.id)))._tag, "NotFound")
+        })
+      )
+    )
+
     it.effect("is out of reach for another Household", () =>
       Effect.gen(function* () {
         const { content, prep } = yield* as(
@@ -729,7 +824,8 @@ describe.skipIf(!hasTestDatabase)("MealPreps", () => {
               Effect.flip(byChef(preps.finish(id, { revisionId, dishes: [dish(0)], end: true }))),
               Effect.flip(byChef(preps.end(id))),
               Effect.flip(byChef(preps.resume(id))),
-              Effect.flip(byChef(preps.startOver(id)))
+              Effect.flip(byChef(preps.startOver(id))),
+              Effect.flip(byChef(preps.remove(id, version)))
             ])
             assert.deepStrictEqual(
               tags.map(({ _tag }) => _tag),

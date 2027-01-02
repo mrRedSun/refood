@@ -49,7 +49,7 @@ import {
 } from "@refood/domain"
 import { Context, DateTime, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { type AggregateSql, recordCreate, restoreRow, updateState } from "./Aggregates.ts"
+import { type AggregateSql, recordCreate, removeRow, restoreRow, updateState } from "./Aggregates.ts"
 import { NotFound } from "./Errors.ts"
 import { lockPantry, makePantryRepository } from "./Pantry.ts"
 import { readySlot } from "./Plans.ts"
@@ -403,6 +403,16 @@ export class MealPrepRepository extends Context.Service<
     readonly resume: (id: MealPrepId) => Changed<MealPrepInvalid>
     /** Goes back to the first step. Finished dishes stay finished, and so do their meals and food. */
     readonly startOver: (id: MealPrepId) => Changed<MealPrepInvalid>
+    /**
+     * Deletes a MealPrep at `expected`, active or archived, as a tombstone that Undo brings back with
+     * its progress. Its meals wait for their own day again, and food it put in the Pantry stays.
+     * Its timers stop telling anyone. One that is gone already, or another Household's, is
+     * `NotFound`, so deleting twice changes nothing.
+     */
+    readonly remove: (
+      id: MealPrepId,
+      expected: AggregateVersion
+    ) => Effect.Effect<void, NotFound | RevisionConflict, ChangeContext>
   }
 >()("@refood/db/MealPrepRepository") {}
 
@@ -686,6 +696,18 @@ export const makeMealPrepRepository = Effect.gen(function* () {
     )
   )
 
+  const remove = Effect.fn("MealPrepRepository.remove")((id: MealPrepId, expected: AggregateVersion) =>
+    run(
+      sql.withTransaction(
+        Effect.gen(function* () {
+          yield* removeRow(prepSql, id, expected)
+          // The progress keeps its timers for Undo; none of them rings for a MealPrep that is gone.
+          yield* sql`UPDATE meal_prep_timers SET told_at = now() WHERE meal_prep_id = ${id} AND told_at IS NULL`
+        })
+      )
+    )
+  )
+
   /** Makes a MealPrep active again, if it was archived. */
   const reopen = Effect.fnUntraced(function* (id: MealPrepId) {
     yield* lockMealPreps
@@ -721,7 +743,7 @@ export const makeMealPrepRepository = Effect.gen(function* () {
     )
   )
 
-  return MealPrepRepository.of({ create, get, active, find, change, progress, finish, end, resume, startOver })
+  return MealPrepRepository.of({ create, get, active, find, change, progress, finish, end, resume, startOver, remove })
 })
 
 /** Steps and dishes are named by position, which only means something in the revision they are of. */

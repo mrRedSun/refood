@@ -37,7 +37,8 @@ export const unusedRepositories = (pantry: Repositories["pantry"]): Repositories
     finish: unused,
     end: unused,
     resume: unused,
-    startOver: unused
+    startOver: unused,
+    remove: unused
   },
   lists: { forPlan: unused, get: unused, latest: never, create: unused, setItems: unused, remove: unused },
   checkpoints: {

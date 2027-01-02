@@ -423,7 +423,8 @@ const kitchen = (start: readonly Held[]) => {
       finish: unused,
       end: unused,
       resume: unused,
-      startOver: unused
+      startOver: unused,
+      remove: unused
     },
     recipes: {
       create: unused,

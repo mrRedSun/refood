@@ -132,6 +132,17 @@ export const mealPrepTools = [
       )
   }),
   defineTool({
+    name: "delete_meal_prep",
+    description:
+      "Deletes a MealPrep you have read, active or archived, at its `version`. Its meals stay in the plan and are cooked on their own day again, food it already put in the Pantry stays, and any timers stop. Only when the Member asks for it; ending it with archive_meal_prep keeps it to look back on. It can be undone from its checkpoint, with its progress.",
+    input: Schema.Struct({ id: MealPrepId, version: AggregateVersion }),
+    scopes: ["plan:write"],
+    readOnly: false,
+    risk: "destructive",
+    run: ({ id, version }, context) =>
+      context.change(context.repositories.preps.remove(id, version)).pipe(Effect.as(trusted({ deleted: id })))
+  }),
+  defineTool({
     name: "read_meal_prep",
     description:
       "One MealPrep, active or archived: its content, how far the cook is, where each food goes and until when it keeps, its meals as they are planned now, and `planChanges`, what the plan changed since it was written.",

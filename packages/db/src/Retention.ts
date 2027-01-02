@@ -104,7 +104,7 @@ export const purgeExpired = Effect.gen(function* () {
       )
     RETURNING id
   `)
-  // Only undoing the turn that made a MealPrep deletes it.
+  // A MealPrep is deleted from the app, or by undoing the turn that made it.
   const prepRevisions = yield* step(sql`
     UPDATE meal_prep_revisions SET content = NULL, covers = NULL, purged_at = now()
     WHERE purged_at IS NULL

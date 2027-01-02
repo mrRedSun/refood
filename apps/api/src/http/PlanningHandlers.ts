@@ -14,6 +14,7 @@ import {
   recordPrepEvent,
   resumeMealPrep,
   startMealPrepOver,
+  deleteMealPrep,
   generateList,
   kitchenNotes,
   matchList,
@@ -181,6 +182,11 @@ const MealPrepHandlers = HttpApiBuilder.group(
       .handle("end", ({ params }) => inStore(viewOf(endMealPrep(params.id))))
       .handle("resume", ({ params }) => inStore(viewOf(resumeMealPrep(params.id))))
       .handle("startOver", ({ params }) => inStore(viewOf(startMealPrepOver(params.id))))
+      .handle("remove", ({ params, query }) =>
+        inStore(
+          Effect.map(recorded(deleteMealPrep(params.id, query.version)), ({ checkpointId }) => ({ checkpointId }))
+        )
+      )
   })
 )
 

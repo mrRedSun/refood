@@ -1128,6 +1128,51 @@ describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
       })
     )
 
+    it.effect("a MealPrep is deleted through the app and by the chef, once, within the Household, and undone", () =>
+      Effect.gen(function* () {
+        const { call, context, input, olena, stranger, tool } = yield* prepared
+        const { id } = yield* savedFrom(yield* tool("create_meal_prep", input))
+        const path = `/api/meal-preps/${id}`
+        const get = Effect.flatMap(call("GET", path), (response) => read(PrepRead, response))
+        const { revisionId, version } = (yield* get).mealPrep
+        assert.strictEqual(
+          (yield* call("POST", `${path}/progress`, { revisionId, event: { _tag: "StepDone", step: 0 } })).status,
+          200
+        )
+        const remove = (at: number, who?: typeof stranger) =>
+          call("DELETE", `${path}?version=${String(at)}`, undefined, who)
+
+        const foreign = yield* read(Refused, yield* remove(version, stranger), 404)
+        assert.strictEqual(foreign._tag, "MealPrepNotFound")
+        const stale = yield* read(Refused, yield* remove(version + 1), 409)
+        assert.strictEqual(stale._tag, "RevisionConflict")
+        assert.strictEqual((yield* call("GET", path)).status, 200)
+
+        const deleted = yield* read(Schema.Struct({ checkpointId: Schema.String }), yield* remove(version))
+        assert.strictEqual((yield* read(Refused, yield* call("GET", path), 404))._tag, "MealPrepNotFound")
+        assert.strictEqual((yield* read(Refused, yield* remove(version), 404))._tag, "MealPrepNotFound")
+        assert.deepStrictEqual(yield* read(PrepList, yield* call("GET", "/api/meal-preps?status=archived")), [])
+        assert.strictEqual((yield* call("POST", `/api/checkpoints/${deleted.checkpointId}/undo`)).status, 200)
+        const back = yield* get
+        assert.deepStrictEqual(back.mealPrep.progress.done, [0])
+
+        // A client that may destroy deletes it the same way; one that may not, or another Household's,
+        // is refused.
+        const asked = { id, version: back.mealPrep.version }
+        const destroying = (who: typeof olena) =>
+          Effect.flatMap(Effect.service(McpTools), (tools) =>
+            tools.call(who, ["plan:read", "plan:write", "refood:destructive"], "delete_meal_prep", asked)
+          ).pipe(Effect.provide(services(FakeSilpo).pipe(Layer.provide(Layer.succeedContext(context)))))
+        assert.include(JSON.stringify((yield* tool("delete_meal_prep", asked)).content), "MissingScope")
+        assert.isTrue((yield* destroying(stranger)).isError)
+        assert.strictEqual((yield* call("GET", path)).status, 200)
+        const byClient = yield* destroying(olena)
+        assert.isFalse(byClient.isError, JSON.stringify(byClient.content))
+        assert.strictEqual((yield* call("GET", path)).status, 404)
+        assert.isTrue((yield* destroying(olena)).isError)
+      })
+    )
+
     it.effect("the ShoppingList follows the MealPrep, in the app and for the chef alike", () =>
       Effect.gen(function* () {
         const { call, input, monday, tool } = yield* prepared

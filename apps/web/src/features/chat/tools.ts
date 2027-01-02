@@ -46,6 +46,7 @@ const kinds: Readonly<Record<string, ToolKind>> = {
   create_meal_prep: "planWrite",
   change_meal_prep: "planWrite",
   archive_meal_prep: "planWrite",
+  delete_meal_prep: "planWrite",
   read_meal_prep: "planRead",
   find_meal_preps: "planRead",
   remove_meal_slot: "planWrite",

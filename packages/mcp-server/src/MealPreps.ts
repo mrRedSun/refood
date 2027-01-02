@@ -89,6 +89,11 @@ export const resumeMealPrep = Effect.fn("MealPreps.resume")(function* (id: MealP
   return yield* Effect.flatMap(preps.resume(id), view).pipe(Effect.catchTag("NotFound", gone))
 })
 
+export const deleteMealPrep = Effect.fn("MealPreps.delete")(function* (id: MealPrepId, version: AggregateVersion) {
+  const { preps } = yield* PlanningStore
+  return yield* preps.remove(id, version).pipe(Effect.catchTag("NotFound", gone))
+})
+
 export const startMealPrepOver = Effect.fn("MealPreps.startOver")(function* (id: MealPrepId) {
   const { preps } = yield* PlanningStore
   return yield* Effect.flatMap(preps.startOver(id), view).pipe(Effect.catchTag("NotFound", gone))

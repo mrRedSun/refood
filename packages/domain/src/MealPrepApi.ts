@@ -82,6 +82,14 @@ export class MealPrepsGroup extends HttpApiGroup.make("mealPreps")
       params,
       success: Schema.Struct(written),
       error: [HouseholdRequired, MealPrepNotFound, MealPrepInvalid]
+    }),
+    // At the version the Member saw, so a change made meanwhile on another device asks again. One
+    // that is gone already answers MealPrepNotFound and changes nothing.
+    HttpApiEndpoint.delete("remove", "/:id", {
+      params,
+      query: { version: Schema.NumberFromString.pipe(Schema.decodeTo(AggregateVersion)) },
+      success: Schema.Struct({ checkpointId: AgentCheckpointId }),
+      error: [HouseholdRequired, MealPrepNotFound, RevisionConflict]
     })
   )
   .middleware(SessionAuth)
