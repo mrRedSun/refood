@@ -52,6 +52,22 @@ export const shown = <E>({ told, pending }: Pick<Cooking<E>, "told" | "pending">
         pending.reduce((progress, entry) => withEvent(told, progress, entry), told.mealPrep.progress)
       )
 
+/** Whether an event sets a clock going or says how long it has left, which depends on when it is heard. */
+const setsClock = ({ _tag }: PrepEvent): boolean => {
+  switch (_tag) {
+    case "TimerStarted":
+    case "TimerPaused":
+    case "TimerResumed":
+    case "TimerSet":
+      return true
+    case "StepDone":
+    case "StepReopened":
+    case "TimerReset":
+    case "TimerStopped":
+      return false
+  }
+}
+
 /** An event this late would start or stop a clock at the wrong time. */
 const lateMs = 2_000
 
@@ -63,7 +79,7 @@ export const correction = <E>(cooking: Cooking<E>, now: number): Option.Option<P
   const [sent, ...rest] = cooking.pending
   if (sent === undefined || now - sent.at < lateMs) return Option.none()
   const { event } = sent
-  if (event._tag === "StepDone" || event._tag === "StepReopened" || event._tag === "TimerStopped") return Option.none()
+  if (!setsClock(event)) return Option.none()
   if (rest.some((entry) => entry.event.step === event.step)) return Option.none()
   const clock = shown(cooking).mealPrep.progress.timers.find((entry) => entry.step === event.step)
   return Option.map(Option.fromUndefinedOr(clock), (entry) => ({

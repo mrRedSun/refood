@@ -1,7 +1,7 @@
 import { IsoDate, MealPrepRevisionId, MondayDate, PositiveQuantity, PrepEvent, type Unit } from "@refood/domain"
 import { DateTime, Option } from "effect"
 import { describe, expect, it } from "vitest"
-import { ahead, cookingNow, extended, ringing } from "../src/features/mealPrep/model/clocks.ts"
+import { ahead, cookingNow, extended, ringing, waitingFor } from "../src/features/mealPrep/model/clocks.ts"
 import { encodeDevice, restoreDevice } from "../src/features/mealPrep/model/device.ts"
 import {
   advancing,
@@ -37,7 +37,7 @@ import { weekView } from "./planFixtures.ts"
 
 const noon = Date.parse("2027-01-03T12:00:00Z")
 const minute = 60_000
-const { StepDone, TimerSet, TimerStarted } = PrepEvent.cases
+const { StepDone, TimerReset, TimerSet, TimerStarted, TimerStopped } = PrepEvent.cases
 
 describe("what is ahead", () => {
   it("counts the steps and putting away when nothing has started", () => {
@@ -54,6 +54,31 @@ describe("what is ahead", () => {
       ["Blend the soup", 30]
     ])
     expect(at.minutesLeft).toBe(50)
+  })
+})
+
+describe("a step that waits for a timer", () => {
+  const waiting = (view: ReturnType<typeof shown>) => {
+    const step = view.mealPrep.content.steps.find(({ waitsFor }) => (waitsFor ?? []).includes(1))
+    if (step === undefined) throw new Error("no step waits for the soup")
+    return Option.map(waitingFor(step, cookingNow(view.mealPrep, noon), noon), ({ timer }) => timer.name)
+  }
+  const told = prepView({ progress: { done: [0, 1], timers: [clock(1, 2400, noon + 30 * minute)] } })
+  const after = (event: PrepEvent) => shown({ told, pending: [{ event, at: noon }] })
+
+  it("waits no longer once the timer is cancelled, and the steps done stay done", () => {
+    expect(waiting(told)).toEqual(Option.some("Soup"))
+    const cancelled = after(TimerStopped.make({ step: 1 }))
+    expect(waiting(cancelled)).toEqual(Option.none())
+    expect(cancelled.mealPrep.progress.done).toEqual([0, 1])
+    // The step at hand takes 15, then 5 to blend the soup and 15 to store.
+    expect(ahead(cancelled.mealPrep, noon).minutesLeft).toBe(35)
+  })
+
+  it("waits for the whole time again once the timer is reset", () => {
+    const reset = after(TimerReset.make({ step: 1 }))
+    expect(waiting(reset)).toEqual(Option.some("Soup"))
+    expect(ahead(reset.mealPrep, noon).minutesLeft).toBe(60)
   })
 })
 
@@ -108,6 +133,17 @@ describe("following a MealPrep", () => {
     expect(saved._tag === "Cooking" ? saved.pending : []).toEqual([
       { event: TimerSet.make({ step: 1, secondsLeft: 1800 }), at: now }
     ])
+  })
+
+  it("corrects nothing when the server hears late that a timer was reset or cancelled", () => {
+    for (const event of [TimerReset.make({ step: 1 }), TimerStopped.make({ step: 1 })]) {
+      const told = prepView({ progress: { done: [], timers: [clock(1, 2400, noon + 5 * minute)] } })
+      const late = did(followReducer(cooking, { _tag: "Told", view: told }), event, noon)
+      const { progress } = showing(late).mealPrep
+      const saved = followReducer(late, { _tag: "Saved", progress, now: noon + 10 * minute })
+      expect(saved._tag === "Cooking" ? saved.pending : undefined).toEqual([])
+      expect(showing(saved).mealPrep.progress).toEqual(progress)
+    }
   })
 
   it("leaves a timer alone that the server heard of at once", () => {
