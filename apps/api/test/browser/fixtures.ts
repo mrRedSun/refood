@@ -64,11 +64,15 @@ export const test = base.extend<{ page: Page }, { app: App }>({
       const port = portOf(workerInfo.workerIndex)
       const origin = `http://localhost:${String(port)}`
       const scope = await Effect.runPromise(Scope.make())
-      const started = await Effect.runPromise(
-        startApp({ served: { origin, port, webDir }, documents }).pipe(Scope.provide(scope))
-      )
-      await use({ ...started, origin })
-      await Effect.runPromise(Scope.close(scope, Exit.void))
+      try {
+        const started = await Effect.runPromise(
+          startApp({ served: { origin, port, webDir }, documents }).pipe(Scope.provide(scope))
+        )
+        await use({ ...started, origin })
+      } finally {
+        // Stops the app and drops its database, also when it failed to start halfway.
+        await Effect.runPromise(Scope.close(scope, Exit.void))
+      }
     },
     { scope: "worker", timeout: 60_000 }
   ],
