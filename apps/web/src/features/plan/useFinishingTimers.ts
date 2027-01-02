@@ -4,7 +4,7 @@ import { Option } from "effect"
 import { useEffect, useState } from "react"
 import { createChime } from "../cooking/chime.ts"
 import { sessionReducer, startSession, timerId, timerState } from "../cooking/model/session.ts"
-import { encodeSession, restoreSession } from "../cooking/model/stored.ts"
+import { encodeFinishing, restoreFinishing } from "./finishingTimers.ts"
 
 /** Where a finishing guide keeps its timers: per meal, apart from any CookingSession of the Recipe. */
 const keyOf = (slotId: MealSlotId): string => `refood.finishing.${slotId}`
@@ -39,13 +39,15 @@ export const useFinishingTimers = ({ slotId, revisionId, stepCount, servings }: 
   const [chime] = useState(createChime)
   const [session, setSession] = useState(() =>
     Option.getOrElse(
-      Option.flatMap(read(keyOf(slotId)), (text) => restoreSession(text, { revisionId, stepCount, now: Date.now() })),
+      Option.flatMap(read(keyOf(slotId)), (text) =>
+        restoreFinishing(text, { revisionId, stepCount, servings, now: Date.now() })
+      ),
       () => startSession(stepCount, servings)
     )
   )
   useEffect(() => {
     if (Object.keys(session.timers).length > 0) {
-      keep(keyOf(slotId), encodeSession(session, revisionId, Date.now()))
+      keep(keyOf(slotId), encodeFinishing(session.timers, revisionId, Date.now()))
     }
   }, [session, slotId, revisionId])
   useEffect(() => chime.close, [chime])
