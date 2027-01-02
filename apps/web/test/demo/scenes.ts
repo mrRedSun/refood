@@ -1,5 +1,5 @@
 import type { Locale } from "@refood/domain"
-import type { ThemeName } from "@refood/ui"
+import type { BackgroundName, ThemeName } from "@refood/ui"
 import { demoIds } from "./household.ts"
 import { demoRecipeId } from "./recipes.ts"
 
@@ -9,6 +9,8 @@ export interface Scene {
   readonly name: string
   readonly path: string
   readonly theme: ThemeName
+  /** One of the theme's other pictures; the theme's own when left out. */
+  readonly background?: BackgroundName
   readonly locale: Locale
   readonly device: "laptop" | "phone"
   /** Text the page shows once it has loaded, so the picture waits for it. */

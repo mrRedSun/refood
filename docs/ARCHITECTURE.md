@@ -364,7 +364,7 @@ Imported content is data in every turn, not only during extraction. Recipe text,
 
 ### `packages/ui`
 
-Theme tokens (Light, Dark, Pretty Pink, Midnight Pink, each with its own background picture in `src/theme/backgrounds/`; the web app adds Auto, Light or Dark as the system is), liquid glass for the few floating layers (`LiquidPanel`, over `liquid-glass-react`), one icon set (Phosphor or Lucide), Motion spring primitives, and components that receive their text from the caller's `en` or `uk` dictionary. Components take domain values and callbacks, and never fetch.
+Theme tokens (Light, Dark, Pretty Pink, Midnight Pink, each with its own background picture in `src/theme/backgrounds/`, and Midnight Pink with three more to pick from in Profile, kept for each theme on the device; the web app adds Auto, Light or Dark as the system is), liquid glass for the few floating layers (`LiquidPanel`, over `liquid-glass-react`), one icon set (Phosphor or Lucide), Motion spring primitives, and components that receive their text from the caller's `en` or `uk` dictionary. Components take domain values and callbacks, and never fetch.
 
 The font is Golos Text, weights 400 to 700, everywhere. `src/fonts/` holds WOFF2 subsets per script (Latin, Latin Extended, Cyrillic with ₴) and the OFL licence, `src/fonts.css` declares them with fallback faces of the same metrics, and `fonts/build.py` rebuilds the files from the variable font in google/fonts. The build changes the font in one respect: the tabular digits share one width.
 

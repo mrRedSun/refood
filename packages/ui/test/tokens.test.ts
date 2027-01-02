@@ -7,6 +7,7 @@ const pictures: Readonly<Record<string, string>> = import.meta.glob("../src/them
   eager: true
 })
 import {
+  backgroundOf,
   colorTokens,
   composite,
   contrastRatio,
@@ -37,8 +38,13 @@ describe("theme tokens", () => {
     expect(Object.keys(theme.materials).sort()).toEqual([...materialTokens].sort())
   })
 
-  describe.each(themeNames)("%s contrast", (name) => {
-    const { colors, backdrop } = themes[name]
+  // Every picture a theme offers holds its text, so each one is checked.
+  const pictured = themeNames.flatMap((name) =>
+    themes[name].backgrounds.map((background) => [`${name} over ${background.name}`, name, background] as const)
+  )
+
+  describe.each(pictured)("%s contrast", (_label, name, { backdrop }) => {
+    const { colors } = themes[name]
     // A translucent fill is seen over the picture, alone or on a card.
     const shades = (token: (typeof colorTokens)[number]) => seenAs(colors[token], backdrop, colors.surface)
     it.each(textPairs.map(([fg, bg]) => [fg, bg] as const))("text %s on %s reaches 4.5:1", (fg, bg) => {
@@ -58,8 +64,8 @@ describe("theme tokens", () => {
     })
   })
 
-  describe.each(themeNames)("%s glass contrast", (name) => {
-    const { colors, materials, backdrop } = themes[name]
+  describe.each(pictured)("%s glass contrast", (_label, name, { backdrop }) => {
+    const { colors, materials } = themes[name]
     const cases = glassPairs.flatMap(({ material, backdrops, text, nonText }) =>
       backdrops.flatMap((under) => [
         ...text.map((fg) => [fg, material, under, 4.5] as const),
@@ -83,13 +89,17 @@ describe("theme tokens", () => {
     })
   })
 
-  describe.each(themeNames)("%s picture", (name) => {
-    const picture = pictures[`../src/theme/backgrounds/${name}.svg`] ?? ""
-    const { darkest, brightest } = themes[name].backdrop
+  describe.each(pictured)("%s picture", (_label, name, background) => {
+    const file = background.name === "original" ? `${name}.svg` : `${name}-${background.name}.svg`
+    const picture = pictures[`../src/theme/backgrounds/${file}`] ?? ""
+    const { darkest, brightest } = background.backdrop
 
     it("is drawn by the stylesheet", () => {
       expect(picture).toContain("<svg")
-      expect(styles).toContain(`url("./theme/backgrounds/${name}.svg")`)
+      expect(styles).toContain(`url("./theme/backgrounds/${file}")`)
+      if (background.name !== "original") {
+        expect(styles).toContain(`[data-theme="${name}"][data-background="${background.name}"] .canvas::before`)
+      }
     })
 
     // Contrast is held against the picture's extremes, so the picture keeps to them.
@@ -159,6 +169,22 @@ describe("theme tokens", () => {
   it.each(["#ffffff", "#000000", "#808080"])("reads on-photo on photo-button over a %s photo", (photo) => {
     const seen = composite(photoColors["photo-button"], photo) ?? ""
     expect(contrastRatio(photoColors["on-photo"], seen) ?? 0, seen).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it("has a picture file for every background, and no other", () => {
+    const files = pictured.map(([, name, { name: background }]) =>
+      background === "original"
+        ? `../src/theme/backgrounds/${name}.svg`
+        : `../src/theme/backgrounds/${name}-${background}.svg`
+    )
+    expect(Object.keys(pictures).toSorted()).toEqual(files.toSorted())
+  })
+
+  it("shows a theme over its own picture unless it has the one picked", () => {
+    expect(backgroundOf("pink-dark", "dusk").name).toBe("dusk")
+    expect(backgroundOf("pink-dark", undefined).name).toBe("original")
+    expect(backgroundOf("light", "dusk").name).toBe("original")
+    expect(backgroundOf("pink-dark", "neon").name).toBe("original")
   })
 
   it("composites a translucent fill over a colour", () => {

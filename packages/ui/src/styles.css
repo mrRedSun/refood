@@ -242,6 +242,19 @@
   background-image: url("./theme/backgrounds/pink-dark.svg");
 }
 
+/* The other pictures a theme offers, picked in Profile and put on the page as `data-background`. */
+[data-theme="pink-dark"][data-background="aurora"] .canvas::before {
+  background-image: url("./theme/backgrounds/pink-dark-aurora.svg");
+}
+
+[data-theme="pink-dark"][data-background="bokeh"] .canvas::before {
+  background-image: url("./theme/backgrounds/pink-dark-bokeh.svg");
+}
+
+[data-theme="pink-dark"][data-background="dusk"] .canvas::before {
+  background-image: url("./theme/backgrounds/pink-dark-dusk.svg");
+}
+
 /*
  * Liquid glass (`LiquidPanel`): the refraction is drawn by liquid-glass-react, the tint and the rim by
  * these rules, so the panel reads as the same material as `glass` and keeps its corner. The library
