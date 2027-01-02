@@ -82,7 +82,7 @@ export const Sidebar = ({
                     aria-hidden="true"
                     layoutId="sidebar-current"
                     transition={transition}
-                    className="absolute inset-0 rounded-md bg-selected shadow-floating"
+                    className="selected-mark absolute inset-0 rounded-md shadow-floating"
                   />
                 ) : null}
                 <span className="relative z-10 flex">

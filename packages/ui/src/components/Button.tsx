@@ -46,7 +46,7 @@ export const Button = ({
     className={cx(
       "inline-flex select-none items-center justify-center gap-2 font-medium",
       "transition-[transform,background-color,opacity] duration-150 ease-out active:scale-[0.97]",
-      "cursor-pointer disabled:pointer-events-none disabled:opacity-40",
+      "cursor-pointer disabled:pointer-events-none disabled:opacity-50",
       variantClass[variant],
       sizeClass[size],
       fullWidth && "w-full dense:w-auto dense:self-end",

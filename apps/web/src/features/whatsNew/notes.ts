@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "fixed",
+    "clearer-controls",
+    "Picked filters, choices, switches and fields are easier to see in every theme.",
+    "Вибрані фільтри, варіанти, перемикачі й поля тепер краще видно в кожній темі."
+  ),
+  note(
+    "2027-01-02",
     "better",
     "borshch-logo",
     "refood has its own logo, a bowl of borshch. An installed app can take a few days to show it.",

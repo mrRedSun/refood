@@ -11,7 +11,10 @@ export interface ChipProps {
   readonly className?: string
 }
 
-/** A filter that is on or off. Use a few, in one row; they are not decoration. */
+/**
+ * A filter that is on or off. Use a few, in one row; they are not decoration. One that is on is solid
+ * and carries a check, one that is off is outlined, so the two differ by more than a shade.
+ */
 export const Chip = ({ label, selected, onToggle, className }: ChipProps) => (
   <button
     type="button"
@@ -24,8 +27,8 @@ export const Chip = ({ label, selected, onToggle, className }: ChipProps) => (
       "transition-[background-color,color,transform] duration-150 active:scale-[0.97]",
       "border",
       selected
-        ? "border-transparent bg-accent-soft text-on-accent-soft"
-        : "border-border bg-surface text-text shadow-raised hover:bg-surface-muted",
+        ? "border-transparent bg-primary text-on-primary shadow-raised"
+        : "border-border-strong bg-surface text-text hover:bg-surface-muted",
       className
     )}
   >
@@ -62,7 +65,7 @@ export const Toggle = ({ checked, onChange, label, className }: ToggleProps) => 
           checked ? "justify-end bg-accent" : "justify-start bg-border-strong"
         )}
       >
-        <motion.span layout transition={transition} className="size-6.5 rounded-full bg-surface shadow-raised" />
+        <motion.span layout transition={transition} className="size-6.5 rounded-full bg-selected shadow-raised" />
       </span>
     </button>
   )
@@ -150,7 +153,7 @@ export const SegmentedControl = <Value extends string>({
               <motion.span
                 layoutId={layoutId}
                 transition={transition}
-                className="glass-rim absolute inset-0 rounded-control bg-selected shadow-card"
+                className="selected-mark absolute inset-0 rounded-control shadow-card"
               />
             ) : null}
             <span className="relative">{option.label}</span>
