@@ -1,7 +1,8 @@
 import { AssistantMessage, Button, Composer, Sheet, UserMessage } from "@refood/ui"
-import type { Effect } from "effect"
+import { Effect } from "effect"
 import { useRef, useState, type ReactNode } from "react"
 import type { AppServices } from "../../../api/Run.tsx"
+import { lasting } from "../../../api/lasting.ts"
 import { useCall } from "../../../api/useCall.ts"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import type { ChefUnavailable } from "../api/ChefApi.ts"
@@ -24,6 +25,12 @@ export interface AskChefSheetProps {
   /** What else the chef can be opened for. */
   readonly children?: ReactNode
 }
+
+/**
+ * An answer is not kept anywhere, so after a cut the question is asked again. One that still seems
+ * to come gets this long out of sight, since asking again starts it over.
+ */
+const answerStale = 30_000
 
 interface Turn {
   readonly id: number
@@ -58,9 +65,19 @@ export const AskChefSheet = ({ open, onClose, ask, intro, gone, asks = [], child
     controller.current = abort
     setDraft("")
     setTurns((current) => [...current, { id, question, answer: "", state: "streaming" }])
-    const effect = ask(question, (piece) => {
-      update(id, (turn) => ({ ...turn, answer: turn.answer + piece }))
-    })
+    const effect = lasting(
+      () =>
+        Effect.suspend(() => {
+          // What came before the cut stays to be read until the new answer begins.
+          let begun = false
+          return ask(question, (piece) => {
+            const before = begun
+            begun = true
+            update(id, (turn) => ({ ...turn, answer: before ? turn.answer + piece : piece }))
+          })
+        }),
+      { cut: (error) => error.reason === "lost", stale: answerStale }
+    )
     void call(effect, abort).then((outcome) => {
       const state =
         outcome._tag !== "Err" ? "done" : outcome.error._tag === "ChefUnavailable" ? outcome.error.reason : "lost"

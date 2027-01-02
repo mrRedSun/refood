@@ -1,3 +1,4 @@
+import { RunningTurns } from "@refood/agent"
 import { ChefEngineSettings } from "@refood/agent"
 import {
   ChefModelRepository,
@@ -66,8 +67,13 @@ const inHousehold = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     return yield* Effect.provideService(effect, HouseholdScope, scope)
   })
 
-export const SystemHandlers = HttpApiBuilder.group(RefoodApi, "system", (handlers) =>
-  handlers.handle("health", () => Effect.succeed({ status: "ok" as const }))
+export const SystemHandlers = HttpApiBuilder.group(
+  RefoodApi,
+  "system",
+  Effect.fn(function* (handlers) {
+    const turns = yield* RunningTurns
+    return handlers.handle("health", () => Effect.map(turns.count, (runningTurns) => ({ status: "ok", runningTurns })))
+  })
 )
 
 export const AuthHandlers = HttpApiBuilder.group(
@@ -96,6 +102,7 @@ export const HouseholdHandlers = HttpApiBuilder.group(
     const settings = yield* ApiSettings
     const households = yield* HouseholdRepository
     const invites = yield* InviteRepository
+    const turns = yield* RunningTurns
     const random = yield* Effect.context<SecureRandom.SecureRandom>()
 
     return handlers
@@ -118,7 +125,11 @@ export const HouseholdHandlers = HttpApiBuilder.group(
       .handle("removeMember", ({ params }) =>
         Effect.gen(function* () {
           const member = yield* CurrentMember
-          yield* inHousehold(households.removeMember(params.memberId))
+          // Removed first, so they can start nothing new; a caller who hangs up leaves neither half undone.
+          yield* inHousehold(households.removeMember(params.memberId)).pipe(
+            Effect.andThen(turns.endAccess(params.memberId)),
+            Effect.uninterruptible
+          )
           // The caller's own session ended with the membership, so the browser forgets it too.
           const response = HttpServerResponse.empty({ status: 204 })
           return params.memberId === member.id ? response.pipe(clearCookie(sessionCookieName)) : response

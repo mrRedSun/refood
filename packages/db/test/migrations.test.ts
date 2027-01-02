@@ -14,11 +14,12 @@ const ids = {
   otherPlan: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a55"
 }
 
-/** Takes 0023 back, for a test that runs the migrations again from before it. */
+/** Takes 0023 and what follows it back, for a test that runs the migrations again from before it. */
 const dropMealPreps = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   yield* sql`DROP TABLE meal_preps, meal_prep_revisions CASCADE`
   yield* sql`DROP FUNCTION meal_prep_revisions_append_only`
+  yield* sql`ALTER TABLE chat_messages DROP COLUMN message_id`
 })
 
 describe.skipIf(!hasTestDatabase)("migrations", () => {
@@ -165,7 +166,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [20, "chef_model"],
           [21, "food_corrections"],
           [22, "meal_states"],
-          [23, "meal_preps"]
+          [23, "meal_preps"],
+          [24, "chat_message_ids"]
         ])
       })
     )
@@ -225,7 +227,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [20, "chef_model"],
           [21, "food_corrections"],
           [22, "meal_states"],
-          [23, "meal_preps"]
+          [23, "meal_preps"],
+          [24, "chat_message_ids"]
         ])
         const origins = yield* sql<{ id: string; origin: string | null }>`
           SELECT id, origin FROM recipe_revisions WHERE id IN (${saved.revision}, ${ids.revision}) ORDER BY id
@@ -263,7 +266,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [20, "chef_model"],
           [21, "food_corrections"],
           [22, "meal_states"],
-          [23, "meal_preps"]
+          [23, "meal_preps"],
+          [24, "chat_message_ids"]
         ])
         const rows = yield* sql<{ day: number; meal: string; servings: number; version: number; everyone: boolean }>`
           SELECT day, meal, servings, version, eaten_by IS NULL AS everyone FROM meal_slots WHERE id = ${slot}
@@ -296,7 +300,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         `
         assert.deepStrictEqual(yield* migrate, [
           [22, "meal_states"],
-          [23, "meal_preps"]
+          [23, "meal_preps"],
+          [24, "chat_message_ids"]
         ])
         assert.deepStrictEqual(
           yield* sql`SELECT day, meal, servings, version, state, eaten, reserved FROM meal_slots WHERE id = ${slot}`,
@@ -329,7 +334,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 20`
         const everything = Effect.all(
           ["households", "members", "recipes", "recipe_revisions", "weekly_plans", "chat_messages"].map((table) =>
-            sql.unsafe<{ row: string }>(`SELECT t::text AS row FROM ${table} t ORDER BY 1`)
+            // Messages gain an id later (0024), which these have none of.
+            sql.unsafe<{ row: string }>(`SELECT (to_jsonb(t) - 'message_id')::text AS row FROM ${table} t ORDER BY 1`)
           )
         )
         const before = yield* everything
@@ -339,7 +345,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [20, "chef_model"],
           [21, "food_corrections"],
           [22, "meal_states"],
-          [23, "meal_preps"]
+          [23, "meal_preps"],
+          [24, "chat_message_ids"]
         ])
 
         assert.deepStrictEqual(yield* everything, before)
@@ -376,7 +383,10 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         )
         const before = yield* everything
         assert.isTrue(before.every((rows) => rows.length > 0))
-        assert.deepStrictEqual(yield* migrate, [[23, "meal_preps"]])
+        assert.deepStrictEqual(yield* migrate, [
+          [23, "meal_preps"],
+          [24, "chat_message_ids"]
+        ])
         assert.deepStrictEqual(yield* everything, before)
 
         const prep = "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a90"

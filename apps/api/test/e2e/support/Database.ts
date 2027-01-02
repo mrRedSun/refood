@@ -11,11 +11,14 @@ export const testDatabaseUrl = process.env["REFOOD_TEST_DATABASE_URL"] ?? ""
 
 export const hasTestDatabase = testDatabaseUrl !== ""
 
+/** A client of its own on a database, for what the app cannot show once it has stopped. */
+export const databaseClient = (url: string) => PgClient.layer({ url: Redacted.make(url), maxConnections: 1 })
+
 const admin = (statement: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     yield* sql.unsafe(statement)
-  }).pipe(Effect.provide(PgClient.layer({ url: Redacted.make(testDatabaseUrl), maxConnections: 1 })), Effect.orDie)
+  }).pipe(Effect.provide(databaseClient(testDatabaseUrl)), Effect.orDie)
 
 /**
  * The URL of a new, empty database, dropped when the scope closes. The app migrates it itself as

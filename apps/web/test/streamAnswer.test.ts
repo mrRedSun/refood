@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { AgentEvent, ChatThreadId, RecipeId, RecipeRevisionId, Servings } from "@refood/domain"
+import { AgentEvent, ChatMessageId, ChatThreadId, RecipeId, RecipeRevisionId, Servings } from "@refood/domain"
 import { Duration, Effect, Fiber, Layer, Schema, Stream, Option } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
@@ -49,11 +49,12 @@ const settle = <A, E>(fiber: Fiber.Fiber<A, E>) =>
   })
 
 const thread = Schema.decodeUnknownSync(ChatThreadId)(planIds.thread)
+const messageId = ChatMessageId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d5d01")
 const done = { _tag: "Done" }
 
 const turn = Effect.gen(function* () {
   const api = yield* WebApi
-  return yield* Stream.runCollect(api.turn(thread, "Plan dinner", [], "en"))
+  return yield* Stream.runCollect(api.turn(thread, "Plan dinner", [], "en", messageId))
 })
 
 describe("a call that answers with a stream", () => {

@@ -3,10 +3,12 @@ import type {
   ChatCardId,
   ChatGroup,
   ChatHistoryMessage,
+  ChatMessageId,
   ChatPhotoId,
   ChatThread,
   ChatThreadId,
   ChatThreadNotFound,
+  FollowEvent,
   HouseholdRequired,
   Locale,
   PantryFull,
@@ -48,8 +50,21 @@ export interface ChatApiShape {
   readonly removeThread: (id: ChatThreadId) => Effect.Effect<void, Common | ChatThreadNotFound>
   /** Keeps a photo for a message still to be sent, and answers the id that names it. */
   readonly uploadPhoto: (bytes: Uint8Array) => Effect.Effect<ChatPhotoId, Common | ChatPhotoRefused>
-  /** One turn. Interrupting the stream closes the request, which stops the turn. */
-  readonly turn: (id: ChatThreadId, message: string, photos: readonly ChatPhotoId[], locale: Locale) => TurnStream
+  /**
+   * Sends a message and follows its answer. Interrupting the stream only ends the following. Sent
+   * again under the same id, a message is never doubled: its running answer is followed from the start.
+   */
+  readonly turn: (
+    id: ChatThreadId,
+    message: string,
+    photos: readonly ChatPhotoId[],
+    locale: Locale,
+    messageId: ChatMessageId
+  ) => TurnStream
+  /** The answer being written in a thread, from its first event. */
+  readonly follow: (id: ChatThreadId) => Stream.Stream<FollowEvent, Common | ChatThreadNotFound>
+  /** Stops the answer to one message of the Member's. One that is over stays as it is. */
+  readonly stopTurn: (id: ChatThreadId, messageId: ChatMessageId) => Effect.Effect<void, Common | ChatThreadNotFound>
   /** Applies a change the agent proposed. Only ever called from a Member's own tap. */
   readonly apply: (action: ProposedAction, cardId: Option.Option<ChatCardId>) => TurnStream
   /** Saves a suggested Recipe as its card showed it, once however often it is asked. */
@@ -89,12 +104,17 @@ export const chatApi = (client: HttpApiClient.Client<typeof ChatGroup>): ChatApi
         TooManyUnsentPhotos: refused("tooManyUnsent")
       })
     ),
-  turn: (id, message, photos, locale) =>
+  turn: (id, message, photos, locale, messageId) =>
     streamed(
       client.chat
-        .turn({ params: { id }, payload: { message, locale, ...(photos.length === 0 ? {} : { photos }) } })
+        .turn({ params: { id }, payload: { messageId, message, locale, ...(photos.length === 0 ? {} : { photos }) } })
         .pipe(Effect.catchTags(requestFailures))
     ),
+  follow: (id) => streamed(client.chat.follow({ params: { id } }).pipe(Effect.catchTags(requestFailures))),
+  stopTurn: (id, messageId) =>
+    client.chat
+      .stop({ params: { id }, payload: { messageId } })
+      .pipe(Effect.asVoid, Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   applyPantryPhoto: (cardId, request) =>
     client.chat
       .applyPantryPhoto({ params: { cardId }, payload: request })

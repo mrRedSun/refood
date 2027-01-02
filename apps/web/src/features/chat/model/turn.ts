@@ -6,6 +6,7 @@ import {
   ChatCardId,
   type ChatHistoryMessage,
   type ChatMessage,
+  type ChatPhotoId,
   type ImportJobId,
   type PantryPhotoApplied,
   type ProposedAction,
@@ -103,7 +104,7 @@ export interface AgentTurn {
 export type ProposalSignal = AgentEvent | { readonly _tag: "Tapped"; readonly description: Description } | "cut"
 
 /** Why a message did not reach the chef. `failed` says no more than that. */
-export type SendProblem = "failed" | "unreachable" | "unsupported" | "tooLarge" | "tooManyUnsent" | "photoGone"
+export type SendProblem = "failed" | "unreachable" | "unsupported" | "tooLarge" | "tooManyUnsent" | "photoGone" | "busy"
 
 export type Entry =
   | {
@@ -144,6 +145,18 @@ export type ConversationAction =
       readonly at: number
       readonly seed: number
     }
+  /**
+   * The server is answering the message at `key`, or the one that goes there, as after a reload or on
+   * another device. Its reply starts empty and takes `key + 1`.
+   */
+  | {
+      readonly _tag: "Attached"
+      readonly key: number
+      readonly text: string
+      readonly photos: readonly ChatPhotoId[]
+      readonly at: number
+      readonly seed: number
+    }
   /** The message at `key` got no answer at all, so it may be sent again. Takes its empty reply away. */
   | { readonly _tag: "NotSent"; readonly key: number; readonly problem: SendProblem }
   /** A message that was not sent is taken out, to be sent afresh. */
@@ -153,6 +166,8 @@ export type ConversationAction =
   | { readonly _tag: "Event"; readonly key: number; readonly event: AgentEvent; readonly at: number }
   /** The stream ended without `Done` or `Failed`: the connection dropped, or the Member stopped it. */
   | { readonly _tag: "Cut"; readonly key: number; readonly how: "connectionLost" | "stopped" }
+  /** The thread as the server has it, read to learn how tapped changes went. */
+  | { readonly _tag: "ProposalsRead"; readonly messages: readonly ChatHistoryMessage[] }
   | {
       readonly _tag: "UndoChanged"
       readonly key: number
@@ -294,6 +309,8 @@ const onEvent = (turn: AgentTurn, event: AgentEvent): AgentTurn => {
       return { ...turn, writing: [], status: { _tag: "Done" } }
     case "Failed":
       return { ...turn, writing: [], status: { _tag: "Failed", reason: event.reason } }
+    case "Stopped":
+      return { ...turn, writing: [], status: { _tag: "Stopped" } }
   }
 }
 
@@ -309,7 +326,8 @@ const visible: Readonly<Record<AgentEvent["_tag"], boolean>> = {
   ToolFinished: false,
   Progress: false,
   Done: false,
-  Failed: false
+  Failed: false,
+  Stopped: false
 }
 
 const arrived = (turn: AgentTurn, event: AgentEvent, at: number): AgentTurn =>
@@ -327,6 +345,7 @@ const onProposal = (proposal: Proposal, event: ProposalSignal): Proposal => {
     case "Done":
       return { ...proposal, status: "applied" }
     case "Failed":
+    case "Stopped":
       return { ...proposal, status: "failed" }
     case "Card":
       return event.card._tag === "ImportJob" ? { ...proposal, importJob: Option.some(event.card.jobId) } : proposal
@@ -466,6 +485,9 @@ const loaded = (messages: readonly ChatHistoryMessage[]): Conversation => {
     const turn = Option.fromUndefinedOr(message.changes.find((change) => change.of._tag === "Turn"))
     const proposals = message.cards.flatMap(({ card, id }): readonly Proposal[] => {
       if (card._tag !== "Proposal") return []
+      if (message.applying.includes(id)) {
+        return [{ ...offered(card.action, Option.some(id), card.cart, true), status: "applying" }]
+      }
       const still = waiting.find((proposal) => proposal.message === key && proposal.cardId === id)
       if (still !== undefined) return [offered(still.action, Option.some(id), still.cart, true)]
       const call = message.changes.find((change) => change.of._tag === "Applied" && change.of.cardId === id)
@@ -495,6 +517,39 @@ const loaded = (messages: readonly ChatHistoryMessage[]): Conversation => {
   })
 }
 
+/**
+ * How a tapped change stands, as the thread's messages tell it. One the server never got waits for a
+ * tap again, and says that it was not applied if it was tapped here.
+ */
+const settled = (proposal: Proposal, messages: readonly ChatHistoryMessage[]): Proposal => {
+  if (proposal.status !== "applying" || Option.isNone(proposal.cardId)) return proposal
+  const cardId = proposal.cardId.value
+  const message = messages.find(({ cards }) => cards.some((card) => card.id === cardId))
+  const card = message?.cards.find(({ id }) => id === cardId)?.card
+  if (message === undefined || card?._tag !== "Proposal") return { ...proposal, status: "failed" }
+  if (message.applying.includes(cardId)) return proposal
+  if (card.state === "waiting") return { ...proposal, status: Option.isSome(proposal.tapped) ? "failed" : "open" }
+  const call = message.changes.find((change) => change.of._tag === "Applied" && change.of.cardId === cardId)
+  return {
+    ...proposal,
+    status: "applied",
+    recorded: Option.orElse(Option.map(Option.fromUndefinedOr(call), recordedOf), () => proposal.recorded)
+  }
+}
+
+/** The suggestions among these messages that are saved, by card. */
+const savesIn = (messages: readonly ChatHistoryMessage[]) =>
+  messages.flatMap(({ cards }) =>
+    cards.flatMap(({ card, id }) =>
+      card._tag === "Suggestion" && Option.isSome(card.savedAs) ? [{ cardId: id, recipeId: card.savedAs }] : []
+    )
+  )
+
+const answering = (at: number, seed: number): AgentTurn => ({
+  ...emptyReply,
+  status: { _tag: "Streaming", sentAt: at, seed, arrivedAt: Option.none() }
+})
+
 const reduced = (state: Conversation, action: ConversationAction): Conversation => {
   switch (action._tag) {
     case "PhotosRead":
@@ -508,12 +563,36 @@ const reduced = (state: Conversation, action: ConversationAction): Conversation 
         {
           _tag: "Agent",
           key: action.key + 1,
-          turn: {
-            ...emptyReply,
-            status: { _tag: "Streaming", sentAt: action.at, seed: action.seed, arrivedAt: Option.none() }
-          }
+          turn: answering(action.at, action.seed)
         }
       ]
+    case "Attached":
+      return [
+        ...state.filter((entry) => entry.key < action.key),
+        {
+          _tag: "Member",
+          key: action.key,
+          text: action.text,
+          photos: action.photos.map((id) => ({ _tag: "Stored", id })),
+          delivery: "sent"
+        },
+        { _tag: "Agent", key: action.key + 1, turn: answering(action.at, action.seed) }
+      ]
+    case "ProposalsRead":
+      return savesIn(action.messages).reduce<Conversation>(
+        (next, { cardId, recipeId }) => markedEverywhere(next, cardId, recipeId),
+        state.map((entry) =>
+          entry._tag === "Agent"
+            ? {
+                ...entry,
+                turn: {
+                  ...entry.turn,
+                  proposals: entry.turn.proposals.map((proposal) => settled(proposal, action.messages))
+                }
+              }
+            : entry
+        )
+      )
     case "NotSent":
       return state.flatMap((entry): Conversation => {
         if (entry.key === action.key + 1) return []

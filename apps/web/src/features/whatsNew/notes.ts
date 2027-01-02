@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "fixed",
+    "answers-run-on",
+    "The chef finishes an answer even when you leave the app or lose the connection, and it is there when you come back.",
+    "Шеф завершує відповідь, навіть якщо ви вийшли із застосунку чи зник зв’язок, і вона чекатиме на вас, коли повернетеся."
+  ),
+  note(
+    "2027-01-02",
     "new",
     "leave-household",
     "In Profile you can now leave your household, or remove someone from it, and they lose access everywhere at once.",

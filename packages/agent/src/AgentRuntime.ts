@@ -5,6 +5,7 @@ import {
   type ChatCard,
   type ChatCardId,
   ChatMessage,
+  type ChatMessageId,
   ChatPhotoFiles,
   type ChatPhotoId,
   type ChatThreadId,
@@ -155,6 +156,8 @@ export const defaultTurnLimits: TurnLimits = {
 export interface TurnRequest {
   readonly viewer: ChatViewer
   readonly threadId: ChatThreadId
+  /** The name the client gave the message. One the thread has already starts no second turn. */
+  readonly messageId?: ChatMessageId
   /** The Member's own words, none for a message of photos alone. Anything else goes in `imported`. */
   readonly message: string
   /** Photos the Member uploaded for this message. */
@@ -366,7 +369,9 @@ export class AgentRuntime extends Context.Service<
                   ? "threadNotFound"
                   : error._tag === "ChatPhotoNotFound"
                     ? "photoGone"
-                    : "storageUnavailable",
+                    : error._tag === "ChatMessageRepeated"
+                      ? "messageRepeated"
+                      : "storageUnavailable",
                 diagnose(error)
               )
             ),
@@ -447,6 +452,7 @@ export class AgentRuntime extends Context.Service<
                 viewer,
                 threadId,
                 ChatMessage.make({
+                  ...(request.messageId === undefined ? {} : { id: request.messageId }),
                   author: "member",
                   text: message,
                   at: yield* DateTime.now,

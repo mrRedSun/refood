@@ -53,7 +53,7 @@ describe("apps/api endpoints", () => {
       const app = yield* makeTestApp(emptyState())
       const response = yield* app.request("GET", "/health")
       assert.strictEqual(response.status, 200)
-      assert.deepStrictEqual(yield* json(response), { status: "ok" })
+      assert.deepStrictEqual(yield* json(response), { status: "ok", runningTurns: 0 })
       assert.include(response.headers.get("content-security-policy") ?? "", "frame-ancestors 'none'")
       assert.strictEqual(response.headers.get("x-content-type-options"), "nosniff")
     })

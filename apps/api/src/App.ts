@@ -9,6 +9,7 @@ import {
   ModelProviderLive,
   ModelProviderSettings,
   ProductMatcherLive,
+  RunningTurns,
   RecipeTranslatorLive,
   TurnLimiter
 } from "@refood/agent"
@@ -218,7 +219,9 @@ const ChefLive = AgentRuntime.layer.pipe(Layer.provide(ClaudeCode.layer))
  */
 export const servicesWith = <E>(parts: ServiceParts<E>) => {
   const media = mediaWith(parts.photoHttp)
-  return Layer.merge(ChefLive, PantryTeller.layer).pipe(
+  // Turns are built last, so they end first: what was said is kept while the database is still open.
+  return RunningTurns.layer.pipe(
+    Layer.provideMerge(Layer.merge(ChefLive, PantryTeller.layer)),
     Layer.provideMerge(ChefEngineLive),
     Layer.provideMerge(McpTools.layer),
     Layer.provideMerge(probesWith(parts.silpoHttp).pipe(Layer.provide([parts.probeHttp, ModelProviderSettings.layer]))),
@@ -254,7 +257,8 @@ const StartLine = Layer.effectDiscard(
  * The whole api as one layer: `AppRoutes` on Node's HTTP server at the configured host and port,
  * over `servicesWith(parts)`. The server and its `HttpServer` are kept in the output, so a caller
  * can read the address it listens on. Closing the layer's scope stops accepting connections, lets
- * open requests finish, and then closes the database pool.
+ * open requests finish, ends the turns still running, whose words so far are kept, and then closes
+ * the database pool.
  */
 export const makeServer = <E>(parts: ServiceParts<E>) =>
   HttpRouter.serve(AppRoutes, { disableListenLog: true }).pipe(

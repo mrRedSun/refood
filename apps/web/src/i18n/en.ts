@@ -97,7 +97,8 @@ export const en: Dictionary = {
       unsupported: "One of the files isn't a photo refood can keep. Remove it and send again.",
       tooLarge: "A photo is too big to send. Remove it and send again.",
       tooManyUnsent: "Too many photos are waiting to be sent. Try again tomorrow.",
-      photoGone: "A photo of this message didn't arrive. Add it again and send."
+      photoGone: "A photo of this message didn't arrive. Add it again and send.",
+      busy: "The chef is still answering another message in this chat. Send yours once that is done."
     },
     retry: "Retry",
     conversation: "Conversation",
@@ -186,6 +187,8 @@ export const en: Dictionary = {
       actionFailed: "The change couldn't be applied.",
       photoGone: "A photo of this message didn't arrive. Add it again and send.",
       replyIncomplete: "The reply was cut short. Ask again.",
+      threadBusy: "The chef is still answering another message in this chat. Send yours once that is done.",
+      messageRepeated: "This message was sent already.",
       connectionLost: "The connection dropped before the reply finished."
     },
     reload: "Reload the chat",

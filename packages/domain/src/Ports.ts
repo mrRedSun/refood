@@ -5,6 +5,7 @@ import type { HouseholdTarget, KitchenNote, MemberPrivateData, MemberProfile } f
 import {
   AgentCheckpointId,
   ChatCardId,
+  ChatMessageId,
   ChatPhotoId,
   type ChatThreadId,
   type HouseholdId,
@@ -207,6 +208,8 @@ export type MessageChange = typeof MessageChange.Type
 
 /** One message in a ChatThread. */
 export const ChatMessage = Schema.Struct({
+  /** The name its sender gave a Member's message. The chef's replies and older messages have none. */
+  id: Schema.optionalKey(ChatMessageId),
   author: Schema.Literals(["member", "agent"]),
   text: Schema.String.check(Schema.isMaxLength(20_000)),
   at: Schema.DateTimeUtcFromString,
@@ -249,6 +252,9 @@ export class ChatPhotoNotFound extends Schema.TaggedError<ChatPhotoNotFound>()(
   { httpApiStatus: 404 }
 ) {}
 
+/** The thread has a message of this id already: it was sent before, and is not stored again. */
+export class ChatMessageRepeated extends Data.TaggedError("ChatMessageRepeated") {}
+
 /** Reads the stored image of a chat photo for a viewer. */
 export class ChatPhotoFiles extends Context.Service<
   ChatPhotoFiles,
@@ -283,12 +289,15 @@ export class ChatThreadStore extends Context.Service<
       id: ChatThreadId
     ) => Effect.Effect<ChatThread, ChatThreadNotFound | ChatStoreUnavailable>
     readonly create: (viewer: ChatViewer, thread: ChatThread) => Effect.Effect<void, ChatStoreUnavailable>
-    /** Keeps a message, and gives it the photos it names, which only their uploader's message takes. */
+    /**
+     * Keeps a message, and gives it the photos it names, which only their uploader's message takes.
+     * A message whose id the thread has is refused, and changes nothing.
+     */
     readonly append: (
       viewer: ChatViewer,
       id: ChatThreadId,
       message: ChatMessage
-    ) => Effect.Effect<void, ChatThreadNotFound | ChatPhotoNotFound | ChatStoreUnavailable>
+    ) => Effect.Effect<void, ChatThreadNotFound | ChatPhotoNotFound | ChatMessageRepeated | ChatStoreUnavailable>
     /**
      * Keeps one card of the reply that is still being written, so a suggestion can be saved and the
      * card survives a reload before the reply ends. Called again, it replaces the card. `append`

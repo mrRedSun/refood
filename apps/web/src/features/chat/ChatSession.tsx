@@ -1,14 +1,15 @@
-import type {
-  AgentCheckpointId,
-  AgentEvent,
-  ChatCardId,
-  ChatPhotoId,
-  ChatThread,
-  ChatThreadId,
-  Locale,
-  MemberId,
-  PantryPhotoApplyRequest,
-  RecipeId
+import {
+  type AgentCheckpointId,
+  type ChatCardId,
+  type ChatHistoryMessage,
+  ChatMessageId,
+  type ChatPhotoId,
+  type ChatThread,
+  type ChatThreadId,
+  type Locale,
+  type MemberId,
+  type PantryPhotoApplyRequest,
+  type RecipeId
 } from "@refood/domain"
 import { Effect, Option, Stream } from "effect"
 import {
@@ -23,16 +24,18 @@ import {
   type ReactNode,
   type RefObject
 } from "react"
-import type { TurnStream } from "../../api/chatApi.ts"
+import { lasting, nextReturn, staleAfter } from "../../api/lasting.ts"
 import { outcomeOf } from "../../api/remote.ts"
 import { useRemote, type RemoteHandle } from "../../api/useRemote.ts"
 import { useLookForPhotos } from "../../api/useLookForPhotos.ts"
-import { useRun } from "../../api/Run.tsx"
-import { calls, withApi, type WebApiShape } from "../../api/WebApi.ts"
+import { useRun, type AppServices } from "../../api/Run.tsx"
+import { useCall } from "../../api/useCall.ts"
+import { calls, withApi } from "../../api/WebApi.ts"
 import type { Place } from "./place.ts"
 import { usePlace } from "./usePlace.ts"
 import { useUndo } from "../undo/useUndo.ts"
 import { createDraftStore, returnedToDraft, takenFromDraft, type DraftKey, type DraftStore } from "./drafts.ts"
+import { answerTo, followAnswer, stopAnswer } from "./following.ts"
 import { photoBytes, returnedPhotos, takenPhotos, type ReadyPhoto, type ShownPhoto } from "./photos.ts"
 import type { Description } from "./proposal.ts"
 import {
@@ -61,7 +64,7 @@ export interface ChatSession {
   readonly history: History
   readonly conversation: Conversation
   readonly streaming: boolean
-  /** Shows a thread, loading what was said in it. Stops a turn still streaming in another. */
+  /** Shows a thread, loading what was said in it, and follows an answer still being written there. */
   readonly open: (id: ChatThreadId) => void
   /** Loads the open thread again, as after a dropped connection. */
   readonly reload: () => void
@@ -93,6 +96,41 @@ export interface ChatSession {
   readonly takeScrollTarget: () => number | undefined
 }
 
+/** Seconds between two looks at whether a tapped change is through, when its own connection was cut. */
+const applyingLook = "2 seconds"
+
+/** The answer on screen, or a wait for one. */
+interface Shown {
+  readonly controller: AbortController
+  /** Set once it is known which message is being answered. */
+  turn: { readonly messageId: ChatMessageId; readonly key: number } | undefined
+}
+
+/** A message on its way to the server, on screen or not. */
+interface Sending extends Shown {
+  turn: { readonly messageId: ChatMessageId; readonly key: number }
+  readonly text: string
+  readonly photos: readonly ShownPhoto[]
+  /** `posted` may have arrived; `taken` is the server's now, whoever goes on following it. */
+  phase: "uploading" | "posted" | "taken"
+  stopped: boolean
+  /** Settles once the server answered to its end, or it was given up. */
+  delivered: Promise<void>
+}
+
+/** A message given back to its draft that the server may have all the same. */
+interface Doubtful {
+  readonly messageId: ChatMessageId
+  readonly text: string
+  readonly photos: readonly ReadyPhoto[]
+}
+
+const samePhotos = (first: readonly ReadyPhoto[], second: readonly ReadyPhoto[]): boolean =>
+  first.map((photo) => photo.key).join(" ") === second.map((photo) => photo.key).join(" ")
+
+/** The clock and the chance of a reply's first moment, read here, so the reducer stays pure. */
+const moment = () => ({ at: performance.now(), seed: Math.floor(Math.random() * 4_294_967_296) })
+
 const ChatContext = createContext<ChatSession | undefined>(undefined)
 
 /**
@@ -107,6 +145,8 @@ export const ChatSessionProvider = ({
   readonly children: ReactNode
 }) => {
   const run = useRun()
+  // What it runs is interrupted when the Member signs out.
+  const call = useCall()
   const [drafts] = useState(() => createDraftStore(member))
   const undoCheckpoint = useUndo()
   const { state: threadsState, reload: reloadThreads, replace: replaceThreads } = useRemote(calls.threads)
@@ -121,17 +161,13 @@ export const ChatSessionProvider = ({
   const place = usePlace(current)
   const nextKey = useRef(0)
   const scrollTarget = useRef<number | undefined>(undefined)
-  const turnAbort = useRef<AbortController | undefined>(undefined)
-  // Set from the tap until the reply's stream ends, so one turn runs at a time.
-  const running = useRef(false)
+  // One answer is shown at a time. What no longer is the one here draws nothing.
+  const showing = useRef<Shown | undefined>(undefined)
+  const sending = useRef(new Map<ChatThreadId, Sending>())
+  const doubtful = useRef(new Map<DraftKey, Doubtful>())
+  /** The last Stop, until the server has done it, so the next message does not meet the old answer. */
+  const stopping = useRef<Promise<unknown>>(Promise.resolve())
   const loadFailed = useRef(false)
-
-  useEffect(
-    () => () => {
-      turnAbort.current?.abort()
-    },
-    []
-  )
 
   const unpictured = cardsWithoutPhoto(conversation).join(" ")
   const streaming = isStreaming(conversation)
@@ -154,28 +190,164 @@ export const ChatSessionProvider = ({
     drafts.keepOnly(kept)
   }, [drafts, threadsState])
 
+  /**
+   * Takes the answer off the screen. It goes on at the server. A message still on its way there goes
+   * on too, and is let go once it has arrived.
+   */
+  const leave = useCallback(() => {
+    const left = showing.current
+    showing.current = undefined
+    const onItsWay = [...sending.current.values()].some((each) => each === left && each.phase !== "taken")
+    if (!onItsWay) left?.controller.abort()
+  }, [])
+
+  /** Looks at a thread's tapped changes until none is being applied. */
+  const watchApplying = useCallback(
+    (id: ChatThreadId) => {
+      const look: Effect.Effect<void, unknown, AppServices> = withApi((api) => lasting(() => api.messages(id))).pipe(
+        Effect.flatMap((messages) => {
+          if (current.current !== id) return Effect.void
+          dispatch({ _tag: "ProposalsRead", messages })
+          return messages.some((message) => message.applying.length > 0)
+            ? Effect.andThen(Effect.sleep(applyingLook), look)
+            : Effect.void
+        })
+      )
+      void call(look).then((outcome) => {
+        // Not known after all: shown as not applied. A second tap is safe, since the server applies each once.
+        if (outcome._tag === "Err" && current.current === id) dispatch({ _tag: "ProposalsRead", messages: [] })
+      })
+    },
+    [call]
+  )
+
+  /** The ways to bring the open thread up to date: each draws only while it is still the one shown. */
+  const thread = useCallback(
+    (id: ChatThreadId) => {
+      const draw = (messages: readonly ChatHistoryMessage[]) => {
+        nextKey.current = messages.length
+        dispatch({ _tag: "Loaded", messages })
+        setHistory("ready")
+        const back = doubtful.current.get(id)
+        if (back !== undefined && messages.some((message) => message.id === back.messageId)) {
+          // It had arrived, so it is not waiting to be sent.
+          doubtful.current.delete(id)
+          drafts.write(id, takenFromDraft(drafts.read(id), back.text))
+          drafts.setPhotos(id, takenPhotos(drafts.photos(id), back.photos))
+        }
+        if (messages.some((message) => message.applying.length > 0)) watchApplying(id)
+      }
+
+      /** Shows the messages as read, and then the answer being written there, if there is one. */
+      const follow = (messages: readonly ChatHistoryMessage[], again: boolean) => {
+        draw(messages)
+        const own = sending.current.get(id)
+        if (
+          own !== undefined &&
+          !own.stopped &&
+          own.phase !== "taken" &&
+          !messages.some((message) => message.id === own.turn.messageId)
+        ) {
+          // Left before it reached the server, and it still has not.
+          const key = nextKey.current
+          nextKey.current += 2
+          own.turn = { messageId: own.turn.messageId, key }
+          showing.current = own
+          dispatch({ _tag: "Sent", key, text: own.text, photos: own.photos, ...moment() })
+          return
+        }
+        const mine: Shown = { controller: new AbortController(), turn: undefined }
+        showing.current = mine
+        const following = followAnswer(
+          id,
+          ({ message, messageId, photos }) => {
+            if (showing.current !== mine) return
+            const at = messages.findIndex((stored) => stored.id === messageId)
+            const key = at === -1 ? messages.length : at
+            mine.turn = { messageId, key }
+            nextKey.current = key + 2
+            dispatch({ _tag: "Attached", key, text: message, photos, ...moment() })
+          },
+          (event) => {
+            if (showing.current === mine && mine.turn !== undefined) {
+              dispatch({ _tag: "Event", key: mine.turn.key + 1, event, at: performance.now() })
+            }
+          }
+        )
+        void call(following, mine.controller).then((outcome) => {
+          if (showing.current !== mine || outcome._tag === "Interrupted") return
+          if (outcome._tag === "Err") {
+            refreshOnReturn(mine)
+            return
+          }
+          switch (outcome.value) {
+            case "over":
+              showing.current = undefined
+              reloadThreads()
+              return
+            case "stored":
+              refresh(mine, true)
+              return
+            case "idle":
+              // The answer may have ended between reading the messages and asking for it.
+              if (again && messages.at(-1)?.author === "member") refresh(mine, false)
+              else showing.current = undefined
+          }
+        })
+      }
+
+      /** Reads the thread again in place, for what `mine` no longer follows. */
+      const refresh = (mine: Shown, again: boolean) => {
+        void call(
+          withApi((api) => lasting(() => api.messages(id))),
+          mine.controller
+        ).then((outcome) => {
+          if (showing.current !== mine) return
+          if (outcome._tag === "Ok") follow(outcome.value, again)
+          else if (outcome._tag === "Err") refreshOnReturn(mine)
+        })
+      }
+
+      /** The server stayed out of reach. Says so, and goes on by itself once the app or the network is back. */
+      const refreshOnReturn = (mine: Shown) => {
+        if (mine.turn !== undefined) dispatch({ _tag: "Cut", key: mine.turn.key + 1, how: "connectionLost" })
+        const wait: Shown = { controller: new AbortController(), turn: undefined }
+        showing.current = wait
+        void call(nextReturn(), wait.controller).then((outcome) => {
+          if (showing.current === wait && outcome._tag === "Ok") refresh(wait, true)
+        })
+      }
+
+      return { follow, refresh, refreshOnReturn }
+    },
+    [call, drafts, reloadThreads, watchApplying]
+  )
+
   const load = useCallback(
     (id: ChatThreadId) => {
       loadFailed.current = false
-      turnAbort.current?.abort()
+      leave()
       current.current = id
       setThreadId(id)
       setHistory("loading")
       dispatch({ _tag: "Loaded", messages: [] })
-      void run(withApi((api) => api.messages(id))).then((exit) => {
-        if (current.current !== id) return
-        const outcome = outcomeOf(exit)
+      const mine: Shown = { controller: new AbortController(), turn: undefined }
+      showing.current = mine
+      void call(
+        withApi((api) => api.messages(id)),
+        mine.controller
+      ).then((outcome) => {
+        if (showing.current !== mine) return
         if (outcome._tag === "Ok") {
-          nextKey.current = outcome.value.length
-          dispatch({ _tag: "Loaded", messages: outcome.value })
-          setHistory("ready")
-        } else {
+          thread(id).follow(outcome.value, true)
+        } else if (outcome._tag === "Err") {
+          showing.current = undefined
           loadFailed.current = true
           setHistory("failed")
         }
       })
     },
-    [run]
+    [call, leave, thread]
   )
 
   const open = useCallback(
@@ -197,47 +369,31 @@ export const ChatSessionProvider = ({
     return created.value.id
   }, [run, reloadThreads])
 
-  /** Runs one streamed call, handing over each event. Resolves with how the stream ended. */
-  const consume = useCallback(
-    async (stream: (api: WebApiShape) => TurnStream, onEvent: (event: AgentEvent) => void, signal: AbortSignal) => {
-      const exit = await run(
-        withApi((api) =>
-          Stream.runForEach(stream(api), (event) =>
-            Effect.sync(() => {
-              onEvent(event)
-            })
-          )
-        ),
-        { signal }
-      )
-      // A stream that ended without `Done` or `Failed` was cut; the reducer ignores this otherwise.
-      return signal.aborted && outcomeOf(exit)._tag === "Interrupted" ? "stopped" : "connectionLost"
-    },
-    [run]
-  )
-
   /** Uploads a message's photos, answering the ids that name them or why they could not be sent. */
   const upload = useCallback(
     async (
       photos: readonly ReadyPhoto[],
-      signal: AbortSignal
+      controller: AbortController
     ): Promise<
       | { readonly _tag: "Uploaded"; readonly ids: readonly ChatPhotoId[] }
       | { readonly _tag: "Failed"; readonly problem: SendProblem }
     > => {
-      const exit = await run(
+      const outcome = await call(
         withApi((api) =>
-          Effect.forEach(photos, (photo) => Effect.flatMap(photoBytes(photo), api.uploadPhoto), { concurrency: 2 })
+          Effect.forEach(
+            photos,
+            (photo) => Effect.flatMap(photoBytes(photo), (bytes) => lasting(() => api.uploadPhoto(bytes))),
+            { concurrency: 2 }
+          )
         ),
-        { signal }
+        controller
       )
-      const outcome = outcomeOf(exit)
       if (outcome._tag === "Ok") return { _tag: "Uploaded", ids: outcome.value }
       if (outcome._tag !== "Err") return { _tag: "Failed", problem: "failed" }
       if (outcome.error._tag === "ChatPhotoRefused") return { _tag: "Failed", problem: outcome.error.reason }
       return { _tag: "Failed", problem: outcome.error._tag === "ApiUnavailable" ? "unreachable" : "failed" }
     },
-    [run]
+    [call]
   )
 
   const send = useCallback(
@@ -247,64 +403,111 @@ export const ChatSessionProvider = ({
         drafts.write(chat, returnedToDraft(drafts.read(chat), text))
         if (photos.length > 0) drafts.setPhotos(chat, returnedPhotos(drafts.photos(chat), photos))
       }
-      if (running.current) {
+      if (showing.current?.turn !== undefined) {
         giveBack(typedIn)
         return
       }
-      running.current = true
+      showing.current?.controller.abort()
       drafts.write(typedIn, takenFromDraft(drafts.read(typedIn), text))
       if (photos.length > 0) drafts.setPhotos(typedIn, takenPhotos(drafts.photos(typedIn), photos))
       const key = nextKey.current
       nextKey.current += 2
       scrollTarget.current = key
-      // The clock and the chance are read here, so the reducer stays pure.
-      const seed = Math.floor(Math.random() * 4_294_967_296)
       const shown: readonly ShownPhoto[] = photos.map(({ key: photo, url }) => ({ _tag: "Local", key: photo, url }))
-      // Sent from the field after it came back, it takes the place of the one marked as not sent.
+      // Sent from the field after it came back, it takes the place of the one marked as not sent, and
+      // its name too, since the server may have had it after all.
+      const before = doubtful.current.get(typedIn)
+      const same = before?.text === text && samePhotos(before.photos, photos)
+      const messageId = same ? before.messageId : ChatMessageId.make(crypto.randomUUID())
       dispatch({ _tag: "DroppedUnsent", text, photos: shown })
-      dispatch({ _tag: "Sent", key, text, photos: shown, at: performance.now(), seed })
-      const controller = new AbortController()
-      turnAbort.current = controller
-      const fail = (chat: DraftKey, problem: SendProblem) => {
-        running.current = false
-        giveBack(chat)
-        if ((current.current ?? "new") === chat) dispatch({ _tag: "NotSent", key, problem })
+      dispatch({ _tag: "Sent", key, text, photos: shown, ...moment() })
+      const mine: Sending = {
+        controller: new AbortController(),
+        turn: { messageId, key },
+        text,
+        photos: shown,
+        phase: "uploading",
+        stopped: false,
+        delivered: Promise.resolve()
       }
-      const stream = async (thread: ChatThreadId) => {
+      showing.current = mine
+      const fail = (chat: DraftKey, problem: SendProblem) => {
+        if (mine.phase === "posted") doubtful.current.set(chat, { messageId, text, photos })
+        giveBack(chat)
+        if (showing.current !== mine) return
+        showing.current = undefined
+        dispatch({ _tag: "NotSent", key: mine.turn.key, problem })
+      }
+      const deliver = async (id: ChatThreadId): Promise<void> => {
+        await stopping.current
         const uploaded =
-          photos.length === 0 ? ({ _tag: "Uploaded", ids: [] } as const) : await upload(photos, controller.signal)
+          photos.length === 0 ? ({ _tag: "Uploaded", ids: [] } as const) : await upload(photos, mine.controller)
         if (uploaded._tag === "Failed") {
-          fail(thread, uploaded.problem)
+          fail(id, uploaded.problem)
           return
         }
-        const got = { answered: false, photoGone: false }
-        const how = await consume(
-          (api) => api.turn(thread, text, uploaded.ids, locale),
-          (event) => {
-            got.answered = true
-            if (event._tag === "Failed" && event.reason === "photoGone") got.photoGone = true
-            if (current.current === thread) dispatch({ _tag: "Event", key: key + 1, event, at: performance.now() })
-          },
-          controller.signal
+        if (mine.controller.signal.aborted) {
+          // Stopped before anything was sent.
+          fail(id, "failed")
+          return
+        }
+        mine.phase = "posted"
+        const taken = () => mine.phase === "taken"
+        const got: { refused: SendProblem | undefined } = { refused: undefined }
+        const outcome = await call(
+          answerTo({ thread: id, id: messageId, text, photos: uploaded.ids, locale }, (event) => {
+            if (event._tag === "Failed" && event.reason === "photoGone") got.refused = "photoGone"
+            else if (event._tag === "Failed" && event.reason === "threadBusy") got.refused = "busy"
+            else {
+              mine.phase = "taken"
+              if (showing.current === mine) {
+                dispatch({ _tag: "Event", key: mine.turn.key + 1, event, at: performance.now() })
+              } else {
+                mine.controller.abort()
+              }
+            }
+          }),
+          mine.controller
         )
-        running.current = false
-        const notSent = got.photoGone || (how === "connectionLost" && !got.answered)
-        if (notSent) giveBack(thread)
-        if (current.current !== thread) return
-        if (notSent) dispatch({ _tag: "NotSent", key, problem: got.photoGone ? "photoGone" : "failed" })
-        else dispatch({ _tag: "Cut", key: key + 1, how })
-        // The server names a chat from what was said in it.
-        reloadThreads()
+        if (got.refused !== undefined) {
+          // The server said it has not kept it, so there is no doubt about that.
+          mine.phase = "uploading"
+          fail(id, got.refused)
+          return
+        }
+        if (outcome._tag === "Ok" || taken()) doubtful.current.delete(id)
+        if (outcome._tag === "Err" && !taken()) {
+          fail(id, "failed")
+          return
+        }
+        if (showing.current !== mine || outcome._tag === "Interrupted") return
+        if (outcome._tag === "Err") {
+          thread(id).refreshOnReturn(mine)
+          return
+        }
+        switch (outcome.value) {
+          case "over":
+            showing.current = undefined
+            // The server names a chat from what was said in it.
+            reloadThreads()
+            return
+          case "stored":
+            thread(id).refresh(mine, true)
+        }
+      }
+      const stream = async (id: ChatThreadId): Promise<void> => {
+        sending.current.set(id, mine)
+        mine.delivered = deliver(id)
+        await mine.delivered
+        if (sending.current.get(id) === mine) sending.current.delete(id)
       }
       if (current.current !== undefined) {
         void stream(current.current)
         return
       }
-      void run(withApi((api) => api.createThread)).then((exit) => {
-        const created = outcomeOf(exit)
+      void call(withApi((api) => lasting(() => api.createThread))).then((created) => {
         // Another thread was opened while this one was being made, so there is nothing here to update.
         if (current.current !== undefined) {
-          running.current = false
           giveBack(created._tag === "Ok" ? created.value.id : "new")
           reloadThreads()
           return
@@ -326,12 +529,12 @@ export const ChatSessionProvider = ({
         void stream(id)
       })
     },
-    [run, consume, upload, reloadThreads, drafts]
+    [call, upload, reloadThreads, drafts, thread]
   )
 
   const retry = useCallback(
     (key: number, text: string, photos: readonly ShownPhoto[], locale: Locale) => {
-      if (running.current) return
+      if (showing.current?.turn !== undefined) return
       dispatch({ _tag: "Dropped", key })
       // Only a message sent from this page can fail, so its photos are the draft's own.
       const ready = photos.flatMap((photo): readonly ReadyPhoto[] =>
@@ -344,12 +547,12 @@ export const ChatSessionProvider = ({
 
   const remove = useCallback(
     async (id: ChatThreadId): Promise<boolean> => {
-      // A reply still being written there would write into a chat that is gone.
-      if (current.current === id) turnAbort.current?.abort()
       const outcome = outcomeOf(await run(withApi((api) => api.removeThread(id))))
       const gone = outcome._tag === "Ok" || (outcome._tag === "Err" && outcome.error._tag === "ChatThreadNotFound")
       if (!gone) return false
+      sending.current.get(id)?.controller.abort()
       if (current.current === id) {
+        leave()
         current.current = undefined
         setThreadId(undefined)
         setHistory("ready")
@@ -358,26 +561,57 @@ export const ChatSessionProvider = ({
       reloadThreads()
       return true
     },
-    [run, reloadThreads]
+    [run, leave, reloadThreads]
   )
 
   const stop = useCallback(() => {
-    turnAbort.current?.abort()
-  }, [])
+    const id = current.current
+    const mine = showing.current
+    if (mine?.turn === undefined) return
+    const own = [...sending.current.values()].find((each) => each === mine)
+    if (id === undefined || own?.phase === "uploading") {
+      // Nothing was sent yet, so it goes back to its draft.
+      mine.controller.abort()
+      return
+    }
+    const { key, messageId } = mine.turn
+    showing.current = undefined
+    dispatch({ _tag: "Cut", key: key + 1, how: "stopped" })
+    if (own?.phase !== "posted") mine.controller.abort()
+    else own.stopped = true
+    stopping.current = call(stopAnswer(id, messageId)).then(async () => {
+      if (own?.stopped !== true) return
+      // It was still on its way, so the server may have begun after it was told to stop.
+      await own.delivered
+      if (own.phase === "taken") await call(stopAnswer(id, messageId))
+    })
+  }, [call])
 
   const apply = useCallback(
     (key: number, index: number, { action, cardId }: Proposal, description: Description) => {
-      const thread = current.current
+      const id = current.current
       const report = (event: ProposalSignal) => {
-        if (current.current === thread) dispatch({ _tag: "ProposalEvent", key, index, event })
+        if (current.current === id) dispatch({ _tag: "ProposalEvent", key, index, event })
       }
       report({ _tag: "Tapped", description })
-      // Not tied to the chat's abort: a tapped change runs to its end.
-      void consume((api) => api.apply(action, cardId), report, new AbortController().signal).then(() => {
-        report("cut")
+      const got = { ended: false }
+      // The server applies it to its end, whatever becomes of this connection. It is not asked twice:
+      // after a cut, the thread's messages tell how it went.
+      const followed = withApi((api) =>
+        Stream.runForEach(api.apply(action, cardId), (event) =>
+          Effect.sync(() => {
+            if (event._tag === "Done" || event._tag === "Failed" || event._tag === "Stopped") got.ended = true
+            report(event)
+          })
+        )
+      )
+      void call(Option.isSome(cardId) ? Effect.raceFirst(followed, nextReturn(staleAfter)) : followed).then(() => {
+        if (got.ended) return
+        if (id === undefined || Option.isNone(cardId)) report("cut")
+        else watchApplying(id)
       })
     },
-    [consume]
+    [call, watchApplying]
   )
 
   const undo = useCallback(

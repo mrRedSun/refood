@@ -26,7 +26,11 @@ import { TextOrigin, TranslatableField } from "./Translation.ts"
 import { AggregateVersion } from "./Version.ts"
 
 /** The answer to a health check. */
-export const Health = Schema.Struct({ status: Schema.Literal("ok") })
+export const Health = Schema.Struct({
+  status: Schema.Literal("ok"),
+  /** Chat turns and tapped changes running now. A release waits for none before it stops the api. */
+  runningTurns: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+})
 export type Health = typeof Health.Type
 
 /** Endpoints that need no Member: health only, for now. */

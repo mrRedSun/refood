@@ -60,7 +60,8 @@ The scenarios in `api.test.ts`:
 
 The files beside it cover one feature each:
 
-- `chat.test.ts`: a turn that saves a Recipe and its Undo; a deletion that waits for a tap once a Recipe's text was read, in later turns too; sharing a thread; a browser that goes away mid-answer; Ask Chef about the step on screen.
+- `chat.test.ts`: a turn that saves a Recipe and its Undo; a deletion that waits for a tap once a Recipe's text was read, in later turns too; sharing a thread; Ask Chef about the step on screen.
+- `turns.test.ts`: a turn that goes on without its browser; who may follow and stop it; a message sent twice; the Member's share of the model; deleting its chat; a tapped change whose browser went away; the api stopping mid-answer.
 - `imports.test.ts`: a page, pasted text and a photo, each ending in a Recipe; the servings a page leaves out; links that cannot be read.
 - `silpo.test.ts`: connecting, sharing and disconnecting; a callback that is replayed, forged, or opened in another session; the client metadata document; Silpo switched off.
 

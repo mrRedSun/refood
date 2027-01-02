@@ -51,6 +51,8 @@ const settingsFor = (issuer: string, mediaRoot: string): ApiSettingsShape => ({
 })
 
 export interface AppOptions {
+  /** An empty database that outlives the app. Without one, the app gets its own. */
+  readonly databaseUrl?: string
   /** Pages the guarded fetcher finds, by URL. Every other link is unreachable. */
   readonly documents?: ReadonlyMap<string, TestDocument>
   /** Configuration beyond the database and the model, such as `SILPO_*`. */
@@ -85,7 +87,7 @@ const NoPhotoSources = Layer.succeed(
  * scope closes, and the database is dropped after it.
  */
 export const startApp = Effect.fnUntraced(function* (options: AppOptions = {}) {
-  const databaseUrl = yield* freshDatabase
+  const databaseUrl = options.databaseUrl ?? (yield* freshDatabase)
   const issuer = yield* makeIssuer
   const model = yield* scriptedModel(ukrainian)
   const mediaRoot = yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>

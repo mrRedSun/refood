@@ -326,33 +326,6 @@ describe.skipIf(!hasTestDatabase)("chat end to end", () => {
       })
     )
 
-    it.effect("stops the model when the browser goes away, and keeps what was said", () =>
-      Effect.gen(function* () {
-        const { model } = yield* E2e
-        const { browser } = yield* inHousehold(person("Olena"), "Kovals")
-        const thread = yield* newThread(browser)
-        const talking = yield* Deferred.make<undefined>()
-        const stopped = yield* Deferred.make<undefined>()
-        model.script(
-          Stream.concat(
-            Stream.filter(says("First, boil"), (part) => part.type !== "finish"),
-            Stream.fromEffectDrain(Effect.andThen(Deferred.succeed(talking, undefined), Effect.never))
-          ).pipe(Stream.ensuring(Deferred.succeed(stopped, undefined)))
-        )
-        const asking = yield* Effect.forkChild(
-          browser.request("POST", turnPath(thread), { json: { message: "How?", locale: "en" } })
-        )
-        yield* Deferred.await(talking)
-        yield* Fiber.interrupt(asking)
-        yield* Deferred.await(stopped).pipe(Effect.timeout("5 seconds"))
-        const kept = yield* messagesOf(browser, thread).pipe(
-          Effect.repeat({ until: (messages) => messages.length === 2 }),
-          Effect.timeout("5 seconds")
-        )
-        assert.deepStrictEqual(kept.at(-1)?.text, "First, boil …")
-      })
-    )
-
     it.effect("asks the chef about the revision and step on screen", () =>
       Effect.gen(function* () {
         const { model } = yield* E2e
