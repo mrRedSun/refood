@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="base" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#070a1f"/><stop offset="0.55" stop-color="#0b0830"/><stop offset="1" stop-color="#04050f"/></linearGradient>
+<linearGradient id="r0" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#00e5ff" stop-opacity="0"/><stop offset="0.35" stop-color="#00d4f0" stop-opacity="1"/><stop offset="0.7" stop-color="#7a5cff" stop-opacity="1"/><stop offset="1" stop-color="#e0329f" stop-opacity="0"/></linearGradient>
+<linearGradient id="r1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff2f92" stop-opacity="0"/><stop offset="0.4" stop-color="#f0408f" stop-opacity="1"/><stop offset="0.75" stop-color="#8a5cff" stop-opacity="1"/><stop offset="1" stop-color="#00d4f0" stop-opacity="0"/></linearGradient>
+<radialGradient id="o0" cx="0.38" cy="0.32" r="0.72"><stop offset="0" stop-color="#7fe7ff" stop-opacity="0.95"/><stop offset="0.35" stop-color="#38bff0" stop-opacity="0.9"/><stop offset="0.7" stop-color="#4a2ee0" stop-opacity="0.8"/><stop offset="1" stop-color="#1a0b5e" stop-opacity="0"/></radialGradient>
+<radialGradient id="o1" cx="0.38" cy="0.32" r="0.72"><stop offset="0" stop-color="#ff8fd0" stop-opacity="0.9"/><stop offset="0.4" stop-color="#e0409f" stop-opacity="0.85"/><stop offset="1" stop-color="#3a0631" stop-opacity="0"/></radialGradient>
+<radialGradient id="o2" cx="0.38" cy="0.32" r="0.72"><stop offset="0" stop-color="#7fe7ff" stop-opacity="0.9"/><stop offset="0.5" stop-color="#4a2ee0" stop-opacity="0.7"/><stop offset="1" stop-color="#1a0b5e" stop-opacity="0"/></radialGradient>
+<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="70"/></filter>
+<filter id="glow" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="16"/></filter>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.05 0"/></filter>
+<pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M64 0H0V64" fill="none" stroke="#9fb4ff" stroke-opacity="0.08"/></pattern>
+<radialGradient id="fade" cx="0.5" cy="0.55" r="0.6"><stop offset="0" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient><mask id="gm"><rect width="1600" height="1000" fill="url(#fade)"/></mask>
+</defs>
+<rect width="1600" height="1000" fill="url(#base)"/>
+<g filter="url(#soft)"><ellipse cx="260" cy="180" rx="360" ry="260" fill="#3d1cff" opacity="0.9"/><ellipse cx="1380" cy="140" rx="340" ry="240" fill="#00a6c4" opacity="0.9"/><ellipse cx="1180" cy="820" rx="420" ry="260" fill="#b0126f" opacity="0.9"/><ellipse cx="180" cy="880" rx="300" ry="220" fill="#00a878" opacity="0.5"/><ellipse cx="820" cy="520" rx="260" ry="180" fill="#5a22e0" opacity="0.6"/></g>
+<rect width="1600" height="1000" fill="url(#grid)" mask="url(#gm)"/>
+<g fill="none" stroke-linecap="round">
+<path d="M-100 640 C 260 420, 520 820, 880 560 S 1420 300, 1720 470" stroke="url(#r0)" stroke-width="60" filter="url(#glow)" opacity="0.76"/>
+<path d="M-100 640 C 260 420, 520 820, 880 560 S 1420 300, 1720 470" stroke="url(#r0)" stroke-width="6" opacity="0.95"/>
+<path d="M-80 300 C 300 180, 560 420, 900 300 S 1380 90, 1700 200" stroke="url(#r1)" stroke-width="40" filter="url(#glow)" opacity="0.68"/>
+<path d="M-80 300 C 300 180, 560 420, 900 300 S 1380 90, 1700 200" stroke="url(#r1)" stroke-width="4" opacity="0.85"/>
+<circle cx="1240" cy="500" r="210" stroke="#7fe7ff" stroke-opacity="0.25" stroke-width="1.5"/>
+<circle cx="1240" cy="500" r="270" stroke="#a898ff" stroke-opacity="0.12" stroke-width="1.5"/>
+</g>
+<circle cx="1240" cy="500" r="150" fill="url(#o0)"/>
+<circle cx="330" cy="760" r="95" fill="url(#o1)"/>
+<circle cx="560" cy="170" r="44" fill="url(#o2)"/>
+<rect width="1600" height="1000" filter="url(#grain)"/>
+</svg>

@@ -39,6 +39,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "new",
+    "liquid-glass",
+    "A new look: glass panels over a picture that each theme has its own, and an Auto theme that turns light or dark with your phone.",
+    "Новий вигляд: скляні панелі над картинкою, своєю в кожній темі, і тема «Авто», що стає світлою чи темною разом із телефоном."
+  ),
+  note(
+    "2027-01-02",
+    "new",
     "leave-household",
     "In Profile you can now leave your household, or remove someone from it, and they lose access everywhere at once.",
     "У профілі тепер можна вийти з домогосподарства або вилучити когось із нього, і доступ зникне всюди одразу."

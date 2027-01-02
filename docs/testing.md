@@ -67,3 +67,7 @@ The files beside it cover one feature each:
 - `silpo.test.ts`: connecting, sharing and disconnecting; a callback that is replayed, forged, or opened in another session; the client metadata document; Silpo switched off.
 
 Each of them also checks that a Member of another Household is refused.
+
+## The README demo
+
+`apps/web/test/demo/` is the web app over a fake server holding an invented Household: Marta and Taras, seven recipes, a planned week, a shopping list, a Pantry and a chat. `pnpm readme:assets` serves it with Vite and takes the README pictures in Chromium with Playwright, one per scene in `scenes.ts`, into `docs/images/`. It runs outside `pnpm check`, since it needs a browser; `apps/web/test/demo.test.tsx` runs inside it and checks that every scene still draws its page, so a change that breaks the demo fails the gate. [Developing refood](development.md#readme-pictures) says how to take the pictures again.

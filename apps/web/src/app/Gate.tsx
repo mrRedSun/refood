@@ -13,7 +13,7 @@ import { SignInDesktop } from "./desktop/SignInDesktop.tsx"
 import { useLayout } from "./layout.tsx"
 
 const FullScreen = ({ children }: { readonly children: ReactNode }) => (
-  <div className="mx-auto flex min-h-dvh max-w-lg flex-col bg-bg px-6 pt-[env(safe-area-inset-top)] pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+  <div className="canvas mx-auto flex min-h-dvh max-w-lg flex-col px-6 pt-[env(safe-area-inset-top)] pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
     {children}
   </div>
 )
@@ -60,7 +60,7 @@ export const Gate = ({ children }: { readonly children: ReactNode }) => {
           <span className="sr-only">{t.signIn.checking}</span>
         </div>
       )
-      return desktop ? <div className="flex min-h-dvh bg-bg">{wait}</div> : <FullScreen>{wait}</FullScreen>
+      return desktop ? <div className="canvas flex min-h-dvh">{wait}</div> : <FullScreen>{wait}</FullScreen>
     }
     case "SignedOut":
       return <SignInScreen />
@@ -79,7 +79,7 @@ export const Gate = ({ children }: { readonly children: ReactNode }) => {
           />
         </div>
       )
-      return desktop ? <div className="flex min-h-dvh bg-bg">{failed}</div> : <FullScreen>{failed}</FullScreen>
+      return desktop ? <div className="canvas flex min-h-dvh">{failed}</div> : <FullScreen>{failed}</FullScreen>
     }
     case "SignedIn":
       // Inside the signed-in branch, so the next Member starts with no list, no Pantry and no pictures.

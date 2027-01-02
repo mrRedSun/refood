@@ -17,7 +17,7 @@ export const NotificationsOffer = () => {
   return (
     <section
       aria-label={t.notifications.title}
-      className="flex max-w-lg flex-col gap-3 rounded-tall border border-border bg-surface p-4 shadow-card"
+      className="flex max-w-lg flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-card"
     >
       <p className="flex items-start gap-3 text-callout text-text">
         <span className="mt-0.5 shrink-0 text-text-muted">

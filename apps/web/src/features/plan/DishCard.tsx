@@ -234,16 +234,16 @@ export const DishCard = ({
             </Dish>
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute top-3 left-3 rounded-tag border border-photo-rim bg-photo-button px-2.5 py-1 text-footnote font-semibold backdrop-blur-sm"
+              className="pointer-events-none absolute top-4 left-4 rounded-tag border border-photo-rim bg-photo-button px-2.5 py-1 text-footnote font-semibold backdrop-blur-sm"
             >
               {meal}
             </span>
-            <MoreButton label={menu} items={items} onPhoto className="absolute top-2 right-2" />
+            <MoreButton label={menu} items={items} onPhoto className="absolute top-3 right-3" />
             {onCook === undefined ? null : (
               <button
                 type="button"
                 onClick={onCook}
-                className="absolute right-3 bottom-3 inline-flex h-12 cursor-pointer items-center rounded-tall bg-photo-action px-5 text-callout font-semibold text-on-photo-action shadow-floating transition-transform active:scale-[0.97]"
+                className="absolute right-2 bottom-2 inline-flex h-12 cursor-pointer items-center rounded-tall bg-photo-action px-5 text-callout font-semibold text-on-photo-action shadow-floating transition-transform active:scale-[0.97]"
               >
                 {t.plan.cook}
               </button>
@@ -259,16 +259,16 @@ export const DishCard = ({
       )
     case "row":
       return (
-        <article className="flex h-full flex-col rounded-tall border border-border bg-surface shadow-card">
+        <article className="flex h-full flex-col rounded-xl border border-border bg-surface shadow-card">
           <div className="flex flex-1 items-center gap-1 pr-1">
             <Dish
               {...dish}
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 self-stretch rounded-tall p-2 text-left transition-colors hover:bg-surface-muted active:bg-surface-pressed"
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 self-stretch rounded-xl p-2 text-left transition-colors hover:bg-surface-muted active:bg-surface-pressed"
             >
               <DishPicture
                 recipe={recipe}
                 name={name}
-                className={cx("size-18 shrink-0 rounded-control", dimmed && "opacity-70 saturate-50")}
+                className={cx("size-18 shrink-0 rounded-tall", dimmed && "opacity-70 saturate-50")}
               />
               <span className="flex min-w-0 flex-col">
                 <span
@@ -288,16 +288,16 @@ export const DishCard = ({
       )
     case "tile":
       return (
-        <article className="flex flex-1 flex-col rounded-tall border border-border bg-surface shadow-card transition-shadow hover:shadow-floating">
+        <article className="flex flex-1 flex-col rounded-xl border border-border bg-surface shadow-card transition-shadow hover:shadow-floating">
           <Dish
             {...dish}
             title={name}
-            className="flex flex-1 cursor-pointer flex-col gap-1.5 rounded-tall p-1.5 text-left active:cursor-grabbing"
+            className="flex flex-1 cursor-pointer flex-col gap-1.5 rounded-xl p-1.5 text-left active:cursor-grabbing"
           >
             <DishPicture
               recipe={recipe}
               name={name}
-              className={cx("aspect-[4/3] w-full shrink-0 rounded-control", dimmed && "opacity-70 saturate-50")}
+              className={cx("aspect-[4/3] w-full shrink-0 rounded-tall", dimmed && "opacity-70 saturate-50")}
             />
             <span
               data-hero="title"

@@ -18,7 +18,7 @@ export const BusyCooking = ({
   const { t } = useI18n()
   const words = t.kitchen.cooking
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-bg">
+    <div className="canvas flex min-h-dvh items-center justify-center">
       <EmptyState
         icon={ChefHat}
         title={words.busyTitle(other.dish.title)}

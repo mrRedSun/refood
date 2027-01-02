@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest"
 import styles from "../src/styles.css?raw"
+
+const pictures: Readonly<Record<string, string>> = import.meta.glob("../src/theme/backgrounds/*.svg", {
+  query: "?raw",
+  import: "default",
+  eager: true
+})
 import {
   colorTokens,
   composite,
   contrastRatio,
   glassPairs,
+  isTranslucent,
+  relativeLuminance,
   materialTokens,
   nonTextPairs,
   shadowTokens,
@@ -13,7 +21,8 @@ import {
   themeNames,
   themes,
   themeRules,
-  themeVariables
+  themeVariables,
+  seenAs
 } from "../src/index.ts"
 
 describe("theme tokens", () => {
@@ -28,31 +37,71 @@ describe("theme tokens", () => {
   })
 
   describe.each(themeNames)("%s contrast", (name) => {
-    const colors = themes[name].colors
+    const { colors, backdrop } = themes[name]
+    // A translucent fill is seen over the picture, alone or on a card.
+    const shades = (token: (typeof colorTokens)[number]) => seenAs(colors[token], backdrop, colors.surface)
     it.each(textPairs.map(([fg, bg]) => [fg, bg] as const))("text %s on %s reaches 4.5:1", (fg, bg) => {
-      const ratio = contrastRatio(colors[fg], colors[bg])
-      expect(ratio, `${colors[fg]} on ${colors[bg]}`).toBeDefined()
-      expect(ratio ?? 0).toBeGreaterThanOrEqual(4.5)
+      for (const shade of shades(bg)) {
+        const ratio = contrastRatio(colors[fg], shade)
+        expect(ratio, `${colors[fg]} on ${shade}`).toBeDefined()
+        expect(ratio ?? 0, `${colors[fg]} on ${shade}`).toBeGreaterThanOrEqual(4.5)
+      }
     })
     it.each(nonTextPairs.map(([fg, bg]) => [fg, bg] as const))("%s on %s reaches 3:1", (fg, bg) => {
-      expect(contrastRatio(colors[fg], colors[bg]) ?? 0).toBeGreaterThanOrEqual(3)
+      for (const shade of shades(bg)) {
+        expect(contrastRatio(colors[fg], shade) ?? 0, `${colors[fg]} on ${shade}`).toBeGreaterThanOrEqual(3)
+      }
+    })
+    it("writes text and outlines opaque", () => {
+      for (const [fg] of [...textPairs, ...nonTextPairs]) expect(isTranslucent(colors[fg]), fg).toBe(false)
     })
   })
 
   describe.each(themeNames)("%s glass contrast", (name) => {
-    const { colors, materials } = themes[name]
+    const { colors, materials, backdrop } = themes[name]
     const cases = glassPairs.flatMap(({ material, backdrops, text, nonText }) =>
-      backdrops.flatMap((backdrop) => [
-        ...text.map((fg) => [fg, material, backdrop, 4.5] as const),
-        ...nonText.map((fg) => [fg, material, backdrop, 3] as const)
+      backdrops.flatMap((under) => [
+        ...text.map((fg) => [fg, material, under, 4.5] as const),
+        ...nonText.map((fg) => [fg, material, under, 3] as const)
       ])
     )
-    it.each(cases)("%s on %s over %s reaches %s:1", (fg, material, backdrop, minimum) => {
-      const seen = composite(materials[material], colors[backdrop])
-      expect(seen, materials[material]).toBeDefined()
-      expect(contrastRatio(colors[fg], seen ?? "") ?? 0, `${colors[fg]} on ${String(seen)}`).toBeGreaterThanOrEqual(
-        minimum
-      )
+    it.each(cases)("%s on %s over %s reaches %s:1", (fg, material, under, minimum) => {
+      for (const shade of seenAs(colors[under], backdrop, colors.surface)) {
+        const seen = composite(materials[material], shade)
+        expect(seen, materials[material]).toBeDefined()
+        expect(contrastRatio(colors[fg], seen ?? "") ?? 0, `${colors[fg]} on ${String(seen)}`).toBeGreaterThanOrEqual(
+          minimum
+        )
+      }
+    })
+    it("lays glass over the picture itself", () => {
+      for (const shade of [backdrop.darkest, backdrop.brightest]) {
+        const seen = composite(materials["surface-glass"], shade) ?? ""
+        expect(contrastRatio(colors.text, seen) ?? 0, seen).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+  })
+
+  describe.each(themeNames)("%s picture", (name) => {
+    const picture = pictures[`../src/theme/backgrounds/${name}.svg`] ?? ""
+    const { darkest, brightest } = themes[name].backdrop
+
+    it("is drawn by the stylesheet", () => {
+      expect(picture).toContain("<svg")
+      expect(styles).toContain(`url("./theme/backgrounds/${name}.svg")`)
+    })
+
+    // Contrast is held against the picture's extremes, so the picture keeps to them.
+    it("keeps every colour between its darkest and its brightest", () => {
+      const low = relativeLuminance(darkest) ?? 0
+      const high = relativeLuminance(brightest) ?? 1
+      const colours = [...picture.matchAll(/#[0-9a-f]{6}\b/gi)].map((match) => match[0])
+      expect(colours.length).toBeGreaterThan(5)
+      for (const colour of colours) {
+        const luminance = relativeLuminance(colour) ?? 0
+        expect(luminance, colour).toBeGreaterThanOrEqual(low)
+        expect(luminance, colour).toBeLessThanOrEqual(high)
+      }
     })
   })
 

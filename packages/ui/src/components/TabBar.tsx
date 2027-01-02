@@ -3,6 +3,7 @@ import { useId } from "react"
 import { cx } from "../cx.ts"
 import { Icon, type IconGlyph } from "../icons.tsx"
 import { useSpring } from "../motion/reducedMotion.ts"
+import { LiquidPanel } from "./LiquidPanel.tsx"
 
 export interface TabBarItem<Id extends string> {
   readonly id: Id
@@ -32,9 +33,11 @@ export const TabBar = <Id extends string>({ items, active, onSelect, label, clas
       aria-label={label}
       className={cx("pointer-events-none px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))]", className)}
     >
-      <ul
+      <LiquidPanel
+        as="ul"
         data-tab-dock=""
-        className="glass glass-rim pointer-events-auto mx-auto flex max-w-lg nest-tall-1 shadow-floating"
+        className="pointer-events-auto mx-auto max-w-lg shadow-floating"
+        innerClassName="flex nest-tall-2"
       >
         {items.map((item) => {
           const selected = item.id === active
@@ -47,7 +50,7 @@ export const TabBar = <Id extends string>({ items, active, onSelect, label, clas
                   onSelect(item.id)
                 }}
                 className={cx(
-                  "relative flex min-h-14 w-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-tall pt-1.5 pb-1 transition-colors duration-150",
+                  "relative flex min-h-13 w-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-tall pt-1.5 pb-1 transition-colors duration-150",
                   selected ? "text-on-selected" : "text-text-muted hover:text-text"
                 )}
               >
@@ -73,7 +76,7 @@ export const TabBar = <Id extends string>({ items, active, onSelect, label, clas
             </li>
           )
         })}
-      </ul>
+      </LiquidPanel>
     </nav>
   )
 }

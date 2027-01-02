@@ -89,7 +89,7 @@ const Panel = ({ view }: { readonly view: PantryView }) => {
       onKeyDown={(event) => {
         if (event.key === "Escape") close()
       }}
-      className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-border bg-bg 2xl:w-96"
+      className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-border bg-surface 2xl:w-96"
     >
       <div className="flex items-center gap-2 py-3 pr-3 pl-5">
         <h2 className="min-w-0 flex-1 text-headline break-words text-text">{title}</h2>
