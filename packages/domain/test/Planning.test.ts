@@ -6,6 +6,7 @@ import {
   eaterCount,
   everyone,
   followingServings,
+  givenToTheRest,
   keptBy,
   MealSlot,
   MemberId,
@@ -197,6 +198,30 @@ describe("Eaters", () => {
     assert.deepStrictEqual(keptBy(only(roman), household), Option.some(only(olena, taras)))
     assert.deepStrictEqual(keptBy(only(roman, olena, taras), household), Option.none())
     assert.deepStrictEqual(keptBy(everyone, household), Option.none())
+  })
+
+  it("gives the meal's dish for everyone to the rest when some Members have theirs instead", () => {
+    const household = [roman, olena, taras]
+    const shared = slot(1, "dinner", ids.borshch, 3)
+    const manual = slot(1, "dinner", ids.gone, 6)
+    const otherMeal = slot(1, "lunch", ids.borshch, 3)
+    const otherDay = slot(2, "dinner", ids.borshch, 3)
+    const romans = forSome(slot(1, "dinner", ids.syrnyky, 1), only(roman))
+    const week = [shared, manual, otherMeal, otherDay, romans]
+
+    const given = givenToTheRest(romans, week, household, "instead")
+    assert.deepStrictEqual(
+      given.map(({ id, eatenBy, servings }) => ({ id, eatenBy, servings })),
+      [
+        { id: shared.id, eatenBy: only(olena, taras), servings: 2 },
+        // Servings set by hand stay as they are.
+        { id: manual.id, eatenBy: only(olena, taras), servings: 6 }
+      ]
+    )
+    assert.strictEqual(given[0]?.version, shared.version)
+    assert.deepStrictEqual(givenToTheRest(romans, week, household, "alongside"), [])
+    assert.deepStrictEqual(givenToTheRest(forSome(romans, only(roman, olena, taras)), week, household, "instead"), [])
+    assert.deepStrictEqual(givenToTheRest(shared, week, household, "instead"), [])
   })
 
   it("compares Eaters as people, in any order", () => {

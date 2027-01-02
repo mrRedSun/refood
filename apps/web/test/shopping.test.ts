@@ -1,4 +1,11 @@
-import { ItemMatch, PositiveQuantity, ShoppingListItem, ShoppingListItemId, SilpoProductId } from "@refood/domain"
+import {
+  ItemMatch,
+  PositiveQuantity,
+  ShoppingListItem,
+  ShoppingListItemId,
+  SilpoCartRefused,
+  SilpoProductId
+} from "@refood/domain"
 import { Option, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { parseAmount } from "../src/features/plan/ItemSheet.tsx"
@@ -8,6 +15,8 @@ import {
   lineHint,
   type Matched,
   matchedItems,
+  silpoProblem,
+  stillFitting,
   withPendingTicks
 } from "../src/features/plan/shopping.ts"
 import { addWeeks, parseWeek, weekOf } from "../src/features/plan/week.ts"
@@ -110,6 +119,24 @@ describe("matchedItems", () => {
     const { items } = shoppingList()
     const ticked = withPendingTicks(items, new Map(items.map((item) => [item.id, true])))
     expect(matchedItems(ticked, matches, new Map())).toEqual([])
+  })
+})
+
+describe("what Silpo answered", () => {
+  it("still fits a line until it is renamed or removed", () => {
+    const { items } = shoppingList()
+    const answer = { matches, names: new Map(items.map((item) => [item.id, item.name])) }
+    expect(stillFitting(items, answer)).toEqual(matches)
+    expect(stillFitting(items, undefined)).toEqual([])
+    const renamed = items.map((item) => (item.id === planIds.milk ? { ...item, name: "Oat milk" } : item))
+    expect(stillFitting(renamed, answer)).toEqual([])
+    expect(stillFitting([], answer)).toEqual([])
+  })
+
+  it("tells what stands between the Member and a filled cart", () => {
+    expect(silpoProblem(new SilpoCartRefused({ reason: "NotConnected" }))).toBe("notConnected")
+    expect(silpoProblem(new SilpoCartRefused({ reason: "ReauthorizationRequired" }))).toBe("reauthorize")
+    expect(silpoProblem({ _tag: "UnexpectedFailure" })).toBe("failed")
   })
 })
 

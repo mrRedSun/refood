@@ -2,7 +2,6 @@ import {
   type CartSyncResult,
   type ItemMatch,
   outageText,
-  type ServiceCause,
   type ShoppingList,
   type ShoppingListItemId,
   type SilpoProductId
@@ -10,64 +9,18 @@ import {
 import { Button, Icon, ListGroup, ListRow, RotateCcw, Sheet, ShoppingBasket, Skeleton, type Change } from "@refood/ui"
 import { Option } from "effect"
 import { useState } from "react"
-import type { CartError, ProductCandidate } from "../../api/planApi.ts"
-import { outcomeOf } from "../../api/remote.ts"
-import { useRun } from "../../api/Run.tsx"
+import type { ProductCandidate } from "../../api/planApi.ts"
 import { useRemote } from "../../api/useRemote.ts"
-import { calls, withApi } from "../../api/WebApi.ts"
-import { useNotices } from "../../app/Notices.tsx"
+import { calls } from "../../api/WebApi.ts"
 import type { Dictionary } from "../../i18n/dictionary.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
-import { formatNumber } from "../../i18n/plural.ts"
+import { cartQuantityText } from "../chat/cards/cartLines.ts"
 import { useMember } from "../../session/Session.tsx"
 import { ConnectButton } from "../silpo/ConnectButton.tsx"
 import { hasCart, silpoLink } from "../silpo/model.ts"
-import { readyToUndo, type UndoState } from "../undo/undo.ts"
 import { UndoableCard } from "../undo/UndoableCard.tsx"
-import { useUndo } from "../undo/useUndo.ts"
-import {
-  cartLines,
-  diffLines,
-  estimatedTotal,
-  matchedItems,
-  type Choices,
-  type Matched,
-  type ShoppingEstimate
-} from "./shopping.ts"
-
-/** What stands between the Member and a filled cart. A `ServiceCause` is Silpo, or refood, failing. */
-export type SilpoProblem = "notConnected" | "reauthorize" | "noActiveCart" | "failed" | ServiceCause
-
-export const silpoProblem = (error: CartError | { readonly _tag: "UnexpectedFailure" }): SilpoProblem => {
-  switch (error._tag) {
-    case "SilpoCartRefused":
-      return error.reason === "NotConnected"
-        ? "notConnected"
-        : error.reason === "ReauthorizationRequired"
-          ? "reauthorize"
-          : "noActiveCart"
-    case "SilpoCartDown":
-      return error.failure
-    case "SignInRequired":
-    case "HouseholdRequired":
-    case "ShoppingListNotFound":
-    case "ShoppingItemNotFound":
-    case "RevisionConflict":
-    case "ApiUnavailable":
-    case "UnexpectedFailure":
-      return "failed"
-  }
-}
-
-interface Found {
-  readonly matches: readonly ItemMatch[]
-  readonly names: ReadonlyMap<ShoppingListItemId, string>
-}
-
-interface Applied {
-  readonly result: CartSyncResult
-  readonly undo: UndoState
-}
+import { diffLines, estimatedTotal, type Matched, type ShoppingEstimate, type SilpoProblem } from "./shopping.ts"
+import { useSilpoCart } from "./useSilpoCart.ts"
 
 const returnTo = "/plan?view=shopping"
 
@@ -157,68 +110,9 @@ const SwapSheet = ({
 /** Live Silpo products for what is still to buy, and one tap to put them in the cart. */
 const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: boolean }) => {
   const { t, locale } = useI18n()
-  const run = useRun()
-  const undoCheckpoint = useUndo()
-  const { notify } = useNotices()
-  // What Silpo answered, with the name each line had when it was asked about.
-  const [found, setFound] = useState<Found | undefined>(undefined)
-  const [choices, setChoices] = useState<Choices>(new Map())
-  const [working, setWorking] = useState(false)
-  const [problem, setProblem] = useState<SilpoProblem | undefined>(undefined)
-  const [applied, setApplied] = useState<Applied | undefined>(undefined)
+  const cart = useSilpoCart(list)
+  const { matches, matched, working, problem, applied } = cart
   const [swapping, setSwapping] = useState<ShoppingListItemId | undefined>(undefined)
-
-  /** The answers that still fit: a renamed line is asked about again. */
-  const stillFitting = (answer: Found | undefined): readonly ItemMatch[] =>
-    answer?.matches.filter((match) =>
-      list.items.some((item) => item.id === match.itemId && answer.names.get(item.id) === item.name)
-    ) ?? []
-  const matches = stillFitting(found)
-  const matched = matchedItems(list.items, matches, choices)
-  const pendingItems = list.items.filter((item) => !item.checked)
-
-  const find = async (): Promise<readonly ItemMatch[] | undefined> => {
-    const outcome = outcomeOf(await run(withApi((api) => api.matchList(list.id))))
-    if (outcome._tag === "Ok") {
-      setFound({ matches: outcome.value, names: new Map(list.items.map((item) => [item.id, item.name])) })
-      return outcome.value
-    }
-    if (outcome._tag === "Err") setProblem(silpoProblem(outcome.error))
-    return undefined
-  }
-
-  const sync = async () => {
-    // Asks Silpo only when some line has no answer yet.
-    const known = pendingItems.every((item) => matches.some((match) => match.itemId === item.id))
-      ? matches
-      : await find()
-    if (known === undefined) return
-    const lines = cartLines(matchedItems(list.items, known, choices))
-    if (lines.length === 0) {
-      notify(t.shopping.nothingChosen)
-      return
-    }
-    const outcome = outcomeOf(await run(withApi((api) => api.syncCart(list.id, list.version, lines))))
-    if (outcome._tag === "Err") {
-      setProblem(silpoProblem(outcome.error))
-      return
-    }
-    if (outcome._tag !== "Ok") return
-    setApplied({ result: outcome.value, undo: readyToUndo })
-    notify(
-      Option.isNone(outcome.value.checkpointId)
-        ? t.shopping.nothingToAdd
-        : t.shopping.synced(outcome.value.changed.filter((change) => change.to > change.from).length)
-    )
-  }
-
-  const busyWith = (work: () => Promise<unknown>) => {
-    setWorking(true)
-    setProblem(undefined)
-    void work().finally(() => {
-      setWorking(false)
-    })
-  }
 
   const unchosenTitle = (match: ItemMatch): string => {
     if (match.notShopped === true) return t.shopping.notShopped
@@ -237,14 +131,13 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
   }
 
   /** A cart quantity: kilograms of a weighed product, else a bare count. */
-  const quantity = (count: number, weighed: boolean): string =>
-    weighed ? `${formatNumber(locale, count)}\u00a0${t.shopping.units.kg}` : formatNumber(locale, count)
+  const quantity = (count: number, weighed: boolean): string => cartQuantityText(count, weighed, { t, locale })
   /** How much of a product a line or an added product stands for. */
   const taken = (count: number, weighed: boolean): string =>
     weighed ? quantity(count, weighed) : `× ${quantity(count, weighed)}`
 
   const changes = (result: CartSyncResult): readonly Change[] =>
-    diffLines(result.changed, found?.matches ?? []).map((line): Change => {
+    diffLines(result.changed, cart.answered).map((line): Change => {
       const name = Option.match(line.product, {
         onNone: () => t.shopping.unnamedProduct,
         onSome: (product) => `${product.title} · ${priced(t, product)}`
@@ -258,14 +151,6 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
             : `${name} · ${t.shopping.quantityChange(quantity(line.from, weighed), quantity(line.to, weighed))}`
       }
     })
-
-  const undo = (result: CartSyncResult) => {
-    Option.map(result.checkpointId, (checkpointId) =>
-      undoCheckpoint(checkpointId, (state) => {
-        setApplied((current) => (current?.result === result ? { result, undo: state } : current))
-      })
-    )
-  }
 
   return (
     <>
@@ -313,23 +198,14 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
         size="lg"
         fullWidth
         icon={ShoppingBasket}
-        disabled={working || busy || pendingItems.length === 0}
+        disabled={working || busy || cart.pending === 0}
         aria-busy={working}
-        onClick={() => {
-          busyWith(sync)
-        }}
+        onClick={cart.sync}
       >
         {t.shopping.sync}
       </Button>
       {matches.length === 0 ? (
-        <Button
-          variant="secondary"
-          fullWidth
-          disabled={working || pendingItems.length === 0}
-          onClick={() => {
-            busyWith(find)
-          }}
-        >
+        <Button variant="secondary" fullWidth disabled={working || cart.pending === 0} onClick={cart.find}>
           {t.shopping.find}
         </Button>
       ) : null}
@@ -344,7 +220,7 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
           changes={changes(applied.result)}
           state={applied.undo}
           onUndo={() => {
-            undo(applied.result)
+            cart.undo(applied.result)
           }}
         />
       )}
@@ -374,7 +250,7 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
           setSwapping(undefined)
         }}
         onPick={(itemId, productId) => {
-          setChoices((current) => new Map(current).set(itemId, productId))
+          cart.choose(itemId, productId)
           setSwapping(undefined)
         }}
       />

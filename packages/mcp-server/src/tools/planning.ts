@@ -29,8 +29,7 @@ import {
   AggregateVersion,
   Eaters,
   everyone,
-  followingServings,
-  keptBy,
+  givenToTheRest,
   sameEaters,
   SharedDishes,
   WeeklyPlan
@@ -286,30 +285,20 @@ export const planningTools = [
             ? context.repositories.plans.addSlot(plan.id, input)
             : context.repositories.plans.updateSlot(existing.id, existing.version, input)
         )
-        if (eatenBy._tag === "Members" && (shared ?? "instead") === "instead") {
+        // A dish for everyone asks no more: nobody is left to give the shared dish to.
+        if (eatenBy._tag === "Members") {
           const { members } = yield* context.repositories.household
-          const rest = keptBy(
-            eatenBy,
-            members.map((member) => member.id)
+          const given = givenToTheRest(
+            slot,
+            slots,
+            members.map((member) => member.id),
+            shared ?? "instead"
           )
-          if (Option.isSome(rest)) {
-            const others = slots.filter(
-              (other) =>
-                other.id !== slot.id && other.day === day && other.meal === meal && other.eatenBy._tag === "Everyone"
-            )
-            yield* Effect.forEach(
-              others,
-              (other) =>
-                context.change(
-                  context.repositories.plans.updateSlot(other.id, other.version, {
-                    ...other,
-                    eatenBy: rest.value,
-                    servings: followingServings(other.servings, other.eatenBy, rest.value, members.length)
-                  })
-                ),
-              { concurrency: 1 }
-            )
-          }
+          yield* Effect.forEach(
+            given,
+            (other) => context.change(context.repositories.plans.updateSlot(other.id, other.version, other)),
+            { concurrency: 1 }
+          )
         }
         const card = yield* currentWeekCard(context, weekStart)
         const [dated] = yield* datedSlots(context, weekStart, [slot])

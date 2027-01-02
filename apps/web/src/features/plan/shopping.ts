@@ -5,12 +5,49 @@ import {
   lineCost,
   offerOfCandidate,
   productQuantities,
+  type ServiceCause,
   type ShoppingListItem,
   type ShoppingListItemId,
   type SilpoProductId
 } from "@refood/domain"
 import { Option } from "effect"
-import type { ProductCandidate } from "../../api/planApi.ts"
+import type { CartError, ProductCandidate } from "../../api/planApi.ts"
+
+/** What stands between the Member and a filled cart. A `ServiceCause` is Silpo, or refood, failing. */
+export type SilpoProblem = "notConnected" | "reauthorize" | "noActiveCart" | "failed" | ServiceCause
+
+export const silpoProblem = (error: CartError | { readonly _tag: "UnexpectedFailure" }): SilpoProblem => {
+  switch (error._tag) {
+    case "SilpoCartRefused":
+      return error.reason === "NotConnected"
+        ? "notConnected"
+        : error.reason === "ReauthorizationRequired"
+          ? "reauthorize"
+          : "noActiveCart"
+    case "SilpoCartDown":
+      return error.failure
+    case "SignInRequired":
+    case "HouseholdRequired":
+    case "ShoppingListNotFound":
+    case "ShoppingItemNotFound":
+    case "RevisionConflict":
+    case "ApiUnavailable":
+    case "UnexpectedFailure":
+      return "failed"
+  }
+}
+
+/** What Silpo answered, with the name each line had when it was asked about. */
+export interface Found {
+  readonly matches: readonly ItemMatch[]
+  readonly names: ReadonlyMap<ShoppingListItemId, string>
+}
+
+/** The answers that still fit the list: a renamed or removed line is asked about again. */
+export const stillFitting = (items: readonly ShoppingListItem[], answer: Found | undefined): readonly ItemMatch[] =>
+  answer?.matches.filter((match) =>
+    items.some((item) => item.id === match.itemId && answer.names.get(item.id) === item.name)
+  ) ?? []
 
 /** Ticks the Member made that the api has not answered yet, shown at once. */
 export type PendingTicks = ReadonlyMap<ShoppingListItemId, boolean>

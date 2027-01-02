@@ -1,7 +1,13 @@
 import { type ProductOffer, type ProposedLine, SilpoProductId } from "@refood/domain"
 import { Option } from "effect"
 import { describe, expect, it } from "vitest"
-import { amountText, groupedLines, stockWarning, totalText } from "../src/features/chat/cards/cartLines.ts"
+import {
+  amountText,
+  cartQuantityText,
+  groupedLines,
+  stockWarning,
+  totalText
+} from "../src/features/chat/cards/cartLines.ts"
 import { en } from "../src/i18n/en.ts"
 import { uk } from "../src/i18n/uk.ts"
 
@@ -19,6 +25,12 @@ const line = (id: string, effect: ProposedLine["effect"], offer: Option.Option<P
 })
 
 describe("the words of a proposed cart line", () => {
+  it("writes a cart's kilograms to the gram, and a count bare", () => {
+    expect(cartQuantityText(1.5, true, english)).toBe("1.5 kg")
+    expect(cartQuantityText(0.125, true, ukrainian)).toBe("0,125 кг")
+    expect(cartQuantityText(2, false, english)).toBe("2")
+  })
+
   it("tells pieces from kilograms, to the gram", () => {
     const added = { _tag: "Added", to: 0.125 } as const
 

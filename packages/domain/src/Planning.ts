@@ -3,6 +3,7 @@ import type { FoodLookup } from "./Foods.ts"
 import type { MemberId, RecipeId, RecipeRevisionId } from "./Ids.ts"
 import { average, combine, MacroTotal, type NutritionTotals, servingMacros, zeroTotals } from "./Macros.ts"
 import type { Ingredient, RecipeContent, Servings } from "./Recipe.ts"
+import type { SharedDishes } from "./PlanningApi.ts"
 import { type Eaters, eats, type Meal, type MealSlot } from "./Records.ts"
 import { scaleRecipe } from "./Scaling.ts"
 import { aggregateShoppingList, type ShoppingNeed } from "./Shopping.ts"
@@ -205,4 +206,34 @@ export const keptBy = (chosen: Eaters, members: readonly MemberId[]): Option.Opt
   }
   const rest = members.filter((member) => !chosen.memberIds.includes(member))
   return rest.length === 0 ? Option.none() : Option.some({ _tag: "Members", memberIds: rest })
+}
+
+/** A MealSlot with the Eaters and servings it is to have. */
+export type SlotAsGiven = Omit<MealSlot, "servings"> & { readonly servings: number }
+
+/**
+ * The meal's dishes for everyone that go to the rest of the Household once `slot`, for some Members
+ * only, is had by them `instead`: each as it becomes, its servings following the number of people.
+ * None when it is had `alongside`, or nobody would be left.
+ */
+export const givenToTheRest = (
+  slot: MealSlot,
+  slots: readonly MealSlot[],
+  members: readonly MemberId[],
+  shared: SharedDishes
+): readonly SlotAsGiven[] => {
+  const rest = keptBy(slot.eatenBy, members)
+  if (shared === "alongside" || Option.isNone(rest)) {
+    return []
+  }
+  return slots
+    .filter(
+      (other) =>
+        other.id !== slot.id && other.day === slot.day && other.meal === slot.meal && other.eatenBy._tag === "Everyone"
+    )
+    .map((other) => ({
+      ...other,
+      eatenBy: rest.value,
+      servings: followingServings(other.servings, other.eatenBy, rest.value, members.length)
+    }))
 }

@@ -26,14 +26,20 @@ export const groupedLines = (lines: readonly ProposedLine[]): readonly LineGroup
     return found.length === 0 ? [] : [{ kind, lines: found }]
   })
 
+const numberText = (quantity: number, locale: Locale): string =>
+  new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(quantity)
+
+/** How much of a product a cart holds: kilograms to the gram of a weighed one, else the bare count. */
+export const cartQuantityText = (quantity: number, weighed: boolean, { t, locale }: Words): string =>
+  weighed ? t.chat.cart.kilos(numberText(quantity, locale)) : numberText(quantity, locale)
+
 /** A quantity with its unit: kilograms to the gram, pieces, or the bare number when Silpo said neither. */
-export const quantityText = (quantity: number, offer: Option.Option<ProductOffer>, { t, locale }: Words): string => {
-  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(quantity)
-  return Option.match(offer, {
-    onNone: () => number,
-    onSome: ({ weighted }) => (weighted ? t.chat.cart.kilos(number) : t.chat.cart.pieces(number))
+export const quantityText = (quantity: number, offer: Option.Option<ProductOffer>, words: Words): string =>
+  Option.match(offer, {
+    onNone: () => cartQuantityText(quantity, false, words),
+    onSome: ({ weighted }) =>
+      weighted ? cartQuantityText(quantity, true, words) : words.t.chat.cart.pieces(numberText(quantity, words.locale))
   })
-}
 
 /** What the cart will hold of the product, or held of one that goes. Empty when neither is known. */
 export const amountText = ({ effect, offer }: ProposedLine, words: Words): string => {
