@@ -25,7 +25,15 @@ import { hasCart, silpoLink } from "../silpo/model.ts"
 import { readyToUndo, type UndoState } from "../undo/undo.ts"
 import { UndoableCard } from "../undo/UndoableCard.tsx"
 import { useUndo } from "../undo/useUndo.ts"
-import { cartLines, diffLines, estimatedTotal, matchedItems, type Choices, type Matched } from "./shopping.ts"
+import {
+  cartLines,
+  diffLines,
+  estimatedTotal,
+  matchedItems,
+  type Choices,
+  type Matched,
+  type ShoppingEstimate
+} from "./shopping.ts"
 
 /** What stands between the Member and a filled cart. A `ServiceCause` is Silpo, or refood, failing. */
 export type SilpoProblem = "notConnected" | "reauthorize" | "noActiveCart" | "failed" | ServiceCause
@@ -298,11 +306,7 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
               />
             ))}
           </ListGroup>
-          {estimatedTotal(matched) === 0 ? null : (
-            <p className="px-1 text-callout font-semibold tabular-nums text-text">
-              {t.shopping.total(estimatedTotal(matched))}
-            </p>
-          )}
+          <Total estimate={estimatedTotal(matched)} />
         </>
       )}
       <Button
@@ -375,6 +379,22 @@ const Cart = ({ list, busy }: { readonly list: ShoppingList; readonly busy: bool
         }}
       />
     </>
+  )
+}
+
+/** The sum of the chosen products, and how many it leaves out for want of a price. */
+const Total = ({ estimate }: { readonly estimate: ShoppingEstimate }) => {
+  const { t } = useI18n()
+  if (estimate.uah === 0 && estimate.unpriced === 0) return null
+  return (
+    <div className="flex flex-col gap-0.5 px-1">
+      {estimate.uah === 0 ? null : (
+        <p className="text-callout font-semibold tabular-nums text-text">{t.shopping.total(estimate.uah)}</p>
+      )}
+      {estimate.unpriced === 0 ? null : (
+        <p className="text-footnote text-text-muted">{t.shopping.unpriced(estimate.unpriced)}</p>
+      )}
+    </div>
   )
 }
 

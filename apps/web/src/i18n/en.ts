@@ -582,6 +582,10 @@ export const en: Dictionary = {
     countedWith: (name) => `Counted with ${name}`,
     outOfStock: "Out of stock",
     total: (uah) => `About ${formatMoney("en", uah)}`,
+    unpriced: (count) =>
+      count === 1
+        ? "1 product has no price from Silpo and isn’t counted"
+        : `${String(count)} products have no price from Silpo and aren’t counted`,
     price: (uah, unit) => `${formatMoney("en", uah)} / ${unit}`,
     synced: (added) => `Silpo cart: +${String(added)}`,
     quantityChange: (from, to) => `Quantity ${from} to ${to}`,

@@ -522,6 +522,8 @@ export interface Dictionary {
     readonly countedWith: (name: string) => string
     readonly outOfStock: string
     readonly total: (uah: number) => string
+    /** Chosen products Silpo gave no price for, which the total leaves out. */
+    readonly unpriced: (count: number) => string
     readonly price: (uah: number, unit: string) => string
     readonly synced: (added: number) => string
     readonly quantityChange: (from: string, to: string) => string

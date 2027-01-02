@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "fixed",
+    "silpo-total-unpriced",
+    "The Silpo total on the shopping list now says how many products have no price, instead of quietly counting them as free.",
+    "Сума Сільпо в списку покупок тепер каже, скільки товарів без ціни, а не тихо рахує їх безплатними."
+  ),
+  note(
+    "2027-01-02",
     "new",
     "cooking-live-pill",
     "Cooking goes on while you use the rest of the app: a small floating card shows your step and timer, and takes you back with one tap.",
