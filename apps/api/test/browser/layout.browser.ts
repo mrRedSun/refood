@@ -19,6 +19,15 @@ test("fails when something covers the button to press", async ({ page }) => {
   await expect(expectUsable(page, page.getByRole("button", { name: "Save" }))).rejects.toThrow(/covered/u)
 })
 
+test("waits while a cover fades away, as a sheet that has just closed does", async ({ page }) => {
+  await page.setContent(`
+    <button>Undo</button>
+    <div id="fading" style="position: fixed; inset: 0; background: white; opacity: 0.5"></div>
+    <script>setTimeout(() => document.getElementById("fading").remove(), 400)</script>
+  `)
+  await press(page.getByRole("button", { name: "Undo" }))
+})
+
 test("passes a page that fits and a button that is free", async ({ page }) => {
   await page.setContent(`<button>Save</button>`)
   await expectUsable(page, page.getByRole("button", { name: "Save" }))
