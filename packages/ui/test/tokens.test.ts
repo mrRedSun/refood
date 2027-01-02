@@ -116,8 +116,8 @@ describe("theme tokens", () => {
     })
   })
 
-  describe.each(themeNames)("%s small controls", (name) => {
-    const { colors, backdrop } = themes[name]
+  describe.each(pictured)("%s small controls", (_label, name, { backdrop }) => {
+    const { colors } = themes[name]
     // A control lies on the picture, at its darkest or its brightest, or on a card over it.
     const pictures = [backdrop.darkest, backdrop.brightest]
     const cards = pictures.map((shade) => composite(colors.surface, shade) ?? shade)
