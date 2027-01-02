@@ -5,6 +5,7 @@ import { Fragment, type ReactNode } from "react"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { findDurations, splitDuration } from "../../cooking/model/duration.ts"
 import { formatAmount } from "../model/amounts.ts"
+import { heatText } from "../model/heat.ts"
 import { stepsStateAmounts } from "../model/linking.ts"
 import { unnamedUses } from "../model/steps.ts"
 import { useRecipeTimer } from "./timers.tsx"
@@ -189,11 +190,7 @@ export const StepSentence = ({
 export const HeatLine = ({ step }: { readonly step: RecipeStep }) => {
   const { t } = useI18n()
   const words = t.kitchen.history
-  return step.heat === undefined ? null : (
-    <p className="text-footnote text-text-muted">
-      {step.heat._tag === "Hob" ? words.hob[step.heat.level] : words.oven(step.heat.celsius)}
-    </p>
-  )
+  return step.heat === undefined ? null : <p className="text-footnote text-text-muted">{heatText(words, step.heat)}</p>
 }
 
 /** A quiet line under a step, behind the sign that says what kind it is. */

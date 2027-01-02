@@ -230,6 +230,32 @@ describeEngines("a suggestion our own rules can settle", () => {
     assert.deepStrictEqual(listedIn(content).at(-1), "boiling water: 500 ml")
   })
 
+  it.each([
+    [
+      { _tag: "Oven", celsius: 200, appliance: "airFryer" },
+      { _tag: "Oven", celsius: 200, appliance: "airFryer" }
+    ],
+    [
+      { _tag: "AirFryer", celsius: 190 },
+      { _tag: "Oven", celsius: 190, appliance: "airFryer" }
+    ],
+    [
+      { _tag: "Oven", celsius: 180, appliance: "air fryer" },
+      { _tag: "Oven", celsius: 180, appliance: "airFryer" }
+    ],
+    [
+      { _tag: "Oven", celsius: 180 },
+      { _tag: "Oven", celsius: 180 }
+    ],
+    [
+      { celsius: 220, appliance: null },
+      { _tag: "Oven", celsius: 220 }
+    ]
+  ])("keeps an air fryer as the appliance however it is written: %j", (given, kept) => {
+    const content = read((recipe) => ({ ...recipe, steps: [{ ...recipe.steps[0], heat: given }] }))
+    assert.deepStrictEqual<unknown>(content.steps[0]?.heat, kept)
+  })
+
   it("does not guess: a large disagreement over two steps and an unknown unit are named by their rule", () => {
     const recipe = omelette()
     const result = readSuggestion({

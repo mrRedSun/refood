@@ -16,7 +16,7 @@ export const culinary: Skill = {
 - In a step's sentence, name an ingredient it uses by its {{name|words}} reference, as the tool describes, and never write that ingredient's amount there.
 - Write a detailed method: one action or short group of actions a step, with preparing, shaping, cooking and serving apart, usually 4 to 9 steps for a cooked dish. Give 2 or 3 useful tips.
 - Order the steps as a cook works: what takes longest to heat or soak starts first, and everything is prepared before it is needed.
-- Every step has a short title, its minutes, its heat or oven temperature when it is cooked, and how to tell it is done.
+- Every step has a short title, its minutes, its heat or oven temperature when it is cooked, and how to tell it is done. A step in an air fryer has its temperature with appliance airFryer, and its words and equipment name the air fryer.
 - Fill in the description, preparation, cooking and total minutes, equipment with sizes, and how to store and reheat it.
 - If suggest_recipe or update_recipe refuses, correct what it names and call again, for that dish alone.
 - Never mention checks, tools, corrections or retries to the Member.
