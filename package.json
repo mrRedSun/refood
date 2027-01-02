@@ -23,7 +23,8 @@
     "foods:eval": "node packages/agent/test/evaluate-foods.ts",
     "foods:gaps": "node apps/api/src/main.ts food-gaps",
     "foods:coverage": "node scripts/food-facts/coverage.ts",
-    "photos:eval": "node packages/agent/test/evaluate-photos.ts"
+    "photos:eval": "node packages/agent/test/evaluate-photos.ts",
+    "readme:assets": "pnpm --filter @refood/web readme:assets"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
