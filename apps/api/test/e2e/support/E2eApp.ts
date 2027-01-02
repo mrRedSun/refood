@@ -25,20 +25,21 @@ export const ukrainian: Readonly<Record<string, string>> = {
 const settingsFor = (
   issuer: string,
   mediaRoot: string,
-  pushPrivateKey: Option.Option<Redacted.Redacted>
+  pushPrivateKey: Option.Option<Redacted.Redacted>,
+  served: AppOptions["served"]
 ): ApiSettingsShape => ({
-  origin: appOrigin,
-  port: 0,
+  origin: served?.origin ?? appOrigin,
+  port: served?.port ?? 0,
   host: "127.0.0.1",
   oidc: {
     issuer,
     clientId: testClient.id,
     clientSecret: Redacted.make(testClient.secret),
-    redirectUrl: `${appOrigin}/auth/callback`
+    redirectUrl: `${served?.origin ?? appOrigin}/auth/callback`
   },
   sessionLifetime: Duration.days(14),
   inviteLifetime: Duration.days(7),
-  webDir: Option.none(),
+  webDir: Option.fromNullishOr(served?.webDir),
   media: {
     root: mediaRoot,
     maxImageBytes: 64 * 1024,
@@ -66,6 +67,11 @@ export interface AppOptions {
   readonly silpoHttp?: Layer.Layer<HttpClient.HttpClient>
   /** The key and the push services; without them the app sends no notifications. */
   readonly push?: { readonly privateKey: string; readonly http: Layer.Layer<HttpClient.HttpClient> }
+  /**
+   * For a real browser: the app on `http://localhost` at a port of its own, serving the built web
+   * app from `webDir`. Without it, the app sits behind `appOrigin` for the test browser.
+   */
+  readonly served?: { readonly origin: string; readonly port: number; readonly webDir: string }
 }
 
 const NoSilpo = Layer.succeed(
@@ -114,7 +120,8 @@ export const startApp = Effect.fnUntraced(function* (options: AppOptions = {}) {
       settingsFor(
         issuer.issuer(),
         mediaRoot,
-        Option.map(Option.fromUndefinedOr(options.push), ({ privateKey }) => Redacted.make(privateKey))
+        Option.map(Option.fromUndefinedOr(options.push), ({ privateKey }) => Redacted.make(privateKey)),
+        options.served
       )
     ),
     model: model.layer,
