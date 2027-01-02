@@ -1,4 +1,4 @@
-import { BookOpen, ChefHat, ChevronLeft, cx, FloatingButton, Icon, IconButton, Pause } from "@refood/ui"
+import { ChevronLeft, ChevronRight, cx, Icon, Timer } from "@refood/ui"
 import {
   Actions,
   Advance,
@@ -9,7 +9,8 @@ import {
   Note,
   RungNotice,
   shareOf,
-  StepDishes
+  StepDishes,
+  Tools
 } from "./cookParts.tsx"
 import { Meter } from "./parts.tsx"
 import { steps } from "./sample.ts"
@@ -71,10 +72,22 @@ const ComingUp = ({ cook, count }: { readonly cook: Cook; readonly count: number
             className="col-span-2 grid grid-cols-subgrid items-baseline"
           >
             <span className="text-right text-body tabular-nums text-text-muted">
-              {w.minutes(Math.max(1, entry.inMinutes))}
+              {w.inMinutes(Math.max(1, entry.inMinutes))}
             </span>
             <span className={cx("text-body text-text", entry._tag === "Ends" && "font-semibold")}>
-              {entry._tag === "Step" ? tx(steps[entry.index]?.title ?? cook.current.title) : tx(entry.running.run.then)}
+              {entry._tag === "Step" ? (
+                tx(steps[entry.index]?.title ?? cook.current.title)
+              ) : (
+                <>
+                  <Icon icon={Timer} size={18} className="mr-1.5 inline align-[-0.2em] text-accent" />
+                  {tx(entry.running.run.then)}
+                </>
+              )}
+              {entry._tag === "Step" && entry.index === cook.step + 1 ? (
+                <span className="block text-callout text-text-muted">
+                  {steps[entry.index]?.foods.map((food) => `${tx(food.amount)} ${tx(food.name)}`).join(", ")}
+                </span>
+              ) : null}
             </span>
           </li>
         ))}
@@ -101,9 +114,12 @@ const Rail = ({ cook }: { readonly cook: Cook }) => {
             }}
             className="flex cursor-pointer flex-col gap-2 text-left"
           >
-            <span className="flex w-full items-end justify-between gap-3">
+            <span className="flex w-full items-start justify-between gap-3">
               <span className="flex min-w-0 flex-col pb-1">
-                <span className="text-step text-text">{tx(entry.run.name)}</span>
+                <span className="text-step text-text">
+                  {tx(entry.run.name)}
+                  <Icon icon={ChevronRight} size={18} className="ml-1 inline align-[-0.15em] text-text-muted" />
+                </span>
                 <span className="text-callout text-text-muted">{tx(entry.run.where)}</span>
               </span>
               <span className="text-poster tabular-nums text-text">{clockOf(entry)}</span>
@@ -118,7 +134,7 @@ const Rail = ({ cook }: { readonly cook: Cook }) => {
 }
 
 const Wide = ({ cook, onPause }: { readonly cook: Cook; readonly onPause: () => void }) => {
-  const { w, tx } = useWords()
+  const { tx } = useWords()
   return (
     <div className="flex h-dvh bg-surface">
       <main className="flex min-w-0 flex-1 flex-col">
@@ -127,28 +143,10 @@ const Wide = ({ cook, onPause }: { readonly cook: Cook; readonly onPause: () => 
             <Standing cook={cook} />
             <Progress cook={cook} />
           </div>
-          <IconButton size="lg" variant="filled" icon={Pause} label={w.pause} onClick={onPause} />
-          <IconButton
-            size="lg"
-            variant="filled"
-            icon={BookOpen}
-            label={w.allSteps}
-            onClick={() => {
-              cook.setSheet({ _tag: "Steps" })
-            }}
-          />
-          <IconButton
-            size="lg"
-            variant="filled"
-            icon={ChefHat}
-            label={w.askChef}
-            onClick={() => {
-              cook.setSheet({ _tag: "Chef" })
-            }}
-          />
+          <Tools cook={cook} onPause={onPause} />
         </header>
         <div className="pt-5 empty:hidden">{cook.rung.length === 0 ? null : <RungNotice cook={cook} size="far" />}</div>
-        <div className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-8 pt-7 pb-6">
+        <div className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto mask-b-from-92% px-8 pt-7 pb-10">
           <div className="flex flex-col gap-3">
             <StepDishes step={cook.current} />
             <h1 className="text-poster text-text">{tx(cook.current.title)}</h1>
@@ -186,7 +184,7 @@ const Narrow = ({
   readonly onPause: () => void
   readonly upright: boolean
 }) => {
-  const { w, tx } = useWords()
+  const { tx } = useWords()
   const size = upright ? "far" : "near"
   const gutter = upright ? "px-8" : "px-5"
   return (
@@ -198,27 +196,18 @@ const Narrow = ({
           <div className="min-w-0 flex-1">
             <Standing cook={cook} />
           </div>
-          <FloatingButton icon={Pause} label={w.pause} onClick={onPause} />
-          <FloatingButton
-            icon={BookOpen}
-            label={w.allSteps}
-            onClick={() => {
-              cook.setSheet({ _tag: "Steps" })
-            }}
-          />
-          <FloatingButton
-            icon={ChefHat}
-            label={w.askChef}
-            onClick={() => {
-              cook.setSheet({ _tag: "Chef" })
-            }}
-          />
+          <Tools cook={cook} onPause={onPause} />
         </div>
+        {upright ? <Progress cook={cook} /> : null}
         <ClockRow cook={cook} size={size} />
       </header>
       {cook.rung.length === 0 ? null : <RungNotice cook={cook} size={size} />}
       <main
-        className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto", gutter, upright ? "gap-8 py-8" : "gap-5 py-5")}
+        className={cx(
+          "flex min-h-0 flex-1 flex-col overflow-y-auto mask-b-from-92%",
+          gutter,
+          upright ? "gap-8 pt-8 pb-12" : "gap-5 pt-5 pb-10"
+        )}
       >
         <div className="flex flex-col gap-2">
           <StepDishes step={cook.current} />

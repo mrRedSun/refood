@@ -1,10 +1,10 @@
-import { Button, CalendarDays, ChefHat, CookingPot, cx, Icon, Snowflake } from "@refood/ui"
+import { Button, CalendarDays, ChefHat, ChevronLeft, CookingPot, cx, Icon, IconButton, Snowflake } from "@refood/ui"
 import { DesktopScreen, Toolbar } from "../../components/Toolbar.tsx"
 import { Frame } from "./frame.tsx"
 import { BigAction, DishMark } from "./parts.tsx"
 import {
   dayAt,
-  dishOf,
+  freshMeal as fresh,
   equipment,
   meals,
   prepDay,
@@ -73,9 +73,7 @@ const DishTable = () => {
         <div className="flex items-center gap-4 pr-4">
           <DishMark dish="pasta" size="lg" className="opacity-50" />
           <div>
-            <h3 className="text-headline text-text-muted">
-              {tx(meals.find((meal) => meal.dish === "pasta")?.name ?? dishOf("soup").name)}
-            </h3>
+            <h3 className="text-headline text-text-muted">{tx(fresh.name)}</h3>
             <p className="text-callout text-text-muted">{w.freshDay}</p>
           </div>
         </div>
@@ -107,6 +105,13 @@ const DishList = () => {
             </div>
           </li>
         ))}
+        <li className="flex gap-4 py-4">
+          <DishMark dish="pasta" size="lg" className="opacity-50" />
+          <div className="min-w-0 flex-1">
+            <h3 className="text-headline text-text-muted">{tx(fresh.name)}</h3>
+            <p className="text-callout text-text-muted">{w.freshDay}</p>
+          </div>
+        </li>
       </ul>
     </section>
   )
@@ -208,7 +213,7 @@ export const Overview = ({ go, paused }: { readonly go: Go; readonly paused: num
               <div>
                 <p className="text-body text-text-muted first-letter:uppercase">{day}</p>
                 <h2 className="text-hero text-text">{w.promise}</h2>
-                <p className="mt-1 text-body text-text-muted">{w.promiseLine}</p>
+                <p className="mt-1 text-body text-text-muted">{paused === undefined ? w.promiseLine : w.pausedLine}</p>
               </div>
               <DishTable />
             </div>
@@ -226,9 +231,20 @@ export const Overview = ({ go, paused }: { readonly go: Go; readonly paused: num
     <Frame active="plan" go={go} dock={false}>
       <div className={cx("flex flex-1 flex-col gap-8 pt-6 pb-8", upright ? "px-10" : "px-5")}>
         <div>
-          <p className="text-body text-text-muted first-letter:uppercase">{day}</p>
+          <div className="mb-3 flex items-center gap-3">
+            <IconButton
+              size="lg"
+              variant="filled"
+              icon={ChevronLeft}
+              label={w.plan}
+              onClick={() => {
+                go.to("plan")
+              }}
+            />
+            <p className="text-body text-text-muted first-letter:uppercase">{day}</p>
+          </div>
           <h1 className={upright ? "text-poster text-text" : "text-hero text-text"}>{w.promise}</h1>
-          <p className="mt-2 text-body text-text-muted">{w.promiseLine}</p>
+          <p className="mt-2 text-body text-text-muted">{paused === undefined ? w.promiseLine : w.pausedLine}</p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Button variant="secondary" icon={ChefHat}>
               {w.change}

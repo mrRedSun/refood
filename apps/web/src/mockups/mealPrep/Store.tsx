@@ -1,4 +1,4 @@
-import { cx, Icon, Refrigerator, SegmentedControl, Snowflake } from "@refood/ui"
+import { ChevronLeft, cx, Icon, IconButton, Refrigerator, SegmentedControl, Snowflake } from "@refood/ui"
 import { useState } from "react"
 import { BigAction, BigTick, ChefNote, DishMark } from "./parts.tsx"
 import { prepDay, storeItems, type Cold, type StoreItem } from "./sample.ts"
@@ -49,7 +49,7 @@ const Row = ({ item, place, shelf }: { readonly item: StoreItem; readonly place:
           onClick={() => {
             shelf.move(item, other[place])
           }}
-          className="flex min-h-11 cursor-pointer items-center gap-2 text-callout font-semibold text-text-muted hover:text-text"
+          className="my-1 flex min-h-12 cursor-pointer items-center gap-2 rounded-tall bg-surface-muted px-4 text-callout font-semibold text-text"
         >
           <Icon icon={place === "fridge" ? Snowflake : Refrigerator} size={18} />
           {place === "fridge" ? w.toFreezer : w.toFridge}
@@ -89,7 +89,18 @@ export const Store = ({ go }: { readonly go: Go }) => {
     <div className="flex min-h-dvh flex-col bg-surface">
       <header className={cx("flex flex-wrap items-end justify-between gap-x-10 gap-y-4 pt-6 pb-5", gutter)}>
         <div className="flex min-w-0 flex-[1_1_22rem] flex-col gap-2">
-          <h1 className={narrow ? "text-hero text-text" : "text-poster text-text"}>{w.storeTitle}</h1>
+          <div className="flex items-center gap-4">
+            <IconButton
+              size="lg"
+              variant="filled"
+              icon={ChevronLeft}
+              label={w.back}
+              onClick={() => {
+                go.to("cook")
+              }}
+            />
+            <h1 className={narrow ? "text-section text-text" : "text-poster text-text"}>{w.storeTitle}</h1>
+          </div>
           <p className="text-body text-text-muted">{w.storeHint}</p>
         </div>
         <div className={cx("flex flex-col gap-1.5", narrow ? "w-full" : "w-96")}>

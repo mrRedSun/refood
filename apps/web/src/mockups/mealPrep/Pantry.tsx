@@ -23,7 +23,7 @@ const places = ["fridge", "freezer", "cupboard"] as const satisfies readonly Whe
 const signs: Readonly<Record<Where, IconGlyph>> = { fridge: Refrigerator, freezer: Snowflake, cupboard: Wheat }
 
 /** One cooked food in full: what it is, how long it keeps, what it is for, and how to use it. */
-const Detail = ({ food }: { readonly food: PantryFood }) => {
+const Detail = ({ food, place }: { readonly food: PantryFood; readonly place: Where }) => {
   const { w, tx, longDay } = useWords()
   if (food.made === undefined) return null
   const { made } = food
@@ -32,6 +32,7 @@ const Detail = ({ food }: { readonly food: PantryFood }) => {
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2.5 text-body">
         {[
           [w.amount, tx(food.amount)],
+          [w.place, w[place]],
           [w.made, longDay(prepDay)],
           [w.keeps, longDay(made.keepsUntil)],
           [w.planned, made.reserved === undefined ? w.free : tx(made.reserved)]
@@ -143,7 +144,8 @@ export const Pantry = ({ go, detail }: { readonly go: Go; readonly detail: boole
   const shape = useShape()
   const wide = shape === "wide"
   const [open, setOpen] = useState<string | undefined>(wide || detail ? "p-sauce" : undefined)
-  const food = places.flatMap((place) => pantry[place]).find((candidate) => candidate.id === open)
+  const place = places.find((candidate) => pantry[candidate].some(({ id }) => id === open)) ?? "fridge"
+  const food = pantry[place].find((candidate) => candidate.id === open)
   const lists = places.map((place) => (
     <PlaceList key={place} place={place} open={wide ? open : undefined} onOpen={setOpen} />
   ))
@@ -159,7 +161,7 @@ export const Pantry = ({ go, detail }: { readonly go: Go; readonly detail: boole
                   <DishMark dish={food.made.dish} size="lg" />
                   <h2 className="text-section text-text">{tx(food.name)}</h2>
                 </div>
-                <Detail food={food} />
+                <Detail food={food} place={place} />
               </aside>
             )}
           </div>
@@ -181,7 +183,7 @@ export const Pantry = ({ go, detail }: { readonly go: Go; readonly detail: boole
           setOpen(undefined)
         }}
       >
-        {food === undefined ? null : <Detail food={food} />}
+        {food === undefined ? null : <Detail food={food} place={place} />}
       </Sheet>
     </Frame>
   )

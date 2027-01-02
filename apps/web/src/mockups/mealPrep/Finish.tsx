@@ -1,29 +1,9 @@
-import { Button, Check, ChevronLeft, cx, Icon, IconButton, Refrigerator, TimerRing, type TimerState } from "@refood/ui"
-import { useState } from "react"
+import { Check, ChevronLeft, cx, Icon, IconButton, Refrigerator } from "@refood/ui"
 import { BigAction, DishMark, StateMark } from "./parts.tsx"
+import { StepTimer } from "./StepTimer.tsx"
 import { finishing, type FinishStep } from "./sample.ts"
 import { useShape, type Go } from "./view.ts"
 import { useWords } from "./words.ts"
-
-const StepTimer = ({ minutes }: { readonly minutes: number }) => {
-  const { w } = useWords()
-  const [timer, setTimer] = useState<TimerState>({ _tag: "Idle", durationMs: minutes * 60_000 })
-  return (
-    <TimerRing
-      large
-      value={timer}
-      onValueChange={setTimer}
-      length={w.minutes(minutes)}
-      labels={{
-        start: w.startTimer(minutes),
-        pause: w.timerPause,
-        resume: w.timerResume,
-        reset: w.back,
-        done: w.rung
-      }}
-    />
-  )
-}
 
 /** The last minutes of a Prepped meal: short enough to be seen whole, so there is nothing to page through. */
 export const Finish = ({ go }: { readonly go: Go }) => {
@@ -75,7 +55,7 @@ export const Finish = ({ go }: { readonly go: Go }) => {
             <ul
               className={cx(
                 "text-step font-normal text-text",
-                shape === "wide" ? "flex flex-col gap-1" : "flex flex-wrap gap-x-6 gap-y-1"
+                shape === "upright" ? "flex flex-wrap gap-x-6 gap-y-1" : "flex flex-col gap-1"
               )}
             >
               {finishing.also.map((food, index) => (
@@ -110,16 +90,15 @@ export const Finish = ({ go }: { readonly go: Go }) => {
                   </p>
                 </div>
               </div>
-              {step.minutes === undefined ? null : <StepTimer minutes={step.minutes} />}
+              {step.minutes === undefined ? null : (
+                <StepTimer minutes={step.minutes} {...(index === 0 ? { spent: 74 } : {})} />
+              )}
             </li>
           ))}
         </ol>
       </main>
       <footer className={cx("sticky bottom-0 flex gap-3 border-t border-border bg-surface pt-3 pb-5", gutter)}>
-        <BigAction label={w.eaten} className="flex-1" onPress={toPlan} />
-        <Button variant="ghost" onClick={toPlan}>
-          {w.close}
-        </Button>
+        <BigAction label={w.eaten} className={narrow ? "flex-1" : "ml-auto w-80"} onPress={toPlan} />
       </footer>
     </div>
   )

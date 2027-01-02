@@ -73,7 +73,7 @@ const index: readonly (readonly [name: string, query: string])[] = [
   ["Storing", "screen=store"],
   ["Plan, before", "screen=plan&state=offer"],
   ["Plan, a MealPrep planned", "screen=plan&state=planned"],
-  ["Plan, two days after", "screen=plan&state=cooked"],
+  ["Plan, the day after", "screen=plan&state=cooked"],
   ["Finishing a Prepped meal", "screen=finish"],
   ["Pantry", "screen=pantry"]
 ]

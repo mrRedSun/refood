@@ -32,8 +32,8 @@ const en = {
   people: (count: number) => countOf("en", count, { one: "person", other: "people" }),
   // Cooking
   stepOf: (step: number, of: number) => `Step ${String(step)} of ${String(of)}`,
-  left: (time: string) => `about ${time} left`,
-  pause: "Pause cooking",
+  left: (time: string) => `${time} left`,
+  pause: "Leave cooking; timers keep running",
   pauseShort: "Pause",
   askChef: "Ask the chef",
   allSteps: "All steps",
@@ -46,6 +46,12 @@ const en = {
   after: "then",
   done: "Done",
   startTimer: (minutes: number) => `Start ${String(minutes)} min`,
+  startRun: (name: string, minutes: number) => `${name}: start ${String(minutes)} min`,
+  inMinutes: (count: number) => `in ${String(count)} min`,
+  stepNumber: (step: number) => `Step ${String(step)}`,
+  tools: { leave: "Leave", steps: "Steps", chef: "Chef" },
+  pausedLine: "Your timers keep running. You can go on from here, or on another device.",
+  place: "Kept in",
   nextIs: (title: string) => `Next: ${title}`,
   lastStep: "Next: put it all away",
   back: "Back",
@@ -96,7 +102,7 @@ const en = {
   aheadLine: "Five dishes, about 1 h 45 min",
   open: "Open",
   cooked: "Cooked on Sunday",
-  cookedLine: "Four meals to reheat and one to cook fresh",
+  cookedLine: "Four meals to reheat, one to finish and one to cook fresh",
   today: "Today",
   add: "Add",
   servings: (count: number) => countOf("en", count, { one: "serving", other: "servings" }),
@@ -155,8 +161,8 @@ const uk: MockWords = {
   freezer: "Морозилка",
   people: (count) => countOf("uk", count, { one: "людина", few: "людини", many: "людей", other: "людини" }),
   stepOf: (step, of) => `Крок ${String(step)} з ${String(of)}`,
-  left: (time) => `лишилося близько ${time}`,
-  pause: "Призупинити готування",
+  left: (time) => `ще ${time}`,
+  pause: "Вийти з готування; таймери йдуть далі",
   pauseShort: "Пауза",
   askChef: "Запитати шефа",
   allSteps: "Усі кроки",
@@ -169,6 +175,12 @@ const uk: MockWords = {
   after: "потім",
   done: "Готово",
   startTimer: (minutes) => `Запустити ${String(minutes)} хв`,
+  startRun: (name, minutes) => `${name}: запустити ${String(minutes)} хв`,
+  inMinutes: (count) => `за ${String(count)} хв`,
+  stepNumber: (step) => `Крок ${String(step)}`,
+  tools: { leave: "Вийти", steps: "Кроки", chef: "Шеф" },
+  pausedLine: "Таймери йдуть далі. Продовжити можна тут або на іншому пристрої.",
+  place: "Де лежить",
   nextIs: (title) => `Далі: ${title}`,
   lastStep: "Далі: розкласти на зберігання",
   back: "Назад",
@@ -217,7 +229,7 @@ const uk: MockWords = {
   aheadLine: "П’ять страв, близько 1 год 45 хв",
   open: "Відкрити",
   cooked: "Приготовано в неділю",
-  cookedLine: "Чотири страви розігріти, одну приготувати свіжою",
+  cookedLine: "Чотири страви розігріти, одну довести, одну приготувати свіжою",
   today: "Сьогодні",
   add: "Додати",
   servings: (count) => countOf("uk", count, { one: "порція", few: "порції", many: "порцій", other: "порції" }),
@@ -250,6 +262,10 @@ const words: Readonly<Record<Locale, MockWords>> = { en, uk }
 const date = (locale: Locale, options: Intl.DateTimeFormatOptions, at: number): string =>
   new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "uk", { ...options, timeZone: "UTC" }).format(at)
 
+/** Keeps a number with what it counts, so that no line begins with a lone "min" or "3". */
+const unbroken = (text: string): string =>
+  text.replace(/(\d) (?=\p{L}|°)/gu, "$1\u00a0").replace(/(step|кроці|кроку) (?=\d)/gu, "$1\u00a0")
+
 /** The mock-ups' words, the sample's texts in the same language, and its dates. */
 export const useWords = () => {
   const { locale } = useI18n()
@@ -257,7 +273,7 @@ export const useWords = () => {
   return {
     w,
     locale,
-    tx: (text: Text): string => text[locale],
+    tx: (text: Text): string => unbroken(text[locale]),
     length: (minutes: number): string => w.duration(Math.floor(minutes / 60), minutes % 60),
     /** "Wed 6 Jan". */
     day: (at: number): string =>

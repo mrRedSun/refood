@@ -206,13 +206,16 @@ export interface StepFood {
   readonly uses: readonly StepUse[]
 }
 
+/** Something to do; with minutes where the hands wait for a clock of its own. */
+export type StepAction = Text & { readonly minutes?: number }
+
 export interface PrepStep {
   readonly title: Text
   readonly minutes: number
   readonly section: Text
   readonly dishes: readonly DishId[]
   readonly foods: readonly StepFood[]
-  readonly actions: readonly Text[]
+  readonly actions: readonly StepAction[]
   readonly note?: Text
 }
 
@@ -423,7 +426,10 @@ export const steps: readonly PrepStep[] = [
       all("curry", ml(200), say("coconut milk", "кокосового молока"))
     ],
     actions: [
-      say("Fry the onion, garlic and ginger for 3 minutes.", "Смажити цибулю, часник та імбир 3 хвилини."),
+      {
+        ...say("Fry the onion, garlic and ginger for 3 minutes.", "Смажити цибулю, часник та імбир 3 хвилини."),
+        minutes: 3
+      },
       say("Add the curry paste and stir for 1 minute.", "Додати пасту карі й мішати 1 хвилину."),
       say("Pour in the sauce and coconut milk. Low heat.", "Влити соус і кокосове молоко. Малий вогонь.")
     ]
@@ -504,7 +510,7 @@ export const equipment: readonly Equipment[] = [
   { name: say("Deep frying pan", "Глибока сковорода"), count: 1 },
   { name: say("Baking tray", "Деко"), count: 1 },
   { name: say("Hand blender", "Занурювальний блендер"), count: 1 },
-  { name: say("Containers", "Контейнери"), count: 8 }
+  { name: say("Containers", "Контейнери"), count: 9 }
 ]
 
 export type MealName = "breakfast" | "lunch" | "dinner"
@@ -593,6 +599,9 @@ export const meals: readonly PlannedMeal[] = [
   }
 ]
 
+/** The meal that stays out of the cooking ahead. */
+export const freshMeal = { name: say("Fresh pasta with courgette", "Свіжа паста з кабачком") } as const
+
 /** Monday of the sample week, and the Sunday before it, when the cooking is. */
 export const weekStart = Date.UTC(2027, 0, 4)
 export const prepDay = Date.UTC(2027, 0, 3)
@@ -648,7 +657,10 @@ export const storeItems: readonly StoreItem[] = [
     use: say("Tuesday dinner", "Вечеря у вівторок"),
     place: "fridge",
     keeps: { fridge: 3, freezer: 60 },
-    containers: { together: box(2), apart: box(2) }
+    containers: {
+      together: say("2 containers: curry and rice", "2 контейнери: карі та рис"),
+      apart: say("4 containers: curry and rice each twice", "4 контейнери: карі та рис по два")
+    }
   },
   {
     id: "bowls",
@@ -658,7 +670,10 @@ export const storeItems: readonly StoreItem[] = [
     use: say("Wednesday dinner", "Вечеря в середу"),
     place: "fridge",
     keeps: { fridge: 3, freezer: 60 },
-    containers: { together: box(3), apart: box(4) }
+    containers: {
+      together: say("3 containers: chicken, rice, cold toppings", "3 контейнери: курка, рис, холодні додатки"),
+      apart: say("4 containers: warm and cold each twice", "4 контейнери: тепле й холодне по два")
+    }
   },
   {
     id: "soup-frozen",

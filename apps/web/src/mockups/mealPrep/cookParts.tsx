@@ -1,21 +1,27 @@
 import {
+  BookOpen,
   Button,
   Check,
+  ChefHat,
+  ChevronRight,
   cx,
   formatClock,
   Icon,
+  LogOut,
   Pause,
   Play,
   Plus,
   SegmentedControl,
   Sheet,
   TextField,
-  Timer
+  Timer,
+  type IconGlyph
 } from "@refood/ui"
 import { useState } from "react"
 import { BigAction, ChefNote, DishMark, Meter } from "./parts.tsx"
 import { dishOf, steps, type PrepStep, type StepFood } from "./sample.ts"
 import type { Cook, Running } from "./useCook.ts"
+import { StepTimer } from "./StepTimer.tsx"
 import { useWords } from "./words.ts"
 
 export type Size = "near" | "far"
@@ -52,6 +58,7 @@ const FoodLine = ({ food, step, size }: { readonly food: StepFood; readonly step
       </span>
       <span className={cx("flex min-w-0 flex-col text-text", size === "far" ? "text-title font-normal" : "text-body")}>
         <span>
+          {only === undefined ? null : <DishMark dish={only.dish} size="sm" className="mr-2 align-[-0.3em]" />}
           {tx(food.name)}
           {food.hint === undefined ? null : (
             <span className={cx("text-text-muted", size === "far" ? "text-body" : "text-callout")}>
@@ -59,7 +66,7 @@ const FoodLine = ({ food, step, size }: { readonly food: StepFood; readonly step
             </span>
           )}
         </span>
-        {shared || only !== undefined ? (
+        {shared ? (
           <span className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
             {food.uses.map((use) => (
               <span
@@ -70,7 +77,7 @@ const FoodLine = ({ food, step, size }: { readonly food: StepFood; readonly step
                 )}
               >
                 <DishMark dish={use.dish} size="sm" />
-                {shared ? <b className="font-semibold tabular-nums">{tx(use.amount)}</b> : null}
+                <b className="font-semibold tabular-nums">{tx(use.amount)}</b>
                 <span className="text-text-muted">{tx(dishOf(use.dish).short)}</span>
               </span>
             ))}
@@ -107,7 +114,10 @@ export const Actions = ({ step, size }: { readonly step: PrepStep; readonly size
       )}
     >
       {step.actions.map((action, index) => (
-        <li key={index}>{tx(action)}</li>
+        <li key={index} className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <span className="min-w-0 flex-[1_1_12rem]">{tx(action)}</span>
+          {action.minutes === undefined ? null : <StepTimer minutes={action.minutes} />}
+        </li>
       ))}
     </ol>
   )
@@ -124,7 +134,7 @@ export const Advance = ({ cook, className }: { readonly cook: Cook; readonly cla
   const next = steps[cook.step + 1]
   return (
     <BigAction
-      label={cook.starts === undefined ? w.done : w.startTimer(cook.starts.minutes)}
+      label={cook.starts === undefined ? w.done : w.startRun(tx(cook.starts.name), cook.starts.minutes)}
       after={next === undefined ? w.lastStep : w.nextIs(tx(next.title))}
       onPress={cook.advance}
       {...(className === undefined ? {} : { className })}
@@ -180,6 +190,55 @@ export const RungNotice = ({ cook, size }: { readonly cook: Cook; readonly size:
   )
 }
 
+const Tool = ({
+  icon,
+  text,
+  label,
+  onPress
+}: {
+  readonly icon: IconGlyph
+  readonly text: string
+  readonly label: string
+  readonly onPress: () => void
+}) => (
+  <button
+    type="button"
+    aria-label={`${text}: ${label}`}
+    title={label}
+    onClick={onPress}
+    className="flex h-14 min-w-16 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-tall bg-surface px-2 text-footnote font-semibold text-text shadow-raised transition-transform active:scale-[0.97]"
+  >
+    <Icon icon={icon} size={22} />
+    {text}
+  </button>
+)
+
+/** What is not on the screen all the time, one tap away and named. */
+export const Tools = ({ cook, onPause }: { readonly cook: Cook; readonly onPause: () => void }) => {
+  const { w } = useWords()
+  return (
+    <div className="flex shrink-0 gap-2">
+      <Tool icon={LogOut} text={w.tools.leave} label={w.pause} onPress={onPause} />
+      <Tool
+        icon={BookOpen}
+        text={w.tools.steps}
+        label={w.allSteps}
+        onPress={() => {
+          cook.setSheet({ _tag: "Steps" })
+        }}
+      />
+      <Tool
+        icon={ChefHat}
+        text={w.tools.chef}
+        label={w.askChef}
+        onPress={() => {
+          cook.setSheet({ _tag: "Chef" })
+        }}
+      />
+    </div>
+  )
+}
+
 export const clockOf = (entry: Running): string => formatClock(entry.left)
 export const shareOf = (entry: Running): number => 1 - entry.left / entry.state.durationMs
 
@@ -202,11 +261,13 @@ export const ClockRow = ({ cook, size }: { readonly cook: Cook; readonly size: S
           >
             <span className={cx("font-bold tabular-nums text-text", size === "far" ? "text-poster" : "text-section")}>
               {clockOf(entry)}
+              <Icon icon={ChevronRight} size={18} className="ml-0.5 inline text-text-muted" />
             </span>
             <Meter share={shareOf(entry)} className="w-full" />
             <span className={cx("w-full text-text", size === "far" ? "text-headline" : "text-footnote font-medium")}>
               {entry.state._tag === "Paused" ? w.paused : tx(entry.run.name)}
             </span>
+            {size === "far" ? <span className="text-callout text-text-muted">{tx(entry.run.where)}</span> : null}
           </button>
         </li>
       ))}

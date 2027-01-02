@@ -7,13 +7,13 @@ import { dayAt, meals, type PlannedMeal } from "./sample.ts"
 import { useShape, type Go } from "./view.ts"
 import { useWords } from "./words.ts"
 
-/** Before a MealPrep is planned, once it is, and two days after it was cooked. */
+/** Before a MealPrep is planned, once it is, and the day after it was cooked. */
 export const planStates = ["offer", "planned", "cooked"] as const
 export type PlanState = (typeof planStates)[number]
 
 const days = [0, 1, 2, 3, 4, 5, 6] as const
-/** Tuesday in the week after the cooking; before it, the week has not begun. */
-const todayIn = (state: PlanState): number => (state === "cooked" ? 1 : -1)
+/** The Monday after the cooking; before it, the week has not begun. */
+const todayIn = (state: PlanState): number => (state === "cooked" ? 0 : -1)
 
 interface Board {
   readonly state: PlanState
@@ -80,6 +80,22 @@ const Todo = ({
   )
 }
 
+/** The way into the short guide of a Prepped meal. */
+const FinishButton = ({ meal, board }: { readonly meal: PlannedMeal; readonly board: Board }) => {
+  const { w } = useWords()
+  return board.state !== "cooked" || meal.after !== "prepped" || board.eaten.has(meal.id) ? null : (
+    <button
+      type="button"
+      onClick={() => {
+        open(board, meal)
+      }}
+      className="flex min-h-11 cursor-pointer items-center justify-center rounded-control bg-primary px-4 text-callout font-semibold text-on-primary transition-transform active:scale-[0.97]"
+    >
+      {w.action.prepped}
+    </button>
+  )
+}
+
 const open = (board: Board, meal: PlannedMeal) => {
   if (board.state === "cooked" && meal.after === "prepped") board.go.to("finish")
 }
@@ -128,7 +144,10 @@ const Column = ({ day, board }: { readonly day: number; readonly board: Board })
                 <span className="text-callout text-text-muted">{tx(meal.ahead)}</span>
               )}
             </button>
-            {day <= board.today ? <Eaten meal={meal} board={board} className="self-start" /> : null}
+            <div className="flex flex-col gap-2 self-start">
+              <FinishButton meal={meal} board={board} />
+              {day <= board.today ? <Eaten meal={meal} board={board} /> : null}
+            </div>
           </article>
         )
       })}
@@ -202,7 +221,10 @@ const MealRow = ({
           )}
         </span>
       </button>
-      {meal.day <= board.today ? <Eaten meal={meal} board={board} /> : null}
+      <div className={cx("flex flex-col gap-2", large && "sm:flex-row")}>
+        <FinishButton meal={meal} board={board} />
+        {meal.day <= board.today ? <Eaten meal={meal} board={board} /> : null}
+      </div>
     </li>
   )
 }
@@ -232,7 +254,7 @@ export const Plan = ({ go, state }: { readonly go: Go; readonly state: PlanState
         go.to("overview")
       }}
     >
-      {w.title}
+      {w.offerAction}
     </Button>
   )
   if (shape === "wide") {
@@ -243,7 +265,7 @@ export const Plan = ({ go, state }: { readonly go: Go; readonly state: PlanState
           toolbar={
             <Toolbar title={w.plan}>
               <p className="text-body text-text-muted">{w.week}</p>
-              <div className="ml-auto flex gap-2">{prep}</div>
+              {state === "cooked" ? <div className="ml-auto">{prep}</div> : null}
             </Toolbar>
           }
         >

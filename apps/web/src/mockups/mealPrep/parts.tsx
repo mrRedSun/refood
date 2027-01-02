@@ -46,7 +46,7 @@ export const StateMark = ({ state, size = 18 }: { readonly state: MealState; rea
     <circle cx={9} cy={9} r={7.5} strokeWidth={1.75} className="fill-none stroke-accent" />
     {state === "uncooked" ? null : (
       <path
-        d={state === "prepped" ? "M9 4.2a4.8 4.8 0 0 0 0 9.6z" : "M9 4.2a4.8 4.8 0 1 0 0 9.6a4.8 4.8 0 1 0 0-9.6z"}
+        d={state === "prepped" ? "M9 1.5a7.5 7.5 0 0 0 0 15z" : "M9 1.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15z"}
         className="fill-accent"
       />
     )}
