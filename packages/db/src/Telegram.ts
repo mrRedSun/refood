@@ -164,7 +164,7 @@ export const TelegramLinkRepositoryLive = Layer.effect(
       sql`
         SELECT m.id, m.display_name, m.locale, m.household_id
         FROM telegram_links l JOIN members m ON m.id = l.member_id
-        WHERE l.telegram_user_id = ${userId}
+        WHERE l.telegram_user_id = ${userId} AND m.left_at IS NULL
       `.pipe(
         Effect.flatMap(decodeMembers),
         Effect.map((rows) => Option.map(Option.fromNullishOr(rows[0]), toSignedInMember)),

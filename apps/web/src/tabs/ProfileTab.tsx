@@ -21,9 +21,7 @@ import { useLayout } from "../app/layout.tsx"
 import { useNotices } from "../app/Notices.tsx"
 import { kitchenNotesPath, whatsNewPath } from "../app/tabs.ts"
 import { LegalLinks } from "../components/LegalLinks.tsx"
-import { useChatSession } from "../features/chat/ChatSession.tsx"
 import { ConnectionsSection } from "../features/connections/ConnectionsSection.tsx"
-import { forgetOfflineReads, forgetStoredMember } from "../offline/register.ts"
 import { DesktopScreen, Toolbar } from "../components/Toolbar.tsx"
 import { useInstall } from "../features/install/InstallContext.tsx"
 import { SilpoSection } from "../features/silpo/SilpoSection.tsx"
@@ -31,10 +29,11 @@ import { useWhatsNew } from "../features/whatsNew/WhatsNewContext.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { Appearance } from "../profile/Appearance.tsx"
 import { ChefSection } from "../profile/ChefSection.tsx"
+import { useForgetDevice } from "../profile/forgetDevice.ts"
 import { householdSection, type HouseholdSection as Section } from "../profile/household.ts"
 import { HouseholdSection } from "../profile/HouseholdSection.tsx"
 import { ProfilePicture } from "../profile/picture/ProfilePicture.tsx"
-import { useMember, useSession } from "../session/Session.tsx"
+import { useMember } from "../session/Session.tsx"
 
 const HouseholdLine = ({ section }: { readonly section: Section }) => {
   const { t } = useI18n()
@@ -101,10 +100,9 @@ export const ProfileTab = () => {
   const { t } = useI18n()
   const member = useMember()
   const desktop = useLayout() === "desktop"
-  const { markSignedOut } = useSession()
   const { notify } = useNotices()
   const run = useRun()
-  const { drafts } = useChatSession()
+  const forgetDevice = useForgetDevice()
   const household = useRemote(calls.currentHousehold)
   const { offer, install } = useInstall()
   const section = householdSection(household.state)
@@ -119,10 +117,7 @@ export const ProfileTab = () => {
       const outcome = outcomeOf(exit)
       switch (outcome._tag) {
         case "Ok":
-          // Nothing of this Member stays on the device: drafts, cooking, ticks and what was kept offline.
-          drafts.forget()
-          forgetStoredMember(() => window.localStorage)
-          void forgetOfflineReads(window.caches).then(markSignedOut)
+          forgetDevice()
           return
         case "Err":
           notify(t.profile.signOutFailed)

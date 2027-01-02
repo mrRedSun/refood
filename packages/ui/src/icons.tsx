@@ -68,6 +68,7 @@ export {
   Undo2,
   Upload,
   User,
+  UserMinus,
   Users,
   Wheat,
   X

@@ -10,6 +10,8 @@ import {
   type HouseholdRequired,
   type SignInRequired,
   type HouseholdView,
+  type MemberId,
+  type MemberNotFound,
   type SignedInMember,
   type WhatsNewChange
 } from "@refood/domain"
@@ -62,6 +64,10 @@ export interface WebApiShape
   ) => Effect.Effect<HouseholdView, SignInRequired | AlreadyInHousehold | ApiUnavailable>
   /** A single-use invite link to the Member's Household. Its token is shown only in this answer. */
   readonly createInvite: Effect.Effect<CreatedInvite, SignInRequired | HouseholdRequired | ApiUnavailable>
+  /** Removes a Member from the Household: another one, or the caller, who then leaves it. */
+  readonly removeMember: (
+    memberId: MemberId
+  ) => Effect.Effect<void, SignInRequired | HouseholdRequired | MemberNotFound | ApiUnavailable>
 }
 
 export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/WebApi") {
@@ -121,7 +127,11 @@ export class WebApi extends Context.Service<WebApi, WebApiShape>()("@refood/web/
               .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
           createInvite: client.households
             .createInvite()
-            .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures))
+            .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+          removeMember: (memberId) =>
+            client.households
+              .removeMember({ params: { memberId } })
+              .pipe(Effect.asVoid, Effect.timeout(callTimeout), Effect.catchTags(transportFailures))
         })
       })
     )
@@ -145,6 +155,7 @@ export const calls = {
   currentHousehold: withApi((api) => api.currentHousehold),
   createHousehold: (name: string) => withApi((api) => api.createHousehold(name)),
   createInvite: withApi((api) => api.createInvite),
+  removeMember: (memberId: MemberId) => withApi((api) => api.removeMember(memberId)),
   chefModel: withApi((api) => api.chefModel),
   chooseChefModel: (choice: ChefModelChoice) => withApi((api) => api.chooseChefModel(choice)),
   resetChefModel: withApi((api) => api.resetChefModel),
