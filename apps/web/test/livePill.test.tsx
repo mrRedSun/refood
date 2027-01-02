@@ -74,7 +74,7 @@ describe("cooking left running", () => {
   it("offers to continue or start over on the Recipe's page", async () => {
     const { user, router } = await leaveCooking()
     await act(() => router.navigate({ to: "/recipes/$recipeId", params: { recipeId: recipeIds.syrnyky } }))
-    expect(await screen.findByRole("button", { name: "Continue cooking" })).toBeDefined()
+    expect(await screen.findByRole("button", { name: "Continue" })).toBeDefined()
     await user.click(screen.getByRole("button", { name: "Start over" }))
     expect(await screen.findByText("Step 1 of 3")).toBeDefined()
   })

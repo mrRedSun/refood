@@ -155,7 +155,7 @@ describe("the weekly plan", () => {
     await screen.findByRole("button", { name: "Minimise" })
     expect(router.state.location.search).toMatchObject({ servings: 6, plan: "2026-12-28" })
     await user.click(screen.getByRole("button", { name: "Minimise" }))
-    await screen.findByRole("button", { name: "Continue cooking" })
+    await screen.findByRole("button", { name: "Continue" })
     expect(router.state.location.pathname).toBe(`/recipes/${planIds.recipe}`)
     expect(router.state.location.search).toMatchObject({ servings: 6, plan: "2026-12-28" })
   })

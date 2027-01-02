@@ -240,8 +240,9 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
           ),
           onSome: (cook) => (
             <>
+              {/* Narrower than a Button is, so that three controls fit a 360px dock. */}
               {page.startOver === undefined ? null : (
-                <Button variant="ghost" size="lg" disabled={page.busy} onClick={page.startOver}>
+                <Button variant="ghost" size="lg" className="px-3!" disabled={page.busy} onClick={page.startOver}>
                   {t.kitchen.cooking.startOver}
                 </Button>
               )}

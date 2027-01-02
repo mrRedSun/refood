@@ -322,7 +322,7 @@ export const kitchenEn: KitchenStrings = {
       `It's at step ${String(step)} of ${String(total)}. Cooking this instead ends it and stops its timers.`,
     busyBack: "Back to it",
     busyEnd: "End it and cook this",
-    resume: "Continue cooking",
+    resume: "Continue",
     startOver: "Start over",
     liveOpen: "Back to cooking",
     liveEnded: (step) => `Time is up · step ${String(step)}`,
