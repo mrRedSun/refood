@@ -31,7 +31,13 @@ describe("a message from the server", () => {
       [
         "show",
         "The chef answered",
-        { body: "Dinner", tag: "chat-1", icon: "/icon-192.png", data: { path: "/chat?thread=1" } }
+        {
+          body: "Dinner",
+          tag: "chat-1",
+          icon: "/icon-192.png",
+          badge: "/badge-96.png",
+          data: { path: "/chat?thread=1" }
+        }
       ]
     ])
   })
@@ -40,7 +46,7 @@ describe("a message from the server", () => {
     for (const text of [undefined, "", "not json", "null", "[]", `{"title":1}`]) {
       expect(notificationFor(text), String(text)).toEqual({
         title: "refood",
-        options: { icon: "/icon-192.png", data: { path: "/" } }
+        options: { icon: "/icon-192.png", badge: "/badge-96.png", data: { path: "/" } }
       })
     }
   })

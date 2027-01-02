@@ -24,6 +24,13 @@ export const pageHeaders = {
   "referrer-policy": "same-origin"
 } as const
 
+/**
+ * refood's logo, drawn in the page, since the pages load nothing. It is the web app's `icon.svg`
+ * (a test keeps the two equal) and says nothing to a screen reader, since the name beside it does.
+ */
+export const logoMark =
+  '<svg viewBox="0 0 512 512" aria-hidden="true" focusable="false"><rect width="512" height="512" rx="112" fill="#16201a"/><path d="M100 236H412C412 352 284 362 256 436C228 362 100 352 100 236Z" fill="#c22f6d"/><ellipse cx="256" cy="236" rx="156" ry="48" fill="#e5487f"/><path d="M196 236C196 214 226 222 244 210C262 198 318 212 312 236C306 258 196 260 196 236Z" fill="#fffaf0"/><path d="M262 218C254 170 276 128 330 112C340 164 314 204 262 218Z" fill="#7fd0a0"/></svg>'
+
 const style = `
   :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
   body { margin: 0; padding: 24px 16px; display: flex; justify-content: center; }
@@ -36,7 +43,8 @@ const style = `
   li { margin: 0 0 8px; overflow-wrap: anywhere; }
   a { color: inherit; }
   .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 20px; font-size: 0.9rem; }
-  .brand { font-weight: 700; text-decoration: none; }
+  .brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; text-decoration: none; }
+  .brand svg { width: 28px; height: 28px; flex-shrink: 0; }
   .meta { opacity: 0.78; font-size: 0.925rem; margin: 0 0 20px; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
   button, .action { min-height: 44px; padding: 0 20px; border-radius: 12px; font: inherit; font-weight: 600; }

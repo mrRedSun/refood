@@ -1,8 +1,9 @@
-import { themes } from "@refood/ui"
+import { badgeSvg, logoShapes, logoSvg, themes } from "@refood/ui"
 import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import indexHtml from "../index.html?raw"
 import icon from "../public/icon.svg?raw"
+import badge from "../public/badge.svg?raw"
 import maskableIcon from "../public/icon-maskable.svg?raw"
 import manifestText from "../public/manifest.webmanifest?raw"
 
@@ -37,10 +38,6 @@ describe("PWA shell", () => {
 
   it("starts from the Light theme's colours", () => {
     expect(field("background_color")).toBe(themes.light.colors.bg)
-    for (const svg of [icon, maskableIcon]) {
-      expect(svg).toContain(`fill="${themes.light.colors.bg}"`)
-      expect(svg).toContain(`stroke="${themes.light.colors.text}"`)
-    }
   })
 
   it("lays out under the notch and home indicator", () => {
@@ -62,6 +59,31 @@ const sizeOf = (name: string): string => {
   return `${String(number(16))}x${String(number(20))}`
 }
 
+describe("the logo", () => {
+  it("is what the icon files draw, rounded, full and in one colour", () => {
+    expect(icon).toBe(logoSvg("rounded"))
+    expect(maskableIcon).toBe(logoSvg("full"))
+    expect(badge).toBe(badgeSvg())
+  })
+
+  // A launcher may cut a maskable icon to a circle as wide as 80% of it. A curve stays inside its own
+  // points, so points inside that circle keep the whole mark.
+  it("keeps the mark inside the circle a maskable icon is cut to", () => {
+    const { soup, ...paths } = logoShapes
+    const points = [
+      ...Object.values(paths).flatMap((path) =>
+        [...path.matchAll(/(-?\d+(?:\.\d+)?)[ ,](-?\d+(?:\.\d+)?)/gu)].map(([, x, y]) => [Number(x), Number(y)])
+      ),
+      [soup.cx - soup.rx, soup.cy],
+      [soup.cx + soup.rx, soup.cy],
+      [soup.cx, soup.cy - soup.ry],
+      [soup.cx, soup.cy + soup.ry]
+    ]
+    expect(points.length).toBeGreaterThan(20)
+    for (const [x = 0, y = 0] of points) expect(Math.hypot(x - 256, y - 256)).toBeLessThanOrEqual(0.4 * 512)
+  })
+})
+
 describe("home screen icons", () => {
   const icons = (): readonly unknown[] => {
     const listed = field("icons")
@@ -80,6 +102,10 @@ describe("home screen icons", () => {
       "maskable 512x512"
     ])
     for (const icon of listed) expect(sizeOf(icon.src)).toBe(icon.sizes)
+  })
+
+  it("has a 96 PNG of the badge for notifications", () => {
+    expect(sizeOf("/badge-96.png")).toBe("96x96")
   })
 
   it("has a 180 PNG for iOS", () => {
