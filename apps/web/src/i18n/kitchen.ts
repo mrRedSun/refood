@@ -290,7 +290,28 @@ export interface KitchenStrings {
     readonly date: (date: Date) => string
   }
   readonly cooking: {
-    readonly exit: string
+    /** Leaves the screen while the cooking goes on. */
+    readonly fold: string
+    readonly end: string
+    /** What the button says where room is short; `end` is still its name. */
+    readonly endShort: string
+    readonly endTitle: string
+    readonly endText: string
+    readonly endKeep: string
+    readonly back: string
+    /** Another Recipe is still being cooked. */
+    readonly busyTitle: (title: string) => string
+    readonly busyHint: (step: number, total: number) => string
+    readonly busyBack: string
+    readonly busyEnd: string
+    readonly resume: string
+    readonly startOver: string
+    /** What a press on the pill does. */
+    readonly liveOpen: string
+    readonly liveEnded: (step: number) => string
+    readonly livePaused: string
+    /** How many other timers there are. */
+    readonly liveMore: (count: number) => string
     readonly stepOf: (step: number, total: number) => string
     readonly previous: string
     readonly next: string

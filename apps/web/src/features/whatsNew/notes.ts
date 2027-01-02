@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "new",
+    "cooking-live-pill",
+    "Cooking goes on while you use the rest of the app: a small floating card shows your step and timer, and takes you back with one tap.",
+    "Готування триває, коли ви в інших розділах: маленька картка показує крок і таймер і одним дотиком повертає назад."
+  ),
+  note(
+    "2027-01-02",
+    "new",
     "open-offline",
     "refood opens without a signal: read your list, week and opened Recipes, and ticks are saved once you're back online.",
     "refood відкривається й без зв’язку: список, тиждень і відкриті рецепти під рукою, а позначки збережуться, щойно буде інтернет."

@@ -3,6 +3,7 @@ import { Option } from "effect"
 import { useState } from "react"
 import { useLayout } from "../../../app/layout.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
+import { useUnderway } from "../../cooking/Kitchen.tsx"
 import { AddToPlanSheet, type Planned } from "../../plan/AddToPlanSheet.tsx"
 import { DetailPanels, TranslationStatus } from "./detailParts.tsx"
 import { RecipePage, type PageAction } from "./RecipePage.tsx"
@@ -30,6 +31,10 @@ export const SavedRecipe = ({ detail }: { readonly detail: Detail }) => {
       detail.setPanel("more")
     }
   }
+  const underway = useUnderway(recipe.id)
+  const cook = () => {
+    detail.onCook(detail.chosen, detail.language)
+  }
   return (
     <>
       <RecipePage
@@ -47,13 +52,16 @@ export const SavedRecipe = ({ detail }: { readonly detail: Detail }) => {
             setPlanned(Option.some({ recipeId: recipe.id, title: shown.title, servings: detail.chosen }))
           }
         }}
-        cook={
-          shown.steps.length === 0
-            ? Option.none()
-            : Option.some(() => {
-                detail.onCook(detail.chosen, detail.language)
-              })
-        }
+        cook={shown.steps.length === 0 ? Option.none() : Option.some(cook)}
+        {...Option.match(underway, {
+          onNone: () => ({}),
+          onSome: ({ startOver }) => ({
+            startOver: () => {
+              startOver()
+              cook()
+            }
+          })
+        })}
         status={
           <TranslationStatus
             view={detail.translation}

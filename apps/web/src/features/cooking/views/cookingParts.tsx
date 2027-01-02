@@ -1,5 +1,6 @@
 import type { RecipeStep } from "@refood/domain"
 import {
+  Button,
   cx,
   formatClock,
   Icon,
@@ -223,6 +224,30 @@ export const ChefSheet = ({ cooking }: { readonly cooking: CookingControls }) =>
         locale
       }}
     />
+  )
+}
+
+/** Ending is asked about, since it forgets the place and stops the timers. */
+export const EndSheet = ({ cooking }: { readonly cooking: CookingControls }) => {
+  const { t } = useI18n()
+  const words = t.kitchen.cooking
+  const close = () => {
+    cooking.setSheet("none")
+  }
+  return (
+    <Sheet open={cooking.sheet === "end"} onClose={close} title={words.endTitle} closeLabel={t.close}>
+      <div className="flex flex-col gap-3 pb-2">
+        <p className="text-body text-text">{words.endText}</p>
+        <div className="flex flex-col gap-2 dense:flex-row-reverse">
+          <Button size="lg" onClick={cooking.end}>
+            {words.end}
+          </Button>
+          <Button size="lg" variant="ghost" onClick={close}>
+            {words.endKeep}
+          </Button>
+        </div>
+      </div>
+    </Sheet>
   )
 }
 
