@@ -26,8 +26,8 @@ export const releaseNotes: readonly ReleaseNote[] = [
     "2027-01-02",
     "better",
     "timer-tile",
-    "Timers are easier to read: large digits, a border that empties as time runs, and when it will be ready. You can also set a timer back, cancel it, clear all of them, or go on without one and start it later.",
-    "Таймери стало легше читати: великі цифри, рамка, що поступово порожніє, і час, коли буде готово. Таймер також можна скинути, скасувати, прибрати всі разом або піти далі без нього й запустити пізніше."
+    "Timers have large digits and a border that empties; you can set one back, clear them all, or go on without one.",
+    "У таймерів великі цифри й рамка, що порожніє. Їх можна скинути, прибрати всі разом або піти далі без таймера."
   ),
   note(
     "2027-01-02",
