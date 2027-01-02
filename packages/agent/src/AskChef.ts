@@ -4,6 +4,7 @@ import {
   ChefEvent,
   type FoodConstraints,
   type Locale,
+  type MealPrep,
   type RecipeContent,
   scaleRecipe,
   type Servings,
@@ -24,14 +25,28 @@ import { makeMender } from "./Ukrainian.ts"
 import { culinary } from "./skills/culinary.ts"
 import { ukrainian } from "./skills/ukrainian.ts"
 
-/** One question asked while cooking, with the Recipe as the cook sees it. */
+/** What is being cooked, as the cook sees it. */
+export type OnScreen =
+  | {
+      readonly _tag: "Recipe"
+      /** The RecipeRevision on screen, in its own servings. */
+      readonly content: RecipeContent
+      /** The step on screen, zero-based. */
+      readonly step: number
+      /** The servings the cook scaled the Recipe to. */
+      readonly servings: Servings
+    }
+  | {
+      readonly _tag: "MealPrep"
+      readonly content: MealPrep["content"]
+      readonly step: number
+      /** What cooks by itself meanwhile. Nothing is left of a timer that has ended. */
+      readonly cooking: readonly { readonly name: string; readonly minutesLeft: number }[]
+    }
+
+/** One question asked while cooking. */
 export interface ChefQuestion {
-  /** The RecipeRevision on screen, in its own servings. */
-  readonly content: RecipeContent
-  /** The step on screen, zero-based. */
-  readonly step: number
-  /** The servings the cook scaled the Recipe to. */
-  readonly servings: Servings
+  readonly onScreen: OnScreen
   readonly locale: Locale
   /** The Member's own words. */
   readonly question: string
@@ -67,7 +82,7 @@ const languageName: Record<Locale, string> = { en: "English", uk: "Ukrainian" }
 export const chefInstructions = (locale: Locale): string =>
   [
     "You are the chef beside someone who is cooking right now, reading your answer on a phone with busy hands.",
-    "Answer their question about the recipe and the step they are on, in two or three short sentences, most urgent first.",
+    "Answer their question about the recipe or meal prep and the step they are on, in two or three short sentences, most urgent first.",
     "Use the recipe's own amounts, times and temperatures, which are already scaled to their servings. When the recipe doesn't say, say so and label the advice as yours.",
     "You cannot change the recipe, the cart or anything else, so never say that you did.",
     "Calories and macros, if you give any, are for one person's serving and you say so, never for the whole dish.",
@@ -77,23 +92,54 @@ export const chefInstructions = (locale: Locale): string =>
     ...(locale === "uk" ? [ukrainian.instructions] : [])
   ].join("\n\n")
 
-/** The Recipe on screen as data: scaled, with the current step named by its number. */
-const onScreen = (question: ChefQuestion) => {
-  const { ingredients, locale, servings, steps, title } = scaleRecipe(question.content, question.servings)
+const recipeOnScreen = (
+  { content, servings, step }: Extract<OnScreen, { readonly _tag: "Recipe" }>,
+  locale: Locale
+) => {
+  const scaled = scaleRecipe(content, servings)
   return {
-    title,
-    servings,
-    ingredients: ingredients.map((ingredient) => ({
+    title: scaled.title,
+    servings: scaled.servings,
+    ingredients: scaled.ingredients.map((ingredient) => ({
       name: ingredient.name,
       amount: Option.getOrNull(ingredient.amount),
       estimated: Option.isSome(ingredient.confidence) && ingredient.confidence.value._tag === "Estimated"
     })),
-    steps: steps.map((step, index) => ({ number: index + 1, text: stepSentence(step, locale) })),
-    currentStep: question.step + 1,
-    allergies: [...new Set(question.food.flatMap((food) => food.allergies))],
-    dislikes: [...new Set(question.food.flatMap((food) => food.dislikes))]
+    steps: scaled.steps.map((entry, index) => ({ number: index + 1, text: stepSentence(entry, locale) })),
+    currentStep: step + 1
   }
 }
+
+const prepOnScreen = ({ content, cooking, step }: Extract<OnScreen, { readonly _tag: "MealPrep" }>) => ({
+  title: content.title,
+  dishes: content.dishes.map(({ name }, index) => ({ number: index + 1, name })),
+  steps: content.steps.map((entry, index) => ({
+    number: index + 1,
+    title: entry.title,
+    dishes: entry.dishes.map((dish) => dish + 1),
+    actions: entry.actions.map(({ text }) => text),
+    uses: (entry.uses ?? []).map(({ dishes, food }) => ({
+      food,
+      dishes: dishes.map(({ amount, dish }) => ({ dish: dish + 1, amount: amount ?? null }))
+    })),
+    minutes: entry.minutes,
+    heat: entry.heat ?? null,
+    doneWhen: entry.doneWhen ?? null,
+    timer: entry.timer ?? null,
+    note: entry.note ?? null
+  })),
+  currentStep: step + 1,
+  cookingByItself: cooking
+})
+
+/** What is on screen as data, with the current step named by its number. */
+const asData = ({ food, locale, onScreen }: ChefQuestion) => ({
+  ...(onScreen._tag === "Recipe" ? recipeOnScreen(onScreen, locale) : prepOnScreen(onScreen)),
+  allergies: [...new Set(food.flatMap(({ allergies }) => allergies))],
+  dislikes: [...new Set(food.flatMap(({ dislikes }) => dislikes))]
+})
+
+const named: Record<OnScreen["_tag"], string> = { Recipe: "recipe", MealPrep: "meal prep" }
 
 /**
  * Ask Chef: answers one question about the step on screen. It is a model call without tools, so
@@ -125,7 +171,10 @@ export class AskChef extends Context.Service<
               .streamText({
                 prompt: [
                   { role: "system", content: chefInstructions(question.locale) },
-                  { role: "user", content: `The recipe on screen:\n${quote(onScreen(question))}` },
+                  {
+                    role: "user",
+                    content: `The ${named[question.onScreen._tag]} on screen:\n${quote(asData(question))}`
+                  },
                   { role: "user", content: question.question }
                 ]
               })

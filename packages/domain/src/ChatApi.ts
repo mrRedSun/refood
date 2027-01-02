@@ -13,7 +13,16 @@ import {
   WebpBytes
 } from "./Api.ts"
 import { SilpoProductId } from "./Cart.ts"
-import { AgentCheckpointId, ChatCardId, ChatPhotoId, ChatThreadId, RecipeId, RecipeRevisionId } from "./Ids.ts"
+import {
+  AgentCheckpointId,
+  ChatCardId,
+  ChatPhotoId,
+  ChatThreadId,
+  MealPrepId,
+  MealPrepRevisionId,
+  RecipeId,
+  RecipeRevisionId
+} from "./Ids.ts"
 import { Locale } from "./Locale.ts"
 import { UndoStanding } from "./Checkpoint.ts"
 import { ChatMessage, ChatThreadNotFound, MessageChange } from "./Ports.ts"
@@ -51,6 +60,16 @@ export const ChefQuestionPayload = Schema.Struct({
   question: Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(2_000))
 })
 export type ChefQuestionPayload = typeof ChefQuestionPayload.Type
+
+/** The same about one step of a MealPrep, as the cook sees it. */
+export const PrepQuestionPayload = Schema.Struct({
+  mealPrepId: MealPrepId,
+  revisionId: MealPrepRevisionId,
+  step: ChefQuestionPayload.fields.step,
+  locale: Locale,
+  question: ChefQuestionPayload.fields.question
+})
+export type PrepQuestionPayload = typeof PrepQuestionPayload.Type
 
 /** Why an Ask Chef answer did not arrive. */
 export const ChefFailure = Schema.Literals([
@@ -182,6 +201,11 @@ export class ChatGroup extends HttpApiGroup.make("chat")
     }),
     HttpApiEndpoint.post("chef", "/chef", {
       payload: ChefQuestionPayload,
+      success: HttpApiSchema.StreamSse({ data: ChefEvent, keepAlive: sseKeepAlive }),
+      error: HouseholdRequired
+    }),
+    HttpApiEndpoint.post("chefMealPrep", "/chef/meal-prep", {
+      payload: PrepQuestionPayload,
       success: HttpApiSchema.StreamSse({ data: ChefEvent, keepAlive: sseKeepAlive }),
       error: HouseholdRequired
     })

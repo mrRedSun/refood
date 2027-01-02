@@ -99,7 +99,8 @@ export type PrepEvent = typeof PrepEvent.Type
 
 const Clock = PrepClock.fields.state.cases
 
-const secondsLeft = (clock: PrepClock, now: DateTime.Utc): number =>
+/** How long a timer has left at `now`, 0 once it has ended. */
+export const prepSecondsLeft = (clock: PrepClock, now: DateTime.Utc): number =>
   clock.state._tag === "Paused"
     ? clock.state.secondsLeft
     : Math.max(0, Math.ceil((DateTime.toEpochMillis(clock.state.endsAt) - DateTime.toEpochMillis(now)) / 1000))
@@ -150,7 +151,7 @@ export const withPrepEvent = (
       )
     }
     case "TimerPaused":
-      return changed((clock) => ({ ...clock, state: Clock.Paused.make({ secondsLeft: secondsLeft(clock, now) }) }))
+      return changed((clock) => ({ ...clock, state: Clock.Paused.make({ secondsLeft: prepSecondsLeft(clock, now) }) }))
     case "TimerResumed":
       return changed((clock) =>
         clock.state._tag === "Running" ? clock : { ...clock, state: runningFor(clock.state.secondsLeft, now) }

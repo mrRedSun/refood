@@ -15,6 +15,8 @@ import {
   CurrentMember,
   HouseholdContextSource,
   MediaNotFound,
+  type PrepQuestionPayload,
+  prepSecondsLeft,
   RefoodApi
 } from "@refood/domain"
 import { GuardedFetch } from "@refood/importer"
@@ -24,9 +26,11 @@ import {
   keepChatPhoto,
   MediaStore,
   PlanningAccess,
-  productPhoto
+  PlanningStore,
+  productPhoto,
+  readMealPrep
 } from "@refood/mcp-server"
-import { Effect, Option, Semaphore, Stream } from "effect"
+import { DateTime, Effect, Option, Semaphore, Stream } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { ApiSettings } from "../Settings.ts"
@@ -80,9 +84,7 @@ export const ChatHandlers = HttpApiBuilder.group(
         // Without the allergies of those eating there is no safe answer, so failing to read them ends it.
         const household = yield* context.load(scope)
         return chef.ask({
-          content,
-          step: asked.step,
-          servings: asked.servings,
+          onScreen: { _tag: "Recipe", content, step: asked.step, servings: asked.servings },
           locale: asked.locale,
           question: asked.question,
           food: household.members.map((member) => member.food)
@@ -95,6 +97,42 @@ export const ChatHandlers = HttpApiBuilder.group(
           HouseholdContextUnavailable: () => failed("unavailable")
         })
       )
+
+    const askAboutPrep = (scope: HouseholdScope["Service"], asked: PrepQuestionPayload) =>
+      Effect.gen(function* () {
+        const { mealPrep } = yield* Effect.provideService(
+          readMealPrep(asked.mealPrepId),
+          PlanningStore,
+          yield* planning.forScope(scope)
+        )
+        const { content, progress, revisionId } = mealPrep
+        if (revisionId !== asked.revisionId || asked.step >= content.steps.length) return yield* failed("notFound")
+        const household = yield* context.load(scope)
+        const now = yield* DateTime.now
+        return chef.ask({
+          onScreen: {
+            _tag: "MealPrep",
+            content,
+            step: asked.step,
+            cooking: progress.timers.flatMap((clock) => {
+              const name = content.steps[clock.step]?.timer?.name
+              return name === undefined ? [] : [{ name, minutesLeft: Math.ceil(prepSecondsLeft(clock, now) / 60) }]
+            })
+          },
+          locale: asked.locale,
+          question: asked.question,
+          food: household.members.map((member) => member.food)
+        })
+      }).pipe(
+        Effect.catchTags({
+          MealPrepNotFound: () => failed("notFound"),
+          HouseholdContextUnavailable: () => failed("unavailable")
+        })
+      )
+
+    /** An answer within the Member's share of the model. */
+    const limited = (scope: HouseholdScope["Service"], answer: Stream.Stream<ChefEvent>) =>
+      withinTurnLimits(limiter, scope.memberId, answer, (reason) => ChefEvent.cases.Failed.make({ reason }))
 
     /**
      * The thread's messages, each change with where its Undo stands now. Only the owner changes a
@@ -200,11 +238,10 @@ export const ChatHandlers = HttpApiBuilder.group(
         Effect.flatMap(viewer, (scope) => pantryPhotos.apply(scope, params.cardId, payload))
       )
       .handle("chef", ({ payload }) =>
-        Effect.flatMap(viewer, (scope) =>
-          Effect.map(ask(scope, payload), (answer) =>
-            withinTurnLimits(limiter, scope.memberId, answer, (reason) => ChefEvent.cases.Failed.make({ reason }))
-          )
-        )
+        Effect.flatMap(viewer, (scope) => Effect.map(ask(scope, payload), (answer) => limited(scope, answer)))
+      )
+      .handle("chefMealPrep", ({ payload }) =>
+        Effect.flatMap(viewer, (scope) => Effect.map(askAboutPrep(scope, payload), (answer) => limited(scope, answer)))
       )
   })
 )

@@ -113,5 +113,5 @@ export const fakeKitchen = ({ recipes = {}, chef = {} }: FakeKitchen = {}): Laye
         ...recipes
       })
     ),
-    Layer.succeed(ChefApi, ChefApi.of({ ask: () => Effect.void, ...chef }))
+    Layer.succeed(ChefApi, ChefApi.of({ ask: () => Effect.void, askAboutPrep: () => Effect.void, ...chef }))
   )

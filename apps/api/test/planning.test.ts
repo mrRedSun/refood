@@ -1027,6 +1027,17 @@ describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
           const refused = yield* read(Refused, yield* call(method, route, body, stranger), 404)
           assert.strictEqual(refused._tag, "MealPrepNotFound", route)
         }
+        // Nor does the chef answer them about it, or anyone about a step that is not there.
+        const question = { mealPrepId: id, revisionId, step: 0, locale: "uk", question: "Чи встигаю?" }
+        for (const [asked, who] of [
+          [question, stranger],
+          [{ ...question, step: 99 }, undefined]
+        ] as const) {
+          const answer = yield* Effect.flatMap(call("POST", "/api/chat/chef/meal-prep", asked, who), (response) =>
+            Effect.promise(() => response.text())
+          )
+          assert.include(answer, '"reason":"notFound"')
+        }
         const listed = (status: string, who?: typeof stranger) =>
           Effect.flatMap(call("GET", `/api/meal-preps?status=${status}`, undefined, who), (response) =>
             read(PrepList, response)

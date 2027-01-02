@@ -7,7 +7,7 @@ import { Toolbar } from "../../../components/Toolbar.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { TimeLine } from "../../recipes/parts/TimeLine.tsx"
 import { useChosen } from "../../recipes/parts/useChosen.ts"
-import { cookingKey, type KeyPress } from "../model/keys.ts"
+import { cookingKey } from "../model/keys.ts"
 import { stepDurations, timerId, timerState } from "../model/session.ts"
 import {
   ChefSheet,
@@ -19,15 +19,9 @@ import {
   ServingsControl,
   WakeLine
 } from "./cookingParts.tsx"
+import { focusOf } from "./focusOf.ts"
 import { UsedSheet } from "./UsedSheet.tsx"
 import type { CookingControls } from "./useCooking.ts"
-
-const focusOf = (target: EventTarget | null): KeyPress["focus"] => {
-  if (!(target instanceof Element)) return "page"
-  if (target.closest('[role="dialog"]') !== null) return "dialog"
-  if (target.closest("input, textarea, select") !== null) return "field"
-  return target.closest("button, a") !== null ? "control" : "page"
-}
 
 /** Arrows turn the steps and Space starts or pauses the step's timer, or goes on when it has none. */
 const useCookingKeys = ({ session, current, go, change, now }: CookingControls) => {

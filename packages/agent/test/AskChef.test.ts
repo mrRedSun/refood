@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { type ChefEvent, RecipeContent, Servings } from "@refood/domain"
+import { type ChefEvent, MealPrep, RecipeContent, Servings } from "@refood/domain"
 import { Duration, Effect, Fiber, Layer, Option, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { TestClock } from "effect/testing"
@@ -19,17 +19,38 @@ const content = Schema.decodeUnknownSync(RecipeContent)({
   ]
 })
 
+const prep = Schema.decodeUnknownSync(MealPrep.fields.content)({
+  title: "Soup ahead",
+  equipment: [],
+  storingMinutes: 5,
+  dishes: [
+    {
+      name: "Beet soup",
+      foods: [{ name: "Beet soup", unit: "g", meals: [], extra: 800, keeps: [{ place: "fridge", days: 3 }] }],
+      recipeId: null
+    }
+  ],
+  steps: [
+    {
+      title: "Simmer",
+      actions: [{ text: "Simmer it." }],
+      minutes: 5,
+      dishes: [0],
+      timer: { name: "Soup", seconds: 1800 }
+    },
+    { title: "Blend", actions: [{ text: "Blend it." }], minutes: 5, dishes: [0], waitsFor: [0] }
+  ]
+})
+
 const question: ChefQuestion = {
-  content,
-  step: 1,
-  servings: Servings.make(4),
+  onScreen: { _tag: "Recipe", content, step: 1, servings: Servings.make(4) },
   locale: "en",
   question: "How hot should it be?",
   food: [{ allergies: ["celery"], dislikes: [] }]
 }
 
-const ask = (model: ReturnType<typeof scriptedModel>) =>
-  Effect.flatMap(AskChef, (chef) => Stream.runCollect(chef.ask(question))).pipe(
+const ask = (model: ReturnType<typeof scriptedModel>, asked = question) =>
+  Effect.flatMap(AskChef, (chef) => Stream.runCollect(chef.ask(asked))).pipe(
     Effect.provide(AskChef.layerWith(defaultChefLimits).pipe(Layer.provide([model.layer, SecureRandom.layerWebCrypto])))
   )
 
@@ -52,6 +73,31 @@ describe("Ask Chef", () => {
       }
       // The Recipe's text cannot close the quote it stands in.
       assert.strictEqual(prompt.split(quoteClose).length, 3)
+    })
+  )
+
+  it.effect("answers about a MealPrep from its step, its dishes and what cooks by itself", () =>
+    Effect.gen(function* () {
+      const model = scriptedModel(says("Give it five more minutes."))
+      yield* ask(model, {
+        ...question,
+        onScreen: {
+          _tag: "MealPrep",
+          content: prep,
+          step: 1,
+          cooking: [{ name: "Soup", minutesLeft: 12 }]
+        }
+      })
+      const prompt = (model.asked[0]?.prompt ?? "").replaceAll("\\", "")
+      for (const part of [
+        "The meal prep on screen",
+        '"currentStep":2',
+        '"cookingByItself":[{"name":"Soup","minutesLeft":12}]',
+        '"dishes":[{"number":1,"name":"Beet soup"}]',
+        '"allergies":["celery"]'
+      ]) {
+        assert.include(prompt, part)
+      }
     })
   )
 
