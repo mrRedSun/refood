@@ -64,7 +64,7 @@ export type Variant = "batch" | "oneByOne" | "limit" | "pantry"
 const names: Readonly<Record<Variant, string>> = {
   batch: "After: search in batches",
   oneByOne: "Before: one search per call",
-  limit: "At a limit of 2 tool calls, then “продовжуй”",
+  limit: "At a limit of 2 tool calls, then “продовжуйте”",
   pantry: "45 products in the cart, the Pantry covers 15 of them fully and 3 in part"
 }
 
@@ -177,7 +177,7 @@ export const evaluateCart = <R>(
 
     if (variant === "limit") {
       yield* turn(request, { maxToolCalls: 2 })
-      yield* turn("продовжуй", {})
+      yield* turn("продовжуйте", {})
     } else {
       yield* turn(variant === "pantry" ? pantryRequest : request, {})
     }

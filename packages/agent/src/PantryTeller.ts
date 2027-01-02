@@ -36,6 +36,7 @@ import { diagnose } from "./Diagnosis.ts"
 import { askModel, type ModelTools, modelTool, type ToolRequest } from "./ModelStep.ts"
 import { alreadyRecorded, notNamed, notRecorded, pantryBlock, recordedNote, refusedAgainLog } from "./PantryPrompt.ts"
 import { quotingRule } from "./Quoting.ts"
+import { repairScripts } from "./Ukrainian.ts"
 import { pantryRules } from "./skills/pantry.ts"
 
 // A Member's plain words outside a chat, such as "bought 10 eggs": one short run of the chef with
@@ -331,7 +332,7 @@ export class PantryTeller extends Context.Service<
               )
             )
           )
-          const clipped = (said: string) => clipText(said, maxWords, { ellipsis: "…" })
+          const clipped = (said: string) => clipText(repairScripts(said), maxWords, { ellipsis: "…" })
           if (Option.isNone(checkpoint)) {
             // A model that fell silent over its refused calls was reached: it is the run that did not work.
             if (failed && !heard.wasRefused()) {

@@ -17,7 +17,7 @@ import { quote, quotingRule } from "./Quoting.ts"
  * The version of the prompt below. Changing the prompt bumps it, and the translator's `version`,
  * which also names the model, so every cached translation is read again from the model.
  */
-export const translatorPromptVersion = "3"
+export const translatorPromptVersion = "4"
 
 const languageName: Record<Locale, string> = { en: "English", uk: "Ukrainian" }
 
@@ -28,7 +28,7 @@ const ukrainianStyle = [
   "Use these words: curd cheese is «кисломолочний сир» (not «творог»); vegetable oil is «олія» (not «масло» or «рослинне масло»);",
   "butter is «вершкове масло»; raisins are «родзинки» (not «ізюм»); to serve is «для подавання» (not «для подачі»);",
   "flour is «борошно» (not «мука»); cream is «вершки» (not «сливки»); dill is «кріп» (not «укроп»); beans are «квасоля» (not «фасоль»);",
-  "a pinch is «дрібка» (not «щепотка»); over low heat is «на малому вогні»; for 10 minutes is «протягом 10 хвилин» (not «на протязі»);",
+  "a pinch is «дрібка» (not «щепотка»); over low heat is «на малому вогні» (not «на повільному вогні»); for 10 minutes is «протягом 10 хвилин» (not «на протязі»);",
   "the next step is «наступний крок» (not «слідуючий крок»)."
 ].join(" ")
 

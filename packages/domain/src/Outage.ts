@@ -128,7 +128,7 @@ const ukrainian: Readonly<Record<ServiceName, UkrainianName>> = {
     blocked: `цю сторінку.${ukrainianInstead}`
   },
   videoSite: {
-    nominative: "сайт з відео",
+    nominative: "сайт із відео",
     genitive: "сайту з відео",
     at: "на сайті з відео",
     blameless: "ваше посилання",

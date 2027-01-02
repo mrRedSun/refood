@@ -63,7 +63,8 @@ describe("Ask Chef", () => {
         Stream.make(finish("length", 10))
       )
       assert.deepStrictEqual(yield* ask(scriptedModel(cutOff)), [
-        { _tag: "TextDelta", text: "Turn the heat" },
+        { _tag: "TextDelta", text: "Turn the " },
+        { _tag: "TextDelta", text: "heat" },
         ...failed
       ])
       // Ask Chef offers no tools, so the client cannot decode a call: an answer it cannot read.
