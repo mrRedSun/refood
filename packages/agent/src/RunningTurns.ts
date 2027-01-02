@@ -59,37 +59,41 @@ interface Follower {
 
 /** A run's events so far and who reads them. Changed only between two steps of a fiber, so no reader sees half. */
 interface Run {
-  readonly events: AgentEvent[]
+  readonly events: readonly AgentEvent[]
   readonly followers: Set<Follower>
   /** Every ending of access so far, so one that came between `follow` and the first read still counts. */
   readonly dismissals: ((memberId: MemberId) => boolean)[]
-  /** Completed, and replaced, each time there is more to read. */
-  more: Deferred.Deferred<void>
-  closed: boolean
+  readonly write: (event: AgentEvent) => void
+  readonly close: () => void
+  readonly isClosed: () => boolean
+  /** Waits until there is more to read, or the run is closed. */
+  readonly more: Effect.Effect<void>
 }
 
-const makeRun = (): Run => ({
-  events: [],
-  followers: new Set(),
-  dismissals: [],
-  more: Deferred.makeUnsafe(),
-  closed: false
-})
-
-const wake = (run: Run) => {
-  const waiting = run.more
-  run.more = Deferred.makeUnsafe()
-  Deferred.doneUnsafe(waiting, Effect.void)
-}
-
-const write = (run: Run, event: AgentEvent) => {
-  run.events.push(event)
-  wake(run)
-}
-
-const close = (run: Run) => {
-  run.closed = true
-  wake(run)
+const makeRun = (): Run => {
+  const events: AgentEvent[] = []
+  let closed = false
+  let more: Deferred.Deferred<void> = Deferred.makeUnsafe()
+  const wake = () => {
+    const waiting = more
+    more = Deferred.makeUnsafe()
+    Deferred.doneUnsafe(waiting, Effect.void)
+  }
+  return {
+    events,
+    followers: new Set(),
+    dismissals: [],
+    write: (event) => {
+      events.push(event)
+      wake()
+    },
+    close: () => {
+      closed = true
+      wake()
+    },
+    isClosed: () => closed,
+    more: Effect.suspend(() => Deferred.await(more))
+  }
 }
 
 /** All of a run's events from the first. Each follower reads at its own pace and holds nobody up. */
@@ -99,8 +103,8 @@ const eventsOf = (run: Run): Stream.Stream<AgentEvent> => {
       if (run.events.length > position) {
         return Effect.succeed([run.events.slice(position), Option.some(run.events.length)] as const)
       }
-      if (run.closed) return Effect.succeed([[], Option.none<number>()] as const)
-      return Effect.andThen(Deferred.await(run.more), from(position))
+      if (run.isClosed()) return Effect.succeed([[], Option.none<number>()] as const)
+      return Effect.andThen(run.more, from(position))
     })
   return Stream.paginate(0, from)
 }
@@ -110,7 +114,7 @@ const followedBy = (run: Run, memberId: MemberId): Stream.Stream<AgentEvent> => 
   return Stream.unwrap(
     Effect.gen(function* () {
       if (run.dismissals.slice(before).some((lostAccess) => lostAccess(memberId))) return Stream.empty
-      const follower: Follower = { memberId, dismissed: yield* Deferred.make<void>() }
+      const follower: Follower = { memberId, dismissed: Deferred.makeUnsafe() }
       yield* Effect.acquireRelease(
         Effect.sync(() => run.followers.add(follower)),
         () => Effect.sync(() => run.followers.delete(follower))
@@ -201,7 +205,7 @@ export class RunningTurns extends Context.Service<
               Stream.runForEach((event) =>
                 Effect.sync(() => {
                   if (isOutcome(event)) outcome = event
-                  else write(run, event)
+                  else run.write(event)
                 })
               ),
               Effect.map(or(AgentEvent.cases.Failed.make({ reason: "replyIncomplete" }))),
@@ -248,14 +252,14 @@ export class RunningTurns extends Context.Service<
                 Effect.suspend(() => {
                   const followers = new Set([...run.followers].map((follower) => follower.memberId))
                   turns.delete(turn.threadId)
-                  write(run, outcome)
+                  run.write(outcome)
                   return PubSub.publish(endings, { turn, outcome, followers })
                 })
               ),
               Effect.ensuring(
                 Effect.suspend(() => {
                   turns.delete(turn.threadId)
-                  close(run)
+                  run.close()
                   return Deferred.succeed(run.ended, undefined)
                 })
               ),
@@ -279,9 +283,7 @@ export class RunningTurns extends Context.Service<
           stop: (threadId, memberId, messageId) =>
             Effect.suspend(() => {
               const run = turns.get(threadId)
-              return run === undefined ||
-                run.turn.memberId !== memberId ||
-                (messageId !== undefined && run.turn.messageId !== messageId)
+              return run?.turn.memberId !== memberId || (messageId !== undefined && run.turn.messageId !== messageId)
                 ? Effect.void
                 : halt(run)
             }),
@@ -314,11 +316,11 @@ export class RunningTurns extends Context.Service<
               return pump(run, events, Effect.never).pipe(
                 Effect.ensuring(Effect.sync(() => applying.delete(run))),
                 Effect.map((outcome) => {
-                  write(run, outcome)
+                  run.write(outcome)
                 }),
                 Effect.ensuring(
                   Effect.sync(() => {
-                    close(run)
+                    run.close()
                   })
                 ),
                 Effect.forkIn(scope),

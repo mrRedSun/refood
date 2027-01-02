@@ -39,7 +39,7 @@ const following = (turns: RunningTurns["Service"], memberId = owner.memberId, th
 /** Reads a stream to its end in the background, and has read its first event when this returns. */
 const reading = (events: Stream.Stream<AgentEvent>) =>
   Effect.gen(function* () {
-    const begun = yield* Deferred.make<void>()
+    const begun = yield* Deferred.make<undefined>()
     const fiber = yield* Effect.forkChild(
       Stream.runCollect(Stream.tap(events, () => Deferred.succeed(begun, undefined))).pipe(
         Effect.map((all) => [...all])
@@ -313,7 +313,7 @@ describe("RunningTurns", () => {
       const scope = yield* Scope.make()
       const context = yield* Layer.buildWithScope(RunningTurns.layer, scope)
       const turns = yield* Effect.provide(Effect.service(RunningTurns), context)
-      const begun = yield* Deferred.make<void>()
+      const begun = yield* Deferred.make<undefined>()
       let kept = false
       const keeping = Effect.andThen(
         Effect.yieldNow,

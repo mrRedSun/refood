@@ -17,14 +17,19 @@ setupViewTests()
 const start = new Date("2027-01-04T12:00:00Z").getTime()
 
 const cook = (
-  options: { readonly kitchen?: FakeKitchen; readonly locale?: "en" | "uk"; readonly at?: number } = {}
+  options: {
+    readonly kitchen?: FakeKitchen
+    readonly locale?: "en" | "uk"
+    readonly at?: number
+    readonly tryAgainAfter?: readonly number[]
+  } = {}
 ) => {
   const clock = { now: options.at ?? start }
   const chime = { prime: vi.fn(), ring: vi.fn(), close: vi.fn() }
   const onExit = vi.fn()
   const user = userEvent.setup()
   const view = render(
-    <RunProvider run={runOver(fakeApi(), fakeKitchen(options.kitchen))}>
+    <RunProvider run={runOver(fakeApi(), fakeKitchen(options.kitchen), options.tryAgainAfter)}>
       <I18nProvider locale={options.locale ?? "en"}>
         <Cooking onExit={onExit} now={() => clock.now} chime={() => chime} />
       </I18nProvider>
@@ -227,6 +232,25 @@ describe("Guided Cooking Mode", () => {
       locale: "en",
       question: "**Butter** instead?"
     })
+  })
+
+  it("asks the chef again by itself when the answer was cut, and starts the answer over", async () => {
+    let asked = 0
+    const ask = vi.fn<ChefApiShape["ask"]>((_question, onText) =>
+      Effect.suspend(() => {
+        asked += 1
+        onText(asked === 1 ? "Yes, bu" : "Yes, butter works.")
+        return asked === 1 ? Effect.fail(new ChefUnavailable({ reason: "lost" })) : Effect.void
+      })
+    )
+    const { user } = cook({ kitchen: { chef: { ask } }, tryAgainAfter: [1] })
+    await user.click(await screen.findByRole("button", { name: "Ask Chef" }))
+    const sheet = await screen.findByRole("dialog", { name: "Ask Chef" })
+    await user.type(within(sheet).getByRole("textbox", { name: "Your question" }), "Butter?")
+    await user.click(within(sheet).getByRole("button", { name: "Send" }))
+    expect(await within(sheet).findByText("Yes, butter works.")).toBeDefined()
+    expect(within(sheet).queryByRole("alert")).toBeNull()
+    expect(ask).toHaveBeenCalledTimes(2)
   })
 
   it("clears the wake-on notice when the browser releases the lock", async () => {

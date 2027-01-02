@@ -43,7 +43,7 @@ const stop = (browser: Browser, thread: ChatThread, messageId: ChatMessageId) =>
   browser.request("POST", `${path(thread)}/turn/stop`, { json: { messageId } })
 
 /** The model says the first words, and the rest once the gate opens. */
-const halting = (first: string, rest: string, gate: Deferred.Deferred<void>): Script =>
+const halting = (first: string, rest: string, gate: Deferred.Deferred<undefined>): Script =>
   Stream.concat(
     Stream.filter(says(first), (part) => part.type !== "finish"),
     Stream.unwrap(Effect.as(Deferred.await(gate), says(rest)))
@@ -52,7 +52,7 @@ const halting = (first: string, rest: string, gate: Deferred.Deferred<void>): Sc
 /** Reads in the background, and has the first event for which `until` holds when this returns. */
 const readingPast = <A>(events: Stream.Stream<A>, until: (event: A) => boolean) =>
   Effect.gen(function* () {
-    const past = yield* Deferred.make<void>()
+    const past = yield* Deferred.make<undefined>()
     const fiber = yield* Effect.forkScoped(
       collected(Stream.tap(events, (event) => (until(event) ? Deferred.succeed(past, undefined) : Effect.void)))
     )
@@ -110,7 +110,7 @@ describe.skipIf(!hasTestDatabase)("running turns end to end", () => {
         const { model } = yield* E2e
         const { browser } = yield* inHousehold(person("Olena"), "Kovals")
         const thread = yield* newThread(browser)
-        const gate = yield* Deferred.make<void>()
+        const gate = yield* Deferred.make<undefined>()
         model.script(callsTool("suggest_recipe", suggestion), saveShown(model), halting("Saved your ", "beets.", gate))
         const id = newMessage()
         const reader = yield* readingPast(asking(browser, thread, id), hasWords)
@@ -142,9 +142,9 @@ describe.skipIf(!hasTestDatabase)("running turns end to end", () => {
         assert.deepStrictEqual(more, [])
         assert.strictEqual(asked?.id, id)
         assert.strictEqual(reply?.text, "Saved your beets.")
-        assert.strictEqual(reply.cards.length, 1)
+        assert.strictEqual(reply?.cards.length, 1)
         assert.deepStrictEqual(
-          reply.changes.map((change) => [change.of._tag, change.standing]),
+          reply?.changes.map((change) => [change.of._tag, change.standing]),
           [
             ["Turn", "ready"],
             ["Save", "ready"]
@@ -160,7 +160,7 @@ describe.skipIf(!hasTestDatabase)("running turns end to end", () => {
         const taras = yield* joining(olena, person("Taras"))
         const { browser: stranger } = yield* inHousehold(person("Iryna"), "Shevchenky")
         const thread = yield* newThread(olena)
-        const gate = yield* Deferred.make<void>()
+        const gate = yield* Deferred.make<undefined>()
         model.script(halting("First, ", "boil them.", gate))
         const id = newMessage()
         const asker = yield* readingPast(asking(olena, thread, id), hasWords)
@@ -204,9 +204,9 @@ describe.skipIf(!hasTestDatabase)("running turns end to end", () => {
         const { model } = yield* E2e
         const { browser } = yield* inHousehold(person("Olena"), "Kovals")
         const thread = yield* newThread(browser)
-        const halted = yield* Deferred.make<void>()
+        const halted = yield* Deferred.make<undefined>()
         model.script(
-          halting("First, boil", "", yield* Deferred.make<void>()).pipe(
+          halting("First, boil", "", yield* Deferred.make<undefined>()).pipe(
             Stream.ensuring(Deferred.succeed(halted, undefined))
           )
         )
@@ -239,7 +239,7 @@ describe.skipIf(!hasTestDatabase)("running turns end to end", () => {
         const { model } = yield* E2e
         const { browser } = yield* inHousehold(person("Olena"), "Kovals")
         const thread = yield* newThread(browser)
-        const gate = yield* Deferred.make<void>()
+        const gate = yield* Deferred.make<undefined>()
         const before = model.streamed.length
         model.script(halting("First, ", "boil them.", gate))
         const id = newMessage()
@@ -268,8 +268,8 @@ describe.skipIf(!hasTestDatabase)("running turns end to end", () => {
       Effect.gen(function* () {
         const { model } = yield* E2e
         const { browser } = yield* inHousehold(person("Olena"), "Kovals")
-        const gate = yield* Deferred.make<void>()
-        const never = yield* Deferred.make<void>()
+        const gate = yield* Deferred.make<undefined>()
+        const never = yield* Deferred.make<undefined>()
         const [finishing, stopping, third] = [
           yield* newThread(browser),
           yield* newThread(browser),
@@ -301,7 +301,7 @@ describe.skipIf(!hasTestDatabase)("running turns end to end", () => {
         const { model } = yield* E2e
         const { browser } = yield* inHousehold(person("Olena"), "Kovals")
         const thread = yield* newThread(browser)
-        model.script(halting("First, ", "", yield* Deferred.make<void>()))
+        model.script(halting("First, ", "", yield* Deferred.make<undefined>()))
         const reader = yield* readingPast(asking(browser, thread, newMessage()), hasWords)
         assert.strictEqual((yield* browser.request("DELETE", path(thread))).status, 204)
         assert.strictEqual((yield* Fiber.join(reader)).at(-1)?._tag, "Stopped")
@@ -352,7 +352,7 @@ describe.skipIf(!hasTestDatabase)("running turns end to end", () => {
         const app = yield* startApp({ databaseUrl }).pipe(Scope.provide(scope))
         const { browser } = yield* inHousehold(person("Olena"), "Kovals").pipe(Effect.provideService(E2e, app))
         const thread = yield* newThread(browser)
-        app.model.script(halting("First, boil", "", yield* Deferred.make<void>()))
+        app.model.script(halting("First, boil", "", yield* Deferred.make<undefined>()))
         yield* Fiber.interrupt(yield* readingPast(asking(browser, thread, newMessage()), hasWords))
         yield* Scope.close(scope, Exit.void).pipe(Effect.timeout("15 seconds"))
         const kept = yield* Effect.gen(function* () {

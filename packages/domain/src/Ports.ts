@@ -253,7 +253,7 @@ export class ChatPhotoNotFound extends Schema.TaggedError<ChatPhotoNotFound>()(
 ) {}
 
 /** The thread has a message of this id already: it was sent before, and is not stored again. */
-export class ChatMessageRepeated extends Data.TaggedError("ChatMessageRepeated")<{}> {}
+export class ChatMessageRepeated extends Data.TaggedError("ChatMessageRepeated") {}
 
 /** Reads the stored image of a chat photo for a viewer. */
 export class ChatPhotoFiles extends Context.Service<

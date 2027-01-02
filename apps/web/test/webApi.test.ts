@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect, Fiber, Layer, Option, Schema, Stream } from "effect"
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
-import { ChatThreadId, MondayDate, ShoppingListId } from "@refood/domain"
+import { ChatMessageId, ChatThreadId, MondayDate, ShoppingListId } from "@refood/domain"
 import { WebApi } from "../src/api/WebApi.ts"
 import { householdJson, inviteJson, martaJson } from "./fixtures.ts"
 import { planIds } from "./planFixtures.ts"
@@ -158,7 +158,9 @@ const streaming = (status: number, body: string, contentType = "text/event-strea
 const turn = Effect.gen(function* () {
   const api = yield* WebApi
   const thread = Schema.decodeUnknownSync(ChatThreadId)(planIds.thread)
-  return yield* Stream.runCollect(api.turn(thread, "Plan dinner", [], "en"))
+  return yield* Stream.runCollect(
+    api.turn(thread, "Plan dinner", [], "en", ChatMessageId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d5d01"))
+  )
 })
 
 const sse = (...events: readonly unknown[]) => events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("")

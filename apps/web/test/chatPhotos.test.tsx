@@ -95,7 +95,7 @@ describe("photos in a message", () => {
     await preview(1, 1)
     await user.click(sendButton())
     await waitFor(() => {
-      expect(turn).toHaveBeenCalledWith(thread.id, "", [photoId(1)], "en")
+      expect(turn).toHaveBeenCalledWith(thread.id, "", [photoId(1)], "en", expect.any(String))
     })
     expect(uploaded).toHaveLength(1)
     expect(screen.queryByRole("button", { name: /Remove photo/u })).toBeNull()

@@ -1,7 +1,8 @@
 import { render } from "@testing-library/react"
 import { createMemoryHistory } from "@tanstack/react-router"
-import { ChefModelForbidden } from "@refood/domain"
+import { ChefModelForbidden, FollowEvent } from "@refood/domain"
 import { Effect, Layer, ManagedRuntime, Option, Stream } from "effect"
+import { TryAgainAfter } from "../src/api/lasting.ts"
 import { ApiUnavailable, WebApi, type WebApiShape } from "../src/api/WebApi.ts"
 import type { AppServices, Run } from "../src/api/Run.tsx"
 import { App } from "../src/app/App.tsx"
@@ -36,6 +37,8 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       removeThread: notFaked,
       uploadPhoto: notFaked,
       turn: () => Stream.fail(new ApiUnavailable({ cause: "not faked" })),
+      follow: () => Stream.make(FollowEvent.cases.Idle.make({})),
+      stopTurn: () => Effect.void,
       apply: () => Stream.fail(new ApiUnavailable({ cause: "not faked" })),
       saveSuggestion: notFaked,
       week: (weekStart) => Effect.succeed(weekView(weekStart)),
@@ -95,9 +98,11 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
 
 export const runOver = (
   layer: Layer.Layer<WebApi>,
-  kitchen: Layer.Layer<Exclude<AppServices, WebApi>> = fakeKitchen()
+  kitchen: Layer.Layer<Exclude<AppServices, WebApi>> = fakeKitchen(),
+  // None, so a cut is an error at once; a test of coming back gives its own.
+  tryAgainAfter: readonly number[] = []
 ): Run => {
-  const runtime = ManagedRuntime.make(Layer.merge(layer, kitchen))
+  const runtime = ManagedRuntime.make(Layer.mergeAll(layer, kitchen, Layer.succeed(TryAgainAfter, tryAgainAfter)))
   return (effect, options) => runtime.runPromiseExit(effect, options)
 }
 
@@ -119,6 +124,7 @@ export const renderApp = (
   options: {
     readonly api?: Layer.Layer<WebApi>
     readonly kitchen?: Layer.Layer<Exclude<AppServices, WebApi>>
+    readonly tryAgainAfter?: readonly number[]
     readonly store?: PreferenceStore
     readonly install?: InstallStore
     readonly build?: RunningBuild
@@ -127,7 +133,7 @@ export const renderApp = (
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }))
   render(
     <App
-      run={runOver(options.api ?? fakeApi(), options.kitchen)}
+      run={runOver(options.api ?? fakeApi(), options.kitchen, options.tryAgainAfter)}
       router={router}
       store={options.store ?? memoryStore().store}
       {...(options.install === undefined ? {} : { install: options.install })}

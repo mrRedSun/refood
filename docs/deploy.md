@@ -165,7 +165,7 @@ The default User-Agent names no operator. Whatever you put in it is sent to ever
 
 ```sh
 docker compose ps                                     # postgres, api and bot are "healthy"
-curl -fsS http://127.0.0.1:8080/health                # {"status":"ok"}, from the host (use REFOOD_BIND and REFOOD_PORT)
+curl -fsS http://127.0.0.1:8080/health                # {"status":"ok","runningTurns":0}, from the host (use REFOOD_BIND and REFOOD_PORT)
 curl -s https://refood.example.com/health/services    # {"status":"ok","services":{...}}, see Monitoring
 curl -fsSI https://refood.example.com/                # 200, text/html, cache-control: no-cache
 curl -fsSI https://refood.example.com/recipes         # 200 as well: the web app's own route
