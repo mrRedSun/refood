@@ -343,6 +343,106 @@ const Progressed = Schema.Struct({
   reserved: Schema.Array(Schema.Json)
 })
 const Marked = Schema.Struct({ checkpointId: Schema.String, slot: Progressed })
+
+/** What tests read of a MealPrep. Everything else in it is the contract's own. */
+const PrepRead = Schema.Struct({
+  mealPrep: Schema.Struct({
+    id: Schema.String,
+    version: Schema.Number,
+    revisionId: Schema.String,
+    cookOn: Schema.String,
+    finished: Schema.Array(Schema.Struct({ dish: Schema.Number, cookedOn: Schema.String })),
+    progress: Schema.Struct({ done: Schema.Array(Schema.Number) }),
+    archivedAt: Schema.NullOr(Schema.String)
+  }),
+  meals: Schema.Array(Schema.Struct({ slotId: Schema.String, state: Schema.String })),
+  planChanges: Schema.Array(Schema.Struct({ _tag: Schema.String })),
+  nextStep: Schema.NullOr(Schema.Number)
+})
+const PrepWritten = Schema.Struct({ checkpointId: Schema.String, view: PrepRead })
+const PrepList = Schema.Array(
+  Schema.Struct({
+    id: Schema.String,
+    dishes: Schema.Array(Schema.Struct({ name: Schema.String, finished: Schema.Boolean })),
+    stepsDone: Schema.Number,
+    planChanged: Schema.Boolean
+  })
+)
+/** What these tools wrote came from outside, so their answers are wrapped as data. */
+const Saved = Schema.Struct({ data: Schema.Struct({ id: Schema.String, version: Schema.Number }) })
+
+/** Cooked and eaten in the past, since food cannot have been cooked on a day still to come. */
+const prepWeek = "2026-01-05"
+
+/** A week with borshch on Monday and Wednesday, and a MealPrep the chef wrote for Sunday. */
+const prepared = Effect.gen(function* () {
+  const all = yield* setup()
+  const { call, context, olena, recipeId } = all
+  const { slots } = yield* read(Written, yield* call("PUT", `/api/plans/${prepWeek}/slots`, batch(recipeId)))
+  const [monday, wednesday] = slots
+  assert.isDefined(monday)
+  assert.isDefined(wednesday)
+  const tool = (name: string, input: unknown, who = olena) =>
+    Effect.flatMap(Effect.service(McpTools), (tools) => tools.call(who, ["plan:read", "plan:write"], name, input)).pipe(
+      Effect.provide(services(FakeSilpo).pipe(Layer.provide(Layer.succeedContext(context))))
+    )
+  const input = {
+    cookOn: "2026-01-04",
+    title: "Готуємо в неділю",
+    equipment: [],
+    storingMinutes: 10,
+    dishes: [
+      {
+        name: "Борщ",
+        foods: [
+          {
+            name: "Борщ готовий",
+            unit: "piece",
+            meals: [
+              { slotId: monday.id, quantity: 2 },
+              { slotId: wednesday.id, quantity: 2 }
+            ],
+            keeps: [{ place: "fridge", days: 4 }]
+          }
+        ]
+      },
+      {
+        name: "Бульйон",
+        foods: [{ name: "Бульйон", unit: "ml", meals: [], extra: 1000, keeps: [{ place: "freezer", days: 90 }] }]
+      }
+    ],
+    steps: [
+      {
+        title: "Зваріть бульйон",
+        actions: [{ text: "Варіть." }],
+        minutes: 10,
+        dishes: [0, 1],
+        uses: [
+          {
+            food: "Кістки",
+            dishes: [
+              { dish: 0, amount: { quantity: 500, unit: "g" } },
+              { dish: 1, amount: { quantity: 300, unit: "g" } }
+            ]
+          }
+        ]
+      },
+      {
+        title: "Додайте буряк",
+        actions: [{ text: "Додайте." }],
+        minutes: 20,
+        dishes: [0],
+        uses: [{ food: "Буряк", dishes: [{ dish: 0, amount: { quantity: 350, unit: "g" } }] }]
+      }
+    ]
+  }
+  return { ...all, monday, wednesday, tool, input }
+})
+
+const savedFrom = (result: { readonly isError: boolean; readonly content: unknown }) => {
+  assert.isFalse(result.isError, JSON.stringify(result.content))
+  return Effect.orDie(Effect.map(Schema.decodeUnknownEffect(Saved)(result.content), ({ data }) => data))
+}
 const Progress = Schema.Struct({ slots: Schema.Array(Schema.Struct({ slot: Progressed })) })
 
 describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
@@ -895,6 +995,186 @@ describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
           yield* call("POST", "/api/shopping-lists/generate", { weekStart: "2026-12-28" })
         )
         assert.deepStrictEqual(said(list.items), [["Буряк", 200, false, null]])
+      })
+    )
+
+    it.effect("a MealPrep is cooked through the app: shared steps, a finished dish, its end and its return", () =>
+      Effect.gen(function* () {
+        const { call, input, monday, stranger, tool } = yield* prepared
+        const { id } = yield* savedFrom(yield* tool("create_meal_prep", input))
+        const path = `/api/meal-preps/${id}`
+        const get = Effect.flatMap(call("GET", path), (response) => read(PrepRead, response))
+        const stocked = Effect.map(
+          Effect.flatMap(call("GET", "/api/pantry"), (response) => read(Stocked, response)),
+          (items) => items.map(({ name, stock }) => [name, stock])
+        )
+        const first = yield* get
+        assert.deepStrictEqual([first.mealPrep.cookOn, first.nextStep, first.planChanges], ["2026-01-04", 0, []])
+
+        const { revisionId, version } = first.mealPrep
+        const tap = { revisionId, event: { _tag: "StepDone", step: 0 } }
+        const cooked = { revisionId, cookedOn: "2026-01-04", dishes: [{ dish: 0 }], end: false }
+        // Another Household sees none of it and can change none of it.
+        for (const [method, route, body] of [
+          ["GET", path, undefined],
+          ["POST", `${path}/progress`, tap],
+          ["POST", `${path}/finish`, cooked],
+          ["POST", `${path}/day`, { version, cookOn: "2026-01-03" }],
+          ["POST", `${path}/end`, undefined],
+          ["POST", `${path}/continue`, undefined],
+          ["POST", `${path}/start-over`, undefined]
+        ] as const) {
+          const refused = yield* read(Refused, yield* call(method, route, body, stranger), 404)
+          assert.strictEqual(refused._tag, "MealPrepNotFound", route)
+        }
+        const listed = (status: string, who?: typeof stranger) =>
+          Effect.flatMap(call("GET", `/api/meal-preps?status=${status}`, undefined, who), (response) =>
+            read(PrepList, response)
+          )
+        assert.deepStrictEqual(yield* listed("active", stranger), [])
+
+        assert.strictEqual((yield* call("POST", `${path}/progress`, tap)).status, 200)
+        assert.deepStrictEqual([(yield* get).mealPrep.progress.done, (yield* get).nextStep], [[0], 1])
+
+        const future = yield* read(
+          Refused,
+          yield* call("POST", `${path}/finish`, { ...cooked, cookedOn: "2999-01-01" }),
+          422
+        )
+        assert.strictEqual(future._tag, "CookedInFuture")
+        const finished = yield* read(PrepWritten, yield* call("POST", `${path}/finish`, cooked))
+        assert.deepStrictEqual(finished.view.mealPrep.finished, [{ dish: 0, cookedOn: "2026-01-04" }])
+        assert.strictEqual(finished.view.meals.find(({ slotId }) => slotId === monday.id)?.state, "Cooked")
+        assert.deepStrictEqual(yield* stocked, [["Борщ готовий", measured(4, "piece")]])
+        const kinds = new Set(yield* entryKinds(finished.checkpointId))
+        assert.deepStrictEqual(kinds, new Set(["MealPrep", "MealSlot", "PantryItem"]))
+
+        // Ended with the broth not made, continued, and started over: what was put away stays once.
+        const ended = yield* read(PrepWritten, yield* call("POST", `${path}/end`))
+        assert.isNotNull(ended.view.mealPrep.archivedAt)
+        assert.deepStrictEqual(yield* listed("active"), [])
+        assert.deepStrictEqual(yield* listed("archived"), [
+          {
+            id,
+            dishes: [
+              { name: "Борщ", finished: true },
+              { name: "Бульйон", finished: false }
+            ],
+            // The last step is for the borshch alone, so it is done with it.
+            stepsDone: 2,
+            planChanged: false
+          }
+        ])
+        const closed = yield* read(Refused, yield* call("POST", `${path}/progress`, tap), 409)
+        assert.strictEqual(closed._tag, "MealPrepArchived")
+        const resumed = yield* read(PrepWritten, yield* call("POST", `${path}/continue`))
+        assert.deepStrictEqual([resumed.view.mealPrep.archivedAt, resumed.view.mealPrep.progress.done], [null, [0, 1]])
+        const again = yield* read(PrepWritten, yield* call("POST", `${path}/start-over`))
+        assert.deepStrictEqual([again.view.mealPrep.progress.done, again.view.nextStep], [[], 0])
+        yield* read(PrepWritten, yield* call("POST", `${path}/finish`, cooked))
+        assert.deepStrictEqual(yield* stocked, [["Борщ готовий", measured(4, "piece")]])
+
+        const before = (yield* get).mealPrep.version
+        const day = { version: before, cookOn: "2026-01-03" }
+        const moved = yield* read(PrepWritten, yield* call("POST", `${path}/day`, day))
+        assert.strictEqual(moved.view.mealPrep.cookOn, "2026-01-03")
+        assert.strictEqual(
+          (yield* read(Refused, yield* call("POST", `${path}/day`, day), 409))._tag,
+          "RevisionConflict"
+        )
+        assert.strictEqual((yield* call("POST", `/api/checkpoints/${moved.checkpointId}/undo`)).status, 200)
+        assert.strictEqual((yield* get).mealPrep.cookOn, "2026-01-04")
+      })
+    )
+
+    it.effect("the ShoppingList follows the MealPrep, in the app and for the chef alike", () =>
+      Effect.gen(function* () {
+        const { call, input, monday, tool } = yield* prepared
+        const generate = (request: object = {}) =>
+          Effect.flatMap(
+            call("POST", "/api/shopping-lists/generate", { weekStart: prepWeek, ...request }),
+            (response) => Effect.map(read(Listed, response), ({ list }) => said(list.items))
+          )
+        assert.deepStrictEqual(yield* generate(), [["Буряк", 400, false, null]])
+        const { id } = yield* savedFrom(yield* tool("create_meal_prep", input))
+
+        // The steps' beet takes the place of the Recipe's, and the broth's bones come along.
+        const followed = [
+          ["Буряк", 350, false, null],
+          ["Кістки", 800, false, null]
+        ]
+        const byName = (items: readonly (readonly unknown[])[]) =>
+          items.toSorted((a, b) => String(a[0]).localeCompare(String(b[0]), "uk"))
+        assert.deepStrictEqual(byName(yield* generate()), followed)
+        const chefs = yield* tool("generate_shopping_list", { weekStart: prepWeek })
+        assert.isFalse(chefs.isError, JSON.stringify(chefs.content))
+        const current = yield* read(List, yield* call("GET", `/api/shopping-lists/current?weekStart=${prepWeek}`))
+        assert.deepStrictEqual(byName(said(current.items)), followed)
+        assert.deepStrictEqual(byName(yield* generate({ days: [monday.day] })), followed)
+
+        const view = yield* read(PrepRead, yield* call("GET", `/api/meal-preps/${id}`))
+        const { revisionId } = view.mealPrep
+        const finish = { revisionId, cookedOn: "2026-01-04", dishes: [{ dish: 0 }], end: false }
+        yield* read(PrepWritten, yield* call("POST", `/api/meal-preps/${id}/finish`, finish))
+        assert.deepStrictEqual(yield* generate(), [["Кістки", 300, false, null]])
+      })
+    )
+
+    it.effect("the chef's tools write, correct, change, find and archive a MealPrep", () =>
+      Effect.gen(function* () {
+        const { call, input, monday, recipeId, stranger, tool, wednesday } = yield* prepared
+        const wrong = yield* tool("create_meal_prep", { ...input, steps: [{ ...input.steps[1], dishes: [0, 7] }] })
+        assert.isTrue(wrong.isError)
+        // All that is wrong at once, each with what to do about it.
+        for (const part of ["there is no dish 7", "Dish 1: no step is for it", "Nothing was"]) {
+          assert.include(JSON.stringify(wrong.content), part)
+        }
+        assert.isTrue((yield* tool("create_meal_prep", input, stranger)).isError)
+
+        const made = yield* tool("create_meal_prep", input)
+        const saved = yield* savedFrom(made)
+        const taken = yield* tool("create_meal_prep", input)
+        assert.include(JSON.stringify(taken.content), saved.id)
+
+        const asked = { id: saved.id }
+        for (const [name, argument] of [
+          ["read_meal_prep", asked],
+          ["archive_meal_prep", { ...asked, archived: true }],
+          ["change_meal_prep", { ...asked, version: saved.version, title: "Чуже" }]
+        ] as const) {
+          assert.isTrue((yield* tool(name, argument, stranger)).isError, name)
+        }
+
+        const change = { ...asked, version: saved.version, title: "Суботній борщ", cookOn: "2026-01-03" }
+        const changed = yield* savedFrom(yield* tool("change_meal_prep", change))
+        assert.isAbove(changed.version, saved.version)
+        assert.isTrue((yield* tool("change_meal_prep", change)).isError)
+
+        // The Member takes one of its meals off the plan: reading the MealPrep says so.
+        const slot = `/api/plans/${prepWeek}/slots/${wednesday.id}?version=${String(wednesday.version)}`
+        assert.strictEqual((yield* call("DELETE", slot)).status, 200)
+        const found = yield* tool("read_meal_prep", asked)
+        assert.isTrue(found.untrusted)
+        for (const part of ["Суботній борщ", "MealRemoved", "2026-01-03", recipeId, monday.id]) {
+          assert.include(JSON.stringify(found.content), part)
+        }
+
+        const find = (status: string, query: string | null, who?: typeof stranger) =>
+          Effect.map(tool("find_meal_preps", { status, query }, who), ({ content, isError }) => {
+            assert.isFalse(isError, JSON.stringify(content))
+            return JSON.stringify(content).includes(saved.id)
+          })
+        assert.isTrue(yield* find("active", null))
+        assert.isFalse(yield* find("archived", null))
+        yield* savedFrom(yield* tool("archive_meal_prep", { ...asked, archived: true }))
+        assert.isFalse(yield* find("active", null))
+        assert.isTrue(yield* find("archived", "бульйон"))
+        assert.isFalse(yield* find("archived", "плов"))
+        assert.isFalse(yield* find("archived", null, stranger))
+        const closed = yield* tool("change_meal_prep", { ...asked, version: changed.version + 1, title: "Ні" })
+        assert.include(JSON.stringify(closed.content), "archive_meal_prep")
+        yield* savedFrom(yield* tool("archive_meal_prep", { ...asked, archived: false }))
+        assert.isTrue(yield* find("active", "борщ"))
       })
     )
   })

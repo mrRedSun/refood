@@ -6,6 +6,8 @@ import {
   HouseholdScope,
   KitchenNoteRepository,
   KitchenNoteRepositoryLive,
+  MealPrepRepository,
+  MealPrepRepositoryLive,
   PantryRepository,
   PantryRepositoryLive,
   PlanRepository,
@@ -27,6 +29,7 @@ export interface Repositories {
   readonly checkpoints: CheckpointRepository["Service"]
   readonly notes: KitchenNoteRepository["Service"]
   readonly plans: PlanRepository["Service"]
+  readonly preps: MealPrepRepository["Service"]
   readonly lists: ShoppingListRepository["Service"]
   readonly pantry: PantryRepository["Service"]
   readonly products: ShownProductRepository["Service"]
@@ -53,6 +56,7 @@ export class HouseholdData extends Context.Service<
           checkpoints: yield* CheckpointRepository,
           notes: yield* KitchenNoteRepository,
           plans: yield* PlanRepository,
+          preps: yield* MealPrepRepository,
           lists: yield* ShoppingListRepository,
           pantry: yield* PantryRepository,
           products: yield* ShownProductRepository,
@@ -72,6 +76,7 @@ export class HouseholdData extends Context.Service<
                 CheckpointRepositoryLive,
                 KitchenNoteRepositoryLive,
                 PlanRepositoryLive,
+                MealPrepRepositoryLive,
                 ShoppingListRepositoryLive,
                 PantryRepositoryLive,
                 ShownProductRepositoryLive,

@@ -1,7 +1,17 @@
 import type { NotFound } from "@refood/db"
-import { ChangeContext, type RecipeRepository } from "@refood/db"
 import {
+  ChangeContext,
+  type MealPrepRepository,
+  type PantryRepository,
+  type PlanRepository,
+  type RecipeRepository
+} from "@refood/db"
+import {
+  afterPreps,
   batchPrepTray,
+  boughtWith,
+  prepShopping,
+  type RecipeLookup,
   type GenerateList,
   type IsoDate,
   EaterNotFound,
@@ -148,6 +158,38 @@ export const revisionLookup = Effect.fnUntraced(function* (
   )
   const revisions = new Map(histories.flat().map((revision) => [revision.id, revision.content]))
   return (id: RecipeRevisionId) => revisions.get(id) ?? Option.none()
+})
+
+/** What shopping reads of a Household. */
+interface ShoppingSources {
+  readonly plans: Pick<PlanRepository["Service"], "holds">
+  readonly preps: Pick<MealPrepRepository["Service"], "active">
+  readonly recipes: RecipeRepository["Service"]
+  readonly pantry: Pick<PantryRepository["Service"], "list">
+}
+
+/**
+ * What `slots`, meals of the weeks that start on `weeks`, need shopped for, and the Pantry as they
+ * may draw on it. Meals a MealPrep cooks are bought for with it. `extra` says whether what is cooked
+ * for no meal counts too.
+ */
+export const shoppingOf = Effect.fnUntraced(function* (
+  sources: ShoppingSources,
+  slots: readonly MealSlot[],
+  recipeOf: RecipeLookup,
+  weeks: readonly IsoDate[],
+  extra: boolean
+) {
+  const preps = (yield* sources.preps.active).map(({ meals, prep }) => prepShopping(prep, meals))
+  const left = afterPreps(slots, preps)
+  return shopForMeals(
+    left,
+    recipeOf,
+    yield* revisionLookup(sources.recipes, left),
+    yield* sources.pantry.list,
+    yield* sources.plans.holds,
+    boughtWith(preps, slots, weeks, extra)
+  )
 })
 
 const slotsOf = (week: Option.Option<{ readonly slots: readonly MealSlot[] }>): readonly MealSlot[] =>
@@ -381,12 +423,12 @@ export const generateList = Effect.fn("Planning.generateList")(function* (reques
         items: needs,
         missingRecipes,
         pantry
-      } = shopForMeals(
+      } = yield* shoppingOf(
+        store,
         chosen,
         yield* recipeLookup(chosen),
-        yield* revisionLookup(store.recipes, chosen),
-        yield* store.pantry.list,
-        yield* store.plans.holds
+        [request.weekStart],
+        request.days === undefined && request.meals === undefined
       )
       const planId = plan.id
       const existing = yield* store.lists.forPlan(planId)

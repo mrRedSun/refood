@@ -17,7 +17,6 @@ import {
   listFromPlan,
   MondayDate,
   type PlannedRecipe,
-  shopForMeals,
   type RecipeId,
   RecipeId as RecipeIdSchema,
   Servings,
@@ -39,7 +38,7 @@ import {
 import { Effect, Option, Schema } from "effect"
 import { randomUUID } from "node:crypto"
 import { TargetWeekNotEmpty } from "../Errors.ts"
-import { revisionLookup } from "../Planning.ts"
+import { shoppingOf } from "../Planning.ts"
 import { type CallContext, defineTool, encoded, trusted, untrusted } from "../Tool.ts"
 
 const Day = MealSlot.fields.day
@@ -198,23 +197,17 @@ export const plannedNeeds = (context: CallContext, from: typeof IsoDate.Type, to
         })
       )
     )
-    return yield* shoppingFor(context, planned.flat())
+    return yield* shoppingFor(context, planned.flat(), weeks)
   })
 
-/** What `slots` need shopped for, and the Pantry as they may draw on it (`shopForMeals`). */
-const shoppingFor = (context: CallContext, slots: readonly MealSlot[]) =>
+/** What `slots` need shopped for, and the Pantry as they may draw on it (`shoppingOf`). */
+const shoppingFor = (context: CallContext, slots: readonly MealSlot[], weeks: readonly (typeof MondayDate.Type)[]) =>
   Effect.gen(function* () {
     const recipes = yield* recipesOf(
       context,
       slots.flatMap((slot) => Option.toArray(slot.recipeId))
     )
-    return shopForMeals(
-      slots,
-      (id) => Option.fromNullishOr(recipes.get(id)),
-      yield* revisionLookup(context.repositories.recipes, slots),
-      yield* context.repositories.pantry.list,
-      yield* context.repositories.plans.holds
-    )
+    return yield* shoppingOf(context.repositories, slots, (id) => Option.fromNullishOr(recipes.get(id)), weeks, true)
   })
 
 const listCard = (list: ShoppingList) => ToolCard.cases.ShoppingList.make({ listId: list.id, items: list.items })
@@ -422,7 +415,7 @@ export const planningTools = [
   defineTool({
     name: "generate_shopping_list",
     description:
-      "Builds the week's ShoppingList from its meals, less what is in the Pantry, replacing the earlier one. A line's `home` says what is at home. Only when the Member asks to make or update the list, never to show it.",
+      "Builds the week's ShoppingList from its meals and the MealPreps that cook for them, less what is in the Pantry, replacing the earlier one. A line's `home` says what is at home. Only when the Member asks to make or update the list, never to show it.",
     input: Schema.Struct({ weekStart: MondayDate }),
     scopes: ["plan:write"],
     readOnly: false,
@@ -431,7 +424,7 @@ export const planningTools = [
     run: ({ weekStart }, context) =>
       Effect.gen(function* () {
         const { plan, slots } = yield* planFor(context, weekStart)
-        const { items: needs, missingRecipes, pantry } = yield* shoppingFor(context, slots)
+        const { items: needs, missingRecipes, pantry } = yield* shoppingFor(context, slots, [weekStart])
         const existing = yield* context.repositories.lists.forPlan(plan.id)
         // Members' own lines and ticks stay, as when the app regenerates the list.
         const items = listFromPlan(

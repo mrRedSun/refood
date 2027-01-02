@@ -61,7 +61,7 @@ describe("CatalogueRecipe", () => {
 })
 
 describe("RefoodApi", () => {
-  it("has a health endpoint, the session, Household, MCP access, Recipe, media, profile picture, planning, Pantry, KitchenNotes, undo, chat, import, Silpo, Telegram link and chef model endpoints", () => {
+  it("has a health endpoint, the session, Household, MCP access, Recipe, media, profile picture, planning, MealPrep, Pantry, KitchenNotes, undo, chat, import, Silpo, Telegram link and chef model endpoints", () => {
     const endpoints: string[] = []
     HttpApi.reflect(RefoodApi, {
       onGroup: () => undefined,
@@ -113,6 +113,14 @@ describe("RefoodApi", () => {
       "POST /api/shopping-lists/:id/pantry",
       "POST /api/shopping-lists/:id/silpo/match",
       "POST /api/shopping-lists/:id/silpo/sync",
+      "GET /api/meal-preps",
+      "GET /api/meal-preps/:id",
+      "POST /api/meal-preps/:id/progress",
+      "POST /api/meal-preps/:id/finish",
+      "POST /api/meal-preps/:id/day",
+      "POST /api/meal-preps/:id/end",
+      "POST /api/meal-preps/:id/continue",
+      "POST /api/meal-preps/:id/start-over",
       "GET /api/pantry",
       "POST /api/pantry/changes",
       "POST /api/pantry/tell",

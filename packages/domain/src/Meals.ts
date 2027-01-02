@@ -52,6 +52,10 @@ export const maxReservations = 20
 
 export const Reservations = Schema.Array(Reservation).check(Schema.isMaxLength(maxReservations))
 
+/** What a meal holds once `added` is set aside for it as well. Past the limit, what it held before gives way. */
+export const withReserved = (held: readonly Reservation[], added: readonly Reservation[]): readonly Reservation[] =>
+  [...added, ...held].slice(0, maxReservations)
+
 /** A reservation as a writer states it, in any unit. */
 export const ReservationInput = Schema.Struct({ pantryItemId: PantryItemId, amount: Amount })
 export type ReservationInput = typeof ReservationInput.Type

@@ -16,6 +16,7 @@ import {
   putBack,
   RecipeContent,
   type RecipeOrigin,
+  type Reservation,
   type ReservationInput,
   type ReservationRefusal,
   Reservations,
@@ -27,7 +28,8 @@ import {
   uncooked,
   UnknownIngredient,
   WeeklyPlan,
-  WeeklyPlanId
+  WeeklyPlanId,
+  withReserved
 } from "@refood/domain"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
@@ -179,6 +181,18 @@ export const restoreWeeklyPlan = (id: string, before: Option.Option<unknown>, ba
 /** Undo's restore step for a MealSlot. */
 export const restoreMealSlot = (id: string, before: Option.Option<unknown>, basedOn: AggregateVersion) =>
   restoreRow(slotSql, id, before, basedOn)
+
+/**
+ * Gives a meal the state its food was brought to, and sets `added` aside for it. Runs inside the
+ * caller's transaction, which already holds the slot's lock.
+ */
+export const readySlot = Effect.fnUntraced(function* (id: MealSlotId, state: MealState, added: readonly Reservation[]) {
+  const locked = yield* slotSql.lock(id)
+  const row = yield* slotSql.read(id)
+  const { version } = yield* Effect.orDie(Effect.fromOption(locked, () => new Error("A locked MealSlot is missing")))
+  const current = yield* Schema.decodeUnknownEffect(SlotState)(Option.getOrNull(row))
+  yield* updateState(slotSql, id, version, { ...current, state, reserved: withReserved(current.reserved, added) })
+})
 
 /** What a caller sets on a MealSlot. */
 export interface SlotInput {

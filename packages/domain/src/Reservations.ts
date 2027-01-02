@@ -14,6 +14,7 @@ import {
   type PantryUnitNotConvertible,
   type PantryAmountTooLarge
 } from "./Pantry.ts"
+import type { PrepShopping } from "./MealPrepShopping.ts"
 import { PositiveQuantity } from "./Quantity.ts"
 import { mealLines, planShopping, type RecipeLookup, type RevisionLookup } from "./Planning.ts"
 import type { Ingredient } from "./Recipe.ts"
@@ -69,9 +70,9 @@ const free = (item: PantryItem, holds: readonly Reservation[]): number =>
 export const freePantry = (pantry: readonly PantryItem[], holds: readonly Reservation[]): readonly PantryItem[] =>
   pantry.flatMap((item) => withStock(item, free(item, holds)))
 
-/** One meal being shopped for, with the ingredient lines it still needs. */
+/** A meal being shopped for, or the meals one MealPrep cooks, with the ingredient lines still needed. */
 export interface ShoppedMeal {
-  readonly slotId: MealSlotId
+  readonly slotIds: readonly MealSlotId[]
   readonly lines: readonly Ingredient[]
 }
 
@@ -88,6 +89,36 @@ const ownUse = (item: PantryItem, held: number, meal: ShoppedMeal): number => {
 }
 
 /**
+ * How much of what `meals` hold of an item they use themselves. A meal a MealPrep cooks is shopped
+ * for twice, with it and on its own day, but holds its food once, so each takes from what is left.
+ * Single meals go first, since a MealPrep can also take from its other meals.
+ */
+const ownUses = (item: PantryItem, holds: readonly Hold[], meals: readonly ShoppedMeal[]): number => {
+  const left = new Map<MealSlotId, number>()
+  for (const { amount: reserved, pantryItemId, slotId } of holds) {
+    if (pantryItemId === item.id) {
+      left.set(slotId, (left.get(slotId) ?? 0) + inThousandths(reserved.quantity))
+    }
+  }
+  let uses = 0
+  for (const meal of meals.toSorted((a, b) => a.slotIds.length - b.slotIds.length)) {
+    const held = meal.slotIds.reduce((sum, slotId) => sum + (left.get(slotId) ?? 0), 0)
+    if (held === 0) {
+      continue
+    }
+    let taking = ownUse(item, held, meal)
+    uses += taking
+    for (const slotId of meal.slotIds) {
+      const there = left.get(slotId) ?? 0
+      const taken = Math.min(there, taking)
+      left.set(slotId, there - taken)
+      taking -= taken
+    }
+  }
+  return uses
+}
+
+/**
  * The Pantry a shopping list counts on: what is free, and what the meals being shopped for hold of
  * the food they need themselves.
  */
@@ -95,33 +126,32 @@ export const pantryForMeals = (
   pantry: readonly PantryItem[],
   holds: readonly Hold[],
   meals: readonly ShoppedMeal[]
-): readonly PantryItem[] =>
-  pantry.flatMap((item) => {
-    const own = meals.reduce((sum, meal) => {
-      const held = heldOf(
-        holds.filter((hold) => hold.slotId === meal.slotId),
-        item.id
-      )
-      return held === 0 ? sum : sum + ownUse(item, held, meal)
-    }, 0)
-    return withStock(item, free(item, holds) + own)
-  })
+): readonly PantryItem[] => pantry.flatMap((item) => withStock(item, free(item, holds) + ownUses(item, holds, meals)))
 
 /**
  * What the meals in `slots` need shopped for, and the Pantry as they may draw on it: what is free,
- * and what each holds for itself.
+ * and what each holds for itself. `preps` are the MealPreps bought for with them; `slots` then stand
+ * as those leave them (`afterPreps`).
  */
 export const shopForMeals = (
   slots: readonly MealSlot[],
   recipeOf: RecipeLookup,
   revisionOf: RevisionLookup,
   pantry: readonly PantryItem[],
-  holds: readonly Hold[]
+  holds: readonly Hold[],
+  preps: readonly PrepShopping[] = []
 ) => {
-  const meals = slots.flatMap((slot) =>
-    Option.toArray(mealLines(slot, recipeOf, revisionOf)).map((lines) => ({ slotId: slot.id, lines }))
-  )
-  return { ...planShopping(slots, recipeOf, revisionOf), pantry: pantryForMeals(pantry, holds, meals) }
+  const meals = [
+    ...slots.flatMap((slot) =>
+      Option.toArray(mealLines(slot, recipeOf, revisionOf)).map((lines) => ({ slotIds: [slot.id], lines }))
+    ),
+    ...preps.map(({ lines, states }) => ({ slotIds: [...states.keys()], lines }))
+  ]
+  const alsoNeeded = preps.flatMap(({ lines }) => lines)
+  return {
+    ...planShopping(slots, recipeOf, revisionOf, alsoNeeded),
+    pantry: pantryForMeals(pantry, holds, meals)
+  }
 }
 
 /**

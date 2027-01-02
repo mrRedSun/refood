@@ -122,6 +122,18 @@ _Avoid_: Done, completed, finished
 An amount of a PantryItem set aside for one MealSlot, which no other meal is offered. Eating the meal takes it out of the Pantry.
 _Avoid_: Allocation, hold, booking
 
+**MealPrep**:
+Several dishes cooked on one day for planned meals of the days after it, for the Pantry, or both, as one sequence of steps for one cook. It covers its MealSlots. It is archived once every dish is finished, or when a Member ends it earlier.
+_Avoid_: Batch, prep session, cooking plan
+
+**Finishing a dish**:
+Saying that a dish of a MealPrep is cooked and put away. Its meals become Prepped or Cooked, and its food goes into the Pantry, reserved for them.
+_Avoid_: Completing, checking off
+
+**Extra**:
+Food a MealPrep makes for no planned meal. It goes into the Pantry unreserved.
+_Avoid_: Surplus, leftovers
+
 **ShoppingList**:
 The ingredients a Household needs to buy.
 _Avoid_: Cart, basket, order

@@ -413,6 +413,18 @@ const kitchen = (start: readonly Held[]) => {
   const repositories: Repositories = {
     pantry: pantry.repository,
     products: { proposedPhoto: () => Effect.succeedNone, shownTo: () => Effect.succeed([]) },
+    preps: {
+      create: unused,
+      get: unused,
+      active: Effect.succeed([]),
+      find: unused,
+      change: unused,
+      progress: unused,
+      finish: unused,
+      end: unused,
+      resume: unused,
+      startOver: unused
+    },
     recipes: {
       create: unused,
       revise: unused,

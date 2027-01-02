@@ -11,7 +11,8 @@ const scopeToUndo: Readonly<Record<AggregateKind, McpScope>> = {
   ShoppingList: "plan:write",
   KitchenNote: "kitchen-notes:write",
   Household: "kitchen-notes:write",
-  PantryItem: "plan:write"
+  PantryItem: "plan:write",
+  MealPrep: "plan:write"
 }
 
 export const checkpointTools = Effect.gen(function* () {
