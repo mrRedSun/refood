@@ -70,6 +70,8 @@ export interface Measured {
   /** Answers ended here because the provider stopped sending. */
   readonly stalls: number
   readonly dishes: readonly string[]
+  /** What each shown dish replaces, in the order of `dishes`: the cardIds refood kept. */
+  readonly replaces: readonly (readonly string[])[]
   /** How detailed each dish came out, in the order of `dishes`. */
   readonly methods: readonly { readonly steps: number; readonly tips: number }[]
   /** The shown dishes' steps that use an ingredient, and how many of them name one by reference. */
@@ -176,6 +178,7 @@ export const measure = <R>(
     let saves = 0
     const tools: string[] = []
     const dishes = new Map<string, RecipeContent>()
+    const replaced = new Map<string, readonly string[]>()
     yield* Effect.flatMap(AgentRuntime, (runtime) =>
       Stream.runForEach(
         runtime.run({ viewer: owner, threadId: ChatThreadId.make(randomUUID()), ...question }),
@@ -189,6 +192,7 @@ export const measure = <R>(
               firstCard = Option.orElse(firstCard, () => Option.some(after))
               lastCard = Option.some(after)
               dishes.set(event.id, event.card.content)
+              replaced.set(event.id, event.card.replaces ?? [])
             } else if (event._tag === "ToolFinished") {
               tools.push(`${event.tool}:${event.outcome}`)
             } else if (event._tag === "SuggestionSaved") {
@@ -214,6 +218,7 @@ export const measure = <R>(
       end: (yield* Clock.currentTimeMillis) - started,
       outcome,
       dishes: [...dishes.values()].map((dish) => dish.title),
+      replaces: [...dishes.keys()].map((id) => replaced.get(id) ?? []),
       methods: [...dishes.values()].map((dish) => ({ steps: dish.steps.length, tips: dish.tips?.length ?? 0 })),
       steps: referencesIn([...dishes.values()]),
       textLength: text.length,

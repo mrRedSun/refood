@@ -4,16 +4,18 @@ import {
   dateInWords,
   mondayOf,
   type IsoDate,
+  type ChatCardId,
   type ChatMessage,
   type ChatPhotoId,
   type ChatViewer,
   type HouseholdSnapshot,
   type HouseholdTarget,
-  type Locale
+  type Locale,
+  replacedSuggestions
 } from "@refood/domain"
 import { Option } from "effect"
 import type { Prompt } from "effect/ai"
-import { suggestionDigest } from "./Cards.ts"
+import { replacedDigest, suggestionDigest } from "./Cards.ts"
 import { tapNote } from "./Taps.ts"
 import { pantryBlock } from "./PantryPrompt.ts"
 import { withoutRepetition } from "./Repetition.ts"
@@ -177,10 +179,19 @@ const photographed = (message: ChatMessage): readonly string[] =>
       : []
   )
 
-/** The reply with a note of what its cards showed, so the chef can talk about it again. */
-const said = (message: ChatMessage): string => {
+/**
+ * The reply with a note of the Recipes its cards showed, so the chef can talk about them again. One
+ * that a later suggestion replaced is only named, so that nothing goes on with it.
+ */
+const said = (message: ChatMessage, replaced: ReadonlySet<ChatCardId>): string => {
   const shown = message.cards.flatMap(({ card, id }) =>
-    card._tag === "Suggestion" ? [suggestionDigest(id, card.content, card.savedAs)] : []
+    card._tag !== "Suggestion"
+      ? []
+      : [
+          replaced.has(id)
+            ? replacedDigest(id, card.content, card.savedAs)
+            : suggestionDigest(id, card.content, card.savedAs)
+        ]
   )
   // A reply stored before repetitions were cut must not teach the model to repeat itself.
   const text = message.author === "agent" ? withoutRepetition(clip(message.text, maxHistoryMessage * 3)) : message.text
@@ -218,8 +229,12 @@ const withPhotos = (text: string, photos: readonly PromptPhoto[]): Prompt.Messag
 const photosNote = (count: number): string =>
   count === 0 ? "" : `[This message had ${String(count)} ${count === 1 ? "photo" : "photos"}, not shown again.]`
 
-const historyMessage = (message: ChatMessage, photos: readonly PromptPhoto[]): Prompt.MessageEncoded => {
-  const text = said(message)
+const historyMessage = (
+  message: ChatMessage,
+  photos: readonly PromptPhoto[],
+  replaced: ReadonlySet<ChatCardId>
+): Prompt.MessageEncoded => {
+  const text = said(message, replaced)
   const content = message.holdsImported ? quoteImported(text) : text
   if (message.author === "member") {
     const note = photos.length === 0 ? photosNote(message.photos.length) : ""
@@ -238,13 +253,15 @@ const historyMessages = (
   history: readonly ChatMessage[],
   carrier: number,
   photos: readonly PromptPhoto[]
-): readonly Prompt.MessageEncoded[] =>
-  history.flatMap((message, index) => {
-    const shown = historyMessage(message, index === carrier ? photos : [])
+): readonly Prompt.MessageEncoded[] => {
+  const replaced = replacedSuggestions(history.flatMap((message) => message.cards))
+  return history.flatMap((message, index) => {
+    const shown = historyMessage(message, index === carrier ? photos : [], replaced)
     return message.author === "member" && history[index + 1]?.author !== "agent"
       ? [shown, { role: "assistant", content: unanswered } as const]
       : [shown]
   })
+}
 
 /**
  * Builds a turn's prompt, and marks the turn when anything in it came from outside the Household.

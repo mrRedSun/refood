@@ -137,14 +137,16 @@ export type ProposedAction = typeof ProposedAction.Type
  *
  * - `Suggestion` is a Recipe the chef proposes, saved nowhere until a Member saves it by its card's
  *   id. `savedAs` is set by refood when it reads the thread, never by the model, and is none again
- *   once that save is undone.
+ *   once that save is undone. `replaces` names the earlier suggestions of the same thread that this
+ *   one takes the place of, as refood checked them; absent when it replaces none, and on older cards.
  * - `Recipe` is a saved one.
  */
 export const ToolCard = Schema.TaggedUnion({
   Suggestion: {
     content: RecipeContent,
     photo: Schema.OptionFromNullOr(RecipeImage),
-    savedAs: Schema.OptionFromNullOr(RecipeId)
+    savedAs: Schema.OptionFromNullOr(RecipeId),
+    replaces: Schema.optionalKey(Schema.Array(ChatCardId))
   },
   Recipe: {
     recipeId: RecipeId,
@@ -209,6 +211,10 @@ export type ToolCard = typeof ToolCard.Type
 /** A card in a thread, under the id it is replaced under and a suggestion is saved by. */
 export const ChatCard = Schema.Struct({ id: ChatCardId, card: ToolCard })
 export type ChatCard = typeof ChatCard.Type
+
+/** The suggestions among `cards` that a later suggestion replaced. */
+export const replacedSuggestions = (cards: Iterable<ChatCard>): ReadonlySet<ChatCardId> =>
+  new Set([...cards].flatMap(({ card }) => (card._tag === "Suggestion" ? (card.replaces ?? []) : [])))
 
 /** Silpo's names of the products that cards have shown or named. */
 export const productTitles = (cards: readonly ChatCard[]): ReadonlyMap<SilpoProductId, string> =>

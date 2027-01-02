@@ -1,4 +1,4 @@
-import { dateInWords, drawnCards } from "@refood/domain"
+import { dateInWords, drawnCards, replacedSuggestions } from "@refood/domain"
 import {
   AssistantMessage,
   Button,
@@ -13,7 +13,7 @@ import {
 } from "@refood/ui"
 import { Option } from "effect"
 import { motion } from "motion/react"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { UndoableCard } from "../undo/UndoableCard.tsx"
 import { ChefAtWork } from "./ChefAtWork.tsx"
@@ -25,7 +25,7 @@ import { KitchenNoteCard } from "./cards/KitchenNoteCard.tsx"
 import { PantryCard } from "./cards/PantryCard.tsx"
 import { PhotoPantryCard } from "./cards/PhotoPantryCard.tsx"
 import { ProductsCard } from "./cards/ProductsCard.tsx"
-import { ChatRecipeCard, WritingCard } from "./cards/RecipeCard.tsx"
+import { ChatRecipeCard, ReplacedSuggestion, WritingCard } from "./cards/RecipeCard.tsx"
 import { RecipeListCard } from "./cards/RecipeListCard.tsx"
 import { ShoppingListCard } from "./cards/ShoppingListCard.tsx"
 import { WeeklyPlanCard } from "./cards/WeeklyPlanCard.tsx"
@@ -121,7 +121,12 @@ export const TurnView = ({
   readonly latest: boolean
 }) => {
   const { t } = useI18n()
-  const { undo, reload, streaming } = useChatSession()
+  const { undo, reload, streaming, conversation } = useChatSession()
+  // A suggestion the chef replaced later in the chat steps back.
+  const replaced = useMemo(
+    () => replacedSuggestions(conversation.flatMap((entry) => (entry._tag === "Agent" ? entry.turn.cards : []))),
+    [conversation]
+  )
   // Reloading replaces the conversation with what was saved, which holds no Undo of a turn that broke off.
   const reloadable =
     turn.status._tag === "Failed" &&
@@ -159,16 +164,24 @@ export const TurnView = ({
                 const { card, id } = drawn
                 switch (card._tag) {
                   case "Suggestion":
-                  case "Recipe":
-                    return (
+                  case "Recipe": {
+                    const saved = Option.fromUndefinedOr(turn.cardWrites.find((write) => write.cardId === id)?.recorded)
+                    const stepsBack = card._tag === "Suggestion" && replaced.has(id)
+                    // One that was saved stays as it is, and says that a newer version exists.
+                    const unsaved = card._tag === "Recipe" ? false : Option.isNone(card.savedAs) && Option.isNone(saved)
+                    return stepsBack && unsaved ? (
+                      <ReplacedSuggestion key={id} turnKey={turnKey} cardId={id} card={card} saved={saved} />
+                    ) : (
                       <ChatRecipeCard
                         key={id}
                         turnKey={turnKey}
                         cardId={id}
                         card={card}
-                        saved={Option.fromUndefinedOr(turn.cardWrites.find((write) => write.cardId === id)?.recorded)}
+                        saved={saved}
+                        newer={stepsBack}
                       />
                     )
+                  }
                   case "ImportJob":
                     return <ImportJobCard key={id} jobId={card.jobId} />
                   case "RecipeList":

@@ -1,4 +1,12 @@
-import { ingredientKey, isKitchenUnit, toKitchenAmount, Amount, type Unit } from "@refood/domain"
+import {
+  ingredientKey,
+  isKitchenUnit,
+  toKitchenAmount,
+  Amount,
+  type RecipeContent,
+  type StepUse,
+  type Unit
+} from "@refood/domain"
 import { Option, Predicate, Schema } from "effect"
 
 // What a model writes a little differently from the schema, but whose meaning our own rules settle,
@@ -164,4 +172,121 @@ export const settled = (listed: number | undefined, unit: string, uses: readonly
   return total === undefined || Math.abs(total - sum) <= slack(total, unit)
     ? { total: sum, uses: stated, repeats: false }
     : { total, uses: stated, repeats: false }
+}
+
+/** A Recipe as far as these repairs read it. */
+type Method = Pick<RecipeContent, "locale" | "ingredients" | "steps">
+
+/** Words that make a mention only a part of its ingredient, so the amount is not known. */
+const partWords =
+  /^(?:half|halves|rest|remaining|remainder|some|part|portion|половин\p{L}*|решт\p{L}*|залишок|залишк\p{L}*|частин\p{L}*|трохи)$/u
+
+const wordsOf = (text: string): readonly string[] =>
+  text
+    .toLowerCase()
+    .replace(/[’ʼ`]/gu, "'")
+    .match(/[\p{L}'-]+/gu) ?? []
+
+/** Ukrainian endings, after the stem: a case or the number of a noun, or an adjective's. */
+const ukEnding = /^[аеєиіїоуюяьймвхг]{0,3}$/u
+
+/**
+ * Whether a sentence's word is a name's word as a cook writes it: the same word, in English its
+ * plural or singular, in Ukrainian another ending on a stem of at least three letters.
+ */
+const sameWord = (locale: string, named: string, written: string): boolean => {
+  if (named === written) {
+    return true
+  }
+  if (locale === "uk") {
+    const stem = named.replace(/[аеєиіїоуюяьй]{1,2}$/u, "")
+    return stem.length >= 3 && written.startsWith(stem) && ukEnding.test(written.slice(stem.length))
+  }
+  const plural = (one: string, more: string) =>
+    more === `${one}s` || more === `${one}es` || (one.endsWith("y") && more === `${one.slice(0, -1)}ies`)
+  return plural(named, written) || plural(written, named)
+}
+
+/** Where a name stands in a sentence's words, as the positions of its first and its last word. */
+const standsAt = (locale: string, name: readonly string[], words: readonly string[]) =>
+  words.flatMap((_, start) =>
+    name.length > 0 && name.every((word, at) => sameWord(locale, word, words[start + at] ?? ""))
+      ? [{ start, end: start + name.length - 1 }]
+      : []
+  )
+
+/**
+ * The content with a use added for each ingredient that no step uses but the plain words of exactly
+ * one step name, with its whole listed amount. A name read inside a longer listed name ("butter"
+ * in "peanut butter") does not count, nor one that follows words for a part of it ("half the
+ * butter"), nor an optional one: those stay for the chef's standard to refuse or allow.
+ */
+export const usesNamedInSteps = <C extends Method>(content: C): C => {
+  const used = new Set(content.steps.flatMap((step) => (step.uses ?? []).map((use) => use.ingredient)))
+  const names = content.ingredients.map((ingredient) => wordsOf(ingredient.name))
+  const stepWords = content.steps.map((step) => wordsOf(step.text.replace(/\{\{[^{}]*\}\}/gu, " ")))
+  const found = stepWords.map((words) => names.map((name) => standsAt(content.locale, name, words)))
+  const added = content.steps.map((): StepUse[] => [])
+  for (const [index, ingredient] of content.ingredients.entries()) {
+    if (used.has(index) || ingredient.optional === true || Option.isNone(ingredient.amount)) {
+      continue
+    }
+    const naming = found.flatMap((inStep, step) => {
+      const own = (inStep[index] ?? []).filter(
+        ({ start, end }) =>
+          !inStep.some(
+            (others, other) =>
+              other !== index &&
+              (names[other]?.length ?? 0) > (names[index]?.length ?? 0) &&
+              others.some((longer) => longer.start <= start && longer.end >= end)
+          )
+      )
+      return own.length === 0 ? [] : [{ step, own }]
+    })
+    const [only, ...more] = naming
+    const words = only === undefined ? [] : (stepWords[only.step] ?? [])
+    const partly = only?.own.some(({ start }) =>
+      words.slice(Math.max(0, start - 3), start).some((word) => partWords.test(word))
+    )
+    if (only !== undefined && more.length === 0 && partly !== true) {
+      added[only.step]?.push({ ingredient: index, amount: ingredient.amount.value })
+    }
+  }
+  if (added.every((uses) => uses.length === 0)) {
+    return content
+  }
+  const steps = content.steps.map((step, index) => {
+    const more = added[index] ?? []
+    return more.length === 0 ? step : { ...step, uses: [...(step.uses ?? []), ...more] }
+  })
+  return { ...content, steps }
+}
+
+/**
+ * The content with an ingredient that exactly one step uses given the list's amount at that step,
+ * when the two differ in the same unit: the list is what is shopped for and the card shows. Not when
+ * the step's words take only a part of it, since then the list may mean more than goes in there.
+ */
+export const soleUsesSettled = <C extends Method>(content: C): C => {
+  const steps = content.steps.map((step) => {
+    const uses = (step.uses ?? []).map((use) => {
+      const listed = content.ingredients[use.ingredient]?.amount ?? Option.none()
+      const sole =
+        content.steps.flatMap((other) => other.uses ?? []).filter((other) => other.ingredient === use.ingredient)
+          .length === 1
+      const partly = wordsOf(step.text).some((word) => partWords.test(word))
+      if (
+        !sole ||
+        partly ||
+        Option.isNone(listed) ||
+        use.amount?.unit !== listed.value.unit ||
+        use.amount.quantity === listed.value.quantity
+      ) {
+        return use
+      }
+      return { ...use, amount: listed.value }
+    })
+    return uses.every((use, index) => use === step.uses?.[index]) ? step : { ...step, uses }
+  })
+  return steps.every((step, index) => step === content.steps[index]) ? content : { ...content, steps }
 }

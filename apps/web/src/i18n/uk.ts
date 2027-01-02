@@ -404,6 +404,11 @@ export const uk: Dictionary = {
     },
     showAll: (count) => `Показати всі ${formatNumber("uk", count)}`,
     showFewer: "Згорнути",
+    replaced: {
+      label: "Замінено",
+      show: (title) => `${title}, замінено. Показати знову`,
+      newer: "Нижче шеф запропонував новішу версію цієї страви."
+    },
     recipes: {
       title: (count) =>
         count === 0

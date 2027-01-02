@@ -91,7 +91,15 @@ import {
   proposePantryToolName,
   readPantryProposal
 } from "./PantryPhotoTool.ts"
-import { dishFrom, linkedSave, readSuggestion, type Refusal, suggestTool, suggestToolName } from "./Suggestion.ts"
+import {
+  dishFrom,
+  linkedSave,
+  readSuggestion,
+  type Refusal,
+  replacesOf,
+  suggestTool,
+  suggestToolName
+} from "./Suggestion.ts"
 
 export interface TurnLimits {
   /** The most model calls in one turn. */
@@ -511,8 +519,22 @@ export class AgentRuntime extends Context.Service<
                   Effect.gen(function* () {
                     shows()
                     state.cards.acted()
+                    // Only this thread's suggestions, earlier or of this turn, can step back.
+                    const known = new Map(
+                      [...history.flatMap((stored) => stored.cards), ...state.cards.all()].flatMap(({ card, id }) =>
+                        card._tag === "Suggestion" ? [[String(id), id] as const] : []
+                      )
+                    )
+                    const replaces = [...new Set(replacesOf(input))].flatMap((cardId) =>
+                      Option.toArray(Option.fromUndefinedOr(known.get(cardId)))
+                    )
                     const { id } = yield* show(
-                      ToolCard.cases.Suggestion.make({ content, photo: Option.none(), savedAs: Option.none() }),
+                      ToolCard.cases.Suggestion.make({
+                        content,
+                        photo: Option.none(),
+                        savedAs: Option.none(),
+                        ...(replaces.length === 0 ? {} : { replaces })
+                      }),
                       placeholders.fill(callId)
                     )
                     yield* lookUp(
@@ -528,7 +550,7 @@ export class AgentRuntime extends Context.Service<
                     )
                     return {
                       outcome: "succeeded",
-                      result: `Shown to the Member as a card with cardId "${id}". It is not saved: save_suggestion with that cardId saves it. Do not repeat the Recipe in your text.`,
+                      result: `Shown to the Member as a card with cardId "${id}".${replaces.length === 0 ? "" : ` It replaces ${String(replaces.length)} earlier ${replaces.length === 1 ? "card" : "cards"}, which step back.`} It is not saved: save_suggestion with that cardId saves it. Do not repeat the Recipe in your text.`,
                       refusedByChecks: false
                     } as const
                   })
