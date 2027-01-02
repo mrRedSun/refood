@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "better",
+    "borshch-logo",
+    "refood has its own logo, a bowl of borshch. An installed app can take a few days to show it.",
+    "refood має власний логотип, тарілку борщу. Встановлений застосунок може показати його лише за кілька днів."
+  ),
+  note(
+    "2027-01-02",
     "fixed",
     "air-fryer-steps",
     "Steps cooked in an air fryer now say air fryer and its temperature, not oven.",

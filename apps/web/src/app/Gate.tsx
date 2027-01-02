@@ -1,4 +1,4 @@
-import { Button, CloudOff, RotateCcw } from "@refood/ui"
+import { Button, CloudOff, Logo, RotateCcw } from "@refood/ui"
 import { useRouterState } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { EmptyState } from "../components/EmptyState.tsx"
@@ -38,7 +38,10 @@ export const SignInScreen = () => {
   return (
     <FullScreen>
       <div className="flex flex-1 flex-col justify-center gap-3">
-        <h1 className="text-display text-text">{t.appName}</h1>
+        <h1 className="flex items-center gap-3 text-display text-text">
+          <Logo className="size-12" />
+          {t.appName}
+        </h1>
         <p className="max-w-sm text-body text-text-muted">{t.signIn.tagline}</p>
       </div>
       {form}
@@ -56,7 +59,10 @@ export const Gate = ({ children }: { readonly children: ReactNode }) => {
     case "Checking": {
       const wait = (
         <div className="flex flex-1 items-center justify-center" role="status">
-          <span className="text-title text-text-muted">{t.appName}</span>
+          <span className="flex items-center gap-2.5 text-title text-text-muted">
+            <Logo className="size-9" />
+            {t.appName}
+          </span>
           <span className="sr-only">{t.signIn.checking}</span>
         </div>
       )

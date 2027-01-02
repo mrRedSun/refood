@@ -349,6 +349,18 @@ export const glassPairs: readonly GlassPairs[] = [
  */
 export const dishColors = ["#7d1d3c", "#2c6a3f", "#8a4a10", "#1f5c6b", "#5b3a7e", "#99331f"] as const
 
+/**
+ * The colours of refood's logo, a bowl of borshch in half a beet on a dark tile. They are the same in
+ * every theme: the tile carries the mark, so it reads on any page.
+ */
+export const logoColors = {
+  tile: "#16201a",
+  bowl: "#c22f6d",
+  soup: "#e5487f",
+  cream: "#fffaf0",
+  leaf: "#7fd0a0"
+} as const
+
 /** What is laid over a photo, the same in every theme: the photo decides, not the page. */
 export const photoColors = {
   /** Text and icons on the photo. */

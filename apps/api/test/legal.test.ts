@@ -1,5 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Option } from "effect"
+import { readFileSync } from "node:fs"
+import { logoMark } from "../src/http/Html.ts"
 import { resolveLegalLocale } from "../src/http/Legal.ts"
 import { emptyState } from "./support/Fakes.ts"
 import { appOrigin, makeTestApp } from "./support/TestApp.ts"
@@ -15,7 +17,25 @@ describe("resolveLegalLocale", () => {
   })
 })
 
+/** What an SVG draws, without its own element and attributes. */
+const drawing = (svg: string): string => svg.replace(/^<svg[^>]*>/u, "").replace(/<\/svg>\s*$/u, "")
+
 describe("public legal pages", () => {
+  it("draw the web app's logo", () => {
+    const icon = readFileSync(new URL("../../web/public/icon.svg", import.meta.url), "utf8")
+    assert.strictEqual(drawing(logoMark), drawing(icon))
+  })
+
+  it.effect("show the logo beside the name", () =>
+    Effect.gen(function* () {
+      const app = yield* makeTestApp(emptyState())
+      for (const path of ["/privacy", "/terms"] as const) {
+        const response = yield* app.request("GET", path, { origin: null })
+        assert.include(yield* Effect.promise(() => response.text()), `<a class="brand" href="/">${logoMark}refood</a>`)
+      }
+    })
+  )
+
   it.effect("serve /privacy and /terms without authentication with security headers", () =>
     Effect.gen(function* () {
       const app = yield* makeTestApp(emptyState())

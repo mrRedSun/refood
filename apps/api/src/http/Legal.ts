@@ -3,7 +3,7 @@ import { Effect, Layer, Option } from "effect"
 import { HttpRouter, type HttpServerRequest, type HttpServerResponse } from "effect/http"
 import { localeFromAcceptLanguage } from "../oidc/Flow.ts"
 import { ApiSettings, type LegalSettings } from "../Settings.ts"
-import { escapeHtml, htmlPage } from "./Html.ts"
+import { escapeHtml, htmlPage, logoMark } from "./Html.ts"
 
 interface LegalSection {
   readonly heading: string
@@ -256,7 +256,7 @@ const renderLegalPage = (
   legal: LegalSettings
 ): HttpServerResponse.HttpServerResponse => {
   const otherLocale: Locale = locale === "en" ? "uk" : "en"
-  const body = `<nav class="topbar" aria-label="refood"><a class="brand" href="/">refood</a><a href="${path}?lang=${otherLocale}" hreflang="${otherLocale}">${escapeHtml(doc.switchLabel)}</a></nav>
+  const body = `<nav class="topbar" aria-label="refood"><a class="brand" href="/">${logoMark}refood</a><a href="${path}?lang=${otherLocale}" hreflang="${otherLocale}">${escapeHtml(doc.switchLabel)}</a></nav>
 <h1>${escapeHtml(doc.title)}</h1>
 ${renderOperator(doc, legal)}
 <p>${escapeHtml(doc.intro)}</p>
