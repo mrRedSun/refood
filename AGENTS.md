@@ -17,7 +17,7 @@ Skills in [`.agents/skills/`](.agents/skills/) (`.claude/skills` is a symlink to
 ## Commands
 
 - Node 24 and pnpm, with both versions pinned in the root `package.json`.
-- `pnpm check` is the single gate: format, strict typecheck, type-aware lint with zero warnings, and tests. CI runs the same command. Run it before every push, and resolve findings in the code.
+- `pnpm check` is the single gate: format, strict typecheck, type-aware lint with zero warnings, and tests. CI runs the same parts, at once in separate jobs, under a check of the same name. Run it before every push, and resolve findings in the code.
 
 ## Workflow
 
