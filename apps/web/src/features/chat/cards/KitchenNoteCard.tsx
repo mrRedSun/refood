@@ -1,6 +1,7 @@
 import type { ToolCard } from "@refood/domain"
 import { cx } from "@refood/ui"
 import { Link } from "@tanstack/react-router"
+import { kitchenNotesPath } from "../../../app/tabs.ts"
 import { useState } from "react"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { actionStyle, CardSection, Nothing } from "./Section.tsx"
@@ -10,7 +11,7 @@ type Card = Extract<ToolCard, { readonly _tag: "KitchenNote" }>
 /** A note past this is folded, so that it does not push the conversation away. */
 const long = 320
 
-/** The KitchenNote in the words it was kept in, with the way to all of them in Profile. */
+/** The KitchenNote in the words it was kept in, with the way to all of them on their page. */
 export const KitchenNoteCard = ({ card }: { readonly card: Card }) => {
   const { t } = useI18n()
   const words = t.chatCards.note
@@ -38,7 +39,7 @@ export const KitchenNoteCard = ({ card }: { readonly card: Card }) => {
           {open ? t.chatCards.showFewer : words.whole}
         </button>
       ) : null}
-      <Link to="/profile" className={cx(actionStyle, "self-start")}>
+      <Link to={kitchenNotesPath} className={cx(actionStyle, "self-start")}>
         {words.all}
       </Link>
     </CardSection>
