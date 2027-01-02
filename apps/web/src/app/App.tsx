@@ -9,6 +9,7 @@ import { noPushDevice, type PushDevice } from "../features/notifications/device.
 import { PushDeviceProvider } from "../features/notifications/NotificationsContext.tsx"
 import { BuildProvider, noBuild, type RunningBuild } from "../features/whatsNew/BuildContext.tsx"
 import { RecipeTimersProvider } from "../features/recipes/parts/timers.tsx"
+import { TimerReportsProvider } from "../features/timerReports/TimerReports.tsx"
 import { I18nProvider } from "../i18n/I18n.tsx"
 import { browserLocale, resolveLocale } from "../i18n/locale.ts"
 import { LayoutProvider } from "./layout.tsx"
@@ -51,15 +52,17 @@ export const App = ({ run, router, store, install = noInstall, build = noBuild, 
         <SessionProvider>
           <Localized>
             <LayoutProvider>
-              <RecipeTimersProvider>
-                <InstallProvider value={install}>
-                  <BuildProvider value={build}>
-                    <PushDeviceProvider value={push}>
-                      <RouterProvider router={router} />
-                    </PushDeviceProvider>
-                  </BuildProvider>
-                </InstallProvider>
-              </RecipeTimersProvider>
+              <TimerReportsProvider>
+                <RecipeTimersProvider>
+                  <InstallProvider value={install}>
+                    <BuildProvider value={build}>
+                      <PushDeviceProvider value={push}>
+                        <RouterProvider router={router} />
+                      </PushDeviceProvider>
+                    </BuildProvider>
+                  </InstallProvider>
+                </RecipeTimersProvider>
+              </TimerReportsProvider>
             </LayoutProvider>
           </Localized>
         </SessionProvider>

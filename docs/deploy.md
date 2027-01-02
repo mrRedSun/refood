@@ -74,7 +74,7 @@ Set `REFOOD_FETCH_DENY` to the host's own public addresses as well, so that a li
 
 ### Notifications (optional)
 
-With a key of its own, the api tells Members on their phone or computer that the chef's answer is ready. Make the key once, in the directory of `.env`. The command appends the setting to the file and prints nothing:
+With a key of its own, the api tells Members on their phone or computer that the chef's answer is ready or that a cooking timer ended. Make the key once, in the directory of `.env`. The command appends the setting to the file and prints nothing:
 
 ```sh
 docker run --rm node:24-slim node -p '"\nREFOOD_PUSH_PRIVATE_KEY=" + crypto.generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ format: "jwk" }).d' >> .env

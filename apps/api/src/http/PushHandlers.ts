@@ -1,10 +1,11 @@
-import { PushSubscriptionRepository } from "@refood/db"
+import { CookingTimerRepository, PushSubscriptionRepository } from "@refood/db"
 import { CurrentMember, isPushServiceAddress, PushSubscriptionRefused, RefoodApi } from "@refood/domain"
 import { Effect, Option } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { AnswersSeen } from "../push/AnswersSeen.ts"
 import { PushSender } from "../push/PushSender.ts"
+import { TimersRung } from "../push/TimersRung.ts"
 import { hashToken } from "../Tokens.ts"
 import { readCookie, sessionCookieName } from "./Cookies.ts"
 
@@ -19,7 +20,9 @@ export const PushHandlers = HttpApiBuilder.group(
   Effect.fn(function* (handlers) {
     const push = yield* PushSender
     const seen = yield* AnswersSeen
+    const rung = yield* TimersRung
     const subscriptions = yield* PushSubscriptionRepository
+    const timers = yield* CookingTimerRepository
 
     const ofSession = (change: (hash: string) => Effect.Effect<void>) =>
       Effect.flatMap(sessionHash, (hash) => (Option.isSome(hash) ? change(hash.value) : Effect.void)).pipe(
@@ -42,6 +45,12 @@ export const PushHandlers = HttpApiBuilder.group(
           yield* seen.confirm(id, payload.threadId)
           return done
         })
+      )
+      .handle("reportTimers", ({ payload }) =>
+        push.availability._tag === "Off" ? Effect.succeed(done) : ofSession((hash) => timers.report(hash, payload))
+      )
+      .handle("timerRang", ({ payload }) =>
+        Effect.flatMap(CurrentMember, ({ id }) => ofSession((hash) => rung.confirm(id, hash, payload)))
       )
   })
 )

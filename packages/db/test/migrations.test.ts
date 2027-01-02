@@ -14,6 +14,11 @@ const ids = {
   otherPlan: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a55"
 }
 
+const dropCookingTimers = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`DROP TABLE browser_timers, timer_reports, meal_prep_timers`
+})
+
 /** Takes 0023 and what follows it back, for a test that runs the migrations again from before it. */
 const dropMealPreps = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
@@ -21,6 +26,7 @@ const dropMealPreps = Effect.gen(function* () {
   yield* sql`DROP FUNCTION meal_prep_revisions_append_only`
   yield* sql`ALTER TABLE chat_messages DROP COLUMN message_id`
   yield* sql`DROP TABLE push_subscriptions`
+  yield* dropCookingTimers
 })
 
 describe.skipIf(!hasTestDatabase)("migrations", () => {
@@ -37,6 +43,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           rows.map((row) => row.table_name),
           [
             "agent_checkpoints",
+            "browser_timers",
             "chat_cards",
             "chat_messages",
             "chat_photos",
@@ -58,6 +65,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
             "mcp_grants",
             "mcp_tokens",
             "meal_prep_revisions",
+            "meal_prep_timers",
             "meal_preps",
             "meal_slots",
             "media",
@@ -81,6 +89,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
             "silpo_connections",
             "telegram_link_tokens",
             "telegram_links",
+            "timer_reports",
             "weekly_plans"
           ]
         )
@@ -170,7 +179,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [22, "meal_states"],
           [23, "meal_preps"],
           [24, "chat_message_ids"],
-          [25, "push_subscriptions"]
+          [25, "push_subscriptions"],
+          [26, "cooking_timers"]
         ])
       })
     )
@@ -232,7 +242,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [22, "meal_states"],
           [23, "meal_preps"],
           [24, "chat_message_ids"],
-          [25, "push_subscriptions"]
+          [25, "push_subscriptions"],
+          [26, "cooking_timers"]
         ])
         const origins = yield* sql<{ id: string; origin: string | null }>`
           SELECT id, origin FROM recipe_revisions WHERE id IN (${saved.revision}, ${ids.revision}) ORDER BY id
@@ -272,7 +283,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [22, "meal_states"],
           [23, "meal_preps"],
           [24, "chat_message_ids"],
-          [25, "push_subscriptions"]
+          [25, "push_subscriptions"],
+          [26, "cooking_timers"]
         ])
         const rows = yield* sql<{ day: number; meal: string; servings: number; version: number; everyone: boolean }>`
           SELECT day, meal, servings, version, eaten_by IS NULL AS everyone FROM meal_slots WHERE id = ${slot}
@@ -307,7 +319,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [22, "meal_states"],
           [23, "meal_preps"],
           [24, "chat_message_ids"],
-          [25, "push_subscriptions"]
+          [25, "push_subscriptions"],
+          [26, "cooking_timers"]
         ])
         assert.deepStrictEqual(
           yield* sql`SELECT day, meal, servings, version, state, eaten, reserved FROM meal_slots WHERE id = ${slot}`,
@@ -353,7 +366,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [22, "meal_states"],
           [23, "meal_preps"],
           [24, "chat_message_ids"],
-          [25, "push_subscriptions"]
+          [25, "push_subscriptions"],
+          [26, "cooking_timers"]
         ])
 
         assert.deepStrictEqual(yield* everything, before)
@@ -393,7 +407,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         assert.deepStrictEqual(yield* migrate, [
           [23, "meal_preps"],
           [24, "chat_message_ids"],
-          [25, "push_subscriptions"]
+          [25, "push_subscriptions"],
+          [26, "cooking_timers"]
         ])
         assert.deepStrictEqual(yield* everything, before)
 
@@ -427,6 +442,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
         yield* sql`DROP TABLE push_subscriptions`
+        yield* dropCookingTimers
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 25`
         yield* sql`
           INSERT INTO member_sessions (token_hash, member_id, expires_at)
@@ -439,7 +455,10 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         )
         const before = yield* everything
         assert.isTrue(before.every((rows) => rows.length > 0))
-        assert.deepStrictEqual(yield* migrate, [[25, "push_subscriptions"]])
+        assert.deepStrictEqual(yield* migrate, [
+          [25, "push_subscriptions"],
+          [26, "cooking_timers"]
+        ])
         assert.deepStrictEqual(yield* everything, before)
 
         const subscribing = (endpoint: string) => sql`
@@ -451,6 +470,34 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         // As the release before this one ends a session, which knows nothing of subscriptions.
         yield* sql`DELETE FROM member_sessions WHERE token_hash = 'kept'`
         assert.deepStrictEqual(yield* sql`SELECT 1 FROM push_subscriptions`, [])
+      })
+    )
+
+    it.effect("add cooking timers to a database with data, and the release before goes on as it did", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* dropCookingTimers
+        yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 26`
+        yield* sql`
+          INSERT INTO member_sessions (token_hash, member_id, expires_at)
+          VALUES ('cooks', ${ids.member}, '2099-01-01')
+        `
+        const everything = Effect.all(
+          ["households", "members", "member_sessions", "meal_preps", "meal_prep_revisions"].map((table) =>
+            sql.unsafe<{ row: string }>(`SELECT t::text AS row FROM ${table} t ORDER BY 1`)
+          )
+        )
+        const before = yield* everything
+        assert.isTrue(before.every((rows) => rows.length > 0))
+        assert.deepStrictEqual(yield* migrate, [[26, "cooking_timers"]])
+        assert.deepStrictEqual(yield* everything, before)
+
+        yield* sql`INSERT INTO timer_reports VALUES ('cooks', 'cooking', 1, now())`
+        yield* sql`INSERT INTO browser_timers VALUES ('cooks', 'cooking', '0:0', now(), now(), 'Stir', 'Soup', '/')`
+        yield* sql`INSERT INTO meal_prep_timers SELECT id, now(), ${ids.member} FROM meal_preps`
+        // As the release before this one ends a session, knowing nothing of timers.
+        yield* sql`DELETE FROM member_sessions WHERE token_hash = 'cooks'`
+        assert.deepStrictEqual(yield* sql`SELECT 1 FROM timer_reports UNION ALL SELECT 1 FROM browser_timers`, [])
       })
     )
 

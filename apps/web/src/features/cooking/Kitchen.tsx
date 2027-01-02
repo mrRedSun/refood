@@ -12,8 +12,10 @@ import {
   useSyncExternalStore,
   type ReactNode
 } from "react"
+import { usePlace } from "../timerReports/TimerReports.tsx"
 import { createChime, type Chime } from "./chime.ts"
 import { createKitchenStore, type KitchenStore } from "./kitchenStore.ts"
+import { heldByCooking } from "./model/held.ts"
 import { expired, type InProgress } from "./model/kitchen.ts"
 import { newlyDone } from "./model/session.ts"
 
@@ -57,7 +59,12 @@ export const KitchenProvider = ({
   const [store] = useState(() => createKitchenStore(member, now))
   const [bell] = useState(chime)
   const [rung, setRung] = useState<readonly Rung[]>([])
-  const counting = isCounting(useSyncExternalStore(store.subscribe, store.current))
+  const underway = useSyncExternalStore(store.subscribe, store.current)
+  const counting = isCounting(underway)
+  usePlace(
+    "cooking",
+    useMemo(() => heldByCooking(underway), [underway])
+  )
 
   useEffect(
     () => () => {

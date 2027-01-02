@@ -12,6 +12,9 @@ export const stepDurations = (step: RecipeStep): readonly number[] => {
   })
 }
 
+/** What to do when a timer of the step ends: how to tell it is done, else what the step is. */
+export const cueOf = (step: RecipeStep): string => step.doneWhen ?? step.title ?? stepWords(step)
+
 export interface SessionTimer {
   /** `step:index`, one per duration of a step. */
   readonly id: string

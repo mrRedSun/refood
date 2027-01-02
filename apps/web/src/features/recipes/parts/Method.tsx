@@ -4,6 +4,7 @@ import { Option } from "effect"
 import { Fragment, type ReactNode } from "react"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { findDurations, splitDuration } from "../../cooking/model/duration.ts"
+import { cueOf } from "../../cooking/model/session.ts"
 import { formatAmount } from "../model/amounts.ts"
 import { heatText } from "../model/heat.ts"
 import { stepsStateAmounts } from "../model/linking.ts"
@@ -228,8 +229,18 @@ export const StepNotes = ({ step, lang }: { readonly step: RecipeStep; readonly 
 }
 
 /** A step's time, which starts its timer in place. */
-const StepClock = ({ timerKey, seconds }: { readonly timerKey: string; readonly seconds: number }) => {
-  const timer = useRecipeTimer(timerKey, seconds)
+const StepClock = ({
+  timerKey,
+  seconds,
+  step,
+  dish
+}: {
+  readonly timerKey: string
+  readonly seconds: number
+  readonly step: RecipeStep
+  readonly dish: string
+}) => {
+  const timer = useRecipeTimer(timerKey, seconds, { cue: cueOf(step), dish })
   const labels = useTimerLabels()
   const length = useStepLength()
   return (
@@ -315,7 +326,14 @@ export const MethodList = ({
               className="text-step"
               clock={Option.match(step.timerSeconds, {
                 onNone: () => null,
-                onSome: (seconds) => <StepClock timerKey={stepTimerKey(timerKey, position)} seconds={seconds} />
+                onSome: (seconds) => (
+                  <StepClock
+                    timerKey={stepTimerKey(timerKey, position)}
+                    seconds={seconds}
+                    step={step}
+                    dish={content.title}
+                  />
+                )
               })}
             />
             <HeatLine step={step} />

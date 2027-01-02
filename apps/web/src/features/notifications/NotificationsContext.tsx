@@ -20,6 +20,7 @@ import { useNotices } from "../../app/Notices.tsx"
 import { tabPaths } from "../../app/tabs.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { useChatSession } from "../chat/ChatSession.tsx"
+import { useTimerReporter } from "../timerReports/TimerReports.tsx"
 import { noPushDevice, type PushDevice } from "./device.ts"
 import { notificationsOf, type Notifications, type Remembered } from "./model/notifications.ts"
 import { nothing, watchChat, type ChatAtHand, type Watch } from "./model/watch.ts"
@@ -195,6 +196,9 @@ export const NotificationsProvider = ({
     },
     [state, device, subscribe, remember, member, notify, t, inOrder, run]
   )
+
+  // Out of reach, the server may still send some, so the timers wait to be told.
+  useTimerReporter(member, read._tag === "Failed" || (read._tag === "Ready" && read.value._tag === "On"))
 
   const silent = read._tag === "Ready" && read.value._tag === "Off"
   const left = useAnswerWatch(

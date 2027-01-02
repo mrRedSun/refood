@@ -20,6 +20,7 @@ import {
   ChatThreadStoreLive,
   ChefModelRepositoryLive,
   ChefModelSourceLive,
+  CookingTimerRepositoryLive,
   DatabaseLive,
   HouseholdContextSourceLive,
   HouseholdRepositoryLive,
@@ -71,6 +72,8 @@ import { TranslationLimiter } from "./TranslationLimiter.ts"
 import { answerNoticesWith } from "./push/AnswerNotices.ts"
 import { AnswersSeen } from "./push/AnswersSeen.ts"
 import { PushSender } from "./push/PushSender.ts"
+import { timerNoticesWith } from "./push/TimerNotices.ts"
+import { TimersRung } from "./push/TimersRung.ts"
 import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
 import { SilpoRoutes } from "./http/SilpoRoutes.ts"
@@ -136,6 +139,7 @@ const repositoriesWith = (media: ReturnType<typeof mediaWith>) =>
     McpAuthRepositoryLive,
     TelegramLinkRepositoryLive,
     PushSubscriptionRepositoryLive,
+    CookingTimerRepositoryLive,
     ChatThreadStoreLive,
     ChatThreadRepositoryLive,
     ChefModelRepositoryLive,
@@ -189,6 +193,8 @@ export interface ServiceParts<E> {
   readonly pushHttp: Layer.Layer<HttpClient.HttpClient>
   /** How long a page has to say that it showed an answer, before the Member is notified of it. */
   readonly seenWithin: Duration.Duration
+  /** How long a browser that rang a timer has to say so, before the Member is notified of its end. */
+  readonly rangWithin: Duration.Duration
 }
 
 /** The parts main.ts runs with. */
@@ -201,7 +207,9 @@ export const liveParts = {
   probeHttp: FetchHttpClient.layer,
   pushHttp: FetchHttpClient.layer,
   // Enough for a phone's connection, and hardly a wait for who is away.
-  seenWithin: Duration.seconds(5)
+  seenWithin: Duration.seconds(5),
+  // Shorter: a pot is on the stove.
+  rangWithin: Duration.seconds(3)
 } satisfies ServiceParts<Config.ConfigError>
 
 /** ImportJobs over the whole importer. Needs the fetcher, the model, the catalogue and the stores. */
@@ -240,6 +248,7 @@ export const servicesWith = <E>(parts: ServiceParts<E>) => {
         ChefLive,
         PantryTeller.layer,
         AnswersSeen.layer,
+        TimersRung.layer,
         PushSender.layer.pipe(Layer.provide(parts.pushHttp))
       )
     ),
@@ -286,6 +295,7 @@ export const makeServer = <E>(parts: ServiceParts<E>) =>
     Layer.merge(StartLine),
     Layer.merge(FoodEstimateSchedule),
     Layer.merge(answerNoticesWith(parts.seenWithin)),
+    Layer.merge(timerNoticesWith(parts.rangWithin)),
     Layer.provideMerge(NodeServer),
     Layer.provide(servicesWith(parts))
   )

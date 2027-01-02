@@ -32,6 +32,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "new",
+    "timer-notifications",
+    "Close the app while dinner cooks: your phone or computer can tell you when a timer ends. Turn it on in Profile.",
+    "Закривайте застосунок, поки страва готується: телефон чи комп’ютер повідомить, коли вийде час. Увімкніть це в профілі."
+  ),
+  note(
+    "2027-01-02",
+    "new",
     "chef-week-one-tap",
     "Ask the chef for a week of meals, leave out what you don't want, and fill your plan with one tap.",
     "Попросіть шефа скласти тиждень, приберіть зайве й заповніть план одним дотиком."

@@ -1,4 +1,4 @@
-import { scaleRecipe, Servings, stepWords, type RecipeContent, type RecipeStep } from "@refood/domain"
+import { scaleRecipe, Servings, type RecipeContent } from "@refood/domain"
 import { start, type TimerState } from "@refood/ui"
 import { Option } from "effect"
 import { useCallback, useMemo, useState } from "react"
@@ -25,9 +25,6 @@ export interface CookingProps {
 
 /** `used` is the offer to take what was cooked with out of the Pantry, `end` the question before ending. */
 export type CookingSheet = "none" | "ingredients" | "chef" | "help" | "used" | "end"
-
-/** What to do when a timer of the step ends: how to tell it is done, else what the step is. */
-export const cueOf = (step: RecipeStep): string => step.doneWhen ?? step.title ?? stepWords(step)
 
 /** A CookingSession on screen: its step, servings and timers. */
 export const useCooking = ({ recipe, content, dish, cooking, onExit }: CookingProps) => {

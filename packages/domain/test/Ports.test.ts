@@ -178,7 +178,9 @@ describe("RefoodApi", () => {
       "GET /api/push",
       "PUT /api/push/subscription",
       "DELETE /api/push/subscription",
-      "POST /api/push/answer-seen"
+      "POST /api/push/answer-seen",
+      "PUT /api/push/timers",
+      "POST /api/push/timer-rang"
     ])
   })
 })

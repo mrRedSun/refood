@@ -24,6 +24,7 @@ import {
   mealsOfDish,
   MealSlotId,
   mixedOrigin,
+  newPrepEnds,
   noProgress,
   type PantryItemId,
   type PantryRefusal,
@@ -541,6 +542,14 @@ export const makeMealPrepRepository = Effect.gen(function* () {
             const now = yield* DateTime.now
             const next = yield* Effect.fromResult(withPrepEvent(prep.content.steps, prep.progress, event, now))
             yield* writeProgress(id, next)
+            // Whoever set the timer is the one told of its end.
+            for (const endsAt of newPrepEnds(prep.progress, next)) {
+              yield* sql`
+                INSERT INTO meal_prep_timers (meal_prep_id, ends_at, member_id)
+                VALUES (${id}, ${DateTime.toDateUtc(endsAt)}, ${scope.memberId})
+                ON CONFLICT (meal_prep_id, ends_at) DO NOTHING
+              `
+            }
             return { ...prep, progress: next }
           })
         )

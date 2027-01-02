@@ -15,7 +15,8 @@ import { admit, type Dish, type InProgress } from "../model/kitchen.ts"
 import { BusyCooking } from "./BusyCooking.tsx"
 import { CookingDesktop } from "./CookingDesktop.tsx"
 import { CookingPhone } from "./CookingPhone.tsx"
-import { cueOf, useCooking, type CookingProps } from "./useCooking.ts"
+import { cueOf } from "../model/session.ts"
+import { useCooking, type CookingProps } from "./useCooking.ts"
 
 export interface CookingScreenProps {
   readonly id: RecipeId

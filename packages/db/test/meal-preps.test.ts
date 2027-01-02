@@ -13,12 +13,14 @@ import {
   type RecipeId,
   Servings
 } from "@refood/domain"
-import { Clock, DateTime, Effect, Layer, Option, Schema } from "effect"
+import { Clock, DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import {
   ChangeContext,
   CheckpointRepository,
   CheckpointRepositoryLive,
+  CookingTimerRepository,
+  CookingTimerRepositoryLive,
   HouseholdScope,
   MealPrepRepository,
   MealPrepRepositoryLive,
@@ -72,8 +74,11 @@ const as = <A, E, R>(who: typeof cook, effect: Effect.Effect<A, E, R>) =>
         PantryRepositoryLive,
         PlanRepositoryLive,
         RecipeRepositoryLive,
-        CheckpointRepositoryLive
-      ).pipe(Layer.provideMerge(Layer.succeed(HouseholdScope, who)))
+        CheckpointRepositoryLive,
+        CookingTimerRepositoryLive
+      ).pipe(Layer.provideMerge(Layer.succeed(HouseholdScope, who))),
+      // Its own repositories, where one Member acts inside what another does.
+      { local: true }
     )
   )
 
@@ -112,7 +117,7 @@ const recipe = (title: string) =>
 
 const input = Schema.decodeUnknownSync(MealPrepInput)
 const editOf = Schema.decodeUnknownSync(MealPrepEdit)
-const { StepDone, TimerPaused, TimerStarted } = PrepEvent.cases
+const { StepDone, TimerPaused, TimerResumed, TimerSet, TimerStarted } = PrepEvent.cases
 
 const keeps = [
   { place: "fridge", days: 3 },
@@ -205,6 +210,17 @@ const stock: Effect.Effect<readonly (readonly (string | number | null)[])[], nev
     ])
   }
 )
+
+/** Who is told of the timers that have ended by now, and of what. */
+const told = Effect.gen(function* () {
+  const timers = yield* CookingTimerRepository
+  return (yield* timers.takeEnded(Duration.seconds(3))).map(({ dueAt, memberId, words }) => [
+    memberId,
+    DateTime.formatIso(dueAt),
+    words.cue,
+    words.dish
+  ])
+})
 
 const soupMade = ["Lentil soup", 5, "freezer", "2027-01-03"]
 const cutletsMade = ["Breaded cutlets, raw", 4, "fridge", "2027-01-03"]
@@ -413,6 +429,89 @@ describe.skipIf(!hasTestDatabase)("MealPreps", () => {
           assert.strictEqual(seen.prep.version, prep.version)
           // Nothing is ready until a dish is finished.
           assert.deepStrictEqual(yield* stock, [])
+        })
+      )
+    )
+
+    it.effect("tells whoever set a timer, once, when it ends", () =>
+      as(
+        cook,
+        Effect.gen(function* () {
+          const preps = yield* MealPrepRepository
+          const { content } = yield* freshWeek
+          const prep = yield* cookSunday(content)
+          yield* preps.progress(prep.id, prep.revisionId, TimerStarted.make({ step: 0 }))
+          yield* preps.progress(prep.id, prep.revisionId, StepDone.make({ step: 0 }))
+          yield* timeIs("2027-01-03T09:40:02Z")
+          assert.deepStrictEqual(yield* told, [])
+          yield* timeIs("2027-01-03T09:40:03Z")
+          // Two processes ask at once.
+          const both = yield* Effect.all([told, told], { concurrency: 2 })
+          assert.deepStrictEqual(both.flat(), [[cook.memberId, "2027-01-03T09:40:00.000Z", "Soup", "Lentil soup"]])
+          assert.deepStrictEqual(yield* told, [])
+        })
+      )
+    )
+
+    it.effect("tells nothing of an end that was paused, moved or given up, and the new end to whoever moved it", () =>
+      as(
+        cook,
+        Effect.gen(function* () {
+          const preps = yield* MealPrepRepository
+          const { content } = yield* freshWeek
+          const prep = yield* cookSunday(content)
+          const does = (event: PrepEvent) => preps.progress(prep.id, prep.revisionId, event)
+          yield* does(TimerStarted.make({ step: 0 }))
+          yield* timeIs("2027-01-03T09:10:00Z")
+          yield* does(TimerPaused.make({ step: 0 }))
+          yield* timeIs("2027-01-03T09:41:00Z")
+          assert.deepStrictEqual(yield* told, [])
+          // Thirty minutes were left, and the partner goes on with it.
+          yield* as(
+            partner,
+            Effect.flatMap(MealPrepRepository, (theirs) =>
+              theirs.progress(prep.id, prep.revisionId, TimerResumed.make({ step: 0 }))
+            )
+          )
+          yield* timeIs("2027-01-03T10:11:05Z")
+          assert.deepStrictEqual(yield* told, [[partner.memberId, "2027-01-03T10:11:00.000Z", "Soup", "Lentil soup"]])
+          // More time, and then the cooking ends before it does.
+          yield* does(TimerSet.make({ step: 0, secondsLeft: 300 }))
+          yield* byChef(preps.finish(prep.id, { revisionId: prep.revisionId, dishes: [], end: true }))
+          yield* timeIs("2027-01-03T10:16:10Z")
+          assert.deepStrictEqual(yield* told, [])
+        })
+      )
+    )
+
+    it.effect("tells nothing when the release before cancelled the timer, when it is late, or to who has left", () =>
+      as(
+        cook,
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient
+          const preps = yield* MealPrepRepository
+          const { content } = yield* freshWeek
+          const prep = yield* cookSunday(content)
+          const starts = Effect.andThen(
+            sql`UPDATE meal_preps SET progress = '{"done": [], "timers": []}' WHERE id = ${prep.id}`,
+            preps.progress(prep.id, prep.revisionId, TimerStarted.make({ step: 0 }))
+          )
+          yield* starts
+          // It writes only the progress, and knows nothing of who set what.
+          yield* sql`UPDATE meal_preps SET progress = '{"done": [], "timers": []}' WHERE id = ${prep.id}`
+          yield* timeIs("2027-01-03T09:40:05Z")
+          assert.deepStrictEqual(yield* told, [])
+
+          yield* starts
+          yield* timeIs("2027-01-03T10:25:05Z")
+          assert.deepStrictEqual(yield* told, [])
+
+          yield* starts
+          yield* timeIs("2027-01-03T11:05:10Z")
+          yield* sql`UPDATE members SET left_at = now() WHERE id = ${cook.memberId}`
+          assert.deepStrictEqual(yield* told, [])
+          yield* sql`UPDATE members SET left_at = NULL WHERE id = ${cook.memberId}`
+          assert.strictEqual((yield* told).length, 1)
         })
       )
     )

@@ -124,6 +124,20 @@ describe.skipIf(!hasTestDatabase)("purgeExpired", () => {
           FROM (VALUES ('expired', interval '-1 minute'), ('pending', interval '10 minutes')) AS attempts (name, lifetime)
         `
 
+        yield* sql`
+          INSERT INTO member_sessions (token_hash, member_id, expires_at)
+          VALUES ('timers', ${home.memberId}, now() + interval '1 day')
+        `
+        yield* sql`
+          INSERT INTO timer_reports (session_hash, source, revision, reported_at)
+          VALUES ('timers', 'old', 1, now() - interval '2 days'), ('timers', 'long', 1, now() - interval '2 days')
+        `
+        yield* sql`
+          INSERT INTO browser_timers (session_hash, source, key, ends_at, due_at, cue, dish, path)
+          SELECT 'timers', source, '0:0', now() + due, now() + due, 'Вийняти', 'Борщ', '/'
+          FROM (VALUES ('old', interval '-25 hours'), ('long', interval '5 minutes')) AS timers (source, due)
+        `
+
         // Age what should be past the window, and the open turn past a turn's time limit.
         yield* sql`UPDATE agent_checkpoints SET closed_at = now() - interval '8 days' WHERE id = ${ids.oldTurn}`
         yield* sql`UPDATE agent_checkpoints SET created_at = now() - interval '2 hours' WHERE id = ${ids.abandoned}`
@@ -142,10 +156,14 @@ describe.skipIf(!hasTestDatabase)("purgeExpired", () => {
           chatThreadsPurged: 1,
           leftMembersCleared: 0,
           importJobsPurged: 1,
-          silpoAttemptsPurged: 1
+          silpoAttemptsPurged: 1,
+          cookingTimersPurged: 1
         })
         assert.deepStrictEqual(yield* sql`SELECT source->>'text' AS text FROM import_jobs`, [{ text: "Нове" }])
         assert.deepStrictEqual(yield* sql`SELECT state_hash FROM silpo_auth_attempts`, [{ state_hash: "pending" }])
+
+        assert.deepStrictEqual(yield* sql`SELECT source FROM browser_timers`, [{ source: "long" }])
+        assert.deepStrictEqual(yield* sql`SELECT source FROM timer_reports`, [{ source: "long" }])
 
         const entries = yield* sql<{ checkpoint_id: string; before: unknown; after: unknown; kind: string }>`
           SELECT checkpoint_id, before, after, kind FROM checkpoint_entries ORDER BY checkpoint_id, position
@@ -186,7 +204,8 @@ describe.skipIf(!hasTestDatabase)("purgeExpired", () => {
           chatThreadsPurged: 0,
           leftMembersCleared: 0,
           importJobsPurged: 0,
-          silpoAttemptsPurged: 0
+          silpoAttemptsPurged: 0,
+          cookingTimersPurged: 0
         })
       })
     )

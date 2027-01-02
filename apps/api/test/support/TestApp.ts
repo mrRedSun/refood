@@ -2,6 +2,7 @@ import { ChefEngineSettings } from "@refood/agent"
 import {
   ChatPhotoRepository,
   ChefModelRepository,
+  CookingTimerRepository,
   FoodCorrectionStore,
   FoodEstimateStore,
   PhotoLookupStore,
@@ -26,6 +27,7 @@ import { OidcClient } from "../../src/oidc/OidcClient.ts"
 import { ApiSettings, type ApiSettingsShape, type LegalSettings } from "../../src/Settings.ts"
 import { AnswersSeen } from "../../src/push/AnswersSeen.ts"
 import { PushSender } from "../../src/push/PushSender.ts"
+import { TimersRung } from "../../src/push/TimersRung.ts"
 import { SilpoDisabled } from "../../src/Silpo.ts"
 import type { SilpoAccounts } from "../../src/SilpoAccounts.ts"
 import { fakeFetcher, fakeMcpRepository, type TestDocument } from "./FakeMcp.ts"
@@ -190,6 +192,11 @@ export const UnusedChefModel = Layer.mergeAll(
 /** Notifications as without a key: off. `e2e/push.test.ts` runs them against Postgres. */
 export const UnusedPush = Layer.mergeAll(
   AnswersSeen.layer,
+  TimersRung.layer,
+  Layer.succeed(CookingTimerRepository, {
+    report: () => Effect.die("Notifications are not part of this test"),
+    takeEnded: () => Effect.succeed([])
+  }),
   Layer.succeed(PushSender, { availability: PushAvailability.cases.Off.make({}), send: () => Effect.void }),
   Layer.succeed(PushSubscriptionRepository, {
     put: () => Effect.die("Notifications are not part of this test"),
