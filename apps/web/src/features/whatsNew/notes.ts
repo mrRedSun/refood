@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "new",
+    "open-offline",
+    "refood opens without a signal: read your list, week and opened Recipes, and ticks are saved once you're back online.",
+    "refood відкривається й без зв’язку: список, тиждень і відкриті рецепти під рукою, а позначки збережуться, щойно буде інтернет."
+  ),
+  note(
+    "2027-01-02",
+    "new",
     "correct-food-figures",
     "When a food's calories look wrong, open the ingredient in a recipe and correct them. Your fix counts for your whole household.",
     "Якщо калорії продукту здаються хибними, відкрийте інгредієнт у рецепті й виправте їх. Це діятиме для всього домогосподарства."

@@ -5,6 +5,7 @@ import { ChatSessionProvider } from "../features/chat/ChatSession.tsx"
 import { FoodsProvider } from "../features/foods/Foods.tsx"
 import { InstallCard } from "../features/install/InstallCard.tsx"
 import { PantryReports } from "../features/pantry/PantryReports.tsx"
+import { ShoppingReports } from "../features/plan/ShoppingReports.tsx"
 import { SilpoReturnNotice } from "../features/silpo/SilpoReturnNotice.tsx"
 import { UpdateBar, UpdateCard } from "../features/whatsNew/UpdateNotice.tsx"
 import { WhatsNewProvider } from "../features/whatsNew/WhatsNewContext.tsx"
@@ -34,6 +35,7 @@ const Signed = ({ children }: { readonly children: ReactNode }) => {
   return (
     <NoticesProvider>
       <PantryReports />
+      <ShoppingReports />
       <KeptProvider>
         <ChatSessionProvider member={member.id}>
           <WhatsNewProvider>
