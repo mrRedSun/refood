@@ -186,6 +186,14 @@ export interface Dictionary {
       readonly clearSlot: (slot: string, recipes: string) => string
       readonly addToSlot: (recipe: string, slot: string) => string
       readonly replaceInSlot: (old: string, recipe: string, slot: string) => string
+      readonly markEaten: (recipe: string, slot: string) => string
+      readonly markNotEaten: (recipe: string, slot: string) => string
+      readonly markState: (recipe: string, slot: string) => string
+      readonly setAside: (recipe: string, slot: string) => string
+      readonly aside: (food: string) => string
+      readonly nothingAside: string
+      readonly eatenTakes: string
+      readonly uneatenReturns: string
       readonly rebuildList: (week: string) => string
       readonly rebuildHint: string
       readonly listRemove: (names: string) => string
