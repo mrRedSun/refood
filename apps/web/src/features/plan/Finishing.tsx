@@ -34,7 +34,7 @@ import { usePantryStore } from "../pantry/PantryStore.tsx"
 import { stockText } from "../pantry/model/words.ts"
 import { recipeCalls, type RecipeRecord } from "../recipes/api/RecipeApi.ts"
 import { formatAmount } from "../recipes/model/amounts.ts"
-import { DoneWhen, HeatLine, StepSentence, useStepLength, useTimerLabels } from "../recipes/parts/Method.tsx"
+import { HeatLine, StepNotes, StepSentence, useStepLength, useTimerLabels } from "../recipes/parts/Method.tsx"
 import { useChosen } from "../recipes/parts/useChosen.ts"
 import { amountOfFood } from "./format.ts"
 import { finishingMinutes } from "./progress.ts"
@@ -247,7 +247,7 @@ const Steps = ({
               )}
               <StepSentence content={content} step={step} chosen={chosen} className="text-body" />
               <HeatLine step={step} />
-              <DoneWhen step={step} lang={content.locale} />
+              <StepNotes step={step} lang={content.locale} />
             </div>
           </div>
           {stepDurations(step).map((seconds, index) => (

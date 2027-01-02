@@ -23,6 +23,7 @@ import { kitchenNotesPath, whatsNewPath } from "../app/tabs.ts"
 import { LegalLinks } from "../components/LegalLinks.tsx"
 import { useChatSession } from "../features/chat/ChatSession.tsx"
 import { ConnectionsSection } from "../features/connections/ConnectionsSection.tsx"
+import { forgetOfflineReads, forgetStoredMember } from "../offline/register.ts"
 import { DesktopScreen, Toolbar } from "../components/Toolbar.tsx"
 import { useInstall } from "../features/install/InstallContext.tsx"
 import { SilpoSection } from "../features/silpo/SilpoSection.tsx"
@@ -118,8 +119,10 @@ export const ProfileTab = () => {
       const outcome = outcomeOf(exit)
       switch (outcome._tag) {
         case "Ok":
+          // Nothing of this Member stays on the device: drafts, cooking, ticks and what was kept offline.
           drafts.forget()
-          markSignedOut()
+          forgetStoredMember(() => window.localStorage)
+          void forgetOfflineReads(window.caches).then(markSignedOut)
           return
         case "Err":
           notify(t.profile.signOutFailed)

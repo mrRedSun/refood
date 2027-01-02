@@ -165,6 +165,7 @@ export const kitchenEn: KitchenStrings = {
     more: "More",
     gone: "This suggestion is no longer in the chat.",
     doneWhen: "Done when:",
+    why: "Why:",
     amountsInText: (servings) =>
       `The amounts listed with each step follow your servings. Numbers inside the step text are for ${servings}.`,
     addToPlan: "Add to plan",
@@ -204,6 +205,7 @@ export const kitchenEn: KitchenStrings = {
     steps: "Method",
     step: (position) => `Step ${String(position)}`,
     timer: (position) => `Timer for step ${String(position)}, minutes`,
+    why: (position) => `Why, step ${String(position)} (optional)`,
     addStep: "Add step",
     removeStep: (position) => `Remove step ${String(position)}`,
     save: "Save recipe",
@@ -213,6 +215,8 @@ export const kitchenEn: KitchenStrings = {
     errorAmount: (position) => `Ingredient ${String(position)} needs both a number and a unit, or neither.`,
     errorStep: (position) => `Write step ${String(position)}, or remove it.`,
     errorTimer: (position) => `The timer of step ${String(position)} must be whole minutes.`,
+    errorWhy: (position) => `Shorten why step ${String(position)} is done so to 200 characters.`,
+    errorTooManyWhys: (most) => `Only ${String(most)} steps can say why. Clear one.`,
     discardAndReload: "Discard my edit and load the latest"
   },
   importing: {
@@ -309,6 +313,7 @@ export const kitchenEn: KitchenStrings = {
     asWritten: (words) => `as written: ${words}`,
     uses: (list) => `in this step: ${list}`,
     doneWhen: (sign) => `done when: ${sign}`,
+    why: (reason) => `why: ${reason}`,
     hob: {
       low: "low heat",
       mediumLow: "medium-low heat",

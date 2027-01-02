@@ -37,7 +37,7 @@ The importer's tests also need `ffmpeg` and `ffprobe` on `PATH`. Video import li
 
 ```sh
 pnpm install
-pnpm check       # format, workspace layout, lint, typecheck and tests: the same gate CI runs
+pnpm check       # format, workspace layout, lint, typecheck and tests: the gate CI runs, in parallel
 pnpm format      # rewrite formatting
 pnpm --filter @refood/api start   # needs Postgres and the settings in .env.example
 pnpm --filter @refood/bot start   # needs Postgres, a bot token and the settings in .env.example

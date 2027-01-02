@@ -3,7 +3,10 @@ import {
   isKitchenUnit,
   toKitchenAmount,
   Amount,
+  maxStepReasons,
   type RecipeContent,
+  ShortText,
+  stepWords,
   type StepUse,
   type Unit
 } from "@refood/domain"
@@ -15,7 +18,7 @@ import { Option, Predicate, Schema } from "effect"
 // schema and the chef's standard to refuse.
 
 /** Keys a Recipe may leave out, where a null or an empty text means the same. */
-const optionalKeys = new Set(["note", "group", "optional", "substitutes", "heat", "tips", "unit", "quantity"])
+const optionalKeys = new Set(["note", "group", "optional", "substitutes", "heat", "why", "tips", "unit", "quantity"])
 const numberKeys = new Set(["servings", "quantity", "minutes", "prepMinutes", "cookMinutes", "totalMinutes", "celsius"])
 const numeral = /^\d+(?:[.,]\d+)?$/u
 
@@ -289,4 +292,37 @@ export const soleUsesSettled = <C extends Method>(content: C): C => {
     return uses.every((use, index) => use === step.uses?.[index]) ? step : { ...step, uses }
   })
   return steps.every((step, index) => step === content.steps[index]) ? content : { ...content, steps }
+}
+
+const wordsIn = (text: string): readonly string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+
+const decodeReason = Schema.decodeUnknownOption(ShortText)
+
+/** What a step's sentence reads as, without the marks of its references. */
+const plain = (text: string): string => stepWords({ text, timerSeconds: Option.none() })
+
+/**
+ * The reason each step of a draft keeps, by position: a short sentence that says more than the step
+ * itself, on the first steps that have one. A reason is only an aside, so one that does not fit is
+ * dropped rather than asked for again.
+ */
+export const keptReasons = (
+  steps: readonly {
+    readonly title: string
+    readonly text: string
+    readonly doneWhen: string
+    readonly why?: unknown
+  }[]
+): readonly Option.Option<string>[] => {
+  let kept = 0
+  return steps.map(({ doneWhen, text, title, why }) => {
+    const reason = typeof why === "string" ? decodeReason(plain(why).trim()) : Option.none<string>()
+    const said = new Set(wordsIn(plain(`${title} ${text} ${doneWhen}`)))
+    const news = Option.filter(reason, (given) => wordsIn(given).some((word) => !said.has(word)))
+    if (Option.isNone(news) || kept === maxStepReasons) {
+      return Option.none()
+    }
+    kept += 1
+    return news
+  })
 }

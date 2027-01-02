@@ -154,10 +154,11 @@ describe("prompt assembly", () => {
     const ids = (message: string, locale: "en" | "uk" = "en") =>
       selectSkills([message], locale).map((skill) => skill.id)
 
-    assert.deepStrictEqual(ids("Something warm tonight"), ["culinary"])
-    assert.deepStrictEqual(ids("Plan my week and fill the Silpo cart"), ["culinary", "mealPrep", "silpo"])
+    assert.deepStrictEqual(ids("Something warm tonight"), ["culinary", "technique"])
+    assert.deepStrictEqual(ids("Plan my week and fill the Silpo cart"), ["culinary", "technique", "mealPrep", "silpo"])
     assert.deepStrictEqual(ids("Імпортуй https://youtu.be/x, скільки там калорій?", "uk"), [
       "culinary",
+      "technique",
       "ukrainian",
       "macros",
       "importer"

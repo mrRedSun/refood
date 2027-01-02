@@ -168,6 +168,7 @@ export const kitchenUk: KitchenStrings = {
     more: "Більше",
     gone: "Цієї пропозиції вже немає в чаті.",
     doneWhen: "Готовність:",
+    why: "Чому:",
     amountsInText: (servings) =>
       `Кількості біля кожного кроку перераховано на вибрані порції. Числа в тексті кроків розраховані на ${servings}.`,
     addToPlan: "Додати в план",
@@ -207,6 +208,7 @@ export const kitchenUk: KitchenStrings = {
     steps: "Приготування",
     step: (position) => `Крок ${String(position)}`,
     timer: (position) => `Таймер для кроку ${String(position)}, хвилини`,
+    why: (position) => `Чому так, крок ${String(position)} (необов’язково)`,
     addStep: "Додати крок",
     removeStep: (position) => `Прибрати крок ${String(position)}`,
     save: "Зберегти рецепт",
@@ -216,6 +218,8 @@ export const kitchenUk: KitchenStrings = {
     errorAmount: (position) => `Для інгредієнта ${String(position)} вкажіть і число, і одиницю або не вказуйте нічого.`,
     errorStep: (position) => `Напишіть крок ${String(position)} або приберіть його.`,
     errorTimer: (position) => `Вкажіть таймер кроку ${String(position)} цілими хвилинами.`,
+    errorWhy: (position) => `Скоротіть пояснення до кроку ${String(position)} до 200 символів.`,
+    errorTooManyWhys: (most) => `Пояснення можна лишити щонайбільше в ${String(most)} кроках. Приберіть одне.`,
     discardAndReload: "Відкинути мої зміни й завантажити свіжу версію"
   },
   importing: {
@@ -313,6 +317,7 @@ export const kitchenUk: KitchenStrings = {
     asWritten: (words) => `у джерелі: ${words}`,
     uses: (list) => `для цього кроку: ${list}`,
     doneWhen: (sign) => `готовність: ${sign}`,
+    why: (reason) => `чому: ${reason}`,
     hob: {
       low: "малий вогонь",
       mediumLow: "помірно малий вогонь",
