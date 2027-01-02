@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "better",
+    "meal-prep-step-amounts",
+    "Every food in a meal prep step now puts its total on the right with each dish’s share lined up under it, and food from an earlier step shows how much you need and links back to that step.",
+    "Кожен інгредієнт у кроці готування наперед тепер показує загальну кількість праворуч, а частки страв — рівно під нею; продукти з попередніх кроків показують потрібну кількість і ведуть назад до того кроку."
+  ),
+  note(
+    "2027-01-02",
     "new",
     "midnight-pink-backgrounds",
     "Midnight Pink has three more backgrounds to pick from: Aurora, Lights and Sunset. Find them under Theme in Profile.",
