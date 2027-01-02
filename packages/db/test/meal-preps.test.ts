@@ -1,5 +1,6 @@
 import { assert, describe, layer } from "@effect/vitest"
 import {
+  clearingTimers,
   HouseholdId,
   IsoDate,
   MealPrepEdit,
@@ -8,6 +9,7 @@ import {
   MemberId,
   MondayDate,
   planChanges,
+  type PrepClock,
   PrepEvent,
   RecipeContent,
   type RecipeId,
@@ -117,7 +119,7 @@ const recipe = (title: string) =>
 
 const input = Schema.decodeUnknownSync(MealPrepInput)
 const editOf = Schema.decodeUnknownSync(MealPrepEdit)
-const { StepDone, TimerPaused, TimerResumed, TimerSet, TimerStarted } = PrepEvent.cases
+const { StepDone, TimerPaused, TimerReset, TimerResumed, TimerSet, TimerStarted, TimerStopped } = PrepEvent.cases
 
 const keeps = [
   { place: "fridge", days: 3 },
@@ -479,6 +481,121 @@ describe.skipIf(!hasTestDatabase)("MealPreps", () => {
           yield* does(TimerSet.make({ step: 0, secondsLeft: 300 }))
           yield* byChef(preps.finish(prep.id, { revisionId: prep.revisionId, dishes: [], end: true }))
           yield* timeIs("2027-01-03T10:16:10Z")
+          assert.deepStrictEqual(yield* told, [])
+        })
+      )
+    )
+
+    const standing: PrepClock = { step: 0, seconds: 2400, state: { _tag: "Paused", secondsLeft: 2400 } }
+
+    const stopped: readonly {
+      readonly name: string
+      readonly event: PrepEvent
+      readonly left: readonly PrepClock[]
+    }[] = [
+      { name: "cancelled", event: TimerStopped.make({ step: 0 }), left: [] },
+      { name: "reset", event: TimerReset.make({ step: 0 }), left: [standing] },
+      {
+        name: "paused",
+        event: TimerPaused.make({ step: 0 }),
+        left: [{ step: 0, seconds: 2700, state: { _tag: "Paused", secondsLeft: 2100 } }]
+      }
+    ]
+    for (const { event, left, name } of stopped) {
+      it.effect(`tells nothing of a timer that was ${name}, by two devices at once, and keeps the steps done`, () =>
+        as(
+          cook,
+          Effect.gen(function* () {
+            const preps = yield* MealPrepRepository
+            const { content } = yield* freshWeek
+            const prep = yield* cookSunday(content)
+            const does = (said: PrepEvent) => preps.progress(prep.id, prep.revisionId, said)
+            const partnerDoes = (said: PrepEvent) =>
+              as(
+                partner,
+                Effect.flatMap(MealPrepRepository, (theirs) => theirs.progress(prep.id, prep.revisionId, said))
+              )
+            yield* does(TimerStarted.make({ step: 0 }))
+            yield* does(StepDone.make({ step: 0 }))
+            // Longer than the step says, which a reset takes back.
+            yield* does(TimerSet.make({ step: 0, secondsLeft: 2700 }))
+            yield* timeIs("2027-01-03T09:10:00Z")
+            yield* Effect.all([does(event), partnerDoes(event)], { concurrency: "unbounded" })
+            assert.deepStrictEqual((yield* preps.get(prep.id)).prep.progress, { done: [0], timers: left })
+            // Neither at its first end nor at the one it was moved to.
+            yield* timeIs("2027-01-03T09:40:05Z")
+            assert.deepStrictEqual(yield* told, [])
+            yield* timeIs("2027-01-03T09:45:05Z")
+            assert.deepStrictEqual(yield* told, [])
+          })
+        )
+      )
+    }
+
+    it.effect("tells whoever started a timer again, after a reset and after it was cancelled", () =>
+      as(
+        cook,
+        Effect.gen(function* () {
+          const preps = yield* MealPrepRepository
+          const { content } = yield* freshWeek
+          const prep = yield* cookSunday(content)
+          const does = (event: PrepEvent) => preps.progress(prep.id, prep.revisionId, event)
+          const partnerStarts = as(
+            partner,
+            Effect.flatMap(MealPrepRepository, (theirs) =>
+              theirs.progress(prep.id, prep.revisionId, TimerStarted.make({ step: 0 }))
+            )
+          )
+          yield* does(TimerStarted.make({ step: 0 }))
+          yield* does(TimerReset.make({ step: 0 }))
+          yield* timeIs("2027-01-03T09:10:00Z")
+          // Both say so; the clock counts from the first.
+          yield* partnerStarts
+          yield* does(TimerStarted.make({ step: 0 }))
+          yield* timeIs("2027-01-03T09:50:05Z")
+          assert.deepStrictEqual(yield* told, [[partner.memberId, "2027-01-03T09:50:00.000Z", "Soup", "Lentil soup"]])
+          yield* does(TimerStopped.make({ step: 0 }))
+          yield* timeIs("2027-01-03T10:00:00Z")
+          yield* does(TimerStarted.make({ step: 0 }))
+          yield* timeIs("2027-01-03T10:40:05Z")
+          assert.deepStrictEqual(yield* told, [[cook.memberId, "2027-01-03T10:40:00.000Z", "Soup", "Lentil soup"]])
+        })
+      )
+    )
+
+    it.effect("clears all timers from two devices, and tells only of the one started meanwhile", () =>
+      as(
+        cook,
+        Effect.gen(function* () {
+          const preps = yield* MealPrepRepository
+          const { content } = yield* freshWeek
+          const timed = { title: "Bake", actions: [{ text: "Bake." }], minutes: 5, dishes: [1] }
+          const prep = yield* cookSunday({
+            ...content,
+            steps: [
+              ...content.steps,
+              { ...timed, timer: { name: "Cutlets", seconds: 1200 } },
+              { ...timed, title: "Rest", timer: { name: "Resting", seconds: 1500 } }
+            ]
+          })
+          const does = (event: PrepEvent) => preps.progress(prep.id, prep.revisionId, event)
+          yield* does(TimerStarted.make({ step: 0 }))
+          yield* does(TimerStarted.make({ step: 2 }))
+          const clearing = clearingTimers((yield* preps.get(prep.id)).prep.progress)
+          yield* does(TimerStarted.make({ step: 3 }))
+          const clears = Effect.flatMap(MealPrepRepository, (from) =>
+            Effect.forEach(clearing, (event) => from.progress(prep.id, prep.revisionId, event))
+          )
+          yield* Effect.all([clears, as(partner, clears)], { concurrency: "unbounded" })
+          assert.deepStrictEqual(
+            (yield* preps.get(prep.id)).prep.progress.timers.map(({ step }) => step),
+            [3]
+          )
+          yield* timeIs("2027-01-03T09:20:05Z")
+          assert.deepStrictEqual(yield* told, [])
+          yield* timeIs("2027-01-03T09:25:05Z")
+          assert.deepStrictEqual(yield* told, [[cook.memberId, "2027-01-03T09:25:00.000Z", "Resting", "Cutlets"]])
+          yield* timeIs("2027-01-03T09:40:05Z")
           assert.deepStrictEqual(yield* told, [])
         })
       )
