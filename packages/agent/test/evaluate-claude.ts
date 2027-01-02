@@ -10,7 +10,8 @@
 //
 // EVAL_EFFORTS (default "medium,high") names the efforts to compare, and EVAL_AT_ONCE (default 2)
 // how many carts run together. Linux only: memory is read from /proc.
-import { Config, ConfigProvider, Effect, FileSystem, Layer } from "effect"
+import { ClaudeEffort } from "@refood/domain"
+import { Config, ConfigProvider, Effect, FileSystem, Layer, Schema } from "effect"
 import { ChefEngineSettings, ClaudeCode } from "../src/index.ts"
 import { evaluateEfforts } from "./support/claudeEvaluation.ts"
 
@@ -22,14 +23,9 @@ const program = Effect.gen(function* () {
   }
   const efforts = yield* Config.String("EVAL_EFFORTS").pipe(Config.withDefault("medium,high"))
   const atOnce = yield* Config.Int("EVAL_AT_ONCE").pipe(Config.withDefault(2))
-  yield* evaluateEfforts(
-    choice,
-    efforts.split(",").flatMap((effort) => (effort === "medium" || effort === "high" ? [effort] : [])),
-    atOnce,
-    (line) => {
-      console.log(line)
-    }
-  )
+  yield* evaluateEfforts(choice, efforts.split(",").filter(Schema.is(ClaudeEffort)), atOnce, (line) => {
+    console.log(line)
+  })
 }).pipe(
   Effect.provide(Layer.merge(ChefEngineSettings.layer, ClaudeCode.layer).pipe(Layer.provide(FileSystem.layerNoop({})))),
   Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv())

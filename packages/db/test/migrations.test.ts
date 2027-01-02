@@ -33,6 +33,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
             "chat_photos",
             "chat_threads",
             "checkpoint_entries",
+            "chef_model",
             "cooking_sessions",
             "food_estimate_asks",
             "food_estimates",
@@ -138,6 +139,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         yield* sql`ALTER TABLE chat_cards DROP COLUMN applied_checkpoint_id`
         yield* sql`ALTER TABLE recipe_revisions DROP COLUMN origin CASCADE`
         yield* sql`ALTER TABLE meal_slots DROP COLUMN eaten_by`
+        yield* sql`DROP TABLE chef_model`
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 12`
         assert.deepStrictEqual(yield* migrate, [
           [12, "pantry"],
@@ -147,7 +149,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [16, "food_estimates"],
           [17, "chat_checkpoints"],
           [18, "recipe_origins"],
-          [19, "meal_slot_eaters"]
+          [19, "meal_slot_eaters"],
+          [20, "chef_model"]
         ])
       })
     )
@@ -164,6 +167,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         }
         yield* sql`ALTER TABLE recipe_revisions DROP COLUMN origin CASCADE`
         yield* sql`ALTER TABLE meal_slots DROP COLUMN eaten_by`
+        yield* sql`DROP TABLE chef_model`
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 18`
         yield* sql.withTransaction(
           Effect.gen(function* () {
@@ -199,7 +203,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         `
         assert.deepStrictEqual(yield* migrate, [
           [18, "recipe_origins"],
-          [19, "meal_slot_eaters"]
+          [19, "meal_slot_eaters"],
+          [20, "chef_model"]
         ])
         const origins = yield* sql<{ id: string; origin: string | null }>`
           SELECT id, origin FROM recipe_revisions WHERE id IN (${saved.revision}, ${ids.revision}) ORDER BY id
@@ -223,12 +228,16 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         const sql = yield* SqlClient.SqlClient
         const slot = "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a70"
         yield* sql`ALTER TABLE meal_slots DROP COLUMN eaten_by`
+        yield* sql`DROP TABLE chef_model`
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 19`
         yield* sql`
           INSERT INTO meal_slots (id, weekly_plan_id, day, meal, recipe_id, servings, version)
           VALUES (${slot}, ${ids.plan}, 2, 'dinner', NULL, 3, 4)
         `
-        assert.deepStrictEqual(yield* migrate, [[19, "meal_slot_eaters"]])
+        assert.deepStrictEqual(yield* migrate, [
+          [19, "meal_slot_eaters"],
+          [20, "chef_model"]
+        ])
         const rows = yield* sql<{ day: number; meal: string; servings: number; version: number; everyone: boolean }>`
           SELECT day, meal, servings, version, eaten_by IS NULL AS everyone FROM meal_slots WHERE id = ${slot}
         `
@@ -238,6 +247,37 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           assert.strictEqual(refused._tag, "SqlError")
         }
         yield* sql`DELETE FROM meal_slots WHERE id = ${slot}`
+      })
+    )
+
+    it.effect("add the chef's model to a database with data, which stays as it was", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`DROP TABLE chef_model`
+        yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 20`
+        const everything = Effect.all(
+          ["households", "members", "recipes", "recipe_revisions", "weekly_plans", "chat_messages"].map((table) =>
+            sql.unsafe<{ row: string }>(`SELECT t::text AS row FROM ${table} t ORDER BY 1`)
+          )
+        )
+        const before = yield* everything
+        assert.isAbove(before.flat().length, 0)
+
+        assert.deepStrictEqual(yield* migrate, [[20, "chef_model"]])
+
+        assert.deepStrictEqual(yield* everything, before)
+        // Nothing is chosen, so the server's environment still decides.
+        assert.deepStrictEqual(yield* sql`SELECT * FROM chef_model`, [])
+        yield* sql`INSERT INTO chef_model (effort) VALUES ('low')`
+        for (const refused of [
+          sql`INSERT INTO chef_model (effort) VALUES ('high')`,
+          sql`INSERT INTO chef_model (singleton, effort) VALUES (false, 'high')`,
+          sql`UPDATE chef_model SET effort = 'max'`,
+          sql`UPDATE chef_model SET model = 'claude-other'`
+        ]) {
+          assert.strictEqual((yield* Effect.flip(refused))._tag, "SqlError")
+        }
+        yield* sql`DELETE FROM chef_model`
       })
     )
 
