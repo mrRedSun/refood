@@ -41,31 +41,37 @@ export const MealStatus = ({
   slot,
   content,
   progress,
+  column = false,
   className
 }: {
   readonly id: string
   readonly slot: MealSlot
   readonly content: Option.Option<RecipeContent>
   readonly progress: MealProgress
+  /** In a column of the week board: read from a desk, and narrow enough to need more lines. */
+  readonly column?: boolean
   readonly className?: string
 }) => {
   const { t } = useI18n()
   if (!hasStatus(slot, progress)) return null
   return (
-    <span id={id} className={cx("flex flex-col gap-0.5 text-footnote", className)}>
+    <span id={id} className={cx("flex flex-col gap-0.5", column ? "text-callout" : "text-footnote", className)}>
       {slot.eaten ? (
         <span className="flex items-center gap-1.5 font-semibold text-accent">
           <Icon icon={Check} size={16} />
           {t.plan.eaten}
         </span>
       ) : progress.showState ? (
-        <span className="flex items-start gap-1.5">
+        // A board column has no room to indent: what is left takes the full width, under the state.
+        <span className={cx("flex items-start gap-x-1.5", column && "flex-wrap")}>
           <span className="pt-px">
             <StateMark state={slot.state._tag} />
           </span>
-          <span className="min-w-0">
+          <span className={column ? "contents" : "min-w-0"}>
             <span className="block font-semibold text-text">{t.plan.states[slot.state._tag]}</span>
-            <span className="line-clamp-2 text-text-muted">{todoText(t, todoOf(slot, content))}</span>
+            <span className={cx("text-text-muted", column ? "line-clamp-4 w-full" : "line-clamp-2")}>
+              {todoText(t, todoOf(slot, content))}
+            </span>
           </span>
         </span>
       ) : null}

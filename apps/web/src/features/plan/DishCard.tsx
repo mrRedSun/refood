@@ -56,7 +56,7 @@ const Facts = ({
   readonly macros: Option.Option<MacroTotalView>
   /** Said first, where nothing around the dish says which meal it is. */
   readonly meal?: Meal
-  /** One fact a line, in a narrow column. */
+  /** One fact a line, in a column of the week board, which is read from a desk. */
   readonly stacked?: boolean
   readonly className?: string
 }) => {
@@ -64,7 +64,10 @@ const Facts = ({
   const line = stacked ? "block" : undefined
   const between = stacked ? null : " · "
   return (
-    <span id={`slot-${slot.id}`} className={cx("block text-footnote tabular-nums", className)}>
+    <span
+      id={`slot-${slot.id}`}
+      className={cx("block tabular-nums", stacked ? "text-callout" : "text-footnote", className)}
+    >
       <EatersBadge eaters={slot.eatenBy} className={cx("mr-1.5 align-middle", stacked && "mb-0.5 flex")} />
       {meal === undefined ? null : (
         <>
@@ -299,23 +302,18 @@ export const DishCard = ({
             <span
               data-hero="title"
               className={cx(
-                "line-clamp-5 px-1 text-footnote font-semibold break-words hyphens-auto",
+                "line-clamp-5 px-1 text-callout font-semibold break-words hyphens-auto",
                 dimmed ? "text-text-muted" : "text-text"
               )}
             >
               {name}
             </span>
-            <MealStatus {...status} className="px-1" />
+            <MealStatus {...status} column className="px-1" />
           </Dish>
-          <MealActions {...actions} className="flex-col px-1.5 pb-1" />
+          <MealActions {...actions} className="flex-col px-1.5 pb-1 [&>button]:px-1" />
           {/* In a narrow column the menu takes a line of its own, so the facts keep their words whole. */}
           <div className="flex flex-wrap items-end justify-end gap-x-1 pr-1 pb-1 pl-2.5">
-            <Facts
-              slot={slot}
-              macros={macros}
-              stacked
-              className="min-w-0 grow basis-20 pb-1 text-caption text-text-muted"
-            />
+            <Facts slot={slot} macros={macros} stacked className="min-w-0 grow basis-20 pb-1 text-text-muted" />
             <MoreButton label={menu} items={items} />
           </div>
         </article>

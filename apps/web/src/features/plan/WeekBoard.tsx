@@ -87,7 +87,7 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
                   >
                     {shortDayName(locale, week, day)}
                   </h2>
-                  <span className="min-h-4 px-2 text-caption tabular-nums text-text-muted">
+                  <span className="min-h-4 px-2 text-footnote tabular-nums text-text-muted">
                     {view.slots.some((entry) => entry.slot.day === day) && total !== undefined ? (
                       <Energy total={total} />
                     ) : null}
