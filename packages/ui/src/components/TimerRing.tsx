@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { cx } from "../cx.ts"
 import { useLatest } from "../hooks/useLatest.ts"
-import { Pause, Play, RotateCcw } from "../icons.tsx"
+import { Pause, Play, RotateCcw, Timer } from "../icons.tsx"
 import { IconButton } from "./IconButton.tsx"
 import { formatClock, isDone, pause, remainingMs, reset, start, type TimerState } from "./timer.ts"
 
@@ -65,17 +65,19 @@ export const useTimerClock = (state: TimerState, now: () => number = systemNow) 
   }
 }
 
-/** The ring of a timer, filled as its time passes, with the sign of what pressing it does. */
+const signs = { play: Play, pause: Pause, timer: Timer }
+
+/** The ring of a timer, filled as its time passes, with the sign of what pressing it does, or of a timer. */
 export const Ring = ({
   progress,
   sign,
   large = false
 }: {
   readonly progress: number
-  readonly sign: "play" | "pause"
+  readonly sign: keyof typeof signs
   readonly large?: boolean
 }) => {
-  const Sign = sign === "play" ? Play : Pause
+  const Sign = signs[sign]
   return (
     <span className={cx("relative grid shrink-0 place-items-center", large ? "size-11" : "size-7")}>
       <svg aria-hidden="true" focusable="false" viewBox="0 0 26 26" className="absolute inset-0 size-full -rotate-90">
@@ -94,7 +96,11 @@ export const Ring = ({
           />
         ) : null}
       </svg>
-      <Sign aria-hidden="true" size={large ? 18 : 11} className="fill-current text-accent" />
+      <Sign
+        aria-hidden="true"
+        size={large ? 18 : 11}
+        className={cx("text-accent", sign === "timer" ? "" : "fill-current")}
+      />
     </span>
   )
 }

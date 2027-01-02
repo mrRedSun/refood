@@ -55,8 +55,8 @@ const follow = (held: readonly Held[], until: number) => {
       : undefined
 }
 
-/** What takes room at the bottom: a notice, or a card that stays until it is answered. */
-export type Room = "--notice-room" | "--card-room"
+/** What takes room at the bottom: a notice, a card that stays until it is answered, or the cooking pill. */
+export type Room = "--notice-room" | "--card-room" | "--pill-room"
 
 /** Takes room for something `height` pixels high, or gives all of it back for none. */
 export const setRoom = (room: Room, height: number) => {
