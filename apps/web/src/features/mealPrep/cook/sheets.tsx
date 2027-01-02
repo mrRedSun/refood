@@ -135,7 +135,14 @@ const StepsSheet = ({ cook, onStore }: { readonly cook: Cook; readonly onStore: 
               </button>
               {tab === "foods" && (step.uses ?? []).length > 0 ? (
                 <div className="pb-4 pl-9">
-                  <Foods step={step} dishes={cook.dishes} distance="near" />
+                  <Foods
+                    step={step}
+                    steps={steps}
+                    stepIndex={index}
+                    dishes={cook.dishes}
+                    distance="near"
+                    onLookStep={cook.look}
+                  />
                 </div>
               ) : null}
             </li>

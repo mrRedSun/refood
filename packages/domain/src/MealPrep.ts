@@ -109,13 +109,18 @@ export type PrepDishInput = typeof PrepDishInput.Type
 /** One food that goes in at a step: bought or at home, or made by an earlier step. */
 export const PrepUse = Schema.Struct({
   food: FoodName.annotate({
-    description: "the ingredient's name as its Recipe writes it, so that the ShoppingList adds it up"
+    description:
+      "the ingredient's name as its Recipe writes it, so that the ShoppingList adds it up; use one unit for the same food across the MealPrep (grams for weighed, cut or portioned solids, ml for liquids; pieces only for whole items not cut; spoons only for small amounts of spices and sauces)"
   }),
   fromStep: Schema.optionalKey(
-    Position.annotate({ description: "the earlier step that made it, such as chopped onion; it is not bought again" })
+    Position.annotate({
+      description:
+        "the earlier step that made it, such as chopped onion; it is not bought again. Still write each dish's `amount` in `dishes`, and never draw more in total than that step made"
+    })
   ),
   dishes: list(Schema.Struct({ dish: Position, amount: Schema.optionalKey(Amount) }), 1, 20).annotate({
-    description: "how much of it goes into each dish"
+    description:
+      "how much of it goes into each dish; give each dish's `amount` for `fromStep` uses too, in consistent units (grams for solids, ml for liquids)"
   }),
   note: Schema.optionalKey(ShortText.annotate({ description: "such as 'finely chopped' or 'juice only'" }))
 })

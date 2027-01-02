@@ -11,7 +11,6 @@ import { useChefDraft } from "../../chat/useChefDraft.ts"
 import { weekRange } from "../../plan/format.ts"
 import { weekOf } from "../../plan/model/week.ts"
 import { dayInSentence } from "../format.ts"
-import { DishMark } from "../parts.tsx"
 import { mealPrepPath } from "../paths.ts"
 import { Loading, LoadFailed } from "../states.tsx"
 import { useShape } from "../useShape.ts"
@@ -45,14 +44,7 @@ const Item = ({
           <span className={cx("text-text", quiet ? "text-callout" : "text-title")}>{prep.title}</span>
           <span className={cx("text-text-muted", quiet ? "text-footnote" : "text-callout")}>{standing(prep)}</span>
           {quiet ? null : (
-            <span className="flex flex-wrap gap-x-4 gap-y-1.5 pt-2 text-callout text-text">
-              {prep.dishes.map(({ name }, dish) => (
-                <span key={dish} className="inline-flex items-center gap-2">
-                  <DishMark dish={dish} name={name} size="sm" />
-                  {name}
-                </span>
-              ))}
-            </span>
+            <span className="pt-1 text-callout text-text">{prep.dishes.map(({ name }) => name).join(" · ")}</span>
           )}
         </span>
         <Icon icon={ChevronRight} size={20} className="shrink-0 text-text-muted" />

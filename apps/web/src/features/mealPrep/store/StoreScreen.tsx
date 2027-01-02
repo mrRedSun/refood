@@ -19,7 +19,7 @@ import { useRef, useState } from "react"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { dayInSentence } from "../format.ts"
 import type { StoreRow } from "../model/storing.ts"
-import { BigAction, BigTick, ChefNote, DishMark } from "../parts.tsx"
+import { BigAction, BigTick, ChefNote } from "../parts.tsx"
 import { mealPrepPath } from "../paths.ts"
 import { Loading, LoadFailed } from "../states.tsx"
 import { useAmount } from "../useAmount.ts"
@@ -60,10 +60,20 @@ const Row = ({
       >
         <BigTick on={placed} />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className={cx("text-step", placed ? "text-text-muted" : "text-text")}>{food.name}</span>
-          <span className={cx("text-body", placed ? "text-text-muted" : "text-text")}>
-            {[amount(row.amount), ...(containers === undefined ? [] : [containers])].join(", ")}
+          <span className="flex items-baseline justify-between gap-4">
+            <span className={cx("min-w-0 text-step", placed ? "text-text-muted" : "text-text")}>{food.name}</span>
+            <span
+              className={cx(
+                "shrink-0 text-right text-step font-semibold whitespace-nowrap tabular-nums",
+                placed ? "text-text-muted" : "text-text"
+              )}
+            >
+              {amount(row.amount)}
+            </span>
           </span>
+          {containers === undefined ? null : (
+            <span className={cx("text-body", placed ? "text-text-muted" : "text-text")}>{containers}</span>
+          )}
           {dish === undefined && food.howToUse === undefined ? null : (
             <span className="text-body text-text-muted">{food.howToUse ?? dish}</span>
           )}
@@ -71,7 +81,6 @@ const Row = ({
             {words.eatBy(dayInSentence(locale, row.keepsUntil))}
           </span>
         </span>
-        <DishMark dish={row.dish} name={row.dishName} className={placed ? "opacity-60" : ""} />
       </button>
       {shelves.isTouched(row) && row.elsewhere.length > 0 ? (
         <div className="flex flex-wrap gap-2 pb-2 pl-13">
