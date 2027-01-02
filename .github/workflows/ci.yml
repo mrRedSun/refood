@@ -99,7 +99,7 @@ jobs:
     # the other jobs and takes about as long as a test shard, so a pull request waits no longer.
     name: Browser tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:16
@@ -130,8 +130,8 @@ jobs:
         timeout-minutes: 5
         run: pnpm --filter @refood/api exec playwright install --with-deps chromium
       - run: pnpm --filter @refood/web build
-      # [DEBUG-339] the Undo test only, many times. Not for merging.
-      - run: pnpm --filter @refood/api browser:test plan.browser.ts layout.browser.ts --repeat-each=10
+      # [DEBUG-339] every browser test many times, with more workers than cores. Not for merging.
+      - run: pnpm --filter @refood/api browser:test --repeat-each=8 --workers=6
 
   check:
     name: pnpm check
