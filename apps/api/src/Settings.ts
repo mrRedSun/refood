@@ -1,6 +1,6 @@
 import { defaultInviteLifetime } from "@refood/domain"
 import { mediaConfig } from "@refood/mcp-server"
-import { Config, Context, Duration, Layer, Option, type Redacted, Schema } from "effect"
+import { Config, Context, Duration, Layer, Option, Redacted, Schema } from "effect"
 
 const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"])
 
@@ -45,6 +45,8 @@ export interface ApiSettingsShape {
   /** Behind a reverse proxy: take the caller's address, for rate limits, from `X-Forwarded-For`. */
   readonly trustProxy: boolean
   readonly legal: LegalSettings
+  /** Signs the notifications. Without it the api sends none, and the app does not offer them. */
+  readonly pushPrivateKey: Option.Option<Redacted.Redacted>
 }
 
 /** The api's settings, read from the environment once at start. */
@@ -63,7 +65,8 @@ export class ApiSettings extends Context.Service<ApiSettings, ApiSettingsShape>(
     media: mediaConfig,
     trustProxy: Config.Boolean("TRUST_PROXY").pipe(Config.withDefault(false)),
     operatorName: Config.NonEmptyString("REFOOD_OPERATOR_NAME").pipe(Config.withDefault("refood host")),
-    contactEmail: Config.option(Config.NonEmptyString("REFOOD_CONTACT_EMAIL"))
+    contactEmail: Config.option(Config.NonEmptyString("REFOOD_CONTACT_EMAIL")),
+    pushPrivateKey: Config.option(Config.Redacted("REFOOD_PUSH_PRIVATE_KEY"))
   }).pipe(
     Config.map((values) => ({
       origin: values.publicUrl.origin,
@@ -87,7 +90,9 @@ export class ApiSettings extends Context.Service<ApiSettings, ApiSettingsShape>(
       legal: {
         operatorName: values.operatorName,
         contactEmail: values.contactEmail
-      }
+      },
+      // Left empty in the environment, it is as good as not set.
+      pushPrivateKey: Option.filter(values.pushPrivateKey, (key) => Redacted.value(key) !== "")
     }))
   )
 

@@ -8,6 +8,7 @@ import { App } from "./app/App.tsx"
 import { createAppRouter } from "./app/router.tsx"
 import { ChefApi } from "./features/cooking/api/ChefApi.ts"
 import { createInstallStore } from "./features/install/store.ts"
+import { browserPushDevice } from "./features/notifications/device.ts"
 import { buildOf } from "./features/whatsNew/build.ts"
 import { RecipeApi } from "./features/recipes/api/RecipeApi.ts"
 import { startOfflineWorker } from "./offline/register.ts"
@@ -46,7 +47,13 @@ const root = document.getElementById("root")
 if (root !== null) {
   createRoot(root).render(
     <StrictMode>
-      <App run={run} router={createAppRouter(createBrowserHistory())} install={install} build={build} />
+      <App
+        run={run}
+        router={createAppRouter(createBrowserHistory())}
+        install={install}
+        build={build}
+        push={browserPushDevice(window)}
+      />
     </StrictMode>
   )
 }

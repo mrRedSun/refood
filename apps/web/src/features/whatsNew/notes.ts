@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "new",
+    "answer-notifications",
+    "Leave the chat while the chef thinks: your phone or computer can tell you when the answer is ready. Turn it on in Profile.",
+    "Можна вийти з чату, поки шеф думає: телефон чи комп’ютер повідомить, коли відповідь буде готова. Увімкніть це в профілі."
+  ),
+  note(
+    "2027-01-02",
     "fixed",
     "answers-run-on",
     "The chef finishes an answer even when you leave the app or lose the connection, and it is there when you come back.",

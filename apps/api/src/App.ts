@@ -31,6 +31,7 @@ import {
   PhotoLookupStoreLive,
   PhotoSourceAnswersLive,
   PhotoSourcePausesLive,
+  PushSubscriptionRepositoryLive,
   SessionRepositoryLive,
   SignInAttemptRepositoryLive,
   PantryPhotoStoreLive,
@@ -52,7 +53,7 @@ import {
   MediaStore,
   PlanningAccess
 } from "@refood/mcp-server"
-import { type Config, Effect, Layer, Path } from "effect"
+import { type Config, Duration, Effect, Layer, Path } from "effect"
 import type { LanguageModel } from "effect/ai"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, type HttpClient, HttpRouter, HttpServer } from "effect/http"
@@ -66,6 +67,9 @@ import { RecipeAccess } from "./http/RecipeHandlers.ts"
 import { AvatarSweepSchedule, ChatPhotoSweepSchedule, PurgeSchedule } from "./Purge.ts"
 import { RecipeTranslations, TranslationCacheAccess } from "./RecipeTranslations.ts"
 import { TranslationLimiter } from "./TranslationLimiter.ts"
+import { answerNoticesWith } from "./push/AnswerNotices.ts"
+import { AnswersSeen } from "./push/AnswersSeen.ts"
+import { PushSender } from "./push/PushSender.ts"
 import { PageRoutes } from "./http/Pages.ts"
 import { SecurityMiddleware } from "./http/Security.ts"
 import { SilpoRoutes } from "./http/SilpoRoutes.ts"
@@ -130,6 +134,7 @@ const repositoriesWith = (media: ReturnType<typeof mediaWith>) =>
     InviteRepositoryLive,
     McpAuthRepositoryLive,
     TelegramLinkRepositoryLive,
+    PushSubscriptionRepositoryLive,
     ChatThreadStoreLive,
     ChatThreadRepositoryLive,
     ChefModelRepositoryLive,
@@ -178,6 +183,10 @@ export interface ServiceParts<E> {
   readonly photoHttp: Layer.Layer<HttpClient.HttpClient>
   /** The HTTP client that asks the model provider and the sign-in provider how they are. */
   readonly probeHttp: Layer.Layer<HttpClient.HttpClient>
+  /** The HTTP client toward the browsers' push services. */
+  readonly pushHttp: Layer.Layer<HttpClient.HttpClient>
+  /** How long a page has to say that it showed an answer, before the Member is notified of it. */
+  readonly seenWithin: Duration.Duration
 }
 
 /** The parts main.ts runs with. */
@@ -187,7 +196,10 @@ export const liveParts = {
   fetcher: GuardedFetch.layerLive,
   silpoHttp: FetchHttpClient.layer,
   photoHttp: FetchHttpClient.layer,
-  probeHttp: FetchHttpClient.layer
+  probeHttp: FetchHttpClient.layer,
+  pushHttp: FetchHttpClient.layer,
+  // Enough for a phone's connection, and hardly a wait for who is away.
+  seenWithin: Duration.seconds(5)
 } satisfies ServiceParts<Config.ConfigError>
 
 /** ImportJobs over the whole importer. Needs the fetcher, the model, the catalogue and the stores. */
@@ -221,7 +233,14 @@ export const servicesWith = <E>(parts: ServiceParts<E>) => {
   const media = mediaWith(parts.photoHttp)
   // Turns are built last, so they end first: what was said is kept while the database is still open.
   return RunningTurns.layer.pipe(
-    Layer.provideMerge(Layer.merge(ChefLive, PantryTeller.layer)),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        ChefLive,
+        PantryTeller.layer,
+        AnswersSeen.layer,
+        PushSender.layer.pipe(Layer.provide(parts.pushHttp))
+      )
+    ),
     Layer.provideMerge(ChefEngineLive),
     Layer.provideMerge(McpTools.layer),
     Layer.provideMerge(probesWith(parts.silpoHttp).pipe(Layer.provide([parts.probeHttp, ModelProviderSettings.layer]))),
@@ -264,6 +283,7 @@ export const makeServer = <E>(parts: ServiceParts<E>) =>
   HttpRouter.serve(AppRoutes, { disableListenLog: true }).pipe(
     Layer.merge(StartLine),
     Layer.merge(FoodEstimateSchedule),
+    Layer.merge(answerNoticesWith(parts.seenWithin)),
     Layer.provideMerge(NodeServer),
     Layer.provide(servicesWith(parts))
   )

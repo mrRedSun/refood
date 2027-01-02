@@ -5,6 +5,8 @@ import { MotionConfig } from "motion/react"
 import { RunProvider, type Run } from "../api/Run.tsx"
 import { InstallProvider } from "../features/install/InstallContext.tsx"
 import { noInstall, type InstallStore } from "../features/install/store.ts"
+import { noPushDevice, type PushDevice } from "../features/notifications/device.ts"
+import { PushDeviceProvider } from "../features/notifications/NotificationsContext.tsx"
 import { BuildProvider, noBuild, type RunningBuild } from "../features/whatsNew/BuildContext.tsx"
 import { RecipeTimersProvider } from "../features/recipes/parts/timers.tsx"
 import { I18nProvider } from "../i18n/I18n.tsx"
@@ -37,10 +39,12 @@ export interface AppProps {
   readonly install?: InstallStore
   /** The build this page runs, read before the app renders. */
   readonly build?: RunningBuild
+  /** The browser's notifications. */
+  readonly push?: PushDevice
 }
 
 /** Everything below `src/main.tsx`: the runtime, preferences, session, language and routes. */
-export const App = ({ run, router, store, install = noInstall, build = noBuild }: AppProps) => (
+export const App = ({ run, router, store, install = noInstall, build = noBuild, push = noPushDevice }: AppProps) => (
   <MotionConfig reducedMotion="user">
     <RunProvider run={run}>
       <PreferencesProvider {...(store === undefined ? {} : { store })}>
@@ -50,7 +54,9 @@ export const App = ({ run, router, store, install = noInstall, build = noBuild }
               <RecipeTimersProvider>
                 <InstallProvider value={install}>
                   <BuildProvider value={build}>
-                    <RouterProvider router={router} />
+                    <PushDeviceProvider value={push}>
+                      <RouterProvider router={router} />
+                    </PushDeviceProvider>
                   </BuildProvider>
                 </InstallProvider>
               </RecipeTimersProvider>

@@ -20,6 +20,7 @@ const dropMealPreps = Effect.gen(function* () {
   yield* sql`DROP TABLE meal_preps, meal_prep_revisions CASCADE`
   yield* sql`DROP FUNCTION meal_prep_revisions_append_only`
   yield* sql`ALTER TABLE chat_messages DROP COLUMN message_id`
+  yield* sql`DROP TABLE push_subscriptions`
 })
 
 describe.skipIf(!hasTestDatabase)("migrations", () => {
@@ -69,6 +70,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
             "photo_lookups",
             "photo_source_answers",
             "photo_source_pauses",
+            "push_subscriptions",
             "recipe_revisions",
             "recipe_translations",
             "recipes",
@@ -167,7 +169,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [21, "food_corrections"],
           [22, "meal_states"],
           [23, "meal_preps"],
-          [24, "chat_message_ids"]
+          [24, "chat_message_ids"],
+          [25, "push_subscriptions"]
         ])
       })
     )
@@ -228,7 +231,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [21, "food_corrections"],
           [22, "meal_states"],
           [23, "meal_preps"],
-          [24, "chat_message_ids"]
+          [24, "chat_message_ids"],
+          [25, "push_subscriptions"]
         ])
         const origins = yield* sql<{ id: string; origin: string | null }>`
           SELECT id, origin FROM recipe_revisions WHERE id IN (${saved.revision}, ${ids.revision}) ORDER BY id
@@ -267,7 +271,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [21, "food_corrections"],
           [22, "meal_states"],
           [23, "meal_preps"],
-          [24, "chat_message_ids"]
+          [24, "chat_message_ids"],
+          [25, "push_subscriptions"]
         ])
         const rows = yield* sql<{ day: number; meal: string; servings: number; version: number; everyone: boolean }>`
           SELECT day, meal, servings, version, eaten_by IS NULL AS everyone FROM meal_slots WHERE id = ${slot}
@@ -301,7 +306,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         assert.deepStrictEqual(yield* migrate, [
           [22, "meal_states"],
           [23, "meal_preps"],
-          [24, "chat_message_ids"]
+          [24, "chat_message_ids"],
+          [25, "push_subscriptions"]
         ])
         assert.deepStrictEqual(
           yield* sql`SELECT day, meal, servings, version, state, eaten, reserved FROM meal_slots WHERE id = ${slot}`,
@@ -346,7 +352,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [21, "food_corrections"],
           [22, "meal_states"],
           [23, "meal_preps"],
-          [24, "chat_message_ids"]
+          [24, "chat_message_ids"],
+          [25, "push_subscriptions"]
         ])
 
         assert.deepStrictEqual(yield* everything, before)
@@ -385,7 +392,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         assert.isTrue(before.every((rows) => rows.length > 0))
         assert.deepStrictEqual(yield* migrate, [
           [23, "meal_preps"],
-          [24, "chat_message_ids"]
+          [24, "chat_message_ids"],
+          [25, "push_subscriptions"]
         ])
         assert.deepStrictEqual(yield* everything, before)
 
@@ -412,6 +420,37 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           assert.strictEqual((yield* Effect.flip(refused))._tag, "SqlError")
         }
         yield* sql`UPDATE meal_prep_revisions SET content = NULL, covers = NULL, purged_at = now() WHERE id = ${revision}`
+      })
+    )
+
+    it.effect("add push subscriptions to a database with data, which stays as it was", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`DROP TABLE push_subscriptions`
+        yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 25`
+        yield* sql`
+          INSERT INTO member_sessions (token_hash, member_id, expires_at)
+          VALUES ('kept', ${ids.member}, '2099-01-01')
+        `
+        const everything = Effect.all(
+          ["households", "members", "member_sessions"].map((table) =>
+            sql.unsafe<{ row: string }>(`SELECT t::text AS row FROM ${table} t ORDER BY 1`)
+          )
+        )
+        const before = yield* everything
+        assert.isTrue(before.every((rows) => rows.length > 0))
+        assert.deepStrictEqual(yield* migrate, [[25, "push_subscriptions"]])
+        assert.deepStrictEqual(yield* everything, before)
+
+        const subscribing = (endpoint: string) => sql`
+          INSERT INTO push_subscriptions (session_hash, endpoint, p256dh, auth, locale)
+          VALUES ('kept', ${endpoint}, ${`B${"a".repeat(86)}`}, ${"b".repeat(22)}, 'en')
+        `
+        assert.strictEqual((yield* Effect.flip(subscribing("http://web.push.apple.com/kept")))._tag, "SqlError")
+        yield* subscribing("https://web.push.apple.com/kept")
+        // As the release before this one ends a session, which knows nothing of subscriptions.
+        yield* sql`DELETE FROM member_sessions WHERE token_hash = 'kept'`
+        assert.deepStrictEqual(yield* sql`SELECT 1 FROM push_subscriptions`, [])
       })
     )
 

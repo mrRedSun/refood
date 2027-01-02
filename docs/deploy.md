@@ -40,6 +40,7 @@ Generate each one on a trusted machine, put it in `deploy/.env`, and keep that f
 | `MODEL_API_KEY` | From the model provider's console. |
 | `TELEGRAM_BOT_TOKEN` | From [@BotFather](https://t.me/BotFather): `/newbot`, or `/token` for a bot that exists. |
 | `SILPO_TOKEN_KEYS` | Optional: without it, [Silpo](#silpo) is off. `k1:` followed by `openssl rand -base64 32`. To rotate, put a new key first (`k2:…,k1:…`): the first encrypts, all decrypt. Keep old keys until every stored token has been refreshed. |
+| `REFOOD_PUSH_PRIVATE_KEY` | Optional: without it, [notifications](#notifications-optional) are off. |
 
 `POSTGRES_PASSWORD` is read by Postgres only when its volume is first created. Changing it later means changing the role's password inside Postgres too (`ALTER ROLE refood PASSWORD …`).
 
@@ -70,6 +71,20 @@ Chat turns can be answered by Claude instead of the `MODEL_*` endpoint, which st
 The images carry the Claude Code binary that the SDK runs (about 310 MB of each image). Each answer in progress is a process of its own, and one server process runs at most four. Against a stand-in model they added about 135 MB of memory for one answer and 225 MB for four, with about 8 threads each, so plan for that on the host, for the api and the bot alike.
 
 Set `REFOOD_FETCH_DENY` to the host's own public addresses as well, so that a link someone imports cannot reach what listens on them.
+
+### Notifications (optional)
+
+With a key of its own, the api tells Members on their phone or computer that the chef's answer is ready. Make the key once, in the directory of `.env`. The command appends the setting to the file and prints nothing:
+
+```sh
+docker run --rm node:24-slim node -p '"\nREFOOD_PUSH_PRIVATE_KEY=" + crypto.generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ format: "jwk" }).d' >> .env
+```
+
+Then recreate the api (`docker compose up -d api`). It derives the public key itself, and does not start when the value is not a P-256 private key. Members turn notifications on in Profile, each on their own devices.
+
+- The api must reach `fcm.googleapis.com`, `*.push.services.mozilla.com`, `*.push.apple.com` and `*.notify.windows.com` over https.
+- Keep the key. A new one ends every subscription; each browser subscribes again the next time its Member opens refood.
+- To turn notifications off, remove the setting and recreate the api.
 
 ### Telegram
 

@@ -86,3 +86,15 @@ describe("legal settings", () => {
     })
   )
 })
+
+describe("the notification key", () => {
+  it.effect("is none when unset or left empty, and redacted when set", () =>
+    Effect.gen(function* () {
+      assert.isTrue(Option.isNone((yield* parse({})).pushPrivateKey))
+      assert.isTrue(Option.isNone((yield* parse({ REFOOD_PUSH_PRIVATE_KEY: "" })).pushPrivateKey))
+      const { pushPrivateKey } = yield* parse({ REFOOD_PUSH_PRIVATE_KEY: "invented-push-key" })
+      assert.isTrue(Option.isSome(pushPrivateKey))
+      assert.notInclude(JSON.stringify(pushPrivateKey), "invented-push-key")
+    })
+  )
+})

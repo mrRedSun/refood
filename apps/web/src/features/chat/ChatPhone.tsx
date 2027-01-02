@@ -2,6 +2,7 @@ import { Button, ChefHat, IconButton, MessageCircle, TopBar } from "@refood/ui"
 import { useState } from "react"
 import { EmptyState } from "../../components/EmptyState.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
+import { NotificationsOffer } from "../notifications/NotificationsOffer.tsx"
 import { ChatDock } from "./ChatDock.tsx"
 import { ChatImport, ChatInput, Transcript } from "./parts.tsx"
 import { ThreadsSheet } from "./ThreadsSheet.tsx"
@@ -40,6 +41,7 @@ export const ChatPhone = ({ view }: { readonly view: ChatView }) => {
         className="flex flex-1 flex-col gap-5 px-4 py-4"
       >
         <Transcript view={view} />
+        <NotificationsOffer />
         {view.empty ? (
           <div className="flex flex-1 flex-col justify-end gap-2">
             <EmptyState icon={ChefHat} title={t.chat.emptyTitle} hint={t.chat.emptyHint} />

@@ -4,12 +4,13 @@ import { useQuietMoment } from "../../app/useQuietMoment.ts"
 import { BottomCard } from "../../components/BottomCard.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { useChatSession } from "../chat/ChatSession.tsx"
+import { useNotifications } from "../notifications/NotificationsContext.tsx"
 import { useWhatsNew } from "../whatsNew/WhatsNewContext.tsx"
 import { useInstall } from "./InstallContext.tsx"
 
 /**
  * The one offer to install, above the tab bar of a phone. It waits for a quiet moment, and for
- * another visit when this one has something to say about an update.
+ * another visit when this one has something to say about an update, or offers notifications.
  */
 export const InstallCard = () => {
   const { t } = useI18n()
@@ -17,8 +18,9 @@ export const InstallCard = () => {
   const { streaming } = useChatSession()
   const quiet = useQuietMoment(streaming)
   const { holdsTheFloor } = useWhatsNew()
+  const { offered } = useNotifications()
   const touch = useMediaQuery("(pointer: coarse)")
-  const shown = offer._tag === "Available" && offer.card && touch && quiet && !holdsTheFloor
+  const shown = offer._tag === "Available" && offer.card && touch && quiet && !holdsTheFloor && !offered
 
   return (
     <BottomCard shown={shown} label={t.install.title}>

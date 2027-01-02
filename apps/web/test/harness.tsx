@@ -8,6 +8,7 @@ import type { AppServices, Run } from "../src/api/Run.tsx"
 import { App } from "../src/app/App.tsx"
 import { createAppRouter, type AppRouter } from "../src/app/router.tsx"
 import type { InstallStore } from "../src/features/install/store.ts"
+import type { PushDevice } from "../src/features/notifications/device.ts"
 import type { RunningBuild } from "../src/features/whatsNew/BuildContext.tsx"
 import type { PreferenceStore } from "../src/preferences/Preferences.tsx"
 import { connectedStatus, household, marta } from "./fixtures.ts"
@@ -89,6 +90,11 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       resetFood: notFaked,
       changeWhatsNew: () => Effect.void,
       appPage: notFaked(),
+      // Off, as on a server without a key; notifications.test.tsx turns it on.
+      pushAvailability: Effect.succeed({ _tag: "Off" }),
+      subscribePush: notFaked,
+      unsubscribePush: notFaked(),
+      answerSeen: notFaked,
       silpoStatus: Effect.succeed(connectedStatus),
       silpoConnect: notFaked,
       silpoShare: notFaked,
@@ -129,6 +135,7 @@ export const renderApp = (
     readonly store?: PreferenceStore
     readonly install?: InstallStore
     readonly build?: RunningBuild
+    readonly push?: PushDevice
   } = {}
 ): { readonly router: AppRouter } => {
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }))
@@ -139,6 +146,7 @@ export const renderApp = (
       store={options.store ?? memoryStore().store}
       {...(options.install === undefined ? {} : { install: options.install })}
       {...(options.build === undefined ? {} : { build: options.build })}
+      {...(options.push === undefined ? {} : { push: options.push })}
     />
   )
   return { router }
