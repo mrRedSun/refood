@@ -1,4 +1,5 @@
 import { Option, Result, Schema } from "effect"
+import type { IsoDate } from "./Dates.ts"
 import { MealSlotId, PantryItemId } from "./Ids.ts"
 import { Reservation, type ReservationInput } from "./Meals.ts"
 import {
@@ -28,7 +29,25 @@ import { aggregateShoppingList, inThousandths } from "./Shopping.ts"
 /** A reservation of a meal that has not been eaten. */
 export interface Hold extends Reservation {
   readonly slotId: MealSlotId
+  /** The day the meal is planned for. */
+  readonly date: IsoDate
 }
+
+/** A meal whose day has passed and that nobody marked as eaten, with the food it still holds. */
+export interface UnmarkedMeal {
+  readonly slotId: MealSlotId
+  readonly date: IsoDate
+  readonly reserved: readonly Reservation[]
+}
+
+/** The meals before `today` that still hold food, in the order of `holds`. */
+export const unmarkedMeals = (holds: readonly Hold[], today: IsoDate): readonly UnmarkedMeal[] =>
+  [
+    ...Map.groupBy(
+      holds.filter(({ date }) => date < today),
+      ({ slotId }) => slotId
+    ).values()
+  ].flatMap((reserved) => reserved.slice(0, 1).map(({ date, slotId }) => ({ slotId, date, reserved })))
 
 /** More was reserved of an item than no other meal holds. `free` is none when nothing is. */
 export class PantryAmountNotFree extends Schema.TaggedError<PantryAmountNotFree>()(

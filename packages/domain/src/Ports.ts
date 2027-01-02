@@ -16,12 +16,12 @@ import type { Dish } from "./DishSearch.ts"
 import type { FoodQuestion, RawEstimate } from "./FoodEstimates.ts"
 import type { FoodLookup, NamedLine } from "./Foods.ts"
 import type { Locale } from "./Locale.ts"
-import type { Reservation } from "./Meals.ts"
 import type { PantryItem } from "./Pantry.ts"
 import type { RecipeImage } from "./Photo.ts"
 import type { PhotoTarget } from "./PhotoRetry.ts"
 import { type ChatThread, SilpoConnection } from "./Records.ts"
 import type { Amount } from "./Quantity.ts"
+import type { Hold } from "./Reservations.ts"
 import type { RecipeText } from "./Translation.ts"
 
 // Ports: services that a package uses without importing the package that owns the I/O. Each is
@@ -476,8 +476,8 @@ export interface HouseholdSnapshot {
   readonly own: Option.Option<MemberPrivateData>
   /** Every PantryItem, by place and then name. */
   readonly pantry: readonly PantryItem[]
-  /** What the meals not yet eaten hold of the Pantry. */
-  readonly held: readonly Reservation[]
+  /** What the meals not yet eaten hold of the Pantry, by day. */
+  readonly held: readonly Hold[]
 }
 
 /** An I/O failure. It stays in memory: its cause is never sent over HTTP or MCP, or logged as is. */

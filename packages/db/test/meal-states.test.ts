@@ -221,6 +221,10 @@ describe.skipIf(!hasTestDatabase)("meal states", () => {
           const { slot } = yield* dish(0)
           const holding = yield* progress(slot, { reserved: [grams(rice, 500)] })
           assert.deepStrictEqual(yield* held, [[slot.id, 500]])
+          assert.deepStrictEqual(
+            (yield* (yield* PlanRepository).holds).map(({ date }) => date),
+            [monday]
+          )
           assert.deepStrictEqual(yield* stocks, [["Rice", 800]])
 
           const eaten = yield* progress(holding, { eaten: true })
