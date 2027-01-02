@@ -1,6 +1,6 @@
 import { DateTime } from "effect"
 import type { Locale } from "./Locale.ts"
-import { IsoDate } from "./Records.ts"
+import { IsoDate } from "./Dates.ts"
 
 // Calendar arithmetic over plain dates, and the words for them. The chef is handed both, so that no
 // model ever works out a date.

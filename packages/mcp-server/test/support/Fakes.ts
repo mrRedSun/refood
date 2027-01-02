@@ -35,7 +35,8 @@ import {
   SilpoConnectionId,
   SilpoProductId,
   type WeeklyPlan,
-  WeeklyPlanId
+  WeeklyPlanId,
+  uncooked
 } from "@refood/domain"
 import { ImportJob } from "@refood/importer"
 import { type CartChangeResult, SilpoClient, type SilpoSession } from "@refood/silpo"
@@ -233,6 +234,9 @@ const repositories = (world: World, scope: typeof home): Repositories => {
             weeklyPlanId,
             servings: Servings.make(input.servings),
             eatenBy: input.eatenBy ?? everyone,
+            state: uncooked,
+            eaten: false,
+            reserved: [],
             version: AggregateVersion.make(0)
           }
           world.slots.set(slot.id, slot)
@@ -253,7 +257,9 @@ const repositories = (world: World, scope: typeof home): Repositories => {
           world.slots.set(id, slot)
           return Effect.succeed(slot)
         }),
-      removeSlot: unused
+      removeSlot: unused,
+      setProgress: unused,
+      holds: Effect.succeed([])
     },
     lists: {
       get: unused,

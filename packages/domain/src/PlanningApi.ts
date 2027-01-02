@@ -16,10 +16,21 @@ import {
   WeeklyPlanId
 } from "./Ids.ts"
 import { NutritionTotals } from "./Macros.ts"
-import { PantryAmountTooLarge, PantryFull, PantryPlace, PantryStockInput, PantryUnitNotConvertible } from "./Pantry.ts"
+import { maxReservations, MealStateInput, ReservationInput, UnknownIngredient } from "./Meals.ts"
+import {
+  PantryAmountTooLarge,
+  PantryFull,
+  PantryItemNotFound,
+  PantryPlace,
+  PantryStockInput,
+  PantryUnitMismatch,
+  PantryUnitNotConvertible
+} from "./Pantry.ts"
+import { PantryAmountNotFree } from "./Reservations.ts"
 import { Amount } from "./Quantity.ts"
 import { Servings } from "./Recipe.ts"
-import { Eaters, Meal, MealSlot, MondayDate, ShoppingList } from "./Records.ts"
+import { MondayDate } from "./Dates.ts"
+import { Eaters, Meal, MealSlot, ShoppingList } from "./Records.ts"
 import { AggregateVersion } from "./Version.ts"
 
 /** The week has no plan, or none with a slot in it. */
@@ -152,6 +163,17 @@ const undoable = { checkpointId: AgentCheckpointId }
 
 const weekParams = { weekStart: MondayDate }
 
+/** What a tap says of how far a meal has come; a part left out stays as it was. */
+export const SlotProgressWrite = Schema.Struct({
+  version: AggregateVersion,
+  state: Schema.optionalKey(MealStateInput),
+  /** Eating takes the reserved food out of the Pantry; `false` after that puts it back. */
+  eaten: Schema.optionalKey(Schema.Boolean),
+  /** All the food set aside for the meal, which replaces what was; empty releases it. */
+  reserved: Schema.optionalKey(Schema.Array(ReservationInput).check(Schema.isMaxLength(maxReservations)))
+})
+export type SlotProgressWrite = typeof SlotProgressWrite.Type
+
 export class PlansGroup extends HttpApiGroup.make("plans")
   .add(
     HttpApiEndpoint.get("week", "/:weekStart", { params: weekParams, success: WeekView, error: HouseholdRequired }),
@@ -160,6 +182,23 @@ export class PlansGroup extends HttpApiGroup.make("plans")
       payload: SlotWrite,
       success: Schema.Struct({ ...undoable, slots: Schema.Array(MealSlot) }),
       error: [HouseholdRequired, SlotNotFound, RecipeNotFound, EaterNotFound, RevisionConflict]
+    }),
+    HttpApiEndpoint.post("markSlot", "/:weekStart/slots/:slotId/progress", {
+      params: { ...weekParams, slotId: MealSlotId },
+      payload: SlotProgressWrite,
+      success: Schema.Struct({ ...undoable, slot: MealSlot }),
+      error: [
+        HouseholdRequired,
+        SlotNotFound,
+        RecipeNotFound,
+        RevisionConflict,
+        UnknownIngredient,
+        PantryItemNotFound,
+        PantryUnitMismatch,
+        PantryUnitNotConvertible,
+        PantryAmountTooLarge,
+        PantryAmountNotFree
+      ]
     }),
     HttpApiEndpoint.delete("removeSlot", "/:weekStart/slots/:slotId", {
       params: { ...weekParams, slotId: MealSlotId },

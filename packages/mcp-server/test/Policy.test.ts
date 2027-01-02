@@ -58,7 +58,10 @@ describe("scope and taint rules", () => {
 describe("the photo rule", () => {
   const held = (photos: PhotosSeen, readOnly: boolean, proposable: boolean, heldAfterPhoto: boolean) =>
     Option.getOrUndefined(
-      Option.map(photoRefusal(photos, { name: "tool", readOnly, proposable, heldAfterPhoto }), (error) => error._tag)
+      Option.map(
+        photoRefusal(photos, { name: "tool", readOnly, proposable, heldAfterPhoto }, {}),
+        (error) => error._tag
+      )
     )
 
   it("lets reads run, and holds nothing in a turn without photos", () => {
@@ -82,9 +85,26 @@ describe("the photo rule", () => {
     Effect.gen(function* () {
       const { definitions } = yield* McpTools
       assert.deepStrictEqual(
-        definitions.filter((tool) => tool.heldAfterPhoto).map((tool) => tool.name),
-        ["update_pantry", "silpo_sync_cart"]
+        definitions.filter((tool) => tool.heldAfterPhoto !== false).map((tool) => tool.name),
+        ["mark_meal_slot", "update_pantry", "silpo_sync_cart"]
       )
+    }).pipe(Effect.provide(fakeTools(makeWorld())))
+  )
+
+  it.effect("holds a meal's mark only when it says whether the meal was eaten, which moves Pantry food", () =>
+    Effect.gen(function* () {
+      const { definitions } = yield* McpTools
+      const mark = definitions.find((tool) => tool.name === "mark_meal_slot")?.heldAfterPhoto
+      const holds = (eaten: boolean | null) =>
+        typeof mark === "function" &&
+        mark({
+          weekStart: "2026-12-28",
+          slotId: "00000000-0000-4000-8000-000000000001",
+          state: { _tag: "Uncooked" },
+          eaten,
+          reserve: null
+        })
+      assert.deepStrictEqual([holds(true), holds(false), holds(null)], [true, true, false])
     }).pipe(Effect.provide(fakeTools(makeWorld())))
   )
 })

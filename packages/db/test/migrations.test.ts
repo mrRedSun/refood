@@ -139,7 +139,7 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         yield* sql`ALTER TABLE chat_messages DROP COLUMN checkpoint_id`
         yield* sql`ALTER TABLE chat_cards DROP COLUMN applied_checkpoint_id`
         yield* sql`ALTER TABLE recipe_revisions DROP COLUMN origin CASCADE`
-        yield* sql`ALTER TABLE meal_slots DROP COLUMN eaten_by`
+        yield* sql`ALTER TABLE meal_slots DROP COLUMN eaten_by, DROP COLUMN state, DROP COLUMN eaten, DROP COLUMN reserved`
         yield* sql`DROP TABLE chef_model`
         yield* sql`DROP TABLE food_corrections`
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 12`
@@ -153,7 +153,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [18, "recipe_origins"],
           [19, "meal_slot_eaters"],
           [20, "chef_model"],
-          [21, "food_corrections"]
+          [21, "food_corrections"],
+          [22, "meal_states"]
         ])
       })
     )
@@ -169,7 +170,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           checkpoint: "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a64"
         }
         yield* sql`ALTER TABLE recipe_revisions DROP COLUMN origin CASCADE`
-        yield* sql`ALTER TABLE meal_slots DROP COLUMN eaten_by`
+        yield* sql`ALTER TABLE meal_slots DROP COLUMN eaten_by, DROP COLUMN state, DROP COLUMN eaten, DROP COLUMN reserved`
+        yield* sql`ALTER TABLE pantry_items DROP COLUMN home_made`
         yield* sql`DROP TABLE chef_model`
         yield* sql`DROP TABLE food_corrections`
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 18`
@@ -209,7 +211,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
           [18, "recipe_origins"],
           [19, "meal_slot_eaters"],
           [20, "chef_model"],
-          [21, "food_corrections"]
+          [21, "food_corrections"],
+          [22, "meal_states"]
         ])
         const origins = yield* sql<{ id: string; origin: string | null }>`
           SELECT id, origin FROM recipe_revisions WHERE id IN (${saved.revision}, ${ids.revision}) ORDER BY id
@@ -232,7 +235,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
         const slot = "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a70"
-        yield* sql`ALTER TABLE meal_slots DROP COLUMN eaten_by`
+        yield* sql`ALTER TABLE meal_slots DROP COLUMN eaten_by, DROP COLUMN state, DROP COLUMN eaten, DROP COLUMN reserved`
+        yield* sql`ALTER TABLE pantry_items DROP COLUMN home_made`
         yield* sql`DROP TABLE chef_model`
         yield* sql`DROP TABLE food_corrections`
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 19`
@@ -243,7 +247,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
         assert.deepStrictEqual(yield* migrate, [
           [19, "meal_slot_eaters"],
           [20, "chef_model"],
-          [21, "food_corrections"]
+          [21, "food_corrections"],
+          [22, "meal_states"]
         ])
         const rows = yield* sql<{ day: number; meal: string; servings: number; version: number; everyone: boolean }>`
           SELECT day, meal, servings, version, eaten_by IS NULL AS everyone FROM meal_slots WHERE id = ${slot}
@@ -257,10 +262,49 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
       })
     )
 
+    it.effect("add meal states without touching the MealSlots and PantryItems there were", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const slot = "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a80"
+        const item = "0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d2a81"
+        yield* sql`ALTER TABLE meal_slots DROP COLUMN state, DROP COLUMN eaten, DROP COLUMN reserved`
+        yield* sql`ALTER TABLE pantry_items DROP COLUMN home_made`
+        yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 22`
+        yield* sql`
+          INSERT INTO meal_slots (id, weekly_plan_id, day, meal, recipe_id, servings, eaten_by, version)
+          VALUES (${slot}, ${ids.plan}, 2, 'dinner', NULL, 3, ${`{${ids.member}}`}::uuid[], 4)
+        `
+        yield* sql`
+          INSERT INTO pantry_items (id, household_id, name, place, quantity, unit, version)
+          VALUES (${item}, ${ids.household}, 'Rice', 'pantry', 500, 'g', 2)
+        `
+        assert.deepStrictEqual(yield* migrate, [[22, "meal_states"]])
+        assert.deepStrictEqual(
+          yield* sql`SELECT day, meal, servings, version, state, eaten, reserved FROM meal_slots WHERE id = ${slot}`,
+          [{ day: 2, meal: "dinner", servings: 3, version: 4, state: null, eaten: false, reserved: [] }]
+        )
+        assert.deepStrictEqual(
+          yield* sql`SELECT name, quantity, unit, version, home_made FROM pantry_items WHERE id = ${item}`,
+          [{ name: "Rice", quantity: 500, unit: "g", version: 2, home_made: null }]
+        )
+        for (const refused of [
+          sql`UPDATE meal_slots SET state = '{"_tag": "Burnt"}' WHERE id = ${slot}`,
+          sql`UPDATE meal_slots SET reserved = '{}' WHERE id = ${slot}`,
+          sql`UPDATE pantry_items SET home_made = '[]' WHERE id = ${item}`
+        ]) {
+          assert.strictEqual((yield* Effect.flip(refused))._tag, "SqlError")
+        }
+        yield* sql`DELETE FROM meal_slots WHERE id = ${slot}`
+        yield* sql`DELETE FROM pantry_items WHERE id = ${item}`
+      })
+    )
+
     it.effect("add the chef's model to a database with data, which stays as it was", () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
         yield* sql`DROP TABLE chef_model`
+        yield* sql`ALTER TABLE meal_slots DROP COLUMN state, DROP COLUMN eaten, DROP COLUMN reserved`
+        yield* sql`ALTER TABLE pantry_items DROP COLUMN home_made`
         yield* sql`DROP TABLE food_corrections`
         yield* sql`DELETE FROM refood_migrations WHERE migration_id >= 20`
         const everything = Effect.all(
@@ -273,7 +317,8 @@ describe.skipIf(!hasTestDatabase)("migrations", () => {
 
         assert.deepStrictEqual(yield* migrate, [
           [20, "chef_model"],
-          [21, "food_corrections"]
+          [21, "food_corrections"],
+          [22, "meal_states"]
         ])
 
         assert.deepStrictEqual(yield* everything, before)

@@ -1,5 +1,7 @@
 import { Data, Option, Result, Schema } from "effect"
 import {
+  homeMadeFields,
+  type HomeMadeInput,
   matchNames,
   type PantryChange,
   PantryChange as Change,
@@ -8,12 +10,14 @@ import {
   PantryName,
   pantryNameKey,
   PantryPlace,
-  type PantryStock,
+  PantryStock,
   PantryStockInput,
   PantryUsed,
   StapleLevel
 } from "./Pantry.ts"
 import { clipText } from "./Text.ts"
+import type { PantryItemId } from "./Ids.ts"
+import type { Reservation, ReservationInput } from "./Meals.ts"
 import { roundedAmount, toKitchenAmount } from "./Measure.ts"
 import { Amount, dimensionOf, PositiveQuantity } from "./Quantity.ts"
 
@@ -47,6 +51,17 @@ const level = orNull(StapleLevel).annotate({
   description: "For a food kept without an amount, such as salt or oil; otherwise null."
 })
 
+/** What is said of food made at home; null for what was not said. */
+const madeDetails = {
+  description: orNull(homeMadeFields.description),
+  madeOn: orNull(homeMadeFields.madeOn),
+  bestBefore: orNull(homeMadeFields.bestBefore),
+  howToUse: orNull(homeMadeFields.howToUse).annotate({
+    description: "How to use it weeks later, such as how to thaw and finish it."
+  }),
+  recipeId: orNull(homeMadeFields.recipeId).annotate({ description: "The Recipe it was made from." })
+}
+
 export const NamedPantryChange = Schema.TaggedUnion({
   Add: {
     name: FoodName,
@@ -68,7 +83,16 @@ export const NamedPantryChange = Schema.TaggedUnion({
     level,
     moveTo: orNull(PantryPlace)
   },
-  Remove: selected
+  Remove: selected,
+  // Food made at home is a case of its own, so that the other changes keep their few keys.
+  AddMade: {
+    name: FoodName,
+    amount: orNull(Amount),
+    level,
+    place: place("Where it is kept."),
+    ...madeDetails
+  },
+  Describe: { ...selected, ...madeDetails }
 })
 export type NamedPantryChange = typeof NamedPantryChange.Type
 type NamedOf<Tag extends NamedPantryChange["_tag"]> = Extract<NamedPantryChange, { readonly _tag: Tag }>
@@ -131,6 +155,46 @@ const find = (
   const places = [...new Set(found.map((item) => item.place))]
   return places.length > 1 ? Result.fail(new PantryNameAmbiguous({ itemName: name, places })) : Result.succeed(first)
 }
+
+/** The details that were said, without the ones that were not. */
+const said = (change: NamedOf<"AddMade"> | NamedOf<"Describe">): HomeMadeInput => ({
+  ...(change.description === null ? {} : { description: change.description }),
+  ...(change.madeOn === null ? {} : { madeOn: change.madeOn }),
+  ...(change.bestBefore === null ? {} : { bestBefore: change.bestBefore }),
+  ...(change.howToUse === null ? {} : { howToUse: change.howToUse }),
+  ...(change.recipeId === null ? {} : { recipeId: change.recipeId })
+})
+
+/** Food made at home is always an item of its own. */
+const made = (change: NamedOf<"AddMade">): PantryChange =>
+  Change.cases.Add.make({
+    name: change.name,
+    stock: change.amount === null ? staple(change.level ?? "onHand") : measured(change.amount),
+    ...(change.place === null ? {} : { place: change.place }),
+    homeMade: said(change)
+  })
+
+/** Food to set aside for a meal, named as the Pantry lists it. */
+export const NamedReservation = Schema.Struct({
+  name: selected.name,
+  place: whichPlace,
+  amount: Amount
+})
+export type NamedReservation = typeof NamedReservation.Type
+
+/** Named reservations as the ones a MealSlot takes, all of them or the first refusal. */
+export const resolveReservations = (
+  items: readonly PantryItem[],
+  wanted: readonly NamedReservation[]
+): Result.Result<readonly ReservationInput[], PantryNameRefusal> =>
+  Result.all(
+    wanted.map(({ amount, name, place }) =>
+      Result.map(
+        find(items, name, place, (item) => takes(item, amount)),
+        (item) => ({ pantryItemId: item.id, amount })
+      )
+    )
+  )
 
 const measured = (amount: Amount) => PantryStockInput.cases.Measured.make({ amount })
 const staple = (level: StapleLevel) => PantryStockInput.cases.Staple.make({ level })
@@ -195,6 +259,9 @@ const resolveOne = (
   if (change._tag === "Add") {
     return added(items, change)
   }
+  if (change._tag === "AddMade") {
+    return Result.succeed(made(change))
+  }
   const fits = change._tag === "Use" ? usable(change.used) : () => false
   const found = find(items, change.name, change.place, fits)
   return Result.flatMap(found, (item): Result.Result<PantryChange, PantryNameRefusal> => {
@@ -217,6 +284,8 @@ const resolveOne = (
       }
       case "Remove":
         return Result.succeed(Change.cases.Remove.make({ itemId, version }))
+      case "Describe":
+        return Result.succeed(Change.cases.Set.make({ itemId, version, homeMade: said(change) }))
     }
   })
 }
@@ -240,6 +309,8 @@ const clears = (change: NamedPantryChange): boolean => {
     case "Set":
       return change.level === "out"
     case "Add":
+    case "AddMade":
+    case "Describe":
       return false
   }
 }
@@ -305,8 +376,30 @@ export const mergePantryChanges = (changes: readonly PantryItemChange[]): readon
 export const pantryStockText = (stock: PantryStock): string =>
   stock._tag === "Staple" ? stock.level : `${String(stock.amount.quantity)} ${stock.amount.unit}`
 
+/** How much of an item the meals not yet eaten hold, or none when they hold nothing of it. */
+export const reservedText = (itemId: PantryItemId, held: readonly Reservation[]): string | undefined => {
+  const ofItem = held.filter((reservation) => reservation.pantryItemId === itemId)
+  const [first] = ofItem
+  return first === undefined
+    ? undefined
+    : pantryStockText(
+        PantryStock.cases.Measured.make({
+          amount: {
+            quantity: PositiveQuantity.make(ofItem.reduce((sum, { amount }) => sum + amount.quantity, 0)),
+            unit: first.amount.unit
+          }
+        })
+      )
+}
+
 /** An item as a model reads it. */
 export const pantryLineText = (item: Pick<PantryItem, "name" | "stock">) => ({
   name: clipText(item.name, 80, { measure: "graphemes", ellipsis: "…" }),
   has: pantryStockText(item.stock)
 })
+
+/** As `pantryLineText`, with `reserved`: the part of `has` that is set aside for planned meals. */
+export const heldLineText = (item: Pick<PantryItem, "id" | "name" | "stock">, held: readonly Reservation[]) => {
+  const reserved = reservedText(item.id, held)
+  return { ...pantryLineText(item), ...(reserved === undefined ? {} : { reserved }) }
+}

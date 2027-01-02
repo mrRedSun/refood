@@ -9,7 +9,7 @@ import {
   planPantry,
   sortPantry
 } from "@refood/domain"
-import { Effect, Result } from "effect"
+import { Effect, Option, Result } from "effect"
 import { randomUUID } from "node:crypto"
 
 // A Pantry kept in memory, planned by the domain's own rules, for evaluations and tests that have no
@@ -17,20 +17,20 @@ import { randomUUID } from "node:crypto"
 
 export const memoryPantry = (
   householdId: HouseholdId,
-  initial: readonly Omit<PantryItem, "id" | "householdId" | "version">[]
+  initial: readonly Omit<PantryItem, "id" | "householdId" | "version" | "homeMade">[]
 ) => {
-  const created = (fields: (typeof initial)[number]): PantryItem => ({
+  const created = (fields: Omit<PantryItem, "id" | "householdId" | "version">): PantryItem => ({
     ...fields,
     id: PantryItemId.make(randomUUID()),
     householdId,
     version: AggregateVersion.make(0)
   })
   /** Oldest first, as the database reads them. */
-  let items: readonly PantryItem[] = initial.map(created)
+  let items: readonly PantryItem[] = initial.map((fields) => created({ ...fields, homeMade: Option.none() }))
 
   const applyTo = <E>(decide: (current: readonly PantryItem[]) => Result.Result<readonly PantryChange[], E>) =>
     Effect.suspend(() =>
-      Effect.fromResult(Result.flatMap(decide(items), (changes) => planPantry(items, changes)))
+      Effect.fromResult(Result.flatMap(decide(items), (changes) => planPantry(items, changes, "chef")))
     ).pipe(
       Effect.map((writes) => {
         const changed = writes.map((write): PantryItemChange => {

@@ -47,6 +47,7 @@ const household: HouseholdSnapshot = {
   ],
   targets: [{ _tag: "DailyProtein", grams: 120 }],
   pantry: [],
+  held: [],
   members: [profile(owner.memberId, "Alex"), profile(other.memberId, "Sam")],
   own: Option.some(
     Schema.decodeUnknownSync(MemberPrivateData)({

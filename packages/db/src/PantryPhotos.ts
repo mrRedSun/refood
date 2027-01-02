@@ -95,14 +95,15 @@ export const PantryPhotoStoreLive = Layer.effect(
               })
               .pipe(
                 Effect.provideService(ChangeContext, { checkpoint: Option.some(checkpointId), origin: "member" }),
-                // The changes name the items as they were read under this lock, and amounts in the
-                // Pantry's own units, so none of these can come of them.
+                // The changes name the items as they were read under this lock, amounts in the Pantry's
+                // own units and no Recipe, so none of these can come of them.
                 Effect.catchTags({
                   PantryItemNotFound: Effect.die,
                   RevisionConflict: Effect.die,
                   PantryUnitNotConvertible: Effect.die,
                   PantryUnitMismatch: Effect.die,
-                  PantryAmountTooLarge: Effect.die
+                  PantryAmountTooLarge: Effect.die,
+                  PantryRecipeNotFound: Effect.die
                 })
               )
             yield* Effect.orDie(checkpoints.close(checkpointId, Option.none()))

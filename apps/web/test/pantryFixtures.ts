@@ -9,7 +9,7 @@ import {
   sortPantry,
   type StapleLevel
 } from "@refood/domain"
-import { Effect, Result, Schema } from "effect"
+import { Effect, Option, Result, Schema } from "effect"
 import type { PantryWriteError } from "../src/api/pantryApi.ts"
 
 const decode = Schema.decodeUnknownSync(Schema.toType(PantryItem))
@@ -28,6 +28,7 @@ export const pantryItem = (
     name,
     place,
     stock: typeof stock === "string" ? { _tag: "Staple", level: stock } : { _tag: "Measured", amount: stock },
+    homeMade: Option.none(),
     version
   })
 

@@ -64,7 +64,7 @@ export interface PhotoStanding {
   /** The web app can put the call on a button that names what it changes. */
   readonly proposable: boolean
   /** Writes what a photo is likely to be about, so it waits for a tap while any photo is read. */
-  readonly heldAfterPhoto: boolean
+  readonly heldAfterPhoto: boolean | ((input: unknown) => boolean)
 }
 
 /**
@@ -75,9 +75,11 @@ export interface PhotoStanding {
  */
 export const photoRefusal = (
   photos: PhotosSeen,
-  { heldAfterPhoto, name, proposable, readOnly }: PhotoStanding
+  { heldAfterPhoto, name, proposable, readOnly }: PhotoStanding,
+  input: unknown
 ): Option.Option<TaintedTurnToolRefused | PhotoTurnToolRefused> => {
-  const held = photos === "new" ? !readOnly : photos === "earlier" && heldAfterPhoto
+  const waits = typeof heldAfterPhoto === "function" ? heldAfterPhoto(input) : heldAfterPhoto
+  const held = photos === "new" ? !readOnly : photos === "earlier" && waits
   if (!held) {
     return Option.none()
   }

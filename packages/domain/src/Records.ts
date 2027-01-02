@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect"
 import { CartDiff } from "./Cart.ts"
 import { CheckpointEntry, CheckpointState } from "./Checkpoint.ts"
+import { MondayDate } from "./Dates.ts"
 import {
   AgentCheckpointId,
   ChatThreadId,
@@ -16,6 +17,7 @@ import {
   WeeklyPlanId
 } from "./Ids.ts"
 import { NutritionTotals } from "./Macros.ts"
+import { MealState, Reservations, uncooked } from "./Meals.ts"
 import { RecipeImage } from "./Photo.ts"
 import { RecipeContent, Servings } from "./Recipe.ts"
 import { ShoppingListItem } from "./Shopping.ts"
@@ -146,21 +148,6 @@ export const ImportJob = Schema.Struct({
 })
 export type ImportJob = typeof ImportJob.Type
 
-const dateOf = (text: string): Date => new Date(`${text}T00:00:00Z`)
-
-/** A calendar date with no time, such as 2026-12-28. It must be a real date: 2026-13-45 is refused. */
-export const IsoDate = Schema.String.check(
-  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u),
-  Schema.makeFilter((text: string) => {
-    const date = dateOf(text)
-    return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text)
-  })
-).pipe(Schema.brand("IsoDate"))
-export type IsoDate = typeof IsoDate.Type
-
-/** A calendar date that falls on a Monday, the day a WeeklyPlan starts. */
-export const MondayDate = IsoDate.check(Schema.makeFilter((date: string) => dateOf(date).getUTCDay() === 1))
-
 /** The meals a Household intends to eat in one week, starting on Monday. */
 export const WeeklyPlan = Schema.Struct({
   id: WeeklyPlanId,
@@ -209,6 +196,20 @@ export const MealSlot = Schema.Struct({
   eatenBy: Eaters.pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(everyone)),
     Schema.withConstructorDefault(Effect.succeed(everyone))
+  ),
+  state: MealState.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed({ _tag: "Uncooked" as const })),
+    Schema.withConstructorDefault(Effect.succeed(uncooked))
+  ),
+  /** Whether the meal has been eaten, which says nothing of how far its food had come. */
+  eaten: Schema.Boolean.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(false)),
+    Schema.withConstructorDefault(Effect.succeed(false))
+  ),
+  /** The Pantry food set aside for this meal; once it is eaten, what the meal took. */
+  reserved: Reservations.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+    Schema.withConstructorDefault(Effect.succeed([]))
   ),
   version: AggregateVersion
 })

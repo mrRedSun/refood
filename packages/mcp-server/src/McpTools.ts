@@ -182,7 +182,7 @@ export class McpTools extends Context.Service<
               Option.fromNullishOr(byName.get(name)),
               () => new UnknownTool({ tool: name })
             )
-            yield* Option.match(photoRefusal(yield* Ref.get(seenPhotos), tool), {
+            yield* Option.match(photoRefusal(yield* Ref.get(seenPhotos), tool, input), {
               onNone: () => Effect.void,
               onSome: (held) => Effect.fail(held)
             })

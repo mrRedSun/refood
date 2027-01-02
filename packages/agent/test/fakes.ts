@@ -69,7 +69,8 @@ export const emptyHousehold: HouseholdSnapshot = {
   targets: [],
   members: [],
   own: Option.none(),
-  pantry: []
+  pantry: [],
+  held: []
 }
 
 // ---------------------------------------------------------------------------
@@ -297,7 +298,9 @@ export const fakeKitchen = (
       if (tool === undefined) {
         return error("UnknownTool", "No such tool.")
       }
-      const held = Option.map(photoRefusal(seen, tool), (failure) => error(failure._tag, describeFailure(failure)))
+      const held = Option.map(photoRefusal(seen, tool, input), (failure) =>
+        error(failure._tag, describeFailure(failure))
+      )
       if (Option.isSome(held)) {
         return held.value
       }

@@ -9,7 +9,9 @@ import {
   PantryItemId,
   planPantry,
   rewrittenPantryFoods,
-  resolvePantryChanges
+  resolvePantryChanges,
+  resolveReservations,
+  NamedReservation
 } from "../src/index.ts"
 
 const householdId = HouseholdId.make("00000000-0000-4000-8000-0000000000aa")
@@ -216,5 +218,38 @@ describe("rewrittenPantryFoods", () => {
   it("knows a food by the name and place a Set gave it", () => {
     const done = named([set("milk", { place: "fridge", rename: "kefir", moveTo: "pantry" })])
     assert.deepStrictEqual(rewrittenPantryFoods(done, named([use("kefir", "pantry")])), ["kefir"])
+  })
+})
+
+describe("food made at home, by name", () => {
+  const unsaid = { description: null, madeOn: null, bestBefore: null, howToUse: null, recipeId: null }
+
+  it("adds an item of its own beside one of the same name", () => {
+    const add = { _tag: "AddMade", name: "молоко", amount: null, level: null, place: "freezer", ...unsaid }
+    assert.deepStrictEqual(done([milk], add), [["Create", "Молоко", "freezer", staple("onHand")]])
+  })
+
+  it("says more of a listed food, and refuses one that is not listed", () => {
+    const describeIt = { _tag: "Describe", name: "Молоко", place: null, ...unsaid, howToUse: "Закип'ятіть." }
+    assert.deepStrictEqual(done([milk], describeIt), [["Update", "молоко", "fridge", milk.stock]])
+    assert.strictEqual(refused([salt], describeIt)._tag, "PantryNameNotFound")
+  })
+})
+
+describe("resolveReservations", () => {
+  const wanted = Schema.decodeUnknownSync(Schema.Array(NamedReservation))
+
+  it("names the item of each reservation, or refuses them all", () => {
+    const amount = { quantity: 200, unit: "ml" }
+    const found = resolveReservations([oatMilk, milk], wanted([{ name: "Молоко", place: null, amount }]))
+    assert.deepStrictEqual(
+      Result.getOrThrow(found).map((reservation) => [reservation.pantryItemId, reservation.amount.unit]),
+      [[milk.id, "ml"]]
+    )
+    const oneUnknown = wanted([
+      { name: "Молоко", place: null, amount },
+      { name: "квас", place: null, amount }
+    ])
+    assert.isTrue(Result.isFailure(resolveReservations([milk], oneUnknown)))
   })
 })

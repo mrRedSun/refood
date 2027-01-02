@@ -63,7 +63,9 @@ const refusalOf = (error: PantryWriteError | UnexpectedFailure): Refusal => {
       return "unit"
     case "PantryAmountTooLarge":
       return "tooLarge"
+    // The app links no food to a Recipe yet, so it is not told of that apart.
     case "PantryItemNotFound":
+    case "PantryRecipeNotFound":
     case "RevisionConflict":
     case "SignInRequired":
     case "HouseholdRequired":

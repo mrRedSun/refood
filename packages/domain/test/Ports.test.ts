@@ -102,6 +102,7 @@ describe("RefoodApi", () => {
       "PUT /api/recipes/:id/photo/file",
       "GET /api/plans/:weekStart",
       "PUT /api/plans/:weekStart/slots",
+      "POST /api/plans/:weekStart/slots/:slotId/progress",
       "DELETE /api/plans/:weekStart/slots/:slotId",
       "POST /api/plans/:weekStart/copy",
       "POST /api/shopping-lists/generate",

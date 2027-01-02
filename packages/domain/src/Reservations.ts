@@ -1,0 +1,220 @@
+import { Option, Result, Schema } from "effect"
+import { MealSlotId, PantryItemId } from "./Ids.ts"
+import { Reservation, type ReservationInput } from "./Meals.ts"
+import {
+  inPantryUnits,
+  matchNeed,
+  PantryAmount,
+  PantryChange,
+  PantryItemNotFound,
+  PantryStock,
+  PantryUnitMismatch,
+  PantryUsed,
+  type PantryItem,
+  type PantryUnitNotConvertible,
+  type PantryAmountTooLarge
+} from "./Pantry.ts"
+import { PositiveQuantity } from "./Quantity.ts"
+import { mealLines, planShopping, type RecipeLookup, type RevisionLookup } from "./Planning.ts"
+import type { Ingredient } from "./Recipe.ts"
+import type { MealSlot } from "./Records.ts"
+import { aggregateShoppingList, inThousandths } from "./Shopping.ts"
+
+// What meals hold of the Pantry. Food held for a meal is not offered to another one, and eating the
+// meal takes it away. Nothing here rewrites a reservation when the Pantry changes under it: what is
+// held is then simply more than what is there, until somebody corrects one of them.
+
+/** A reservation of a meal that has not been eaten. */
+export interface Hold extends Reservation {
+  readonly slotId: MealSlotId
+}
+
+/** More was reserved of an item than no other meal holds. `free` is none when nothing is. */
+export class PantryAmountNotFree extends Schema.TaggedError<PantryAmountNotFree>()(
+  "PantryAmountNotFree",
+  { itemId: PantryItemId, itemName: Schema.String, free: Schema.OptionFromNullOr(PantryAmount) },
+  { httpApiStatus: 409 }
+) {}
+
+export type ReservationRefusal =
+  PantryItemNotFound | PantryUnitMismatch | PantryUnitNotConvertible | PantryAmountTooLarge | PantryAmountNotFree
+
+const stockOf = (item: PantryItem): number =>
+  item.stock._tag === "Measured" ? inThousandths(item.stock.amount.quantity) : 0
+
+const heldOf = (holds: readonly Reservation[], itemId: PantryItemId): number =>
+  holds
+    .filter((hold) => hold.pantryItemId === itemId)
+    .reduce((sum, hold) => sum + inThousandths(hold.amount.quantity), 0)
+
+const amount = (thousandths: number, unit: PantryAmount["unit"]): PantryAmount => ({
+  quantity: PositiveQuantity.make(thousandths / 1000),
+  unit
+})
+
+const withStock = (item: PantryItem, thousandths: number): readonly PantryItem[] => {
+  if (item.stock._tag === "Staple") {
+    return [item]
+  }
+  const left = Math.min(thousandths, stockOf(item))
+  return left <= 0
+    ? []
+    : [{ ...item, stock: PantryStock.cases.Measured.make({ amount: amount(left, item.stock.amount.unit) }) }]
+}
+
+const free = (item: PantryItem, holds: readonly Reservation[]): number =>
+  Math.max(0, stockOf(item) - heldOf(holds, item.id))
+
+/** The Pantry as it can be offered: each item less what is held of it, without one held whole. */
+export const freePantry = (pantry: readonly PantryItem[], holds: readonly Reservation[]): readonly PantryItem[] =>
+  pantry.flatMap((item) => withStock(item, free(item, holds)))
+
+/** One meal being shopped for, with the ingredient lines it still needs. */
+export interface ShoppedMeal {
+  readonly slotId: MealSlotId
+  readonly lines: readonly Ingredient[]
+}
+
+/** How much of what a meal holds of an item is food the meal itself still needs. */
+const ownUse = (item: PantryItem, held: number, meal: ShoppedMeal): number => {
+  const needed = aggregateShoppingList(meal.lines).filter((need) => matchNeed(need, item) === "clear")
+  const wanted = needed.reduce(
+    // A need without an amount is answered by any amount of the food.
+    (sum, need) =>
+      sum + Option.match(need.amount, { onNone: () => held, onSome: ({ quantity }) => inThousandths(quantity) }),
+    0
+  )
+  return Math.min(held, wanted)
+}
+
+/**
+ * The Pantry a shopping list counts on: what is free, and what the meals being shopped for hold of
+ * the food they need themselves.
+ */
+export const pantryForMeals = (
+  pantry: readonly PantryItem[],
+  holds: readonly Hold[],
+  meals: readonly ShoppedMeal[]
+): readonly PantryItem[] =>
+  pantry.flatMap((item) => {
+    const own = meals.reduce((sum, meal) => {
+      const held = heldOf(
+        holds.filter((hold) => hold.slotId === meal.slotId),
+        item.id
+      )
+      return held === 0 ? sum : sum + ownUse(item, held, meal)
+    }, 0)
+    return withStock(item, free(item, holds) + own)
+  })
+
+/**
+ * What the meals in `slots` need shopped for, and the Pantry as they may draw on it: what is free,
+ * and what each holds for itself.
+ */
+export const shopForMeals = (
+  slots: readonly MealSlot[],
+  recipeOf: RecipeLookup,
+  revisionOf: RevisionLookup,
+  pantry: readonly PantryItem[],
+  holds: readonly Hold[]
+) => {
+  const meals = slots.flatMap((slot) =>
+    Option.toArray(mealLines(slot, recipeOf, revisionOf)).map((lines) => ({ slotId: slot.id, lines }))
+  )
+  return { ...planShopping(slots, recipeOf, revisionOf), pantry: pantryForMeals(pantry, holds, meals) }
+}
+
+/**
+ * The reservations a meal may make, in each item's unit with one entry for an item, or the first
+ * refusal. `others` are the reservations of the other meals.
+ */
+export const checkReservations = (
+  wanted: readonly ReservationInput[],
+  pantry: readonly PantryItem[],
+  others: readonly Reservation[]
+): Result.Result<readonly Reservation[], ReservationRefusal> => {
+  const sums = new Map<PantryItemId, { readonly item: PantryItem; readonly unit: PantryAmount["unit"]; sum: number }>()
+  for (const { pantryItemId, amount: asked } of wanted) {
+    const item = pantry.find((candidate) => candidate.id === pantryItemId)
+    if (item === undefined) {
+      return Result.fail(new PantryItemNotFound({ itemId: pantryItemId }))
+    }
+    const converted = inPantryUnits(asked, item.name)
+    if (Result.isFailure(converted)) {
+      return Result.fail(converted.failure)
+    }
+    const { quantity, unit } = converted.success
+    const held = item.stock._tag === "Measured" ? Option.some(item.stock.amount.unit) : Option.none()
+    if (!Option.contains(held, unit)) {
+      return Result.fail(new PantryUnitMismatch({ itemId: item.id, itemName: item.name, unit, itemUnit: held }))
+    }
+    const before = sums.get(item.id)?.sum ?? 0
+    sums.set(item.id, { item, unit, sum: before + inThousandths(quantity) })
+  }
+  const reservations: Reservation[] = []
+  for (const { item, unit, sum } of sums.values()) {
+    const left = free(item, others)
+    if (sum > left) {
+      return Result.fail(
+        new PantryAmountNotFree({
+          itemId: item.id,
+          itemName: item.name,
+          free: left > 0 ? Option.some(amount(left, unit)) : Option.none()
+        })
+      )
+    }
+    reservations.push({ pantryItemId: item.id, amount: amount(sum, unit) })
+  }
+  return Result.succeed(reservations)
+}
+
+/** The item a reservation can still be taken from or returned to: there, and measured as it was. */
+const measuredItem = (pantry: readonly PantryItem[], { pantryItemId, amount: reserved }: Reservation) =>
+  pantry.find(
+    (item) => item.id === pantryItemId && item.stock._tag === "Measured" && item.stock.amount.unit === reserved.unit
+  )
+
+/** What eating a meal takes: each reservation, or what is left of its item when that is less. */
+export const takenBy = (reserved: readonly Reservation[], pantry: readonly PantryItem[]) => {
+  const taken = reserved.flatMap((reservation) => {
+    const item = measuredItem(pantry, reservation)
+    if (item === undefined) {
+      return []
+    }
+    const took = amount(Math.min(inThousandths(reservation.amount.quantity), stockOf(item)), reservation.amount.unit)
+    return [
+      {
+        took: { pantryItemId: item.id, amount: took },
+        change: PantryChange.cases.Use.make({
+          itemId: item.id,
+          version: item.version,
+          used: PantryUsed.cases.Part.make({ amount: took })
+        })
+      }
+    ]
+  })
+  return { took: taken.map(({ took }) => took), changes: taken.map(({ change }) => change) }
+}
+
+/**
+ * What undoing that puts back: changes to the items that are there, and the food of items that are
+ * `gone`. Food whose item is measured another way by now stays as it is.
+ */
+export const putBack = (took: readonly Reservation[], pantry: readonly PantryItem[]) => {
+  const changes = took.flatMap((reservation) => {
+    const item = measuredItem(pantry, reservation)
+    if (item === undefined) {
+      return []
+    }
+    const sum = stockOf(item) + inThousandths(reservation.amount.quantity)
+    return [
+      PantryChange.cases.Set.make({
+        itemId: item.id,
+        version: item.version,
+        stock: PantryStock.cases.Measured.make({ amount: amount(sum, reservation.amount.unit) })
+      })
+    ]
+  })
+  const gone = took.filter((reservation) => !pantry.some((item) => item.id === reservation.pantryItemId))
+  return { changes, gone }
+}

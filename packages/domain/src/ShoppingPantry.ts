@@ -152,9 +152,11 @@ const joined = (
   pantry: readonly PantryItem[],
   place: Option.Option<PantryPlace>
 ): PantryItem | undefined => {
+  // As an `Add` does, bought food leaves alone what was made at home.
+  const open = pantry.filter((item) => Option.isNone(item.homeMade))
   const matches = Option.match(measuredAs(name, stock), {
-    onNone: () => pantry.filter((item) => item.stock._tag === "Staple" && matchStock(name, onHand, item) === "clear"),
-    onSome: (measured) => pantry.filter((item) => matchStock(name, measured, item) === "clear")
+    onNone: () => open.filter((item) => item.stock._tag === "Staple" && matchStock(name, onHand, item) === "clear"),
+    onSome: (measured) => open.filter((item) => matchStock(name, measured, item) === "clear")
   })
   return matches.find((item) => Option.contains(place, item.place)) ?? matches[0]
 }

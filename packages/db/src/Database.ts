@@ -22,6 +22,7 @@ import recipeOrigins from "./migrations/0018_recipe_origins.ts"
 import mealSlotEaters from "./migrations/0019_meal_slot_eaters.ts"
 import chefModel from "./migrations/0020_chef_model.ts"
 import foodCorrections from "./migrations/0021_food_corrections.ts"
+import mealStates from "./migrations/0022_meal_states.ts"
 
 /**
  * Migrations, in order. They are forward-only and must be safe to run while the previous release
@@ -48,7 +49,8 @@ const files = {
   "0018_recipe_origins": recipeOrigins,
   "0019_meal_slot_eaters": mealSlotEaters,
   "0020_chef_model": chefModel,
-  "0021_food_corrections": foodCorrections
+  "0021_food_corrections": foodCorrections,
+  "0022_meal_states": mealStates
 }
 
 export const migrations = Migrator.fromRecord(files)

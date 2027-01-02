@@ -467,8 +467,7 @@ export const silpoTools = Effect.gen(function* () {
         Effect.gen(function* () {
           const last = addDays(from, longestRange - 1)
           const until = to < last ? to : last
-          const { items: needs, missingRecipes } = yield* plannedNeeds(context, from, until)
-          const pantry = yield* context.repositories.pantry.list
+          const { items: needs, missingRecipes, pantry } = yield* plannedNeeds(context, from, until)
           const lines = yield* silpo.withSession(actor(context), (session) =>
             Effect.flatMap(session.readCartLines, (entries) => namedLines(products, context, session, entries))
           )

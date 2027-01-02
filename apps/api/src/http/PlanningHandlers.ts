@@ -20,6 +20,7 @@ import {
   addKitchenNote,
   editKitchenNote,
   removeSlot,
+  markSlot,
   syncList,
   undo,
   weekView
@@ -58,6 +59,14 @@ const PlanHandlers = HttpApiBuilder.group(
           Effect.map(recorded(putSlots(params.weekStart, payload)), ({ checkpointId, value }) => ({
             checkpointId,
             slots: value
+          }))
+        )
+      )
+      .handle("markSlot", ({ params, payload }) =>
+        inStore(
+          Effect.map(recorded(markSlot(params.weekStart, params.slotId, payload)), ({ checkpointId, value }) => ({
+            checkpointId,
+            slot: value
           }))
         )
       )

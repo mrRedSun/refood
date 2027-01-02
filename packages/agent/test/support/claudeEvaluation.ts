@@ -5,6 +5,7 @@ import {
   type ClaudeEffort,
   IsoDate,
   everyone,
+  uncooked,
   MealSlot,
   MealSlotId,
   mondayOf,
@@ -302,6 +303,9 @@ const kitchen = (today: IsoDate) => {
             ...input,
             eatenBy: input.eatenBy ?? everyone,
             id: MealSlotId.make(uuid(400 + slots.length)),
+            state: uncooked,
+            eaten: false,
+            reserved: [],
             weeklyPlanId: planId,
             version: 0
           })

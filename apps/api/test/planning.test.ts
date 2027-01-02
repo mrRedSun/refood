@@ -332,6 +332,19 @@ const addFood = (name: string, quantity: number, unit: string) => ({
   stock: measured(quantity, unit)
 })
 
+/** The Pantry with what each item holds. */
+const Stocked = Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, stock: Schema.Json }))
+const Progressed = Schema.Struct({
+  id: Schema.String,
+  version: Schema.Number,
+  day: Schema.Number,
+  state: Schema.Struct({ _tag: Schema.String }),
+  eaten: Schema.Boolean,
+  reserved: Schema.Array(Schema.Json)
+})
+const Marked = Schema.Struct({ checkpointId: Schema.String, slot: Progressed })
+const Progress = Schema.Struct({ slots: Schema.Array(Schema.Struct({ slot: Progressed })) })
+
 describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
   layer(TestDatabase)((it) => {
     it.effect("the Pantry is changed all at once, with versions, and undone", () =>
@@ -764,6 +777,124 @@ describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
           yield* call("POST", "/api/shopping-lists/generate", { weekStart: "2026-12-28" })
         )
         assert.strictEqual((yield* call("POST", `/api/shopping-lists/${list.id}/silpo/match`)).status, 409)
+      })
+    )
+
+    it.effect("a meal is prepped, given food from the Pantry, eaten and undone through the app", () =>
+      Effect.gen(function* () {
+        const { call, recipeId, stranger } = yield* setup()
+        const { slots } = yield* read(Written, yield* call("PUT", `${week}/slots`, batch(recipeId)))
+        const [first] = slots
+        assert.isDefined(first)
+        yield* read(
+          PantryWritten,
+          yield* call("POST", "/api/pantry/changes", { changes: [addFood("буряк", 300, "g")] })
+        )
+        const stocked = Effect.flatMap(call("GET", "/api/pantry"), (response) => read(Stocked, response))
+        const [food] = yield* stocked
+        assert.isDefined(food)
+        const progress = `${week}/slots/${first.id}/progress`
+        const write = {
+          version: first.version,
+          state: { _tag: "Prepped", steps: [{ text: "Підігрійте.", timerSeconds: null }] },
+          reserved: [{ pantryItemId: food.id, amount: { quantity: 200, unit: "g" } }]
+        }
+
+        // Another Household can neither mark this meal nor read what it is.
+        assert.strictEqual((yield* call("POST", progress, write, stranger)).status, 404)
+        const tooMuch = { ...write, reserved: [{ pantryItemId: food.id, amount: { quantity: 400, unit: "g" } }] }
+        const refused = yield* read(Refused, yield* call("POST", progress, tooMuch), 409)
+        assert.strictEqual(refused._tag, "PantryAmountNotFree")
+
+        const prepped = yield* read(Marked, yield* call("POST", progress, write))
+        assert.strictEqual(prepped.slot.state._tag, "Prepped")
+        assert.deepStrictEqual(prepped.slot.reserved, write.reserved)
+
+        // The prepped dish needs nothing more, and the other meal gets only what is not set aside.
+        const { list } = yield* read(
+          Listed,
+          yield* call("POST", "/api/shopping-lists/generate", { weekStart: "2026-12-28" })
+        )
+        assert.deepStrictEqual(said(list.items), [
+          ["Буряк", 100, false, { _tag: "Part", atHome: { quantity: 100, unit: "g" } }]
+        ])
+
+        const eaten = yield* read(Marked, yield* call("POST", progress, { version: prepped.slot.version, eaten: true }))
+        assert.isTrue(eaten.slot.eaten)
+        assert.deepStrictEqual((yield* stocked)[0]?.stock, measured(100, "g"))
+
+        assert.strictEqual((yield* call("POST", `/api/checkpoints/${eaten.checkpointId}/undo`)).status, 200)
+        assert.deepStrictEqual((yield* stocked)[0]?.stock, measured(300, "g"))
+        const restored = yield* read(Progress, yield* call("GET", week))
+        const marked = restored.slots.find(({ slot }) => slot.id === first.id)?.slot
+        assert.deepStrictEqual(
+          [marked?.state._tag, marked?.eaten, marked?.reserved],
+          ["Prepped", false, write.reserved]
+        )
+      })
+    )
+
+    it.effect("the chef's tools keep food made at home and mark the meals it covers", () =>
+      Effect.gen(function* () {
+        const { context, olena, stranger, call, recipeId } = yield* setup()
+        const { slots } = yield* read(Written, yield* call("PUT", `${week}/slots`, batch(recipeId)))
+        const [first] = slots
+        assert.isDefined(first)
+        const tool = (name: string, input: unknown, who = olena) =>
+          Effect.flatMap(Effect.service(McpTools), (tools) =>
+            tools.call(who, ["plan:read", "plan:write"], name, input)
+          ).pipe(Effect.provide(services(FakeSilpo).pipe(Layer.provide(Layer.succeedContext(context)))))
+
+        const kept = yield* tool("update_pantry", {
+          changes: [
+            {
+              _tag: "AddMade",
+              name: "Борщ готовий",
+              amount: { quantity: 800, unit: "g" },
+              level: null,
+              place: "freezer",
+              description: "Без сметани.",
+              madeOn: "2026-12-27",
+              bestBefore: "2027-03-27",
+              howToUse: "Розморозьте.",
+              recipeId
+            }
+          ]
+        })
+        assert.isFalse(kept.isError, JSON.stringify(kept.content))
+
+        const mark = {
+          weekStart: "2026-12-28",
+          slotId: first.id,
+          state: { _tag: "Cooked", reheat: "Розігрійте." },
+          eaten: null,
+          reserve: [{ name: "Борщ готовий", place: null, amount: { quantity: 400, unit: "g" } }]
+        }
+        assert.isTrue((yield* tool("mark_meal_slot", mark, stranger)).isError)
+        const marked = yield* tool("mark_meal_slot", mark)
+        assert.isFalse(marked.isError, JSON.stringify(marked.content))
+        // The words came from outside, so whoever reads them is told they are data.
+        assert.isTrue(marked.untrusted)
+
+        const pantry = yield* tool("get_pantry", {})
+        assert.isTrue(pantry.untrusted)
+        const listed = JSON.stringify(pantry.content)
+        for (const part of ["Без сметани.", "2027-03-27", "Розморозьте.", recipeId, '"reserved"']) {
+          assert.include(listed, part)
+        }
+        const others = yield* tool("get_pantry", {}, stranger)
+        assert.notInclude(JSON.stringify(others.content), "Борщ")
+
+        const planned = yield* tool("get_weekly_plan", { weekStart: "2026-12-28" })
+        assert.isTrue(planned.untrusted)
+        assert.include(JSON.stringify(planned.content), "Розігрійте.")
+
+        // Only the meal still to be cooked needs buying.
+        const { list } = yield* read(
+          Listed,
+          yield* call("POST", "/api/shopping-lists/generate", { weekStart: "2026-12-28" })
+        )
+        assert.deepStrictEqual(said(list.items), [["Буряк", 200, false, null]])
       })
     )
   })

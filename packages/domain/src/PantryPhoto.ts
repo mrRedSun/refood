@@ -113,6 +113,10 @@ export interface PhotoComparison {
 const comparable = (food: ReviewedFood, item: PantryItem): boolean =>
   item.stock._tag === "Staple" || Option.isNone(food.amount) || item.stock.amount.unit === food.amount.value.unit
 
+/** Whether what a photo shows can be this item. Food bought is never food made at home. */
+const canBe = (item: PantryItem, meaning: PhotoMeaning): boolean =>
+  meaning === "replace" || Option.isNone(item.homeMade)
+
 /**
  * Which item each food is. An item is one food's: the pairs that share a place come first, then those
  * that share a unit. Adding cannot put pieces onto grams, so there a food in another unit is not that
@@ -126,7 +130,7 @@ const pairs = (
   const candidates = foods
     .flatMap((food, line) =>
       items.flatMap((item, order) => {
-        if (matchNames(food.name, item.name) !== "same") return []
+        if (matchNames(food.name, item.name) !== "same" || !canBe(item, meaning)) return []
         const fits = comparable(food, item)
         if (meaning === "add" && !fits) return []
         return [{ line, item, order, score: (item.place === food.place ? 0 : 2) + (fits ? 0 : 1) }]
@@ -193,7 +197,9 @@ export const comparePantry = (
         // Food without an amount is kept as the Pantry keeps such food.
         stock: Option.match(food.amount, { onNone: () => staple("onHand"), onSome: measured }),
         place: food.place,
-        otherwise: Option.fromUndefinedOr(items.find((other) => matchNames(food.name, other.name) === "same"))
+        otherwise: Option.fromUndefinedOr(
+          items.find((other) => matchNames(food.name, other.name) === "same" && canBe(other, meaning))
+        )
       }
     }
     const place = food.moved ? food.place : item.place

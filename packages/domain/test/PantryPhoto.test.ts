@@ -334,3 +334,33 @@ describe("pantryPhotoChanges", () => {
     assert.strictEqual(decidePhotoApply(eggs, ["fridge"], request(shown))._tag, "Stale")
   })
 })
+
+describe("food made at home in a photo", () => {
+  const made = Schema.decodeUnknownSync(PantryItem)({
+    id: uuid(1),
+    householdId: uuid(900),
+    name: "Томатний соус",
+    place: "freezer",
+    stock: { _tag: "Measured", amount: { quantity: 500, unit: "ml" } },
+    version: 2,
+    homeMade: {
+      description: null,
+      madeOn: null,
+      bestBefore: null,
+      howToUse: null,
+      recipeId: null,
+      origin: "member"
+    }
+  })
+  const seen = [food("томатний соус", "300 ml", "fridge")]
+
+  it("keeps bought food apart from it", () => {
+    assert.deepStrictEqual(said(comparePantry([made], seen, "add", [])).lines, ["new 300 ml in fridge"])
+  })
+
+  it("is the same food when the photo shows what is at home", () => {
+    assert.deepStrictEqual(said(comparePantry([made], seen, "replace", ["fridge"])).lines, [
+      "changed 500 ml freezer to 300 ml freezer"
+    ])
+  })
+})

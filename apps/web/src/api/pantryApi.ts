@@ -8,6 +8,7 @@ import type {
   PantryGroup,
   PantryItem,
   PantryItemNotFound,
+  PantryRecipeNotFound,
   PantryResult,
   PantryTold,
   PantryUnitMismatch,
@@ -28,6 +29,7 @@ export type PantryWriteError =
   | PantryUnitNotConvertible
   | PantryUnitMismatch
   | PantryAmountTooLarge
+  | PantryRecipeNotFound
   | PantryFull
 
 /** The Household's Pantry. */

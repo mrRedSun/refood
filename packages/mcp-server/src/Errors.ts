@@ -1,8 +1,10 @@
 import { type AlreadyExists, type NotFound, type UndoWindowPassed } from "@refood/db"
 import {
   type PantryAmountNeeded,
+  type PantryAmountNotFree,
   type PantryAmountTooLarge,
   type PantryFull,
+  type PantryRecipeNotFound,
   type PantryItemNotFound,
   type PantryNameAmbiguous,
   type PantryNameNotFound,
@@ -18,6 +20,7 @@ import {
   type RevisionConflict,
   type TranslationUnavailable,
   type UndoConflict,
+  type UnknownIngredient,
   type SuggestionNotFound
 } from "@refood/domain"
 import type { ImportJobsBusy } from "@refood/importer"
@@ -101,6 +104,9 @@ export type ToolFailure =
   | PantryUnitNotConvertible
   | PantryUnitMismatch
   | PantryAmountTooLarge
+  | PantryAmountNotFree
+  | UnknownIngredient
+  | PantryRecipeNotFound
   | PantryFull
   | PantryNameNotFound
   | PantryNameAmbiguous
@@ -126,7 +132,7 @@ export const describeFailure = (failure: ToolFailure): string => {
     case "ChatPhotoNotFound":
       return "That photo is no longer in the chat."
     case "PhotoTurnToolRefused":
-      return `${failure.tool} is not done in the turn that looks at a new photo, and nothing was changed. Say so in a sentence: the Member can ask for it in their next message.`
+      return `${failure.tool} is not done while a photo of this chat is being looked at, and nothing was changed. Say so in a sentence, and do not call it again in this turn.`
     case "UnknownTool":
       return `There is no tool named ${failure.tool}. List the tools and pick one.`
     case "InvalidToolInput":
@@ -197,6 +203,17 @@ export const describeFailure = (failure: ToolFailure): string => {
       return `That is more ${listed([failure.itemName])} than an amount can be. ${again}`
     case "PantryItemNotFound":
       return `That item is gone from the Pantry. ${noneDone} Read it with get_pantry.`
+    case "PantryAmountNotFree":
+      return Option.match(failure.free, {
+        onNone: () =>
+          `All the ${listed([failure.itemName])} is set aside for other meals or used up, so none can be reserved. ${noneDone}`,
+        onSome: ({ quantity, unit }) =>
+          `Only ${String(quantity)} ${unit} of ${listed([failure.itemName])} is free: the rest is set aside for other meals. ${noneDone} Reserve no more than that.`
+      })
+    case "UnknownIngredient":
+      return `Finishing steps use ingredient ${String(failure.ingredient)}, but the Recipe has ${String(failure.ingredients)}, numbered from 0. ${noneDone} Read it with get_recipe.`
+    case "PantryRecipeNotFound":
+      return `There is no such recipe to link the food to. ${noneDone} Use an id from list_recipes.`
     case "PantryFull":
       return `The Pantry is full. ${noneDone}`
   }

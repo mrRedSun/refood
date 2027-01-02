@@ -6,6 +6,7 @@ const buttonWords: Readonly<Record<string, string>> = {
   save_suggestion: "saves the suggested Recipe",
   delete_recipe: "deletes the Recipe",
   set_meal_slot: "puts the dish in the plan",
+  mark_meal_slot: "marks how far a meal has come",
   remove_meal_slot: "takes the dish out of the plan",
   generate_shopping_list: "makes the shopping list",
   update_shopping_list_items: "changes the shopping list",
