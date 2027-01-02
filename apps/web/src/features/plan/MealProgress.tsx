@@ -1,7 +1,11 @@
-import type { MealSlot, RecipeContent } from "@refood/domain"
-import { Button, Check, cx, Icon } from "@refood/ui"
+import { addDays, type MealSlot, type RecipeContent } from "@refood/domain"
+import { Button, Check, CookingPot, cx, Icon } from "@refood/ui"
+import { Link } from "@tanstack/react-router"
 import { Option } from "effect"
 import { useI18n } from "../../i18n/I18n.tsx"
+import { dayInSentence } from "../mealPrep/format.ts"
+import { mealPrepPath } from "../mealPrep/paths.ts"
+import { useToday } from "../mealPrep/useToday.ts"
 import type { Dictionary } from "../../i18n/dictionary.ts"
 import { todoOf, type Thaw, type Todo } from "./progress.ts"
 import { StateMark } from "./StateMark.tsx"
@@ -91,8 +95,37 @@ const finishable = (slot: MealSlot, { standing }: MealProgress): boolean =>
 const eatable = (slot: MealSlot, { standing }: MealProgress): boolean =>
   standing === "today" && !slot.eaten && Option.isSome(slot.recipeId)
 
+/** A meal still to eat that a meal prep makes ahead names it, and leads there. */
+const madeAhead = (slot: MealSlot, { madeAhead: maker }: MealProgress) => (slot.eaten ? Option.none() : maker)
+
 export const hasActions = (slot: MealSlot, progress: MealProgress): boolean =>
-  finishable(slot, progress) || eatable(slot, progress)
+  finishable(slot, progress) || eatable(slot, progress) || Option.isSome(madeAhead(slot, progress))
+
+/** "Made ahead today, part 1": the meal prep that makes a meal, as a link to it. */
+const MadeAhead = ({ slot, progress }: { readonly slot: MealSlot; readonly progress: MealProgress }) => {
+  const { t, locale } = useI18n()
+  const today = useToday()
+  return Option.match(madeAhead(slot, progress), {
+    onNone: () => null,
+    onSome: ({ mealPrepId, cookOn, part }) => (
+      <Link
+        to={mealPrepPath}
+        params={{ mealPrepId }}
+        className="mr-auto inline-flex min-h-11 items-center gap-1.5 text-footnote text-text-muted underline-offset-2 hover:underline dense:min-h-9"
+      >
+        <Icon icon={CookingPot} size={14} />
+        {t.mealPrep.madeAhead(
+          cookOn === today
+            ? "today"
+            : cookOn === addDays(today, 1)
+              ? "tomorrow"
+              : { day: dayInSentence(locale, cookOn) },
+          part
+        )}
+      </Link>
+    )
+  })
+}
 
 /** The one-tap actions of a dish: finishing a prepped meal, and saying it was eaten. */
 export const MealActions = ({
@@ -112,7 +145,8 @@ export const MealActions = ({
   const { open: openFinish } = useOpenFinish()
   if (!hasActions(slot, progress)) return null
   return (
-    <div className={cx("flex gap-2", className)}>
+    <div className={cx("flex flex-wrap items-center gap-2", className)}>
+      <MadeAhead slot={slot} progress={progress} />
       {finishable(slot, progress) ? (
         <Button
           aria-label={t.plan.finishDish(name)}

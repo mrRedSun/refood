@@ -12,6 +12,7 @@ import {
   prepTimeline
 } from "./MealPrepCooking.ts"
 import { PlanChange, planChanges, PlannedMeal, type PlannedMeals } from "./MealPrepPlan.ts"
+import { Meal } from "./Records.ts"
 import { AggregateVersion } from "./Version.ts"
 
 // A MealPrep as the app and the chef read it: what was written, and all that follows from it, from
@@ -47,6 +48,8 @@ export const MealPrepSummary = Schema.Struct({
   dishes: Schema.Array(Schema.Struct({ name: Schema.String, finished: Schema.Boolean })),
   /** The meals it was written for. */
   slotIds: Schema.Array(MealSlotId),
+  /** The same meals with their day and time of day, as they were when it was written. */
+  meals: Schema.Array(Schema.Struct({ slotId: MealSlotId, date: IsoDate, meal: Meal })),
   handsOnMinutes: Schema.Finite,
   totalMinutes: Schema.Finite,
   steps: Schema.Int,
@@ -69,6 +72,7 @@ export const summarizeMealPrep = (mealPrep: MealPrep, meals: PlannedMeals): Meal
       finished: mealPrep.finished.some((entry) => entry.dish === dish)
     })),
     slotIds: mealPrep.covers.map(({ slotId }) => slotId),
+    meals: mealPrep.covers.map(({ slotId, date, meal }) => ({ slotId, date, meal })),
     handsOnMinutes,
     totalMinutes,
     steps: mealPrep.content.steps.length,
