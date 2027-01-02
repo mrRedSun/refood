@@ -122,7 +122,7 @@ export const ComingUp = ({
               <span className={cx("min-w-0 text-text", size)}>
                 {entry.step.title}
                 {entry === nextStep ? (
-                  <span className="block text-callout text-text-muted">{foods(entry.step)}</span>
+                  <span className="block text-callout text-text-muted">{foods(cook.content.steps, entry.index)}</span>
                 ) : null}
               </span>
             ) : (

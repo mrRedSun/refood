@@ -39,7 +39,6 @@ export const useRecipeTimers = ({
         name: title ?? words.step(timer.step + 1),
         place: title === undefined ? undefined : words.step(timer.step + 1),
         atEnd: content.steps[timer.step]?.doneWhen,
-        mark: undefined,
         state: timer.state,
         // A state set just now can be newer than the last tick, so never show more than the whole.
         leftMs: Math.min(timer.state.durationMs, remainingMs(timer.state, at)),

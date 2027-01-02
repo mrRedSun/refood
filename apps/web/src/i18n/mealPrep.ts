@@ -105,6 +105,10 @@ export interface MealPrepStrings {
   readonly note: string
   readonly doneWhen: (sign: string) => string
   readonly from: (step: number) => string
+  readonly allFor: (dish: string) => string
+  readonly inAll: (amount: string) => string
+  readonly allOfIt: string
+  readonly itsShare: string
   readonly waitsFor: (name: string, time: string) => string
   readonly timeUp: string
   readonly gotIt: string

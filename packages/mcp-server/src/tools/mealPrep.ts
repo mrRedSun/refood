@@ -2,6 +2,7 @@ import type { PrepWithMeals } from "@refood/db"
 import {
   AggregateVersion,
   dateInWords,
+  excessFromStepAmounts,
   type FoodStorage,
   IsoDate,
   MealPrepEdit,
@@ -9,6 +10,8 @@ import {
   MealPrepInput,
   MealPrepSummary,
   MealPrepView,
+  missingFromStepAmounts,
+  mixedFoodUnits,
   PlanChange,
   strayDoneWhen,
   summarizeMealPrep,
@@ -66,7 +69,30 @@ const warningsOf = (context: CallContext, { mealPrep, storage }: MealPrepView) =
     step,
     foods
   }))
-  return [...kept, ...worded]
+  const mixed = mixedFoodUnits(mealPrep.content).map(({ food, units, steps }) => ({
+    warning:
+      "same food uses mixed units: use grams for weighed, cut or portioned solids and ml for liquids everywhere so totals and the ShoppingList stay consistent",
+    food,
+    units,
+    steps
+  }))
+  const missingFrom = missingFromStepAmounts(mealPrep.content).map(({ step, food, fromStep, dishes }) => ({
+    warning: "fromStep use is missing a per-dish amount: write how much each dish takes from the earlier step",
+    step,
+    food,
+    fromStep,
+    dishes
+  }))
+  const excessFrom = excessFromStepAmounts(mealPrep.content).map(({ fromStep, food, unit, made, taken, steps }) => ({
+    warning: "fromStep amounts exceed what the earlier step made: check each dish's share against the source step",
+    fromStep,
+    food,
+    unit,
+    made,
+    taken,
+    steps
+  }))
+  return [...kept, ...worded, ...mixed, ...missingFrom, ...excessFrom]
 }
 
 /** What a write answers: what follows from it, since the writer knows what it wrote. */

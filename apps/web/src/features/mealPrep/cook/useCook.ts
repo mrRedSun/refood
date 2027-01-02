@@ -10,7 +10,7 @@ import { timerId } from "../../cooking/model/session.ts"
 import { focusOf } from "../../cooking/views/focusOf.ts"
 import { ahead, cookingNow, hasRung, waitingFor } from "../model/clocks.ts"
 import { advancing, passingBy, previousStep, startsLater, startsTimer, stepAfter } from "../model/following.ts"
-import { usePrepTimers } from "./usePrepTimers.tsx"
+import { usePrepTimers } from "./usePrepTimers.ts"
 import { usePrepState, usePrepStore } from "../PrepProvider.tsx"
 
 export type CookSheet = { readonly _tag: "None" } | { readonly _tag: "Steps" } | { readonly _tag: "Chef" }

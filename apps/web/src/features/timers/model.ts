@@ -1,7 +1,6 @@
 // The timers of whatever is being cooked, as their view sees them. Pure.
 import { timerFace, type TimerFace, type TimerState } from "@refood/ui"
 import { Option } from "effect"
-import type { ReactNode } from "react"
 
 export interface TimerEntry {
   readonly id: string
@@ -10,7 +9,6 @@ export interface TimerEntry {
   readonly place: string | undefined
   /** What to do when it ends. */
   readonly atEnd: string | undefined
-  readonly mark: ReactNode
   readonly state: TimerState
   readonly leftMs: number
   /** What Reset brings it back to. */

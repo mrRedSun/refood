@@ -15,7 +15,6 @@ const entry = (id: string, state: TimerState = start(idle(60_000), 0)): TimerEnt
   name: id,
   place: undefined,
   atEnd: undefined,
-  mark: undefined,
   state,
   leftMs: 60_000,
   wholeMs: 60_000

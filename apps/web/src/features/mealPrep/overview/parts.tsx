@@ -7,7 +7,6 @@ import { useI18n } from "../../../i18n/I18n.tsx"
 import { useMinutesText } from "../../recipes/parts/Facts.tsx"
 import { dayInSentence, dayOfMonth, weekdayShort } from "../format.ts"
 import { dishRows, mealDays, rhythm, type DishRow, type Stretch } from "../model/overview.ts"
-import { DishMark } from "../parts.tsx"
 import { useAmount } from "../useAmount.ts"
 import { useToday } from "../useToday.ts"
 import type { Overview } from "./useOverview.ts"
@@ -50,19 +49,16 @@ const DishTable = ({ rows, days }: { readonly rows: readonly DishRow[]; readonly
           role="row"
           className="col-span-full grid grid-cols-subgrid items-center border-b border-border py-3.5"
         >
-          <div role="rowheader" className="flex gap-4 pr-4">
-            <DishMark dish={row.dish} name={row.name} size="lg" />
-            <div className="min-w-0">
-              <h3 className="text-headline text-text">{row.name}</h3>
-              <p className="text-callout text-text">
-                {makes(row)}
-                {row.extra ? <span className="text-text-muted">, {t.mealPrep.extra.toLowerCase()}</span> : null}
-              </p>
-              {Option.match(row.differs, {
-                onNone: () => null,
-                onSome: (differs) => <p className="max-w-[56ch] text-callout text-text-muted">{differs}</p>
-              })}
-            </div>
+          <div role="rowheader" className="min-w-0 pr-4">
+            <h3 className="text-headline text-text">{row.name}</h3>
+            <p className="text-callout text-text">
+              {makes(row)}
+              {row.extra ? <span className="text-text-muted">, {t.mealPrep.extra.toLowerCase()}</span> : null}
+            </p>
+            {Option.match(row.differs, {
+              onNone: () => null,
+              onSome: (differs) => <p className="max-w-[56ch] text-callout text-text-muted">{differs}</p>
+            })}
           </div>
           {days.map((day) => (
             <span key={day} role="cell" className="flex flex-col items-center gap-0.5 text-callout text-text">
@@ -91,9 +87,8 @@ const DishList = ({ rows }: { readonly rows: readonly DishRow[] }) => {
       <h2 className="pb-1 text-section text-text">{t.mealPrep.makes}</h2>
       <ul>
         {rows.map((row) => (
-          <li key={row.dish} className="flex gap-4 border-b border-border py-4 last:border-b-0">
-            <DishMark dish={row.dish} name={row.name} size="lg" />
-            <div className="min-w-0 flex-1">
+          <li key={row.dish} className="border-b border-border py-4 last:border-b-0">
+            <div className="min-w-0">
               <h3 className="text-headline text-text">{row.name}</h3>
               <p className="text-callout text-text">
                 {makes(row)}

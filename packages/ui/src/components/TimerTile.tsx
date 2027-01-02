@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react"
+import { useId, useLayoutEffect, useRef, useState, type Ref } from "react"
 import { cx } from "../cx.ts"
 import { Bell, Clock, Icon, Pause, Timer, type IconGlyph } from "../icons.tsx"
 import { formatClock, timerFace, type TimerFace, type TimerState } from "./timer.ts"
@@ -138,8 +138,6 @@ export interface TimerTileProps {
   readonly name: string
   /** Where it stands, such as "Large pot, low heat". */
   readonly place?: string | undefined
-  /** The sign of what is timed, before its name. */
-  readonly mark?: ReactNode
   /** What the timer is doing, in words: "Ready at 13:24", "Paused", "Time is up". */
   readonly status: string
   readonly ref?: Ref<HTMLDivElement>
@@ -150,7 +148,7 @@ export interface TimerTileProps {
  * line that empties. Counting, held and run out differ by the line, the sign and the words, not only
  * by colour. The tile can take the focus, for when it comes to show another timer.
  */
-export const TimerTile = ({ state, leftMs, name, place, mark, status, ref }: TimerTileProps) => {
+export const TimerTile = ({ state, leftMs, name, place, status, ref }: TimerTileProps) => {
   const face = timerFace(state, leftMs)
   const clock = formatClock(leftMs)
   const { icon, pull } = looks[face]
@@ -165,14 +163,11 @@ export const TimerTile = ({ state, leftMs, name, place, mark, status, ref }: Tim
     >
       <Rim face={face} share={shareOf(state, leftMs)} stroke={10} />
       <div className="@container flex flex-col gap-5">
-        <div className="flex items-center gap-3">
-          {mark}
-          <div className="min-w-0">
-            <h3 className="text-title break-words">{name}</h3>
-            {place === undefined ? null : (
-              <p className={cx("text-callout", face === "ended" ? "" : "text-text-muted")}>{place}</p>
-            )}
-          </div>
+        <div>
+          <h3 className="text-title break-words">{name}</h3>
+          {place === undefined ? null : (
+            <p className={cx("text-callout", face === "ended" ? "" : "text-text-muted")}>{place}</p>
+          )}
         </div>
         <p
           role="timer"

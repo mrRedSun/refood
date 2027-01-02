@@ -31,6 +31,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   ),
   note(
     "2027-01-02",
+    "better",
+    "meal-prep-step-amounts",
+    "Each food in a meal prep step now shows its total and dish shares in line, and says how much to take from an earlier step.",
+    "У кроках готування наперед видно загальну кількість і частки страв, а також скільки взяти з попереднього кроку."
+  ),
+  note(
+    "2027-01-02",
     "new",
     "midnight-pink-backgrounds",
     "Midnight Pink has three more backgrounds to pick from: Aurora, Lights and Sunset. Find them under Theme in Profile.",

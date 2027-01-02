@@ -228,7 +228,6 @@ const Body = ({ view, entry }: { readonly view: TimerViewState; readonly entry: 
         leftMs={entry.leftMs}
         name={entry.name}
         place={entry.place}
-        mark={entry.mark}
         status={status}
       />
       <Spoken entry={entry} status={status} />

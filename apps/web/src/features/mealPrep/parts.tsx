@@ -3,43 +3,6 @@ import { Check, ChefHat, cx, Icon, type IconGlyph } from "@refood/ui"
 import type { ReactNode } from "react"
 import { useI18n } from "../../i18n/I18n.tsx"
 
-const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" })
-const firstLetter = (name: string): string => segmenter.segment(name.trim()).containing(0)?.segment ?? ""
-
-const tones = ["bg-dish-1", "bg-dish-2", "bg-dish-3", "bg-dish-4", "bg-dish-5", "bg-dish-6"] as const
-
-const markSize = {
-  sm: "size-6 rounded-tag text-footnote",
-  md: "size-8 rounded-tag text-callout",
-  lg: "size-12 rounded-control text-title"
-} as const
-
-/** A dish's sign: the same colour and letter wherever the dish is named, so it is found from afar. */
-export const DishMark = ({
-  dish,
-  name,
-  size = "md",
-  className
-}: {
-  /** The dish's place in the MealPrep, from 0. */
-  readonly dish: number
-  readonly name: string
-  readonly size?: keyof typeof markSize
-  readonly className?: string
-}) => (
-  <span
-    aria-hidden="true"
-    className={cx(
-      "inline-grid shrink-0 place-items-center font-bold text-on-photo uppercase",
-      markSize[size],
-      tones[dish % tones.length],
-      className
-    )}
-  >
-    {firstLetter(name)}
-  </span>
-)
-
 /** A large tick, to be hit with a knuckle. */
 export const BigTick = ({ on }: { readonly on: boolean }) => (
   <svg aria-hidden="true" focusable="false" viewBox="0 0 36 36" className="size-9 shrink-0">

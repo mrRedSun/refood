@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-import { MealPrepId, MealPrepNotFound, MealSlotId, type MealPrep, type MealPrepSummary } from "@refood/domain"
+import { MealPrepId, MealPrepNotFound, MealSlotId, PrepStep, type MealPrep, type MealPrepSummary } from "@refood/domain"
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
-import { DateTime, Effect, Option } from "effect"
+import { DateTime, Effect, Option, Schema } from "effect"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiUnavailable } from "../src/api/WebApi.ts"
 import { weekOf } from "../src/features/plan/model/week.ts"
-import { fakeApi, renderApp } from "./harness.tsx"
+import { fakeApi, memoryStore, renderApp } from "./harness.tsx"
 import { fakeKitchen } from "./kitchen.ts"
 import { clock as running, mealPrep, prepId, prepSummary, sunday, wednesday } from "./mealPrepFixtures.ts"
 import { prepServer } from "./mealPrepServer.ts"
@@ -228,6 +228,138 @@ describe("the steps of a MealPrep", () => {
     await user.click(await button(/^Done/u))
     await step("Start the soup")
     expect(await screen.findByText(/^Offline/u)).toBeDefined()
+  })
+
+  describe.each([
+    ["en", null],
+    ["uk", JSON.stringify({ locale: "uk" })]
+  ] as const)("ingredient list in %s", (locale, prefs) => {
+    const decodeStep = Schema.decodeUnknownSync(PrepStep)
+    const richSteps = [
+      decodeStep({
+        title: locale === "uk" ? "Підготувати овочі" : "Prepare vegetables",
+        actions: [{ text: locale === "uk" ? "Нарізати овочі." : "Chop the vegetables." }],
+        minutes: 10,
+        dishes: [0, 1],
+        uses: [
+          {
+            food: locale === "uk" ? "Цибуля" : "Onion",
+            note: locale === "uk" ? "дрібно нарізана" : "finely chopped",
+            dishes: [
+              { dish: 0, amount: { quantity: 60, unit: "g" } },
+              { dish: 1, amount: { quantity: 0.5, unit: "piece" } }
+            ]
+          },
+          {
+            food: locale === "uk" ? "Часник" : "Garlic",
+            dishes: [{ dish: 0, amount: { quantity: 15, unit: "g" } }]
+          },
+          {
+            food: locale === "uk" ? "Сіль" : "Salt",
+            dishes: [{ dish: 0 }, { dish: 1 }]
+          },
+          {
+            food: locale === "uk" ? "Морква" : "Carrot",
+            dishes: [{ dish: 0, amount: { quantity: 260, unit: "g" } }]
+          }
+        ]
+      }),
+      decodeStep({
+        title: locale === "uk" ? "Зварити соус" : "Make the sauce",
+        actions: [{ text: locale === "uk" ? "Збити соус." : "Blend the sauce." }],
+        minutes: 5,
+        dishes: [0],
+        uses: [
+          {
+            food: locale === "uk" ? "Часник" : "Garlic",
+            fromStep: 0,
+            dishes: [{ dish: 0 }]
+          }
+        ]
+      }),
+      decodeStep({
+        title: locale === "uk" ? "Поєднати страви" : "Combine dishes",
+        actions: [{ text: locale === "uk" ? "Додати все." : "Add everything." }],
+        minutes: 10,
+        dishes: [0, 1],
+        uses: [
+          {
+            food: locale === "uk" ? "Цибуля" : "Onion",
+            fromStep: 0,
+            dishes: [
+              { dish: 0, amount: { quantity: 60, unit: "g" } },
+              { dish: 1, amount: { quantity: 0.5, unit: "piece" } }
+            ]
+          },
+          {
+            food: locale === "uk" ? "Морква" : "Carrot",
+            fromStep: 0,
+            dishes: [{ dish: 1 }]
+          },
+          {
+            food: locale === "uk" ? "Томатний соус" : "Tomato sauce",
+            fromStep: 1,
+            dishes: [{ dish: 0 }]
+          },
+          {
+            food: locale === "uk" ? "Пряний соус" : "Herb sauce",
+            fromStep: 1,
+            dishes: [{ dish: 0 }, { dish: 1 }]
+          }
+        ]
+      })
+    ]
+
+    const openRich = (done: readonly number[] = []) => {
+      const base = mealPrep()
+      const server = prepServer({
+        content: { ...base.content, steps: richSteps },
+        progress: { done: [...done], timers: [] }
+      })
+      return {
+        server,
+        user: userEvent.setup(),
+        ...renderApp(`${page}/cook`, {
+          api: fakeApi(server.api),
+          kitchen: planKitchen(),
+          store: memoryStore(prefs).store
+        })
+      }
+    }
+
+    it("shows mixed totals, single-dish label, to taste, and no sub-lines on a single-dish step", async () => {
+      openRich([])
+      await step(locale === "uk" ? "Підготувати овочі" : "Prepare vegetables")
+      expect(screen.getByText(locale === "uk" ? "60 г + 0,5 шт." : "60 g + 0.5 pcs")).toBeDefined()
+      expect(
+        screen.getAllByText(locale === "uk" ? "Усе для «Lentil soup»" : "All for Lentil soup").length
+      ).toBeGreaterThanOrEqual(1)
+      expect(screen.getAllByText(locale === "uk" ? "за смаком" : "to taste").length).toBeGreaterThanOrEqual(1)
+      cleanup()
+
+      // Single-dish step: resolves fromStep amount and renders no dish sub-lines under foods.
+      openRich([0])
+      await step(locale === "uk" ? "Зварити соус" : "Make the sauce")
+      expect(screen.getByText(locale === "uk" ? "15 г" : "15 g")).toBeDefined()
+      expect(screen.queryByText(locale === "uk" ? /Усе для/u : /All for/u)).toBeNull()
+    })
+
+    it("shows fromStep totals, in-all totals, all-of-it/shares, and jumps to the earlier step and back", async () => {
+      const { user, server } = openRich([0, 1])
+      await step(locale === "uk" ? "Поєднати страви" : "Combine dishes")
+      expect(screen.getByText(locale === "uk" ? "60 г + 0,5 шт." : "60 g + 0.5 pcs")).toBeDefined()
+      expect(screen.getByText(locale === "uk" ? "усього 260 г" : "260 g in all")).toBeDefined()
+      expect(screen.getAllByText(locale === "uk" ? "усе" : "all of it").length).toBeGreaterThanOrEqual(2)
+      expect(screen.getAllByText(locale === "uk" ? "частка" : "its share")).toHaveLength(2)
+
+      const [jump] = screen.getAllByRole("button", { name: locale === "uk" ? "з кроку 1" : "from step 1" })
+      if (jump === undefined) throw new Error("expected tappable from step 1 button")
+      await user.click(jump)
+      await step(locale === "uk" ? "Підготувати овочі" : "Prepare vegetables")
+      await user.click(await button(locale === "uk" ? "До кроку 3" : "Back to step 3"))
+      await step(locale === "uk" ? "Поєднати страви" : "Combine dishes")
+      expect(server.state.events).toEqual([])
+    })
   })
 })
 

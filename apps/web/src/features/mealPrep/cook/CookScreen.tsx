@@ -125,11 +125,12 @@ const Waiting = ({ cook, step }: { readonly cook: Cook; readonly step: PrepStep 
 const NextFoods = ({ cook }: { readonly cook: Cook }) => {
   const words = useI18n().t.mealPrep
   const foods = useFoodsLine()
-  const next = cook.ahead.coming.find((entry) => entry._tag === "Step")?.step
-  return next === undefined || foods(next) === "" ? null : (
+  const next = cook.ahead.coming.find((entry) => entry._tag === "Step")
+  const line = next === undefined ? "" : foods(cook.content.steps, next.index)
+  return next === undefined || line === "" ? null : (
     <p className="border-t border-border pt-4 text-callout text-text-muted">
-      <b className="block font-semibold text-text">{words.nextIs(next.title)}</b>
-      {foods(next)}
+      <b className="block font-semibold text-text">{words.nextIs(next.step.title)}</b>
+      {line}
     </p>
   )
 }
@@ -163,7 +164,14 @@ const Wide = ({ cook, step, onLeave }: StageProps) => (
             (step.uses ?? []).length > 0 && "grid-cols-[minmax(0,5fr)_minmax(0,6fr)]"
           )}
         >
-          <Foods step={step} dishes={cook.dishes} distance="far" />
+          <Foods
+            step={step}
+            steps={cook.content.steps}
+            stepIndex={cook.index}
+            dishes={cook.dishes}
+            distance="far"
+            onLookStep={cook.look}
+          />
           <div className="flex flex-col gap-8">
             <Actions cook={cook} step={step} distance="far" />
             <StepSigns step={step} />
@@ -199,7 +207,14 @@ const Upright = ({ cook, step, onLeave }: StageProps) => (
         <h1 className="text-poster text-text">{step.title}</h1>
         <Waiting cook={cook} step={step} />
       </div>
-      <Foods step={step} dishes={cook.dishes} distance="counter" />
+      <Foods
+        step={step}
+        steps={cook.content.steps}
+        stepIndex={cook.index}
+        dishes={cook.dishes}
+        distance="counter"
+        onLookStep={cook.look}
+      />
       <Actions cook={cook} step={step} distance="counter" />
       <StepSigns step={step} />
       <div className="mt-auto border-t border-border pt-6 empty:hidden">
@@ -231,7 +246,14 @@ const Phone = ({ cook, step, onLeave }: StageProps) => (
         <h1 className="text-display text-text">{step.title}</h1>
         <Waiting cook={cook} step={step} />
       </div>
-      <Foods step={step} dishes={cook.dishes} distance="near" />
+      <Foods
+        step={step}
+        steps={cook.content.steps}
+        stepIndex={cook.index}
+        dishes={cook.dishes}
+        distance="near"
+        onLookStep={cook.look}
+      />
       <Actions cook={cook} step={step} distance="near" />
       <StepSigns step={step} />
       <NextFoods cook={cook} />
