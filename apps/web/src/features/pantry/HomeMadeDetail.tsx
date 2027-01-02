@@ -1,4 +1,4 @@
-import { dateInWords, type PantryItem } from "@refood/domain"
+import { addDays, dateInWords, type PantryItem } from "@refood/domain"
 import { BookOpen, Button, CalendarDays, cx } from "@refood/ui"
 import { Link } from "@tanstack/react-router"
 import { Option } from "effect"
@@ -11,7 +11,7 @@ import type { PantryView } from "./usePantryView.ts"
 
 /** "Dinner, Mon, Jan 4". */
 export const mealName = ({ locale, t }: Words, { weekStart, slot }: PlannedMeal): string =>
-  t.plan.slotTitle(t.plan.meals[slot.meal], shortDate(locale, weekStart, slot.day))
+  t.plan.slotTitle(t.plan.meals[slot.meal], shortDate(locale, addDays(weekStart, slot.day)))
 
 /** How long a food keeps, said as past once it is. */
 export const keepsText = ({ locale, t }: Words, item: PantryItem): Option.Option<string> =>
