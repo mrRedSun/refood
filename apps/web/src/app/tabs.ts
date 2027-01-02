@@ -14,6 +14,9 @@ export const tabPaths = {
 /** What changed in refood, a page under Profile. */
 export const whatsNewPath = "/profile/whats-new"
 
+/** The Household's KitchenNotes, a page under Profile, so that a long list keeps Profile short. */
+export const kitchenNotesPath = "/profile/kitchen-notes"
+
 /** The tab a path belongs to, including paths below it; Chat for anything else. */
 export const tabFromPath = (pathname: string): Tab =>
   tabs.find((tab) => pathname === tabPaths[tab] || pathname.startsWith(`${tabPaths[tab]}/`)) ?? "chat"

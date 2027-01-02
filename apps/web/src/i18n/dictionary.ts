@@ -662,6 +662,9 @@ export interface Dictionary {
     readonly linkCopied: string
     readonly copyFailed: string
     readonly kitchenNotes: string
+    /** Under the row in Profile that opens their page. */
+    readonly kitchenNotesRow: string
+    readonly kitchenNotesNeedHousehold: string
     readonly kitchenNotesEmpty: string
     readonly kitchenNotesHint: string
     readonly kitchenNotesFailed: string
