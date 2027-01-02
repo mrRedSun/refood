@@ -76,6 +76,32 @@ describe("what the Pantry still offers", () => {
     ]
     assert.deepStrictEqual(amounts(pantryForMeals(pantry, [hold(tuesday, 500)], meals))[0], ["mince", 300])
   })
+
+  describe("for a meal shopped for twice, with its MealPrep and on its own day", () => {
+    const twice = [
+      { slotIds: [tuesday], lines: [line("mince", 200)] },
+      { slotIds: [tuesday], lines: [line("mince", 200)] }
+    ]
+    const stock = [item(mince, "mince", grams(500))]
+    const holds = [hold(tuesday, 200), hold(friday, 300)]
+
+    it("offers what it holds once, and nothing held for a meal that is not shopped for", () => {
+      assert.deepStrictEqual(amounts(pantryForMeals(stock, holds, twice)), [["mince", 200]])
+    })
+
+    it("offers nothing held for another meal that is shopped for and does not need it", () => {
+      const meals = [...twice, { slotIds: [friday], lines: [] }]
+      assert.deepStrictEqual(amounts(pantryForMeals(stock, holds, meals)), [["mince", 200]])
+    })
+
+    it("lets its MealPrep use what the days of its meals leave", () => {
+      const meals = [
+        { slotIds: [tuesday, friday], lines: [line("mince", 400)] },
+        { slotIds: [tuesday], lines: [line("mince", 150)] }
+      ]
+      assert.deepStrictEqual(amounts(pantryForMeals(stock, holds, meals)), [["mince", 500]])
+    })
+  })
 })
 
 const decodeWanted = Schema.decodeUnknownSync(Schema.Array(ReservationInput))

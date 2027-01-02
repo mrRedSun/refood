@@ -89,6 +89,36 @@ const ownUse = (item: PantryItem, held: number, meal: ShoppedMeal): number => {
 }
 
 /**
+ * How much of what `meals` hold of an item they use themselves. A meal a MealPrep cooks is shopped
+ * for twice, with it and on its own day, but holds its food once, so each takes from what is left.
+ * Single meals go first, since a MealPrep can also take from its other meals.
+ */
+const ownUses = (item: PantryItem, holds: readonly Hold[], meals: readonly ShoppedMeal[]): number => {
+  const left = new Map<MealSlotId, number>()
+  for (const { amount: reserved, pantryItemId, slotId } of holds) {
+    if (pantryItemId === item.id) {
+      left.set(slotId, (left.get(slotId) ?? 0) + inThousandths(reserved.quantity))
+    }
+  }
+  let uses = 0
+  for (const meal of meals.toSorted((a, b) => a.slotIds.length - b.slotIds.length)) {
+    const held = meal.slotIds.reduce((sum, slotId) => sum + (left.get(slotId) ?? 0), 0)
+    if (held === 0) {
+      continue
+    }
+    let taking = ownUse(item, held, meal)
+    uses += taking
+    for (const slotId of meal.slotIds) {
+      const there = left.get(slotId) ?? 0
+      const taken = Math.min(there, taking)
+      left.set(slotId, there - taken)
+      taking -= taken
+    }
+  }
+  return uses
+}
+
+/**
  * The Pantry a shopping list counts on: what is free, and what the meals being shopped for hold of
  * the food they need themselves.
  */
@@ -96,19 +126,7 @@ export const pantryForMeals = (
   pantry: readonly PantryItem[],
   holds: readonly Hold[],
   meals: readonly ShoppedMeal[]
-): readonly PantryItem[] =>
-  pantry.flatMap((item) => {
-    const uses = meals.reduce((sum, meal) => {
-      const held = heldOf(
-        holds.filter((hold) => meal.slotIds.includes(hold.slotId)),
-        item.id
-      )
-      return held === 0 ? sum : sum + ownUse(item, held, meal)
-    }, 0)
-    // A meal a MealPrep cooks is shopped for twice, with it and on its own day, but holds food once.
-    const own = Math.min(uses, heldOf(holds, item.id))
-    return withStock(item, free(item, holds) + own)
-  })
+): readonly PantryItem[] => pantry.flatMap((item) => withStock(item, free(item, holds) + ownUses(item, holds, meals)))
 
 /**
  * What the meals in `slots` need shopped for, and the Pantry as they may draw on it: what is free,
