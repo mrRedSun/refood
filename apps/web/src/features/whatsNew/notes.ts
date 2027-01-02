@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "new",
+    "meal-prep-screens",
+    "Cook ahead for the week: plan a meal prep with the chef, follow it step by step on any device, and the plan knows what is ready.",
+    "Готуйте на тиждень наперед: сплануйте все із шефом, ідіть крок за кроком на будь-якому пристрої, а план знатиме, що вже готове."
+  ),
+  note(
+    "2027-01-02",
+    "new",
     "meal-states-screens",
     "The plan shows which meals only need reheating or finishing, and the Pantry keeps what you cooked, with how long it is good.",
     "План показує, які страви лишилося тільки розігріти чи доготувати, а комора пам’ятає приготоване і до коли його вжити."
