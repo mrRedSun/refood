@@ -14,6 +14,11 @@ import type {
   PantryFull,
   PantryPhotoApplied,
   PantryPhotoApplyRequest,
+  WeekDraftApplied,
+  WeekDraftApplyRequest,
+  WeekDraftNotFound,
+  WeekDraftStale,
+  WeekDraftSuperseded,
   PantryPhotoNotFound,
   PantryPhotoStale,
   PantryPhotoSuperseded,
@@ -77,6 +82,11 @@ export interface ChatApiShape {
     PantryPhotoApplied,
     Common | PantryPhotoNotFound | PantryPhotoSuperseded | PantryPhotoStale | PantryFull
   >
+  /** Saves a chef's week and fills the plan with it, once however often it is asked. */
+  readonly applyWeekDraft: (
+    cardId: ChatCardId,
+    request: WeekDraftApplyRequest
+  ) => Effect.Effect<WeekDraftApplied, Common | WeekDraftNotFound | WeekDraftSuperseded | WeekDraftStale>
 }
 
 /** `ChatApiShape` over the derived `RefoodApi` client. */
@@ -118,6 +128,10 @@ export const chatApi = (client: HttpApiClient.Client<typeof ChatGroup>): ChatApi
   applyPantryPhoto: (cardId, request) =>
     client.chat
       .applyPantryPhoto({ params: { cardId }, payload: request })
+      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+  applyWeekDraft: (cardId, request) =>
+    client.chat
+      .applyWeekDraft({ params: { cardId }, payload: request })
       .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   saveSuggestion: (cardId) =>
     client.chat

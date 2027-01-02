@@ -9,6 +9,7 @@ import {
   type Locale,
   type MemberId,
   type PantryPhotoApplyRequest,
+  type WeekDraftApplyRequest,
   type RecipeId
 } from "@refood/domain"
 import { Effect, Option, Stream } from "effect"
@@ -52,6 +53,7 @@ export type History = "ready" | "loading" | "failed"
 
 /** How a tap on a photo's card ended. Only `applied` wrote anything, as far as is known. */
 export type PhotoApplyOutcome = "applied" | "stale" | "superseded" | "missing" | "full" | "failed"
+export type WeekApplyOutcome = "applied" | "stale" | "superseded" | "missing" | "failed"
 
 /** The Member's chats, loaded once for the sidebar, the list beside a chat and the phone's sheet. */
 export type Threads = RemoteHandle<readonly ChatThread[], Effect.Error<typeof calls.threads>>
@@ -92,6 +94,12 @@ export interface ChatSession {
     cardId: ChatCardId,
     request: PantryPhotoApplyRequest
   ) => Promise<PhotoApplyOutcome>
+  /** Saves a chef's week and fills the plan with it. */
+  readonly applyWeekDraft: (
+    key: number,
+    cardId: ChatCardId,
+    request: WeekDraftApplyRequest
+  ) => Promise<WeekApplyOutcome>
   /** The entry to bring into view once, after the Member sends. Replies never move the scroll. */
   readonly takeScrollTarget: () => number | undefined
 }
@@ -666,6 +674,32 @@ export const ChatSessionProvider = ({
     [run]
   )
 
+  const applyWeekDraft = useCallback(
+    async (key: number, cardId: ChatCardId, request: WeekDraftApplyRequest): Promise<WeekApplyOutcome> => {
+      const thread = current.current
+      const outcome = outcomeOf(await run(withApi((api) => api.applyWeekDraft(cardId, request))))
+      if (outcome._tag === "Ok") {
+        if (current.current === thread) dispatch({ _tag: "WeekApplied", key, cardId, applied: outcome.value })
+        return "applied"
+      }
+      if (outcome._tag !== "Err") return "failed"
+      switch (outcome.error._tag) {
+        case "WeekDraftStale":
+          return "stale"
+        case "WeekDraftSuperseded":
+          return "superseded"
+        case "WeekDraftNotFound":
+          return "missing"
+        case "SignInRequired":
+        case "HouseholdRequired":
+        case "ApiUnavailable":
+        case "UnexpectedFailure":
+          return "failed"
+      }
+    },
+    [run]
+  )
+
   const takeScrollTarget = useCallback(() => {
     const target = scrollTarget.current
     scrollTarget.current = undefined
@@ -692,6 +726,7 @@ export const ChatSessionProvider = ({
       undo,
       saveSuggestion,
       applyPantryPhoto,
+      applyWeekDraft,
       takeScrollTarget
     }),
     [
@@ -713,6 +748,7 @@ export const ChatSessionProvider = ({
       undo,
       saveSuggestion,
       applyPantryPhoto,
+      applyWeekDraft,
       takeScrollTarget
     ]
   )

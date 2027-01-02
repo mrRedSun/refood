@@ -63,6 +63,7 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       pantry: Effect.succeed([]),
       changePantry: notFaked,
       applyPantryPhoto: notFaked,
+      applyWeekDraft: notFaked,
       tellPantry: notFaked,
       pictures: Effect.succeed([]),
       uploadPicture: notFaked,

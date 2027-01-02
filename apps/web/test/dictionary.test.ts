@@ -66,7 +66,13 @@ describe("dictionaries", () => {
 
   it("writes Ukrainian in Ukrainian, except names that stay as they are", () => {
     // A product and its quantity, or a quoted string, have no words of their own.
-    const sameInBoth = new Set(["appName", "profile.telegram", "kitchen.confidence.quoted"])
+    // A day and a meal joined are already words of the Member's language.
+    const sameInBoth = new Set([
+      "appName",
+      "profile.telegram",
+      "kitchen.confidence.quoted",
+      "chatCards.weekDraft.mealOf"
+    ])
     const cyrillic = /\p{Script=Cyrillic}/u
     for (const { path, value } of leaves(uk)) {
       const text = sample(value, path)

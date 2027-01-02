@@ -106,6 +106,8 @@ export interface Messages {
   readonly mealPrep: (title: string, day: string, time: string) => string
   readonly meals: Readonly<Record<Meal, string>>
   readonly emptyPlan: string
+  readonly weekDraft: (date: string) => string
+  readonly weekDraftHint: string
   readonly shoppingList: string
   readonly emptyShoppingList: string
   readonly products: string
@@ -290,6 +292,8 @@ const en: Messages = {
   mealPrep: (title, day, time) => `Meal prep: ${title} (${day}, ${time})`,
   meals: { breakfast: "breakfast", lunch: "lunch", dinner: "dinner", snack: "snack" },
   emptyPlan: "Nothing is planned yet.",
+  weekDraft: (date) => `A draft of the week of ${date}`,
+  weekDraftHint: "Nothing is saved yet. Open the chat in the app to save the Recipes and fill the week.",
   shoppingList: "Shopping list",
   emptyShoppingList: "The shopping list is empty.",
   products: "Silpo products",
@@ -445,6 +449,8 @@ const uk: Messages = {
   mealPrep: (title, day, time) => `Готування наперед: ${title} (${day}, ${time})`,
   meals: { breakfast: "сніданок", lunch: "обід", dinner: "вечеря", snack: "перекус" },
   emptyPlan: "Ще нічого не заплановано.",
+  weekDraft: (date) => `Чернетка тижня від ${date}`,
+  weekDraftHint: "Поки нічого не збережено. Відкрийте чат у застосунку, щоб зберегти рецепти й заповнити тиждень.",
   shoppingList: "Список покупок",
   emptyShoppingList: "Список покупок порожній.",
   products: "Товари із Сільпо",

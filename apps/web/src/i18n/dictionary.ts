@@ -389,6 +389,27 @@ export interface Dictionary {
       readonly empty: string
       readonly noDish: string
     }
+    /** A week the chef put together, before anything of it is saved. */
+    readonly weekDraft: {
+      readonly title: string
+      /** The accessible name of the switch that keeps a dish in the week. */
+      readonly include: (dish: string) => string
+      readonly apply: string
+      readonly applying: string
+      /** The meals of the draft that already hold a dish in the plan, named. */
+      readonly taken: (meals: string) => string
+      readonly keep: string
+      readonly replace: string
+      readonly applied: (saved: number, planned: number) => string
+      readonly openPlan: string
+      readonly nothingLeft: string
+      readonly stale: string
+      readonly superseded: string
+      readonly missing: string
+      readonly failed: string
+      /** A day and a meal, as `taken` lists them. */
+      readonly mealOf: (day: string, meal: string) => string
+    }
     readonly mealPrep: {
       readonly title: string
       readonly archived: string

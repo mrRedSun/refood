@@ -24,6 +24,7 @@ import { ImportJobCard } from "./cards/ImportJobCard.tsx"
 import { KitchenNoteCard } from "./cards/KitchenNoteCard.tsx"
 import { MealPrepCard } from "./cards/MealPrepCard.tsx"
 import { PantryCard } from "./cards/PantryCard.tsx"
+import { WeekDraftCard } from "./cards/WeekDraftCard.tsx"
 import { PhotoPantryCard } from "./cards/PhotoPantryCard.tsx"
 import { ProductsCard } from "./cards/ProductsCard.tsx"
 import { ChatRecipeCard, ReplacedSuggestion, WritingCard } from "./cards/RecipeCard.tsx"
@@ -83,8 +84,9 @@ const useTurnChanges = (turn: AgentTurn): { readonly title: string; readonly cha
       // Its card names each product and number, so the Undo does not repeat them.
       case "CartChange":
         return [{ kind: "changed", text: t.chatCards.cart.changed }]
-      // The photo card has its own button and its own Undo.
+      // The photo card and the chef's week have their own button and their own Undo.
       case "PantryPhoto":
+      case "WeekDraft":
       case "ImportJob":
       case "Suggestion":
       case "RecipeList":
@@ -200,6 +202,17 @@ export const TurnView = ({
                     return <PantryCard key={id} card={card} />
                   case "KitchenNote":
                     return <KitchenNoteCard key={id} card={card} />
+                  case "WeekDraft":
+                    return (
+                      <WeekDraftCard
+                        key={id}
+                        turnKey={turnKey}
+                        cardId={id}
+                        card={card}
+                        write={turn.cardWrites.find((write) => write.cardId === id)?.recorded}
+                        writing={turn.status._tag === "Streaming"}
+                      />
+                    )
                   case "PantryPhoto":
                     return (
                       <PhotoPantryCard

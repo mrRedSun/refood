@@ -463,6 +463,17 @@ export const cardText = (card: ShortCard, locale: Locale): string => {
       return text.importCard
     case "Pantry":
       return pantryText(card.shows, locale)
+    case "WeekDraft": {
+      const { weekStart, entries } = card.draft
+      // The hint goes above the dishes, which a long week cuts short.
+      return listed(
+        `${text.weekDraft(weekStart)}\n${text.weekDraftHint}`,
+        entries.map(({ day, meal, dish }) => {
+          const name = dish._tag === "Note" ? dish.text : dish.title
+          return `• ${dayName(weekStart, day, locale)}, ${text.meals[meal]} — ${name}`
+        })
+      )
+    }
   }
 }
 
