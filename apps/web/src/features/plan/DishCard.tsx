@@ -17,7 +17,7 @@ import { useI18n } from "../../i18n/I18n.tsx"
 import type { RecipeRecord } from "../recipes/api/RecipeApi.ts"
 import { Dish, DishPicture } from "./Dish.tsx"
 import type { PlannedDish } from "./model/dishes.ts"
-import { hasActions, hasStatus, MealActions, MealStatus } from "./MealProgress.tsx"
+import { hasActions, hasMadeAhead, hasStatus, MadeAhead, MealActions, MealStatus } from "./MealProgress.tsx"
 import { MoreButton } from "./MoreButton.tsx"
 import { EatersBadge, usePeople } from "./people.tsx"
 import type { MealProgress } from "./useMealProgress.ts"
@@ -249,10 +249,13 @@ export const DishCard = ({
               </button>
             )}
           </div>
-          {hasStatus(slot, progress) || hasActions(slot, progress) ? (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-b-sheet border border-t-0 border-border px-4 py-3">
-              <MealStatus {...status} className="min-w-0 flex-1 basis-40" />
-              <MealActions {...actions} className="ml-auto" />
+          {hasStatus(slot, progress) || hasActions(slot, progress) || hasMadeAhead(slot, progress) ? (
+            <div className="flex items-center gap-x-4 gap-y-2 rounded-b-sheet border border-t-0 border-border px-4 py-3">
+              <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <MealStatus {...status} />
+                <MadeAhead slot={slot} progress={progress} />
+              </span>
+              <MealActions {...actions} className="shrink-0" />
             </div>
           ) : null}
         </article>
@@ -283,6 +286,8 @@ export const DishCard = ({
             </Dish>
             <MoreButton label={menu} items={items} />
           </div>
+          {/* A link can't stand inside the dish's own, so this one sits under its text column. */}
+          <MadeAhead slot={slot} progress={progress} className="-mt-2 mr-3 mb-2.5 ml-23" />
           <MealActions {...actions} className="justify-end px-2 pb-2" />
         </article>
       )
@@ -310,6 +315,7 @@ export const DishCard = ({
             </span>
             <MealStatus {...status} column className="px-1" />
           </Dish>
+          <MadeAhead slot={slot} progress={progress} className="mx-2.5 mb-1.5" />
           <MealActions {...actions} className="flex-col px-1.5 pb-1 [&>button]:px-1" />
           {/* In a narrow column the menu takes a line of its own, so the facts keep their words whole. */}
           <div className="flex flex-wrap items-end justify-end gap-x-1 pr-1 pb-1 pl-2.5">

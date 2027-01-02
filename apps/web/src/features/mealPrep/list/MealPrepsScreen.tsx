@@ -15,9 +15,19 @@ import { DishMark } from "../parts.tsx"
 import { mealPrepPath } from "../paths.ts"
 import { Loading, LoadFailed } from "../states.tsx"
 import { useShape } from "../useShape.ts"
+import { sessionsOf } from "../model/cookingAhead.ts"
+import { Part, WeekMap } from "./CookingAhead.tsx"
 import { useStandingText } from "./standing.ts"
 
-const Item = ({ prep, quiet }: { readonly prep: MealPrepSummary; readonly quiet: boolean }) => {
+const Item = ({
+  prep,
+  quiet,
+  part
+}: {
+  readonly prep: MealPrepSummary
+  readonly quiet: boolean
+  readonly part?: { readonly number: number; readonly of: number } | undefined
+}) => {
   const { locale } = useI18n()
   const standing = useStandingText()
   return (
@@ -30,6 +40,7 @@ const Item = ({ prep, quiet }: { readonly prep: MealPrepSummary; readonly quiet:
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className={cx("text-text-muted first-letter:uppercase", quiet ? "text-footnote" : "text-callout")}>
             {dayInSentence(locale, prep.cookOn)}
+            <Part part={part} />
           </span>
           <span className={cx("text-text", quiet ? "text-callout" : "text-title")}>{prep.title}</span>
           <span className={cx("text-text-muted", quiet ? "text-footnote" : "text-callout")}>{standing(prep)}</span>
@@ -62,6 +73,7 @@ const Upcoming = () => {
   const { t } = useI18n()
   const planNew = usePlanNew()
   const { state, reload } = useRemote(calls.activeMealPreps)
+  const week = weekOf(new Date())
   if (state._tag === "Loading") return <Loading />
   if (state._tag === "Failed") return <LoadFailed error={state.error} onRetry={reload} />
   return state.value.length === 0 ? (
@@ -76,10 +88,11 @@ const Upcoming = () => {
       }
     />
   ) : (
-    <section aria-label={t.mealPrep.upcoming}>
+    <section aria-label={t.mealPrep.upcoming} className="flex flex-col gap-6">
+      <WeekMap sessions={sessionsOf(state.value, week)} weekStart={week} />
       <ul>
-        {state.value.map((prep) => (
-          <Item key={prep.id} prep={prep} quiet={false} />
+        {sessionsOf(state.value, week).map(({ prep, part }) => (
+          <Item key={prep.id} prep={prep} part={part} quiet={false} />
         ))}
       </ul>
     </section>

@@ -39,6 +39,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "better",
+    "cooking-ahead",
+    "Two meal preps on one day are easy to tell apart: each shows its own name and part, and every meal says which one makes it.",
+    "Два готування наперед в один день легко розрізнити: кожне показує свою назву й частину, а кожна страва каже, яке з них її готує."
+  ),
+  note(
+    "2027-01-02",
+    "better",
     "borshch-logo",
     "refood has its own logo, a bowl of borshch. An installed app can take a few days to show it.",
     "refood має власний логотип, тарілку борщу. Встановлений застосунок може показати його лише за кілька днів."
