@@ -66,7 +66,7 @@ const PlanForm = ({ planned, onDone }: { readonly planned: Planned; readonly onD
         value={String(day)}
         options={days.map((value) => ({
           value: String(value),
-          label: `${dayName(locale, week, value)}, ${String(dayOfWeek(week, value).getDate())}`
+          label: `${dayName(locale, week, value)}, ${String(dayOfWeek(week, value).getUTCDate())}`
         }))}
         onChange={(value) => {
           setDay(days.find((option) => String(option) === value) ?? 0)

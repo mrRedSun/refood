@@ -20,7 +20,7 @@ import { useDayScroll } from "./useDayScroll.ts"
 import { useMealProgress } from "./useMealProgress.ts"
 import { useWeek } from "./useWeek.ts"
 import { useWeekEditor, type BatchControl } from "./useWeekEditor.ts"
-import { isToday, standingOf } from "./week.ts"
+import { hourOf, isToday, standingOf } from "./week.ts"
 
 /** Where the phone's plan hangs its parts in the bar that stays at the top. */
 export interface PlanChrome {
@@ -59,7 +59,7 @@ const Days = ({ week, view: whole, recipes, reload, header, strip, batch, person
   const empty = whole.slots.length === 0
   // Only a meal still to be cooked from the start is offered Cooking Mode.
   const toCook = view.slots.filter(({ slot }) => !slot.eaten && slot.state._tag === "Uncooked")
-  const next = today === undefined ? undefined : nextDish(dishesOn(toCook, today), now.getHours())
+  const next = today === undefined ? undefined : nextDish(dishesOn(toCook, today), hourOf(now))
   // An empty week opens at its top, where the ways to start it are.
   const { active, section, goTo } = useDayScroll(empty ? undefined : today, header)
 

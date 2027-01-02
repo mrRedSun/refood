@@ -12,6 +12,10 @@ export const householdTimeZone = "Europe/Kyiv"
 export const todayAt = (instant: DateTime.Utc): IsoDate =>
   IsoDate.make(DateTime.formatIsoDate(DateTime.setZoneNamedUnsafe(instant, householdTimeZone)))
 
+/** The hour, 0 to 23, on a Household's clock at an instant. */
+export const hourAt = (instant: DateTime.Utc): number =>
+  DateTime.getPart(DateTime.setZoneNamedUnsafe(instant, householdTimeZone), "hour")
+
 /** The date `days` after `date`, or before it when negative. */
 export const addDays = (date: IsoDate, days: number): IsoDate => {
   const moved = new Date(`${date}T00:00:00Z`)
