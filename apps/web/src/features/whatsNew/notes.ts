@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "fixed",
+    "plan-spacing",
+    "On a computer, the cards above your week no longer touch each other, and the row of days lines up with them.",
+    "На комп’ютері картки над тижнем більше не злипаються, а рядок днів стоїть рівно під ними."
+  ),
+  note(
+    "2027-01-02",
     "better",
     "meal-prep-step-amounts",
     "Each food in a meal prep step now shows its total and dish shares in line, and says how much to take from an earlier step.",

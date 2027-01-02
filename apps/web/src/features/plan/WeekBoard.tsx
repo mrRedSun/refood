@@ -67,9 +67,9 @@ export const WeekBoard = ({
 
   return (
     <>
-      {view.slots.length === 0 ? <EmptyWeek week={week} editor={editor} today={today} className="mx-5 mt-3" /> : null}
-      <WeekFigures view={view} titleOf={titleOf} line className="shrink-0 px-5 pt-3" />
-      <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
+      {view.slots.length === 0 ? <EmptyWeek week={week} editor={editor} today={today} className="mx-5" /> : null}
+      <WeekFigures view={view} titleOf={titleOf} line className="shrink-0 px-5" />
+      <div className="min-h-0 flex-1 overflow-auto px-5 pb-4">
         <div className="relative isolate grid min-w-[40rem] grid-cols-7 gap-1.5">
           {/* Today's column, behind its heading and every one of its meals. */}
           {today === undefined ? null : (
@@ -79,8 +79,9 @@ export const WeekBoard = ({
               style={{ left: `calc((100% + 0.375rem) / 7 * ${String(today)})` }}
             />
           )}
-          {/* One glass band for all seven headings: the meals scroll behind it, at the cost of one blur. */}
-          <div className="glass sticky top-0 z-10 col-span-7 grid grid-cols-subgrid border-b border-border-glass pt-3 pb-1.5">
+          {/* One glass band for all seven headings: the meals scroll behind it, at the cost of one blur. It runs
+              the panel's width, and its columns stay over the meals'. */}
+          <div className="glass sticky top-0 z-10 col-span-7 -mx-5 grid grid-cols-subgrid border-b border-border-glass px-5 pt-3 pb-1.5">
             {days.map((day) => {
               const total = view.days[day]
               const current = standings[day] === "today"

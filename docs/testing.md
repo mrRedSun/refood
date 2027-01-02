@@ -87,7 +87,7 @@ Each flow checks the screen as it goes (`layout.ts`): the page is never wider th
 
 - `signIn.browser.ts`: signing in and starting a Household, at 390 and 1440 px, in English and Ukrainian.
 - `chat.browser.ts`: a turn that saves a Recipe, and its Undo.
-- `plan.browser.ts`: a dinner planned for a week and taken off again with Undo; the phone pass has reduced motion.
+- `plan.browser.ts`: a dinner planned for a week and taken off again with Undo, the phone pass with reduced motion; and on a computer, the space between the blocks above the week and the width of its row of days.
 - `importRecipe.browser.ts`: a Recipe imported from a link, to its page.
 - `cooking.browser.ts`: Cooking Mode with a timer that runs out on a fake clock, and a keyboard-only pass.
 - `tour.browser.ts`: every tab and a Recipe's page in all four themes and both languages, at both sizes.
