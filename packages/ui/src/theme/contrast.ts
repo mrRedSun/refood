@@ -32,3 +32,28 @@ export const relativeLuminance = (hex: string): number | undefined => {
 }
 
 const channel = (value: number): number => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+
+/** Whether a colour is written translucent: red, green and blue with an alpha under 1, as `composite` reads it. */
+export const isTranslucent = (color: string): boolean => {
+  const match = /^rgb\(\d{1,3} \d{1,3} \d{1,3} \/ (0|1|0?\.\d+)\)$/.exec(color)
+  return match !== null && Number(match[1]) < 1
+}
+
+/**
+ * The opaque colours a fill can be seen as. An opaque one is itself. A translucent one lies on the
+ * theme's picture, which shows anything from its darkest to its brightest colour, either directly or
+ * through a card (`under`); each of those is a case.
+ */
+export const seenAs = (
+  color: string,
+  backdrop: { readonly darkest: string; readonly brightest: string },
+  under?: string
+): readonly string[] => {
+  if (!isTranslucent(color)) return [color]
+  const picture = [backdrop.darkest, backdrop.brightest]
+  const beneath =
+    under === undefined || !isTranslucent(under)
+      ? picture
+      : [...picture, ...picture.map((shade) => composite(under, shade) ?? shade)]
+  return beneath.map((shade) => composite(color, shade) ?? color)
+}

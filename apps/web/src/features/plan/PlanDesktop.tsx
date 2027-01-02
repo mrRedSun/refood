@@ -193,11 +193,11 @@ const DesktopWeek = ({
         </div>
         {!panel ? null : vast ? (
           <>
-            <aside aria-label={t.recipes.title} className={cx(panelClass, "w-72 shrink-0 bg-bg")}>
+            <aside aria-label={t.recipes.title} className={cx(panelClass, "w-72 shrink-0 bg-surface")}>
               <h2 className="px-4 pt-3 text-headline text-text">{t.recipes.title}</h2>
               {picker}
             </aside>
-            <aside aria-label={t.shopping.list} className={cx(panelClass, "w-96 shrink-0 bg-bg")}>
+            <aside aria-label={t.shopping.list} className={cx(panelClass, "w-96 shrink-0 bg-surface")}>
               {shopping}
             </aside>
           </>
@@ -206,7 +206,7 @@ const DesktopWeek = ({
             aria-label={t.desktop.planPanel}
             className={cx(
               panelClass,
-              "absolute inset-y-0 right-0 z-30 w-80 max-xl:glass-strong max-xl:shadow-popover xl:static xl:w-72 xl:bg-bg 2xl:w-80"
+              "absolute inset-y-0 right-0 z-30 w-80 max-xl:glass-strong max-xl:shadow-popover xl:static xl:w-72 xl:bg-surface 2xl:w-80"
             )}
           >
             <div className="flex items-center gap-2 px-3 pt-3">

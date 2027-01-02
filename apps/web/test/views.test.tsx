@@ -9,7 +9,7 @@ import indexHtml from "../index.html?raw"
 import { ApiUnavailable } from "../src/api/WebApi.ts"
 import { createdInvite, household, martaWithoutHousehold } from "./fixtures.ts"
 import { fakeApi, memoryStore, renderApp } from "./harness.tsx"
-import { setupViewTests } from "./setup.ts"
+import { mediaQueries, setupViewTests } from "./setup.ts"
 
 setupViewTests()
 
@@ -207,6 +207,17 @@ describe("Profile", () => {
     const chosen = await screen.findByRole("radio", { name: "Midnight Pink" })
     expect(chosen.getAttribute("aria-checked")).toBe("true")
     expect(document.documentElement.dataset["theme"]).toBe("pink-dark")
+  })
+
+  it("follows the system's light or dark under Auto, and forgets the chosen theme", async () => {
+    const user = userEvent.setup()
+    const { store, state } = memoryStore('{"theme":"pink"}')
+    mediaQueries({ dark: true })
+    renderApp("/profile", { store })
+    await user.click(await screen.findByRole("radio", { name: "Auto" }))
+    expect(state.value).toBe("{}")
+    expect(document.documentElement.dataset["theme"]).toBe("dark")
+    expect(screen.getByRole("radio", { name: "Auto" }).getAttribute("aria-checked")).toBe("true")
   })
 
   it("switches the language at once and keeps it", async () => {

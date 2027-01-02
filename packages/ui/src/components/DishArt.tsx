@@ -20,7 +20,7 @@ const steam = (shift: number): string =>
 export const DishArt = ({ name, className }: { readonly name: string; readonly className?: string }) => {
   const tone = dishTone(name)
   return (
-    <div data-art="" className={cx("overflow-hidden", toneClass[tone] ?? toneClass[0], className)}>
+    <div data-art="" className={cx("dish-sheen overflow-hidden", toneClass[tone] ?? toneClass[0], className)}>
       <svg
         aria-hidden="true"
         focusable="false"
