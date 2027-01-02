@@ -1,7 +1,10 @@
 import { themeNames, themes } from "@refood/ui"
 import { describe, expect, it } from "vitest"
 import {
+  backgroundIn,
   parseStoredPreferences,
+  withBackground,
+  withTheme,
   resolveTheme,
   serializePreferences,
   themeColor
@@ -20,6 +23,23 @@ describe("stored preferences", () => {
     expect(parseStoredPreferences("not json")).toEqual({})
     expect(parseStoredPreferences('{"theme":"neon"}')).toEqual({})
     expect(parseStoredPreferences("[]")).toEqual({})
+  })
+
+  it("keeps a picture for each theme, and the theme's own as no choice", () => {
+    const picked = withBackground({ theme: "pink-dark", locale: "uk" }, "pink-dark", "aurora")
+    expect(picked).toEqual({ theme: "pink-dark", locale: "uk", backgrounds: { "pink-dark": "aurora" } })
+    expect(parseStoredPreferences(serializePreferences(picked))).toEqual(picked)
+    expect(backgroundIn(picked, "pink-dark")).toBe("aurora")
+    expect(backgroundIn(picked, "light")).toBe("original")
+    expect(withTheme(picked, "light")).toEqual({ theme: "light", locale: "uk", backgrounds: { "pink-dark": "aurora" } })
+    expect(withTheme(picked, "auto")).toEqual({ locale: "uk", backgrounds: { "pink-dark": "aurora" } })
+    expect(withBackground(picked, "pink-dark", "original")).toEqual({ theme: "pink-dark", locale: "uk" })
+  })
+
+  it("shows the theme's own picture for one it does not know, and keeps the theme", () => {
+    const stored = parseStoredPreferences('{"theme":"pink-dark","backgrounds":{"pink-dark":"meadow"}}')
+    expect(stored.theme).toBe("pink-dark")
+    expect(backgroundIn(stored, "pink-dark")).toBe("original")
   })
 
   it("follows the system until the Member picks a theme", () => {

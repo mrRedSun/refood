@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050216"/><stop offset="0.35" stop-color="#1a062e"/><stop offset="0.62" stop-color="#5a0f6a"/><stop offset="0.74" stop-color="#a0127a"/><stop offset="0.78" stop-color="#3a0631"/><stop offset="1" stop-color="#0b0420"/></linearGradient>
+<linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e58ac8"/><stop offset="0.6" stop-color="#ff6fbe"/><stop offset="1" stop-color="#c02080"/></linearGradient>
+<linearGradient id="hill0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a0640"/><stop offset="1" stop-color="#0b0420"/></linearGradient>
+<linearGradient id="hill1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a062e"/><stop offset="1" stop-color="#050216"/></linearGradient>
+<mask id="slits"><rect width="1600" height="1000" fill="white"/><g fill="black"><rect x="0" y="650" width="1600" height="8"/><rect x="0" y="682" width="1600" height="11"/><rect x="0" y="712" width="1600" height="14"/><rect x="0" y="740" width="1600" height="18"/></g></mask>
+<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="80"/></filter>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.05 0"/></filter>
+</defs>
+<rect width="1600" height="1000" fill="url(#sky)"/>
+<g filter="url(#soft)"><ellipse cx="1060" cy="700" rx="520" ry="200" fill="#c02080" opacity="0.6"/><ellipse cx="260" cy="180" rx="360" ry="220" fill="#3a0c7e" opacity="0.7"/></g>
+<circle cx="1060" cy="700" r="230" fill="url(#sun)" mask="url(#slits)"/>
+<path d="M0 760 C 220 700, 380 720, 560 750 S 900 690, 1120 740 S 1440 700, 1600 730 V 1000 H 0 Z" fill="url(#hill0)"/>
+<path d="M0 840 C 260 790, 460 830, 720 820 S 1180 780, 1380 830 S 1540 840, 1600 820 V 1000 H 0 Z" fill="url(#hill1)"/>
+<g fill="#d9a0ff">
+<circle cx="120" cy="80" r="1.6" opacity="0.7"/><circle cx="420" cy="60" r="1.2" opacity="0.5"/><circle cx="760" cy="130" r="1.7" opacity="0.6"/><circle cx="1240" cy="70" r="1.4" opacity="0.6"/><circle cx="1500" cy="180" r="1.8" opacity="0.7"/><circle cx="620" cy="260" r="1.1" opacity="0.4"/><circle cx="1380" cy="320" r="1.2" opacity="0.4"/>
+</g>
+<rect width="1600" height="1000" filter="url(#grain)"/>
+</svg>

@@ -13,7 +13,7 @@ import { buildOf } from "./features/whatsNew/build.ts"
 import { RecipeApi } from "./features/recipes/api/RecipeApi.ts"
 import { startOfflineWorker } from "./offline/register.ts"
 import { applyTheme, localPreferenceStore } from "./preferences/Preferences.tsx"
-import { parseStoredPreferences, resolveTheme } from "./preferences/preferences.ts"
+import { backgroundIn, parseStoredPreferences, resolveTheme } from "./preferences/preferences.ts"
 import "./styles.css"
 
 // The one runtime of the web app. Every Effect a view starts runs here, through `Run`.
@@ -35,13 +35,13 @@ const build = {
   }
 }
 
-// The stored theme goes on the page before the first render, so it never flashes the default.
-applyTheme(
-  resolveTheme(
-    parseStoredPreferences(localPreferenceStore.read()).theme,
-    typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches
-  )
+// The stored theme and its picture go on the page before the first render, so they never flash the default.
+const stored = parseStoredPreferences(localPreferenceStore.read())
+const startTheme = resolveTheme(
+  stored.theme,
+  typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches
 )
+applyTheme(startTheme, backgroundIn(stored, startTheme))
 
 const root = document.getElementById("root")
 if (root !== null) {
