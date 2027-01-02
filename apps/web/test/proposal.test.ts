@@ -200,3 +200,33 @@ describe("a proposed change", () => {
     expect(describeIn("remove_meal_slot", slot, { known: nothingKnown })).toBeUndefined()
   })
 })
+
+describe("a proposed mark of a meal", () => {
+  const mark = (input: Partial<Record<"slotId" | "state" | "eaten" | "reserve", Schema.Json>>) =>
+    describeIn("mark_meal_slot", {
+      weekStart: week,
+      slotId: planIds.slot,
+      state: null,
+      eaten: null,
+      reserve: null,
+      ...input
+    })
+
+  it("names the dish and the meal it would mark eaten", () => {
+    expect(mark({ eaten: true })?.label).toContain("as eaten: Dinner")
+    expect(mark({ eaten: false })?.label).toContain("as not eaten")
+  })
+
+  it("shows every step and food it would keep", () => {
+    const description = mark({
+      state: { _tag: "Prepped", steps: [{ text: "Fry the cutlets", timerSeconds: 600 }] },
+      reserve: [{ name: "cutlets", place: "fridge", amount: { quantity: 600, unit: "g" } }]
+    })
+    expect(description?.lines).toEqual(["Prepped", "1. Fry the cutlets", "Set aside: 600 g · cutlets"])
+  })
+
+  it("is not offered for a meal that is gone, or when it would change nothing", () => {
+    expect(mark({ eaten: true, slotId: "9c1e3a5b-7d8f-4b2c-8d6e-8f0a2b4c6d70" })).toBeUndefined()
+    expect(mark({})).toBeUndefined()
+  })
+})

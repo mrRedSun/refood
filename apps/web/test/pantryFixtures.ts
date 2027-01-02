@@ -1,6 +1,7 @@
 import {
   AgentCheckpointId,
   AggregateVersion,
+  HomeMade,
   type PantryChange,
   PantryItem,
   type PantryPlace,
@@ -13,6 +14,7 @@ import { Effect, Option, Result, Schema } from "effect"
 import type { PantryWriteError } from "../src/api/pantryApi.ts"
 
 const decode = Schema.decodeUnknownSync(Schema.toType(PantryItem))
+const decodeHomeMade = Schema.decodeUnknownSync(Schema.toType(HomeMade))
 
 /** An invented PantryItem: an amount, or a staple's level. */
 export const pantryItem = (
@@ -31,6 +33,21 @@ export const pantryItem = (
     homeMade: Option.none(),
     version
   })
+
+/** Food made at home, in grams, with how to use it and until when it keeps. */
+export const homeMadeItem = (n: number, name: string, place: PantryPlace, grams: number): PantryItem => ({
+  ...pantryItem(n, name, place, { quantity: grams, unit: "g" }),
+  homeMade: Option.some(
+    decodeHomeMade({
+      description: Option.some("A big pot of it."),
+      madeOn: Option.some("2027-01-03"),
+      bestBefore: Option.some("2027-02-03"),
+      howToUse: Option.some("Warm in a pan."),
+      recipeId: Option.none(),
+      origin: "chef"
+    })
+  )
+})
 
 const checkpointId = Schema.decodeUnknownSync(AgentCheckpointId)("88888888-1111-4222-8333-444444444444")
 

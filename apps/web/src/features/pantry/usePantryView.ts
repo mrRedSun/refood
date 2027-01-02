@@ -1,16 +1,45 @@
 import type { PantryItem, PantryItemId, PantryPlace } from "@refood/domain"
 import { useNavigate, useSearch } from "@tanstack/react-router"
+import { Option } from "effect"
 import { useCallback, useEffect, useState } from "react"
 import { useOnline } from "../../app/useOnline.ts"
 import { searchItems } from "./model/list.ts"
 import { shownItems } from "./model/store.ts"
 import { usePantryStore } from "./PantryStore.tsx"
 import { pantrySearch } from "./search.ts"
+import { useMeals } from "./useMeals.ts"
 
 export type Editor =
-  { readonly _tag: "Closed" } | { readonly _tag: "New" } | { readonly _tag: "Edit"; readonly item: PantryItem }
+  | { readonly _tag: "Closed" }
+  | { readonly _tag: "New" }
+  | { readonly _tag: "Edit"; readonly item: PantryItem }
+  /** Food made at home, shown in full, or being put into a meal. */
+  | { readonly _tag: "Detail"; readonly item: PantryItem }
+  | { readonly _tag: "Use"; readonly item: PantryItem }
 
-const closed: Editor = { _tag: "Closed" }
+/** What was opened. Detail and Use follow the item as it is now, so they keep only which it is. */
+type Opened =
+  | { readonly _tag: "Closed" }
+  | { readonly _tag: "New" }
+  | { readonly _tag: "Edit"; readonly item: PantryItem }
+  | { readonly _tag: "Detail" | "Use"; readonly itemId: PantryItemId }
+
+const closed: Opened = { _tag: "Closed" }
+
+const editorFor = (opened: Opened, items: readonly PantryItem[]): Editor => {
+  switch (opened._tag) {
+    case "Closed":
+    case "New":
+    case "Edit":
+      return opened
+    case "Detail":
+    case "Use": {
+      // Food that is used up takes what showed it along.
+      const item = items.find((candidate) => candidate.id === opened.itemId)
+      return item === undefined ? { _tag: "Closed" } : { _tag: opened._tag, item }
+    }
+  }
+}
 
 /** What both compositions of the Pantry show and do. */
 export const usePantryView = () => {
@@ -23,7 +52,7 @@ export const usePantryView = () => {
   const [query, setQuery] = useState(search.q ?? "")
   /** The item whose plus and minus are out. */
   const [stepping, setStepping] = useState<PantryItemId | undefined>(undefined)
-  const [editor, setEditor] = useState<Editor>(closed)
+  const [opened, setOpened] = useState<Opened>(closed)
 
   useEffect(() => {
     refresh()
@@ -55,6 +84,7 @@ export const usePantryView = () => {
 
   const all = shownItems(store.state)
   const items = searchItems(all, query)
+  const meals = useMeals(all.some((item) => Option.isSome(item.homeMade)))
 
   return {
     store,
@@ -80,19 +110,28 @@ export const usePantryView = () => {
     },
     stepping,
     setStepping,
-    editor,
+    meals,
+    editor: editorFor(opened, all),
     add: () => {
       setStepping(undefined)
-      setEditor({ _tag: "New" })
+      setOpened({ _tag: "New" })
+    },
+    detail: (item: PantryItem) => {
+      setStepping(undefined)
+      setOpened({ _tag: "Detail", itemId: item.id })
+    },
+    use: (item: PantryItem) => {
+      void settle()
+      setOpened({ _tag: "Use", itemId: item.id })
     },
     edit: (item: PantryItem) => {
       setStepping(undefined)
       // The form starts from what is written, not from taps still on their way.
       void settle()
-      setEditor({ _tag: "Edit", item })
+      setOpened({ _tag: "Edit", item })
     },
     close: () => {
-      setEditor(closed)
+      setOpened(closed)
     }
   }
 }

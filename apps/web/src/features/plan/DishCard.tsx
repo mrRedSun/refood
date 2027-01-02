@@ -1,13 +1,27 @@
 import { energyFigure, uncountedLines, type Meal, type MealSlot } from "@refood/domain"
-import { ArrowLeftRight, CalendarDays, cx, PhotoFoot, Trash2, User, Users, type MenuItem } from "@refood/ui"
+import {
+  ArrowLeftRight,
+  CalendarDays,
+  Check,
+  CookingPot,
+  cx,
+  PhotoFoot,
+  Trash2,
+  User,
+  Users,
+  type MenuItem
+} from "@refood/ui"
 import { Option } from "effect"
 import type { MacroTotalView, Week } from "../../api/planApi.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import type { RecipeRecord } from "../recipes/api/RecipeApi.ts"
 import { Dish, DishPicture } from "./Dish.tsx"
 import type { PlannedDish } from "./dishes.ts"
+import { hasActions, hasStatus, MealActions, MealStatus } from "./MealProgress.tsx"
 import { MoreButton } from "./MoreButton.tsx"
 import { EatersBadge, usePeople } from "./people.tsx"
+import type { MealProgress } from "./useMealProgress.ts"
+import { useOpenFinish } from "./useOpenFinish.ts"
 import type { WeekEditor } from "./useWeekEditor.ts"
 
 /** A day's or a dish's calories for one person, and how many ingredients the figure lacks. */
@@ -42,7 +56,7 @@ const Facts = ({
   readonly macros: Option.Option<MacroTotalView>
   /** Said first, where nothing around the dish says which meal it is. */
   readonly meal?: Meal
-  /** One fact a line, in a narrow column. */
+  /** One fact a line, in a column of the week board, which is read from a desk. */
   readonly stacked?: boolean
   readonly className?: string
 }) => {
@@ -50,7 +64,10 @@ const Facts = ({
   const line = stacked ? "block" : undefined
   const between = stacked ? null : " · "
   return (
-    <span id={`slot-${slot.id}`} className={cx("block text-footnote tabular-nums", className)}>
+    <span
+      id={`slot-${slot.id}`}
+      className={cx("block tabular-nums", stacked ? "text-callout" : "text-footnote", className)}
+    >
       <EatersBadge eaters={slot.eatenBy} className={cx("mr-1.5 align-middle", stacked && "mb-0.5 flex")} />
       {meal === undefined ? null : (
         <>
@@ -85,6 +102,7 @@ export interface DishCardProps {
   readonly shape: "hero" | "row" | "tile"
   /** A day that is over steps back. */
   readonly past?: boolean
+  readonly progress: MealProgress
   readonly editor: WeekEditor
   /** Starts cooking it: offered on the next dish of today. */
   readonly onCook?: (() => void) | undefined
@@ -99,10 +117,12 @@ export const DishCard = ({
   day,
   shape,
   past = false,
+  progress,
   editor,
   onCook
 }: DishCardProps) => {
   const { t } = useI18n()
+  const { open: openFinish } = useOpenFinish()
   const meal = t.plan.meals[slot.meal]
   const names = { open: t.plan.openSlot(meal, day, name), choose: t.plan.chooseDish(meal, day) }
   const swap = () => {
@@ -136,6 +156,35 @@ export const DishCard = ({
         editor.setTarget({ _tag: "Move", slot })
       }
     },
+    ...(Option.isNone(slot.recipeId)
+      ? []
+      : [
+          {
+            label: slot.eaten ? t.plan.notEaten : t.plan.markAsEaten,
+            icon: Check,
+            onSelect: () => {
+              editor.mark(slot, { eaten: !slot.eaten }, slot.eaten ? t.plan.unmarkedEaten : t.plan.markedEaten)
+            }
+          },
+          ...(slot.state._tag === "Prepped" && !slot.eaten
+            ? [
+                {
+                  label: t.plan.finish,
+                  icon: CookingPot,
+                  onSelect: () => {
+                    openFinish(slot.id)
+                  }
+                }
+              ]
+            : []),
+          {
+            label: t.plan.whatsDone,
+            icon: CookingPot,
+            onSelect: () => {
+              editor.setTarget({ _tag: "State", slot })
+            }
+          }
+        ]),
     {
       label: t.plan.remove,
       icon: Trash2,
@@ -149,68 +198,92 @@ export const DishCard = ({
     slot,
     recipe,
     names,
-    describedBy: `slot-${slot.id}`,
+    describedBy: `slot-${slot.id} state-${slot.id}`,
     onChoose: swap
   }
   const menu = t.plan.editSlot(meal, day, name)
+  const status = {
+    id: `state-${slot.id}`,
+    slot,
+    content: Option.map(recipe, ({ content }) => content),
+    progress
+  }
+  const actions = { slot, name, progress, editor }
+  const dimmed = past || slot.eaten
 
   switch (shape) {
     case "hero":
       return (
-        <article className="relative isolate h-[clamp(11rem,26dvh,15rem)] overflow-hidden rounded-sheet text-on-photo shadow-card [clip-path:inset(0_round_var(--rf-radius-sheet))]">
-          <Dish {...dish} className="absolute inset-0 flex cursor-pointer flex-col justify-end text-left">
-            <DishPicture recipe={recipe} name={name} className="absolute inset-0 -z-20" />
-            <PhotoFoot
-              shaded={Option.isSome(Option.flatMap(recipe, ({ photo }) => photo))}
-              className={cx("px-4 pb-3.5", onCook !== undefined && "pr-32")}
+        <article className="overflow-hidden rounded-sheet bg-surface shadow-card [clip-path:inset(0_round_var(--rf-radius-sheet))]">
+          <div className="relative isolate h-[clamp(11rem,26dvh,15rem)] text-on-photo">
+            <Dish {...dish} className="absolute inset-0 flex cursor-pointer flex-col justify-end text-left">
+              <DishPicture
+                recipe={recipe}
+                name={name}
+                className={cx("absolute inset-0 -z-20", slot.eaten && "opacity-70 saturate-50")}
+              />
+              <PhotoFoot
+                shaded={Option.isSome(Option.flatMap(recipe, ({ photo }) => photo))}
+                className={cx("px-4 pb-3.5", onCook !== undefined && "pr-32")}
+              >
+                <span data-hero="title" className="line-clamp-2 text-section break-words">
+                  {name}
+                </span>
+                <Facts slot={slot} macros={macros} />
+              </PhotoFoot>
+            </Dish>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-3 left-3 rounded-tag border border-photo-rim bg-photo-button px-2.5 py-1 text-footnote font-semibold backdrop-blur-sm"
             >
-              <span data-hero="title" className="line-clamp-2 text-section break-words">
-                {name}
-              </span>
-              <Facts slot={slot} macros={macros} />
-            </PhotoFoot>
-          </Dish>
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-3 left-3 rounded-tag border border-photo-rim bg-photo-button px-2.5 py-1 text-footnote font-semibold backdrop-blur-sm"
-          >
-            {meal}
-          </span>
-          <MoreButton label={menu} items={items} onPhoto className="absolute top-2 right-2" />
-          {onCook === undefined ? null : (
-            <button
-              type="button"
-              onClick={onCook}
-              className="absolute right-3 bottom-3 inline-flex h-12 cursor-pointer items-center rounded-tall bg-photo-action px-5 text-callout font-semibold text-on-photo-action shadow-floating transition-transform active:scale-[0.97]"
-            >
-              {t.plan.cook}
-            </button>
-          )}
+              {meal}
+            </span>
+            <MoreButton label={menu} items={items} onPhoto className="absolute top-2 right-2" />
+            {onCook === undefined ? null : (
+              <button
+                type="button"
+                onClick={onCook}
+                className="absolute right-3 bottom-3 inline-flex h-12 cursor-pointer items-center rounded-tall bg-photo-action px-5 text-callout font-semibold text-on-photo-action shadow-floating transition-transform active:scale-[0.97]"
+              >
+                {t.plan.cook}
+              </button>
+            )}
+          </div>
+          {hasStatus(slot, progress) || hasActions(slot, progress) ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-b-sheet border border-t-0 border-border px-4 py-3">
+              <MealStatus {...status} className="min-w-0 flex-1 basis-40" />
+              <MealActions {...actions} className="ml-auto" />
+            </div>
+          ) : null}
         </article>
       )
     case "row":
       return (
-        <article className="flex h-full items-center gap-1 rounded-tall border border-border bg-surface pr-1 shadow-card">
-          <Dish
-            {...dish}
-            className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 self-stretch rounded-tall p-2 text-left transition-colors hover:bg-surface-muted active:bg-surface-pressed"
-          >
-            <DishPicture
-              recipe={recipe}
-              name={name}
-              className={cx("size-18 shrink-0 rounded-control", past && "opacity-70 saturate-50")}
-            />
-            <span className="flex min-w-0 flex-col">
-              <span
-                data-hero="title"
-                className={cx("text-callout font-semibold break-words", past ? "text-text-muted" : "text-text")}
-              >
-                {name}
+        <article className="flex h-full flex-col rounded-tall border border-border bg-surface shadow-card">
+          <div className="flex flex-1 items-center gap-1 pr-1">
+            <Dish
+              {...dish}
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 self-stretch rounded-tall p-2 text-left transition-colors hover:bg-surface-muted active:bg-surface-pressed"
+            >
+              <DishPicture
+                recipe={recipe}
+                name={name}
+                className={cx("size-18 shrink-0 rounded-control", dimmed && "opacity-70 saturate-50")}
+              />
+              <span className="flex min-w-0 flex-col">
+                <span
+                  data-hero="title"
+                  className={cx("text-callout font-semibold break-words", dimmed ? "text-text-muted" : "text-text")}
+                >
+                  {name}
+                </span>
+                <Facts slot={slot} macros={macros} meal={slot.meal} className="text-text-muted" />
+                <MealStatus {...status} className="mt-1" />
               </span>
-              <Facts slot={slot} macros={macros} meal={slot.meal} className="text-text-muted" />
-            </span>
-          </Dish>
-          <MoreButton label={menu} items={items} />
+            </Dish>
+            <MoreButton label={menu} items={items} />
+          </div>
+          <MealActions {...actions} className="justify-end px-2 pb-2" />
         </article>
       )
     case "tile":
@@ -224,26 +297,23 @@ export const DishCard = ({
             <DishPicture
               recipe={recipe}
               name={name}
-              className={cx("aspect-[4/3] w-full shrink-0 rounded-control", past && "opacity-70 saturate-50")}
+              className={cx("aspect-[4/3] w-full shrink-0 rounded-control", dimmed && "opacity-70 saturate-50")}
             />
             <span
               data-hero="title"
               className={cx(
-                "line-clamp-5 px-1 text-footnote font-semibold break-words hyphens-auto",
-                past ? "text-text-muted" : "text-text"
+                "line-clamp-5 px-1 text-callout font-semibold break-words hyphens-auto",
+                dimmed ? "text-text-muted" : "text-text"
               )}
             >
               {name}
             </span>
+            <MealStatus {...status} column className="px-1" />
           </Dish>
+          <MealActions {...actions} className="flex-col px-1.5 pb-1 [&>button]:px-1" />
           {/* In a narrow column the menu takes a line of its own, so the facts keep their words whole. */}
           <div className="flex flex-wrap items-end justify-end gap-x-1 pr-1 pb-1 pl-2.5">
-            <Facts
-              slot={slot}
-              macros={macros}
-              stacked
-              className="min-w-0 grow basis-20 pb-1 text-caption text-text-muted"
-            />
+            <Facts slot={slot} macros={macros} stacked className="min-w-0 grow basis-20 pb-1 text-text-muted" />
             <MoreButton label={menu} items={items} />
           </div>
         </article>

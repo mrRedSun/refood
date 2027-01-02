@@ -3,15 +3,7 @@ import { Locale, RecipeId, RecipeRevisionId, Servings } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { parseWeek } from "../../plan/week.ts"
 import { expired, kitchenReducer, type InProgress } from "./kitchen.ts"
-
-const Millis = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
-const Index = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
-
-const StoredTimerState = Schema.TaggedUnion({
-  Idle: { durationMs: Millis },
-  Running: { durationMs: Millis, endsAt: Millis },
-  Paused: { durationMs: Millis, remainingMs: Millis }
-})
+import { Index, Millis, StoredTimers, storeTimers, takeTimers } from "./storedTimers.ts"
 
 const Stored = Schema.Struct({
   format: Schema.Literal(2),
@@ -26,14 +18,7 @@ const Stored = Schema.Struct({
   step: Index,
   servings: Servings,
   checked: Schema.Array(Index),
-  timers: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      step: Index,
-      state: StoredTimerState,
-      finishedAt: Schema.NullOr(Millis)
-    })
-  )
+  timers: StoredTimers
 })
 
 const Text = Schema.fromJsonString(Stored)
@@ -49,10 +34,7 @@ export const encodeCooking = ({ dish, session, touchedAt }: InProgress): string 
     step: session.step,
     servings: session.servings,
     checked: [...session.checked],
-    timers: Object.values(session.timers).map((timer) => ({
-      ...timer,
-      finishedAt: Option.getOrNull(timer.finishedAt)
-    }))
+    timers: storeTimers(session.timers)
   })
 
 /**
@@ -78,11 +60,7 @@ export const restoreCooking = (text: string, now: number): Option.Option<InProgr
           stepCount: cues.length,
           servings: stored.servings,
           checked: new Set(stored.checked),
-          timers: Object.fromEntries(
-            stored.timers
-              .filter((timer) => timer.step < cues.length)
-              .map((timer) => [timer.id, { ...timer, finishedAt: Option.fromNullOr(timer.finishedAt) }])
-          )
+          timers: takeTimers(stored.timers, cues.length)
         },
         touchedAt: stored.touchedAt
       }

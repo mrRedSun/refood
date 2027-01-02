@@ -3,6 +3,7 @@ import {
   everyone,
   keptBy,
   Meal,
+  MealStateInput,
   type MemberId,
   sameEaters,
   Servings,
@@ -20,6 +21,7 @@ import { SelectField, ServingsStepper } from "./Fields.tsx"
 import { dayName, days, shortDayName } from "./format.ts"
 import { moveTo, rewrite } from "./placing.ts"
 import { RecipePicker } from "./RecipePicker.tsx"
+import { StateMark } from "./StateMark.tsx"
 import { MemberAvatar } from "../../profile/picture/Pictures.tsx"
 import { usePeople } from "./people.tsx"
 
@@ -31,6 +33,7 @@ export type Target =
   | { readonly _tag: "Servings"; readonly slot: MealSlot }
   | { readonly _tag: "Move"; readonly slot: MealSlot }
   | { readonly _tag: "Eaters"; readonly slot: MealSlot }
+  | { readonly _tag: "State"; readonly slot: MealSlot }
 
 export interface SlotSheetProps {
   readonly week: Week
@@ -39,6 +42,8 @@ export interface SlotSheetProps {
   readonly dishes: readonly PlannedDish[]
   readonly saving: boolean
   readonly onSave: (write: SlotWrite) => void
+  /** Records a state set by hand. */
+  readonly onState: (slot: MealSlot, state: MealStateInput) => void
   readonly onClose: () => void
 }
 
@@ -268,6 +273,50 @@ const EatersForm = ({ slot, dishes, recipes, saving, onSave, onClose }: FormProp
   )
 }
 
+/** How a state a Member sets by hand is written: they cannot write finishing steps, only keep them. */
+const handStates = (slot: MealSlot): readonly MealStateInput[] => [
+  MealStateInput.cases.Uncooked.make({}),
+  ...(slot.state._tag === "Prepped" ? [MealStateInput.cases.Prepped.make({ steps: slot.state.steps })] : []),
+  MealStateInput.cases.Cooked.make({ reheat: slot.state._tag === "Cooked" ? slot.state.reheat : Option.none() })
+]
+
+/** How far the meal is, corrected by hand: one tap, and nothing when it is already so. */
+const StateForm = ({ slot, saving, onState, onClose }: FormProps & { readonly slot: MealSlot }) => {
+  const { t } = useI18n()
+  return (
+    <div className="flex flex-col gap-2">
+      {handStates(slot).map((state) => {
+        const current = state._tag === slot.state._tag
+        return (
+          <button
+            key={state._tag}
+            type="button"
+            aria-pressed={current}
+            disabled={saving}
+            onClick={() => {
+              if (current) onClose()
+              else onState(slot, state)
+            }}
+            className={cx(
+              "flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-tall px-3 py-2 text-left transition-colors",
+              current
+                ? "bg-accent-soft text-on-accent-soft"
+                : "border border-border bg-surface text-text shadow-raised hover:bg-surface-muted"
+            )}
+          >
+            <StateMark state={state._tag} size={20} />
+            <span className="flex min-w-0 flex-1 flex-col break-words">
+              <span className="text-callout font-semibold">{t.plan.states[state._tag]}</span>
+              <span className="text-footnote">{t.plan.stateMeans[state._tag]}</span>
+            </span>
+            {current ? <Icon icon={Check} size={18} /> : null}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 /** Every meal of the week, one tap each. A dot marks a meal that already holds something. */
 const MoveForm = ({ week, slot, dishes, saving, onSave }: FormProps & { readonly slot: MealSlot }) => {
   const { t, locale } = useI18n()
@@ -352,6 +401,8 @@ const Form = ({ target, ...props }: FormProps & { readonly target: Target }) => 
         return <MoveForm {...props} slot={slot} />
       case "Eaters":
         return <EatersForm {...props} slot={slot} />
+      case "State":
+        return <StateForm {...props} slot={slot} />
     }
   }
   return (
@@ -381,6 +432,8 @@ export const SlotSheet = ({ target, ...props }: SlotSheetProps) => {
         return t.plan.move
       case "Eaters":
         return t.plan.forWhom
+      case "State":
+        return t.plan.whatsDone
     }
   }
   return (

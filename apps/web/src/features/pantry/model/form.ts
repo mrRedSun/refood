@@ -3,6 +3,8 @@ import {
   type Locale,
   PantryAmount,
   type PantryChange,
+  HomeMadeInput,
+  type HomeMade,
   pantryScaled,
   type PantryItem,
   PantryName,
@@ -29,7 +31,19 @@ export interface Draft {
   readonly quantity: string
   readonly unit: FormUnit
   readonly level: StapleLevel
+  /** What is said of food made at home; none for what was bought. */
+  readonly home: Option.Option<HomeDraft>
 }
+
+const homeFields = ["description", "howToUse", "madeOn", "bestBefore"] as const
+export type HomeDraft = Readonly<Record<(typeof homeFields)[number], string>>
+
+const homeDraftOf = (made: HomeMade): HomeDraft => ({
+  description: Option.getOrElse(made.description, () => ""),
+  howToUse: Option.getOrElse(made.howToUse, () => ""),
+  madeOn: Option.getOrElse(made.madeOn, () => ""),
+  bestBefore: Option.getOrElse(made.bestBefore, () => "")
+})
 
 export const typedQuantity = (locale: Locale, value: number): string =>
   new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: 6 }).format(value)
@@ -41,7 +55,8 @@ export const emptyDraft = (place: PantryPlace | undefined): Draft => ({
   kind: "amount",
   quantity: "",
   unit: "piece",
-  level: "onHand"
+  level: "onHand",
+  home: Option.none()
 })
 
 export const draftOf = (item: PantryItem, locale: Locale): Draft => {
@@ -53,7 +68,8 @@ export const draftOf = (item: PantryItem, locale: Locale): Draft => {
     kind: shown === undefined ? "staple" : "amount",
     quantity: shown === undefined ? "" : typedQuantity(locale, shown.quantity),
     unit: shown?.unit ?? "piece",
-    level: item.stock._tag === "Staple" ? item.stock.level : "onHand"
+    level: item.stock._tag === "Staple" ? item.stock.level : "onHand",
+    home: Option.map(item.homeMade, homeDraftOf)
   }
 }
 
@@ -112,8 +128,24 @@ const sameStock = (left: PantryStockInput, right: PantryStockInput): boolean =>
       left.amount.unit === right.amount.unit &&
       left.amount.quantity === right.amount.quantity
 
+const decodeHome = Schema.decodeUnknownOption(HomeMadeInput)
+
+/**
+ * The parts of a food's home-made details that were changed, or none inside when none was. There is no
+ * way to take a single part back, so an emptied one is refused rather than dropped without a word.
+ */
+const homeChange = (draft: Draft, item: PantryItem): Option.Option<Option.Option<HomeMadeInput>> => {
+  const typed = Option.all([draft.home, Option.map(item.homeMade, homeDraftOf)])
+  if (Option.isNone(typed)) return Option.some(Option.none())
+  const [now, was] = typed.value
+  const changed = homeFields.filter((field) => now[field].trim() !== was[field].trim())
+  if (changed.length === 0) return Option.some(Option.none())
+  if (changed.some((field) => now[field].trim() === "")) return Option.none()
+  return Option.map(decodeHome(Object.fromEntries(changed.map((field) => [field, now[field].trim()]))), Option.some)
+}
+
 export type Filled =
-  | { readonly _tag: "Invalid"; readonly field: "name" | "amount" }
+  | { readonly _tag: "Invalid"; readonly field: "name" | "amount" | "home" }
   | { readonly _tag: "Unchanged" }
   | { readonly _tag: "Change"; readonly change: PantryChange }
 
@@ -129,7 +161,10 @@ export const changeFrom = (draft: Draft, item: PantryItem | undefined, pantry: r
       change: { _tag: "Add", name: name.value, place: placeOf(draft, pantry), stock: stock.value }
     }
   }
+  const home = homeChange(draft, item)
+  if (Option.isNone(home)) return { _tag: "Invalid", field: "home" }
   const changes = {
+    ...Option.match(home.value, { onNone: () => ({}), onSome: (homeMade) => ({ homeMade }) }),
     ...(name.value === item.name ? {} : { name: name.value }),
     ...(draft.place === item.place ? {} : { place: draft.place }),
     ...(sameStock(kept(stock.value), item.stock) ? {} : { stock: stock.value })
@@ -149,6 +184,17 @@ export const rebaseDraft = (draft: Draft, base: PantryItem, next: PantryItem, lo
     ...(amountTouched ? draft : is),
     name: draft.name === was.name ? is.name : draft.name,
     place: draft.place === was.place ? is.place : draft.place,
-    placeChosen: true
+    placeChosen: true,
+    home: Option.map(is.home, (current) => {
+      const typed = Option.getOrElse(draft.home, () => current)
+      const before = Option.getOrElse(was.home, () => current)
+      const field = (name: keyof HomeDraft) => (typed[name] === before[name] ? current[name] : typed[name])
+      return {
+        description: field("description"),
+        howToUse: field("howToUse"),
+        madeOn: field("madeOn"),
+        bestBefore: field("bestBefore")
+      }
+    })
   }
 }
