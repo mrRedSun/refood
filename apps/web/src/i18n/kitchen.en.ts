@@ -126,7 +126,28 @@ export const kitchenEn: KitchenStrings = {
     figuresFrom: {
       Usda: "Figures: USDA FoodData Central",
       Typical: "Figures: usual values for this product",
-      Estimate: "Figures: the chef’s estimate"
+      Estimate: "Figures: the chef’s estimate",
+      Household: "Figures: your household’s own"
+    },
+    correct: {
+      open: "Correct these figures",
+      title: (food) => `Figures for ${food}`,
+      kcal: "Calories in 100 g, kcal",
+      protein: "Protein in 100 g, g",
+      fat: "Fat in 100 g, g",
+      carbs: "Carbohydrates in 100 g, g",
+      perPiece: "Weight of one piece, g",
+      perMl: "Weight of 1 ml, g",
+      hint: "From the package, for the part that is eaten. They count for everyone in your household, in every recipe with this food.",
+      save: "Save figures",
+      reset: "Use the usual figures",
+      saved: "Figures saved for your household",
+      wasReset: "Back to the usual figures",
+      failed: "Couldn’t save the figures. Try again.",
+      refused: {
+        impossible: "100 g can’t hold that much. Check the numbers.",
+        energyMismatch: "The calories don’t match the protein, fat and carbohydrates. Check the numbers."
+      }
     },
     optional: "optional",
     stepNumber: (position) => `Step ${String(position)}`,
