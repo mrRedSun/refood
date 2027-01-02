@@ -96,7 +96,8 @@ test.describe("desktop layout", () => {
     await page.reload()
 
     const offer = page.getByRole("region", { name: "Meal prep" })
-    const figures = page.getByRole("region", { name: "Average day" })
+    // Both figures stand on one line, so their row is measured, not one of them.
+    const figures = page.getByRole("region", { name: "Average day" }).locator("..")
     expect(await gap(chips, offer)).toBe(12)
     expect(await gap(offer, figures)).toBe(12)
     expect(await gap(figures, days)).toBe(12)
