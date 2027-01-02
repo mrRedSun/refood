@@ -26,6 +26,7 @@ import mealStates from "./migrations/0022_meal_states.ts"
 import mealPreps from "./migrations/0023_meal_preps.ts"
 import chatMessageIds from "./migrations/0024_chat_message_ids.ts"
 import pushSubscriptions from "./migrations/0025_push_subscriptions.ts"
+import cookingTimers from "./migrations/0026_cooking_timers.ts"
 
 /**
  * Migrations, in order. They are forward-only and must be safe to run while the previous release
@@ -56,7 +57,8 @@ const files = {
   "0022_meal_states": mealStates,
   "0023_meal_preps": mealPreps,
   "0024_chat_message_ids": chatMessageIds,
-  "0025_push_subscriptions": pushSubscriptions
+  "0025_push_subscriptions": pushSubscriptions,
+  "0026_cooking_timers": cookingTimers
 }
 
 export const migrations = Migrator.fromRecord(files)

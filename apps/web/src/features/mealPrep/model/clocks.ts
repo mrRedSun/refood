@@ -1,5 +1,5 @@
 // The timers of a MealPrep as a cook sees them: what rings, what still cooks, and what comes up. Pure.
-import type { MealPrep, PrepClock, PrepStep, PrepTimer } from "@refood/domain"
+import { longestTimerSeconds, type MealPrep, type PrepClock, type PrepStep, type PrepTimer } from "@refood/domain"
 import { isDone, remainingMs, type TimerState } from "@refood/ui"
 import { DateTime, Option } from "effect"
 
@@ -34,12 +34,9 @@ export const hasRung = ({ state }: Cooking, now: number): boolean => isDone(stat
 /** What to do when it ends. */
 export const cueOf = (timer: PrepTimer): string => timer.atEnd ?? timer.name
 
-/** The longest a timer can be set to. */
-const mostSeconds = 172_800
-
 /** How long a timer has left once `minutes` are added to it, in whole seconds. */
 export const extended = ({ leftMs }: Pick<Cooking, "leftMs">, minutes: number): number =>
-  Math.min(mostSeconds, Math.max(0, Math.ceil(leftMs / 1000) + minutes * 60))
+  Math.min(longestTimerSeconds, Math.max(0, Math.ceil(leftMs / 1000) + minutes * 60))
 
 /** The steps whose timer the cook has been told about, so that it rings once. */
 export type Heard = ReadonlySet<number>

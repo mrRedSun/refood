@@ -4,6 +4,7 @@ import { IsoDate } from "./Dates.ts"
 import { MealSlotId } from "./Ids.ts"
 import {
   type FinishedDish,
+  longestTimerSeconds,
   type MealPrep,
   type MealPrepContent,
   MealPrepPartNotFound,
@@ -92,7 +93,10 @@ export const PrepEvent = Schema.TaggedUnion({
   TimerPaused: { step: Schema.Int },
   TimerResumed: { step: Schema.Int },
   /** Says how long is left, so that a retried "one more minute" adds one minute. */
-  TimerSet: { step: Schema.Int, secondsLeft: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 172_800 })) },
+  TimerSet: {
+    step: Schema.Int,
+    secondsLeft: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: longestTimerSeconds }))
+  },
   TimerStopped: { step: Schema.Int }
 })
 export type PrepEvent = typeof PrepEvent.Type

@@ -58,6 +58,7 @@ describe.skipIf(!hasTestDatabase)("push subscriptions", () => {
         yield* pushes.put(yield* session(taras, "own-his"), browser("his"))
         assert.sameMembers(yield* endpointsOf(olena), ["phone", "desk"])
         assert.deepStrictEqual(yield* pushes.of(taras), [browser("his")])
+        assert.deepStrictEqual(yield* pushes.of(olena, ["own-phone", "own-his"]), [browser("desk")])
       })
     )
 

@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { SessionAuth } from "./Api.ts"
+import { TimerEnd, TimerReport } from "./CookingTimers.ts"
 import { ChatThreadId } from "./Ids.ts"
 import { Locale } from "./Locale.ts"
 import { PushSubscription } from "./Push.ts"
@@ -39,6 +40,16 @@ export class PushGroup extends HttpApiGroup.make("push")
     /** The Member saw the end of the answer in this chat, so no notification has to say so. */
     HttpApiEndpoint.post("answerSeen", "/push/answer-seen", {
       payload: Schema.Struct({ threadId: ChatThreadId }),
+      success: HttpApiSchema.NoContent
+    }),
+    /** The cooking timers running in this browser now, so that their ends are told of when it is away. */
+    HttpApiEndpoint.put("reportTimers", "/push/timers", {
+      payload: TimerReport,
+      success: HttpApiSchema.NoContent
+    }),
+    /** A timer rang in this browser with refood in view, so this one needs no notification of it. */
+    HttpApiEndpoint.post("timerRang", "/push/timer-rang", {
+      payload: TimerEnd,
       success: HttpApiSchema.NoContent
     })
   )

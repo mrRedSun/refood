@@ -121,10 +121,13 @@ export const PrepUse = Schema.Struct({
 })
 export type PrepUse = typeof PrepUse.Type
 
+/** The longest any timer runs: two days. */
+export const longestTimerSeconds = 172_800
+
 /** Cooking that goes on by itself once its step is done, while the cook does the next ones. */
 export const PrepTimer = Schema.Struct({
   name: ShortText,
-  seconds: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 172_800 })),
+  seconds: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: longestTimerSeconds })),
   where: Schema.optionalKey(ShortText.annotate({ description: "such as 'Big pot, back burner'" })),
   atEnd: Schema.optionalKey(
     ShortText.annotate({ description: "what to do when it ends, such as 'Take the chicken out of the oven'" })
@@ -135,7 +138,7 @@ export type PrepTimer = typeof PrepTimer.Type
 /** One thing to do in a step. Its timer is for what the cook stands by, such as frying an onion. */
 export const PrepAction = Schema.Struct({
   text: LongText,
-  timerSeconds: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 172_800 })))
+  timerSeconds: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: longestTimerSeconds })))
 })
 export type PrepAction = typeof PrepAction.Type
 

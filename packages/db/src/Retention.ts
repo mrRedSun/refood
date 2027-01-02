@@ -20,6 +20,7 @@ export interface PurgeReport {
   readonly leftMembersCleared: number
   readonly importJobsPurged: number
   readonly silpoAttemptsPurged: number
+  readonly cookingTimersPurged: number
 }
 
 /**
@@ -37,11 +38,13 @@ export interface PurgeReport {
  *   brings the content back. A checkpoint closes after the delete, so its window ends later.
  * - A chat thread deleted before the window loses its messages and title.
  * - A Member who left the Household loses their private data: body data and their own target,
- *   their private chat threads, their SilpoConnection, their sessions, Telegram links and
- *   cooking sessions. What they wrote for the Household stays, with only their author id.
+ *   their private chat threads, their SilpoConnection, their sessions with the timers of their
+ *   browsers, Telegram links and cooking sessions. What they wrote for the Household stays, with
+ *   only their author id.
  * - An ImportJob started before the window is deleted with the text it was given and its draft. The
  *   Recipe it saved stays.
  * - A Silpo authorization nobody finished in time is deleted.
+ * - What was known of a cooking timer for its notification is deleted a day after it ended.
  *
  * Each step runs in its own transaction and is idempotent, so a run that dies halfway is finished
  * by the next one, and one Household's backlog never holds every other row's locks.
@@ -150,6 +153,24 @@ export const purgeExpired = Effect.gen(function* () {
   )
   const imports = yield* step(sql`DELETE FROM import_jobs WHERE created_at < ${window} RETURNING id`)
   const attempts = yield* step(sql`DELETE FROM silpo_auth_attempts WHERE expires_at < now() RETURNING state_hash`)
+  const timers = yield* step(
+    Effect.gen(function* () {
+      const own = yield* sql`DELETE FROM browser_timers WHERE due_at < now() - interval '1 day' RETURNING key`
+      const shared = yield* sql`
+        DELETE FROM meal_prep_timers
+        WHERE ends_at < now() - interval '1 day' OR member_id IN (SELECT id FROM members WHERE left_at IS NOT NULL)
+        RETURNING meal_prep_id
+      `
+      // A report is kept as long as an older one could still come after it.
+      yield* sql`
+        DELETE FROM timer_reports r
+        WHERE reported_at < now() - interval '1 day' AND NOT EXISTS (
+          SELECT 1 FROM browser_timers t WHERE t.session_hash = r.session_hash AND t.source = r.source
+        )
+      `
+      return own.length + shared.length
+    })
+  )
   return {
     closedAbandoned: closed.length,
     checkpointsPurged: new Set(checkpoints.map((row) => row["checkpoint_id"])).size,
@@ -161,6 +182,7 @@ export const purgeExpired = Effect.gen(function* () {
     chatThreadsPurged: new Set(threads.map((row) => row["thread_id"])).size,
     leftMembersCleared: left,
     importJobsPurged: imports.length,
-    silpoAttemptsPurged: attempts.length
+    silpoAttemptsPurged: attempts.length,
+    cookingTimersPurged: timers
   } satisfies PurgeReport
 })

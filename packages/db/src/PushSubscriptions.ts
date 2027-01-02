@@ -21,8 +21,8 @@ export class PushSubscriptionRepository extends Context.Service<
     readonly remove: (sessionHash: string) => Effect.Effect<void>
     /** Forgets an address the push service says is gone. */
     readonly removeEndpoint: (endpoint: string) => Effect.Effect<void>
-    /** The browsers a Member of a Household is signed in with now and wants notifications on. */
-    readonly of: (memberId: MemberId) => Effect.Effect<readonly SubscribedBrowser[]>
+    /** The browsers a Member of a Household is signed in with now and wants notifications on, but for those of `except`. */
+    readonly of: (memberId: MemberId, except?: readonly string[]) => Effect.Effect<readonly SubscribedBrowser[]>
   }
 >()("@refood/db/PushSubscriptionRepository") {}
 
@@ -65,7 +65,10 @@ export const PushSubscriptionRepositoryLive = Layer.effect(
       sql`DELETE FROM push_subscriptions WHERE endpoint = ${endpoint}`.pipe(Effect.asVoid, Effect.orDie)
     )
 
-    const of = Effect.fn("PushSubscriptionRepository.of")(function* (memberId: MemberId) {
+    const of = Effect.fn("PushSubscriptionRepository.of")(function* (
+      memberId: MemberId,
+      except: readonly string[] = []
+    ) {
       const now = DateTime.toDateUtc(yield* DateTime.now)
       return yield* decodeBrowsers(
         yield* sql`
@@ -74,6 +77,7 @@ export const PushSubscriptionRepositoryLive = Layer.effect(
           JOIN member_sessions s ON s.token_hash = p.session_hash
           JOIN members m ON m.id = s.member_id
           WHERE s.member_id = ${memberId} AND s.expires_at > ${now} AND m.left_at IS NULL
+            ${except.length === 0 ? sql`` : sql`AND NOT ${sql.in("s.token_hash", except)}`}
           ORDER BY p.created_at, p.endpoint
         `
       )
