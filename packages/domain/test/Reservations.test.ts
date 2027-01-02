@@ -3,6 +3,7 @@ import { Option, Result, Schema } from "effect"
 import {
   checkReservations,
   freePantry,
+  IsoDate,
   type Hold,
   type Ingredient,
   MealSlotId,
@@ -14,7 +15,8 @@ import {
   putBack,
   ReservationInput,
   type Reservation,
-  takenBy
+  takenBy,
+  unmarkedMeals
 } from "../src/index.ts"
 
 const mince = PantryItemId.make("0193f0a4-6c1e-7a3b-9f2d-4b8e1c0d3b01")
@@ -41,7 +43,11 @@ const reserved = (pantryItemId: PantryItemId, quantity: number): Reservation => 
   amount: { quantity: PositiveQuantity.make(quantity), unit: "g" }
 })
 
-const hold = (slotId: MealSlotId, quantity: number): Hold => ({ slotId, ...reserved(mince, quantity) })
+const hold = (slotId: MealSlotId, quantity: number, date = "2027-01-05"): Hold => ({
+  slotId,
+  date: IsoDate.make(date),
+  ...reserved(mince, quantity)
+})
 
 const amounts = (items: readonly PantryItem[]) =>
   items.map(({ name, stock }) => [name, stock._tag === "Measured" ? stock.amount.quantity : stock.level])
@@ -52,6 +58,25 @@ const line = (name: string, quantity: number): Ingredient => ({
   confidence: Option.none(),
   grams: Option.none(),
   nutrition: Option.none()
+})
+
+describe("meals nobody marked", () => {
+  it("are the ones before today that hold food, each once", () => {
+    const holds = [
+      hold(tuesday, 200, "2027-01-05"),
+      { ...hold(tuesday, 1, "2027-01-05"), pantryItemId: salt },
+      hold(friday, 300, "2027-01-08")
+    ]
+    const found = (today: string) =>
+      unmarkedMeals(holds, IsoDate.make(today)).map(({ date, reserved, slotId }) => [slotId, date, reserved.length])
+
+    assert.deepStrictEqual(found("2027-01-05"), [])
+    assert.deepStrictEqual(found("2027-01-08"), [[tuesday, "2027-01-05", 2]])
+    assert.deepStrictEqual(found("2027-01-09"), [
+      [tuesday, "2027-01-05", 2],
+      [friday, "2027-01-08", 1]
+    ])
+  })
 })
 
 describe("what the Pantry still offers", () => {

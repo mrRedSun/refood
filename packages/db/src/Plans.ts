@@ -10,7 +10,7 @@ import {
   MealState,
   type MealStateInput,
   MemberId,
-  type IsoDate,
+  IsoDate,
   mixedOrigin,
   type PantryRefusal,
   putBack,
@@ -217,15 +217,19 @@ export type ProgressRefusal = NotFound | RevisionConflict | UnknownIngredient | 
 /** The reservations of every meal not yet eaten, in a Household's live plans. */
 export const readHolds = Effect.fnUntraced(function* (householdId: HouseholdId) {
   const sql = yield* SqlClient.SqlClient
-  const rows = yield* sql<{ id: string; reserved: unknown }>`
-    SELECT s.id, s.reserved FROM meal_slots s JOIN weekly_plans p ON p.id = s.weekly_plan_id
+  const rows = yield* sql<{ id: string; date: string; reserved: unknown }>`
+    SELECT s.id, to_char(p.week_start + s.day, 'YYYY-MM-DD') AS date, s.reserved FROM meal_slots s JOIN weekly_plans p ON p.id = s.weekly_plan_id
     WHERE p.household_id = ${householdId} AND p.deleted_at IS NULL AND s.deleted_at IS NULL
       AND NOT s.eaten AND s.reserved <> '[]'
     ORDER BY p.week_start, s.day, s.id
   `
   const slots = yield* Effect.forEach(rows, (row) =>
     Effect.map(Schema.decodeUnknownEffect(Reservations)(row.reserved), (reserved) =>
-      reserved.map((reservation): Hold => ({ ...reservation, slotId: MealSlotId.make(row.id) }))
+      reserved.map((reservation): Hold => ({
+        ...reservation,
+        slotId: MealSlotId.make(row.id),
+        date: IsoDate.make(row.date)
+      }))
     )
   )
   return slots.flat()

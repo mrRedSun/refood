@@ -448,6 +448,14 @@ export const en: Dictionary = {
       empty: "Nothing planned this week yet.",
       noDish: "Nothing planned"
     },
+    mealPrep: {
+      title: "Meal prep",
+      archived: "Archived meal prep",
+      time: (total, handsOn) => `${total}, ${handsOn} of it hands-on`,
+      forDays: (days) => `For ${days}`,
+      noMeal: "Extra, for no planned meal",
+      cooked: "Cooked"
+    },
     list: {
       title: "Shopping list",
       open: "Open list",

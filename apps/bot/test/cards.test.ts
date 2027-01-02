@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { ChatCardId, MediaId, SilpoProductId, ToolCard } from "@refood/domain"
+import { ChatCardId, IsoDate, MealPrepId, MediaId, SilpoProductId, ToolCard } from "@refood/domain"
 import { Option } from "effect"
 import { cardText, offerOf, photoCaption, searchesText } from "../src/Card.ts"
 
@@ -34,6 +34,29 @@ describe("the Silpo cards in Telegram", () => {
     )
 
     assert.include(text, "0 кг → 0,4 кг")
+  })
+})
+
+describe("a MealPrep in Telegram", () => {
+  const prep = {
+    _tag: "MealPrep",
+    mealPrepId: MealPrepId.make("00000000-0000-4000-8000-000000000002"),
+    title: "Суп",
+    cookOn: IsoDate.make("2027-01-10"),
+    dishes: [
+      { name: "Сочевичний суп", finished: true, days: [IsoDate.make("2027-01-11")], places: ["fridge"] },
+      { name: "Бульйон", finished: false, days: [], places: ["freezer"] }
+    ],
+    handsOnMinutes: 40,
+    totalMinutes: 95,
+    archived: false
+  } as const
+
+  it("lists what gets made and for which days", () => {
+    const text = cardText(prep, "uk")
+    for (const part of ["Готування наперед: Суп", "✓ Сочевичний суп — ", "11 січ", "• Бульйон"]) {
+      assert.include(text, part)
+    }
   })
 })
 

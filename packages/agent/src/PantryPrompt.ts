@@ -1,4 +1,17 @@
-import { clipText, type Locale, type PantryItem, PantryPlace, heldLineText, type Reservation } from "@refood/domain"
+import {
+  clipText,
+  heldLineText,
+  type Hold,
+  type IsoDate,
+  type Locale,
+  mondayOf,
+  type PantryItem,
+  pantryLineText,
+  PantryPlace,
+  type Reservation,
+  reservedText,
+  unmarkedMeals
+} from "@refood/domain"
 import { quote } from "./Quoting.ts"
 
 /** The most items the chef is told of with every message. */
@@ -20,6 +33,25 @@ export const pantryBlock = (items: readonly PantryItem[], held: readonly Reserva
   const more = items.length - listed.length
   const rest = more === 0 ? "" : `\n${String(more)} more items are not listed here; get_pantry has them all.`
   return `## The Pantry\nWhat the Household has at home now, by place.${aside}\n${quote(byPlace)}${rest}`
+}
+
+/**
+ * The meals of past days that still hold food, since nobody said whether they were eaten. Empty when
+ * there are none, so that only a Household with such meals reads of them.
+ */
+export const unmarkedMealsBlock = (items: readonly PantryItem[], held: readonly Hold[], today: IsoDate): string => {
+  const meals = unmarkedMeals(held, today).flatMap(({ date, reserved, slotId }) => {
+    const holds = items.flatMap((item) => {
+      const amount = reservedText(item.id, reserved)
+      return amount === undefined ? [] : [{ name: pantryLineText(item).name, amount }]
+    })
+    return holds.length === 0 ? [] : [{ date, weekStart: mondayOf(date), slotId, holds }]
+  })
+  return meals.length === 0
+    ? ""
+    : `## Past meals nobody marked
+These meals were probably eaten, but their food is still listed above and reserved. Don't count on it, and don't give it to another meal, until a Member has said. Ask about it in one sentence when you plan or when the request touches this food, and leave it otherwise. Then call mark_meal_slot: \`eaten\` true when it was eaten; when it was not, \`reserve\` [] to free the food.
+${quote(meals)}`
 }
 
 const quoted = (names: readonly string[]): string => names.map((name) => JSON.stringify(name)).join(", ")

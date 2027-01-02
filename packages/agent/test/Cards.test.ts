@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { ImportJobId, KitchenNoteId, SilpoProductId, ToolCard } from "@refood/domain"
+import { ImportJobId, IsoDate, KitchenNoteId, MealPrepId, SilpoProductId, ToolCard } from "@refood/domain"
 import { makeTurnCards } from "../src/index.ts"
 
 const id = "00000000-0000-4000-8000-000000000001"
@@ -19,6 +19,26 @@ describe("the cards of a turn", () => {
     assert.deepStrictEqual(
       cards.all().map((card) => card.card._tag),
       ["KitchenNote", "ImportJob", "Products", "Products"]
+    )
+  })
+
+  it("shows a MealPrep once, as it was last changed", () => {
+    const cards = makeTurnCards()
+    const prep = (title: string) =>
+      ToolCard.cases.MealPrep.make({
+        mealPrepId: MealPrepId.make(id),
+        title,
+        cookOn: IsoDate.make("2027-01-03"),
+        dishes: [],
+        handsOnMinutes: 40,
+        totalMinutes: 95,
+        archived: false
+      })
+    cards.put(prep("Sunday"))
+    cards.put(prep("Saturday"))
+    assert.deepStrictEqual(
+      cards.all().map(({ card }) => card),
+      [prep("Saturday")]
     )
   })
 

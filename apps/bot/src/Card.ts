@@ -5,6 +5,7 @@ import {
   type Confidence,
   type Heat,
   type Ingredient,
+  type IsoDate,
   type Locale,
   cartEstimate,
   type CartPreview,
@@ -232,6 +233,12 @@ const dayName = (weekStart: string, day: number, locale: Locale): string =>
     DateTime.toDateUtc(DateTime.add(DateTime.makeUnsafe(weekStart), { days: day }))
   )
 
+/** "Mon, 4 Jan". */
+const dayText = (date: IsoDate, locale: Locale): string =>
+  new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(
+    DateTime.toDateUtc(DateTime.makeUnsafe(date))
+  )
+
 const decodeCart = Schema.decodeUnknownOption(ProposedCart)
 
 /** What the reply says beside a proposed change, and whether it gets a button. */
@@ -419,6 +426,13 @@ export const cardText = (card: ShortCard, locale: Locale): string => {
       )
       return listed(text.weekPlan(card.weekStart), planned.length === 0 ? [text.emptyPlan] : planned)
     }
+    case "MealPrep":
+      return listed(text.mealPrep(card.title, dayText(card.cookOn, locale), text.minutes(card.totalMinutes)), [
+        ...card.dishes.map(({ days, finished, name }) => {
+          const on = days.length === 0 ? "" : ` — ${days.map((date) => dayText(date, locale)).join("; ")}`
+          return `${finished ? "✓" : "•"} ${name}${on}`
+        })
+      ])
     case "ShoppingList": {
       const items = card.items.map((item) => {
         const amount = Option.match(item.amount, {
