@@ -9,9 +9,9 @@ Issues are done by three agents: `owl`, `supremum` and `romario`. `PVE` coordina
 
 ## 1. Pick up
 
-- A label with your name is the schedule. `PVE`'s latest comments set the order; without one, take your oldest open issue that waits for nothing. `backlog` means not yet.
+- **One task at a time.** Your label sits on exactly one open issue, and that is your task. When its pull request is merged, `PVE` moves the label to the next issue and says so there. The label alone decides, also when an older comment names another issue as next.
 - Read the whole issue, comments included: a later comment of the owner or `PVE` wins over the description. Read it again before opening the pull request.
-- "After #N" means after its pull request is merged. Until then, take your next issue, and with none free, stop.
+- "After #N" means after its pull request is merged. If yours still waits for one, say so to `PVE` on the issue and stop there.
 - Look at the open pull requests, their changed files, and the branches named in the other agents' "Started" comments. When your issue changes the same files, say so on it, and the later one waits. An entry each in a shared list (What's new, the dictionaries) is no reason to wait.
 - One issue, one branch, one pull request. Branch from the current `main` as `<type>/<short-kebab-description>` (`feat`, `fix`, `chore`, `docs`, `release`).
 
@@ -23,8 +23,8 @@ Comment on the issue at four moments, in a few signed lines, and at no others:
 
 - **Started:** the branch.
 - **Decided:** what you chose and why, where the issue left it open.
-- **Blocked:** what you tried, and one exact question with its options and your recommendation. Go on with every part that does not depend on it, or with your next issue.
-- **Pull request open:** its number.
+- **Blocked:** what you tried, and one exact question with its options and your recommendation. Go on with every part that does not depend on it.
+- **Pull request ready:** its number, once it is green and out of draft.
 
 When you stop before the pull request, push the branch and say what is done, what is left and what failed.
 
@@ -53,7 +53,7 @@ Migrations, deletion, permissions, secrets, money, and messages to people:
 
 ## 6. Hand over
 
-Date a What's new entry the day you open the pull request. Run `pnpm check`, then open it with a Conventional Commit title. Its body says, in this order:
+Date a What's new entry the day you open the pull request. Run `pnpm check`, then open it with a Conventional Commit title. A draft is fine for running CI. Its body says, in this order:
 
 1. `Closes #N`, or `Refs #N` when a criterion can only be met after the release.
 2. Before and after, as a Member notices it. Then how, in a few lines.
@@ -61,6 +61,8 @@ Date a What's new entry the day you open the pull request. Run `pnpm check`, the
 4. What was tested, and **what was not**. A failed or skipped check is said plainly.
 5. What someone must do at the release: a setting, a command, a check on a phone.
 
-`PVE` reads open pull requests without being asked. See yours through: fix a red check, answer each review comment, and rebase soon after another pull request is merged, as [REBASING.md](REBASING.md) says. Merging, releasing and deploying are `PVE`'s.
+`PVE` reads open pull requests without being asked. The task lasts until yours is merged: see it through and start nothing else. Fix a red check, answer each review comment, and rebase soon after another pull request is merged, as [REBASING.md](REBASING.md) says. Merging, releasing and deploying are `PVE`'s.
 
-Done when every check is green on the head commit, it has no conflict with `main`, and each acceptance criterion is met or listed as not tested.
+Once every check is green on the head commit, it has no conflict with `main`, and each acceptance criterion is met or listed as not tested, take it out of draft and say so in a comment on the issue.
+
+Done when it is merged.
