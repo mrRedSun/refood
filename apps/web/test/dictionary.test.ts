@@ -32,7 +32,9 @@ const sample = (value: unknown, path: string): unknown => {
     "kitchen.cooking.finished": [1, new Date("2027-01-07T09:00:00Z")],
     "kitchen.cooking.duration": [1, 2, 3],
     "kitchen.failures.photoOutage": [{ _tag: "Silent" }],
-    "mealPrep.mapMeal": ["пн", "вечеря"]
+    "mealPrep.mapMeal": ["пн", "вечеря"],
+    "timer.readyAt": [new Date("2027-01-07T09:00:00Z")],
+    "timer.clearAllText": [["Суп", "Гречка"]]
   }
   // Every other function takes counts, positions or names, and a number or word reads as any of them.
   return Reflect.apply(value, undefined, args[path] ?? [2, 3, "Борщ"].slice(0, value.length))
@@ -85,6 +87,13 @@ describe("dictionaries", () => {
     expect(uk.profile.householdLine("Дім", 1)).toBe("Дім · 1 учасник")
     expect(uk.profile.householdLine("Дім", 3)).toBe("Дім · 3 учасники")
     expect(uk.profile.householdLine("Дім", 5)).toBe("Дім · 5 учасників")
+    expect(uk.timer.changeLabel(-1)).toBe("Зменшити на 1 хвилину")
+    expect(uk.timer.changeLabel(5)).toBe("Додати 5 хвилин")
+    expect([2, 3, 5].map(uk.timer.clearAllTitle)).toEqual([
+      "Прибрати обидва таймери?",
+      "Прибрати всі 3 таймери?",
+      "Прибрати всі 5 таймерів?"
+    ])
     expect(en.profile.householdLine("Home", 1)).toBe("Home · 1 member")
     expect(en.profile.householdLine("Home", 2)).toBe("Home · 2 members")
   })
