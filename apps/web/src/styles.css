@@ -3,6 +3,8 @@
 @import "./app/transitions/transitions.css";
 
 @source ".";
+/* Development-only pages bring their own entry. */
+@source not "./mockups";
 
 @layer base {
   html,

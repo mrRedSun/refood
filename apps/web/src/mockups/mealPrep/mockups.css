@@ -1,0 +1,4 @@
+/* The mock-ups' own Tailwind entry, so that their classes stay out of the app's stylesheet. */
+@import "../../styles.css";
+
+@source ".";
