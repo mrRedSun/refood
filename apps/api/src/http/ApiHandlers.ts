@@ -102,6 +102,7 @@ export const HouseholdHandlers = HttpApiBuilder.group(
     const settings = yield* ApiSettings
     const households = yield* HouseholdRepository
     const invites = yield* InviteRepository
+    const turns = yield* RunningTurns
     const random = yield* Effect.context<SecureRandom.SecureRandom>()
 
     return handlers
@@ -124,7 +125,11 @@ export const HouseholdHandlers = HttpApiBuilder.group(
       .handle("removeMember", ({ params }) =>
         Effect.gen(function* () {
           const member = yield* CurrentMember
-          yield* inHousehold(households.removeMember(params.memberId))
+          // Removed first, so they can start nothing new; a caller who hangs up leaves neither half undone.
+          yield* inHousehold(households.removeMember(params.memberId)).pipe(
+            Effect.andThen(turns.endAccess(params.memberId)),
+            Effect.uninterruptible
+          )
           // The caller's own session ended with the membership, so the browser forgets it too.
           const response = HttpServerResponse.empty({ status: 204 })
           return params.memberId === member.id ? response.pipe(clearCookie(sessionCookieName)) : response

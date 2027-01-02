@@ -1,5 +1,13 @@
 import { assert, describe, layer } from "@effect/vitest"
-import { AgentEvent, ChatHistoryMessage, ChatMessageId, ChatThread, FollowEvent, RecipeView } from "@refood/domain"
+import {
+  AgentEvent,
+  ChatHistoryMessage,
+  ChatMessageId,
+  ChatThread,
+  FollowEvent,
+  RecipeView,
+  SignedInMember
+} from "@refood/domain"
 import { Deferred, Effect, Exit, Fiber, Schema, Scope, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
@@ -308,6 +316,38 @@ describe.skipIf(!hasTestDatabase)("running turns end to end", () => {
         assert.strictEqual(yield* runningTurns(browser), 0)
         assert.strictEqual((yield* browser.request("GET", `${path(thread)}/turn`)).status, 404)
       })
+    )
+
+    it.effect("stops the answers of a removed Member, and closes the ones they were reading", () =>
+      Effect.gen(function* () {
+        const { model } = yield* E2e
+        const { browser: olena } = yield* inHousehold(person("Olena"), "Kovals")
+        const taras = yield* joining(olena, person("Taras"))
+        const { id: tarasId } = yield* json(SignedInMember, yield* taras.request("GET", "/api/auth/me"))
+        const gate = yield* Deferred.make<undefined>()
+        const shared = yield* newThread(olena)
+        yield* olena.request("PUT", `${path(shared)}/sharing`, { json: { shared: true } })
+        model.script(halting("First, ", "boil them.", gate))
+        const asker = yield* readingPast(asking(olena, shared, newMessage()), hasWords)
+        const reader = yield* readingPast(following(taras, shared), hasWords)
+        model.script(halting("So, ", "there.", yield* Deferred.make<undefined>()))
+        const own = yield* readingPast(asking(taras, yield* newThread(taras), newMessage()), hasWords)
+        assert.strictEqual(yield* runningTurns(olena), 2)
+
+        assert.strictEqual((yield* olena.request("DELETE", `/api/households/current/members/${tarasId}`)).status, 204)
+        assert.strictEqual(yield* runningTurns(olena), 1)
+        assert.notInclude(
+          (yield* Fiber.join(own)).map((event) => event._tag),
+          "Done"
+        )
+        assert.notInclude(
+          said(yield* Fiber.join(reader)).map((event) => event._tag),
+          "Done"
+        )
+        // The one who stays hears their own answer to the end.
+        yield* Deferred.succeed(gate, undefined)
+        assert.strictEqual((yield* Fiber.join(asker)).at(-1)?._tag, "Done")
+      }).pipe(Effect.timeout("20 seconds"))
     )
 
     it.effect("applies a tapped change whose browser went away, once", () =>
