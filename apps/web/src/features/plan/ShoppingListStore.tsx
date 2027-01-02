@@ -1,4 +1,4 @@
-import type { AgentCheckpointId, ShoppingList, ShoppingListItemId } from "@refood/domain"
+import { RevisionConflict, type AgentCheckpointId, type ShoppingList, type ShoppingListItemId } from "@refood/domain"
 import { Effect, Option } from "effect"
 import {
   createContext,
@@ -11,7 +11,14 @@ import {
   useState,
   type ReactNode
 } from "react"
-import { loading, outcomeOf, remoteReducer, type Remote, type UnexpectedFailure } from "../../api/remote.ts"
+import {
+  loading,
+  outcomeOf,
+  remoteReducer,
+  type Outcome,
+  type Remote,
+  type UnexpectedFailure
+} from "../../api/remote.ts"
 import { useRun } from "../../api/Run.tsx"
 import { calls, withApi, type WebApiShape } from "../../api/WebApi.ts"
 import { useMember } from "../../session/Session.tsx"
@@ -26,15 +33,34 @@ import {
 } from "./offlineTicks.ts"
 import type { PendingTicks } from "./shopping.ts"
 
+/**
+ * What the contract lets a write to the list fail with. `removeItem` answers as `patchItem` does. A
+ * call that gains an error not named here no longer fits a `ListWrite`, so the typecheck asks for it.
+ */
+export type ListWriteError =
+  | Effect.Error<ReturnType<WebApiShape["addItem"]>>
+  | Effect.Error<ReturnType<WebApiShape["patchItem"]>>
+  | Effect.Error<ReturnType<WebApiShape["addBought"]>>
+
 export type ListWrite = (
   api: WebApiShape,
   list: ShoppingList
-) => Effect.Effect<{ readonly list: ShoppingList; readonly checkpointId: AgentCheckpointId }, { readonly _tag: string }>
+) => Effect.Effect<{ readonly list: ShoppingList; readonly checkpointId: AgentCheckpointId }, ListWriteError>
 
 export type Written =
   | { readonly _tag: "Written"; readonly checkpointId: AgentCheckpointId }
-  /** `error` is the api's tag; none when there was no list or no answer. */
-  | { readonly _tag: "Refused"; readonly error: Option.Option<string> }
+  /** `error` is what the api or the runtime answered; none when there was no list to write to. */
+  | { readonly _tag: "Refused"; readonly error: Option.Option<ListWriteError | UnexpectedFailure> }
+
+type Attempt = Outcome<{ readonly list: ShoppingList; readonly checkpointId: AgentCheckpointId }, ListWriteError>
+
+export interface WriteOptions {
+  /**
+   * Makes the write again, once, on the list as it is now when another write crossed it. For a write
+   * that states where the list should end up, as a tick does, whatever the version.
+   */
+  readonly again?: boolean
+}
 
 type ReadError = Effect.Error<typeof calls.currentList> | UnexpectedFailure
 export type CurrentList = Remote<Option.Option<ShoppingList>, ReadError>
@@ -50,8 +76,11 @@ export interface ShoppingListStore {
   readonly refreshIfRead: () => void
   /** Shows a list a call answered with, without reading it again. */
   readonly show: (list: ShoppingList) => void
-  /** Writes one at a time, each based on the version the one before it answered. */
-  readonly write: (call: ListWrite) => Promise<Written>
+  /**
+   * Writes one at a time, each based on the version the one before it answered. A write that another
+   * Member's crossed reads the list again before the next one starts.
+   */
+  readonly write: (call: ListWrite, options?: WriteOptions) => Promise<Written>
   readonly hold: (itemId: ShoppingListItemId, checked: boolean) => void
   readonly release: (itemId: ShoppingListItemId, checked: boolean) => void
   /** Whether ticks made without a connection are waiting, so a new one waits behind them. */
@@ -121,19 +150,49 @@ export const ShoppingListProvider = ({
     if (asked.current) refresh()
   }, [refresh])
 
-  const show = useCallback((list: ShoppingList) => {
+  /** Shows a list, or none, that a call answered with, so the next write is based on it. */
+  const showRead = useCallback((list: Option.Option<ShoppingList>) => {
     asked.current = true
     shown.current += 1
-    latest.current = list
-    dispatch({ _tag: "Succeeded", value: Option.some(list) })
+    latest.current = Option.getOrUndefined(list)
+    dispatch({ _tag: "Succeeded", value: list })
   }, [])
 
+  const show = useCallback(
+    (list: ShoppingList) => {
+      showRead(Option.some(list))
+    },
+    [showRead]
+  )
+
+  // Counts the times another Member's write was found first, so a write queued before then knows.
+  const crossed = useRef(0)
+
   const write = useCallback(
-    (call: ListWrite): Promise<Written> => {
+    (call: ListWrite, options: WriteOptions = {}): Promise<Written> => {
       setSaving((count) => count + 1)
+      const queuedAt = crossed.current
       const next = queue.current.then(async (): Promise<Written> => {
-        const list = latest.current
-        const outcome = list === undefined ? undefined : outcomeOf(await run(withApi((api) => call(api, list))))
+        const attempt = async (list: ShoppingList | undefined): Promise<Attempt | undefined> =>
+          list === undefined ? undefined : outcomeOf(await run(withApi((api) => call(api, list))))
+        const behind = latest.current
+        // Made on a list the Member has not seen since: only a write that says where to end up may go on.
+        let outcome: Attempt | undefined =
+          queuedAt !== crossed.current && options.again !== true && behind !== undefined
+            ? { _tag: "Err", error: new RevisionConflict({ kind: "ShoppingList", current: behind.version }) }
+            : await attempt(behind)
+        if (outcome?._tag === "Err" && outcome.error._tag === "RevisionConflict" && queuedAt === crossed.current) {
+          // Another Member wrote first: the list is read again inside the queue, before the next write starts.
+          crossed.current += 1
+          const read = outcomeOf(await run(calls.currentList))
+          if (read._tag === "Ok") {
+            showRead(read.value)
+            if (options.again === true) outcome = await attempt(Option.getOrUndefined(read.value))
+          } else if (read._tag === "Err") {
+            // The reason the list could not be read, such as no connection, is the one that counts.
+            outcome = read
+          }
+        }
         setSaving((count) => count - 1)
         if (outcome?._tag === "Ok") {
           show(outcome.value.list)
@@ -141,13 +200,13 @@ export const ShoppingListProvider = ({
         }
         return {
           _tag: "Refused",
-          error: outcome?._tag === "Err" ? Option.some(outcome.error._tag) : Option.none()
+          error: outcome?._tag === "Err" ? Option.some(outcome.error) : Option.none()
         }
       })
       queue.current = next
       return next
     },
-    [run, show]
+    [run, show, showRead]
   )
 
   const hold = useCallback((itemId: ShoppingListItemId, checked: boolean) => {

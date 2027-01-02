@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "fixed",
+    "ticks-after-a-change",
+    "Quick ticks on the shopping list are kept when someone else in your household has just changed it.",
+    "Швидкі позначки у списку покупок зберігаються, навіть якщо хтось із домогосподарства щойно його змінив."
+  ),
+  note(
+    "2027-01-02",
+    "fixed",
     "silpo-total-unpriced",
     "The Silpo total on the shopping list now says how many products have no price, instead of quietly counting them as free.",
     "Сума Сільпо в списку покупок тепер каже, скільки товарів без ціни, а не тихо рахує їх безплатними."
