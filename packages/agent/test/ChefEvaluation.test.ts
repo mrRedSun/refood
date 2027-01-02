@@ -14,7 +14,7 @@ import {
 } from "./support/chefEvaluation.ts"
 import { judge, namedDays, placesCardAbove } from "./support/kitchenEvaluation.ts"
 import { evaluateStops, judgeStop, stopKinds, stoppedThread, stopTools } from "./support/stopEvaluation.ts"
-import { fakeClaude } from "./support/fakeClaude.ts"
+import { fakeClaude, tooManyRequests } from "./support/fakeClaude.ts"
 import { corrections, evaluateReplacements } from "./support/replaceEvaluation.ts"
 import { omelette, suggest } from "./support/recipes.ts"
 
@@ -156,6 +156,7 @@ describe("the chef's evaluation", () => {
       assert.strictEqual(measured.outcome, "done")
       assert.deepStrictEqual(measured.dishes, ["Omelette"])
       assert.notInclude(measured.text, "the other engine")
+      assert.include(recipesLine(measured), '"fellBack":null')
       assert.isTrue(Option.isSome(measured.lastCard))
     })
   )
@@ -175,6 +176,22 @@ describe("the chef's evaluation", () => {
       assert.notInclude(printed[0], "differs")
       assert.include(printed[1], "meant: Greek salad (differs)")
       assert.include(printed.at(-1), "replaced what was meant in ")
+    })
+  )
+
+  it.effect("says in a request's line that another model answered for Claude", () =>
+    Effect.gen(function* () {
+      const measured = yield* measure(
+        scriptedModel(says("Hello.")).layer,
+        egg,
+        Duration.seconds(150),
+        undefined,
+        undefined,
+        fakeClaude([tooManyRequests]).layer
+      )
+
+      assert.isTrue(Option.isSome(measured.fellBack))
+      assert.notInclude(recipesLine(measured), '"fellBack":null')
     })
   )
 

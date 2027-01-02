@@ -76,6 +76,8 @@ export interface Measured {
   readonly outcome: string
   /** Why it failed, as logged: tags and codes. */
   readonly detail: Option.Option<string>
+  /** Why Claude did not answer and the `MODEL_*` model took the turn, when it did. */
+  readonly fellBack: Option.Option<string>
   /** Answers ended here because the provider stopped sending. */
   readonly stalls: number
   readonly dishes: readonly string[]
@@ -114,6 +116,8 @@ const Stopped = Schema.Tuple([Schema.Literal("An agent turn stopped"), Schema.St
 const Stalled = Schema.Tuple([Schema.Literal("A stalled answer was ended"), Schema.Unknown])
 const Cut = Schema.Tuple([Schema.Literal("A repeating answer was cut"), Schema.Unknown])
 
+const FellBack = Schema.Tuple([Schema.Literal("Claude could not answer"), Schema.Struct({ cause: Schema.String })])
+
 /** What the chef's own log lines say about one turn. */
 const turnLog = () => {
   const askedAgain: string[] = []
@@ -122,6 +126,7 @@ const turnLog = () => {
   let modelCalls = 0
   let stalls = 0
   let detail = Option.none<string>()
+  let fellBack = Option.none<string>()
   const logger = Logger.make(({ message }) => {
     if (Option.isSome(Schema.decodeUnknownOption(Started)(message))) {
       modelCalls += 1
@@ -131,6 +136,10 @@ const turnLog = () => {
       for (const [rule, count] of Object.entries(rejected.value[1].rules)) {
         refused[rule] = (refused[rule] ?? 0) + count
       }
+    }
+    const gaveUp = Schema.decodeUnknownOption(FellBack)(message)
+    if (Option.isSome(gaveUp)) {
+      fellBack = Option.some(gaveUp.value[1].cause)
     }
     const stopped = Schema.decodeUnknownOption(Stopped)(message)
     if (Option.isSome(stopped)) {
@@ -147,7 +156,7 @@ const turnLog = () => {
       repetitions += 1
     }
   })
-  return { logger, read: () => ({ askedAgain, detail, modelCalls, refused, repetitions, stalls }) }
+  return { logger, read: () => ({ askedAgain, detail, fellBack, modelCalls, refused, repetitions, stalls }) }
 }
 
 const referencesIn = (dishes: readonly RecipeContent[]): Measured["steps"] => {
@@ -286,6 +295,7 @@ export const recipesLine = (measured: Measured): string =>
     request: measured.question.message,
     locale: measured.question.locale,
     outcome: measured.outcome,
+    fellBack: Option.getOrNull(measured.fellBack),
     cards: measured.cards.map((card) =>
       card._tag === "Suggestion" || card._tag === "Recipe"
         ? { card: card._tag, recipe: readRecipe(card.content) }
