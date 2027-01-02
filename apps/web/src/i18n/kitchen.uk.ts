@@ -314,7 +314,30 @@ export const kitchenUk: KitchenStrings = {
     date: (date) => formatDateTime("uk", date)
   },
   cooking: {
-    exit: "Припинити готування",
+    fold: "Згорнути",
+    end: "Завершити готування",
+    endShort: "Завершити",
+    endTitle: "Завершити готування?",
+    endText: "Таймери зупиняться, а місце, де ви зупинилися, не збережеться.",
+    endKeep: "Готувати далі",
+    back: "Назад",
+    busyTitle: (title) => `Ви ще готуєте «${title}»`,
+    busyHint: (step, total) =>
+      `Зараз крок ${String(step)} з ${String(total)}. Якщо готувати цей рецепт, попередній завершиться, а його таймери зупиняться.`,
+    busyBack: "Повернутися до нього",
+    busyEnd: "Завершити й готувати це",
+    resume: "Продовжити",
+    startOver: "Спочатку",
+    liveOpen: "Повернутися до готування",
+    liveEnded: (step) => `Час вийшов · крок ${String(step)}`,
+    livePaused: "На паузі",
+    liveMore: (count) =>
+      countOf("uk", count, {
+        one: "інший таймер",
+        few: "інші таймери",
+        many: "інших таймерів",
+        other: "іншого таймера"
+      }),
     stepOf: (step, total) => `Крок ${String(step)} з ${String(total)}`,
     previous: "Попередній крок",
     next: "Наступний крок",

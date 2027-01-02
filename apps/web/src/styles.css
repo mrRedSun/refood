@@ -16,6 +16,9 @@
  * The room the navigation takes: below `lg` the floating tab dock (its 4rem, rim and the gap under
  * it), from there up a sidebar at the side.
  *
+ * The cooking pill of a phone takes room of its own (`--pill-room`) just above the tab dock, or at the
+ * bottom edge where there is none, and what is docked at the bottom stands above it.
+ *
  * A notice takes room of its own while it shows (`--notice-room`, which the Toast sets): above the
  * tab dock, or at the bottom edge where there is none, or where a sheet lies over it. Whatever is
  * docked at the bottom moves up by that much. So does a card that waits above the tab dock for an
@@ -24,11 +27,15 @@
 :root {
   --tabs-room: calc(4.125rem + max(0.5rem, env(safe-area-inset-bottom)));
   --notice-bottom: max(0.5rem, env(safe-area-inset-bottom));
-  --nav-bottom: calc(var(--tabs-room) + var(--card-room, 0px) + var(--notice-room, 0px));
+  --nav-bottom: calc(var(--tabs-room) + var(--pill-room, 0px) + var(--card-room, 0px) + var(--notice-room, 0px));
+}
+
+html:not(:has([aria-modal="true"])) {
+  --notice-bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + var(--pill-room, 0px));
 }
 
 html:has([data-tabs]):not(:has([aria-modal="true"])) {
-  --notice-bottom: calc(var(--tabs-room) + var(--card-room, 0px) + 0.25rem);
+  --notice-bottom: calc(var(--tabs-room) + var(--pill-room, 0px) + var(--card-room, 0px) + 0.25rem);
 }
 
 /*
@@ -52,8 +59,12 @@ html:has([data-dock]:focus-within) {
   scroll-padding-block: 0;
 }
 
-/* Nothing floats under an open sheet or dialog: the button to a chat's newest message and a waiting card go. */
+/*
+ * Nothing floats under an open sheet or dialog: the button to a chat's newest message, a waiting card
+ * and the cooking pill go.
+ */
 :root:has([aria-modal="true"]) [data-to-newest],
+:root:has([aria-modal="true"]) [data-live-pill],
 :root:has([aria-modal="true"]) [data-bottom-card] {
   visibility: hidden;
 }

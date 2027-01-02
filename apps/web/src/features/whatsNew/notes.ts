@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "new",
+    "cooking-live-pill",
+    "Cooking goes on while you use the rest of the app: a small floating card shows your step and timer, and takes you back with one tap.",
+    "Готування триває, поки ви користуєтеся рештою застосунку: невелика картка поверх екрана показує крок і таймер і одним дотиком повертає назад."
+  ),
+  note(
+    "2027-01-02",
     "better",
     "chef-one-voice",
     "The chef's Ukrainian is cleaner: one way of addressing you, fewer odd words and no weekday that does not match its date.",

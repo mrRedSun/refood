@@ -8,6 +8,7 @@ import { useI18n } from "../i18n/I18n.tsx"
 import { weekOf } from "./plan/week.ts"
 import { parseLibrarySearch, read, type CookSearch, type RecipeSearch } from "./search.ts"
 import { SuggestionScreen } from "./chat/SuggestionScreen.tsx"
+import { cookPage } from "./cooking/cookPage.ts"
 import { CookingScreen } from "./cooking/views/CookingScreen.tsx"
 import { DetailScreen } from "./recipes/views/DetailScreen.tsx"
 import { LibraryScreen, type LibrarySearch } from "./recipes/views/LibraryScreen.tsx"
@@ -89,6 +90,10 @@ export const Cook = ({ recipeId, search }: { readonly recipeId: string; readonly
       id={id}
       servings={Option.fromUndefinedOr(servings)}
       language={search.lang ?? locale}
+      plan={Option.fromUndefinedOr(plan)}
+      onResume={(dish) => {
+        void navigate(cookPage(dish))
+      }}
       onExit={() => {
         void navigate({
           to: "/recipes/$recipeId",

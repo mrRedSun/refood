@@ -53,6 +53,8 @@ export interface RecipePageProps {
   readonly plan: PageAction
   /** Starts Cooking Mode. None when there are no steps to cook. */
   readonly cook: Option.Option<() => void>
+  /** Given when this Recipe was left in the middle of cooking, which `cook` then continues. */
+  readonly startOver?: () => void
   readonly busy?: boolean
   /** What happened or is happening: a translation, a save with its Undo. */
   readonly status?: ReactNode
@@ -217,7 +219,7 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
       <div
         data-hero="dock"
         data-dock=""
-        className="notice-motion glass glass-rim fixed inset-x-3 bottom-[calc(max(0.875rem,env(safe-area-inset-bottom))+var(--notice-room,0px))] z-30 mx-auto flex max-w-lg items-center gap-1 nest-tall-1.5 shadow-floating"
+        className="notice-motion glass glass-rim fixed inset-x-3 bottom-[calc(max(0.875rem,env(safe-area-inset-bottom))+var(--pill-room,0px)+var(--notice-room,0px))] z-30 mx-auto flex max-w-lg items-center gap-1 nest-tall-1.5 shadow-floating"
       >
         {running === undefined ? (
           <IconButton
@@ -237,9 +239,16 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
             </Button>
           ),
           onSome: (cook) => (
-            <Button size="lg" className="flex-1" disabled={page.busy} onClick={cook}>
-              {t.kitchen.recipe.cook}
-            </Button>
+            <>
+              {page.startOver === undefined ? null : (
+                <Button variant="ghost" size="lg" disabled={page.busy} onClick={page.startOver}>
+                  {t.kitchen.cooking.startOver}
+                </Button>
+              )}
+              <Button size="lg" className="flex-1" disabled={page.busy} onClick={cook}>
+                {page.startOver === undefined ? t.kitchen.recipe.cook : t.kitchen.cooking.resume}
+              </Button>
+            </>
           )
         })}
       </div>
@@ -281,9 +290,16 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
           {Option.match(page.cook, {
             onNone: () => null,
             onSome: (cook) => (
-              <Button size="lg" disabled={page.busy} onClick={cook}>
-                {t.kitchen.recipe.cook}
-              </Button>
+              <>
+                {page.startOver === undefined ? null : (
+                  <Button variant="secondary" size="lg" disabled={page.busy} onClick={page.startOver}>
+                    {t.kitchen.cooking.startOver}
+                  </Button>
+                )}
+                <Button size="lg" disabled={page.busy} onClick={cook}>
+                  {page.startOver === undefined ? t.kitchen.recipe.cook : t.kitchen.cooking.resume}
+                </Button>
+              </>
             )
           })}
         </div>
