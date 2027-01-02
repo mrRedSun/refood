@@ -20,7 +20,10 @@ for (const [screenName, viewport] of Object.entries(screens)) {
       await page.clock.runFor(30_000)
       await expect(page.getByRole("timer")).toHaveText("0:30")
       await page.clock.runFor(31_000)
-      await expect(page.getByText("Time is up").first()).toBeVisible()
+      await press(page.getByRole("button", { name: /change the timer, 0:00, Time is up/u }))
+      await expect(page.getByText("Time is up", { exact: true })).toBeVisible()
+      await press(page.getByRole("button", { name: "Done, clear it" }).last())
+      await expect(start).toBeVisible()
 
       await press(page.getByRole("button", { name: "Next step" }))
       await expect(page.getByText("Step 2 of 2")).toBeVisible()

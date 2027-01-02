@@ -214,7 +214,7 @@ export const TimerTileButton = ({ state, leftMs, name, label, onPress, className
       data-face={face}
       onClick={onPress}
       className={cx(
-        "relative flex min-h-24 min-w-0 cursor-pointer flex-col justify-center gap-0.5 rounded-tall border border-border-glass px-5 py-4 text-left shadow-raised transition-transform duration-150 active:scale-[0.97]",
+        "relative flex min-w-0 cursor-pointer flex-col gap-0.5 rounded-tall border border-border-glass px-5 py-4 text-left shadow-raised transition-transform duration-150 active:scale-[0.97]",
         surface(face),
         className
       )}

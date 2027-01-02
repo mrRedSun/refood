@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "better",
+    "timer-tile",
+    "Timers are easier to read: large digits, a border that empties as time runs, and when it will be ready. You can also set a timer back, cancel it, clear all of them, or go on without one and start it later.",
+    "Таймери стало легше читати: великі цифри, рамка, що поступово порожніє, і час, коли буде готово. Таймер також можна скинути, скасувати, прибрати всі разом або піти далі без нього й запустити пізніше."
+  ),
+  note(
+    "2027-01-02",
     "new",
     "midnight-pink-backgrounds",
     "Midnight Pink has three more backgrounds to pick from: Aurora, Lights and Sunset. Find them under Theme in Profile.",

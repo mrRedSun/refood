@@ -25,7 +25,7 @@ export const timerUk: TimerStrings = {
       ? `Зменшити на ${countOf("uk", -minutes, minutesWord)}`
       : `Додати ${countOf("uk", minutes, minutesWord)}`,
   reset: (length) => `Скинути до ${length}`,
-  cancel: "Скасувати таймер",
+  cancel: "Скасувати",
   others: "Інші таймери",
   clearAll: "Прибрати всі",
   clearAllTitle: (count) =>

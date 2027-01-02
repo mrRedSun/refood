@@ -87,11 +87,12 @@ const StepTimer = ({
   if (entry === undefined || faceOfEntry(entry) === "standing") {
     const state = timerState(session, id, seconds)
     return (
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+      <div className="flex w-full max-w-md flex-wrap items-center gap-x-5 gap-y-3">
         <span className="text-poster text-text tabular-nums">{formatClock(state.durationMs)}</span>
         <Button
           size="lg"
           icon={Play}
+          className="grow"
           aria-label={`${t.timer.start}: ${length(state.durationMs / 1000)}`}
           onClick={() => {
             change(session.step, id, start(state, now()))

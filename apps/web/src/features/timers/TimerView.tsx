@@ -280,11 +280,12 @@ export const ClearAllSheet = ({ view }: { readonly view: TimerViewState }) => {
       <div className="flex flex-col gap-5 pb-2">
         <p className="text-body text-text-muted">{words.clearAllText(view.entries.map(({ name }) => name))}</p>
         <div className="grid grid-cols-2 gap-3">
-          <Button size="lg" variant="secondary" onClick={keep}>
+          <Button size="lg" variant="secondary" className="px-3!" onClick={keep}>
             {words.keep}
           </Button>
           <Button
             size="lg"
+            className="px-3!"
             onClick={() => {
               view.actions.clearAll()
               view.close()

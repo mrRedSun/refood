@@ -79,7 +79,7 @@ const TimedStep = ({
             className={cx(
               press,
               size,
-              "flex-[1.35] bg-primary text-on-primary shadow-card hover:opacity-90",
+              "flex-[1.5] bg-primary text-on-primary shadow-card hover:opacity-90",
               distance === "far" && "@4xl:order-2"
             )}
           >
@@ -93,7 +93,7 @@ const TimedStep = ({
               press,
               size,
               "flex-1 border border-border bg-surface text-balance text-text shadow-raised hover:bg-surface-muted",
-              distance === "far" && "@4xl:order-3"
+              distance === "far" && "@4xl:order-3 @4xl:flex-none @4xl:px-6 @4xl:whitespace-nowrap"
             )}
           >
             {second.icon === undefined ? null : <Icon icon={second.icon} size={22} className="shrink-0" />}
