@@ -164,6 +164,9 @@ describe("RefoodApi", () => {
       "GET /api/whats-new",
       "PATCH /api/whats-new",
       "GET /api/foods/estimates",
+      "GET /api/foods/corrections",
+      "PUT /api/foods/corrections",
+      "POST /api/foods/corrections/reset",
       "GET /api/chef-model",
       "PUT /api/chef-model",
       "DELETE /api/chef-model"

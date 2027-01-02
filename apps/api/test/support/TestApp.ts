@@ -1,5 +1,11 @@
 import { ChefEngineSettings } from "@refood/agent"
-import { ChatPhotoRepository, ChefModelRepository, FoodEstimateStore, PhotoLookupStore } from "@refood/db"
+import {
+  ChatPhotoRepository,
+  ChefModelRepository,
+  FoodCorrectionStore,
+  FoodEstimateStore,
+  PhotoLookupStore
+} from "@refood/db"
 import { DishPhotos, KnownFoods, ProductMatcher, referenceFoods } from "@refood/domain"
 import { GuardedFetch, PhotoSearch } from "@refood/importer"
 import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
@@ -159,6 +165,12 @@ export const UnusedFoods = Layer.mergeAll(
     refuse: () => Effect.die("The background job is not part of this test"),
     allow: () => Effect.die("The background job is not part of this test"),
     used: () => Effect.die("The background job is not part of this test")
+  }),
+  Layer.succeed(FoodCorrectionStore, {
+    of: () => Effect.succeed([]),
+    correct: () => Effect.die("Corrections are not part of this test"),
+    reset: () => Effect.die("Corrections are not part of this test"),
+    everywhere: Effect.succeed([])
   })
 )
 

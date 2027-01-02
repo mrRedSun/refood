@@ -80,6 +80,9 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       // Off, so no test of another screen meets a dialog; whatsNew.test.tsx turns it on.
       whatsNew: Effect.succeed({ since: { _tag: "NewMember" }, tell: false }),
       foodEstimates: Effect.succeed([]),
+      foodCorrections: Effect.succeed([]),
+      correctFood: notFaked,
+      resetFood: notFaked,
       changeWhatsNew: () => Effect.void,
       appPage: notFaked(),
       silpoStatus: Effect.succeed(connectedStatus),
