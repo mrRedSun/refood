@@ -17,6 +17,10 @@ import { clock as running, prepId } from "./mealPrepFixtures.ts"
 import { prepServer } from "./mealPrepServer.ts"
 import { planIds, planKitchen, weekView } from "./planFixtures.ts"
 import { setupViewTests } from "./setup.ts"
+// Loaded before the tests: the router loads a screen on first use, which would count against the first wait.
+import "../src/tabs/MealPrepTab.tsx"
+import "../src/tabs/PlanTab.tsx"
+import "../src/tabs/RecipesTab.tsx"
 
 const bell = vi.hoisted(() => ({ prime: vi.fn(), ring: vi.fn(), close: vi.fn() }))
 vi.mock("../src/features/cooking/chime.ts", () => ({ createChime: () => bell }))
