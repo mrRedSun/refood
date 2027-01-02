@@ -42,7 +42,7 @@ type PanelTab = "shopping" | "recipes"
 const BoardLoading = () => {
   const { t } = useI18n()
   return (
-    <div role="status" aria-label={t.loading} className="grid grid-cols-7 gap-1.5 p-4">
+    <div role="status" aria-label={t.loading} className="grid grid-cols-7 gap-1.5 px-5 py-3">
       {Array.from({ length: 28 }, (_, index) => (
         <Skeleton key={index} className="h-18 w-full rounded-lg" />
       ))}
@@ -110,8 +110,9 @@ const DesktopWeek = ({
     }
     if (view.state._tag === "Loading" || recipes.state._tag === "Loading") return <BoardLoading />
     return (
-      <>
-        <PersonFilter value={person} onChange={onPerson} className="shrink-0 px-5 pt-3" />
+      // The column owns the space between its blocks, whichever of them are there.
+      <div className="flex min-h-0 flex-1 flex-col gap-3 pt-3">
+        <PersonFilter value={person} onChange={onPerson} className="shrink-0 px-5" />
         <PrepBand view={view.state.value} preps={preps} wide />
         <WeekBoard
           week={week}
@@ -127,7 +128,7 @@ const DesktopWeek = ({
             setDragged(undefined)
           }}
         />
-      </>
+      </div>
     )
   }
 
@@ -181,7 +182,7 @@ const DesktopWeek = ({
       <div className="relative flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           {picked === undefined ? null : (
-            <div role="status" className="flex items-center gap-3 bg-accent-soft px-4 py-1.5 text-on-accent-soft">
+            <div role="status" className="flex items-center gap-3 bg-accent-soft px-5 py-1.5 text-on-accent-soft">
               <span className="min-w-0 flex-1 truncate text-callout">{t.desktop.placing(picked.title)}</span>
               <Button
                 variant="ghost"
