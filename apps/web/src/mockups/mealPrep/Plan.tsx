@@ -3,7 +3,7 @@ import { useState } from "react"
 import { DesktopScreen, Toolbar } from "../../components/Toolbar.tsx"
 import { Frame } from "./frame.tsx"
 import { DishMark, StateMark } from "./parts.tsx"
-import { dayAt, meals, type PlannedMeal } from "./sample.ts"
+import { dayAt, meals, type MealState, type PlannedMeal } from "./sample.ts"
 import { useShape, type Go } from "./view.ts"
 import { useWords } from "./words.ts"
 
@@ -158,10 +158,11 @@ const Column = ({ day, board }: { readonly day: number; readonly board: Board })
 /** What the plan says about cooking ahead: an offer, a date, or that it is done. */
 const Band = ({ board, narrow }: { readonly board: Board; readonly narrow: boolean }) => {
   const { w } = useWords()
+  const left = (state: MealState) => meals.filter(({ id, after }) => after === state && !board.eaten.has(id)).length
   const text = {
     offer: { title: w.offer, line: w.offerLine, action: w.offerAction },
     planned: { title: w.ahead, line: w.aheadLine, action: w.open },
-    cooked: { title: w.cooked, line: w.cookedLine, action: w.open }
+    cooked: { title: w.cooked, line: w.cookedLine(left("cooked"), left("prepped"), left("uncooked")), action: w.open }
   }[board.state]
   const quiet = board.state === "cooked"
   return (

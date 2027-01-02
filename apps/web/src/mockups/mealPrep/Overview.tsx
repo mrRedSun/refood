@@ -195,6 +195,13 @@ export const Overview = ({ go, paused }: { readonly go: Go; readonly paused: num
           toolbar={
             <Toolbar title={w.title}>
               <div className="ml-auto flex items-center gap-2">
+                <IconButton
+                  icon={ChevronLeft}
+                  label={w.plan}
+                  onClick={() => {
+                    go.to("plan")
+                  }}
+                />
                 <Button variant="ghost" icon={CalendarDays}>
                   {w.moveDay}
                 </Button>
@@ -211,7 +218,9 @@ export const Overview = ({ go, paused }: { readonly go: Go; readonly paused: num
           <div className="grid flex-1 grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
             <div className="flex flex-col gap-6 px-6 py-6 xl:px-8">
               <div>
-                <p className="text-body text-text-muted first-letter:uppercase">{day}</p>
+                <p className="text-body text-text-muted first-letter:uppercase">
+                  {day}, {w.forTwo}
+                </p>
                 <h2 className="text-hero text-text">{w.promise}</h2>
                 <p className="mt-1 text-body text-text-muted">{paused === undefined ? w.promiseLine : w.pausedLine}</p>
               </div>
@@ -241,7 +250,9 @@ export const Overview = ({ go, paused }: { readonly go: Go; readonly paused: num
                 go.to("plan")
               }}
             />
-            <p className="text-body text-text-muted first-letter:uppercase">{day}</p>
+            <p className="text-body text-text-muted first-letter:uppercase">
+              {day}, {w.forTwo}
+            </p>
           </div>
           <h1 className={upright ? "text-poster text-text" : "text-hero text-text"}>{w.promise}</h1>
           <p className="mt-2 text-body text-text-muted">{paused === undefined ? w.promiseLine : w.pausedLine}</p>

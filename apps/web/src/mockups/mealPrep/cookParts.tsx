@@ -10,7 +10,7 @@ import {
   LogOut,
   Pause,
   Play,
-  Plus,
+  Send,
   SegmentedControl,
   Sheet,
   TextField,
@@ -151,16 +151,16 @@ export const RungNotice = ({ cook, size }: { readonly cook: Cook; readonly size:
         <section
           key={entry.run.id}
           className={cx(
-            "flex flex-wrap items-center gap-x-6 gap-y-4 bg-warning-soft text-on-warning-soft",
-            size === "far" ? "px-8 py-5" : "px-5 py-4"
+            "flex flex-wrap items-center gap-x-6 gap-y-3 bg-warning-soft text-on-warning-soft",
+            size === "far" ? "px-8 py-3.5" : "px-5 py-3"
           )}
         >
-          <div className="flex min-w-0 flex-[1_1_18rem] flex-col gap-1">
+          <div className="flex min-w-0 flex-[1_1_18rem] flex-col gap-0.5">
             <p className="flex items-center gap-2 text-callout font-semibold">
               <Icon icon={Timer} size={18} />
               {w.rung}
             </p>
-            <h2 className={size === "far" ? "text-display" : "text-title"}>{tx(entry.run.then)}</h2>
+            <h2 className={size === "far" ? "text-section" : "text-title"}>{tx(entry.run.then)}</h2>
             <p className="text-body">{tx(entry.run.check)}</p>
           </div>
           <div className={cx("flex gap-3", size === "near" && "w-full")}>
@@ -245,10 +245,12 @@ export const shareOf = (entry: Running): number => 1 - entry.left / entry.state.
 /** The timers of a screen without a rail: each a clock, the soonest first. */
 export const ClockRow = ({ cook, size }: { readonly cook: Cook; readonly size: Size }) => {
   const { w, tx } = useWords()
+  // Four clocks still stand side by side on a phone, in smaller figures.
+  const tight = size === "near" && cook.calm.length > 3
   return cook.calm.length === 0 ? (
     <p className="text-callout text-text-muted">{w.nothingOn}</p>
   ) : (
-    <ul className={cx("grid auto-cols-fr grid-flow-col", size === "far" ? "gap-8" : "gap-4")}>
+    <ul className={cx("grid auto-cols-fr grid-flow-col", size === "far" ? "gap-8" : tight ? "gap-3" : "gap-4")}>
       {cook.calm.map((entry) => (
         <li key={entry.run.id} className="min-w-0">
           <button
@@ -259,9 +261,14 @@ export const ClockRow = ({ cook, size }: { readonly cook: Cook; readonly size: S
             }}
             className="flex w-full cursor-pointer flex-col gap-1 text-left"
           >
-            <span className={cx("font-bold tabular-nums text-text", size === "far" ? "text-poster" : "text-section")}>
+            <span
+              className={cx(
+                "font-bold tabular-nums text-text",
+                size === "far" ? "text-poster" : tight ? "text-title" : "text-section"
+              )}
+            >
               {clockOf(entry)}
-              <Icon icon={ChevronRight} size={18} className="ml-0.5 inline text-text-muted" />
+              {tight ? null : <Icon icon={ChevronRight} size={18} className="ml-0.5 inline text-text-muted" />}
             </span>
             <Meter share={shareOf(entry)} className="w-full" />
             <span className={cx("w-full text-text", size === "far" ? "text-headline" : "text-footnote font-medium")}>
@@ -296,6 +303,18 @@ const TimerSheet = ({ cook }: { readonly cook: Cook }) => {
             <b className="font-semibold">{tx(entry.run.then)}.</b> {tx(entry.run.check)}
           </p>
           <div className="grid grid-cols-2 gap-3">
+            {([-1, 5] as const).map((change) => (
+              <Button
+                key={change}
+                size="lg"
+                variant="secondary"
+                onClick={() => {
+                  cook.extend(entry, change)
+                }}
+              >
+                {change < 0 ? w.less(-change) : w.plus(change)}
+              </Button>
+            ))}
             <Button
               size="lg"
               variant="secondary"
@@ -308,18 +327,6 @@ const TimerSheet = ({ cook }: { readonly cook: Cook }) => {
             </Button>
             <Button
               size="lg"
-              variant="secondary"
-              icon={Plus}
-              onClick={() => {
-                cook.extend(entry, 5)
-              }}
-            >
-              {w.minutes(5)}
-            </Button>
-            <Button
-              size="lg"
-              className="col-span-2"
-              icon={Check}
               onClick={() => {
                 cook.end(entry.run.id)
               }}
@@ -387,6 +394,7 @@ const StepsSheet = ({ cook }: { readonly cook: Cook }) => {
 const AskSheet = ({ cook }: { readonly cook: Cook }) => {
   const { w } = useWords()
   const [text, setText] = useState("")
+  const [asked, setAsked] = useState<string>()
   return (
     <Sheet
       open={cook.sheet._tag === "Chef"}
@@ -403,13 +411,30 @@ const AskSheet = ({ cook }: { readonly cook: Cook }) => {
             size="lg"
             variant="secondary"
             onClick={() => {
-              setText(ask)
+              setAsked(ask)
             }}
           >
             {ask}
           </Button>
         ))}
         <TextField label={w.askField} value={text} onValueChange={setText} />
+        <Button
+          size="lg"
+          icon={Send}
+          disabled={text.trim() === ""}
+          onClick={() => {
+            setAsked(text.trim())
+            setText("")
+          }}
+        >
+          {w.send}
+        </Button>
+        {asked === undefined ? null : (
+          <div role="status" className="flex flex-col gap-2 pt-2">
+            <p className="self-end rounded-control bg-accent-soft px-4 py-2.5 text-body text-on-accent-soft">{asked}</p>
+            <p className="text-body text-text-muted">{w.asked}</p>
+          </div>
+        )}
       </div>
     </Sheet>
   )

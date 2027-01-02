@@ -13,7 +13,7 @@ import { Pantry } from "./Pantry.tsx"
 import { Plan, planStates, type PlanState } from "./Plan.tsx"
 import { runs, steps, type RunId } from "./sample.ts"
 import { Store } from "./Store.tsx"
-import { useCook, type CookStart } from "./useCook.ts"
+import { useCook, type Cook, type CookStart } from "./useCook.ts"
 import { screens, type Go, type Screen } from "./view.ts"
 import "./mockups.css"
 
@@ -52,15 +52,8 @@ const parse = (search: string): View => {
   }
 }
 
-const Cooking = ({ view, go }: { readonly view: View; readonly go: Go }) => {
-  const cook = useCook(view.cook, () => {
-    go.to("store")
-  })
-  const pause = () => {
-    go.to("overview")
-  }
-  return view.layout === "a" ? <CookFocus cook={cook} onPause={pause} /> : <CookTrack cook={cook} onPause={pause} />
-}
+const Cooking = ({ view, cook, pause }: { readonly view: View; readonly cook: Cook; readonly pause: () => void }) =>
+  view.layout === "a" ? <CookFocus cook={cook} onPause={pause} /> : <CookTrack cook={cook} onPause={pause} />
 
 const index: readonly (readonly [name: string, query: string])[] = [
   ["Overview", "screen=overview"],
@@ -104,13 +97,27 @@ const Mockups = ({ view }: { readonly view: View }) => {
       setScreen(next)
     }
   }
+  // Held above the screens, so the timers go on while the cook looks at something else.
+  const [paused, setPaused] = useState(view.paused)
+  const cook = useCook(view.cook, () => {
+    go.to("store")
+  })
   switch (screen) {
     case undefined:
       return <Index />
     case "overview":
-      return <Overview go={go} paused={view.paused ? view.cook.step : undefined} />
+      return <Overview go={go} paused={paused ? cook.step : undefined} />
     case "cook":
-      return <Cooking view={view} go={go} />
+      return (
+        <Cooking
+          view={view}
+          cook={cook}
+          pause={() => {
+            setPaused(true)
+            go.to("overview")
+          }}
+        />
+      )
     case "store":
       return <Store go={go} />
     case "plan":

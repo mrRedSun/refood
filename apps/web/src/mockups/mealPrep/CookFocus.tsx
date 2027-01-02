@@ -61,7 +61,7 @@ const BackButton = ({ cook }: { readonly cook: Cook }) => {
 
 /** What will ask for the cook, in order: steps, and in bold the things on the heat that will be ready. */
 const ComingUp = ({ cook, count }: { readonly cook: Cook; readonly count: number }) => {
-  const { w, tx } = useWords()
+  const { w, tx, foodLine } = useWords()
   return (
     <section className="flex flex-col gap-3">
       <h2 className="text-headline text-text-muted">{w.comingUp}</h2>
@@ -85,7 +85,7 @@ const ComingUp = ({ cook, count }: { readonly cook: Cook; readonly count: number
               )}
               {entry._tag === "Step" && entry.index === cook.step + 1 ? (
                 <span className="block text-callout text-text-muted">
-                  {steps[entry.index]?.foods.map((food) => `${tx(food.amount)} ${tx(food.name)}`).join(", ")}
+                  {steps[entry.index]?.foods.map(foodLine).join(", ")}
                 </span>
               ) : null}
             </span>
@@ -93,6 +93,18 @@ const ComingUp = ({ cook, count }: { readonly cook: Cook; readonly count: number
         ))}
       </ol>
     </section>
+  )
+}
+
+/** On a phone: what to take out for the next step, under the one at hand. */
+const NextFoods = ({ cook }: { readonly cook: Cook }) => {
+  const { w, tx, foodLine } = useWords()
+  const next = steps[cook.step + 1]
+  return next === undefined || next.foods.length === 0 ? null : (
+    <p className="border-t border-border pt-4 text-callout text-text-muted">
+      <b className="block font-semibold text-text">{w.nextIs(tx(next.title))}</b>
+      {next.foods.map(foodLine).join(", ")}
+    </p>
   )
 }
 
@@ -146,7 +158,7 @@ const Wide = ({ cook, onPause }: { readonly cook: Cook; readonly onPause: () => 
           <Tools cook={cook} onPause={onPause} />
         </header>
         <div className="pt-5 empty:hidden">{cook.rung.length === 0 ? null : <RungNotice cook={cook} size="far" />}</div>
-        <div className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto mask-b-from-92% px-8 pt-7 pb-10">
+        <div className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto fade-more px-8 pt-7 pb-10">
           <div className="flex flex-col gap-3">
             <StepDishes step={cook.current} />
             <h1 className="text-poster text-text">{tx(cook.current.title)}</h1>
@@ -204,7 +216,7 @@ const Narrow = ({
       {cook.rung.length === 0 ? null : <RungNotice cook={cook} size={size} />}
       <main
         className={cx(
-          "flex min-h-0 flex-1 flex-col overflow-y-auto mask-b-from-92%",
+          "flex min-h-0 flex-1 flex-col overflow-y-auto fade-more",
           gutter,
           upright ? "gap-8 pt-8 pb-12" : "gap-5 pt-5 pb-10"
         )}
@@ -220,7 +232,9 @@ const Narrow = ({
           <div className="mt-auto border-t border-border pt-6">
             <ComingUp cook={cook} count={4} />
           </div>
-        ) : null}
+        ) : (
+          <NextFoods cook={cook} />
+        )}
       </main>
       <footer className={cx("flex gap-3 border-t border-border bg-surface pt-3 pb-5", gutter)}>
         <BackButton cook={cook} />

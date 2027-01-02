@@ -130,7 +130,7 @@ export const useCook = (begin: CookStart, onFinish: () => void) => {
       put(run.id, state._tag === "Running" ? pause(state, now) : start(state, now))
     },
     extend: ({ run, state, left }: Running, minutes: number) => {
-      const more = left + minutes * minute
+      const more = Math.max(0, left + minutes * minute)
       put(
         run.id,
         state._tag === "Paused"

@@ -1,7 +1,7 @@
 import type { Locale } from "@refood/domain"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { countOf } from "../../i18n/plural.ts"
-import type { MealName, MealState, Text } from "./sample.ts"
+import type { MealName, MealState, StepFood, Text } from "./sample.ts"
 
 const en = {
   title: "Meal prep",
@@ -18,7 +18,7 @@ const en = {
   promiseLine: "Cook once on Sunday. On the days themselves you mostly reheat.",
   makes: "What you make",
   forMeals: "Where it goes",
-  differs: "Different from the Recipes",
+  differs: "Different from the recipes",
   equipment: "Take out first",
   rhythm: "How the time goes",
   hands: "Your hands",
@@ -52,6 +52,13 @@ const en = {
   tools: { leave: "Leave", steps: "Steps", chef: "Chef" },
   pausedLine: "Your timers keep running. You can go on from here, or on another device.",
   place: "Kept in",
+  forTwo: "for two",
+  less: (minutes: number) => `\u2212${String(minutes)} min`,
+  plus: (minutes: number) => `+${String(minutes)} min`,
+  reset: "Start over",
+  edit: "Edit",
+  send: "Send",
+  asked: "The chef is looking at it.",
   nextIs: (title: string) => `Next: ${title}`,
   lastStep: "Next: put it all away",
   back: "Back",
@@ -102,7 +109,8 @@ const en = {
   aheadLine: "Five dishes, about 1 h 45 min",
   open: "Open",
   cooked: "Cooked on Sunday",
-  cookedLine: "Four meals to reheat, one to finish and one to cook fresh",
+  cookedLine: (reheat: number, finish: number, fresh: number) =>
+    `Left: ${String(reheat)} to reheat, ${String(finish)} to finish, ${String(fresh)} to cook fresh`,
   today: "Today",
   add: "Add",
   servings: (count: number) => countOf("en", count, { one: "serving", other: "servings" }),
@@ -120,15 +128,14 @@ const en = {
   cookedFood: "Cooked at home",
   otherFood: "Everything else",
   madeOn: (date: string) => `Made ${date}`,
-  reservedFor: (meal: string) => `For ${meal}`,
   free: "Not planned yet",
   howTo: "How to use it",
   useIn: "Use it in a meal",
-  openRecipe: "Open the Recipe",
+  openRecipe: "Open the recipe",
   made: "Made",
   keeps: "Good until",
   amount: "Amount",
-  planned: "Planned for",
+  planned: "Planned",
   close: "Close"
 }
 
@@ -144,20 +151,20 @@ const uk: MockWords = {
         ? `${String(hours)} год`
         : `${String(hours)} год ${String(minutes)} хв`,
   minutes: (count) => `${String(count)} хв`,
-  promise: "П’ять страв, шість прийомів їжі наперед",
-  promiseLine: "Готуєте один раз у неділю. У самі дні здебільшого лише розігріваєте.",
+  promise: "П’ять страв на шість обідів і вечер",
+  promiseLine: "Готуєте один раз у неділю. Протягом тижня здебільшого лише розігріваєте.",
   makes: "Що готуємо",
   forMeals: "Куди це піде",
   differs: "Чим відрізняється від рецептів",
   equipment: "Дістати заздалегідь",
   rhythm: "Як іде час",
-  hands: "Ваші руки",
+  hands: "Ваша робота",
   handsOn: (cooking, storing) => `${cooking} готувати, ${storing} розкладати`,
   start: "Почати готувати",
   resume: (step) => `Продовжити з кроку ${String(step)}`,
   moveDay: "Перенести на інший день",
   change: "Змінити разом із шефом",
-  freshDay: "Свіже в четвер",
+  freshDay: "Готуємо свіжою в четвер",
   freezer: "Морозилка",
   people: (count) => countOf("uk", count, { one: "людина", few: "людини", many: "людей", other: "людини" }),
   stepOf: (step, of) => `Крок ${String(step)} з ${String(of)}`,
@@ -168,7 +175,7 @@ const uk: MockWords = {
   allSteps: "Усі кроки",
   everything: "Усі інгредієнти",
   need: "Для цього кроку",
-  cookingNow: "Готується саме",
+  cookingNow: "Готується само",
   nothingOn: "На вогні ще нічого немає.",
   comingUp: "Що далі",
   next: "Далі",
@@ -181,6 +188,13 @@ const uk: MockWords = {
   tools: { leave: "Вийти", steps: "Кроки", chef: "Шеф" },
   pausedLine: "Таймери йдуть далі. Продовжити можна тут або на іншому пристрої.",
   place: "Де лежить",
+  forTwo: "на двох",
+  less: (minutes) => `\u2212${String(minutes)} хв`,
+  plus: (minutes) => `+${String(minutes)} хв`,
+  reset: "Скинути",
+  edit: "Змінити",
+  send: "Надіслати",
+  asked: "Шеф уже дивиться.",
   nextIs: (title) => `Далі: ${title}`,
   lastStep: "Далі: розкласти на зберігання",
   back: "Назад",
@@ -207,15 +221,15 @@ const uk: MockWords = {
   fridge: "Холодильник",
   eatBy: (date) => `з’їсти до ${date}`,
   useBy: (date) => `приготувати до ${date}`,
-  goodUntil: (date) => `добре до ${date}`,
-  toFreezer: "Краще заморозити",
-  toFridge: "Лишити в холодильнику",
+  goodUntil: (date) => `вжити до ${date}`,
+  toFreezer: "У морозилку",
+  toFridge: "У холодильник",
   portions: "Контейнери",
   portionsTogether: "Якомога менше",
   portionsApart: "Кожна порція окремо",
   finish: "Завершити готування",
   finishCount: (count, of) => `${String(count)} з ${String(of)} на місці`,
-  cool: "Накрити, щойно перестане парувати, і протягом години поставити в холод.",
+  cool: "Накрити, щойно перестане парувати, і протягом години поставити в холодильник чи морозилку.",
   plan: "Цей тиждень",
   week: "4 – 10 січня",
   meals: { breakfast: "Сніданок", lunch: "Обід", dinner: "Вечеря" },
@@ -224,18 +238,19 @@ const uk: MockWords = {
   markEaten: (name) => `З’їдено: ${name}`,
   offer: "Приготуйте шість із цих семи страв за один раз",
   offerLine: "Близько 1 год 45 хв у неділю. Паста в четвер лишається свіжою.",
-  offerAction: "Запланувати готування",
+  offerAction: "Готувати наперед",
   ahead: "Готуємо наперед у неділю, 3 січня",
   aheadLine: "П’ять страв, близько 1 год 45 хв",
   open: "Відкрити",
   cooked: "Приготовано в неділю",
-  cookedLine: "Чотири страви розігріти, одну довести, одну приготувати свіжою",
+  cookedLine: (reheat, finish, fresh) =>
+    `Лишилося: розігріти ${String(reheat)}, доготувати ${String(finish)}, приготувати свіжою ${String(fresh)}`,
   today: "Сьогодні",
   add: "Додати",
   servings: (count) => countOf("uk", count, { one: "порція", few: "порції", many: "порцій", other: "порції" }),
   shopping: "Список покупок",
-  action: { uncooked: "Готувати", prepped: "Довести", cooked: "Як розігріти" },
-  finishing: "Довести до готовності",
+  action: { uncooked: "Готувати", prepped: "Доготувати", cooked: "Як розігріти" },
+  finishing: "Доготувати",
   readyIn: (minutes) => `На столі за ${String(minutes)} хв`,
   fromFridge: "Дістати з холодильника",
   alsoNeed: "Ще знадобиться",
@@ -245,15 +260,14 @@ const uk: MockWords = {
   cookedFood: "Приготовано вдома",
   otherFood: "Усе інше",
   madeOn: (date) => `Приготовано ${date}`,
-  reservedFor: (meal) => `Для: ${meal}`,
   free: "Ще не заплановано",
   howTo: "Як використати",
-  useIn: "Додати до страви",
+  useIn: "Запланувати страву",
   openRecipe: "Відкрити рецепт",
   made: "Приготовано",
-  keeps: "Добре до",
+  keeps: "Вжити до",
   amount: "Кількість",
-  planned: "Заплановано на",
+  planned: "У плані",
   close: "Закрити"
 }
 
@@ -270,10 +284,14 @@ const unbroken = (text: string): string =>
 export const useWords = () => {
   const { locale } = useI18n()
   const w = words[locale]
+  const tx = (text: Text): string => unbroken(text[locale])
   return {
     w,
     locale,
-    tx: (text: Text): string => unbroken(text[locale]),
+    tx,
+    /** One food in a list of what a later step needs, with where it waits. */
+    foodLine: (food: StepFood): string =>
+      `${tx(food.amount)} ${tx(food.name)}${food.hint === undefined ? "" : ` (${tx(food.hint)})`}`,
     length: (minutes: number): string => w.duration(Math.floor(minutes / 60), minutes % 60),
     /** "Wed 6 Jan". */
     day: (at: number): string =>

@@ -2,3 +2,31 @@
 @import "../../base.css";
 
 @source "../..";
+
+/* Text runs out softly above the buttons while there is more of it below. Without overflow the scroll
+   timeline is inactive, so nothing is faded; a browser without scroll timelines shows a plain edge. */
+@property --fade-from {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+
+@keyframes fade-more {
+  from,
+  90% {
+    --fade-from: 92%;
+  }
+  to {
+    --fade-from: 100%;
+  }
+}
+
+@utility fade-more {
+  @supports (animation-timeline: scroll(self)) {
+    mask-image: linear-gradient(to bottom, black var(--fade-from), transparent 100%);
+    animation: fade-more linear both;
+    animation-duration: auto !important;
+    animation-iteration-count: 1 !important;
+    animation-timeline: scroll(self);
+  }
+}

@@ -29,7 +29,7 @@ const endsBefore = (entry: Running, step: number): number => Math.max(step + 1, 
  * and each thing on the heat is a band that ends at the step it will interrupt.
  */
 const Strip = ({ cook, onPause }: { readonly cook: Cook; readonly onPause: () => void }) => {
-  const { w, tx } = useWords()
+  const { w, tx, foodLine } = useWords()
   const ahead = useMediaQuery("(min-width: 84rem)") ? 4 : 3
   const following = steps.slice(cook.step + 1, cook.step + 1 + ahead)
   const columns = `minmax(0,1fr) repeat(${String(following.length)}, 10.5rem)`
@@ -78,7 +78,7 @@ const Strip = ({ cook, onPause }: { readonly cook: Cook; readonly onPause: () =>
       </div>
       <div className="grid min-h-0 flex-1" style={{ gridTemplateColumns: columns }}>
         <main className="flex min-h-0 min-w-0 flex-col">
-          <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto mask-b-from-92% px-8 pt-6 pb-8">
+          <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto fade-more px-8 pt-6 pb-8">
             <div className="flex flex-col gap-2">
               <StepDishes step={cook.current} />
               <h1 className="text-hero text-text">{tx(cook.current.title)}</h1>
@@ -109,9 +109,7 @@ const Strip = ({ cook, onPause }: { readonly cook: Cook; readonly onPause: () =>
             </h2>
             <ul className="flex flex-col gap-1 pt-1 text-callout text-text-muted">
               {step.foods.map((food, index) => (
-                <li key={index}>
-                  {tx(food.amount)} {tx(food.name)}
-                </li>
+                <li key={index}>{foodLine(food)}</li>
               ))}
             </ul>
           </section>
@@ -199,7 +197,7 @@ const List = ({
         <ClockRow cook={cook} size={size} />
       </header>
       {cook.rung.length === 0 ? null : <RungNotice cook={cook} size={size} />}
-      <main className={cx("relative min-h-0 flex-1 overflow-y-auto mask-b-from-92% pb-10", gutter)}>
+      <main className={cx("relative min-h-0 flex-1 overflow-y-auto fade-more pb-10", gutter)}>
         <ol>
           {steps.map((step, index) => {
             const ending = runs.filter((run) => run.until === index && index > cook.step)

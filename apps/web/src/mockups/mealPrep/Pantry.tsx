@@ -39,7 +39,7 @@ const Detail = ({ food, place }: { readonly food: PantryFood; readonly place: Wh
         ].map(([name, value]) => (
           <div key={name} className="contents">
             <dt className="text-text-muted">{name}</dt>
-            <dd className="text-text">{value}</dd>
+            <dd className="text-text first-letter:uppercase">{value}</dd>
           </div>
         ))}
       </dl>
@@ -55,6 +55,7 @@ const Detail = ({ food, place }: { readonly food: PantryFood; readonly place: Wh
         <Button variant="secondary" icon={BookOpen}>
           {w.openRecipe}
         </Button>
+        <Button variant="secondary">{w.edit}</Button>
       </div>
     </div>
   )
@@ -88,8 +89,8 @@ const CookedRow = ({
           <span className="text-callout text-text">
             {tx(food.amount)}, {w.goodUntil(longDay(food.made.keepsUntil))}
           </span>
-          <span className={cx("text-callout", selected ? "text-text" : "text-text-muted")}>
-            {food.made.reserved === undefined ? w.free : w.reservedFor(tx(food.made.reserved))}
+          <span className={cx("text-callout first-letter:uppercase block", selected ? "text-text" : "text-text-muted")}>
+            {food.made.reserved === undefined ? w.free : tx(food.made.reserved)}
           </span>
         </span>
       </button>

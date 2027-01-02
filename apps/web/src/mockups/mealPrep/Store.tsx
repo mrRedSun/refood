@@ -22,7 +22,7 @@ const Row = ({ item, place, shelf }: { readonly item: StoreItem; readonly place:
   const date = day(prepDay + item.keeps[place] * 86_400_000)
   const on = shelf.away.has(item.id)
   return (
-    <li className="flex flex-col border-b border-border py-2">
+    <li className={cx("flex flex-col border-b border-border py-2", on && "text-text-muted")}>
       <button
         type="button"
         role="checkbox"
@@ -43,18 +43,31 @@ const Row = ({ item, place, shelf }: { readonly item: StoreItem; readonly place:
         <DishMark dish={item.dish} className={on ? "opacity-60" : ""} />
       </button>
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 pl-13">
-        <span className="text-headline text-text">{item.dish === "schnitzel" ? w.useBy(date) : w.eatBy(date)}</span>
+        <span className={cx("text-headline", on ? "font-normal text-text-muted" : "text-text")}>
+          {item.dish === "schnitzel" ? w.useBy(date) : w.eatBy(date)}
+        </span>
         <button
           type="button"
           onClick={() => {
             shelf.move(item, other[place])
           }}
-          className="my-1 flex min-h-12 cursor-pointer items-center gap-2 rounded-tall bg-surface-muted px-4 text-callout font-semibold text-text"
+          className={cx(
+            "my-1 flex min-h-12 cursor-pointer items-center gap-2 rounded-tall px-4 text-callout font-semibold",
+            on ? "text-text-muted" : "bg-surface-muted text-text"
+          )}
         >
           <Icon icon={place === "fridge" ? Snowflake : Refrigerator} size={18} />
           {place === "fridge" ? w.toFreezer : w.toFridge}
         </button>
       </div>
+      {item.needs === undefined || item.keeps[place] >= item.needs.days ? null : (
+        <p
+          role="status"
+          className="my-1 ml-13 rounded-control bg-warning-soft px-3 py-2 text-callout font-semibold text-on-warning-soft"
+        >
+          {tx(item.needs.late)}
+        </p>
+      )}
     </li>
   )
 }
@@ -143,7 +156,7 @@ export const Store = ({ go }: { readonly go: Go }) => {
         <BigAction
           label={w.finish}
           after={w.finishCount(away.size, storeItems.length)}
-          className="w-full"
+          className={shape === "wide" ? "ml-auto w-96" : "w-full"}
           onPress={() => {
             go.to("plan")
           }}

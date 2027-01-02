@@ -40,7 +40,7 @@ export const prepDishes: readonly PrepDish[] = [
     meals: say("Monday, Wednesday and Friday lunch", "Обід у понеділок, середу та п’ятницю"),
     onTheDay: say("Reheat, 5 min", "Розігріти, 5 хв"),
     differs: say(
-      "One and a half times the Recipe. Friday’s portions are frozen.",
+      "One and a half times the recipe. Friday’s portions are frozen.",
       "У півтора раза більше, ніж у рецепті. Порції на п’ятницю заморожуємо."
     )
   },
@@ -67,7 +67,7 @@ export const prepDishes: readonly PrepDish[] = [
     onTheDay: say("Reheat, 6 min", "Розігріти, 6 хв"),
     differs: say(
       "The chicken is roasted with the rest and goes in last. Our tomato sauce replaces tinned tomatoes.",
-      "Курку запікаємо разом з усією, додаємо наприкінці. Замість консервованих томатів наш соус."
+      "Курку запікаємо разом із рештою й додаємо наприкінці. Замість консервованих томатів наш соус."
     )
   },
   {
@@ -92,8 +92,8 @@ export const prepDishes: readonly PrepDish[] = [
     meals: say("300 ml for the curry, 900 ml for the freezer", "300 мл у карі, 900 мл у морозилку"),
     onTheDay: say("Ready for pasta or pizza", "Готовий для пасти чи піци"),
     differs: say(
-      "Extra, as you asked. No meal needs it yet.",
-      "Про запас, як ви просили. Ще не призначений для страви."
+      "900 ml extra, as you asked. Not planned for a meal yet.",
+      "900 мл про запас, як ви просили. Поки не в плані."
     )
   }
 ]
@@ -158,7 +158,7 @@ export const runs: readonly Run[] = [
     id: "soup",
     name: say("Lentil soup", "Суп із сочевицею"),
     place: "hob",
-    where: say("Second pot, lid ajar", "Друга каструля, кришка прочинена"),
+    where: say("Second pot, lid ajar", "Друга каструля, кришка трохи зсунута"),
     dishes: ["soup"],
     minutes: 30,
     from: 4,
@@ -260,7 +260,7 @@ export const steps: readonly PrepStep[] = [
       },
       all("soup", piece("3"), say("carrots", "моркви"), say("small cubes", "дрібними кубиками")),
       all("soup", piece("2"), say("celery stalks", "стебла селери"), say("small cubes", "дрібними кубиками")),
-      all("curry", g(20), say("ginger", "імбиру"), say("grated", "натерти"))
+      all("curry", g(20), say("ginger", "імбиру"), say("grated", "натертого"))
     ],
     actions: [
       say("Turn the oven on to 200 °C.", "Увімкнути духовку на 200 °C."),
@@ -279,13 +279,13 @@ export const steps: readonly PrepStep[] = [
     dishes: ["sauce"],
     foods: [
       all("sauce", tbsp(4), say("olive oil", "оливкової олії")),
-      all("sauce", piece("2"), say("onions", "цибулини"), say("diced", "кубиками")),
-      all("sauce", piece("5"), say("garlic cloves", "зубчиків часнику")),
+      all("sauce", piece("2"), say("onions", "цибулини"), say("diced, from step 1", "кубиками, з кроку 1")),
+      all("sauce", piece("5"), say("garlic cloves", "зубчиків часнику"), say("from step 1", "з кроку 1")),
       all("sauce", g(1600), say("tinned tomatoes", "консервованих томатів")),
       all("sauce", tsp(2), say("salt", "солі"))
     ],
     actions: [
-      say("Soften the onion in the oil for 4 minutes.", "Пасерувати цибулю на олії 4 хвилини."),
+      { ...say("Soften the onion in the oil for 4 minutes.", "Пасерувати цибулю на олії 4 хвилини."), minutes: 4 },
       say("Add the garlic, then the tomatoes and salt.", "Додати часник, потім томати й сіль."),
       say("Bring to a simmer, then turn the heat to low.", "Довести до кипіння і зменшити вогонь до малого.")
     ],
@@ -353,7 +353,7 @@ export const steps: readonly PrepStep[] = [
       all("soup", ml(1500), say("vegetable stock", "овочевого бульйону"))
     ],
     actions: [
-      say("Fry the vegetables in the oil for 5 minutes.", "Обсмажити овочі на олії 5 хвилин."),
+      { ...say("Fry the vegetables in the oil for 5 minutes.", "Обсмажити овочі на олії 5 хвилин."), minutes: 5 },
       say("Add the lentils, tomatoes and stock.", "Додати сочевицю, томати й бульйон."),
       say("Bring to a boil, then turn the heat to low.", "Довести до кипіння і зменшити вогонь до малого.")
     ]
@@ -371,15 +371,21 @@ export const steps: readonly PrepStep[] = [
         say("set aside in step 3", "відкладеної в кроці 3")
       ),
       all("schnitzel", g(60), say("flour", "борошна")),
-      all("schnitzel", piece("2"), say("eggs", "яйця"), say("beaten", "збити")),
+      all("schnitzel", piece("2"), say("eggs", "яйця"), say("beaten", "збиті")),
       all("schnitzel", g(120), say("breadcrumbs", "панірувальних сухарів"))
     ],
     actions: [
       say("Cut into 4 pieces and pound them 1 cm thin.", "Розрізати на 4 шматки й відбити до 1 см."),
       say("Coat each in flour, then egg, then breadcrumbs.", "Обваляти в борошні, потім у яйці, потім у сухарях."),
-      say("Lay them on a board, cover, and put in the fridge.", "Викласти на дошку, накрити й поставити в холодильник.")
+      say(
+        "Lay them in a flat container, cover, and put in the fridge.",
+        "Викласти у плаский контейнер, накрити й поставити в холодильник."
+      )
     ],
-    note: say("Use one hand for the egg and the other for the dry bowls.", "Одна рука для яйця, друга для сухих мисок.")
+    note: say(
+      "Use one hand for the egg and the other for the dry bowls.",
+      "Одна рука для яйця, інша для борошна й сухарів."
+    )
   },
   {
     title: say("Cook the rice", "Поставити рис"),
@@ -435,12 +441,12 @@ export const steps: readonly PrepStep[] = [
     ]
   },
   {
-    title: say("Make the toppings for the bowls", "Зробити додатки до боулів"),
+    title: say("Make the toppings for the bowls", "Приготувати топінги до боулів"),
     minutes: 7,
     section: middle,
     dishes: ["bowls"],
     foods: [
-      all("bowls", piece("1"), say("onion", "цибулина"), say("in rings", "кільцями")),
+      all("bowls", piece("1"), say("onion", "цибулина"), say("in rings, from step 1", "кільцями, з кроку 1")),
       all("bowls", tbsp(3), say("vinegar", "оцту")),
       all("bowls", g(200), say("Greek yoghurt", "грецького йогурту")),
       all("bowls", piece("½"), say("lemon", "лимона"), say("juice only", "лише сік"))
@@ -549,7 +555,7 @@ export const meals: readonly PlannedMeal[] = [
     dish: "schnitzel",
     name: dishOf("schnitzel").name,
     after: "prepped",
-    todo: say("Finish, 12 min", "Довести, 12 хв"),
+    todo: say("Finish, 12 min", "Доготувати, 12 хв"),
     whole: say("Cook, 35 min", "Готувати, 35 хв")
   },
   {
@@ -619,6 +625,8 @@ export interface StoreItem {
   readonly place: Cold
   /** Days it keeps in each place; 0 where it should not go. */
   readonly keeps: Readonly<Record<Cold, number>>
+  /** Set when the other place would not keep it until its meal. */
+  readonly needs?: { readonly days: number; readonly late: Text }
   readonly containers: { readonly together: Text; readonly apart: Text }
 }
 
@@ -650,6 +658,17 @@ export const storeItems: readonly StoreItem[] = [
     containers: { together: box(1), apart: box(4) }
   },
   {
+    id: "soup-frozen",
+    dish: "soup",
+    name: say("Lentil soup", "Суп із сочевицею"),
+    amount: say("2 portions", "2 порції"),
+    use: say("Friday lunch", "Обід у п’ятницю"),
+    place: "freezer",
+    keeps: { fridge: 3, freezer: 90 },
+    needs: { days: 5, late: say("That is before Friday lunch.", "Це раніше, ніж обід у п’ятницю.") },
+    containers: { together: box(1), apart: box(2) }
+  },
+  {
     id: "curry",
     dish: "curry",
     name: say("Curry and rice", "Карі та рис"),
@@ -665,25 +684,15 @@ export const storeItems: readonly StoreItem[] = [
   {
     id: "bowls",
     dish: "bowls",
-    name: say("Chicken, rice and toppings", "Курка, рис і додатки"),
+    name: say("Chicken, rice and toppings", "Курка, рис і топінги"),
     amount: say("2 portions", "2 порції"),
     use: say("Wednesday dinner", "Вечеря в середу"),
     place: "fridge",
     keeps: { fridge: 3, freezer: 60 },
     containers: {
-      together: say("3 containers: chicken, rice, cold toppings", "3 контейнери: курка, рис, холодні додатки"),
+      together: say("3 containers: chicken, rice, cold toppings", "3 контейнери: курка, рис, холодні топінги"),
       apart: say("4 containers: warm and cold each twice", "4 контейнери: тепле й холодне по два")
     }
-  },
-  {
-    id: "soup-frozen",
-    dish: "soup",
-    name: say("Lentil soup", "Суп із сочевицею"),
-    amount: say("2 portions", "2 порції"),
-    use: say("Friday lunch", "Обід у п’ятницю"),
-    place: "freezer",
-    keeps: { fridge: 3, freezer: 90 },
-    containers: { together: box(1), apart: box(2) }
   },
   {
     id: "sauce",
@@ -725,25 +734,25 @@ export const finishing = {
       title: say("Heat the oil", "Розігріти олію"),
       detail: say(
         "1 cm deep, medium-high heat. A breadcrumb should sizzle at once.",
-        "Шар 1 см, вогонь вище середнього. Сухар має одразу зашипіти."
+        "Шар 1 см, вогонь вище середнього. Крихта паніровки має одразу зашипіти."
       ),
       minutes: 3
     },
     {
-      title: say("Fry the first side", "Смажити перший бік"),
-      detail: say("All four together, until deep golden.", "Усі чотири разом, до темно-золотистого."),
+      title: say("Fry the first side", "Обсмажити з першого боку"),
+      detail: say("All four together, until deep golden.", "Усі чотири разом, до рум’яної скоринки."),
       minutes: 4
     },
     {
-      title: say("Turn and fry the second side", "Перевернути й смажити другий бік"),
+      title: say("Turn and fry the second side", "Перевернути й смажити з іншого боку"),
       detail: say("74 °C inside, no pink in the middle.", "74 °C усередині, без рожевого."),
       minutes: 4
     },
     {
       title: say("Drain and serve", "Обсушити й подавати"),
       detail: say(
-        "On paper, with salt, lemon and sliced cucumber.",
-        "На папері, із сіллю, лимоном і нарізаним огірком."
+        "On kitchen paper, with salt, lemon and sliced cucumber.",
+        "На паперовому рушнику, із сіллю, лимоном і нарізаним огірком."
       )
     }
   ] satisfies readonly FinishStep[]
@@ -768,6 +777,21 @@ const until = (days: number): number => prepDay + days * 86_400_000
 export const pantry: Readonly<Record<"fridge" | "freezer" | "cupboard", readonly PantryFood[]>> = {
   fridge: [
     {
+      id: "p-schnitzel",
+      name: say("Breaded schnitzels, raw", "Паніровані шніцелі, сирі"),
+      amount: say("4 pieces", "4 шматки"),
+      made: {
+        dish: "schnitzel",
+        state: "prepped",
+        keepsUntil: until(1),
+        reserved: say("for Monday dinner", "на вечерю в понеділок"),
+        how: say(
+          "Fry in 1 cm of oil, 4 minutes on each side.",
+          "Смажити в шарі олії 1 см, по 4 хвилини з кожного боку."
+        )
+      }
+    },
+    {
       id: "p-curry",
       name: say("Curry and rice", "Карі та рис"),
       amount: say("2 portions", "2 порції"),
@@ -775,7 +799,7 @@ export const pantry: Readonly<Record<"fridge" | "freezer" | "cupboard", readonly
         dish: "curry",
         state: "cooked",
         keepsUntil: until(3),
-        reserved: say("Tuesday dinner", "Вечеря у вівторок"),
+        reserved: say("for Tuesday dinner", "на вечерю у вівторок"),
         how: say(
           "Reheat in a pan with a splash of water, 6 minutes.",
           "Розігріти на сковороді з ложкою води, 6 хвилин."
@@ -790,22 +814,22 @@ export const pantry: Readonly<Record<"fridge" | "freezer" | "cupboard", readonly
         dish: "soup",
         state: "cooked",
         keepsUntil: until(3),
-        reserved: say("Wednesday lunch", "Обід у середу"),
+        reserved: say("for Wednesday lunch", "на обід у середу"),
         how: say("Reheat until it bubbles, 5 minutes.", "Розігріти до кипіння, 5 хвилин.")
       }
     },
     {
       id: "p-bowls",
-      name: say("Chicken, rice and toppings", "Курка, рис і додатки"),
+      name: say("Chicken, rice and toppings", "Курка, рис і топінги"),
       amount: say("2 portions", "2 порції"),
       made: {
         dish: "bowls",
         state: "cooked",
         keepsUntil: until(3),
-        reserved: say("Wednesday dinner", "Вечеря в середу"),
+        reserved: say("for Wednesday dinner", "на вечерю в середу"),
         how: say(
           "Reheat the chicken and rice. Add the toppings cold.",
-          "Розігріти курку та рис. Додатки класти холодними."
+          "Розігріти курку та рис. Топінги класти холодними."
         )
       }
     },
@@ -837,7 +861,7 @@ export const pantry: Readonly<Record<"fridge" | "freezer" | "cupboard", readonly
         dish: "soup",
         state: "cooked",
         keepsUntil: until(90),
-        reserved: say("Friday lunch", "Обід у п’ятницю"),
+        reserved: say("for Friday lunch", "на обід у п’ятницю"),
         how: say("Thaw in the fridge overnight, then reheat.", "Розморозити за ніч у холодильнику, потім розігріти.")
       }
     },

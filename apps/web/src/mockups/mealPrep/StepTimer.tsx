@@ -21,7 +21,7 @@ export const StepTimer = ({ minutes, spent }: { readonly minutes: number; readon
         start: w.startTimer(minutes),
         pause: w.timerPause,
         resume: w.timerResume,
-        reset: w.back,
+        reset: w.reset,
         done: w.rung
       }}
     />
