@@ -122,6 +122,24 @@ export interface KitchenStrings {
     readonly estimate: Readonly<Record<Estimate, (food: string) => string>>
     readonly uncountedLine: Readonly<Record<"noFood" | "noWeight" | "noAmount", string>>
     readonly figuresFrom: Readonly<Record<FoodSource["_tag"], string>>
+    /** A Member gives the Household's own figures for a food, from an ingredient's detail. */
+    readonly correct: {
+      readonly open: string
+      readonly title: (food: string) => string
+      readonly kcal: string
+      readonly protein: string
+      readonly fat: string
+      readonly carbs: string
+      readonly perPiece: string
+      readonly perMl: string
+      readonly hint: string
+      readonly save: string
+      readonly reset: string
+      readonly saved: string
+      readonly wasReset: string
+      readonly failed: string
+      readonly refused: Readonly<Record<"impossible" | "energyMismatch", string>>
+    }
     readonly optional: string
     readonly stepNumber: (position: number) => string
     /** After a duration, as in "25 min hands-on". */
