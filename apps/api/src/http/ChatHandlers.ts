@@ -4,6 +4,7 @@ import {
   ChatThreadRepository,
   type HouseholdScope,
   PantryPhotoStore,
+  WeekDraftStore,
   SuggestionStore
 } from "@refood/db"
 import {
@@ -69,6 +70,7 @@ export const ChatHandlers = HttpApiBuilder.group(
     const context = yield* HouseholdContextSource
     const suggestions = yield* SuggestionStore
     const pantryPhotos = yield* PantryPhotoStore
+    const weekDrafts = yield* WeekDraftStore
     const photos = { store: yield* MediaStore, records: yield* ChatPhotoRepository }
     const { maxImageBytes } = (yield* ApiSettings).media
     const data = yield* HouseholdData
@@ -337,6 +339,9 @@ export const ChatHandlers = HttpApiBuilder.group(
       )
       .handle("applyPantryPhoto", ({ params, payload }) =>
         Effect.flatMap(viewer, (scope) => pantryPhotos.apply(scope, params.cardId, payload))
+      )
+      .handle("applyWeekDraft", ({ params, payload }) =>
+        Effect.flatMap(viewer, (scope) => weekDrafts.apply(scope, params.cardId, payload))
       )
       .handle("chef", ({ payload }) =>
         Effect.flatMap(viewer, (scope) => Effect.map(ask(scope, payload), (answer) => limited(scope, answer)))

@@ -37,6 +37,9 @@ export const cardSubject = (card: ToolCard): Option.Option<string> => {
     // The photos of one message make one card.
     case "PantryPhoto":
       return Option.some("PantryPhoto")
+    // A turn puts up one week; a later call replaces it.
+    case "WeekDraft":
+      return Option.some("WeekDraft")
     case "Proposal":
     case "Suggestion":
     case "RecipeList":

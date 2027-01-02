@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "new",
+    "chef-week-one-tap",
+    "Ask the chef for a week of meals, leave out what you don't want, and fill your plan with one tap.",
+    "Попросіть шефа скласти тиждень, приберіть зайве й заповніть план одним дотиком."
+  ),
+  note(
+    "2027-01-02",
+    "new",
     "answer-notifications",
     "Leave the chat while the chef thinks: your phone or computer can tell you when the answer is ready. Turn it on in Profile.",
     "Можна вийти з чату, поки шеф думає: телефон чи комп’ютер повідомить, коли відповідь буде готова. Увімкніть це в профілі."

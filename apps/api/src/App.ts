@@ -35,6 +35,7 @@ import {
   SessionRepositoryLive,
   SignInAttemptRepositoryLive,
   PantryPhotoStoreLive,
+  WeekDraftStoreLive,
   SuggestionStoreLive,
   TelegramLinkRepositoryLive
 } from "@refood/db"
@@ -146,6 +147,7 @@ const repositoriesWith = (media: ReturnType<typeof mediaWith>) =>
     SilpoLive,
     SuggestionStoreLive,
     PantryPhotoStoreLive,
+    WeekDraftStoreLive.pipe(Layer.provide(SuggestionStoreLive)),
     KnownFoodsLive,
     Layer.mergeAll(DishPhotosLive, PhotoRetries, RecipePhotos.layer).pipe(
       Layer.provide([media, MediaSettingsLive, PhotoLookupStoreLive])

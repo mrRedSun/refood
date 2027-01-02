@@ -4,6 +4,13 @@ import { AgentEvent, PantryPhotoApplied, ProposedAction, ModelFailure, TurnRefus
 import { PantryFull } from "./Pantry.ts"
 import { PantryPhotoApplyRequest, PantryPhotoNotFound, PantryPhotoStale, PantryPhotoSuperseded } from "./PantryPhoto.ts"
 import {
+  WeekDraftApplied,
+  WeekDraftApplyRequest,
+  WeekDraftNotFound,
+  WeekDraftStale,
+  WeekDraftSuperseded
+} from "./WeekDraft.ts"
+import {
   HouseholdRequired,
   ImageTooLarge,
   ImageUnsupported,
@@ -230,6 +237,14 @@ export class ChatGroup extends HttpApiGroup.make("chat")
       payload: PantryPhotoApplyRequest,
       success: PantryPhotoApplied,
       error: [HouseholdRequired, PantryPhotoNotFound, PantryPhotoSuperseded, PantryPhotoStale, PantryFull]
+    }),
+    // Saves the suggestions of a chef's week and fills the plan with it, as one AgentCheckpoint.
+    // Tapped again, it writes nothing and answers with what was written; after its Undo, it writes anew.
+    HttpApiEndpoint.post("applyWeekDraft", "/cards/:cardId/week", {
+      params: { cardId: ChatCardId },
+      payload: WeekDraftApplyRequest,
+      success: WeekDraftApplied,
+      error: [HouseholdRequired, WeekDraftNotFound, WeekDraftSuperseded, WeekDraftStale]
     }),
     // The photo of a product of a proposed cart change, as refood's own copy: the app's
     // Content-Security-Policy lets a browser load nothing from Silpo.

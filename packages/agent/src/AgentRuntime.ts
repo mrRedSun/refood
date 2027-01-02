@@ -95,6 +95,14 @@ import {
   readPantryProposal
 } from "./PantryPhotoTool.ts"
 import {
+  draftKnowledge,
+  proposeWeekTool,
+  proposeWeekToolName,
+  readWeekDraft,
+  weekRefusal,
+  weekShown
+} from "./WeekDraftTool.ts"
+import {
   dishFrom,
   linkedSave,
   readSuggestion,
@@ -295,7 +303,8 @@ export const toolkitOf = (definitions: readonly ToolDefinition[]): Toolkit.WithH
   tools: {
     ...Object.fromEntries(definitions.map((tool) => [tool.name, modelTool(tool)])),
     [suggestToolName]: suggestTool,
-    [proposePantryToolName]: proposePantryTool
+    [proposePantryToolName]: proposePantryTool,
+    [proposeWeekToolName]: proposeWeekTool
   },
   handle: () => Effect.die(new Error("The agent loop resolves tool calls itself"))
 })
@@ -350,6 +359,12 @@ export class AgentRuntime extends Context.Service<
             name: proposePantryToolName,
             description: proposePantryTool.description ?? proposePantryToolName,
             inputSchema: { ...Tool.getJsonSchema(proposePantryTool) },
+            readOnly: false
+          },
+          {
+            name: proposeWeekToolName,
+            description: proposeWeekTool.description ?? proposeWeekToolName,
+            inputSchema: { ...Tool.getJsonSchema(proposeWeekTool) },
             readOnly: false
           }
         ]
@@ -587,6 +602,26 @@ export class AgentRuntime extends Context.Service<
                 return { outcome: "succeeded", result: proposalShown } as const
               })
 
+            /** What this turn's reads found, for a week to name the Recipes they showed. */
+            const lookedCards: ToolCard[] = []
+            /** Shows a week the chef put together, as a card. Nothing is saved. */
+            const proposeWeek = (input: unknown) =>
+              Effect.gen(function* () {
+                const knows = draftKnowledge(
+                  [...history.flatMap((stored) => stored.cards), ...state.cards.all()],
+                  lookedCards,
+                  household.members.map((member) => member.id)
+                )
+                const read = readWeekDraft(input, knows)
+                if (Result.isFailure(read)) {
+                  yield* Effect.logInfo("A week was refused", { reason: read.failure._tag })
+                  return { outcome: "refused", result: weekRefusal(read.failure) } as const
+                }
+                state.cards.acted()
+                yield* show(ToolCard.cases.WeekDraft.make({ draft: read.success, applied: Option.none() }))
+                return { outcome: "succeeded", result: weekShown } as const
+              })
+
             const proposed = new Set<string>()
             /** A change proposed twice in one turn gets one button. */
             const emitOnce: Emit = (event) => {
@@ -654,6 +689,9 @@ export class AgentRuntime extends Context.Service<
                 if (call.name === proposePantryToolName) {
                   return yield* proposePantry(call.params)
                 }
+                if (call.name === proposeWeekToolName) {
+                  return yield* proposeWeek(call.params)
+                }
                 const tool = byName.get(call.name)
                 if (tool === undefined) {
                   return { outcome: "failed", result: "There is no such tool." }
@@ -682,6 +720,7 @@ export class AgentRuntime extends Context.Service<
                 const looked: ToolCard[] = []
                 const answered = yield* callTool(session, tool.name, worded(tool.name, input), emitOnce, (card) => {
                   count(card)
+                  lookedCards.push(card)
                   return tool.readOnly
                     ? Effect.sync(() => looked.push(card))
                     : show(card, card._tag === "Recipe" ? placeholders.fill(call.id) : Option.none())

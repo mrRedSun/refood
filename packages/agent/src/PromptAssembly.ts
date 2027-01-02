@@ -179,6 +179,27 @@ const photographed = (message: ChatMessage): readonly string[] =>
       : []
   )
 
+/** What a week's card put up, so the chef can change it and put it up again whole. */
+const drafted = (message: ChatMessage): readonly string[] =>
+  message.cards.flatMap(({ card }) =>
+    card._tag === "WeekDraft"
+      ? [
+          `[Shown as a card of the week of ${card.draft.weekStart}: ${JSON.stringify(
+            card.draft.entries.map(({ day, meal, dish, eatenBy }) => ({
+              day,
+              meal,
+              ...(dish._tag === "Saved"
+                ? { recipeId: dish.recipeId, title: dish.title }
+                : dish._tag === "Suggested"
+                  ? { cardId: dish.cardId, title: dish.title }
+                  : { text: dish.text }),
+              ...(eatenBy._tag === "Members" ? { forMemberIds: eatenBy.memberIds } : {})
+            }))
+          )}]`
+        ]
+      : []
+  )
+
 /**
  * The reply with a note of the Recipes its cards showed, so the chef can talk about them again. One
  * that a later suggestion replaced is only named, so that nothing goes on with it.
@@ -197,7 +218,8 @@ const said = (message: ChatMessage, replaced: ReadonlySet<ChatCardId>): string =
   const text = message.author === "agent" ? withoutRepetition(clip(message.text, maxHistoryMessage * 3)) : message.text
   const cards = [
     ...(shown.length === 0 ? [] : [`[Shown as Recipe cards: ${shown.join(", ")}]`]),
-    ...photographed(message)
+    ...photographed(message),
+    ...drafted(message)
   ]
   return cards.length === 0 ? clip(text, maxHistoryMessage) : clip([text, ...cards].join("\n\n"), maxHistoryMessage * 3)
 }
@@ -206,6 +228,11 @@ const said = (message: ChatMessage, replaced: ReadonlySet<ChatCardId>): string =
 const tapNotes = (message: ChatMessage): readonly string[] =>
   message.cards.flatMap(({ card }) => {
     if (card._tag === "Proposal") return [`[${tapNote(card.action.tool, card.state)}]`]
+    if (card._tag === "WeekDraft") {
+      return Option.isSome(card.applied)
+        ? ["[The Member took over the week's card: its suggestions are saved and the week is planned.]"]
+        : ["[The Member has not taken over the week's card, so nothing of it is saved or planned.]"]
+    }
     if (card._tag !== "PantryPhoto") return []
     return Option.isSome(card.applied)
       ? ["[The Member applied the photo's card to the Pantry. The Pantry below is what stands.]"]

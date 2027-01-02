@@ -14,7 +14,8 @@ import {
   type DishChange,
   waitingProposals,
   type CartPreview,
-  type StandingChange
+  type StandingChange,
+  type WeekDraftApplied
 } from "@refood/domain"
 import { Option, Schema } from "effect"
 import { readyToUndo, undoStateOfStanding, type UndoState } from "../../undo/undo.ts"
@@ -187,6 +188,13 @@ export type ConversationAction =
       readonly key: number
       readonly cardId: ChatCardId
       readonly applied: PantryPhotoApplied
+    }
+  /** What a chef's week wrote when the Member took it over. */
+  | {
+      readonly _tag: "WeekApplied"
+      readonly key: number
+      readonly cardId: ChatCardId
+      readonly applied: WeekDraftApplied
     }
   | {
       readonly _tag: "ProposalEvent"
@@ -661,6 +669,16 @@ const reduced = (state: Conversation, action: ConversationAction): Conversation 
         ),
         cardWrites: written(turn.cardWrites, action.cardId, action.applied.checkpointId)
       }))
+    case "WeekApplied":
+      return updateTurn(state, action.key, (turn) => ({
+        ...turn,
+        cards: turn.cards.map((old) =>
+          old.id === action.cardId && old.card._tag === "WeekDraft"
+            ? { id: old.id, card: { ...old.card, applied: Option.some(action.applied) } }
+            : old
+        ),
+        cardWrites: written(turn.cardWrites, action.cardId, action.applied.checkpointId)
+      }))
     case "ProposalEvent":
       return updateTurn(state, action.key, (turn) => ({
         ...turn,
@@ -698,4 +716,12 @@ export const latestPhotoCard = (state: Conversation): Option.Option<ChatCardId> 
     state
       .flatMap((entry) => (entry._tag === "Agent" ? entry.turn.cards : []))
       .findLast(({ card }) => card._tag === "PantryPhoto")?.id
+  )
+
+/** The chat's latest week from the chef, the only one that can still fill the plan. */
+export const latestWeekDraft = (state: Conversation): Option.Option<ChatCardId> =>
+  Option.fromUndefinedOr(
+    state
+      .flatMap((entry) => (entry._tag === "Agent" ? entry.turn.cards : []))
+      .findLast(({ card }) => card._tag === "WeekDraft")?.id
   )
