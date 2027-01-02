@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "fixed",
+    "ticks-after-a-change",
+    "Quick ticks on the shopping list are kept when someone else in your household has just changed it.",
+    "Швидкі позначки у списку покупок зберігаються, навіть якщо хтось із домогосподарства щойно його змінив."
+  ),
+  note(
+    "2027-01-02",
     "new",
     "cooking-live-pill",
     "Cooking goes on while you use the rest of the app: a small floating card shows your step and timer, and takes you back with one tap.",
