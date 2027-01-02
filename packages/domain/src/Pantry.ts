@@ -174,6 +174,13 @@ export class PantryAmountTooLarge extends Schema.TaggedError<PantryAmountTooLarg
   { httpApiStatus: 422 }
 ) {}
 
+/** Food was said to be made from a Recipe the Household does not have. */
+export class PantryRecipeNotFound extends Schema.TaggedError<PantryRecipeNotFound>()(
+  "PantryRecipeNotFound",
+  { recipeId: RecipeId },
+  { httpApiStatus: 404 }
+) {}
+
 /** The Pantry would hold more than `maxPantryItems`. */
 export class PantryFull extends Schema.TaggedError<PantryFull>()("PantryFull", {}, { httpApiStatus: 409 }) {}
 
@@ -183,6 +190,7 @@ export type PantryRefusal =
   | PantryUnitNotConvertible
   | PantryUnitMismatch
   | PantryAmountTooLarge
+  | PantryRecipeNotFound
   | PantryFull
 
 /** How sure a match is. Only a `clear` one changes an amount by itself; a `maybe` is a hint. */

@@ -12,6 +12,7 @@ import {
   PantryItem,
   PantryItemChange,
   PantryItemNotFound,
+  PantryRecipeNotFound,
   PantryUnitMismatch,
   PantryUnitNotConvertible
 } from "./Pantry.ts"
@@ -69,6 +70,7 @@ export class PantryGroup extends HttpApiGroup.make("pantry")
         PantryUnitNotConvertible,
         PantryUnitMismatch,
         PantryAmountTooLarge,
+        PantryRecipeNotFound,
         PantryFull
       ]
     }),

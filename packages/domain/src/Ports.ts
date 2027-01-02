@@ -15,6 +15,7 @@ import type { Dish } from "./DishSearch.ts"
 import type { FoodQuestion, RawEstimate } from "./FoodEstimates.ts"
 import type { FoodLookup, NamedLine } from "./Foods.ts"
 import type { Locale } from "./Locale.ts"
+import type { Reservation } from "./Meals.ts"
 import type { PantryItem } from "./Pantry.ts"
 import type { RecipeImage } from "./Photo.ts"
 import type { PhotoTarget } from "./PhotoRetry.ts"
@@ -474,6 +475,8 @@ export interface HouseholdSnapshot {
   readonly own: Option.Option<MemberPrivateData>
   /** Every PantryItem, by place and then name. */
   readonly pantry: readonly PantryItem[]
+  /** What the meals not yet eaten hold of the Pantry. */
+  readonly held: readonly Reservation[]
 }
 
 /** An I/O failure. It stays in memory: its cause is never sent over HTTP or MCP, or logged as is. */

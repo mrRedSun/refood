@@ -15,6 +15,7 @@ import {
 import { Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { readPantry } from "./Pantry.ts"
+import { readHolds } from "./Plans.ts"
 
 const ProfileRow = Schema.Struct({
   id: MemberId,
@@ -117,7 +118,12 @@ export const HouseholdContextSourceLive = Layer.effect(
         Effect.mapError(unavailable)
       )
 
-      return { notes, targets, members, own, pantry }
+      const held = yield* readHolds(viewer.householdId).pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.mapError(unavailable)
+      )
+
+      return { notes, targets, members, own, pantry, held }
     })
 
     return HouseholdContextSource.of({ load })

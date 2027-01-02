@@ -68,7 +68,8 @@ export const emptyHousehold: HouseholdSnapshot = {
   targets: [],
   members: [],
   own: Option.none(),
-  pantry: []
+  pantry: [],
+  held: []
 }
 
 // ---------------------------------------------------------------------------

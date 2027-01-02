@@ -12,6 +12,13 @@ export const FinishingSteps = Schema.Array(RecipeStep).check(Schema.isMinLength(
 
 const reheat = Schema.OptionFromNullOr(ShortText)
 
+/** Finishing steps use an ingredient their Recipe does not list. */
+export class UnknownIngredient extends Schema.TaggedError<UnknownIngredient>()(
+  "UnknownIngredient",
+  { ingredient: Schema.Int, ingredients: Schema.Int },
+  { httpApiStatus: 422 }
+) {}
+
 /**
  * A meal's state as a writer states it. The `uses` of finishing steps name ingredients of the
  * Recipe and their amounts for its own servings, as the Recipe's steps do.

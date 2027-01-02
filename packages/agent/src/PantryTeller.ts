@@ -296,13 +296,13 @@ export class PantryTeller extends Context.Service<
           })
 
         const tell = Effect.fn("PantryTeller.tell")(function* (viewer: ChatViewer, told: PantryTell) {
-          const { pantry } = yield* load(viewer)
+          const { pantry, held: reserved } = yield* load(viewer)
           const language = told.locale === "uk" ? "Ukrainian" : "English"
           const prompt = Prompt.make([
             { role: "system", content: tellInstructions },
             {
               role: "system",
-              content: `${pantryBlock(pantry)}\n\nThe Member's app is set to ${language}. Answer in the language they write in.`
+              content: `${pantryBlock(pantry, reserved)}\n\nThe Member's app is set to ${language}. Answer in the language they write in.`
             },
             { role: "user", content: told.text }
           ])

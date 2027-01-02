@@ -13,6 +13,7 @@ export interface PurgeReport {
   readonly checkpointsPurged: number
   readonly kitchenNotesPurged: number
   readonly pantryItemsPurged: number
+  readonly mealSlotsPurged: number
   readonly revisionsPurged: number
   readonly chatThreadsPurged: number
   readonly leftMembersCleared: number
@@ -28,8 +29,8 @@ export interface PurgeReport {
  * - After the undo window, a checkpoint's before and after states are purged, leaving what kind of
  *   aggregate changed, which one, who changed it and when.
  * - A KitchenNote deleted before the window keeps its tombstone without its text, a PantryItem
- *   without its name, and a Recipe deleted before the window keeps its revisions without content,
- *   macros or image. None is
+ *   without its name or what was said of it, a removed MealSlot without its state, and a Recipe
+ *   deleted before the window keeps its revisions without content, macros or image. None is
  *   purged while a checkpoint that can still be undone names it, since undoing that checkpoint
  *   brings the content back. A checkpoint closes after the delete, so its window ends later.
  * - A chat thread deleted before the window loses its messages and title.
@@ -77,9 +78,16 @@ export const purgeExpired = Effect.gen(function* () {
     RETURNING id
   `)
   const pantryItems = yield* step(sql`
-    UPDATE pantry_items SET name = NULL, purged_at = now()
+    UPDATE pantry_items SET name = NULL, home_made = NULL, purged_at = now()
     WHERE purged_at IS NULL AND deleted_at < ${window}
       AND NOT ${stillUndoable("PantryItem", sql`pantry_items.id`)}
+    RETURNING id
+  `)
+  // A removed slot's finishing steps or reheating note.
+  const mealSlots = yield* step(sql`
+    UPDATE meal_slots SET state = NULL
+    WHERE state IS NOT NULL AND deleted_at < ${window}
+      AND NOT ${stillUndoable("MealSlot", sql`meal_slots.id`)}
     RETURNING id
   `)
   const revisions = yield* step(sql`
@@ -135,6 +143,7 @@ export const purgeExpired = Effect.gen(function* () {
     checkpointsPurged: new Set(checkpoints.map((row) => row["checkpoint_id"])).size,
     kitchenNotesPurged: notes.length,
     pantryItemsPurged: pantryItems.length,
+    mealSlotsPurged: mealSlots.length,
     revisionsPurged: revisions.length,
     chatThreadsPurged: new Set(threads.map((row) => row["thread_id"])).size,
     leftMembersCleared: left,

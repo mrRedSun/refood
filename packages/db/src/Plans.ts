@@ -1,14 +1,31 @@
 import {
   AggregateVersion,
+  checkReservations,
   Eaters,
   everyone,
+  type Hold,
+  type HouseholdId,
   MealSlot,
   MealSlotId,
+  MealState,
+  type MealStateInput,
   MemberId,
   type IsoDate,
+  mixedOrigin,
+  type PantryRefusal,
+  putBack,
+  RecipeContent,
+  type RecipeOrigin,
+  type ReservationInput,
+  type ReservationRefusal,
+  Reservations,
   MondayDate,
   RecipeId,
+  RecipeRevisionId,
   type RevisionConflict,
+  takenBy,
+  uncooked,
+  UnknownIngredient,
   WeeklyPlan,
   WeeklyPlanId
 } from "@refood/domain"
@@ -16,7 +33,8 @@ import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { type AggregateSql, recordCreate, removeRow, restoreRow, updateState } from "./Aggregates.ts"
 import { AlreadyExists, NotFound } from "./Errors.ts"
-import { type ChangeContext, HouseholdScope } from "./Scope.ts"
+import { lockPantry, makePantryRepository, revivePantryItem } from "./Pantry.ts"
+import { ChangeContext, HouseholdScope } from "./Scope.ts"
 
 type Db = SqlClient.SqlClient | HouseholdScope
 
@@ -24,14 +42,20 @@ type Db = SqlClient.SqlClient | HouseholdScope
 const PlanState = Schema.Struct({ weekStart: MondayDate })
 type PlanState = typeof PlanState.Type
 
-/** What a MealSlot's checkpoint entries store. One stored before slots had Eaters is for everyone. */
+/**
+ * What a MealSlot's checkpoint entries store. One stored before slots had Eaters is for everyone,
+ * and one stored before slots had a state is uncooked, not eaten and holds nothing.
+ */
 export const SlotState = Schema.Struct({
   weeklyPlanId: WeeklyPlanId,
   day: MealSlot.fields.day,
   meal: MealSlot.fields.meal,
   recipeId: MealSlot.fields.recipeId,
   servings: MealSlot.fields.servings,
-  eatenBy: Eaters.pipe(Schema.withDecodingDefaultKey(Effect.succeed(everyone)))
+  eatenBy: Eaters.pipe(Schema.withDecodingDefaultKey(Effect.succeed(everyone))),
+  state: MealState.pipe(Schema.withDecodingDefaultKey(Effect.succeed(uncooked))),
+  eaten: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  reserved: Reservations.pipe(Schema.withDecodingDefaultKey(Effect.succeed([])))
 })
 export type SlotState = typeof SlotState.Type
 
@@ -41,6 +65,13 @@ const eatersColumn = (eaters: Eaters): string | null =>
 
 const eatersOf = (column: readonly string[] | null): Eaters =>
   column === null ? everyone : Eaters.cases.Members.make({ memberIds: column.map((id) => MemberId.make(id)) })
+
+/** The `state` column: null for an uncooked slot. */
+const stateColumn = (state: MealState): string | null =>
+  state._tag === "Uncooked" ? null : JSON.stringify(Schema.encodeSync(MealState)(state))
+
+const reservedColumn = (reserved: typeof Reservations.Type): string =>
+  JSON.stringify(Schema.encodeSync(Reservations)(reserved))
 
 const lockedRow = (row: { version: number; deleted: boolean } | undefined) =>
   Option.map(Option.fromNullishOr(row), (value) => ({
@@ -105,8 +136,12 @@ const slotSql: AggregateSql<SlotState, Db> = {
       recipe_id: string | null
       servings: number
       eaten_by: readonly string[] | null
+      state: unknown
+      eaten: boolean
+      reserved: unknown
     }>`
-      SELECT s.weekly_plan_id, s.day, s.meal, s.recipe_id, s.servings, s.eaten_by::text[] AS eaten_by
+      SELECT s.weekly_plan_id, s.day, s.meal, s.recipe_id, s.servings, s.eaten_by::text[] AS eaten_by,
+        s.state, s.eaten, s.reserved
       FROM meal_slots s JOIN weekly_plans p ON p.id = s.weekly_plan_id
       WHERE s.id = ${id} AND p.household_id = ${scope.householdId}
     `
@@ -116,7 +151,10 @@ const slotSql: AggregateSql<SlotState, Db> = {
       meal: row.meal,
       recipeId: row.recipe_id,
       servings: row.servings,
-      eatenBy: eatersOf(row.eaten_by)
+      eatenBy: eatersOf(row.eaten_by),
+      state: row.state ?? { _tag: "Uncooked" },
+      eaten: row.eaten,
+      reserved: row.reserved
     }))
   }),
   write: Effect.fnUntraced(function* (id, state, version, deleted) {
@@ -125,7 +163,8 @@ const slotSql: AggregateSql<SlotState, Db> = {
     yield* sql`
       UPDATE meal_slots s SET day = ${state.day}, meal = ${state.meal},
         recipe_id = ${Option.getOrNull(state.recipeId)}, servings = ${state.servings},
-        eaten_by = ${eatersColumn(state.eatenBy)}::uuid[], version = ${version},
+        eaten_by = ${eatersColumn(state.eatenBy)}::uuid[], state = ${stateColumn(state.state)}::jsonb,
+        eaten = ${state.eaten}, reserved = ${reservedColumn(state.reserved)}::jsonb, version = ${version},
         deleted_at = CASE WHEN ${deleted} THEN coalesce(s.deleted_at, now()) ELSE NULL END
       FROM weekly_plans p
       WHERE s.id = ${id} AND p.id = s.weekly_plan_id AND p.household_id = ${scope.householdId}
@@ -151,6 +190,38 @@ export interface SlotInput {
   readonly eatenBy?: Eaters | undefined
 }
 
+/** What a caller says of how far a slot's meal has come; a part left out stays as it was. */
+export interface SlotProgress {
+  readonly state?: MealStateInput | undefined
+  /** Eating takes the reserved food out of the Pantry; saying it was not eaten puts it back. */
+  readonly eaten?: boolean | undefined
+  readonly reserved?: readonly ReservationInput[] | undefined
+}
+
+export type ProgressRefusal =
+  | NotFound
+  | RevisionConflict
+  | UnknownIngredient
+  | ReservationRefusal
+  | PantryRefusal
+
+/** The reservations of every meal not yet eaten, in a Household's live plans. */
+export const readHolds = Effect.fnUntraced(function* (householdId: HouseholdId) {
+  const sql = yield* SqlClient.SqlClient
+  const rows = yield* sql<{ id: string; reserved: unknown }>`
+    SELECT s.id, s.reserved FROM meal_slots s JOIN weekly_plans p ON p.id = s.weekly_plan_id
+    WHERE p.household_id = ${householdId} AND p.deleted_at IS NULL AND s.deleted_at IS NULL
+      AND NOT s.eaten AND s.reserved <> '[]'
+    ORDER BY p.week_start, s.day, s.id
+  `
+  const slots = yield* Effect.forEach(rows, (row) =>
+    Effect.map(Schema.decodeUnknownEffect(Reservations)(row.reserved), (reserved) =>
+      reserved.map((reservation): Hold => ({ ...reservation, slotId: MealSlotId.make(row.id) }))
+    )
+  )
+  return slots.flat()
+})
+
 /** A WeeklyPlan with its live MealSlots, by day and then by meal. */
 export interface PlanWithSlots {
   readonly plan: WeeklyPlan
@@ -159,7 +230,9 @@ export interface PlanWithSlots {
 
 /**
  * The Household's WeeklyPlans and their MealSlots. A Household has at most one live plan per week.
- * A slot may name only a live Recipe and live Members of the same Household.
+ * A slot may name only a live Recipe and live Members of the same Household, and hold only food of
+ * that Household's Pantry. A slot given another Recipe starts over: uncooked, not eaten, holding
+ * nothing.
  */
 export class PlanRepository extends Context.Service<
   PlanRepository,
@@ -181,11 +254,22 @@ export class PlanRepository extends Context.Service<
       id: MealSlotId,
       expected: AggregateVersion
     ) => Effect.Effect<void, NotFound | RevisionConflict, ChangeContext>
+    /** Changes a slot's state, whether it was eaten and what it holds, with the Pantry, all or nothing. */
+    readonly setProgress: (
+      id: MealSlotId,
+      expected: AggregateVersion,
+      progress: SlotProgress
+    ) => Effect.Effect<MealSlot, ProgressRefusal, ChangeContext>
+    /** What the meals not yet eaten hold of the Pantry. */
+    readonly holds: Effect.Effect<readonly Hold[]>
   }
 >()("@refood/db/PlanRepository") {}
 
 const decodePlan = Schema.decodeUnknownEffect(WeeklyPlan)
 const decodeSlots = Schema.decodeUnknownEffect(Schema.Array(MealSlot))
+
+const sameRecipe = (left: Option.Option<RecipeId>, right: Option.Option<RecipeId>): boolean =>
+  Option.getOrNull(left) === Option.getOrNull(right)
 
 /** A `PlanRepository` for the `HouseholdScope` in context, which it captures. */
 export const makePlanRepository = Effect.gen(function* () {
@@ -199,11 +283,13 @@ export const makePlanRepository = Effect.gen(function* () {
       Effect.provideService(SqlClient.SqlClient, sql)
     )
 
+  const pantry = yield* makePantryRepository
+
   const planColumns = sql`id, household_id AS "householdId", to_char(week_start, 'YYYY-MM-DD') AS "weekStart", version`
   const slotColumns = sql`s.id, s.weekly_plan_id AS "weeklyPlanId", s.day, s.meal, s.recipe_id AS "recipeId", s.servings,
     CASE WHEN s.eaten_by IS NULL THEN jsonb_build_object('_tag', 'Everyone')
       ELSE jsonb_build_object('_tag', 'Members', 'memberIds', to_jsonb(s.eaten_by::text[])) END AS "eatenBy",
-    s.version`
+    coalesce(s.state, '{"_tag": "Uncooked"}'::jsonb) AS state, s.eaten, s.reserved, s.version`
 
   const readSlots = (planId: string) =>
     Effect.flatMap(
@@ -349,7 +435,15 @@ export const makePlanRepository = Effect.gen(function* () {
               meal: input.meal,
               recipeId: Option.getOrNull(input.recipeId),
               servings: input.servings,
-              eatenBy: Schema.encodeSync(Eaters)(input.eatenBy ?? current.eatenBy)
+              eatenBy: Schema.encodeSync(Eaters)(input.eatenBy ?? current.eatenBy),
+              // Another dish starts over, which releases what the slot held.
+              ...(sameRecipe(current.recipeId, input.recipeId)
+                ? {
+                    state: Schema.encodeSync(MealState)(current.state),
+                    eaten: current.eaten,
+                    reserved: Schema.encodeSync(Reservations)(current.reserved)
+                  }
+                : {})
             })
             yield* checkReferences(current.weeklyPlanId, state.recipeId, state.eatenBy)
             yield* updateState(slotSql, id, expected, state)
@@ -372,7 +466,112 @@ export const makePlanRepository = Effect.gen(function* () {
     )
   )
 
-  return PlanRepository.of({ forWeek, create, remove, addSlot, updateSlot, removeSlot })
+  /** A state as it is kept: with who wrote its words, and the revision finishing steps are for. */
+  const stamped = Effect.fnUntraced(function* (
+    input: MealStateInput,
+    recipeId: Option.Option<RecipeId>,
+    writer: RecipeOrigin
+  ) {
+    switch (input._tag) {
+      case "Uncooked":
+        return uncooked
+      case "Cooked":
+        return MealState.cases.Cooked.make({ reheat: input.reheat, origin: mixedOrigin(writer) })
+      case "Prepped": {
+        // Finishing steps say what is left of a Recipe, so there must be one.
+        const rows = Option.isNone(recipeId)
+          ? []
+          : yield* sql<{ revision_id: string; content: unknown }>`
+              SELECT v.id AS revision_id, v.content
+              FROM recipes r JOIN recipe_revisions v ON v.id = r.current_revision_id
+              WHERE r.id = ${recipeId.value} AND r.household_id = ${scope.householdId} AND r.deleted_at IS NULL
+              FOR SHARE OF r
+            `
+        const row = yield* Effect.fromOption(Option.fromNullishOr(rows[0]), () => new NotFound({ kind: "Recipe" }))
+        const { ingredients } = yield* Schema.decodeUnknownEffect(RecipeContent)(row.content)
+        const unknown = input.steps
+          .flatMap((step) => step.uses ?? [])
+          .find((use) => use.ingredient >= ingredients.length)
+        if (unknown !== undefined) {
+          yield* Effect.fail(
+            new UnknownIngredient({ ingredient: unknown.ingredient, ingredients: ingredients.length })
+          )
+        }
+        return MealState.cases.Prepped.make({
+          steps: input.steps,
+          revisionId: RecipeRevisionId.make(row.revision_id),
+          origin: writer
+        })
+      }
+    }
+  })
+
+  /** Applies changes the caller made of items read under the Pantry's lock. */
+  const changePantry = (changes: Parameters<typeof pantry.apply>[0]) =>
+    changes.length === 0 ? Effect.void : Effect.asVoid(pantry.apply(changes))
+
+  const setProgress = Effect.fn("PlanRepository.setProgress")(
+    (id: MealSlotId, expected: AggregateVersion, progress: SlotProgress) =>
+      run(
+        sql.withTransaction(
+          Effect.gen(function* () {
+            // The slot is locked before the Pantry, the order undo takes them in.
+            yield* slotSql.lock(id)
+            const current = yield* readSlot(id)
+            yield* checkReferences(current.weeklyPlanId, Option.none())
+            if (current.version !== expected) {
+              yield* Effect.fail(new RevisionConflict({ kind: "MealSlot", current: current.version }))
+            }
+            const { origin } = yield* ChangeContext
+            const state =
+              progress.state === undefined
+                ? current.state
+                : yield* stamped(progress.state, current.recipeId, origin)
+            const eaten = progress.eaten ?? current.eaten
+            let reserved = progress.reserved === undefined ? current.reserved : []
+            // What a meal took goes back before it is counted anew.
+            const returns = current.eaten && (!eaten || progress.reserved !== undefined)
+            const takes = eaten && (!current.eaten || progress.reserved !== undefined)
+            if (returns || takes || progress.reserved !== undefined) {
+              yield* lockPantry
+            }
+            if (returns) {
+              const { changes, gone } = putBack(current.reserved, yield* pantry.list)
+              yield* changePantry(changes)
+              yield* Effect.forEach(gone, (food) => revivePantryItem(food.pantryItemId, food.amount), {
+                concurrency: 1,
+                discard: true
+              })
+            }
+            if (progress.reserved !== undefined) {
+              const others = (yield* readHolds(scope.householdId)).filter((hold) => hold.slotId !== id)
+              reserved = yield* Effect.fromResult(checkReservations(progress.reserved, yield* pantry.list, others))
+            }
+            if (takes) {
+              const { took, changes } = takenBy(reserved, yield* pantry.list)
+              yield* changePantry(changes)
+              reserved = took
+            }
+            yield* updateState(slotSql, id, expected, {
+              weeklyPlanId: current.weeklyPlanId,
+              day: current.day,
+              meal: current.meal,
+              recipeId: current.recipeId,
+              servings: current.servings,
+              eatenBy: current.eatenBy,
+              state,
+              eaten,
+              reserved
+            })
+            return yield* Effect.orDie(readSlot(id))
+          })
+        )
+      )
+  )
+
+  const holds = run(readHolds(scope.householdId)).pipe(Effect.withSpan("PlanRepository.holds"))
+
+  return PlanRepository.of({ forWeek, create, remove, addSlot, updateSlot, removeSlot, setProgress, holds })
 })
 
 export const PlanRepositoryLive = Layer.effect(PlanRepository, makePlanRepository)

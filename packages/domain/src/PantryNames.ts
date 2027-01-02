@@ -5,15 +5,17 @@ import {
   PantryChange as Change,
   type PantryItem,
   type PantryItemChange,
+  type PantryItemId,
   PantryName,
   pantryNameKey,
   PantryPlace,
-  type PantryStock,
+  PantryStock,
   PantryStockInput,
   PantryUsed,
   StapleLevel
 } from "./Pantry.ts"
 import { clipText } from "./Text.ts"
+import type { Reservation } from "./Meals.ts"
 import { roundedAmount, toKitchenAmount } from "./Measure.ts"
 import { Amount, dimensionOf, PositiveQuantity } from "./Quantity.ts"
 
@@ -304,8 +306,28 @@ export const mergePantryChanges = (changes: readonly PantryItemChange[]): readon
 export const pantryStockText = (stock: PantryStock): string =>
   stock._tag === "Staple" ? stock.level : `${String(stock.amount.quantity)} ${stock.amount.unit}`
 
-/** An item as a model reads it. */
-export const pantryLineText = (item: Pick<PantryItem, "name" | "stock">) => ({
-  name: clipText(item.name, 80, { measure: "graphemes", ellipsis: "…" }),
-  has: pantryStockText(item.stock)
-})
+/** How much of an item the meals not yet eaten hold, or none when they hold nothing of it. */
+export const reservedText = (itemId: PantryItemId, held: readonly Reservation[]): string | undefined => {
+  const ofItem = held.filter((reservation) => reservation.pantryItemId === itemId)
+  const [first] = ofItem
+  return first === undefined
+    ? undefined
+    : pantryStockText(
+        PantryStock.cases.Measured.make({
+          amount: {
+            quantity: PositiveQuantity.make(ofItem.reduce((sum, { amount }) => sum + amount.quantity, 0)),
+            unit: first.amount.unit
+          }
+        })
+      )
+}
+
+/** An item as a model reads it: `reserved` is the part of `has` that is set aside for planned meals. */
+export const pantryLineText = (item: Pick<PantryItem, "id" | "name" | "stock">, held: readonly Reservation[] = []) => {
+  const reserved = reservedText(item.id, held)
+  return {
+    name: clipText(item.name, 80, { measure: "graphemes", ellipsis: "…" }),
+    has: pantryStockText(item.stock),
+    ...(reserved === undefined ? {} : { reserved })
+  }
+}
