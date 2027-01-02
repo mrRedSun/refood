@@ -1,6 +1,7 @@
 import {
   Amount,
   type Locale,
+  PantryAmount,
   type PantryChange,
   pantryScaled,
   type PantryItem,
@@ -30,7 +31,7 @@ export interface Draft {
   readonly level: StapleLevel
 }
 
-const typedQuantity = (locale: Locale, value: number): string =>
+export const typedQuantity = (locale: Locale, value: number): string =>
   new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: 6 }).format(value)
 
 export const emptyDraft = (place: PantryPlace | undefined): Draft => ({
@@ -67,13 +68,27 @@ export const placeOf = (draft: Draft, pantry: readonly PantryItem[]): PantryPlac
 }
 
 const decodeAmount = Schema.decodeUnknownOption(Amount)
+const decodePantryAmount = Schema.decodeUnknownOption(PantryAmount)
 const decodeName = Schema.decodeUnknownOption(PantryName)
+
+const parsed = (quantity: string): number => Number(quantity.trim().replace(",", "."))
+
+/** A typed amount in the units the Pantry keeps, to thousandths; none when it is no amount. */
+export const typedAmount = (quantity: string, unit: FormUnit): Option.Option<PantryAmount> => {
+  const scale = unit === "kg" || unit === "l" ? 1000 : 1
+  return decodePantryAmount({
+    quantity: Math.round(parsed(quantity) * scale * 1000) / 1000,
+    unit: unit === "kg" ? "g" : unit === "l" ? "ml" : unit
+  })
+}
 
 /** The stock typed, with a comma or a point; none when the amount is no amount. */
 const stockFrom = (draft: Draft): Option.Option<PantryStockInput> => {
   if (draft.kind === "staple") return Option.some({ _tag: "Staple", level: draft.level })
-  const quantity = Number(draft.quantity.trim().replace(",", "."))
-  return Option.map(decodeAmount({ quantity, unit: draft.unit }), (amount) => ({ _tag: "Measured", amount }))
+  return Option.map(decodeAmount({ quantity: parsed(draft.quantity), unit: draft.unit }), (amount) => ({
+    _tag: "Measured",
+    amount
+  }))
 }
 
 /** The stock as the Pantry keeps it, to tell whether it was changed. */

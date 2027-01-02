@@ -1,6 +1,8 @@
 import { Effect, Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
-import { AgentEvent, ProposedAction, ModelFailure, TurnRefusal } from "./AgentEvent.ts"
+import { AgentEvent, PantryPhotoApplied, ProposedAction, ModelFailure, TurnRefusal } from "./AgentEvent.ts"
+import { PantryFull } from "./Pantry.ts"
+import { PantryPhotoApplyRequest, PantryPhotoNotFound, PantryPhotoStale, PantryPhotoSuperseded } from "./PantryPhoto.ts"
 import {
   HouseholdRequired,
   ImageTooLarge,
@@ -162,6 +164,14 @@ export class ChatGroup extends HttpApiGroup.make("chat")
       params: { cardId: ChatCardId },
       success: SavedSuggestion,
       error: [HouseholdRequired, SuggestionNotFound]
+    }),
+    // Writes what the Member ticked on a photo's card into the Pantry, as one AgentCheckpoint. Tapped
+    // again, it writes nothing and answers with what was written; after its Undo, it writes anew.
+    HttpApiEndpoint.post("applyPantryPhoto", "/cards/:cardId/pantry", {
+      params: { cardId: ChatCardId },
+      payload: PantryPhotoApplyRequest,
+      success: PantryPhotoApplied,
+      error: [HouseholdRequired, PantryPhotoNotFound, PantryPhotoSuperseded, PantryPhotoStale, PantryFull]
     }),
     // The photo of a product of a proposed cart change, as refood's own copy: the app's
     // Content-Security-Policy lets a browser load nothing from Silpo.

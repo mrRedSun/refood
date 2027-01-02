@@ -280,7 +280,7 @@ describe("a thread read back", () => {
   })
 
   it("gives a suggestion's own save its Undo, and leaves the chef's save to the turn", () => {
-    expect(turns[0]?.saves).toEqual([
+    expect(turns[0]?.cardWrites).toEqual([
       { cardId: ownSave, recorded: { checkpointId: saveCheckpoint, undo: { _tag: "Undone", cart: Option.none() } } }
     ])
     expect(turns[0]?.chefSaved).toEqual([chefSave])

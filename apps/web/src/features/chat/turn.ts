@@ -7,6 +7,7 @@ import {
   type ChatHistoryMessage,
   type ChatMessage,
   type ImportJobId,
+  type PantryPhotoApplied,
   type ProposedAction,
   type RecipeId,
   type DishChange,
@@ -66,6 +67,11 @@ export interface Proposal {
   readonly importJob: Option.Option<ImportJobId>
 }
 
+export interface CardWrite {
+  readonly cardId: ChatCardId
+  readonly recorded: Recorded
+}
+
 export interface Writing {
   readonly id: ChatCardId
   readonly title: string
@@ -83,8 +89,8 @@ export interface AgentTurn {
   readonly writing: readonly Writing[]
   /** In the order first shown; a card shown again under its id replaces itself. */
   readonly cards: readonly ChatCard[]
-  /** The suggestions saved from this reply's cards, each with its own Undo. */
-  readonly saves: readonly { readonly cardId: ChatCardId; readonly recorded: Recorded }[]
+  /** The cards of this reply whose own tap wrote something, a save or a photo's changes, each with its Undo. */
+  readonly cardWrites: readonly CardWrite[]
   readonly proposals: readonly Proposal[]
   /** The suggestions the chef saved in this reply's own checkpoint, from this reply or an earlier one. */
   readonly chefSaved: readonly ChatCardId[]
@@ -118,7 +124,7 @@ const emptyReply: Omit<AgentTurn, "status"> = {
   writing: [],
   cards: [],
   shownBy: {},
-  saves: [],
+  cardWrites: [],
   proposals: [],
   chefSaved: [],
   recorded: Option.none(),
@@ -159,6 +165,13 @@ export type ConversationAction =
       readonly cardId: ChatCardId
       readonly recipeId: RecipeId
       readonly checkpointId: Option.Option<AgentCheckpointId>
+    }
+  /** What a photo's card showed was written from it. */
+  | {
+      readonly _tag: "CardApplied"
+      readonly key: number
+      readonly cardId: ChatCardId
+      readonly applied: PantryPhotoApplied
     }
   | {
       readonly _tag: "ProposalEvent"
@@ -206,7 +219,7 @@ const savedAs = (cards: readonly ChatCard[], cardId: ChatCardId, recipeId: Optio
   )
 
 /** Tools that only read, so they leave nothing to list as changed. */
-const readOnlyTool = /^(get_|list_|search_|find_|translate_|suggest_|silpo_get|silpo_search|silpo_compare)/u
+const readOnlyTool = /^(get_|list_|search_|find_|translate_|suggest_|propose_|silpo_get|silpo_search|silpo_compare)/u
 
 /** How much a tool says of what happened to a card it showed: a photo says less than other writes. */
 const weight = (tool: string): number => {
@@ -363,6 +376,12 @@ const markedEverywhere = (state: Conversation, cardId: ChatCardId, recipeId: Opt
       : entry
   )
 
+/** The card's write, in place of an earlier one of the same card. */
+const written = (writes: readonly CardWrite[], cardId: ChatCardId, checkpointId: AgentCheckpointId) => [
+  ...writes.filter((write) => write.cardId !== cardId),
+  { cardId, recorded: { checkpointId, undo: readyToUndo } }
+]
+
 const decodeSaveInput = Schema.decodeUnknownOption(Schema.Struct({ cardId: ChatCardId }))
 
 /** The cards whose save by the chef this checkpoint of the reply's holds. */
@@ -452,6 +471,7 @@ const loaded = (messages: readonly ChatHistoryMessage[]): Conversation => {
       const call = message.changes.find((change) => change.of._tag === "Applied" && change.of.cardId === id)
       return call === undefined ? [] : [appliedBefore(card.action, id, card.cart, call)]
     })
+    const photoCards = new Set(message.cards.flatMap(({ card, id }) => (card._tag === "PantryPhoto" ? [id] : [])))
     return {
       _tag: "Agent",
       key,
@@ -460,8 +480,9 @@ const loaded = (messages: readonly ChatHistoryMessage[]): Conversation => {
         text: message.text,
         cards: message.cards,
         proposals,
-        saves: message.changes.flatMap((change) =>
-          change.of._tag === "Save" && ownSave(change)
+        cardWrites: message.changes.flatMap((change) =>
+          (change.of._tag === "Save" && ownSave(change)) ||
+          (change.of._tag === "Applied" && photoCards.has(change.of.cardId))
             ? [{ cardId: change.of.cardId, recorded: recordedOf(change) }]
             : []
         ),
@@ -527,14 +548,14 @@ const reduced = (state: Conversation, action: ConversationAction): Conversation 
         ...turn,
         cards:
           action.undo._tag === "Undone"
-            ? turn.saves
-                .filter((save) => save.recorded.checkpointId === action.checkpointId)
-                .reduce((cards, save) => savedAs(cards, save.cardId, Option.none()), turn.cards)
+            ? turn.cardWrites
+                .filter((write) => write.recorded.checkpointId === action.checkpointId)
+                .reduce((cards, write) => savedAs(cards, write.cardId, Option.none()), turn.cards)
             : turn.cards,
-        saves: turn.saves.map((save) =>
-          save.recorded.checkpointId === action.checkpointId
-            ? { ...save, recorded: { ...save.recorded, undo: action.undo } }
-            : save
+        cardWrites: turn.cardWrites.map((write) =>
+          write.recorded.checkpointId === action.checkpointId
+            ? { ...write, recorded: { ...write.recorded, undo: action.undo } }
+            : write
         ),
         recorded: withUndo(turn.recorded, action.checkpointId, action.undo),
         proposals: turn.proposals.map((proposal) => ({
@@ -546,15 +567,20 @@ const reduced = (state: Conversation, action: ConversationAction): Conversation 
       return updateTurn(state, action.key, (turn) => ({
         ...turn,
         cards: savedAs(turn.cards, action.cardId, Option.some(action.recipeId)),
-        saves: [
-          ...turn.saves.filter((save) => save.cardId !== action.cardId),
-          ...Option.toArray(
-            Option.map(action.checkpointId, (checkpointId) => ({
-              cardId: action.cardId,
-              recorded: { checkpointId, undo: readyToUndo }
-            }))
-          )
-        ]
+        cardWrites: Option.match(action.checkpointId, {
+          onNone: () => turn.cardWrites.filter((write) => write.cardId !== action.cardId),
+          onSome: (checkpointId) => written(turn.cardWrites, action.cardId, checkpointId)
+        })
+      }))
+    case "CardApplied":
+      return updateTurn(state, action.key, (turn) => ({
+        ...turn,
+        cards: turn.cards.map((old) =>
+          old.id === action.cardId && old.card._tag === "PantryPhoto"
+            ? { id: old.id, card: { ...old.card, applied: Option.some(action.applied) } }
+            : old
+        ),
+        cardWrites: written(turn.cardWrites, action.cardId, action.applied.checkpointId)
       }))
     case "ProposalEvent":
       return updateTurn(state, action.key, (turn) => ({
@@ -586,3 +612,11 @@ export const changedWithoutCard = (turn: AgentTurn): readonly string[] => {
     .map((run) => run.tool)
     .filter((tool) => !readOnlyTool.test(tool) && !carded.test(tool))
 }
+
+/** The conversation's newest card of what a photo showed, which stands in front of the older ones. */
+export const latestPhotoCard = (state: Conversation): Option.Option<ChatCardId> =>
+  Option.fromUndefinedOr(
+    state
+      .flatMap((entry) => (entry._tag === "Agent" ? entry.turn.cards : []))
+      .findLast(({ card }) => card._tag === "PantryPhoto")?.id
+  )

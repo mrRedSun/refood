@@ -9,6 +9,12 @@ import type {
   ChatThreadNotFound,
   HouseholdRequired,
   Locale,
+  PantryFull,
+  PantryPhotoApplied,
+  PantryPhotoApplyRequest,
+  PantryPhotoNotFound,
+  PantryPhotoStale,
+  PantryPhotoSuperseded,
   ProposedAction,
   SavedSuggestion,
   SignInRequired,
@@ -48,6 +54,14 @@ export interface ChatApiShape {
   readonly apply: (action: ProposedAction, cardId: Option.Option<ChatCardId>) => TurnStream
   /** Saves a suggested Recipe as its card showed it, once however often it is asked. */
   readonly saveSuggestion: (cardId: ChatCardId) => Effect.Effect<SavedSuggestion, Common | SuggestionNotFound>
+  /** Writes what is ticked on a photo's card, once however often it is asked. */
+  readonly applyPantryPhoto: (
+    cardId: ChatCardId,
+    request: PantryPhotoApplyRequest
+  ) => Effect.Effect<
+    PantryPhotoApplied,
+    Common | PantryPhotoNotFound | PantryPhotoSuperseded | PantryPhotoStale | PantryFull
+  >
 }
 
 /** `ChatApiShape` over the derived `RefoodApi` client. */
@@ -81,6 +95,10 @@ export const chatApi = (client: HttpApiClient.Client<typeof ChatGroup>): ChatApi
         .turn({ params: { id }, payload: { message, locale, ...(photos.length === 0 ? {} : { photos }) } })
         .pipe(Effect.catchTags(requestFailures))
     ),
+  applyPantryPhoto: (cardId, request) =>
+    client.chat
+      .applyPantryPhoto({ params: { cardId }, payload: request })
+      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   saveSuggestion: (cardId) =>
     client.chat
       .saveSuggestion({ params: { cardId } })

@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "new",
+    "pantry-from-photo",
+    "Send the chef a photo of your fridge, shopping or receipt, check what would change in the Pantry, and apply it with one tap.",
+    "Надішліть шефу фото холодильника, покупок чи чека: перевірте, що зміниться в коморі, і застосуйте одним дотиком."
+  ),
+  note(
+    "2027-01-02",
+    "new",
     "chef-model",
     "If you run the server, pick the chef's Claude model and how hard it thinks, under Chef in Profile.",
     "Якщо сервер ваш, виберіть у профілі в розділі «Шеф» модель Claude і наскільки ретельно вона думає."

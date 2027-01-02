@@ -53,11 +53,13 @@ const kinds: Readonly<Record<string, ToolKind>> = {
   silpo_sync_cart: "cartWrite",
   update_kitchen_notes: "notes",
   get_pantry: "pantryRead",
+  propose_pantry_update: "pantryRead",
   update_pantry: "pantryWrite"
 }
 
-/** Whether a tool writes a new Recipe, which the chat shows as its card and not as a chip. */
-export const writesRecipe = (tool: string): boolean => tool === "suggest_recipe" || tool === "create_recipe"
+/** Whether the card a tool shows says all there is to say of it, so no chip repeats it. */
+export const shownByItsCard = (tool: string): boolean =>
+  tool === "suggest_recipe" || tool === "create_recipe" || tool === "propose_pantry_update"
 
 export const toolKind = (tool: string): ToolKind => kinds[tool] ?? "other"
 

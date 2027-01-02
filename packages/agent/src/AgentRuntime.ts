@@ -86,6 +86,13 @@ import {
 import { awaitsTap } from "./Taps.ts"
 import { stoppedWords } from "./TurnBudget.ts"
 import {
+  proposalRefusals,
+  proposalShown,
+  proposePantryTool,
+  proposePantryToolName,
+  readPantryProposal
+} from "./PantryPhotoTool.ts"
+import {
   dishFrom,
   linkedSave,
   readSuggestion,
@@ -275,7 +282,8 @@ const noteAllowed = (input: Schema.Json, message: string): boolean =>
 export const toolkitOf = (definitions: readonly ToolDefinition[]): Toolkit.WithHandler<ModelTools> => ({
   tools: {
     ...Object.fromEntries(definitions.map((tool) => [tool.name, modelTool(tool)])),
-    [suggestToolName]: suggestTool
+    [suggestToolName]: suggestTool,
+    [proposePantryToolName]: proposePantryTool
   },
   handle: () => Effect.die(new Error("The agent loop resolves tool calls itself"))
 })
@@ -312,7 +320,7 @@ export class AgentRuntime extends Context.Service<
         const chatPhotos = yield* ChatPhotoFiles
         const offered = tools.definitions.filter((tool) => tool.offeredTo !== "outside")
         const byName = new Map(offered.map((tool) => [tool.name, tool]))
-        /** The same tools for either engine: refood's own, and the chat's suggestion. */
+        /** The same tools for either engine: refood's own, and the two that only the chat has. */
         const claudeTools: readonly ClaudeTool[] = [
           ...offered.map(({ chatDescription, inputSchema, name, readOnly }) => ({
             name,
@@ -324,6 +332,12 @@ export class AgentRuntime extends Context.Service<
             name: suggestToolName,
             description: suggestTool.description ?? suggestToolName,
             inputSchema: { ...Tool.getJsonSchema(suggestTool) },
+            readOnly: false
+          },
+          {
+            name: proposePantryToolName,
+            description: proposePantryTool.description ?? proposePantryToolName,
+            inputSchema: { ...Tool.getJsonSchema(proposePantryTool) },
             readOnly: false
           }
         ]
@@ -544,6 +558,20 @@ export class AgentRuntime extends Context.Service<
                   })
               })
 
+            /** Shows what photos of food would change in the Pantry, as a card. Nothing is written. */
+            const proposePantry = (input: unknown) =>
+              Effect.gen(function* () {
+                // Without a photo there is nothing to have read, and the words go to `update_pantry`.
+                const read = assembled.photos === "none" ? Result.fail("noPhoto" as const) : readPantryProposal(input)
+                if (Result.isFailure(read)) {
+                  yield* Effect.logInfo("A Pantry proposal was refused", { reason: read.failure })
+                  return { outcome: "refused", result: proposalRefusals[read.failure] } as const
+                }
+                state.cards.acted()
+                yield* show(ToolCard.cases.PantryPhoto.make({ proposal: read.success, applied: Option.none() }))
+                return { outcome: "succeeded", result: proposalShown } as const
+              })
+
             const proposed = new Set<string>()
             /** A change proposed twice in one turn gets one button. */
             const emitOnce: Emit = (event) => {
@@ -607,6 +635,9 @@ export class AgentRuntime extends Context.Service<
                   const answered = early.get(call.id) ?? (yield* suggest(call.id, call.params, alreadyAnswered))
                   correcting ||= answered.refusedByChecks
                   return answered
+                }
+                if (call.name === proposePantryToolName) {
+                  return yield* proposePantry(call.params)
                 }
                 const tool = byName.get(call.name)
                 if (tool === undefined) {

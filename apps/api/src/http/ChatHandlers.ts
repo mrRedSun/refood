@@ -1,5 +1,11 @@
 import { AgentRuntime, AskChef, TurnLimiter, withinTurnLimits } from "@refood/agent"
-import { ChatPhotoRepository, ChatThreadRepository, type HouseholdScope, SuggestionStore } from "@refood/db"
+import {
+  ChatPhotoRepository,
+  ChatThreadRepository,
+  type HouseholdScope,
+  PantryPhotoStore,
+  SuggestionStore
+} from "@refood/db"
 import {
   AgentEvent,
   type ChatHistoryMessage,
@@ -51,6 +57,7 @@ export const ChatHandlers = HttpApiBuilder.group(
     const recipes = yield* RecipeAccess
     const context = yield* HouseholdContextSource
     const suggestions = yield* SuggestionStore
+    const pantryPhotos = yield* PantryPhotoStore
     const photos = { store: yield* MediaStore, records: yield* ChatPhotoRepository }
     const { maxImageBytes } = (yield* ApiSettings).media
     const data = yield* HouseholdData
@@ -188,6 +195,9 @@ export const ChatHandlers = HttpApiBuilder.group(
           const saved = yield* suggestions.save(yield* viewer, params.cardId)
           return { recipe: view(saved.recipe), checkpointId: saved.checkpointId }
         })
+      )
+      .handle("applyPantryPhoto", ({ params, payload }) =>
+        Effect.flatMap(viewer, (scope) => pantryPhotos.apply(scope, params.cardId, payload))
       )
       .handle("chef", ({ payload }) =>
         Effect.flatMap(viewer, (scope) =>
