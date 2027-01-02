@@ -10,7 +10,7 @@ import { useI18n } from "../../i18n/I18n.tsx"
 import { usePantryStore } from "../pantry/PantryStore.tsx"
 import { useChangeNotice } from "../undo/useChangeNotice.ts"
 import type { Target } from "./SlotSheet.tsx"
-import { addWeeks } from "./week.ts"
+import { addWeeks } from "./model/week.ts"
 
 export interface BatchControl {
   readonly open: boolean

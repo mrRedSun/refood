@@ -4,7 +4,7 @@ import { useRemote } from "../../api/useRemote.ts"
 import { withApi } from "../../api/WebApi.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { recipeCalls } from "../recipes/api/RecipeApi.ts"
-import { addWeeks, weekOf } from "../plan/week.ts"
+import { addWeeks, weekOf } from "../plan/model/week.ts"
 import type { PlannedMeal } from "./model/homeMade.ts"
 
 const nothing = Effect.succeedNone

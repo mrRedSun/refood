@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import { changeFrom, draftOf, rebaseDraft } from "../src/features/pantry/model/form.ts"
 import { freeFor, mealsFor, openMeals, setAsideFor, type PlannedMeal } from "../src/features/pantry/model/homeMade.ts"
 import { saysStates, thawOf, todoOf } from "../src/features/plan/progress.ts"
-import { weekOf } from "../src/features/plan/week.ts"
+import { weekOf } from "../src/features/plan/model/week.ts"
 import { homeMadeItem } from "./pantryFixtures.ts"
 import { mondaySlot } from "./planFixtures.ts"
 

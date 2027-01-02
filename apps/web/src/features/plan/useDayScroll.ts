@@ -3,7 +3,7 @@ import { useRouter } from "@tanstack/react-router"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
 import { travelOrigin } from "../../app/transitions/travel.ts"
 import { hasOwnDock } from "../../app/tabs.ts"
-import { dayAt } from "./dishes.ts"
+import { dayAt } from "./model/dishes.ts"
 
 /**
  * Keeps the strip of days and the scrolled page in step. The page opens at `opensAt`, unless it is

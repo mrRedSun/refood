@@ -14,7 +14,7 @@ import type {
 import type { ChangeKind, ThemeName } from "@refood/ui"
 import type { ToolKind } from "../features/chat/tools.ts"
 import type { NoteKind } from "../features/whatsNew/notes.ts"
-import type { SendProblem, ToolOutcome } from "../features/chat/turn.ts"
+import type { SendProblem, ToolOutcome } from "../features/chat/model/turn.ts"
 import type { CartOutcome, UndoFailure } from "../features/undo/undo.ts"
 import type { KitchenStrings } from "./kitchen.ts"
 import type { MealPrepStrings } from "./mealPrep.ts"

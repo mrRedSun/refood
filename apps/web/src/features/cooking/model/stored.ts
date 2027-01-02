@@ -1,7 +1,7 @@
 // How the cooking in progress is written to the device and read back. Pure.
 import { Locale, RecipeId, RecipeRevisionId, Servings } from "@refood/domain"
 import { Option, Schema } from "effect"
-import { parseWeek } from "../../plan/week.ts"
+import { parseWeek } from "../../plan/model/week.ts"
 import { expired, kitchenReducer, type InProgress } from "./kitchen.ts"
 import { Index, Millis, StoredTimers, storeTimers, takeTimers } from "./storedTimers.ts"
 

@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "motion/react"
 import { useEffect, useState } from "react"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { thinkingOf } from "./thinking.ts"
-import type { AgentTurn } from "./turn.ts"
+import type { AgentTurn } from "./model/turn.ts"
 
 /** The page's clock, read a few times a second while `ticking`. */
 export const useNow = (ticking: boolean): number => {

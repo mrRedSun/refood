@@ -43,7 +43,7 @@ import {
   type Proposal,
   type ProposalSignal,
   type SendProblem
-} from "./turn.ts"
+} from "./model/turn.ts"
 
 export type History = "ready" | "loading" | "failed"
 

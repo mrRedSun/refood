@@ -1,7 +1,7 @@
 import type { RecipeId, ToolCard } from "@refood/domain"
 import { Option } from "effect"
 import { parseProposal } from "./proposal.ts"
-import type { AgentTurn, Conversation } from "./turn.ts"
+import type { AgentTurn, Conversation } from "./model/turn.ts"
 
 /** The saved Recipe a card shows, for a card that shows one in full. */
 const shownBy = (card: ToolCard): Option.Option<RecipeId> => {

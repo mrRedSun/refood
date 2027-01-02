@@ -1,7 +1,7 @@
 import { MondayDate, RecipeId } from "@refood/domain"
 import { Option } from "effect"
 import { describe, expect, it } from "vitest"
-import { dayAt, nextDish } from "../src/features/plan/dishes.ts"
+import { dayAt, nextDish } from "../src/features/plan/model/dishes.ts"
 import { planIds, weekView } from "./planFixtures.ts"
 
 const monday = weekView(MondayDate.make("2027-01-04"), { planned: true }).slots

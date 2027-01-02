@@ -12,7 +12,7 @@ import {
 } from "@refood/domain"
 import { Option } from "effect"
 import type { Week } from "../../../api/planApi.ts"
-import { standingOf } from "../../plan/week.ts"
+import { standingOf } from "../../plan/model/week.ts"
 
 // Food made at home: which planned meals it is set aside for, and what using it in one writes.
 

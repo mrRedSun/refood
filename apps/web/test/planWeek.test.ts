@@ -1,7 +1,7 @@
 import { MondayDate } from "@refood/domain"
 import { Schema } from "effect"
 import { afterEach, describe, expect, it } from "vitest"
-import { dayOfWeek, hourOf, isToday, standingOf, weekOf } from "../src/features/plan/week.ts"
+import { dayOfWeek, hourOf, isToday, standingOf, weekOf } from "../src/features/plan/model/week.ts"
 
 // 02:00 UTC on Monday 2027-01-04: 04:00 that Monday in Kyiv, but still Sunday evening in New York.
 const instant = new Date("2027-01-04T02:00:00Z")
