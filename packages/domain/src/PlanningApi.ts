@@ -19,7 +19,8 @@ import { NutritionTotals } from "./Macros.ts"
 import { PantryAmountTooLarge, PantryFull, PantryPlace, PantryStockInput, PantryUnitNotConvertible } from "./Pantry.ts"
 import { Amount } from "./Quantity.ts"
 import { Servings } from "./Recipe.ts"
-import { Eaters, Meal, MealSlot, MondayDate, ShoppingList } from "./Records.ts"
+import { MondayDate } from "./Dates.ts"
+import { Eaters, Meal, MealSlot, ShoppingList } from "./Records.ts"
 import { AggregateVersion } from "./Version.ts"
 
 /** The week has no plan, or none with a slot in it. */

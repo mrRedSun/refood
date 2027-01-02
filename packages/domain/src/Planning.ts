@@ -1,9 +1,8 @@
 import { Option } from "effect"
 import type { FoodLookup } from "./Foods.ts"
-import type { RecipeId } from "./Ids.ts"
+import type { MemberId, RecipeId, RecipeRevisionId } from "./Ids.ts"
 import { average, combine, MacroTotal, type NutritionTotals, servingMacros, zeroTotals } from "./Macros.ts"
-import type { Ingredient, RecipeContent } from "./Recipe.ts"
-import type { MemberId } from "./Ids.ts"
+import type { Ingredient, RecipeContent, Servings } from "./Recipe.ts"
 import { type Eaters, eats, type Meal, type MealSlot } from "./Records.ts"
 import { scaleRecipe } from "./Scaling.ts"
 import { aggregateShoppingList, type ShoppingNeed } from "./Shopping.ts"
@@ -30,24 +29,78 @@ export interface PlanShopping {
   readonly missingRecipes: readonly MealSlot[]
 }
 
+/** Finds the content of one RecipeRevision. None when it cannot be read any more. */
+export type RevisionLookup = (id: RecipeRevisionId) => Option.Option<RecipeContent>
+
 /**
- * Every ingredient a week of MealSlots needs, each Recipe scaled to the slot's servings and the
- * lines added up by the ShoppingList rules. A Recipe cooked once for several slots (batch prep)
- * needs the same total as cooking it for each, so batches change nothing here.
+ * What finishing a prepped meal still uses: of each ingredient its steps name, the amounts they
+ * state, or the whole line once when a use of it states none.
  */
-export const planShopping = (slots: readonly MealSlot[], recipeOf: RecipeLookup): PlanShopping => {
+const finishingLines = (
+  content: RecipeContent,
+  steps: RecipeContent["steps"],
+  servings: Servings
+): readonly Ingredient[] => {
+  const scaled = scaleRecipe({ ...content, steps }, servings)
+  const uses = scaled.steps.flatMap((step) => step.uses ?? [])
+  return scaled.ingredients.flatMap((ingredient, index) => {
+    const own = uses.filter((use) => use.ingredient === index)
+    const amounts = own.flatMap((use) => (use.amount === undefined ? [] : [use.amount]))
+    if (amounts.length < own.length) {
+      return [ingredient]
+    }
+    // `grams` weighs the whole line, not a part of it.
+    return amounts.map((amount) => ({ ...ingredient, amount: Option.some(amount), grams: Option.none() }))
+  })
+}
+
+/**
+ * The ingredient lines one meal still needs at its servings: none for a cooked or eaten one, and for
+ * a prepped one only what finishing it uses. No lines at all when its Recipe cannot be read.
+ */
+export const mealLines = (
+  slot: MealSlot,
+  recipeOf: RecipeLookup,
+  revisionOf: RevisionLookup
+): Option.Option<readonly Ingredient[]> => {
+  if (Option.isNone(slot.recipeId) || slot.eaten) {
+    return Option.some([])
+  }
+  const recipeId = slot.recipeId.value
+  switch (slot.state._tag) {
+    case "Cooked":
+      return Option.some([])
+    case "Uncooked":
+      return Option.map(recipeOf(recipeId), ({ content }) => scaleRecipe(content, slot.servings).ingredients)
+    case "Prepped": {
+      const { revisionId, steps } = slot.state
+      return Option.map(
+        Option.flatMap(recipeOf(recipeId), () => revisionOf(revisionId)),
+        (content) => finishingLines(content, steps, slot.servings)
+      )
+    }
+  }
+}
+
+/**
+ * Every ingredient a week of MealSlots still needs, the lines added up by the ShoppingList rules. A
+ * Recipe cooked once for several slots (batch prep) needs the same total as cooking it for each, so
+ * batches change nothing here.
+ */
+export const planShopping = (
+  slots: readonly MealSlot[],
+  recipeOf: RecipeLookup,
+  revisionOf: RevisionLookup
+): PlanShopping => {
   const lines: Ingredient[] = []
   const missingRecipes: MealSlot[] = []
   for (const slot of inOrder(slots)) {
-    if (Option.isNone(slot.recipeId)) {
-      continue
-    }
-    const recipe = recipeOf(slot.recipeId.value)
-    if (Option.isNone(recipe)) {
+    const needed = mealLines(slot, recipeOf, revisionOf)
+    if (Option.isNone(needed)) {
       missingRecipes.push(slot)
       continue
     }
-    lines.push(...scaleRecipe(recipe.value.content, slot.servings).ingredients)
+    lines.push(...needed.value)
   }
   return { items: aggregateShoppingList(lines), missingRecipes }
 }

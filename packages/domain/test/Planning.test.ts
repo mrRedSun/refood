@@ -86,7 +86,7 @@ const week = [
 
 describe("planShopping", () => {
   it("scales each Recipe to its slot and adds up the lines, naming slots whose Recipe is gone", () => {
-    const { items, missingRecipes } = planShopping(week, recipeOf)
+    const { items, missingRecipes } = planShopping(week, recipeOf, () => Option.none())
     assert.deepStrictEqual(
       items.map((item) => [item.name, Option.map(item.amount, (amount) => amount.quantity)]),
       [
@@ -180,7 +180,7 @@ describe("Eaters", () => {
     assert.approximately(romans.days[1]?.totals.kcal ?? 0, 235 / 4 + 500, 1e-9)
     // The shopping list still has every dish.
     assert.deepStrictEqual(
-      planShopping(plan, recipeOf).items.map((item) => item.name),
+      planShopping(plan, recipeOf, () => Option.none()).items.map((item) => item.name),
       ["Буряк", "Капуста", "Сир"]
     )
   })

@@ -1,9 +1,11 @@
-import { Data, Option, Result, Schema } from "effect"
+import { Data, Effect, Option, Result, Schema } from "effect"
+import { IsoDate } from "./Dates.ts"
 import { RevisionConflict } from "./Errors.ts"
 import { sameFoodWord } from "./FoodWords.ts"
-import { HouseholdId, PantryItemId } from "./Ids.ts"
+import { HouseholdId, PantryItemId, RecipeId } from "./Ids.ts"
 import { kitchenUnits, toKitchenAmount } from "./Measure.ts"
 import { Amount, dimensionOf, PositiveQuantity, Unit } from "./Quantity.ts"
+import { LongText, mixedOrigin, RecipeOrigin } from "./Recipe.ts"
 import { ingredientKey, type ShoppingNeed } from "./Shopping.ts"
 import { AggregateVersion } from "./Version.ts"
 
@@ -41,12 +43,43 @@ export const PantryStockInput = Schema.TaggedUnion({
 })
 export type PantryStockInput = typeof PantryStockInput.Type
 
-export const PantryName = Schema.Trim.check(
-  Schema.isMinLength(1),
-  Schema.isMaxLength(200),
-  // Postgres cannot store a NUL or half of a surrogate pair, so they are refused here.
-  Schema.makeFilter((name: string) => !name.includes("\u0000") && !/\p{Surrogate}/u.test(name))
-)
+// Postgres cannot store a NUL or half of a surrogate pair, so they are refused here.
+const storable = Schema.makeFilter((text: string) => !text.includes("\u0000") && !/\p{Surrogate}/u.test(text))
+
+export const PantryName = Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(200), storable)
+
+const homeText = LongText.check(storable)
+
+/** What is said of food made at home, which may be used weeks later. Every part may be unsaid. */
+const homeMadeFields = {
+  description: homeText,
+  madeOn: IsoDate,
+  bestBefore: IsoDate,
+  howToUse: homeText,
+  /** The Recipe it was made from, which may have been deleted since. */
+  recipeId: RecipeId
+}
+
+export const HomeMade = Schema.Struct({
+  description: Schema.OptionFromNullOr(homeMadeFields.description),
+  madeOn: Schema.OptionFromNullOr(homeMadeFields.madeOn),
+  bestBefore: Schema.OptionFromNullOr(homeMadeFields.bestBefore),
+  howToUse: Schema.OptionFromNullOr(homeMadeFields.howToUse),
+  recipeId: Schema.OptionFromNullOr(homeMadeFields.recipeId),
+  /** Where `description` and `howToUse` came from: data either way, and `outside` marks a turn. */
+  origin: RecipeOrigin
+})
+export type HomeMade = typeof HomeMade.Type
+
+/** Details as a writer states them. A part left out stays as it was. */
+export const HomeMadeInput = Schema.Struct({
+  description: Schema.optionalKey(homeMadeFields.description),
+  madeOn: Schema.optionalKey(homeMadeFields.madeOn),
+  bestBefore: Schema.optionalKey(homeMadeFields.bestBefore),
+  howToUse: Schema.optionalKey(homeMadeFields.howToUse),
+  recipeId: Schema.optionalKey(homeMadeFields.recipeId)
+})
+export type HomeMadeInput = typeof HomeMadeInput.Type
 
 /** One food in the Pantry. */
 export const PantryItem = Schema.Struct({
@@ -55,12 +88,17 @@ export const PantryItem = Schema.Struct({
   name: PantryName,
   place: PantryPlace,
   stock: PantryStock,
+  /** Said of food made at home; none for what was bought. */
+  homeMade: Schema.OptionFromNullOr(HomeMade).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+    Schema.withConstructorDefault(Effect.succeed(Option.none()))
+  ),
   version: AggregateVersion
 })
 export type PantryItem = typeof PantryItem.Type
 
 /** What of a PantryItem can change. */
-export type PantryFields = Pick<PantryItem, "name" | "place" | "stock">
+export type PantryFields = Pick<PantryItem, "name" | "place" | "stock" | "homeMade">
 
 /** How much of an item was used: a part of its amount, or whatever there was. */
 export const PantryUsed = Schema.TaggedUnion({ Part: { amount: Amount }, All: {} })
@@ -73,15 +111,25 @@ const existing = { itemId: PantryItemId, version: AggregateVersion }
  * the version the writer read; several changes to one item in one list carry that same version.
  */
 export const PantryChange = Schema.TaggedUnion({
-  /** Adds to a clear match, or creates an item. For a staple, the level given becomes its level. */
-  Add: { name: PantryName, stock: PantryStockInput, place: Schema.optionalKey(PantryPlace) },
+  /**
+   * Adds to a clear match, or creates an item. For a staple, the level given becomes its level.
+   * Food made at home is always an item of its own, and nothing else is added to it.
+   */
+  Add: {
+    name: PantryName,
+    stock: PantryStockInput,
+    place: Schema.optionalKey(PantryPlace),
+    homeMade: Schema.optionalKey(HomeMadeInput)
+  },
   /** Takes away. An amount that reaches zero removes the item; a used-up staple stays, marked out. */
   Use: { ...existing, used: PantryUsed },
   Set: {
     ...existing,
     name: Schema.optionalKey(PantryName),
     place: Schema.optionalKey(PantryPlace),
-    stock: Schema.optionalKey(PantryStockInput)
+    stock: Schema.optionalKey(PantryStockInput),
+    /** The parts given replace the item's; null clears them all. */
+    homeMade: Schema.optionalKey(Schema.NullOr(HomeMadeInput))
   },
   Remove: existing
 })
@@ -261,7 +309,8 @@ const amountOf = (quantity: number, unit: PantryUnit, name: string): Planned<Pan
   return Result.fromOption(decoded, () => new PantryAmountTooLarge({ itemName: name }))
 }
 
-const inPantryUnits = (amount: Amount, name: string): Planned<PantryAmount> => {
+/** An amount in pieces, grams or millilitres, for a food of this name. */
+export const inPantryUnits = (amount: Amount, name: string): Planned<PantryAmount> => {
   const converted = toKitchenAmount(amount, name)
   if (Option.isSome(converted) && Schema.is(PantryAmount.fields.unit)(converted.value.unit)) {
     return amountOf(converted.value.quantity, converted.value.unit, name)
@@ -339,10 +388,51 @@ const useUp = (working: Working, fields: PantryFields): Working =>
     ? changed(working, { ...fields, stock: PantryStock.cases.Staple.make({ level: "out" }) })
     : removed(working, Option.none())
 
-const set = (working: Working, fields: PantryFields, change: ChangeOf<"Set">): Planned<Working> => {
+/** The details after a writer gave some of them. */
+const detailed = (before: Option.Option<HomeMade>, given: HomeMadeInput, writer: RecipeOrigin): HomeMade => {
+  const part = <K extends keyof HomeMadeInput>(key: K): HomeMade[K] =>
+    // A part given replaces the one there was; `HomeMade` and its input name the same parts.
+    given[key] === undefined
+      ? (Option.getOrUndefined(before)?.[key] ?? (Option.none() as HomeMade[K]))
+      : (Option.some(given[key]) as HomeMade[K])
+  const words = ["description", "howToUse"] as const
+  const kept = words.some((key) => given[key] === undefined && Option.isSome(part(key)))
+  const origin = words.some((key) => given[key] !== undefined)
+    ? mixedOrigin(writer, ...(kept ? Option.toArray(Option.map(before, (value) => value.origin)) : []))
+    : Option.match(before, { onNone: () => writer, onSome: (value) => value.origin })
+  return {
+    description: part("description"),
+    madeOn: part("madeOn"),
+    bestBefore: part("bestBefore"),
+    howToUse: part("howToUse"),
+    recipeId: part("recipeId"),
+    origin
+  }
+}
+
+const detailsAfter = (
+  before: Option.Option<HomeMade>,
+  given: HomeMadeInput | null | undefined,
+  writer: RecipeOrigin
+): Option.Option<HomeMade> => {
+  if (given === undefined) {
+    return before
+  }
+  return given === null ? Option.none() : Option.some(detailed(before, given, writer))
+}
+
+const set = (
+  working: Working,
+  fields: PantryFields,
+  change: ChangeOf<"Set">,
+  writer: RecipeOrigin
+): Planned<Working> => {
   const name = change.name ?? fields.name
   const stock = change.stock === undefined ? Result.succeed(fields.stock) : inPantryStock(change.stock, name)
-  return Result.map(stock, (next) => changed(working, { name, place: change.place ?? fields.place, stock: next }))
+  const homeMade = detailsAfter(fields.homeMade, change.homeMade, writer)
+  return Result.map(stock, (next) =>
+    changed(working, { name, place: change.place ?? fields.place, stock: next, homeMade })
+  )
 }
 
 const sameStock = (left: PantryStock, right: PantryStock): boolean => {
@@ -356,6 +446,8 @@ const sameStock = (left: PantryStock, right: PantryStock): boolean => {
   )
 }
 
+const sameDetails = Schema.toEquivalence(Schema.toType(Schema.OptionFromNullOr(HomeMade)))
+
 const writeOf = ({ before, fields, shortBy }: Working): Option.Option<PantryWrite> => {
   if (Option.isNone(before)) {
     return Option.map(fields, (created) => PantryWrite.Create({ fields: created }))
@@ -364,7 +456,10 @@ const writeOf = ({ before, fields, shortBy }: Working): Option.Option<PantryWrit
   return Option.match(fields, {
     onNone: () => Option.some(PantryWrite.Remove({ before: item, shortBy })),
     onSome: (next) =>
-      next.name === item.name && next.place === item.place && sameStock(next.stock, item.stock)
+      next.name === item.name &&
+      next.place === item.place &&
+      sameStock(next.stock, item.stock) &&
+      sameDetails(next.homeMade, item.homeMade)
         ? Option.none()
         : Option.some(PantryWrite.Update({ before: item, fields: next }))
   })
@@ -374,11 +469,13 @@ const writeOf = ({ before, fields, shortBy }: Working): Option.Option<PantryWrit
  * What a list of changes does to a Pantry, all of it or a refusal. `current` is every item, oldest
  * first, since of two clear matches an `Add` takes the one in the given place, or else the older.
  * Changes apply in order, each item ends in at most one write, and an item that ends as it began
- * has none. Writes come in the order their items were first touched.
+ * has none. Writes come in the order their items were first touched. `writer` is who states the
+ * changes; left out, their words count as outside ones.
  */
 export const planPantry = (
   current: readonly PantryItem[],
-  changes: readonly PantryChange[]
+  changes: readonly PantryChange[],
+  writer: RecipeOrigin = "outside"
 ): Result.Result<readonly PantryWrite[], PantryRefusal> => {
   // Keyed by item id, and by position in `changes` for an item this list creates.
   const pantry = new Map<string, Working>(
@@ -394,7 +491,7 @@ export const planPantry = (
   const clearMatch = (name: string, stock: PantryStock, place: Option.Option<PantryPlace>) => {
     const matches = [...pantry].flatMap(([key, working]) =>
       Option.toArray(working.fields)
-        .filter((fields) => matchStock(name, stock, fields) === "clear")
+        .filter((fields) => Option.isNone(fields.homeMade) && matchStock(name, stock, fields) === "clear")
         .map((fields) => ({ key, working, fields }))
     )
     const inPlace = matches.find((match) => Option.contains(place, match.fields.place))
@@ -403,9 +500,12 @@ export const planPantry = (
 
   const addOne = (change: ChangeOf<"Add">, index: number): Planned<void> =>
     Result.flatMap(inPantryStock(change.stock, change.name), (stock): Planned<void> => {
-      const match = clearMatch(change.name, stock, Option.fromNullishOr(change.place))
+      const homeMade = detailsAfter(Option.none(), change.homeMade, writer)
+      const match = Option.isSome(homeMade)
+        ? Option.none()
+        : clearMatch(change.name, stock, Option.fromNullishOr(change.place))
       if (Option.isNone(match)) {
-        const fields = { name: capitalized(change.name), place: change.place ?? defaultPlace(stock), stock }
+        const fields = { name: capitalized(change.name), place: change.place ?? defaultPlace(stock), stock, homeMade }
         put(`new:${String(index)}`, { before: Option.none(), fields: Option.some(fields), shortBy: Option.none() })
         return Result.succeed(undefined)
       }
@@ -432,7 +532,7 @@ export const planPantry = (
             ? Result.succeed(useUp(working, fields))
             : usePart(change.itemId, working, fields, change.used.amount)
         case "Set":
-          return set(working, fields, change)
+          return set(working, fields, change, writer)
         case "Remove":
           return Result.succeed(removed(working, Option.none()))
       }
