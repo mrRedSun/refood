@@ -328,6 +328,7 @@ export const planningTools = [
     input: MarkMealSlot,
     scopes: ["plan:write"],
     readOnly: false,
+    proposable: true,
     heldAfterPhoto: movesPantryFood,
     run: ({ weekStart, slotId, state, eaten, reserve }, context) =>
       Effect.gen(function* () {

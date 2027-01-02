@@ -17,6 +17,7 @@ import { dayName, days } from "./format.ts"
 import { useRecipeTitle, WeekDialogs, WeekFigures } from "./parts.tsx"
 import { PeopleProvider, PersonFilter, viewFor } from "./people.tsx"
 import { useDayScroll } from "./useDayScroll.ts"
+import { useMealProgress } from "./useMealProgress.ts"
 import { useWeek } from "./useWeek.ts"
 import { useWeekEditor, type BatchControl } from "./useWeekEditor.ts"
 import { isToday, standingOf } from "./week.ts"
@@ -46,13 +47,19 @@ const Days = ({ week, view: whole, recipes, reload, header, strip, batch, person
   const { reduced, transition } = useSpring("layout")
   const editor = useWeekEditor(week, reload, batch)
   const titleOf = useRecipeTitle(recipes)
+  const progressOf = useMealProgress(
+    week,
+    view.slots.map(({ slot }) => slot)
+  )
   const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]))
   const recipeOf = (id: Option.Option<RecipeRecord["id"]>) => Option.flatMapNullishOr(id, (value) => byId.get(value))
 
   const now = new Date()
   const today = days.find((day) => isToday(week, day, now))
   const empty = whole.slots.length === 0
-  const next = today === undefined ? undefined : nextDish(dishesOn(view.slots, today), now.getHours())
+  // Only a meal still to be cooked from the start is offered Cooking Mode.
+  const toCook = view.slots.filter(({ slot }) => !slot.eaten && slot.state._tag === "Uncooked")
+  const next = today === undefined ? undefined : nextDish(dishesOn(toCook, today), now.getHours())
   // An empty week opens at its top, where the ways to start it are.
   const { active, section, goTo } = useDayScroll(empty ? undefined : today, header)
 
@@ -130,6 +137,7 @@ const Days = ({ week, view: whole, recipes, reload, header, strip, batch, person
                           day={name}
                           shape={standing === "today" ? "hero" : "row"}
                           past={standing === "past"}
+                          progress={progressOf(entry.slot)}
                           editor={editor}
                           onCook={Option.match(recipe, {
                             onNone: () => undefined,

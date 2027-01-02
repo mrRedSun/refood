@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "new",
+    "meal-states-screens",
+    "The plan shows which meals only need reheating or finishing, and the Pantry keeps what you cooked, with how long it is good.",
+    "План показує, які страви лишилося тільки розігріти чи доготувати, а комора пам’ятає приготоване і до коли його вжити."
+  ),
+  note(
+    "2027-01-02",
+    "new",
     "cooking-live-pill",
     "Cooking goes on while you use the rest of the app: a small floating card shows your step and timer, and takes you back with one tap.",
     "Готування триває, коли ви в інших розділах: маленька картка показує крок і таймер і одним дотиком повертає назад."

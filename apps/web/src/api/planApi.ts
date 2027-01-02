@@ -11,11 +11,15 @@ import type {
   ItemMatch,
   ItemPatch,
   MacroTotalView as MacroTotalViewSchema,
+  MealSlot,
   MealSlotId,
   MondayDate,
   NewItem,
   PantryAmountTooLarge,
+  PantryAmountNotFree,
   PantryFull,
+  PantryItemNotFound,
+  PantryUnitMismatch,
   PantryUnitNotConvertible,
   PlanNotFound,
   PlansGroup,
@@ -35,6 +39,8 @@ import type {
   SilpoCartDown,
   SilpoCartRefused,
   SlotNotFound,
+  SlotProgressWrite,
+  UnknownIngredient,
   EaterNotFound,
   SlotWrite,
   UndoConflict,
@@ -68,6 +74,17 @@ interface ListWrite extends Undoable {
 type ListError = Common | ShoppingListNotFound | RevisionConflict
 
 export type SlotError = Common | SlotNotFound | RecipeNotFound | EaterNotFound | RevisionConflict
+export type MarkError =
+  | Common
+  | SlotNotFound
+  | RecipeNotFound
+  | RevisionConflict
+  | UnknownIngredient
+  | PantryItemNotFound
+  | PantryUnitMismatch
+  | PantryUnitNotConvertible
+  | PantryAmountTooLarge
+  | PantryAmountNotFree
 export type CopyError = Common | PlanNotFound | WeekNotEmpty | RecipeNotFound
 export type CartError = ListError | ShoppingItemNotFound | SilpoCartRefused | SilpoCartDown
 export type UndoError = Common | CheckpointNotFound | CheckpointNotUndoable | UndoConflict | UndoExpired
@@ -81,6 +98,12 @@ export interface PlanApiShape {
     slotId: MealSlotId,
     version: AggregateVersion
   ) => Effect.Effect<Undoable, SlotError>
+  /** Records a meal's state, whether it was eaten, and the food set aside for it. */
+  readonly markSlot: (
+    weekStart: Week,
+    slotId: MealSlotId,
+    progress: SlotProgressWrite
+  ) => Effect.Effect<Undoable & { readonly slot: MealSlot }, MarkError>
   readonly copyWeek: (
     from: Week,
     to: Week
@@ -134,6 +157,10 @@ export const planApi = (client: Client): PlanApiShape => ({
   removeSlot: (weekStart, slotId, version) =>
     client.plans
       .removeSlot({ params: { weekStart, slotId }, query: { version } })
+      .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
+  markSlot: (weekStart, slotId, payload) =>
+    client.plans
+      .markSlot({ params: { weekStart, slotId }, payload })
       .pipe(Effect.timeout(callTimeout), Effect.catchTags(transportFailures)),
   copyWeek: (from, targetWeekStart) =>
     client.plans

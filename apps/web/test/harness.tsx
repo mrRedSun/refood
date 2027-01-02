@@ -41,6 +41,7 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       week: (weekStart) => Effect.succeed(weekView(weekStart)),
       putSlots: notFaked,
       removeSlot: notFaked,
+      markSlot: notFaked,
       copyWeek: notFaked,
       currentList: Effect.succeed(Option.none()),
       kitchenNotes: Effect.succeed([]),
