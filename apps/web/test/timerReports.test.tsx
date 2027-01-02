@@ -73,11 +73,11 @@ describe("the server is told of a timer", () => {
     expect(last()?.[0]?.dish).not.toBe("")
     expect(last()?.[0]?.path).toMatch(new RegExp(`^/recipes/${recipeIds.syrnyky}/cook\\?servings=\\d+&lang=en$`, "u"))
     clock.now = now + 60_000
-    await user.click(await button("Pause timer"))
+    await user.click(await button("Pause"))
     await waitFor(() => {
       expect(last()).toEqual([])
     })
-    await user.click(await button("Resume timer"))
+    await user.click(await button("Go on"))
     await waitFor(() => {
       expect(last()).toMatchObject([{ seconds: 240 }])
     })
@@ -152,7 +152,7 @@ it("tells a server without a key nothing, and the timer runs as before", async (
   renderApp(`/recipes/${recipeIds.syrnyky}/cook`, { api, kitchen: fakeKitchen() })
   await user.click(await button("Next step"))
   await user.click(await button("Start a timer for 5 min"))
-  await button("Pause timer")
+  await button("Pause")
   cleanup()
   expect(reports).toEqual([])
 })
