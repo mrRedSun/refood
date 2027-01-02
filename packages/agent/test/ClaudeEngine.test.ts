@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import type { AgentEvent } from "@refood/domain"
+import { type AgentEvent, type ChefModelChoice, ChefModelUnavailable } from "@refood/domain"
 import { Duration, Effect, Fiber, Layer, Option, Stream } from "effect"
 import { existsSync, readdirSync } from "node:fs"
 import { AgentRuntime, ChefEngineSettings } from "../src/index.ts"
@@ -122,6 +122,47 @@ describe("the Claude Code process", () => {
 
       assert.include(said(events), "From the other.")
       assert.strictEqual(model.asked.length, 1)
+    })
+  )
+})
+
+describe("the model chosen in the app", () => {
+  const asked = (claude: ReturnType<typeof fakeClaude>) =>
+    claude.runs.map(({ options }) => [options.model, options.effort, options.env?.["ANTHROPIC_DEFAULT_HAIKU_MODEL"]])
+
+  it.effect("is asked from the next turn on, without a restart, and dropped again when cleared", () =>
+    Effect.gen(function* () {
+      const claude = fakeClaude([says("Hello.")])
+      let choice = Option.none<ChefModelChoice>()
+      const { layer } = world({ claude, model: scriptedModel(says("")), chefModel: Effect.sync(() => choice) })
+
+      // One runtime for all three turns, as a running server has.
+      yield* Effect.gen(function* () {
+        const runtime = yield* AgentRuntime
+        const ask = Stream.runCollect(runtime.run({ viewer: owner, threadId, message: "Hi", locale: "en" }))
+        yield* ask
+        choice = Option.some({ model: "claude-opus-5-6", effort: "xhigh" })
+        yield* ask
+        choice = Option.some({ model: null, effort: "low" })
+        yield* ask
+      }).pipe(Effect.provide(layer))
+
+      assert.deepStrictEqual(asked(claude), [
+        ["claude-sonnet-5-6", "medium", "claude-sonnet-5-6"],
+        ["claude-opus-5-6", "xhigh", "claude-opus-5-6"],
+        ["claude-sonnet-5-6", "low", "claude-sonnet-5-6"]
+      ])
+    })
+  )
+
+  it.effect("leaves the server's settings when it cannot be read", () =>
+    Effect.gen(function* () {
+      const claude = fakeClaude([says("Hello.")])
+      const chefModel = Effect.fail(new ChefModelUnavailable({ cause: "the database is away" }))
+      const events = yield* world({ claude, model: scriptedModel(says("")), chefModel }).run("Hi")
+
+      assert.strictEqual(said(events), "Hello.")
+      assert.deepStrictEqual(asked(claude), [["claude-sonnet-5-6", "medium", "claude-sonnet-5-6"]])
     })
   )
 })

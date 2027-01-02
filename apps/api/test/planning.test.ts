@@ -42,6 +42,7 @@ import { fakeFetcher } from "./support/FakeMcp.ts"
 import {
   serve,
   testSettings,
+  UnusedChefModel,
   UnusedDishPhotos,
   UnusedMedia,
   UnusedOidc,
@@ -182,6 +183,7 @@ const untooled = (silpoLayer: Layer.Layer<SilpoClient>) =>
     HouseholdData.layer,
     SilpoAccounts.disabled,
     UnusedChat,
+    UnusedChefModel,
     UnusedImports,
     UnusedMedia,
     UnusedDishPhotos,

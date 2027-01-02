@@ -18,7 +18,8 @@
 // EVAL_GO_ON_RUNS to go on, which must bring the stopped work back.
 // EVAL_SUGGEST_RUNS=1 asks the twenty fixed requests for new Recipes that many times and ends with
 // the refusals by rule and the seconds to the first and the last card, to compare a change to the
-// suggestions before and after. With REFOOD_CHEF_ENGINE=claude-agent-sdk and REFOOD_CLAUDE_API_KEY
+// suggestions before and after, and EVAL_PRINT_RECIPES=1 beside it prints one `RECIPES <json>` line
+// per request with the cards' full Recipes and the reply. With REFOOD_CHEF_ENGINE=claude-agent-sdk and REFOOD_CLAUDE_API_KEY
 // or REFOOD_CLAUDE_API_KEY_FILE set, as the live chef runs, these questions and the default ones are answered by Claude
 // (`REFOOD_CLAUDE_*`, `.env.example`); the other groups stay on the `MODEL_*` model.
 // EVAL_REPLACE_RUNS=1 asks ten corrections, half in each language, of three dishes the chef
@@ -49,6 +50,7 @@ const program = Effect.gen(function* () {
   const patience = yield* Config.Int("EVAL_PATIENCE_SECONDS").pipe(Config.withDefault(150))
   const saveRuns = yield* Config.Int("EVAL_SAVE_RUNS").pipe(Config.withDefault(0))
   const suggestRuns = yield* Config.Int("EVAL_SUGGEST_RUNS").pipe(Config.withDefault(0))
+  const printRecipes = yield* Config.Boolean("EVAL_PRINT_RECIPES").pipe(Config.withDefault(false))
   const groups: readonly (readonly [Group, number])[] = yield* Effect.forEach(
     [
       ["cards", "EVAL_CARD_RUNS"],
@@ -140,6 +142,7 @@ const program = Effect.gen(function* () {
         : saveRuns === 0
           ? questions
           : saveQuestions.flatMap((question) => Array.from({ length: saveRuns }, () => question)),
+    printRecipes: printRecipes && suggestRuns > 0,
     print: (line) => {
       console.log(line)
     }

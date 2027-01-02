@@ -10,6 +10,7 @@ import {
 } from "./Api.ts"
 import { AvatarsGroup } from "./AvatarApi.ts"
 import { ChatGroup } from "./ChatApi.ts"
+import { ChefModelGroup } from "./ChefModelApi.ts"
 import { FoodsGroup } from "./FoodApi.ts"
 import { ImportsGroup } from "./ImportApi.ts"
 import { KitchenNotesGroup } from "./KitchenNoteApi.ts"
@@ -43,4 +44,5 @@ export class RefoodApi extends HttpApi.make("refood")
   .add(AvatarsGroup)
   .add(TelegramGroup)
   .add(WhatsNewGroup)
-  .add(FoodsGroup) {}
+  .add(FoodsGroup)
+  .add(ChefModelGroup) {}

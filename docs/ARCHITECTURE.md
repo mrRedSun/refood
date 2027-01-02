@@ -53,6 +53,7 @@ Packages that need a capability without importing its owner use a **port**: a se
 | `SilpoConnectionStore` | silpo | db |
 | `ChatThreadStore` | agent | db |
 | `HouseholdContextSource` | agent | the apps, over db repositories |
+| `ChefModelSource` | agent | db |
 | `RecipeTranslator` | mcp-server | agent (a tool-less model call) |
 | `ProductMatcher` | mcp-server | agent (tool-less model calls) |
 | `DishPhotos` | agent | mcp-server (over the importer's photo sources and the media store) |
@@ -273,6 +274,8 @@ The built-in agent, which calls `packages/mcp-server` in process: each turn is o
   - refood's tools reach it through an MCP server inside the agent's process. None of them orders or pays ([ADR 0004](adr/0004-silpo-no-checkout-guardrail.md)).
   - PostgreSQL stays the record of a chat: each turn sends the earlier messages as data.
   - Claude Code's auto-compact window is 250,000 tokens (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`), so a long turn's session is summarized a little below that, not near the model's 1M window. The `opencode` engine compacts nothing.
+  - The model and effort are `REFOOD_CLAUDE_MODEL` and `REFOOD_CLAUDE_EFFORT` until someone chooses others in Profile. The choice is one row (`chef_model`) for the whole instance, which the engine reads (`ChefModelSource`) before each answer, in the api and in the bot, so it applies from the next turn without a restart. A choice that cannot be read within the tool time limit leaves the server's. Only the Members of the oldest Household read or change it (`ChefModelRepository`, `/api/chef-model`), since they run the server.
+  - An answer has no time limit of its own: the turn's 20 minutes bound it, and Claude is given up on after 100 seconds of silence with no tool running. At `xhigh`, Opus has taken up to 70 seconds.
   - The turn limits above apply, and the calls of one model call run together or not at all. Claude Code retries a failed request twice; the second attempt described above is the `opencode` engine's alone.
   - When Claude cannot answer (no key or a refused one, a spent allowance or rate limit, a breakdown or silence, or four answers already running in the process), the Member is told in a sentence, with when the limit returns if known, and the `opencode` engine finishes the turn, knowing what Claude already did.
 
@@ -354,6 +357,7 @@ A thin Effect `HttpApi` server and the main entry point for composition.
 - The Pantry: `GET /api/pantry` lists it by place and name, and `POST /api/pantry/changes` applies 1 to 100 changes all or nothing, as one AgentCheckpoint, answering with the items, what changed and the checkpoint. `POST /api/pantry/tell` does the same from a sentence of at most 500 characters ([The Pantry](#the-pantry)).
 - KitchenNotes: `GET /api/kitchen-notes` lists the Household's, newest first, each with who added it and when (`KitchenNoteView`). A Member adds one with `POST /api/kitchen-notes`, edits one with `PATCH /api/kitchen-notes/:id`, based on the version they read, and soft-deletes one with `DELETE /api/kitchen-notes/:id?version=`, each as one AgentCheckpoint with Undo. A note someone changed meanwhile is a `RevisionConflict`, and Profile reads the list again rather than overwrite it. The chef and MCP clients write notes only through `update_kitchen_notes`. A note's card in the chat links to Profile.
 - `POST /api/shopping-lists/:id/pantry` puts reviewed bought lines into the Pantry and marks them, as one AgentCheckpoint, list first. A marked line is left out the next time, and undo restores both.
+- The chef's model: `GET`, `PUT` and `DELETE /api/chef-model` read it, choose it and return to the server's. A Member of any Household but the oldest gets 403, and a server whose chef is not Claude answers 404, which is when Profile shows no Chef section.
 - Profile pictures: upload and removal for the signed-in Member, and serving to their Household ([Profile pictures](#profile-pictures)).
 - `GET` and `PATCH /api/whats-new`: the signed-in Member's own seen mark in the list of what changed, and their switch ([What's new](#whats-new)). Neither takes a Member's id.
 - Chat photos: `POST /api/chat/photos` takes one upload and answers its id, a turn names ids, `GET /media/chat/:id[/thumbnail]` serves one to whoever can read its message (its uploader alone before it is sent), and `DELETE /api/chat/threads/:id` deletes a chat with its files. `POST /api/chat/cards/:cardId/pantry` applies a photo's card ([The Pantry](#the-pantry)). Photos never sent are removed after a day, by the sweep that runs with the purge job, which also deletes every file no record names.
@@ -386,7 +390,7 @@ A PWA: Vite, React 19, TanStack Router, Tailwind v4 and `motion/react`, in Engli
 - **Weekly Plan:** MealSlots, a batch-prep tray, and the Silpo shopping drawer.
 - **Dishes for some Members only.** A meal holds one MealSlot per dish, each with its Eaters: everyone, whoever joins later included, or some live Members of the Household (`meal_slots.eaten_by`, null for everyone, checked by `PlanRepository`; Undo restores it with the slot). A dish's menu has "For whom", with the Members' pictures, and a dish not for everyone shows them. Giving a dish to some Members in a meal with a dish for everyone asks once whether it is instead of it for them (the first choice: the shared dish goes to everyone else) or as well; `SlotWrite` carries the answer as `shared`, and the chef's `set_meal_slot` takes `forMemberIds` and `shared` the same way. Servings follow the number of people while they match it, and stay once somebody set them by hand. Each Member's figures count their own dishes: `WeekView.days` and `week` are the reader's, `people` has everyone's, and the plan's "Whose week" filter shows one Member's dishes and figures (`?for=`). The ShoppingList adds up every dish.
 - **Pantry:** what the Household has at home by place, with search, amounts stepped in place, staple levels, and a bar for telling the chef in plain words.
-- **Profile:** language, theme, Household, KitchenNotes (listed and deleted), SilpoConnection, and connected MCP clients.
+- **Profile:** language, theme, Household, KitchenNotes (listed, added, edited and deleted), the chef's model for the first Household, SilpoConnection, and connected MCP clients.
 
 How it is put together:
 
