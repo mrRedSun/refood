@@ -1,6 +1,7 @@
 import type {
   AgentFailure,
   Meal,
+  MealState,
   SilpoReturn,
   Unit,
   McpScope,
@@ -294,6 +295,37 @@ export interface Dictionary {
     readonly moveTo: (meal: string, day: string) => string
     readonly remove: string
     readonly cook: string
+    /** How far a meal has come, and what each step of that means. */
+    readonly states: Readonly<Record<MealState["_tag"], string>>
+    readonly stateMeans: Readonly<Record<MealState["_tag"], string>>
+    readonly whatsDone: string
+    readonly stateSaved: string
+    /** What is left to do before a meal is on the table, with the minutes when they are known. */
+    readonly toCook: (minutes?: number) => string
+    readonly toFinish: (minutes?: number) => string
+    readonly toReheat: (note?: string) => string
+    readonly thawNow: string
+    readonly thawToday: string
+    /** The day to move food out of the freezer; 0 is Monday. */
+    readonly thawOn: (day: number) => string
+    readonly eaten: string
+    readonly markEaten: (name: string) => string
+    readonly markAsEaten: string
+    readonly notEaten: string
+    readonly markedEaten: string
+    readonly unmarkedEaten: string
+    readonly finish: string
+    readonly finishDish: (name: string) => string
+    readonly notFree: string
+    /** The short guide that finishes a prepped meal. */
+    readonly finishing: {
+      readonly back: string
+      readonly readyIn: (minutes: number) => string
+      readonly fromPantry: string
+      readonly food: (amount: string, name: string) => string
+      readonly alsoNeed: string
+      readonly steps: string
+    }
     readonly addDish: string
     readonly emptyStart: string
     readonly askChef: string

@@ -11,6 +11,7 @@ import { EmptyWeek } from "./EmptyWeek.tsx"
 import { dayName, days, shortDayName } from "./format.ts"
 import { useRecipeTitle, WeekFigures } from "./parts.tsx"
 import { writeFor, type Carried } from "./placing.ts"
+import { useMealProgress } from "./useMealProgress.ts"
 import type { WeekEditor } from "./useWeekEditor.ts"
 import { standingOf } from "./week.ts"
 
@@ -41,6 +42,10 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
   const standings = days.map((day) => standingOf(week, day, now))
   const today = days.find((day) => standings[day] === "today")
   const placing = picked !== undefined || dragged !== undefined
+  const progressOf = useMealProgress(
+    week,
+    view.slots.map(({ slot }) => slot)
+  )
 
   const place = (carried: Carried, day: number, meal: Meal) => {
     Option.map(writeFor(carried, day, meal), editor.save)
@@ -160,6 +165,7 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
                               day={name}
                               shape="tile"
                               past={standings[day] === "past"}
+                              progress={progressOf(slot)}
                               editor={editor}
                             />
                           </div>
