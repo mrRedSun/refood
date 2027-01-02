@@ -71,6 +71,13 @@ export class AlreadyInHousehold extends Schema.TaggedError<AlreadyInHousehold>()
 ) {}
 
 /** No invite of the caller's Household has this id. */
+/** No Member of the caller's Household has this id: unknown, gone already, or in another Household. */
+export class MemberNotFound extends Schema.TaggedError<MemberNotFound>()(
+  "MemberNotFound",
+  {},
+  { httpApiStatus: 404 }
+) {}
+
 export class InviteNotFound extends Schema.TaggedError<InviteNotFound>()(
   "InviteNotFound",
   {},
@@ -131,6 +138,16 @@ export class HouseholdsGroup extends HttpApiGroup.make("households")
       params: { id: InviteId },
       success: HttpApiSchema.NoContent,
       error: [HouseholdRequired, InviteNotFound]
+    }),
+    /**
+     * The caller leaves their Household, or removes another Member of it; any Member may do either.
+     * Every way in of that Member ends at once: sessions, tokens, MCP clients, Telegram links and
+     * their Silpo connection. What they wrote for the Household stays.
+     */
+    HttpApiEndpoint.delete("removeMember", "/current/members/:memberId", {
+      params: { memberId: MemberId },
+      success: HttpApiSchema.NoContent,
+      error: [HouseholdRequired, MemberNotFound]
     })
   )
   .middleware(SessionAuth)

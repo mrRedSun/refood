@@ -47,7 +47,7 @@ export const SessionRepositoryLive = Layer.effect(
           yield* sql`
             SELECT m.id, m.display_name, m.locale, m.household_id
             FROM member_sessions s JOIN members m ON m.id = s.member_id
-            WHERE s.token_hash = ${tokenHash} AND s.expires_at > ${DateTime.toDateUtc(now)}
+            WHERE s.token_hash = ${tokenHash} AND s.expires_at > ${DateTime.toDateUtc(now)} AND m.left_at IS NULL
           `
         )
         return Option.map(Option.fromNullishOr(rows[0]), toSignedInMember)

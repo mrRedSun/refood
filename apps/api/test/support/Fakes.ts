@@ -12,6 +12,7 @@ import {
 import {
   AggregateVersion,
   AlreadyInHousehold,
+  MemberNotFound,
   type AvatarId,
   checkOneTimeToken,
   HouseholdId,
@@ -194,7 +195,19 @@ export const fakeRepositories = (state: FakeState) => {
     current: Effect.map(Effect.service(HouseholdScope), (scope) => view(scope.householdId)),
     // No endpoint renames a Household yet.
     rename: () => Effect.die(new Error("HouseholdRepository.rename is not faked")),
-    targets: Effect.succeed([])
+    targets: Effect.succeed([]),
+    // As in Postgres: the row goes from the Household, its sign-in is detached and its ways in end.
+    removeMember: (memberId) =>
+      Effect.gen(function* () {
+        const scope = yield* HouseholdScope
+        const member = state.members.get(memberId)
+        if (member === undefined || !Option.contains(member.householdId, scope.householdId)) {
+          yield* Effect.fail(new MemberNotFound())
+        }
+        state.members.delete(memberId)
+        for (const [hash, session] of state.sessions) if (session.memberId === memberId) state.sessions.delete(hash)
+        for (const [user, link] of state.links) if (link.memberId === memberId) state.links.delete(user)
+      })
   })
 
   const toInvite = (invite: StoredInvite, now: DateTime.Utc): HouseholdInvite => ({

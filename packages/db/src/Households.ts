@@ -8,6 +8,7 @@ import {
   type HouseholdView,
   Locale,
   MemberId,
+  MemberNotFound,
   MemberProfile,
   type RevisionConflict,
   Theme
@@ -96,6 +97,11 @@ export class HouseholdRepository extends Context.Service<
     ) => Effect.Effect<Household, NotFound | RevisionConflict, HouseholdScope | ChangeContext>
     /** The goals the Household set for its meals. */
     readonly targets: Effect.Effect<readonly HouseholdTarget[], never, HouseholdScope>
+    /**
+     * Ends a Member's membership of the caller's Household: their own, to leave, or another
+     * Member's. See `endMembership`.
+     */
+    readonly removeMember: (memberId: MemberId) => Effect.Effect<void, MemberNotFound, HouseholdScope>
   }
 >()("@refood/db/HouseholdRepository") {}
 
@@ -129,6 +135,56 @@ const readView = Effect.fnUntraced(function* (householdId: HouseholdId) {
     })
   )
   return { household, members }
+})
+
+/**
+ * Ends a membership in one transaction. The Member's row stays, marked as left, so what they wrote
+ * keeps its author, and the clean-up in `Retention.ts` removes their private data. Every way in
+ * ends now: sessions, personal tokens, MCP grants (with their codes and tokens), Telegram links and
+ * their Silpo connection, and the invites they made that are still unused. Dishes for them leave
+ * them out, and one that was for them alone is for everyone. Their sign-in is
+ * detached from the row, so signing in again starts a new Member with no Household and none of
+ * the old one's data. When the last Member leaves, the Household's unused invites end too, and it
+ * stays, with its Recipes, for nobody.
+ */
+const endMembership = Effect.fnUntraced(function* (memberId: MemberId) {
+  const sql = yield* SqlClient.SqlClient
+  const scope = yield* HouseholdScope
+  const found = yield* sql<{ id: string }>`
+    SELECT id FROM members
+    WHERE id = ${memberId} AND household_id = ${scope.householdId} AND left_at IS NULL
+    FOR UPDATE
+  `
+  if (found.length === 0) yield* Effect.fail(new MemberNotFound())
+  // A real subject never starts with "left:", and the row's id keeps the detached one unique.
+  yield* sql`
+    UPDATE members SET left_at = now(), oidc_subject = 'left:' || id::text
+    WHERE id = ${memberId}
+  `
+  yield* sql`DELETE FROM member_sessions WHERE member_id = ${memberId}`
+  yield* sql`DELETE FROM personal_tokens WHERE member_id = ${memberId}`
+  yield* sql`DELETE FROM mcp_grants WHERE member_id = ${memberId}`
+  yield* sql`DELETE FROM telegram_links WHERE member_id = ${memberId}`
+  yield* sql`DELETE FROM silpo_connections WHERE member_id = ${memberId}`
+  // Eaters name live Members only. A dish that was for them alone is for everyone now, so it stays planned.
+  yield* sql`
+    UPDATE meal_slots s SET
+      eaten_by = CASE WHEN cardinality(array_remove(s.eaten_by, ${memberId}::uuid)) = 0
+        THEN NULL ELSE array_remove(s.eaten_by, ${memberId}::uuid) END,
+      version = s.version + 1
+    FROM weekly_plans p
+    WHERE p.id = s.weekly_plan_id AND p.household_id = ${scope.householdId} AND ${memberId}::uuid = ANY(s.eaten_by)
+  `
+  yield* sql`
+    UPDATE household_invites SET expires_at = least(expires_at, now())
+    WHERE used_at IS NULL AND household_id = ${scope.householdId}
+      AND (
+        invited_by = ${memberId}
+        OR NOT EXISTS (
+          SELECT 1 FROM members WHERE household_id = ${scope.householdId} AND left_at IS NULL
+        )
+      )
+  `
 })
 
 export const HouseholdRepositoryLive = Layer.effect(
@@ -192,6 +248,12 @@ export const HouseholdRepositoryLive = Layer.effect(
       Effect.withSpan("HouseholdRepository.targets")
     )
 
-    return HouseholdRepository.of({ create, current, rename, targets })
+    const removeMember = Effect.fn("HouseholdRepository.removeMember")((memberId: MemberId) =>
+      sql
+        .withTransaction(endMembership(memberId))
+        .pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.catchTag("SqlError", Effect.die))
+    )
+
+    return HouseholdRepository.of({ create, current, rename, targets, removeMember })
   })
 )

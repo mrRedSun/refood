@@ -669,6 +669,21 @@ export interface Dictionary {
     readonly createFailed: string
     readonly alreadyInHousehold: string
     readonly you: string
+    /** The accessible name of another Member's row, which opens the question whether to remove them. */
+    readonly removeMemberNamed: (name: string) => string
+    readonly removeMemberTitle: (name: string, household: string) => string
+    readonly removeMemberHint: (name: string) => string
+    readonly removeMemberConfirm: (name: string) => string
+    readonly memberRemoved: (name: string) => string
+    readonly memberGone: (name: string) => string
+    readonly removeMemberFailed: string
+    readonly leave: string
+    readonly leaveTitle: (household: string) => string
+    readonly leaveHint: string
+    /** Added when nobody else is in the Household. */
+    readonly leaveLastHint: string
+    readonly leaveConfirm: (household: string) => string
+    readonly leaveFailed: string
     readonly invite: string
     readonly inviteTitle: (household: string) => string
     readonly inviteHint: (household: string, expires: Date) => string

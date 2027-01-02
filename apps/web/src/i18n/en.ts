@@ -729,6 +729,21 @@ export const en: Dictionary = {
     createFailed: "Couldn't create the Household. Try again.",
     alreadyInHousehold: "You already belong to a Household.",
     you: "You",
+    removeMemberNamed: (name) => `Remove ${name} from the household`,
+    removeMemberTitle: (name, household) => `Remove ${name} from ${household}?`,
+    removeMemberHint: (name) =>
+      `${name} is signed out everywhere, in Telegram and in connected apps too, and can no longer see the household. What they added stays. You can invite them again later.`,
+    removeMemberConfirm: (name) => `Remove ${name}`,
+    memberRemoved: (name) => `${name} was removed from the household`,
+    memberGone: (name) => `${name} is no longer in the household`,
+    removeMemberFailed: "Couldn't remove them. Try again.",
+    leave: "Leave the household",
+    leaveTitle: (household) => `Leave ${household}?`,
+    leaveHint:
+      "You'll be signed out everywhere, in Telegram and in connected apps too. Your private chats, body data and Silpo connection are removed, and what you added stays with the household. To use refood again, sign in and create or join a household.",
+    leaveLastHint: "You're its last member, so the household stays, with nobody in it.",
+    leaveConfirm: (household) => `Leave ${household}`,
+    leaveFailed: "Couldn't leave the household. Try again.",
     invite: "Invite a member",
     inviteTitle: (household) => `Invite to ${household}`,
     inviteHint: (household, expires) =>

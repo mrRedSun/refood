@@ -88,7 +88,8 @@ export const MemberRepositoryLive = Layer.effect(
     const find = Effect.fn("MemberRepository.find")((id: MemberId) =>
       Effect.gen(function* () {
         const rows = yield* decodeRows(
-          yield* sql`SELECT id, display_name, locale, household_id FROM members WHERE id = ${id}`
+          // A Member who left is no one's way in, whatever credential still names them.
+          yield* sql`SELECT id, display_name, locale, household_id FROM members WHERE id = ${id} AND left_at IS NULL`
         )
         return Option.map(Option.fromNullishOr(rows[0]), toSignedInMember)
       }).pipe(Effect.orDie)

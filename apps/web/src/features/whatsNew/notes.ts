@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "new",
+    "leave-household",
+    "In Profile you can now leave your household, or remove someone from it, and they lose access everywhere at once.",
+    "У профілі тепер можна вийти з домогосподарства або вилучити когось із нього, і доступ зникне всюди одразу."
+  ),
+  note(
+    "2027-01-02",
+    "new",
     "meal-prep-screens",
     "Cook ahead for the week: plan a meal prep with the chef, follow it step by step on any device, and the plan knows what is ready.",
     "Готуйте на тиждень наперед: сплануйте все із шефом, ідіть крок за кроком на будь-якому пристрої, а план знатиме, що вже готове."
