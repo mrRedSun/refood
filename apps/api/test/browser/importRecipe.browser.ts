@@ -16,8 +16,9 @@ for (const [screenName, viewport] of Object.entries(screens)) {
       await link.fill(recipePageUrl)
       await press(sheet.getByRole("button", { name: "Import", exact: true }))
 
-      await expect(sheet.getByRole("list", { name: "Import progress" })).toBeVisible()
-      await expect(sheet.getByText("Your recipe is ready")).toBeVisible()
+      // The stages show while it runs; a page with schema.org data is read at once, so the flow checks
+      // the status line they lead to.
+      await expect(sheet.getByRole("status")).toHaveText(/Your recipe is ready/u)
       const open = sheet
         .getByRole("button", { name: "Open recipe" })
         .or(sheet.getByRole("link", { name: "Open recipe" }))
