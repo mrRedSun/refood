@@ -16,7 +16,7 @@ import {
   type IsoDate,
   EaterNotFound,
   followingServings,
-  keptBy,
+  givenToTheRest,
   type KitchenNoteId,
   type MemberId,
   Servings,
@@ -266,34 +266,19 @@ const slotMissing = (error: NotFound): Effect.Effect<never, RecipeNotFound | Slo
       ? Effect.fail(new EaterNotFound())
       : Effect.fail(new SlotNotFound())
 
-/**
- * Gives the meal's dishes for everyone to the rest of the Household, when `slot` is for some
- * Members only and has them `instead`. Their servings follow the number of people.
- */
+/** Saves the meal's dishes for everyone that go to the rest of the Household, as `givenToTheRest` says. */
 const shareTheRest = Effect.fnUntraced(function* (weekStart: IsoDate, slot: MealSlot, shared: SharedDishes) {
   const store = yield* PlanningStore
   const { members } = yield* store.household
-  const rest = keptBy(
-    slot.eatenBy,
-    members.map((member) => member.id)
+  const given = givenToTheRest(
+    slot,
+    slotsOf(yield* store.plans.forWeek(weekStart)),
+    members.map((member) => member.id),
+    shared
   )
-  if (shared === "alongside" || Option.isNone(rest)) {
-    return []
-  }
-  const others = slotsOf(yield* store.plans.forWeek(weekStart)).filter(
-    (other) =>
-      other.id !== slot.id && other.day === slot.day && other.meal === slot.meal && other.eatenBy._tag === "Everyone"
-  )
-  return yield* Effect.forEach(
-    others,
-    (other) =>
-      store.plans.updateSlot(other.id, other.version, {
-        ...other,
-        eatenBy: rest.value,
-        servings: followingServings(other.servings, other.eatenBy, rest.value, members.length)
-      }),
-    { concurrency: 1 }
-  )
+  return yield* Effect.forEach(given, (other) => store.plans.updateSlot(other.id, other.version, other), {
+    concurrency: 1
+  })
 })
 
 /** The slot, only when it is on the caller's plan for that week. */
