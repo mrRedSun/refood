@@ -22,6 +22,20 @@ export const parseStoredPreferences = (raw: string | null): StoredPreferences =>
 
 export const serializePreferences = (preferences: StoredPreferences): string => encodeStored(preferences)
 
+/** A theme, or `auto`: Light or Dark as the system is, which is also what no choice means. */
+export type ThemeChoice = ThemeName | "auto"
+
+export const themeChoices: readonly ThemeChoice[] = ["auto", ...themeNames]
+
+/** What the Member chose, as the picker shows it. */
+export const choiceOf = (stored: StoredPreferences): ThemeChoice => stored.theme ?? "auto"
+
+/** The preferences with a new theme choice: `auto` is kept as no choice, so the theme follows the system. */
+export const withTheme = (stored: StoredPreferences, choice: ThemeChoice): StoredPreferences => ({
+  ...(stored.locale === undefined ? {} : { locale: stored.locale }),
+  ...(choice === "auto" ? {} : { theme: choice })
+})
+
 /** The Member's theme, or the system's light or dark until they pick one. */
 export const resolveTheme = (chosen: ThemeName | undefined, systemPrefersDark: boolean): ThemeName =>
   chosen ?? (systemPrefersDark ? "dark" : "light")

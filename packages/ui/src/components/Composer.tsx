@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "motion/react"
 import { useCallback, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react"
+import { LiquidPanel } from "./LiquidPanel.tsx"
 import { cx } from "../cx.ts"
 import { ArrowUp, Icon, Plus, Square, X } from "../icons.tsx"
 import { useSpring } from "../motion/reducedMotion.ts"
@@ -177,69 +178,71 @@ export const Composer = ({
           />
         ) : null}
       </AnimatePresence>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault()
-          send()
-        }}
-        onPointerDown={() => {
-          setTouched(true)
-        }}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setTouched(false)
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Tab") setTouched(false)
-        }}
-        data-touched={touched ? "" : undefined}
-        className={cx(
-          "glass glass-rim flex flex-col nest-control-1.5 shadow-floating",
-          "outline-2 outline-transparent transition-[outline-color] duration-150",
-          "has-[textarea:focus]:not-data-touched:outline-focus"
-        )}
-      >
-        <Previews photos={photos} onRemove={onRemovePhoto} />
-        <div className="flex items-end gap-1">
-          {offered ? (
-            <IconButton
-              ref={attach}
-              icon={Plus}
-              label={attachLabel}
-              aria-haspopup="menu"
-              aria-expanded={choosing}
-              aria-controls={choosing ? menu : undefined}
-              onClick={() => {
-                setChoosing((open) => !open)
-              }}
-            />
-          ) : null}
-          <textarea
-            ref={field}
-            rows={1}
-            value={value}
-            aria-label={label}
-            placeholder={placeholder}
-            maxLength={maxLength}
-            onChange={(event) => {
-              onValueChange(event.target.value)
-            }}
-            onKeyDown={onKeyDown}
-            onPaste={onPaste}
-            className={cx(
-              "max-h-42 min-h-11 flex-1 resize-none bg-transparent py-2.5 text-body text-text outline-none",
-              // Level with the smaller buttons beside it.
-              "dense:min-h-9 dense:py-1.5",
-              "placeholder:text-text-muted",
-              !offered && "pl-3"
-            )}
-          />
-          {streaming && onStop !== undefined && stopLabel !== undefined ? (
-            <IconButton icon={Square} label={stopLabel} variant="primary" onClick={onStop} />
-          ) : (
-            <IconButton icon={ArrowUp} label={sendLabel} variant="primary" type="submit" disabled={!canSend} />
+      <LiquidPanel className="shadow-floating">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            send()
+          }}
+          onPointerDown={() => {
+            setTouched(true)
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setTouched(false)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Tab") setTouched(false)
+          }}
+          data-touched={touched ? "" : undefined}
+          className={cx(
+            "relative flex flex-col nest-control-3",
+            "outline-2 outline-transparent transition-[outline-color] duration-150",
+            "has-[textarea:focus]:not-data-touched:outline-focus"
           )}
-        </div>
-      </form>
+        >
+          <Previews photos={photos} onRemove={onRemovePhoto} />
+          <div className="flex items-end gap-1">
+            {offered ? (
+              <IconButton
+                ref={attach}
+                icon={Plus}
+                label={attachLabel}
+                aria-haspopup="menu"
+                aria-expanded={choosing}
+                aria-controls={choosing ? menu : undefined}
+                onClick={() => {
+                  setChoosing((open) => !open)
+                }}
+              />
+            ) : null}
+            <textarea
+              ref={field}
+              rows={1}
+              value={value}
+              aria-label={label}
+              placeholder={placeholder}
+              maxLength={maxLength}
+              onChange={(event) => {
+                onValueChange(event.target.value)
+              }}
+              onKeyDown={onKeyDown}
+              onPaste={onPaste}
+              className={cx(
+                "max-h-42 min-h-11 flex-1 resize-none bg-transparent py-2.5 text-body text-text outline-none",
+                // Level with the smaller buttons beside it.
+                "dense:min-h-9 dense:py-1.5",
+                "placeholder:text-text-muted",
+                !offered && "pl-3"
+              )}
+            />
+            {streaming && onStop !== undefined && stopLabel !== undefined ? (
+              <IconButton icon={Square} label={stopLabel} variant="primary" onClick={onStop} />
+            ) : (
+              <IconButton icon={ArrowUp} label={sendLabel} variant="primary" type="submit" disabled={!canSend} />
+            )}
+          </div>
+        </form>
+      </LiquidPanel>
     </div>
   )
 }

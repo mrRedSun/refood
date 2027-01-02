@@ -71,12 +71,23 @@ export type MaterialToken = (typeof materialTokens)[number]
 export const shadowTokens = ["raised", "card", "floating", "popover", "sheet"] as const
 export type ShadowToken = (typeof shadowTokens)[number]
 
+/**
+ * The picture behind the whole app. The glass and the cards over it are translucent, so contrast is
+ * held against the darkest and the brightest colour the picture shows where content can lie on it.
+ */
+export interface Backdrop {
+  readonly darkest: string
+  readonly brightest: string
+}
+
 export interface Theme {
   readonly name: ThemeName
   readonly colorScheme: "light" | "dark"
   readonly colors: Readonly<Record<ColorToken, string>>
   readonly materials: Readonly<Record<MaterialToken, string>>
   readonly shadows: Readonly<Record<ShadowToken, string>>
+  /** The theme's picture, drawn by `styles.css` from `backgrounds/<name>.svg`. */
+  readonly backdrop: Backdrop
 }
 
 const light: Theme = {
@@ -84,14 +95,14 @@ const light: Theme = {
   colorScheme: "light",
   colors: {
     bg: "#f2f5f2",
-    surface: "#ffffff",
-    "surface-muted": "#e8eeea",
-    "surface-pressed": "#dce4de",
+    surface: "rgb(255 255 255 / 0.72)",
+    "surface-muted": "rgb(232 238 234 / 0.86)",
+    "surface-pressed": "rgb(220 228 222 / 0.86)",
     selected: "#ffffff",
     "on-selected": "#16201a",
     text: "#16201a",
     "text-muted": "#4f5c55",
-    border: "#d9e0da",
+    border: "rgb(22 32 26 / 0.1)",
     "border-strong": "#78867d",
     primary: "#16201a",
     "on-primary": "#f2f5f2",
@@ -114,6 +125,7 @@ const light: Theme = {
     "border-glass": "rgb(20 20 30 / 0.1)",
     highlight: "rgb(255 255 255 / 0.95)"
   },
+  backdrop: { darkest: "#9fb0e6", brightest: "#ffffff" },
   shadows: {
     raised: "0 1px 2px rgb(20 20 30 / 0.08), 0 1px 1px rgb(20 20 30 / 0.04)",
     card: "0 1px 2px rgb(20 20 30 / 0.06), 0 4px 16px -4px rgb(20 20 30 / 0.1)",
@@ -128,14 +140,14 @@ const dark: Theme = {
   colorScheme: "dark",
   colors: {
     bg: "#0f1411",
-    surface: "#19201b",
-    "surface-muted": "#222a25",
-    "surface-pressed": "#2c3630",
+    surface: "rgb(16 22 20 / 0.82)",
+    "surface-muted": "rgb(30 40 36 / 0.86)",
+    "surface-pressed": "rgb(40 52 46 / 0.9)",
     selected: "#19201b",
     "on-selected": "#ecf2ed",
     text: "#ecf2ed",
     "text-muted": "#adb9b1",
-    border: "#29322c",
+    border: "rgb(255 255 255 / 0.1)",
     "border-strong": "#76857b",
     primary: "#ecf2ed",
     "on-primary": "#0f1411",
@@ -153,11 +165,12 @@ const dark: Theme = {
     scrim: "rgb(0 0 0 / 0.56)"
   },
   materials: {
-    "surface-glass": "rgb(30 40 34 / 0.86)",
-    "surface-glass-strong": "rgb(30 40 34 / 0.93)",
+    "surface-glass": "rgb(16 22 20 / 0.84)",
+    "surface-glass-strong": "rgb(16 22 20 / 0.92)",
     "border-glass": "rgb(255 255 255 / 0.1)",
     highlight: "rgb(255 255 255 / 0.2)"
   },
+  backdrop: { darkest: "#04050f", brightest: "#7fe7ff" },
   shadows: {
     raised: "0 1px 2px rgb(0 0 0 / 0.4)",
     card: "0 1px 2px rgb(0 0 0 / 0.4), 0 6px 18px -4px rgb(0 0 0 / 0.45)",
@@ -173,14 +186,14 @@ const pink: Theme = {
   colorScheme: "light",
   colors: {
     bg: "#fdf0f4",
-    surface: "#ffffff",
-    "surface-muted": "#f9e4eb",
-    "surface-pressed": "#f2d5df",
+    surface: "rgb(255 255 255 / 0.72)",
+    "surface-muted": "rgb(249 228 235 / 0.8)",
+    "surface-pressed": "rgb(242 213 223 / 0.86)",
     selected: "#ffffff",
     "on-selected": "#2b1621",
     text: "#2b1621",
     "text-muted": "#6a3c50",
-    border: "#f1d6df",
+    border: "rgb(122 32 69 / 0.12)",
     "border-strong": "#a96d82",
     primary: "#3a1b29",
     "on-primary": "#fdf0f4",
@@ -198,11 +211,12 @@ const pink: Theme = {
     scrim: "rgb(43 22 33 / 0.32)"
   },
   materials: {
-    "surface-glass": "rgb(255 248 250 / 0.78)",
+    "surface-glass": "rgb(255 248 250 / 0.8)",
     "surface-glass-strong": "rgb(255 250 251 / 0.92)",
     "border-glass": "rgb(122 32 69 / 0.14)",
     highlight: "rgb(255 255 255 / 0.95)"
   },
+  backdrop: { darkest: "#e59ac0", brightest: "#ffffff" },
   shadows: {
     raised: "0 1px 2px rgb(122 32 69 / 0.1)",
     card: "0 1px 2px rgb(122 32 69 / 0.07), 0 4px 16px -4px rgb(122 32 69 / 0.13)",
@@ -221,14 +235,14 @@ const pinkDark: Theme = {
   colorScheme: "dark",
   colors: {
     bg: "#1c0d19",
-    surface: "#2b1527",
-    "surface-muted": "#3c1f36",
-    "surface-pressed": "#4c2a45",
+    surface: "rgb(43 21 39 / 0.82)",
+    "surface-muted": "rgb(60 31 54 / 0.86)",
+    "surface-pressed": "rgb(76 42 69 / 0.9)",
     selected: "#652650",
     "on-selected": "#ffdbea",
     text: "#fcebf2",
     "text-muted": "#d3aec2",
-    border: "#4b2a43",
+    border: "rgb(255 210 232 / 0.12)",
     "border-strong": "#a87694",
     primary: "#ff9ec5",
     "on-primary": "#38091f",
@@ -246,11 +260,12 @@ const pinkDark: Theme = {
     scrim: "rgb(12 2 10 / 0.6)"
   },
   materials: {
-    "surface-glass": "rgb(54 27 48 / 0.86)",
-    "surface-glass-strong": "rgb(48 23 43 / 0.94)",
+    "surface-glass": "rgb(54 27 48 / 0.84)",
+    "surface-glass-strong": "rgb(48 23 43 / 0.92)",
     "border-glass": "rgb(255 210 232 / 0.14)",
     highlight: "rgb(255 210 232 / 0.24)"
   },
+  backdrop: { darkest: "#050216", brightest: "#d9a0ff" },
   shadows: dark.shadows
 }
 
@@ -401,8 +416,9 @@ export const typeScale: Readonly<Record<TypeScaleToken, TypeStep>> = {
 /**
  * One family of soft squares. What is pressed, typed into or floats takes its corner by its height:
  * `sm` for a mark under 32px (`rounded-tag`), `md` for a control of 32 to 44px (`rounded-control`),
- * `lg` for one of 48px or more (`rounded-tall`). Cards and panels take `lg` or `xl`, sheets and photo
- * cards `sheet`. `full` is for what is a circle by nature.
+ * `lg` for one of 48px or more (`rounded-tall`). Every card, dock, sheet and pane takes one corner,
+ * `xl`, which `sheet` equals, and whatever is nested in it takes that corner less its inset. `full` is
+ * for what is a circle by nature.
  */
 export const radiusTokens = ["sm", "md", "lg", "xl", "sheet", "full"] as const
 export type RadiusToken = (typeof radiusTokens)[number]
@@ -412,7 +428,7 @@ export const radius: Readonly<Record<RadiusToken, string>> = {
   md: "0.75rem",
   lg: "1rem",
   xl: "1.5rem",
-  sheet: "1.75rem",
+  sheet: "1.5rem",
   full: "9999px"
 }
 

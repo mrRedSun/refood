@@ -16,7 +16,7 @@ const features = [
 export const SignInDesktop = ({ children }: { readonly children: ReactNode }) => {
   const { t } = useI18n()
   return (
-    <div className="grid min-h-dvh grid-cols-2 bg-bg">
+    <div className="canvas grid min-h-dvh grid-cols-2">
       <div className="flex flex-col px-12 py-10 xl:px-20">
         <div className="my-auto flex max-w-md flex-col items-start gap-6">
           <h1 className="text-display text-text">{t.appName}</h1>

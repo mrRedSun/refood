@@ -62,7 +62,7 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
           {today === undefined ? null : (
             <div
               aria-hidden="true"
-              className="absolute inset-y-0 -z-10 w-[calc((100%-2.25rem)/7)] rounded-tall bg-accent-soft/40"
+              className="absolute inset-y-0 -z-10 w-[calc((100%-2.25rem)/7)] rounded-xl bg-accent-soft/40"
               style={{ left: `calc((100% + 0.375rem) / 7 * ${String(today)})` }}
             />
           )}
@@ -131,7 +131,7 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
                       if (dragged !== undefined) place(dragged, day, meal)
                     }}
                     className={cx(
-                      "flex min-w-0 flex-col gap-1.5 rounded-tall",
+                      "flex min-w-0 flex-col gap-1.5 rounded-xl",
                       over === cell && "bg-accent-soft ring-2 ring-focus"
                     )}
                   >
@@ -181,7 +181,7 @@ export const WeekBoard = ({ week, view, recipes, editor, picked, dragged, onDrag
                           "flex w-full min-w-0 cursor-pointer items-center justify-center gap-1 border px-1 text-footnote font-medium text-text-muted transition-[background-color,border-color,color] hover:border-border-strong hover:bg-surface-muted hover:text-text active:bg-surface-pressed",
                           filled.length === 0 ? "min-h-11 flex-1" : "h-11 dense:h-9",
                           // A row with no dish is a line of controls; one with dishes is as tall as their cards.
-                          planned ? "rounded-tall" : "rounded-control",
+                          planned ? "rounded-xl" : "rounded-control",
                           placing
                             ? "border-dashed border-accent/60 bg-accent-soft/30"
                             : "border-border bg-surface-muted/40"

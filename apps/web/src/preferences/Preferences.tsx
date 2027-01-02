@@ -12,12 +12,15 @@ import {
   type ReactNode
 } from "react"
 import {
+  choiceOf,
   parseStoredPreferences,
   resolveTheme,
   serializePreferences,
   storageKey,
   themeColor,
-  type StoredPreferences
+  withTheme,
+  type StoredPreferences,
+  type ThemeChoice
 } from "./preferences.ts"
 
 /** Where preferences live: the browser's localStorage in the app, memory in tests. */
@@ -70,15 +73,19 @@ export const applyTheme = (theme: ThemeName): void => {
 }
 
 export interface Preferences {
+  /** The theme on screen. */
   readonly theme: ThemeName
+  /** What the Member picked, `auto` until they pick a theme. */
+  readonly choice: ThemeChoice
   /** The language picked on this device, if any; see `resolveLocale`. */
   readonly chosenLocale: Option.Option<Locale>
-  readonly setTheme: (theme: ThemeName) => void
+  readonly setTheme: (choice: ThemeChoice) => void
   readonly setLocale: (locale: Locale) => void
 }
 
 const PreferencesContext = createContext<Preferences>({
   theme: "light",
+  choice: "auto",
   chosenLocale: Option.none(),
   setTheme: () => undefined,
   setLocale: () => undefined
@@ -100,26 +107,26 @@ export const PreferencesProvider = ({ store = localPreferenceStore, children }: 
   }, [theme])
 
   const update = useCallback(
-    (change: StoredPreferences) => {
-      const next = { ...stored, ...change }
+    (next: StoredPreferences) => {
       setStored(next)
       store.write(serializePreferences(next))
     },
-    [store, stored]
+    [store]
   )
 
   const value = useMemo<Preferences>(
     () => ({
       theme,
+      choice: choiceOf(stored),
       chosenLocale: Option.fromUndefinedOr(stored.locale),
       setTheme: (next) => {
-        update({ theme: next })
+        update(withTheme(stored, next))
       },
       setLocale: (next) => {
-        update({ locale: next })
+        update({ ...stored, locale: next })
       }
     }),
-    [theme, stored.locale, update]
+    [theme, stored, update]
   )
 
   return <PreferencesContext value={value}>{children}</PreferencesContext>

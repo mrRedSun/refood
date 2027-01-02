@@ -1,4 +1,14 @@
-import { BookOpen, CalendarDays, cx, MessageCircle, Refrigerator, TabBar, User, type IconGlyph } from "@refood/ui"
+import {
+  BookOpen,
+  CalendarDays,
+  cx,
+  LiquidPanel,
+  MessageCircle,
+  Refrigerator,
+  TabBar,
+  User,
+  type IconGlyph
+} from "@refood/ui"
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
 import { useEffect, type ReactNode } from "react"
 import { ChatSessionProvider } from "../features/chat/ChatSession.tsx"
@@ -90,10 +100,15 @@ export const Shell = () => {
     // The window itself never scrolls: each screen scrolls its own columns under its toolbar.
     return (
       <Signed>
-        <div className="flex h-dvh overflow-hidden bg-bg">
+        <div className="canvas flex h-dvh overflow-hidden">
           <Sidebar active={active} icons={tabIcons} live={<LiveInSidebar />} />
           {/* The screen is a sheet of its own beside the navigation, which stays on the canvas. */}
-          <div className="notice-motion mt-3 mr-3 mb-[calc(0.75rem+var(--notice-room,0px))] flex min-w-0 flex-1 flex-col overflow-clip rounded-sheet bg-surface shadow-floating">
+          <LiquidPanel
+            as="div"
+            refraction={36}
+            className="notice-motion mt-3 mr-3 mb-[calc(0.75rem+var(--notice-room,0px))] flex min-w-0 flex-1 flex-col rounded-sheet shadow-floating"
+            innerClassName="flex min-h-0 flex-1 flex-col overflow-clip rounded-sheet"
+          >
             <OfflineNotice />
             <LiveBar />
             <UpdateBar />
@@ -101,7 +116,7 @@ export const Shell = () => {
             <main key={active} data-screen="" className="min-h-0 flex-1">
               <Outlet />
             </main>
-          </div>
+          </LiquidPanel>
         </div>
       </Signed>
     )
@@ -113,7 +128,7 @@ export const Shell = () => {
       <div
         // The plan lays its week out in as many columns as fit; the other screens are one column.
         className={cx(
-          "notice-motion mx-auto min-h-dvh bg-bg pr-[env(safe-area-inset-right)] pb-[calc(var(--pill-room,0px)+var(--notice-room,0px))] pl-[env(safe-area-inset-left)] data-[tabs]:pb-(--nav-bottom)",
+          "canvas notice-motion mx-auto min-h-dvh pr-[env(safe-area-inset-right)] pb-[calc(var(--pill-room,0px)+var(--notice-room,0px))] pl-[env(safe-area-inset-left)] data-[tabs]:pb-(--nav-bottom)",
           active !== "plan" && "max-w-lg"
         )}
         data-tabs={page ? undefined : ""}

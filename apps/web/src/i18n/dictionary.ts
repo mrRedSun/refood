@@ -658,7 +658,7 @@ export interface Dictionary {
     readonly noHouseholdLine: string
     readonly appearance: string
     readonly theme: string
-    readonly themes: Readonly<Record<ThemeName, string>>
+    readonly themes: Readonly<Record<ThemeName | "auto", string>>
     readonly language: string
     readonly household: string
     readonly householdFailed: string

@@ -155,7 +155,7 @@ const Narrow = ({ overview, view, upright }: ArrangementProps & { readonly uprig
       <div
         data-dock=""
         className={cx(
-          "notice-motion sticky bottom-[calc(var(--pill-room,0px)+var(--notice-room,0px))] z-10 bg-bg pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]",
+          "notice-motion sticky bottom-[calc(var(--pill-room,0px)+var(--notice-room,0px))] z-10 bg-linear-to-t from-bg from-60% to-transparent pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]",
           gutter
         )}
       >

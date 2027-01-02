@@ -10,6 +10,7 @@ import {
   FloatingButton,
   Stepper,
   TimerRing,
+  LiquidPanel,
   type IconGlyph
 } from "@refood/ui"
 import { Option } from "effect"
@@ -216,10 +217,12 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
         aria-hidden="true"
         className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-32 bg-linear-to-t from-bg from-20% to-transparent"
       />
-      <div
+      <LiquidPanel
+        as="div"
         data-hero="dock"
         data-dock=""
-        className="notice-motion glass glass-rim fixed inset-x-3 bottom-[calc(max(0.875rem,env(safe-area-inset-bottom))+var(--pill-room,0px)+var(--notice-room,0px))] z-30 mx-auto flex max-w-lg items-center gap-1 nest-tall-1.5 shadow-floating"
+        className="notice-motion fixed inset-x-3 bottom-[calc(max(0.875rem,env(safe-area-inset-bottom))+var(--pill-room,0px)+var(--notice-room,0px))] z-30 mx-auto max-w-lg shadow-floating"
+        innerClassName="flex items-center gap-1 nest-tall-2"
       >
         {running === undefined ? (
           <IconButton
@@ -252,7 +255,7 @@ const PagePhone = ({ page }: { readonly page: RecipePageProps }) => {
             </>
           )
         })}
-      </div>
+      </LiquidPanel>
     </article>
   )
 }
@@ -337,12 +340,14 @@ const PageDesktop = ({ page }: { readonly page: RecipePageProps }) => {
         </div>
       </article>
       {running === undefined ? null : (
-        <div
+        <LiquidPanel
+          as="div"
           data-hero="dock"
-          className="glass glass-rim sticky bottom-4 z-20 mr-6 ml-auto flex w-fit items-center gap-3 nest-tall-2 pr-5 shadow-floating"
+          className="sticky bottom-4 z-20 mr-6 ml-auto w-fit shadow-floating"
+          innerClassName="flex items-center gap-3 nest-tall-2 pr-5"
         >
           <DockTimer page={page} />
-        </div>
+        </LiquidPanel>
       )}
     </div>
   )

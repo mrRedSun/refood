@@ -77,7 +77,7 @@ export const LibraryPhone = ({ library }: { readonly library: Library }) => {
           </>
         }
       />
-      <div className="flex flex-col gap-3 pb-4">
+      <div className="flex flex-col gap-3 pt-3 pb-4">
         <div className="px-4">
           <TextField
             type="search"

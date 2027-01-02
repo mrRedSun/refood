@@ -296,7 +296,7 @@ export const ChatDesktop = ({ view }: { readonly view: ChatView }) => {
           onClose={() => {
             setChosen(false)
           }}
-          className="absolute inset-y-0 right-0 z-30 flex w-80 shrink-0 flex-col border-l border-border-glass max-xl:glass-strong max-xl:shadow-popover xl:static xl:bg-bg 2xl:w-96"
+          className="absolute inset-y-0 right-0 z-30 flex w-80 shrink-0 flex-col border-l border-border-glass max-xl:glass-strong max-xl:shadow-popover xl:static xl:bg-surface 2xl:w-96"
         />
       ) : null}
       <ChatImport view={view} />

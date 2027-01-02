@@ -195,7 +195,7 @@ interface StageProps {
 }
 
 const Wide = ({ cook, step, onLeave }: StageProps) => (
-  <div className="notice-motion flex h-dvh bg-surface pb-[var(--notice-room,0px)]">
+  <div className="canvas notice-motion flex h-dvh bg-surface pb-[var(--notice-room,0px)]">
     <main className="flex min-w-0 flex-1 flex-col">
       <header className="flex items-center gap-3 px-8 pt-5 pb-5">
         <div className="flex min-w-0 flex-1 flex-col gap-2 pr-4">
@@ -234,7 +234,7 @@ const Wide = ({ cook, step, onLeave }: StageProps) => (
 )
 
 const Upright = ({ cook, step, onLeave }: StageProps) => (
-  <div className="notice-motion flex h-dvh flex-col bg-surface pb-[var(--notice-room,0px)]">
+  <div className="canvas notice-motion flex h-dvh flex-col bg-surface pb-[var(--notice-room,0px)]">
     <header className="flex flex-col gap-5 bg-surface-muted px-8 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-6">
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
@@ -267,7 +267,7 @@ const Upright = ({ cook, step, onLeave }: StageProps) => (
 )
 
 const Phone = ({ cook, step, onLeave }: StageProps) => (
-  <div className="notice-motion flex h-dvh flex-col bg-surface pb-[var(--notice-room,0px)]">
+  <div className="canvas notice-motion flex h-dvh flex-col bg-surface pb-[var(--notice-room,0px)]">
     <header className="flex flex-col gap-3 bg-surface-muted px-5 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3.5">
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">

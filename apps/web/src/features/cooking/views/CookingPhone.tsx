@@ -8,6 +8,7 @@ import {
   IconButton,
   FloatingButton,
   Sheet,
+  LiquidPanel,
   ShoppingBasket
 } from "@refood/ui"
 import { EmptyState } from "../../../components/EmptyState.tsx"
@@ -34,7 +35,7 @@ export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls })
   const { scaled, session, current, last, others, go, setSheet, sheet } = cooking
   const chosen = useChosen()
   return (
-    <div className="notice-motion mx-auto flex h-dvh max-w-lg flex-col bg-bg pt-[env(safe-area-inset-top)] pb-[var(--notice-room,0px)]">
+    <div className="canvas notice-motion mx-auto flex h-dvh max-w-lg flex-col pt-[env(safe-area-inset-top)] pb-[var(--notice-room,0px)]">
       <header className="flex items-center gap-2 px-4 pt-3.5">
         <FloatingButton icon={ChevronDown} label={words.fold} onClick={cooking.fold} />
         <Button variant="ghost" aria-label={words.end} onClick={cooking.askToEnd}>
@@ -94,7 +95,7 @@ export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls })
       </main>
 
       <footer data-hero="dock" className="px-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
-        <div className="glass glass-rim flex items-center gap-1 nest-tall-1.5 shadow-floating">
+        <LiquidPanel as="div" className="shadow-floating" innerClassName="flex items-center gap-1 nest-tall-2">
           <IconButton
             icon={ChevronLeft}
             label={words.previous}
@@ -115,7 +116,7 @@ export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls })
           >
             {last ? words.finish : words.next}
           </Button>
-        </div>
+        </LiquidPanel>
       </footer>
 
       <Sheet

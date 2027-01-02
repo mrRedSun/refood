@@ -741,7 +741,7 @@ export const uk: Dictionary = {
     noHouseholdLine: "Ще без домогосподарства",
     appearance: "Вигляд",
     theme: "Тема",
-    themes: { light: "Світла", dark: "Темна", pink: "Рожева", "pink-dark": "Темно-рожева" },
+    themes: { auto: "Авто", light: "Світла", dark: "Темна", pink: "Рожева", "pink-dark": "Темно-рожева" },
     language: "Мова",
     household: "Домогосподарство",
     householdFailed: "Не вдалося завантажити домогосподарство.",
