@@ -64,15 +64,15 @@ describe("what the Pantry still offers", () => {
   })
 
   it("offers a meal being shopped for what it holds and needs itself", () => {
-    const meals = [{ slotId: tuesday, lines: [line("mince", 200)] }]
+    const meals = [{ slotIds: [tuesday], lines: [line("mince", 200)] }]
     // 300 are free, and 200 of the 500 held for Tuesday are what Tuesday needs.
     assert.deepStrictEqual(amounts(pantryForMeals(pantry, [hold(tuesday, 500)], meals))[0], ["mince", 500])
   })
 
   it("does not offer another meal what is held for a cooked one", () => {
     const meals = [
-      { slotId: tuesday, lines: [] },
-      { slotId: friday, lines: [line("mince", 400)] }
+      { slotIds: [tuesday], lines: [] },
+      { slotIds: [friday], lines: [line("mince", 400)] }
     ]
     assert.deepStrictEqual(amounts(pantryForMeals(pantry, [hold(tuesday, 500)], meals))[0], ["mince", 300])
   })

@@ -85,14 +85,16 @@ export const mealLines = (
 /**
  * Every ingredient a week of MealSlots still needs, the lines added up by the ShoppingList rules. A
  * Recipe cooked once for several slots (batch prep) needs the same total as cooking it for each, so
- * batches change nothing here.
+ * batches change nothing here. `alsoNeeded` are lines that belong to no one meal, as those of a
+ * MealPrep.
  */
 export const planShopping = (
   slots: readonly MealSlot[],
   recipeOf: RecipeLookup,
-  revisionOf: RevisionLookup
+  revisionOf: RevisionLookup,
+  alsoNeeded: readonly Ingredient[] = []
 ): PlanShopping => {
-  const lines: Ingredient[] = []
+  const lines: Ingredient[] = [...alsoNeeded]
   const missingRecipes: MealSlot[] = []
   for (const slot of inOrder(slots)) {
     const needed = mealLines(slot, recipeOf, revisionOf)
