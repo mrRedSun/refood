@@ -31,6 +31,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   ),
   note(
     "2027-01-02",
+    "new",
+    "correct-food-figures",
+    "When a food's calories look wrong, open the ingredient in a recipe and correct them. Your fix counts for your whole household.",
+    "Якщо калорії продукту здаються хибними, відкрийте інгредієнт у рецепті й виправте їх. Це діятиме для всього домогосподарства."
+  ),
+  note(
+    "2027-01-02",
     "better",
     "kitchen-notes-page",
     "Kitchen notes now have a page of their own, opened from Profile, so a long list no longer crowds the rest of your settings.",

@@ -14,12 +14,14 @@ const Names = Schema.NonEmptyArray(Schema.NonEmptyString)
 
 /**
  * Where a food's figures are from: USDA FoodData Central, the usual figures of a food it does not
- * list, or the model's estimate of a food the list does not know.
+ * list, the model's estimate of a food the list does not know, or a Member of the Household, whose
+ * correction comes before all of them.
  */
 export const FoodSource = Schema.TaggedUnion({
   Usda: { fdcId: Schema.Int, description: Schema.String },
   Typical: {},
-  Estimate: {}
+  Estimate: {},
+  Household: {}
 })
 export type FoodSource = typeof FoodSource.Type
 

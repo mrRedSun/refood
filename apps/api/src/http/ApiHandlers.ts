@@ -7,12 +7,15 @@ import {
   McpAuthRepository,
   MemberRepository,
   TelegramLinkRepository,
+  FoodCorrectionStore,
   FoodEstimateStore
 } from "@refood/db"
 import {
   ChefNotOnClaude,
   CurrentMember,
   type ChefModelChoice,
+  FoodFiguresRefused,
+  judgeCorrection,
   McpAccessNotFound,
   RefoodApi,
   SessionAuth,
@@ -182,15 +185,29 @@ export const WhatsNewHandlers = HttpApiBuilder.group(
   })
 )
 
-/** The estimates of the foods the signed-in Member's Household cooks with. */
+/** The estimates of the foods the signed-in Member's Household cooks with, and its own corrections. */
 export const FoodHandlers = HttpApiBuilder.group(
   RefoodApi,
   "foods",
   Effect.fn(function* (handlers) {
     const foods = yield* FoodEstimateStore
-    return handlers.handle("estimates", () =>
-      Effect.flatMap(Effect.flatMap(Effect.service(CurrentMember), householdScope), foods.visibleTo)
-    )
+    const corrections = yield* FoodCorrectionStore
+    const scope = Effect.flatMap(Effect.service(CurrentMember), householdScope)
+    return handlers
+      .handle("estimates", () => Effect.flatMap(scope, foods.visibleTo))
+      .handle("corrections", () => Effect.flatMap(scope, ({ householdId }) => corrections.of(householdId)))
+      .handle("correct", ({ payload }) =>
+        Effect.gen(function* () {
+          const { householdId, memberId } = yield* scope
+          const verdict = judgeCorrection(payload.figures)
+          yield* verdict._tag === "Refused"
+            ? Effect.fail(new FoodFiguresRefused({ reason: verdict.reason }))
+            : corrections.correct(householdId, memberId, { ...payload, figures: verdict.figures })
+        })
+      )
+      .handle("reset", ({ payload }) =>
+        Effect.flatMap(scope, ({ householdId }) => corrections.reset(householdId, payload.key))
+      )
   })
 )
 
