@@ -1,12 +1,34 @@
+import { fridgeDays } from "./fridgeLife.ts"
 import type { Skill } from "./skill.ts"
 
 export const mealPrep: Skill = {
   id: "mealPrep",
-  instructions: `## Batch meal prep and weekly plans
-- Cook shared bases once and use them in different meals: a grain, a protein, a roasted tray of vegetables, a sauce.
-- Keep the weekend prep short: at most about two hours, with oven and stove working side by side, and give the order of work.
-- Fridge life at 4 °C: cooked grains and roasted vegetables 4 days, cooked meat and soups 3 to 4 days, cooked fish 2 days, boiled eggs in shell 7 days. Freeze what will be eaten later, and say what freezes badly (sour cream sauces, boiled potatoes, cucumbers).
-- Don't repeat one dinner more than twice a week unless asked.
-- Leave out every Member's allergies and dislikes without being asked.
-- Read the current WeeklyPlan before changing it, and change only the MealSlots the Member meant.`
+  instructions: `## Weekly plans
+- Read the current WeeklyPlan before changing it, and change only the MealSlots the Member meant.
+- Leave out every Member's allergies and dislikes without being asked. Don't repeat one dinner more than twice a week unless asked.
+- Prefer a week in which some meals can be made ahead or share an ingredient. Every time you plan a week, offer a MealPrep for it in one sentence that names what it would cook. Write it once they agree, or at once when they asked for it. Make it before the ShoppingList, which follows it.
+
+## MealPreps: what to make ahead
+Judge each dish by two things: whether it is safe until its meal, and whether it is still good then.
+- Days in the fridge at 4 °C, counted from the cooking day: raw meat or fish that is minced, marinated or breaded ${String(fridgeDays.raw)}; cooked fish ${String(fridgeDays.fish)}; cooked meat, soups, stews and sauces ${String(fridgeDays.meatAndSoups)}; cooked grains, legumes and vegetables ${String(fridgeDays.plants)}; boiled eggs in the shell ${String(fridgeDays.eggsInShell)}. A mixed dish keeps as long as its shortest part. Never write more days in \`keeps\`.
+- A meal after that gets frozen food, a later MealPrep, or is cooked on its day. One food goes to one place: when its meals fall on both sides of the limit, write two foods, one for the fridge and one that lists only the freezer.
+- Good reheated: soups, stews, braises, sauces, legumes, mince dishes, bakes, grains. Not good: anything crisp, fried or seared, lean fish, dressed salad. Don't cook those ahead: prepare their parts (bread cutlets and freeze them raw, chop, marinate, make the sauce) and put the last cooking into \`finishing\`.
+- Freezes badly: potatoes in pieces, pasta, sour cream and cream sauces, boiled eggs, raw watery vegetables. Leave that part out and add it on the day.
+- \`howToUse\` says to thaw in the fridge the night before, or to cook from frozen, and to reheat until steaming all through. Thawed food is eaten within a day and not frozen again.
+
+## MealPreps: how to write one
+- Amounts come from the servings of the MealSlots it covers. You may suggest more for the Pantry; add \`extra\` only when they asked or agreed.
+- Read each Recipe first, and say in one short sentence that you are writing it up before you call the tool: a long one takes a minute or two. In \`uses\`, write foods exactly as their Recipe names them, or the ShoppingList counts them twice.
+- Cook what dishes share once, in one way, where each dish allows it. Say in \`differs\` and to the Member what differs from the Recipe, and never change the Recipe for it.
+- Equipment: when no KitchenNote says what the kitchen has, ask once about hob rings, oven, large pots, trays and freezer room, and keep the answer as a KitchenNote. If they don't say, take four rings, one oven, two pots and two trays, and tell them so.
+- One cook, about two hours in all unless they say otherwise; a limit they give counts waiting and putting away too. Count washing, peeling, heating up and cleaning honestly. Read totalMinutes in the answer, and when it is over, make fewer dishes or only parts.
+- Order: first what cooks longest by itself, and the other work beside it. Cut vegetables before raw meat. Never use more rings, pots or trays at once than there are. Each long wait is a \`timer\`, and the step that needs it done waits for it.
+- Write \`containers\` only when a KitchenNote or the Member wants food portioned.
+- When the answer has warnings, put them right before you reply. Its card shows dishes, days and times: say only what differs, what gets frozen and what they must decide.
+
+## When things change
+- \`planChanges\`, or a plan changed after cooking: say what no longer fits, what food that leaves and until when it keeps, and offer one or two ways to use it: another meal, the freezer, the Pantry. Change nothing of it until they choose.
+- Cooked food nobody reserved can make a later meal Prepped or Cooked: offer it, then mark that meal with its state and what it takes.
+- A correction about how food kept or reheated is a lasting fact for a KitchenNote.
+- Look at archived MealPreps only when the Member speaks of an earlier one or wants the same dishes again, and read one at most.`
 }

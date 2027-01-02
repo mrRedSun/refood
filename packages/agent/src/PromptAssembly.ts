@@ -17,7 +17,7 @@ import { Option } from "effect"
 import type { Prompt } from "effect/ai"
 import { replacedDigest, suggestionDigest } from "./Cards.ts"
 import { tapNote } from "./Taps.ts"
-import { pantryBlock } from "./PantryPrompt.ts"
+import { pantryBlock, unmarkedMealsBlock } from "./PantryPrompt.ts"
 import { withoutRepetition } from "./Repetition.ts"
 import { coreInstructions } from "./skills/core.ts"
 import { selectSkills, type Skill } from "./skills/index.ts"
@@ -282,7 +282,15 @@ export const assemblePrompt = (input: PromptInput): AssembledPrompt => {
     },
     {
       role: "system",
-      content: `${householdBlock(input, ids)}\n\n${pantryBlock(input.household.pantry, input.household.held)}\n\n${calendar(input.today, ids.includes("ukrainian") ? "uk" : input.locale)}\n\nThe Member's app is set to ${language}. Answer in the language they write in.`
+      content: [
+        householdBlock(input, ids),
+        pantryBlock(input.household.pantry, input.household.held),
+        unmarkedMealsBlock(input.household.pantry, input.household.held, input.today),
+        calendar(input.today, ids.includes("ukrainian") ? "uk" : input.locale),
+        `The Member's app is set to ${language}. Answer in the language they write in.`
+      ]
+        .filter((part) => part !== "")
+        .join("\n\n")
     },
     ...historyMessages(input.history, carrier.from === "earlier" ? carrier.at : -1, input.photos),
     ...input.imported.map((text): Prompt.MessageEncoded => ({ role: "user", content: quoteImported(text) })),
