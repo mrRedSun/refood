@@ -1100,6 +1100,34 @@ describe.skipIf(!hasTestDatabase)("planning and shopping endpoints", () => {
       })
     )
 
+    it.effect("tells the chef of a step whose sign of being done speaks of food it does not name", () =>
+      Effect.gen(function* () {
+        const { input, tool } = yield* prepared
+        const [first, second] = input.steps
+        assert.isDefined(first)
+        assert.isDefined(second)
+        const vague = yield* tool("create_meal_prep", {
+          ...input,
+          steps: [first, { ...second, doneWhen: "Кістки віддали смак." }]
+        })
+        assert.isFalse(vague.isError, JSON.stringify(vague.content))
+        assert.include(JSON.stringify(vague.content), "doneWhen names food this step does not")
+        const named = yield* tool("create_meal_prep", {
+          ...input,
+          cookOn: "2026-01-05",
+          steps: [
+            first,
+            {
+              ...second,
+              actions: [{ text: "До каструлі з кістками додайте буряк." }],
+              doneWhen: "Кістки віддали смак."
+            }
+          ]
+        })
+        assert.notInclude(JSON.stringify(named.content), "doneWhen names food this step does not")
+      })
+    )
+
     it.effect("the ShoppingList follows the MealPrep, in the app and for the chef alike", () =>
       Effect.gen(function* () {
         const { call, input, monday, tool } = yield* prepared
