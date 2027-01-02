@@ -22,7 +22,8 @@ export interface PrepShopping {
 /**
  * What an active MealPrep still needs. A dish counts while it makes extra or one of its meals waits
  * for it, and then whole, as the steps are written. It is bought for the week of the first meal that
- * waits, or the week it is cooked in when only extra is made.
+ * waits. When none does, what is left stays with the week it was written for, or goes with the day it
+ * is cooked when it was for no meal at all.
  */
 export const prepShopping = (
   prep: Pick<MealPrep, "content" | "covers" | "finished" | "cookOn" | "origin">,
@@ -78,7 +79,8 @@ export const prepShopping = (
           nutrition: Option.none()
         }))
     )
-  const first = dates.reduce((least, date) => (date < least ? date : least), dates[0] ?? prep.cookOn)
+  const serving = dates.length > 0 ? dates : prep.covers.map(({ date }) => date)
+  const first = serving.reduce((least, date) => (date < least ? date : least), serving[0] ?? prep.cookOn)
   return { week: mondayOf(first), lines, states }
 }
 

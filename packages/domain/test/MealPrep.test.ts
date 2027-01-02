@@ -574,8 +574,9 @@ describe("shopping for a MealPrep", () => {
     )
   })
 
-  it("buys extra food for the week it is cooked in", () => {
-    assert.strictEqual(prepShopping(prepOf(), planned()).week, "2026-12-28")
+  it("keeps what is left in the week it was written for, and extra for no meal in the week it is cooked", () => {
+    assert.strictEqual(prepShopping(prepOf(), planned()).week, "2027-01-04")
+    assert.strictEqual(prepShopping(prepOf({ covers: [] }), planned()).week, "2026-12-28")
   })
 
   it("counts on what its meals hold of the food it uses", () => {
