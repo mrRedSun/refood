@@ -12,6 +12,42 @@ const portOf = (worker: number) => 4300 + worker
 
 export type App = Effect.Success<ReturnType<typeof startApp>> & { readonly origin: string }
 
+/** A recipe page the import flow reads, by its schema.org data. */
+export const recipePageUrl = "https://recipes.example.com/beet-salad"
+
+const documents = new Map([
+  [
+    recipePageUrl,
+    {
+      address: "93.184.216.34",
+      html: `<!doctype html><html><head><script type="application/ld+json">${JSON.stringify({
+        "@context": "https://schema.org",
+        "@type": "Recipe",
+        name: "Beet salad with dill",
+        inLanguage: "en",
+        recipeYield: 2,
+        recipeIngredient: ["400 g beetroot", "1 tbsp dill"],
+        recipeInstructions: ["Boil the beetroot.", "Grate it and add the dill."]
+      })}</script></head><body><h1>Beet salad</h1></body></html>`
+    }
+  ]
+])
+
+/** A Recipe the flows plan and cook: two steps, the first with a one-minute timer. */
+export const beetSalad = {
+  title: "Beet salad",
+  locale: "en",
+  servings: 2,
+  ingredients: [
+    { name: "Beetroot", amount: { quantity: 400, unit: "g" }, confidence: null, grams: null, nutrition: null },
+    { name: "Dill", amount: { quantity: 1, unit: "tbsp" }, confidence: null, grams: null, nutrition: null }
+  ],
+  steps: [
+    { text: "Boil the beetroot.", timerSeconds: 60 },
+    { text: "Grate it and add the dill.", timerSeconds: null }
+  ]
+}
+
 let people = 0
 
 /** Someone new at the issuer, so each test signs in Members of its own. */
@@ -28,7 +64,9 @@ export const test = base.extend<{ page: Page }, { app: App }>({
       const port = portOf(workerInfo.workerIndex)
       const origin = `http://localhost:${String(port)}`
       const scope = await Effect.runPromise(Scope.make())
-      const started = await Effect.runPromise(startApp({ served: { origin, port, webDir } }).pipe(Scope.provide(scope)))
+      const started = await Effect.runPromise(
+        startApp({ served: { origin, port, webDir }, documents }).pipe(Scope.provide(scope))
+      )
       await use({ ...started, origin })
       await Effect.runPromise(Scope.close(scope, Exit.void))
     },
@@ -62,6 +100,20 @@ export const inHousehold = async (page: Page, app: App, who: FakePerson, househo
     headers: { origin: app.origin }
   })
   if (created.status() !== 201) throw new Error(`Creating the Household answered ${String(created.status())}`)
+}
+
+/** Adds the beet salad to the signed-in Member's Household, and answers its id. */
+export const addRecipe = async (page: Page, app: App): Promise<string> => {
+  const created = await page.request.post(`${app.origin}/api/recipes`, {
+    data: beetSalad,
+    headers: { origin: app.origin }
+  })
+  if (created.status() !== 201) throw new Error(`Creating the Recipe answered ${String(created.status())}`)
+  const recipe: unknown = await created.json()
+  if (typeof recipe !== "object" || recipe === null || !("id" in recipe) || typeof recipe.id !== "string") {
+    throw new Error("The created Recipe has no id")
+  }
+  return recipe.id
 }
 
 export { expect } from "@playwright/test"
