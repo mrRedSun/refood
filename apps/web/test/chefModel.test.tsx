@@ -36,8 +36,9 @@ describe("the Chef section in Profile", () => {
     ["the chef is not Claude", { chefModel: Effect.fail(new ChefNotOnClaude()) }]
   ])("is not there when %s", async (_, overrides) => {
     open(overrides)
-    // The notes arrive after the same Household, so by then the settings have been answered too.
-    await screen.findByText("No kitchen notes yet")
+    // The row to the notes shows with the same Household; a moment later the settings have been answered too.
+    await screen.findByRole("button", { name: /Kitchen notes/u })
+    await new Promise((resolve) => setTimeout(resolve, 20))
     expect(screen.queryByText("Chef")).toBeNull()
     expect(screen.queryByRole("radiogroup", { name: "Model" })).toBeNull()
   })

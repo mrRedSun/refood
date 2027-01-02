@@ -170,9 +170,10 @@ describe("Profile", () => {
     expect(await screen.findByText("Koval kitchen · 2 members")).toBeDefined()
   })
 
-  it("shows the empty states of the notes and the connections", async () => {
+  it("shows the way to the notes, and the empty states of the connections", async () => {
     renderApp("/profile")
-    expect(await screen.findByText("No kitchen notes yet")).toBeDefined()
+    expect(await screen.findByRole("button", { name: /Kitchen notes/u })).toBeDefined()
+    expect(screen.queryByText("No kitchen notes yet")).toBeNull()
     expect(screen.getByText("Not linked")).toBeDefined()
     expect(screen.getByText("None connected")).toBeDefined()
   })

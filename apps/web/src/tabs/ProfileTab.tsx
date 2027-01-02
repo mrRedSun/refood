@@ -1,4 +1,15 @@
-import { Button, Download, ListGroup, ListRow, LogOut, Skeleton, Sparkles, Toggle, TopBar } from "@refood/ui"
+import {
+  Button,
+  Download,
+  ListGroup,
+  ListRow,
+  LogOut,
+  NotebookPen,
+  Skeleton,
+  Sparkles,
+  Toggle,
+  TopBar
+} from "@refood/ui"
 import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { useState } from "react"
@@ -8,7 +19,7 @@ import { useRemote } from "../api/useRemote.ts"
 import { calls } from "../api/WebApi.ts"
 import { useLayout } from "../app/layout.tsx"
 import { useNotices } from "../app/Notices.tsx"
-import { whatsNewPath } from "../app/tabs.ts"
+import { kitchenNotesPath, whatsNewPath } from "../app/tabs.ts"
 import { LegalLinks } from "../components/LegalLinks.tsx"
 import { useChatSession } from "../features/chat/ChatSession.tsx"
 import { ConnectionsSection } from "../features/connections/ConnectionsSection.tsx"
@@ -21,7 +32,6 @@ import { Appearance } from "../profile/Appearance.tsx"
 import { ChefSection } from "../profile/ChefSection.tsx"
 import { householdSection, type HouseholdSection as Section } from "../profile/household.ts"
 import { HouseholdSection } from "../profile/HouseholdSection.tsx"
-import { KitchenNotesSection } from "../profile/KitchenNotesSection.tsx"
 import { ProfilePicture } from "../profile/picture/ProfilePicture.tsx"
 import { useMember, useSession } from "../session/Session.tsx"
 
@@ -67,7 +77,25 @@ const WhatsNewRows = () => {
   )
 }
 
-/** Profile: who is signed in, appearance, the Household, its KitchenNotes and what is connected. */
+/** The way to the Household's KitchenNotes, which have a page of their own, however many there are. */
+const KitchenNotesRow = () => {
+  const { t } = useI18n()
+  const navigate = useNavigate()
+  return (
+    <ListGroup>
+      <ListRow
+        icon={NotebookPen}
+        title={t.profile.kitchenNotes}
+        description={t.profile.kitchenNotesRow}
+        onPress={() => {
+          void navigate({ to: kitchenNotesPath })
+        }}
+      />
+    </ListGroup>
+  )
+}
+
+/** Profile: who is signed in, appearance, the Household, the way to its KitchenNotes and what is connected. */
 export const ProfileTab = () => {
   const { t } = useI18n()
   const member = useMember()
@@ -132,9 +160,7 @@ export const ProfileTab = () => {
     />,
     // Notes belong to a Household, so there are none to ask for before there is one. The chef's model
     // is asked for only then too, and draws nothing unless this Household runs the server.
-    ...(section._tag === "Ready"
-      ? [<KitchenNotesSection key="notes" members={section.view.members} me={member.id} />, <ChefSection key="chef" />]
-      : []),
+    ...(section._tag === "Ready" ? [<KitchenNotesRow key="notes" />, <ChefSection key="chef" />] : []),
     <SilpoSection key="silpo" me={member.id} />,
     <ConnectionsSection key="connections" />
   ]

@@ -220,11 +220,14 @@ const EditNote = ({
  */
 export const KitchenNotesSection = ({
   members,
-  me
+  me,
+  heading = true
 }: {
   /** The Household's Members, to name who added each note. */
   readonly members: readonly MemberProfile[]
   readonly me: MemberId
+  /** Whether the group names itself; not on its own page, whose title does. */
+  readonly heading?: boolean
 }) => {
   const { t, locale } = useI18n()
   const { state, reload } = useRemote(calls.kitchenNotes)
@@ -312,7 +315,7 @@ export const KitchenNotesSection = ({
 
   return (
     <>
-      <ListGroup heading={t.profile.kitchenNotes}>{rows()}</ListGroup>
+      <ListGroup {...(heading ? { heading: t.profile.kitchenNotes } : {})}>{rows()}</ListGroup>
       <DeleteNote
         note={asked}
         onClose={() => {
