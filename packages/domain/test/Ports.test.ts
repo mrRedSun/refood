@@ -78,6 +78,7 @@ describe("RefoodApi", () => {
       "POST /api/households/current/invites",
       "GET /api/households/current/invites",
       "DELETE /api/households/current/invites/:id",
+      "DELETE /api/households/current/members/:memberId",
       "GET /api/mcp-access/clients",
       "DELETE /api/mcp-access/clients/:id",
       "GET /api/mcp-access/tokens",

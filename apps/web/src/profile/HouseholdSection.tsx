@@ -1,5 +1,18 @@
-import type { HouseholdView, MemberId } from "@refood/domain"
-import { Button, ListGroup, ListRow, Plus, RotateCcw, Skeleton, TextField, Users } from "@refood/ui"
+import type { HouseholdView, MemberId, MemberProfile } from "@refood/domain"
+import {
+  Button,
+  IconButton,
+  ListGroup,
+  ListRow,
+  LogOut,
+  Plus,
+  RotateCcw,
+  Sheet,
+  Skeleton,
+  TextField,
+  UserMinus,
+  Users
+} from "@refood/ui"
 import { Option } from "effect"
 import { useReducer, useState } from "react"
 import { outcomeOf } from "../api/remote.ts"
@@ -8,6 +21,7 @@ import { calls } from "../api/WebApi.ts"
 import { useNotices } from "../app/Notices.tsx"
 import { useI18n } from "../i18n/I18n.tsx"
 import { useSession } from "../session/Session.tsx"
+import { useForgetDevice } from "./forgetDevice.ts"
 import { InviteSheetView } from "./InviteSheet.tsx"
 import { MemberAvatar } from "./picture/Pictures.tsx"
 import {
@@ -18,11 +32,123 @@ import {
   type HouseholdSection as Section
 } from "./household.ts"
 
-const Members = ({ view, me }: { readonly view: HouseholdView; readonly me: MemberId }) => {
+/** Whom the question is about: another Member to remove, or the caller, who would leave. */
+type Removing = { readonly _tag: "Remove"; readonly member: MemberProfile } | { readonly _tag: "Leave" }
+
+/**
+ * Asks before a Member is removed or leaves, saying what happens, and does it. Leaving signs the
+ * Member out on this device too, since every session of theirs has ended.
+ */
+const RemoveSheet = ({
+  removing,
+  view,
+  me,
+  onClose,
+  onChanged
+}: {
+  /** None while the sheet is closed. */
+  readonly removing: Removing | undefined
+  readonly view: HouseholdView
+  readonly me: MemberId
+  readonly onClose: () => void
+  /** Reads the Household again. */
+  readonly onChanged: () => void
+}) => {
+  const { t } = useI18n()
+  const run = useRun()
+  const { notify } = useNotices()
+  const { markSignedOut } = useSession()
+  const forgetDevice = useForgetDevice()
+  const [pending, setPending] = useState(false)
+  const household = view.household.name
+  const alone = view.members.every((member) => member.id === me)
+
+  const confirm = (asked: Removing) => {
+    const memberId = asked._tag === "Leave" ? me : asked.member.id
+    setPending(true)
+    void run(calls.removeMember(memberId)).then((exit) => {
+      setPending(false)
+      const outcome = outcomeOf(exit)
+      switch (outcome._tag) {
+        case "Ok":
+          onClose()
+          if (asked._tag === "Leave") {
+            forgetDevice()
+            return
+          }
+          notify(t.profile.memberRemoved(asked.member.displayName))
+          onChanged()
+          return
+        case "Err":
+          switch (outcome.error._tag) {
+            case "MemberNotFound":
+              onClose()
+              onChanged()
+              if (asked._tag === "Remove") notify(t.profile.memberGone(asked.member.displayName))
+              return
+            case "SignInRequired":
+              markSignedOut()
+              return
+            case "HouseholdRequired":
+            case "ApiUnavailable":
+            case "UnexpectedFailure":
+              notify(asked._tag === "Leave" ? t.profile.leaveFailed : t.profile.removeMemberFailed)
+              return
+          }
+          return
+        case "Interrupted":
+          return
+      }
+    })
+  }
+
+  const title =
+    removing?._tag === "Remove"
+      ? t.profile.removeMemberTitle(removing.member.displayName, household)
+      : t.profile.leaveTitle(household)
+  return (
+    <Sheet open={removing !== undefined} onClose={onClose} title={title} closeLabel={t.close}>
+      <div className="flex flex-col gap-4">
+        {removing?._tag === "Remove" ? (
+          <p className="text-callout text-text-muted">{t.profile.removeMemberHint(removing.member.displayName)}</p>
+        ) : (
+          <>
+            <p className="text-callout text-text-muted">{t.profile.leaveHint}</p>
+            {alone ? <p className="text-callout text-text-muted">{t.profile.leaveLastHint}</p> : null}
+          </>
+        )}
+        <Button
+          variant="danger"
+          icon={removing?._tag === "Remove" ? UserMinus : LogOut}
+          fullWidth
+          disabled={pending}
+          onClick={() => {
+            if (removing !== undefined) confirm(removing)
+          }}
+        >
+          {removing?._tag === "Remove"
+            ? t.profile.removeMemberConfirm(removing.member.displayName)
+            : t.profile.leaveConfirm(household)}
+        </Button>
+      </div>
+    </Sheet>
+  )
+}
+
+const Members = ({
+  view,
+  me,
+  onChanged
+}: {
+  readonly view: HouseholdView
+  readonly me: MemberId
+  readonly onChanged: () => void
+}) => {
   const { t, locale } = useI18n()
   const run = useRun()
   const { markSignedOut } = useSession()
   const [sheet, dispatch] = useReducer(inviteReducer, closedInviteSheet)
+  const [removing, setRemoving] = useState<Removing | undefined>(undefined)
 
   const requestInvite = () => {
     dispatch({ _tag: "Requested" })
@@ -51,11 +177,39 @@ const Members = ({ view, me }: { readonly view: HouseholdView; readonly me: Memb
             key={member.id}
             leading={<MemberAvatar id={member.id} name={member.displayName} size="md" />}
             title={member.displayName}
-            {...(member.id === me ? { description: t.profile.you } : {})}
+            {...(member.id === me
+              ? { description: t.profile.you }
+              : {
+                  trailing: (
+                    <IconButton
+                      icon={UserMinus}
+                      label={t.profile.removeMemberNamed(member.displayName)}
+                      onClick={() => {
+                        setRemoving({ _tag: "Remove", member })
+                      }}
+                    />
+                  )
+                })}
           />
         ))}
         <ListRow icon={Plus} title={t.profile.invite} onPress={requestInvite} />
+        <ListRow
+          icon={LogOut}
+          title={t.profile.leave}
+          onPress={() => {
+            setRemoving({ _tag: "Leave" })
+          }}
+        />
       </ListGroup>
+      <RemoveSheet
+        removing={removing}
+        view={view}
+        me={me}
+        onChanged={onChanged}
+        onClose={() => {
+          setRemoving(undefined)
+        }}
+      />
       <InviteSheetView
         sheet={sheet}
         householdName={view.household.name}
@@ -194,6 +348,6 @@ export const HouseholdSection = ({ section, me, onRetry, onCreated }: HouseholdS
     case "None":
       return <CreateHousehold onCreated={onCreated} onOutOfDate={onRetry} />
     case "Ready":
-      return <Members view={section.view} me={me} />
+      return <Members view={section.view} me={me} onChanged={onRetry} />
   }
 }

@@ -193,6 +193,38 @@ describe("apps/api endpoints", () => {
     })
   )
 
+  it.live("removes a Member, or lets one leave, ending their session and clearing a leaver's cookie", () =>
+    Effect.gen(function* () {
+      const state = emptyState()
+      const app = yield* makeTestApp(state)
+      const { host, path } = yield* householdWithInvite(state, app)
+      const petro = yield* member(state, "Petro")
+      yield* app.request("POST", path, { session: petro.session, form: {} })
+      const stranger = yield* member(state, "Stranger")
+      yield* app.request("POST", "/api/households", { session: stranger.session, json: { name: "Elsewhere" } })
+      const members = (path: string) => `/api/households/current/members/${path}`
+
+      const elsewhere = yield* app.request("DELETE", members(host.id), { session: stranger.session })
+      assert.strictEqual(elsewhere.status, 404)
+      const crossSite = yield* app.request("DELETE", members(petro.id), {
+        session: host.session,
+        origin: "https://evil.example"
+      })
+      assert.strictEqual(crossSite.status, 403)
+
+      const removed = yield* app.request("DELETE", members(petro.id), { session: host.session })
+      assert.strictEqual(removed.status, 204)
+      assert.isUndefined(setCookie(removed, "__Host-refood_session"))
+      assert.strictEqual((yield* app.request("GET", "/api/auth/me", { session: petro.session })).status, 401)
+      assert.strictEqual((yield* app.request("DELETE", members(petro.id), { session: host.session })).status, 404)
+
+      const left = yield* app.request("DELETE", members(host.id), { session: host.session })
+      assert.strictEqual(left.status, 204)
+      assert.include(cookieAttributes(left, "__Host-refood_session"), "max-age=0")
+      assert.strictEqual((yield* app.request("GET", "/api/auth/me", { session: host.session })).status, 401)
+    })
+  )
+
   it.live("refuses an invite used twice, expired or revoked", () =>
     Effect.gen(function* () {
       const state = emptyState()

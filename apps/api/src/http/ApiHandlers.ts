@@ -121,6 +121,15 @@ export const HouseholdHandlers = HttpApiBuilder.group(
       )
       .handle("listInvites", () => inHousehold(invites.list))
       .handle("revokeInvite", ({ params }) => inHousehold(invites.revoke(params.id)))
+      .handle("removeMember", ({ params }) =>
+        Effect.gen(function* () {
+          const member = yield* CurrentMember
+          yield* inHousehold(households.removeMember(params.memberId))
+          // The caller's own session ended with the membership, so the browser forgets it too.
+          const response = HttpServerResponse.empty({ status: 204 })
+          return params.memberId === member.id ? response.pipe(clearCookie(sessionCookieName)) : response
+        })
+      )
   })
 )
 

@@ -753,6 +753,21 @@ export const uk: Dictionary = {
     createFailed: "Не вдалося створити домогосподарство. Спробуйте ще раз.",
     alreadyInHousehold: "Ви вже належите до домогосподарства.",
     you: "Ви",
+    removeMemberNamed: (name) => `Вилучити ${name} з домогосподарства`,
+    removeMemberTitle: (name, household) => `Вилучити ${name} з «${household}»?`,
+    removeMemberHint: (name) =>
+      `${name} вийде з застосунку на всіх пристроях, у Telegram і в під’єднаних застосунках, і більше не бачитиме домогосподарства. Те, що ця людина додала, залишиться. Пізніше її можна запросити знову.`,
+    removeMemberConfirm: (name) => `Вилучити ${name}`,
+    memberRemoved: (name) => `${name} більше не в домогосподарстві`,
+    memberGone: (name) => `${name} вже не в домогосподарстві`,
+    removeMemberFailed: "Не вдалося вилучити. Спробуйте ще раз.",
+    leave: "Вийти з домогосподарства",
+    leaveTitle: (household) => `Вийти з «${household}»?`,
+    leaveHint:
+      "Ви вийдете з застосунку на всіх пристроях, у Telegram і в під’єднаних застосунках. Ваші особисті чати, дані про тіло й під’єднання до Сільпо буде видалено, а те, що ви додали, залишиться в домогосподарстві. Щоб знову користуватися refood, увійдіть і створіть домогосподарство або приєднайтеся до нього.",
+    leaveLastHint: "Ви його останній учасник, тож домогосподарство залишиться без нікого.",
+    leaveConfirm: (household) => `Вийти з «${household}»`,
+    leaveFailed: "Не вдалося вийти з домогосподарства. Спробуйте ще раз.",
     invite: "Запросити учасника",
     inviteTitle: (household) => `Запрошення до «${household}»`,
     // A Ukrainian date ends in "р.", which already closes the sentence.

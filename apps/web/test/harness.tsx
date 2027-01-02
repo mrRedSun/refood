@@ -26,6 +26,7 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       currentHousehold: Effect.succeed(Option.some(household)),
       createHousehold: () => Effect.fail(new ApiUnavailable({ cause: "not faked" })),
       createInvite: Effect.fail(new ApiUnavailable({ cause: "not faked" })),
+      removeMember: notFaked,
       // Refused, as for any Household but the server's first; chefModel.test.tsx lets Marta in.
       chefModel: Effect.fail(new ChefModelForbidden()),
       chooseChefModel: notFaked,
