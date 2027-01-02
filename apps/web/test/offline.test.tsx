@@ -167,6 +167,7 @@ describe("signing out", () => {
     window.localStorage.setItem("refood.cooking.some-recipe", "{}")
     window.localStorage.setItem("refood.finishing.some-slot", "{}")
     window.localStorage.setItem("refood.mealPrep.some-member", "{}")
+    window.localStorage.setItem("refood.timers.some-member", "{}")
     window.localStorage.setItem("refood.preferences", '{"theme":"dark"}')
     try {
       const user = userEvent.setup()
@@ -178,6 +179,7 @@ describe("signing out", () => {
       expect(window.localStorage.getItem("refood.cooking.some-recipe")).toBeNull()
       expect(window.localStorage.getItem("refood.finishing.some-slot")).toBeNull()
       expect(window.localStorage.getItem("refood.mealPrep.some-member")).toBeNull()
+      expect(window.localStorage.getItem("refood.timers.some-member")).toBeNull()
       // The device's own choices stay.
       expect(window.localStorage.getItem("refood.preferences")).not.toBeNull()
     } finally {

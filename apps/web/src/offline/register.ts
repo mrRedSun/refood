@@ -13,10 +13,10 @@ export const startOfflineWorker = (window: Window): void => {
 
 /**
  * What a Member leaves in this device's storage: unfinished cooking (`refood.cooking.*`), timers of
- * meals being finished (`refood.finishing.*`), the MealPrep being cooked (`refood.mealPrep.*`) and
- * ticks waiting to be sent. The device's own choices (theme, language, the install answer) stay.
+ * meals being finished (`refood.finishing.*`), the MealPrep being cooked (`refood.mealPrep.*`),
+ * which timers the server was told of (`refood.timers.*`) and ticks waiting to be sent. The device's own choices (theme, language, the install answer) stay.
  */
-const memberKeys = ["refood.cooking.", "refood.finishing.", "refood.mealPrep.", "refood.shopping."]
+const memberKeys = ["refood.cooking.", "refood.finishing.", "refood.mealPrep.", "refood.shopping.", "refood.timers."]
 
 /** Removes the Member's keys from `storage`, for signing out. */
 export const forgetStoredMember = (storage: () => Storage): void => {

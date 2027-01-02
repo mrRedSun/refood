@@ -5,18 +5,37 @@ import { Option } from "effect"
 import { createContext, use, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { useRun } from "../../api/Run.tsx"
 import { useKitchen } from "../cooking/Kitchen.tsx"
+import type { Place } from "../timerReports/model/places.ts"
+import { usePlace } from "../timerReports/TimerReports.tsx"
 import { cookingNow, ringing, type Heard } from "./model/clocks.ts"
 import { shown, type Following } from "./model/following.ts"
+import { heldByServer, heldInSteps } from "./model/held.ts"
 import { createPrepStore, type PrepState, type PrepStore } from "./prepStore.ts"
 
 const PrepContext = createContext<PrepStore | undefined>(undefined)
 
 const tickMs = 250
+const nothingHeld: Place = { _tag: "Own", timers: [], rings: false }
 
 const counts = ({ following, timers }: PrepState): boolean =>
   Object.values(timers).some(({ state, finishedAt }) => state._tag === "Running" && Option.isNone(finishedAt)) ||
   (following._tag === "Cooking" &&
     shown(following).mealPrep.progress.timers.some(({ state }) => state._tag === "Running"))
+
+/** What runs in the MealPrep on this device. Not known while it is still being read. */
+const placesOf = ({ following, timers }: PrepState) => {
+  switch (following._tag) {
+    case "Cooking": {
+      const { mealPrep } = shown(following)
+      return { inSteps: heldInSteps(mealPrep, timers), byServer: heldByServer(mealPrep) }
+    }
+    case "None":
+      return { inSteps: nothingHeld, byServer: nothingHeld }
+    case "Opening":
+    case "Failed":
+      return { inSteps: undefined, byServer: undefined }
+  }
+}
 
 export const PrepProvider = ({ member, children }: { readonly member: MemberId; readonly children: ReactNode }) => {
   const run = useRun()
@@ -24,6 +43,9 @@ export const PrepProvider = ({ member, children }: { readonly member: MemberId; 
   const [store] = useState(() => createPrepStore(member, now, run))
   const state = useSyncExternalStore(store.subscribe, store.current)
   const counting = counts(state)
+  const places = useMemo(() => placesOf(state), [state])
+  usePlace("prep", places.inSteps)
+  usePlace("meal-prep", places.byServer)
   const following = state.following._tag === "Cooking"
   const heard = useRef<Option.Option<Heard>>(Option.none())
 

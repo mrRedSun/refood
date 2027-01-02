@@ -95,6 +95,8 @@ export const fakeApi = (overrides: Partial<WebApiShape> = {}): Layer.Layer<WebAp
       subscribePush: notFaked,
       unsubscribePush: notFaked(),
       answerSeen: notFaked,
+      reportTimers: notFaked,
+      timerRang: notFaked,
       silpoStatus: Effect.succeed(connectedStatus),
       silpoConnect: notFaked,
       silpoShare: notFaked,

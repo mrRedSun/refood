@@ -704,8 +704,8 @@ export const en: Dictionary = {
     later: "Not now"
   },
   notifications: {
-    title: "Tell me when an answer is ready",
-    row: "On this device, when the chat is not on screen",
+    title: "Tell me when an answer is ready or a timer ends",
+    row: "On this device, when you would miss it otherwise",
     offer: "Want a notification when an answer is ready? Then you can leave the chat and carry on with something else.",
     accept: "Turn on",
     later: "Not now",

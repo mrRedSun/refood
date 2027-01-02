@@ -28,7 +28,7 @@ import { createPortal } from "react-dom"
 import { useRemote } from "../../api/useRemote.ts"
 import { useLayout } from "../../app/layout.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
-import { stepDurations } from "../cooking/model/session.ts"
+import { cueOf, stepDurations } from "../cooking/model/session.ts"
 import { useWakeLock } from "../cooking/useWakeLock.ts"
 import { usePantryStore } from "../pantry/PantryStore.tsx"
 import { stockText } from "../pantry/model/words.ts"
@@ -213,10 +213,12 @@ const Needs = ({
 /** The finishing steps in order, each with the timers it names. */
 const Steps = ({
   slot,
+  name,
   content,
   steps
 }: {
   readonly slot: PreppedSlot
+  readonly name: string
   /** The Recipe the steps are read against, its ingredients scaled to the meal. */
   readonly content: RecipeContent
   readonly steps: readonly RecipeStep[]
@@ -229,7 +231,10 @@ const Steps = ({
     slotId: slot.id,
     revisionId: slot.state.revisionId,
     stepCount: steps.length,
-    servings: slot.servings
+    servings: slot.servings,
+    name,
+    cues: steps.map(cueOf),
+    over: slot.eaten
   })
   return (
     <ol aria-label={t.plan.finishing.steps} className="border-t-2 border-text">
@@ -271,11 +276,12 @@ const Steps = ({
 
 const Guide = ({
   slot,
+  name,
   recipe,
   content,
   saving,
   onEaten
-}: Pick<FinishingProps, "slot" | "recipe" | "saving" | "onEaten"> & {
+}: Pick<FinishingProps, "slot" | "name" | "recipe" | "saving" | "onEaten"> & {
   readonly content: Option.Option<RecipeContent>
 }) => {
   const { t, locale } = useI18n()
@@ -290,7 +296,7 @@ const Guide = ({
   }))
   const scaled = scaleRecipe({ ...read, steps: slot.state.steps }, slot.servings)
   const needs = <Needs slot={slot} recipe={recipe} content={content} />
-  const steps = <Steps slot={slot} content={scaled} steps={scaled.steps} />
+  const steps = <Steps slot={slot} name={name} content={scaled} steps={scaled.steps} />
   return (
     <>
       {desktop ? (
@@ -345,7 +351,7 @@ const Loading = () => {
 const ForRecipe = ({
   recipe,
   ...props
-}: Pick<FinishingProps, "slot" | "saving" | "onEaten"> & { readonly recipe: RecipeRecord }) => {
+}: Pick<FinishingProps, "slot" | "name" | "saving" | "onEaten"> & { readonly recipe: RecipeRecord }) => {
   const { t } = useI18n()
   const text = useStepsContent(recipe, props.slot.state.revisionId)
   switch (text._tag) {
@@ -372,7 +378,7 @@ export const Finishing = ({ slot, recipe, name, saving, onEaten, onClose }: Fini
   const titleId = useId()
   useWakeLock()
   const minutes = finishingMinutes(slot.state.steps)
-  const props = { slot, saving, onEaten }
+  const props = { slot, name, saving, onEaten }
   return (
     <FullScreen titleId={titleId} onClose={onClose}>
       <div className="flex min-h-full flex-col">

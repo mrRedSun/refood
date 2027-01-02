@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "new",
+    "timer-notifications",
+    "Close the app while something cooks: your phone or computer tells you when a timer ends, and what to do next. Turn it on in Profile.",
+    "Можна закрити застосунок, поки щось готується: телефон чи комп’ютер повідомить, коли вийде час таймера, і підкаже, що робити далі. Увімкніть це в профілі."
+  ),
+  note(
+    "2027-01-02",
+    "new",
     "answer-notifications",
     "Leave the chat while the chef thinks: your phone or computer can tell you when the answer is ready. Turn it on in Profile.",
     "Можна вийти з чату, поки шеф думає: телефон чи комп’ютер повідомить, коли відповідь буде готова. Увімкніть це в профілі."

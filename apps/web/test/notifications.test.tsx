@@ -30,7 +30,7 @@ const subscription = PushSubscription.make({
   p256dh: `B${"a".repeat(86)}`,
   auth: "b".repeat(22)
 })
-const switchName = "Tell me when an answer is ready"
+const switchName = "Tell me when an answer is ready or a timer ends"
 
 /** A browser whose answers a test decides, with what it was asked. */
 const browser = (
