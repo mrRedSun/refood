@@ -25,12 +25,13 @@ const Clock = ({
   const { t } = useI18n()
   const words = t.mealPrep
   const { leftMs, state, step, timer } = entry
+  const still = state._tag === "Running" ? undefined : state._tag === "Paused" ? t.timer.paused : t.timer.standing
   return (
     <button
       type="button"
       aria-label={`${words.timerMenu(timer.name)}, ${formatClock(leftMs)}`}
       onClick={() => {
-        cook.setSheet({ _tag: "Timer", step })
+        cook.timers.open(String(step))
       }}
       className={cx("flex w-full cursor-pointer text-left", distance === "far" ? "flex-col gap-2" : "flex-col gap-1")}
     >
@@ -41,7 +42,7 @@ const Clock = ({
               {timer.name}
               <Icon icon={ChevronRight} size={18} className="ml-1 inline align-[-0.15em] text-text-muted" />
             </span>
-            <span className="text-callout text-text-muted">{state._tag === "Paused" ? words.paused : timer.where}</span>
+            <span className="text-callout text-text-muted">{still ?? timer.where}</span>
           </span>
           <span className="text-poster text-text tabular-nums">{formatClock(leftMs)}</span>
         </span>
@@ -60,11 +61,9 @@ const Clock = ({
               distance === "counter" ? "text-headline" : "line-clamp-2 text-footnote font-medium"
             )}
           >
-            {state._tag === "Paused" && distance === "near" ? words.paused : timer.name}
+            {distance === "near" ? (still ?? timer.name) : timer.name}
           </span>
-          {distance === "counter" ? (
-            <span className="text-callout text-text-muted">{state._tag === "Paused" ? words.paused : timer.where}</span>
-          ) : null}
+          {distance === "counter" ? <span className="text-callout text-text-muted">{still ?? timer.where}</span> : null}
         </>
       )}
     </button>
@@ -140,12 +139,15 @@ export const ComingUp = ({
 }
 
 /** Everything that cooks by itself, and what comes up, in the order it will ask for the cook. */
-export const Rail = ({ cook }: { readonly cook: Cook }) => {
+export const Rail = ({ cook, hidden }: { readonly cook: Cook; readonly hidden: boolean }) => {
   const { t } = useI18n()
   return (
     <aside
       aria-label={t.mealPrep.cookingNow}
-      className="flex w-96 shrink-0 flex-col gap-8 overflow-y-auto bg-surface-muted px-7 py-6 xl:w-112 xl:px-9"
+      className={cx(
+        "w-96 shrink-0 flex-col gap-8 overflow-y-auto bg-surface-muted px-7 py-6 xl:w-112 xl:px-9",
+        hidden ? "hidden" : "flex"
+      )}
     >
       <section className="flex flex-col gap-5">
         <h2 className="text-headline text-text-muted">{t.mealPrep.cookingNow}</h2>
@@ -192,7 +194,7 @@ export const RungNotice = ({ cook, distance }: { readonly cook: Cook; readonly d
               type="button"
               aria-label={`${words.more(5)}: ${entry.timer.name}`}
               onClick={() => {
-                cook.extend(entry, 5)
+                cook.timers.actions.extend(String(entry.step), 5)
               }}
               className={cx("cursor-pointer border-2 border-current whitespace-nowrap active:scale-[0.97]", button)}
             >
@@ -202,7 +204,7 @@ export const RungNotice = ({ cook, distance }: { readonly cook: Cook; readonly d
               type="button"
               aria-label={`${words.gotIt}: ${cueOf(entry.timer)}`}
               onClick={() => {
-                cook.end(entry)
+                cook.timers.actions.clear(String(entry.step))
               }}
               className={cx(
                 "inline-flex cursor-pointer items-center justify-center gap-2 bg-on-warning-soft whitespace-nowrap text-warning-soft active:scale-[0.97]",

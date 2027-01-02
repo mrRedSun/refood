@@ -47,5 +47,13 @@ export const formatMoney = (locale: Locale, uah: number): string =>
 export const formatTime = (locale: Locale, date: Date): string =>
   new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(date)
 
+/** An hour of the day to cook by, such as "13:24" in either language. */
+export const formatHour = (locale: Locale, date: Date): string =>
+  new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date)
+
+/** Names in a row, as a sentence joins them: "Soup, Rice and Buckwheat". */
+export const listOf = (locale: Locale, names: readonly string[]): string =>
+  new Intl.ListFormat(locale === "en" ? "en-GB" : locale, { type: "conjunction" }).format(names)
+
 export const formatDateTime = (locale: Locale, date: Date): string =>
   new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date)

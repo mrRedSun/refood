@@ -12,6 +12,10 @@ export const stepDurations = (step: RecipeStep): readonly number[] => {
   })
 }
 
+/** How long the timer with this id is meant to take, as its step says. */
+export const wholeSeconds = (step: RecipeStep, position: number, id: string): Option.Option<number> =>
+  Option.fromUndefinedOr(stepDurations(step).find((_, index) => timerId(position, index) === id))
+
 /** What to do when a timer of the step ends: how to tell it is done, else what the step is. */
 export const cueOf = (step: RecipeStep): string => step.doneWhen ?? step.title ?? stepWords(step)
 

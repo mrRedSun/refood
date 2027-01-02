@@ -42,6 +42,29 @@ export const pause = (state: TimerState, now: number): TimerState =>
 
 export const reset = (state: TimerState): TimerState => idle(state.durationMs)
 
+/** How a timer looks: waiting at its full length, counting, held, or run out. */
+export type TimerFace = "standing" | "running" | "paused" | "ended"
+
+export const timerFace = (state: TimerState, leftMs: number): TimerFace => {
+  switch (state._tag) {
+    case "Idle":
+      return "standing"
+    case "Running":
+      return leftMs === 0 ? "ended" : "running"
+    case "Paused":
+      return "paused"
+  }
+}
+
+/** The timer with `minutes` more, or fewer, and at most `longestMs` left. Only a running one goes on counting. */
+export const extend = (state: TimerState, minutes: number, now: number, longestMs: number): TimerState => {
+  const left = Math.min(longestMs, Math.max(0, remainingMs(state, now) + minutes * 60_000))
+  const durationMs = Math.max(state.durationMs, left)
+  return state._tag === "Running"
+    ? { _tag: "Running", durationMs, endsAt: now + left }
+    : { _tag: "Paused", durationMs, remainingMs: left }
+}
+
 /** `m:ss`, or `h:mm:ss` from an hour up, rounding partial seconds up so 0:00 means done. */
 export const formatClock = (ms: number): string => {
   const total = Math.ceil(Math.max(0, ms) / 1000)

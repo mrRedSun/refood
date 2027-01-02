@@ -1,34 +1,16 @@
 import type { RecipeStep } from "@refood/domain"
-import {
-  Button,
-  cx,
-  formatClock,
-  Icon,
-  IconButton,
-  remainingMs,
-  Sheet,
-  TimerRing,
-  Stepper,
-  Timer,
-  useSpring,
-  X
-} from "@refood/ui"
+import { Button, cx, formatClock, Play, Sheet, start, Stepper, useSpring } from "@refood/ui"
 import { Option } from "effect"
 import { AnimatePresence, motion, type PanInfo } from "motion/react"
 import { useState } from "react"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { IngredientList } from "../../recipes/parts/IngredientList.tsx"
-import {
-  HeatLine,
-  StepHeading,
-  StepNotes,
-  StepSentence,
-  useStepLength,
-  useTimerLabels
-} from "../../recipes/parts/Method.tsx"
+import { HeatLine, StepHeading, StepNotes, StepSentence, useStepLength } from "../../recipes/parts/Method.tsx"
 import { Notes } from "../../recipes/parts/Notes.tsx"
 import type { Chosen } from "../../recipes/parts/useChosen.ts"
 import { stepDurations, timerId, timerState } from "../model/session.ts"
+import { faceOfEntry } from "../../timers/model.ts"
+import { MainAction, SmallTile } from "../../timers/TimerView.tsx"
 import { askChef } from "../api/ChefApi.ts"
 import { AskChefSheet } from "./AskChefSheet.tsx"
 import type { CookingControls } from "./useCooking.ts"
@@ -68,39 +50,70 @@ export const ServingsControl = ({ cooking }: { readonly cooking: CookingControls
   )
 }
 
+/** The timers of other steps, counting, held or ended. Each opens its view. */
 export const OtherTimers = ({ cooking }: { readonly cooking: CookingControls }) => {
   const { t } = useI18n()
-  const words = t.kitchen.cooking
-  const { others, at, go, dismiss } = cooking
+  const { others, timers } = cooking
   return others.length === 0 ? null : (
-    <ul className="flex flex-col gap-1">
-      {others.map((timer) => (
-        <li key={timer.id} className="flex items-center gap-2 nest-control-1 bg-accent-soft pl-3 text-on-accent-soft">
-          <Icon icon={Timer} size={16} />
-          <button
-            type="button"
-            className="min-h-11 flex-1 cursor-pointer text-left text-callout tabular-nums"
-            onClick={() => {
-              go(timer.step)
+    <ul aria-label={t.timer.others} className="grid grid-cols-2 gap-3">
+      {others.map((entry) => (
+        <li key={entry.id} className="grid min-w-0">
+          <SmallTile
+            entry={entry}
+            onPress={() => {
+              timers.open(entry.id)
             }}
-          >
-            {Option.match(timer.finishedAt, {
-              onNone: () => words.running(timer.step + 1, formatClock(remainingMs(timer.state, at))),
-              onSome: (time) => words.finished(timer.step + 1, new Date(time))
-            })}
-          </button>
-          {Option.isSome(timer.finishedAt) ? (
-            <IconButton
-              icon={X}
-              label={words.dismiss}
-              onClick={() => {
-                dismiss(timer.id)
-              }}
-            />
-          ) : null}
+          />
         </li>
       ))}
     </ul>
+  )
+}
+
+/** A timer of the step on screen: its full time and the way to start it, then its tile. */
+const StepTimer = ({
+  cooking,
+  id,
+  seconds
+}: {
+  readonly cooking: CookingControls
+  readonly id: string
+  readonly seconds: number
+}) => {
+  const { t } = useI18n()
+  const length = useStepLength()
+  const { change, now, session, timers } = cooking
+  const entry = timers.entries.find((timer) => timer.id === id)
+  if (entry === undefined || faceOfEntry(entry) === "standing") {
+    const state = timerState(session, id, seconds)
+    return (
+      <div className="flex w-full max-w-md flex-wrap items-center gap-x-5 gap-y-3">
+        <span className="text-poster text-text tabular-nums">{formatClock(state.durationMs)}</span>
+        <Button
+          size="lg"
+          icon={Play}
+          className="grow"
+          aria-label={`${t.timer.start}: ${length(state.durationMs / 1000)}`}
+          onClick={() => {
+            change(session.step, id, start(state, now()))
+          }}
+        >
+          {t.timer.start}
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <div className="flex w-full max-w-md items-center gap-3">
+      <SmallTile
+        entry={entry}
+        className="flex-1"
+        onPress={() => {
+          timers.open(id)
+        }}
+      />
+      <MainAction view={timers} entry={entry} className="flex-1 px-3!" />
+    </div>
   )
 }
 
@@ -125,9 +138,7 @@ export const CurrentStep = ({
   const { t } = useI18n()
   const words = t.kitchen.cooking
   const { reduced, transition } = useSpring("gentle")
-  const { session, scaled, go, change, now } = cooking
-  const labels = useTimerLabels()
-  const length = useStepLength()
+  const { session, scaled, go } = cooking
   const swipe = (_event: unknown, info: PanInfo) => {
     if (info.offset.x < -swipeDistance) go(session.step + 1)
     else if (info.offset.x > swipeDistance) go(session.step - 1)
@@ -159,19 +170,7 @@ export const CurrentStep = ({
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               {durations.map((seconds, index) => {
                 const id = timerId(session.step, index)
-                return (
-                  <TimerRing
-                    key={id}
-                    large
-                    now={now}
-                    labels={{ ...labels(seconds), start: words.timerStart }}
-                    length={length(seconds)}
-                    value={timerState(session, id, seconds)}
-                    onValueChange={(state) => {
-                      change(session.step, id, state)
-                    }}
-                  />
-                )
+                return <StepTimer key={id} cooking={cooking} id={id} seconds={seconds} />
               })}
             </div>
           )}

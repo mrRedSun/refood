@@ -13,7 +13,8 @@ import {
   PrepClock,
   PrepPlace,
   type PrepProgress,
-  type PrepStep
+  type PrepStep,
+  type PrepTimer
 } from "./MealPrep.ts"
 import { mealsOfDish, type PlannedMeal, type PlannedMeals } from "./MealPrepPlan.ts"
 import { MealState } from "./Meals.ts"
@@ -88,7 +89,10 @@ export const madeOf = (food: PrepFood): PantryAmount =>
 export const PrepEvent = Schema.TaggedUnion({
   StepDone: { step: Schema.Int },
   StepReopened: { step: Schema.Int },
-  /** A timer that was already started goes on as it is, so that two devices count the same minutes. */
+  /**
+   * A timer that was already started goes on as it is, so that two devices count the same minutes. One
+   * that stands at its whole length, as after a reset, starts.
+   */
   TimerStarted: { step: Schema.Int },
   TimerPaused: { step: Schema.Int },
   TimerResumed: { step: Schema.Int },
@@ -97,6 +101,9 @@ export const PrepEvent = Schema.TaggedUnion({
     step: Schema.Int,
     secondsLeft: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: longestTimerSeconds }))
   },
+  /** Back to the step's own length, without the minutes the cook added, and standing still until started. */
+  TimerReset: { step: Schema.Int },
+  /** Cancelled, or seen to at its end: the timer goes, and may be started again. The steps done stay as they are. */
   TimerStopped: { step: Schema.Int }
 })
 export type PrepEvent = typeof PrepEvent.Type
@@ -108,6 +115,10 @@ export const prepSecondsLeft = (clock: PrepClock, now: DateTime.Utc): number =>
   clock.state._tag === "Paused"
     ? clock.state.secondsLeft
     : Math.max(0, Math.ceil((DateTime.toEpochMillis(clock.state.endsAt) - DateTime.toEpochMillis(now)) / 1000))
+
+/** Whether a timer waits at the full length its step gives it, as after a reset. */
+export const standsAtStart = ({ seconds, state }: PrepClock, timer: PrepTimer): boolean =>
+  state._tag === "Paused" && state.secondsLeft === seconds && seconds === timer.seconds
 
 const runningFor = (seconds: number, now: DateTime.Utc) =>
   Clock.Running.make({ endsAt: DateTime.add(now, { seconds }) })
@@ -144,15 +155,16 @@ export const withPrepEvent = (
       if (step.timer === undefined) {
         return Result.fail(new MealPrepPartNotFound({ part: "timer" }))
       }
-      const { seconds } = step.timer
-      return Result.succeed(
-        progress.timers.some((clock) => clock.step === event.step)
-          ? progress
-          : {
-              ...progress,
-              timers: [...progress.timers, { step: event.step, seconds, state: runningFor(seconds, now) }]
-            }
-      )
+      const { timer } = step
+      const { seconds } = timer
+      return progress.timers.some((clock) => clock.step === event.step)
+        ? changed((clock) =>
+            standsAtStart(clock, timer) ? { ...clock, state: runningFor(clock.seconds, now) } : clock
+          )
+        : Result.succeed({
+            ...progress,
+            timers: [...progress.timers, { step: event.step, seconds, state: runningFor(seconds, now) }]
+          })
     }
     case "TimerPaused":
       return changed((clock) => ({ ...clock, state: Clock.Paused.make({ secondsLeft: prepSecondsLeft(clock, now) }) }))
@@ -168,10 +180,23 @@ export const withPrepEvent = (
         state: clock.state._tag === "Running" ? runningFor(left, now) : Clock.Paused.make({ secondsLeft: left })
       }))
     }
+    case "TimerReset": {
+      if (step.timer === undefined) {
+        return Result.fail(new MealPrepPartNotFound({ part: "timer" }))
+      }
+      const { seconds } = step.timer
+      return changed((clock) => ({ ...clock, seconds, state: Clock.Paused.make({ secondsLeft: seconds }) }))
+    }
     case "TimerStopped":
       return Result.succeed({ ...progress, timers: progress.timers.filter((timer) => timer.step !== event.step) })
   }
 }
+
+/**
+ * Clears the timers the cook sees. Each is named, so one that another device starts meanwhile goes on.
+ */
+export const clearingTimers = ({ timers }: PrepProgress): readonly PrepEvent[] =>
+  timers.map(({ step }) => PrepEvent.cases.TimerStopped.make({ step }))
 
 const sameActions = Schema.toEquivalence(Schema.Array(PrepAction))
 

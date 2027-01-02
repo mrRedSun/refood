@@ -1,6 +1,7 @@
 export interface Chime {
   /** Call from a tap, so the browser lets the sound play later. */
   readonly prime: () => void
+  /** A timer has ended, a Recipe's (`Kitchen`) or a MealPrep's (`PrepProvider`): called once for each end. */
   readonly ring: () => void
   readonly close: () => void
 }

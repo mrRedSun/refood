@@ -1,6 +1,13 @@
 // The timers of a MealPrep as a cook sees them: what rings, what still cooks, and what comes up. Pure.
-import { longestTimerSeconds, type MealPrep, type PrepClock, type PrepStep, type PrepTimer } from "@refood/domain"
-import { isDone, remainingMs, type TimerState } from "@refood/ui"
+import {
+  longestTimerSeconds,
+  type MealPrep,
+  type PrepClock,
+  type PrepStep,
+  type PrepTimer,
+  standsAtStart
+} from "@refood/domain"
+import { idle, isDone, remainingMs, type TimerState } from "@refood/ui"
 import { DateTime, Option } from "effect"
 
 /** What the cook needs of a MealPrep to go on. */
@@ -24,8 +31,9 @@ export const cookingNow = ({ content, progress }: Cooked, now: number): readonly
   progress.timers
     .flatMap((clock) => {
       const timer = content.steps[clock.step]?.timer
-      const state = timerOf(clock)
-      return timer === undefined ? [] : [{ step: clock.step, timer, state, leftMs: remainingMs(state, now) }]
+      if (timer === undefined) return []
+      const state = standsAtStart(clock, timer) ? idle(timer.seconds * 1000) : timerOf(clock)
+      return [{ step: clock.step, timer, state, leftMs: remainingMs(state, now) }]
     })
     .toSorted((a, b) => a.leftMs - b.leftMs)
 

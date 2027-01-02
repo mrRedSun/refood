@@ -98,8 +98,6 @@ export interface MealPrepStrings {
   readonly inMinutes: (minutes: number) => string
   readonly minutes: (minutes: number) => string
   readonly done: string
-  readonly startRun: (name: string, time: string) => string
-  readonly startTimer: (time: string) => string
   readonly nextIs: (title: string) => string
   readonly lastStep: string
   readonly backToStep: (step: number) => string
@@ -116,12 +114,7 @@ export interface MealPrepStrings {
   readonly gotIt: string
   readonly more: (minutes: number) => string
   readonly timerMenu: (name: string) => string
-  readonly less: (minutes: number) => string
   readonly plus: (minutes: number) => string
-  readonly pause: string
-  readonly resumeTimer: string
-  readonly ready: string
-  readonly paused: string
   readonly refused: string
 
   readonly storeTitle: string

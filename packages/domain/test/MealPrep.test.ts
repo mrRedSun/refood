@@ -3,6 +3,7 @@ import { DateTime, Option, Result, Schema } from "effect"
 import {
   afterPreps,
   carryProgress,
+  clearingTimers,
   cookingDay,
   editMealPrep,
   finishDish,
@@ -21,8 +22,9 @@ import {
   planChanges,
   type PlannedMeal,
   type PrepKitchen,
+  type PrepClock,
   PrepEvent,
-  type PrepProgress,
+  PrepProgress,
   PrepStep,
   prepShopping,
   prepStorage,
@@ -391,6 +393,101 @@ describe("cooking a MealPrep", () => {
     assert.deepStrictEqual(add(running, PrepEvent.cases.TimerStopped.make({ step: 1 })), noProgress)
     const none = withPrepEvent(steps, noProgress, PrepEvent.cases.TimerStarted.make({ step: 0 }), now)
     assert.isTrue(Result.isFailure(none) && none.failure.part === "timer")
+  })
+
+  const { StepDone, TimerPaused, TimerReset, TimerResumed, TimerSet, TimerStarted, TimerStopped } = PrepEvent.cases
+  const later = (minutes: number) => DateTime.add(now, { minutes })
+  const wholeAgain: PrepClock = { step: 1, seconds: 2700, state: { _tag: "Paused", secondsLeft: 2700 } }
+
+  it("resets a timer to its step's own length, standing still, the same however often it is said", () => {
+    const reset = TimerReset.make({ step: 1 })
+    const longer = add(
+      add(noProgress, TimerStarted.make({ step: 1 })),
+      TimerSet.make({ step: 1, secondsLeft: 5000 }),
+      later(5)
+    )
+    const paused = add(longer, TimerPaused.make({ step: 1 }), later(10))
+    for (const before of [longer, paused]) {
+      const once = add(before, reset, later(12))
+      assert.deepStrictEqual(once.timers, [wholeAgain])
+      assert.deepStrictEqual(add(once, reset, later(20)), once)
+    }
+    // One that another device cancelled stays cancelled.
+    assert.deepStrictEqual(add(noProgress, reset), noProgress)
+    const none = withPrepEvent(steps, noProgress, TimerReset.make({ step: 0 }), now)
+    assert.isTrue(Result.isFailure(none) && none.failure.part === "timer")
+  })
+
+  it("starts a timer again after a reset or after it was cancelled, with its whole length", () => {
+    const start = TimerStarted.make({ step: 1 })
+    const again: readonly PrepClock[] = [{ step: 1, seconds: 2700, state: { _tag: "Running", endsAt: later(75) } }]
+    const begun = add(noProgress, start)
+    for (const over of [TimerReset.make({ step: 1 }), TimerStopped.make({ step: 1 })]) {
+      const started = add(add(begun, over, later(10)), start, later(30))
+      assert.deepStrictEqual(started.timers, again)
+      // The other device says the same a little later.
+      assert.deepStrictEqual(add(started, start, later(31)), started)
+    }
+    const resumed = add(add(begun, TimerReset.make({ step: 1 })), TimerResumed.make({ step: 1 }), later(30))
+    assert.deepStrictEqual(resumed.timers, again)
+    // One paused half way goes on only when it is resumed.
+    const paused = add(begun, TimerPaused.make({ step: 1 }), later(10))
+    assert.deepStrictEqual(add(paused, start, later(20)), paused)
+  })
+
+  it("leaves the steps done as they are when a timer is cancelled or reset", () => {
+    const begun = add(add(noProgress, TimerStarted.make({ step: 1 })), StepDone.make({ step: 1 }))
+    const stop = TimerStopped.make({ step: 1 })
+    const cancelled = add(begun, stop)
+    assert.deepStrictEqual(cancelled, { done: [1], timers: [] })
+    assert.deepStrictEqual(add(cancelled, stop), cancelled)
+    assert.deepStrictEqual(add(begun, TimerReset.make({ step: 1 })).done, [1])
+  })
+
+  it("clears every timer the cook sees, and leaves one that was started meanwhile", () => {
+    const timed = steps.map((step) => ({ ...step, timer: { name: step.title, seconds: 600 } }))
+    const both = (progress: PrepProgress, events: readonly PrepEvent[]) =>
+      events.reduce((before, event) => Result.getOrThrow(withPrepEvent(timed, before, event, now)), progress)
+    const seen = both(noProgress, [
+      TimerStarted.make({ step: 0 }),
+      TimerStarted.make({ step: 1 }),
+      TimerPaused.make({ step: 1 }),
+      StepDone.make({ step: 0 })
+    ])
+    const clearing = clearingTimers(seen)
+    assert.deepStrictEqual(both(seen, [...clearing, ...clearing]), { done: [0], timers: [] })
+    const meanwhile = both(seen, [TimerStarted.make({ step: 2 }), ...clearing])
+    assert.deepStrictEqual(
+      meanwhile.timers.map(({ step }) => step),
+      [2]
+    )
+    assert.deepStrictEqual(clearingTimers(noProgress), [])
+  })
+
+  it("keeps the progress readable for an app from before timers could be reset", () => {
+    // What such an app reads, written out, so that a change to PrepProgress cannot change it too.
+    const Before = Schema.Struct({
+      done: Schema.Array(Schema.Int),
+      timers: Schema.Array(
+        Schema.Struct({
+          step: Schema.Int,
+          seconds: Schema.Int,
+          state: Schema.Union([
+            Schema.Struct({ _tag: Schema.Literal("Running"), endsAt: Schema.DateTimeUtcFromString }),
+            Schema.Struct({ _tag: Schema.Literal("Paused"), secondsLeft: Schema.Int })
+          ])
+        })
+      )
+    })
+    const reset = add(add(noProgress, TimerStarted.make({ step: 1 })), TimerReset.make({ step: 1 }))
+    for (const progress of [
+      reset,
+      add(reset, TimerStarted.make({ step: 1 })),
+      add(reset, TimerStopped.make({ step: 1 }))
+    ]) {
+      const sent = Schema.encodeUnknownSync(PrepProgress)(progress)
+      assert.deepStrictEqual(Schema.decodeUnknownSync(Before, { onExcessProperty: "error" })(sent), progress)
+    }
   })
 
   it("goes on with the first step left, past those of finished dishes only", () => {

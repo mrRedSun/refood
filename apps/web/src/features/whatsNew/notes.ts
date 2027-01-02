@@ -32,6 +32,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "better",
+    "timer-tile",
+    "Timers have large digits and a border that empties; you can set one back, clear them all, or go on without one.",
+    "У таймерів великі цифри й рамка, що порожніє. Їх можна скинути, прибрати всі разом або піти далі без таймера."
+  ),
+  note(
+    "2027-01-02",
+    "better",
     "meal-prep-step-amounts",
     "Each food in a meal prep step now shows its total and dish shares in line, and says how much to take from an earlier step.",
     "У кроках готування наперед видно загальну кількість і частки страв, а також скільки взяти з попереднього кроку."

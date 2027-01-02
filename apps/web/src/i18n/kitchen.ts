@@ -344,7 +344,6 @@ export interface KitchenStrings {
     readonly wakeOn: string
     readonly wakeUnsupported: string
     readonly wakeDenied: string
-    readonly timerStart: string
     readonly timerPause: string
     readonly timerResume: string
     readonly timerReset: string
@@ -352,8 +351,6 @@ export interface KitchenStrings {
     readonly startTimer: (duration: string) => string
     readonly duration: (hours: number, minutes: number, seconds: number) => string
     readonly finished: (step: number, time: Date) => string
-    readonly running: (step: number, clock: string) => string
-    readonly dismiss: string
     readonly noSteps: string
   }
   readonly chef: {

@@ -1,5 +1,5 @@
-// What is one tap away while cooking a MealPrep: a timer's controls, every step, and the chef.
-import { Button, Check, ChefHat, cx, formatClock, Icon, Pause, Play, SegmentedControl, Sheet } from "@refood/ui"
+// What is one tap away while cooking a MealPrep: every step, and the chef.
+import { Button, Check, ChefHat, cx, Icon, SegmentedControl, Sheet } from "@refood/ui"
 import { Option } from "effect"
 import { useState } from "react"
 import { useI18n } from "../../../i18n/I18n.tsx"
@@ -7,70 +7,9 @@ import { useChefDraft } from "../../chat/useChefDraft.ts"
 import { askAboutPrep } from "../../cooking/api/ChefApi.ts"
 import { AskChefSheet } from "../../cooking/views/AskChefSheet.tsx"
 import { dayInSentence } from "../format.ts"
-import { cueOf, sectionAt, type Cooking } from "../model/clocks.ts"
+import { sectionAt } from "../model/clocks.ts"
 import { Foods } from "./StepParts.tsx"
 import type { Cook } from "./useCook.ts"
-
-const TimerControls = ({ cook, entry }: { readonly cook: Cook; readonly entry: Cooking }) => {
-  const { t } = useI18n()
-  const words = t.mealPrep
-  const { leftMs, state, timer } = entry
-  const paused = state._tag === "Paused"
-  return (
-    <div className="flex flex-col gap-5 pb-4">
-      <div>
-        <p role="timer" className="text-poster text-text tabular-nums">
-          {formatClock(leftMs)}
-        </p>
-        <p className="mt-1 text-body text-text-muted">{paused ? words.paused : timer.where}</p>
-      </div>
-      {timer.atEnd === undefined ? null : <p className="text-body font-semibold text-text">{cueOf(timer)}</p>}
-      <div className="grid grid-cols-2 gap-3">
-        {([-1, 5] as const).map((change) => (
-          <Button
-            key={change}
-            size="lg"
-            variant="secondary"
-            onClick={() => {
-              cook.extend(entry, change)
-            }}
-          >
-            {change < 0 ? words.less(-change) : words.plus(change)}
-          </Button>
-        ))}
-        <Button
-          size="lg"
-          variant="secondary"
-          icon={paused ? Play : Pause}
-          onClick={() => {
-            cook.toggle(entry)
-          }}
-        >
-          {paused ? words.resumeTimer : words.pause}
-        </Button>
-        <Button
-          size="lg"
-          onClick={() => {
-            cook.end(entry)
-          }}
-        >
-          {words.ready}
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-const TimerSheet = ({ cook }: { readonly cook: Cook }) => {
-  const { t } = useI18n()
-  const { sheet } = cook
-  const entry = sheet._tag === "Timer" ? cook.cooking.find(({ step }) => step === sheet.step) : undefined
-  return (
-    <Sheet open={entry !== undefined} onClose={cook.close} title={entry?.timer.name ?? ""} closeLabel={t.close}>
-      {entry === undefined ? null : <TimerControls cook={cook} entry={entry} />}
-    </Sheet>
-  )
-}
 
 /** Every step, to look ahead or back without losing one's place, and the way to put the food away early. */
 const StepsSheet = ({ cook, onStore }: { readonly cook: Cook; readonly onStore: () => void }) => {
@@ -186,7 +125,6 @@ const ChefSheet = ({ cook }: { readonly cook: Cook }) => {
 
 export const CookSheets = ({ cook, onStore }: { readonly cook: Cook; readonly onStore: () => void }) => (
   <>
-    <TimerSheet cook={cook} />
     <StepsSheet cook={cook} onStore={onStore} />
     <ChefSheet cook={cook} />
   </>

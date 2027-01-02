@@ -18,6 +18,7 @@ import type { SendProblem, ToolOutcome } from "../features/chat/model/turn.ts"
 import type { CartOutcome, UndoFailure } from "../features/undo/undo.ts"
 import type { KitchenStrings } from "./kitchen.ts"
 import type { MealPrepStrings } from "./mealPrep.ts"
+import type { TimerStrings } from "./timer.ts"
 
 /**
  * Every string the web app shows, accessible names and errors included. `en` and `uk` are both typed
@@ -238,6 +239,7 @@ export interface Dictionary {
   }
   readonly kitchen: KitchenStrings
   readonly mealPrep: MealPrepStrings
+  readonly timer: TimerStrings
   readonly plan: {
     readonly title: string
     readonly otherWeek: string

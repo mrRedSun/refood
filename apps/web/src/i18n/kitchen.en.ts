@@ -380,7 +380,6 @@ export const kitchenEn: KitchenStrings = {
     wakeOn: "Screen stays on",
     wakeUnsupported: "This browser can't keep the screen on. Turn off auto-lock while you cook.",
     wakeDenied: "The screen may dim: the browser didn't allow keeping it on.",
-    timerStart: "Start timer",
     timerPause: "Pause timer",
     timerResume: "Resume timer",
     timerReset: "Reset timer",
@@ -395,8 +394,6 @@ export const kitchenEn: KitchenStrings = {
         .filter((part) => part !== "")
         .join(" "),
     finished: (step, time) => `Step ${String(step)} timer finished at ${formatTime("en", time)}`,
-    running: (step, clock) => `Step ${String(step)}: ${clock} left`,
-    dismiss: "Dismiss",
     noSteps: "This recipe has no steps yet."
   },
   chef: {

@@ -6,6 +6,7 @@ import {
   nextPrepStep,
   PrepEvent,
   type PrepProgress,
+  standsAtStart,
   withPrepEvent
 } from "@refood/domain"
 import { remainingMs } from "@refood/ui"
@@ -52,6 +53,22 @@ export const shown = <E>({ told, pending }: Pick<Cooking<E>, "told" | "pending">
         pending.reduce((progress, entry) => withEvent(told, progress, entry), told.mealPrep.progress)
       )
 
+/** Whether an event sets a clock going or says how long it has left, which depends on when it is heard. */
+const setsClock = ({ _tag }: PrepEvent): boolean => {
+  switch (_tag) {
+    case "TimerStarted":
+    case "TimerPaused":
+    case "TimerResumed":
+    case "TimerSet":
+      return true
+    case "StepDone":
+    case "StepReopened":
+    case "TimerReset":
+    case "TimerStopped":
+      return false
+  }
+}
+
 /** An event this late would start or stop a clock at the wrong time. */
 const lateMs = 2_000
 
@@ -63,7 +80,7 @@ export const correction = <E>(cooking: Cooking<E>, now: number): Option.Option<P
   const [sent, ...rest] = cooking.pending
   if (sent === undefined || now - sent.at < lateMs) return Option.none()
   const { event } = sent
-  if (event._tag === "StepDone" || event._tag === "StepReopened" || event._tag === "TimerStopped") return Option.none()
+  if (!setsClock(event)) return Option.none()
   if (rest.some((entry) => entry.event.step === event.step)) return Option.none()
   const clock = shown(cooking).mealPrep.progress.timers.find((entry) => entry.step === event.step)
   return Option.map(Option.fromUndefinedOr(clock), (entry) => ({
@@ -132,16 +149,28 @@ export const followReducer = <E>(state: Following<E>, event: FollowEvent<E>): Fo
 export const begun = ({ mealPrep: { progress, finished } }: MealPrepView): boolean =>
   progress.done.length > 0 || progress.timers.length > 0 || finished.length > 0
 
+/** What passing a step by does: it is done, and a timer it has is left out. */
+export const passingBy = (step: number): readonly PrepEvent[] => [PrepEvent.cases.StepDone.make({ step })]
+
 /** What pressing the one big button does at a step: the step is done, and what it put on starts to count. */
-export const advancing = (view: MealPrepView, step: number): readonly PrepEvent[] => {
-  const starts = startsTimer(view, step)
-  return [...(starts ? [PrepEvent.cases.TimerStarted.make({ step })] : []), PrepEvent.cases.StepDone.make({ step })]
+export const advancing = (view: MealPrepView, step: number): readonly PrepEvent[] => [
+  ...(startsTimer(view, step) ? [PrepEvent.cases.TimerStarted.make({ step })] : []),
+  ...passingBy(step)
+]
+
+/** Whether the step has a timer that does not count: never started, taken away, or set back to its start. */
+const awaitsTimer = ({ mealPrep: { content, progress } }: MealPrepView, step: number): boolean => {
+  const timer = content.steps[step]?.timer
+  const clock = progress.timers.find((entry) => entry.step === step)
+  return timer !== undefined && (clock === undefined || standsAtStart(clock, timer))
 }
 
-export const startsTimer = ({ mealPrep: { content, progress } }: MealPrepView, step: number): boolean =>
-  content.steps[step]?.timer !== undefined &&
-  !progress.done.includes(step) &&
-  !progress.timers.some((clock) => clock.step === step)
+export const startsTimer = (view: MealPrepView, step: number): boolean =>
+  awaitsTimer(view, step) && !view.mealPrep.progress.done.includes(step)
+
+/** The timer a step that is done already can still start: the cook passed it by, or took it away. */
+export const startsLater = (view: MealPrepView, step: number): boolean =>
+  awaitsTimer(view, step) && view.mealPrep.progress.done.includes(step)
 
 /** The step Back goes to: the last one done before the one at hand. */
 export const previousStep = ({ mealPrep: { content, progress }, nextStep }: MealPrepView): Option.Option<number> => {
