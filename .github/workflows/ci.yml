@@ -130,7 +130,8 @@ jobs:
         timeout-minutes: 5
         run: pnpm --filter @refood/api exec playwright install --with-deps chromium
       - run: pnpm --filter @refood/web build
-      - run: pnpm --filter @refood/api browser:test
+      # [DEBUG-339] the Undo test only, many times. Not for merging.
+      - run: pnpm --filter @refood/api browser:test plan.browser.ts --repeat-each=10
 
   check:
     name: pnpm check

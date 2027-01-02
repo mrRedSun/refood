@@ -152,7 +152,8 @@ const SheetPanel = ({ onClose, title, closeLabel, children, footer, desktop = "d
         className="glass-scrim absolute inset-0"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
+        // [DEBUG-339] slowed on purpose, to show the browser test fail. Not for merging.
+        exit={{ opacity: 0, transition: { duration: reduced ? 0.12 : 1.2 } }}
         transition={{ duration: reduced ? 0.12 : 0.24 }}
         onClick={onClose}
       />
