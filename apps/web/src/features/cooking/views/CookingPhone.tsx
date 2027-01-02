@@ -13,6 +13,7 @@ import {
 } from "@refood/ui"
 import { EmptyState } from "../../../components/EmptyState.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
+import { TimerSheet } from "../../timers/TimerView.tsx"
 import { TimeLine } from "../../recipes/parts/TimeLine.tsx"
 import { useChosen } from "../../recipes/parts/useChosen.ts"
 import {
@@ -132,6 +133,7 @@ export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls })
         </div>
         <CookingIngredients cooking={cooking} chosen={chosen} />
       </Sheet>
+      <TimerSheet view={cooking.timers} />
       <HelpSheet cooking={cooking} text={words.helpText} />
       <ChefSheet cooking={cooking} />
       <UsedSheet cooking={cooking} />

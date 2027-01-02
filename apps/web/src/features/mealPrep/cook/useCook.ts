@@ -1,4 +1,4 @@
-import { type MealPrepView, PrepEvent, type PrepStep } from "@refood/domain"
+import { type MealPrepView, PrepEvent, type PrepStep, type PrepTimer } from "@refood/domain"
 import { idle, isDone, pause, start } from "@refood/ui"
 import { Option } from "effect"
 import { useEffect, useRef, useState } from "react"
@@ -8,27 +8,24 @@ import { useKitchen, useTicking } from "../../cooking/Kitchen.tsx"
 import { cookingKey } from "../../cooking/model/keys.ts"
 import { timerId } from "../../cooking/model/session.ts"
 import { focusOf } from "../../cooking/views/focusOf.ts"
-import { ahead, cookingNow, extended, hasRung, waitingFor, type Cooking } from "../model/clocks.ts"
-import { advancing, previousStep, startsTimer, stepAfter } from "../model/following.ts"
+import { ahead, cookingNow, hasRung, waitingFor } from "../model/clocks.ts"
+import { advancing, passingBy, previousStep, startsLater, startsTimer, stepAfter } from "../model/following.ts"
+import { usePrepTimers } from "./usePrepTimers.tsx"
 import { usePrepState, usePrepStore } from "../PrepProvider.tsx"
 
-export type CookSheet =
-  | { readonly _tag: "None" }
-  /** The timer that the step started. */
-  | { readonly _tag: "Timer"; readonly step: number }
-  | { readonly _tag: "Steps" }
-  | { readonly _tag: "Chef" }
+export type CookSheet = { readonly _tag: "None" } | { readonly _tag: "Steps" } | { readonly _tag: "Chef" }
 
 const none = { _tag: "None" } as const
 
-/** What the one big button does now. */
+/** What the big buttons do now. */
 export type Going =
   /** Another step is looked at: back to the one at hand. */
-  | { readonly _tag: "Return"; readonly step: number }
+  | { readonly _tag: "Return"; readonly step: number; readonly later: Option.Option<PrepTimer> }
   /** Everything is cooked. */
-  | { readonly _tag: "PutAway" }
+  | { readonly _tag: "PutAway"; readonly later: Option.Option<PrepTimer> }
   | { readonly _tag: "Done"; readonly next: Option.Option<string> }
-  | { readonly _tag: "Start"; readonly timer: NonNullable<PrepStep["timer"]>; readonly next: Option.Option<string> }
+  /** The step has a timer: start it, or go on without. */
+  | { readonly _tag: "Start"; readonly timer: PrepTimer }
 
 /** Cooking a MealPrep, for every size of the screen: the step shown, the clocks, and what can be done. */
 export const useCook = (view: MealPrepView, onStore: () => void) => {
@@ -50,16 +47,23 @@ export const useCook = (view: MealPrepView, onStore: () => void) => {
   const cooking = cookingNow(view.mealPrep, at)
   const calm = cooking.filter((entry) => !hasRung(entry, at))
   const previous = previousStep(view)
+  const timerView = usePrepTimers({ view, cooking, did: store.did, prime: bell.prime })
 
   const going = (step: PrepStep): Going => {
-    if (Option.isSome(elsewhere)) return { _tag: "Return", step: atHand }
-    if (Option.isNone(view.nextStep)) return { _tag: "PutAway" }
+    const later = Option.filter(Option.fromUndefinedOr(step.timer), () => startsLater(view, index))
+    if (Option.isSome(elsewhere)) return { _tag: "Return", step: atHand, later }
+    if (Option.isNone(view.nextStep)) return { _tag: "PutAway", later }
+    if (step.timer !== undefined && startsTimer(view, index)) return { _tag: "Start", timer: step.timer }
     const next = Option.flatMap(stepAfter(view, index), (after) => Option.fromUndefinedOr(content.steps[after]?.title))
-    return step.timer !== undefined && startsTimer(view, index)
-      ? { _tag: "Start", timer: step.timer, next }
-      : { _tag: "Done", next }
+    return { _tag: "Done", next }
   }
 
+  /** The step is done as `events` say, and the cooking goes on to the next one. */
+  const goOn = (events: readonly PrepEvent[]) => {
+    store.did(...events)
+    for (const timer of Object.values(timers)) if (timer.step === index) store.dismiss(timer.id)
+    if (Option.isNone(stepAfter(view, index))) onStore()
+  }
   const advance = () => {
     bell.prime()
     if (Option.isSome(elsewhere)) {
@@ -70,9 +74,7 @@ export const useCook = (view: MealPrepView, onStore: () => void) => {
       onStore()
       return
     }
-    store.did(...advancing(view, index))
-    for (const timer of Object.values(timers)) if (timer.step === index) store.dismiss(timer.id)
-    if (Option.isNone(stepAfter(view, index))) onStore()
+    goOn(advancing(view, index))
   }
   const canGoBack = Option.isNone(elsewhere) && Option.isSome(previous)
   const back = () => {
@@ -149,8 +151,19 @@ export const useCook = (view: MealPrepView, onStore: () => void) => {
     unsaved: following._tag === "Cooking" && following.unsaved,
     going,
     advance,
+    /** Goes on without the step's timer. */
+    passBy: () => {
+      goOn(passingBy(index))
+    },
+    /** Starts the timer of a step done before, and comes back to the one at hand. */
+    startLater: () => {
+      bell.prime()
+      store.did(PrepEvent.cases.TimerStarted.make({ step: index }))
+      setLooking(Option.none())
+    },
     canGoBack,
     back,
+    timers: timerView,
     actionTimer,
     sheet,
     setSheet,
@@ -159,17 +172,6 @@ export const useCook = (view: MealPrepView, onStore: () => void) => {
     },
     look: (step: number) => {
       setLooking(Option.some(step))
-      setSheet(none)
-    },
-    extend: (entry: Cooking, minutes: number) => {
-      store.did(PrepEvent.cases.TimerSet.make({ step: entry.step, secondsLeft: extended(entry, minutes) }))
-    },
-    toggle: ({ state, step }: Cooking) => {
-      const { TimerPaused, TimerResumed } = PrepEvent.cases
-      store.did(state._tag === "Running" ? TimerPaused.make({ step }) : TimerResumed.make({ step }))
-    },
-    end: ({ step }: Cooking) => {
-      store.did(PrepEvent.cases.TimerStopped.make({ step }))
       setSheet(none)
     }
   }

@@ -97,15 +97,16 @@ describe("Guided Cooking Mode", () => {
     show()
     expect(screen.getByRole("timer").textContent).toBe("4:00")
     await user.click(screen.getByRole("button", { name: "Next step" }))
-    expect(await screen.findByText("Step 2: 4:00 left")).toBeDefined()
+    expect(await screen.findByRole("button", { name: /^Step 2: change the timer, 4:00, Ready at/u })).toBeDefined()
     clock.now = start + 600_000
     show()
     expect(chime.ring).toHaveBeenCalledTimes(1)
     expect(screen.getAllByText(/Step 2 timer finished at/).length).toBeGreaterThan(0)
     show()
     expect(chime.ring).toHaveBeenCalledTimes(1)
-    await user.click(screen.getByRole("button", { name: "Dismiss" }))
-    expect(screen.queryByText(/Step 2 timer finished at/, { selector: "button" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: /^Step 2: change the timer, 0:00, Time is up/u }))
+    await user.click(screen.getByRole("button", { name: "Done, clear it" }))
+    expect(screen.queryByRole("button", { name: /^Step 2: change the timer/u })).toBeNull()
   })
 
   it("takes the session up again after a reload, without ringing for a timer that ended meanwhile", async () => {
@@ -113,15 +114,15 @@ describe("Guided Cooking Mode", () => {
     await before.user.click(await screen.findByRole("button", { name: "Next step" }))
     await before.user.click(screen.getByRole("button", { name: "Start a timer for 5 min" }))
     await before.user.click(screen.getByRole("button", { name: "Next step" }))
-    await before.user.click(screen.getByRole("button", { name: "Start timer" }))
+    await before.user.click(screen.getByRole("button", { name: "Start timer: 2 min" }))
     cleanup()
 
     // Three minutes on, the 2 minute timer of step 3 has run out and the 5 minute one has not.
     const after = cook({ at: start + 180_000 })
     expect(await screen.findByText("Step 3 of 3")).toBeDefined()
     show()
-    expect(screen.getByText("Step 2: 2:00 left")).toBeDefined()
-    expect(screen.getAllByText("Time is up").length).toBeGreaterThan(0)
+    expect(screen.getByRole("button", { name: /^Step 2: change the timer, 2:00/u })).toBeDefined()
+    expect(screen.getByRole("button", { name: /^Step 3: change the timer, 0:00, Time is up/u })).toBeDefined()
     expect(after.chime.ring).not.toHaveBeenCalled()
     await after.user.click(screen.getByRole("button", { name: "Previous step" }))
     expect(after.chime.prime).toHaveBeenCalled()

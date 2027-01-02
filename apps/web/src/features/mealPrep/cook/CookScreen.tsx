@@ -1,29 +1,18 @@
 // Cooking a MealPrep: one step on a stage, with the clocks and what they lead to. Each size of the
 // screen has its own arrangement of the same parts.
 import type { MealPrepId, MealPrepView, PrepStep } from "@refood/domain"
-import {
-  ArrowRight,
-  BookOpen,
-  Check,
-  ChefHat,
-  ChevronLeft,
-  cx,
-  Icon,
-  LogOut,
-  Refrigerator,
-  Timer,
-  type IconGlyph
-} from "@refood/ui"
+import { BookOpen, ChefHat, cx, Icon, LogOut, Timer, type IconGlyph } from "@refood/ui"
 import { useNavigate } from "@tanstack/react-router"
 import { Option } from "effect"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { useWakeLock } from "../../cooking/useWakeLock.ts"
 import { useMinutesText } from "../../recipes/parts/Facts.tsx"
-import { BigAction } from "../parts.tsx"
+import { TimerPanel, TimerSheet } from "../../timers/TimerView.tsx"
 import { mealPrepPath, storePrepPath } from "../paths.ts"
 import { Loading, LoadFailed } from "../states.tsx"
 import { useFollowed } from "../useFollowed.ts"
 import { useShape } from "../useShape.ts"
+import { Advance } from "./Advance.tsx"
 import { ClockRow, ComingUp, Rail, RungNotice } from "./clocks.tsx"
 import { CookSheets } from "./sheets.tsx"
 import { Actions, Foods, StepDishes, StepSigns, useFoodsLine } from "./StepParts.tsx"
@@ -117,49 +106,6 @@ const Tools = ({ cook, onLeave }: { readonly cook: Cook; readonly onLeave: () =>
   )
 }
 
-const BackButton = ({ cook }: { readonly cook: Cook }) => {
-  const words = useI18n().t.mealPrep
-  return (
-    <button
-      type="button"
-      aria-label={words.previous}
-      title={words.previous}
-      disabled={!cook.canGoBack}
-      onClick={cook.back}
-      className="grid size-18 shrink-0 cursor-pointer place-items-center rounded-tall bg-surface-muted text-text transition-transform active:scale-[0.97] disabled:cursor-default disabled:opacity-40"
-    >
-      <Icon icon={ChevronLeft} size={28} />
-    </button>
-  )
-}
-
-/** Done, or start the timer of what was just put on the heat: either way one press. */
-const Advance = ({ cook, step }: { readonly cook: Cook; readonly step: PrepStep }) => {
-  const words = useI18n().t.mealPrep
-  const minutes = useMinutesText()
-  const going = cook.going(step)
-  const after = (next: Option.Option<string>) =>
-    Option.match(next, { onNone: () => words.lastStep, onSome: words.nextIs })
-  const press = { onPress: cook.advance, className: "flex-1" }
-  switch (going._tag) {
-    case "Return":
-      return <BigAction {...press} icon={ArrowRight} label={words.backToStep(going.step + 1)} />
-    case "PutAway":
-      return <BigAction {...press} icon={Refrigerator} label={words.putAway} />
-    case "Start":
-      return (
-        <BigAction
-          {...press}
-          icon={Timer}
-          label={words.startRun(going.timer.name, minutes(going.timer.seconds / 60))}
-          after={after(going.next)}
-        />
-      )
-    case "Done":
-      return <BigAction {...press} icon={Check} label={words.done} after={after(going.next)} />
-  }
-}
-
 /** What the step needs that is not ready yet. */
 const Waiting = ({ cook, step }: { readonly cook: Cook; readonly step: PrepStep }) => {
   const words = useI18n().t.mealPrep
@@ -224,12 +170,13 @@ const Wide = ({ cook, step, onLeave }: StageProps) => (
           </div>
         </div>
       </div>
-      <footer className="flex gap-3 px-8 pt-2 pb-6">
-        <BackButton cook={cook} />
-        <Advance cook={cook} step={step} />
+      <footer className="px-8 pt-2 pb-6">
+        <Advance cook={cook} step={step} distance="far" />
       </footer>
     </main>
-    <Rail cook={cook} />
+    <TimerPanel view={cook.timers} className="w-96 shrink-0 px-7 py-5 xl:w-112">
+      {(hidden) => <Rail cook={cook} hidden={hidden} />}
+    </TimerPanel>
   </div>
 )
 
@@ -259,10 +206,10 @@ const Upright = ({ cook, step, onLeave }: StageProps) => (
         <ComingUp cook={cook} count={4} distance="counter" />
       </div>
     </main>
-    <footer className="flex gap-3 border-t border-border bg-surface px-8 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-      <BackButton cook={cook} />
-      <Advance cook={cook} step={step} />
+    <footer className="border-t border-border bg-surface px-8 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      <Advance cook={cook} step={step} distance="counter" />
     </footer>
+    <TimerSheet view={cook.timers} />
   </div>
 )
 
@@ -289,10 +236,10 @@ const Phone = ({ cook, step, onLeave }: StageProps) => (
       <StepSigns step={step} />
       <NextFoods cook={cook} />
     </main>
-    <footer className="flex gap-3 border-t border-border bg-surface px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-      <BackButton cook={cook} />
-      <Advance cook={cook} step={step} />
+    <footer className="border-t border-border bg-surface px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      <Advance cook={cook} step={step} distance="near" />
     </footer>
+    <TimerSheet view={cook.timers} />
   </div>
 )
 

@@ -185,18 +185,18 @@ describe("on a desktop", () => {
     await user.keyboard("{ArrowRight}")
     expect(await screen.findByText("Step 2 of 3")).toBeDefined()
     await user.keyboard(" ")
-    expect(await screen.findByRole("button", { name: "Pause timer" })).toBeDefined()
+    expect(await screen.findByRole("button", { name: "Pause" })).toBeDefined()
     clock.now = start + 600_000
     act(() => {
       document.dispatchEvent(new Event("visibilitychange"))
     })
-    expect(screen.getAllByText("Time is up").length).toBeGreaterThan(0)
+    expect(screen.getByRole("button", { name: "Done, clear it" })).toBeDefined()
     expect(chime.ring).toHaveBeenCalledTimes(1)
 
     await user.keyboard(" ")
-    expect(screen.getAllByText("Time is up").length).toBeGreaterThan(0)
-    expect(screen.queryByRole("button", { name: "Resume timer" })).toBeNull()
-    expect(screen.queryByRole("button", { name: "Start timer" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Done, clear it" })).toBeDefined()
+    expect(screen.queryByRole("button", { name: "Go on" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Start timer/u })).toBeNull()
 
     await user.keyboard(" ")
     act(() => {

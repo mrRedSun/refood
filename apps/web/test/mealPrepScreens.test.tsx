@@ -66,8 +66,7 @@ describe.each([
     expect(screen.getByText("Onion")).toBeDefined()
     await user.click(await button(/^Done/u))
     await step("Start the soup")
-    // The press that starts the timer also says what comes next.
-    await user.click(await button(/^Soup: start 40 min.*Next: Bread the cutlets/u))
+    await user.click(await button("Start timer"))
     await step("Bread the cutlets")
     expect((await button(/^Soup: change the timer/u)).textContent).toContain("40:00")
     await user.click(await button(/^Done/u))

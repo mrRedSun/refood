@@ -5,6 +5,7 @@ import { useEffect } from "react"
 import { EmptyState } from "../../../components/EmptyState.tsx"
 import { Toolbar } from "../../../components/Toolbar.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
+import { TimerPanel } from "../../timers/TimerView.tsx"
 import { TimeLine } from "../../recipes/parts/TimeLine.tsx"
 import { useChosen } from "../../recipes/parts/useChosen.ts"
 import { cookingKey } from "../model/keys.ts"
@@ -166,14 +167,23 @@ export const CookingDesktop = ({ cooking }: { readonly cooking: CookingControls 
             <WakeLine cooking={cooking} className="text-center" />
           </div>
         </main>
-        <aside className="relative flex w-72 shrink-0 flex-col gap-4 overflow-y-auto py-6 pr-8 pl-2 xl:w-80 2xl:w-96">
-          <OtherTimers cooking={cooking} />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-section text-text">{words.ingredients}</h2>
-            <ServingsControl cooking={cooking} />
-          </div>
-          <CookingIngredients cooking={cooking} chosen={chosen} />
-        </aside>
+        <TimerPanel view={cooking.timers} className="w-92 shrink-0 px-6 py-5 xl:w-96">
+          {(hidden) => (
+            <aside
+              className={cx(
+                "relative w-72 shrink-0 flex-col gap-4 overflow-y-auto py-6 pr-8 pl-2 xl:w-80 2xl:w-96",
+                hidden ? "hidden" : "flex"
+              )}
+            >
+              <OtherTimers cooking={cooking} />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-section text-text">{words.ingredients}</h2>
+                <ServingsControl cooking={cooking} />
+              </div>
+              <CookingIngredients cooking={cooking} chosen={chosen} />
+            </aside>
+          )}
+        </TimerPanel>
       </div>
       <HelpSheet cooking={cooking} text={`${words.helpText} ${words.keyHint}`} />
       <ChefSheet cooking={cooking} />

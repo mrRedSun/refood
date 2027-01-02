@@ -8,8 +8,10 @@ import type { RecipeRecord } from "../../recipes/api/RecipeApi.ts"
 import { useKitchen, useTicking } from "../Kitchen.tsx"
 import { hasProgress, type Dish, type InProgress } from "../model/kitchen.ts"
 import { stepDurations, timerId, timerState, type SessionEvent } from "../model/session.ts"
+import { faceOfEntry } from "../../timers/model.ts"
 import { useWakeLock } from "../useWakeLock.ts"
 import { useUsedFromPantry } from "../useUsedFromPantry.ts"
+import { useRecipeTimers } from "./useRecipeTimers.ts"
 
 export interface CookingProps {
   readonly recipe: RecipeRecord
@@ -56,6 +58,17 @@ export const useCooking = ({ recipe, content, dish, cooking, onExit }: CookingPr
     },
     [bell, act]
   )
+
+  const timers = useRecipeTimers({
+    content: scaled,
+    session,
+    at,
+    now,
+    change,
+    dismiss: (id) => {
+      act({ _tag: "Dismissed", id })
+    }
+  })
 
   const go = useCallback(
     (step: number) => {
@@ -126,12 +139,10 @@ export const useCooking = ({ recipe, content, dish, cooking, onExit }: CookingPr
     check: (ingredient: number, on: boolean) => {
       act({ _tag: "Checked", ingredient, on })
     },
-    dismiss: (id: string) => {
-      act({ _tag: "Dismissed", id })
-    },
-    /** Timers running or rung that the step on screen does not show. */
-    others: Object.values(session.timers).filter(
-      (timer) => timer.state._tag === "Running" && (timer.step !== session.step || Option.isSome(timer.finishedAt))
+    timers,
+    /** Timers set going that the step on screen does not show. */
+    others: timers.entries.filter(
+      (entry) => faceOfEntry(entry) !== "standing" && session.timers[entry.id]?.step !== session.step
     )
   }
 }

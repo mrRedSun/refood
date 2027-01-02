@@ -390,7 +390,6 @@ export const kitchenUk: KitchenStrings = {
     wakeOn: "Екран не гасне",
     wakeUnsupported: "Цей браузер не вміє тримати екран увімкненим. Вимкніть автоблокування на час готування.",
     wakeDenied: "Екран може згаснути: браузер не дозволив тримати його ввімкненим.",
-    timerStart: "Запустити таймер",
     timerPause: "Призупинити таймер",
     timerResume: "Продовжити таймер",
     timerReset: "Скинути таймер",
@@ -405,8 +404,6 @@ export const kitchenUk: KitchenStrings = {
         .filter((part) => part !== "")
         .join(" "),
     finished: (step, time) => `Таймер кроку ${String(step)} спрацював о ${formatTime("uk", time)}`,
-    running: (step, clock) => `Крок ${String(step)}: залишилося ${clock}`,
-    dismiss: "Сховати",
     noSteps: "У цьому рецепті ще немає кроків."
   },
   chef: {

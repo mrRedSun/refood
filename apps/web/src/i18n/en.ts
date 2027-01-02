@@ -3,6 +3,7 @@ import type { Dictionary } from "./dictionary.ts"
 import { kitchenEn } from "./kitchen.en.ts"
 import { mealPrepEn } from "./mealPrep.en.ts"
 import { countOf, formatDate, formatMoney, formatNumber } from "./plural.ts"
+import { timerEn } from "./timer.en.ts"
 
 export const en: Dictionary = {
   appName: "refood",
@@ -302,6 +303,7 @@ export const en: Dictionary = {
   },
   kitchen: kitchenEn,
   mealPrep: mealPrepEn,
+  timer: timerEn,
   plan: {
     title: "This week",
     otherWeek: "Weekly plan",
