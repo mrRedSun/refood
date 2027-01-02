@@ -49,4 +49,19 @@ export const test = base.extend<{ page: Page }, { app: App }>({
   }
 })
 
+/**
+ * Signs `who` in through the issuer, as the sign-in button does, and gives them a Household
+ * through the api, for flows that start after sign-in. The page's own request context shares its
+ * cookies, and sends `Origin` as the page would.
+ */
+export const inHousehold = async (page: Page, app: App, who: FakePerson, household = "Kovalenko kitchen") => {
+  app.issuer.misbehave({ person: who })
+  await page.goto(`${app.origin}/auth/sign-in?${new URLSearchParams({ returnTo: "/profile" }).toString()}`)
+  const created = await page.request.post(`${app.origin}/api/households`, {
+    data: { name: household },
+    headers: { origin: app.origin }
+  })
+  if (created.status() !== 201) throw new Error(`Creating the Household answered ${String(created.status())}`)
+}
+
 export { expect } from "@playwright/test"

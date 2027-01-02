@@ -39,26 +39,34 @@ export const expectFitsTheScreen = async (page: Page) => {
   )
 }
 
-const Cover = Schema.NullOr(Schema.String)
+/**
+ * The little of the DOM the cover check uses. The api's project has Node's types, not the DOM's, so
+ * the function that runs in the page says what it reads.
+ */
+interface Probed {
+  readonly tagName: string
+  readonly textContent: string | null
+  readonly ownerDocument: { readonly elementFromPoint: (x: number, y: number) => Probed | null }
+  readonly getBoundingClientRect: () => { left: number; top: number; width: number; height: number }
+  readonly contains: (other: Probed) => boolean
+  readonly getAttribute: (name: string) => string | null
+}
 
-const findCover = `(element) => {
+/** Runs in the page: null when `element` is on top at its middle, or what covers it. */
+const findCover = (element: Probed): string | null => {
   const box = element.getBoundingClientRect()
-  const onTop = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+  const onTop = element.ownerDocument.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
   if (onTop === null) return "nothing: the middle of it is off the screen"
   if (element === onTop || element.contains(onTop) || onTop.contains(element)) return null
   const label = (onTop.getAttribute("aria-label") ?? onTop.textContent ?? "").trim().slice(0, 60)
-  return "<" + onTop.tagName.toLowerCase() + "> " + label
-}`
+  return `<${onTop.tagName.toLowerCase()}> ${label}`
+}
 
 /**
  * What sits on top of the middle of `target`: null when nothing does, so it is there to press, or
  * a description of the element that covers it.
  */
-const coverOf = async (target: Locator) =>
-  Schema.decodeUnknownSync(Cover)(
-    // Playwright calls a function given as text with the element.
-    await target.evaluate(findCover)
-  )
+const coverOf = (target: Locator) => target.evaluate(findCover)
 
 /**
  * Presses `target` as a person would, after checking that they could: it is in view, and nothing,
