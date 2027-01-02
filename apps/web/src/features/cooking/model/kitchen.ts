@@ -32,12 +32,14 @@ export interface InProgress {
  */
 export const sessionLifetimeMs = 6 * 60 * 60 * 1000
 
-export const expired = ({ session, touchedAt }: InProgress, now: number): boolean => {
-  const ends = Object.values(session.timers).flatMap((timer) =>
-    timer.state._tag === "Running" ? [timer.state.endsAt] : []
-  )
+/** Whether timers last touched at `touchedAt`, and run out since, have been left alone for too long. */
+export const lapsed = (timers: Session["timers"], touchedAt: number, now: number): boolean => {
+  const ends = Object.values(timers).flatMap((timer) => (timer.state._tag === "Running" ? [timer.state.endsAt] : []))
   return now - Math.max(touchedAt, ...ends) > sessionLifetimeMs
 }
+
+export const expired = ({ session, touchedAt }: InProgress, now: number): boolean =>
+  lapsed(session.timers, touchedAt, now)
 
 /** Whether there is anything to lose: a step gone to, a tick, a timer or other servings. */
 export const hasProgress = ({ session, dish }: InProgress): boolean =>
