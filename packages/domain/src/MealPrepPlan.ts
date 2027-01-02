@@ -14,7 +14,6 @@ import {
   type PrepDishInput,
   type PrepStep
 } from "./MealPrep.ts"
-import type { MealState } from "./Meals.ts"
 import { Servings } from "./Recipe.ts"
 import { Eaters, Meal, sameEaters } from "./Records.ts"
 
@@ -22,17 +21,18 @@ import { Eaters, Meal, sameEaters } from "./Records.ts"
 // changed in the plan since.
 
 /** A planned meal as it is now. `revisionId` is none when its Recipe was deleted. */
-export interface PlannedMeal {
-  readonly slotId: MealSlotId
-  readonly date: IsoDate
-  readonly meal: Meal
-  readonly recipeId: Option.Option<RecipeId>
-  readonly revisionId: Option.Option<RecipeRevisionId>
-  readonly servings: Servings
-  readonly eatenBy: Eaters
-  readonly state: MealState["_tag"]
-  readonly eaten: boolean
-}
+export const PlannedMeal = Schema.Struct({
+  slotId: MealSlotId,
+  date: IsoDate,
+  meal: Meal,
+  recipeId: Schema.OptionFromNullOr(RecipeId),
+  revisionId: Schema.OptionFromNullOr(RecipeRevisionId),
+  servings: Servings,
+  eatenBy: Eaters,
+  state: Schema.Literals(["Uncooked", "Prepped", "Cooked"]),
+  eaten: Schema.Boolean
+})
+export type PlannedMeal = typeof PlannedMeal.Type
 
 export type PlannedMeals = ReadonlyMap<MealSlotId, PlannedMeal>
 

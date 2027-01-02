@@ -86,6 +86,8 @@ describe("the chef's tools, as the provider gets them", () => {
           .map((tool) => tool.name)
           .sort(),
         [
+          "change_meal_prep",
+          "create_meal_prep",
           "find_recipe_photos",
           "list_checkpoints",
           "list_recipes",

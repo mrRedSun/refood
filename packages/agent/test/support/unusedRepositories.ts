@@ -27,6 +27,18 @@ export const unusedRepositories = (pantry: Repositories["pantry"]): Repositories
     setProgress: unused,
     holds: Effect.succeed([])
   },
+  preps: {
+    create: unused,
+    get: unused,
+    active: Effect.succeed([]),
+    find: unused,
+    change: unused,
+    progress: unused,
+    finish: unused,
+    end: unused,
+    resume: unused,
+    startOver: unused
+  },
   lists: { forPlan: unused, get: unused, latest: never, create: unused, setItems: unused, remove: unused },
   checkpoints: {
     open: never,

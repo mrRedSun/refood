@@ -14,6 +14,11 @@ import {
   type CatalogueUnavailable,
   type ChatPhotoNotFound,
   type CheckpointNotUndoable,
+  type CookedInFuture,
+  type MealPrepArchived,
+  type MealPrepInvalid,
+  type MealPrepPartNotFound,
+  type MealPrepProblem,
   McpScope,
   outageText,
   ServiceCause,
@@ -112,6 +117,10 @@ export type ToolFailure =
   | PantryNameAmbiguous
   | PantryAmountNeeded
   | PantryShareUnknown
+  | MealPrepInvalid
+  | MealPrepArchived
+  | MealPrepPartNotFound
+  | CookedInFuture
 
 /** What follows a refused list of Pantry changes, none of which happened. */
 const noneDone = "Nothing was changed."
@@ -119,6 +128,44 @@ const again = `${noneDone} Correct that change and send them all again.`
 
 /** Names as a model reads them back: JSON strings, so that a name cannot pass as words of refood's. */
 const listed = (names: readonly string[]): string => names.map((name) => JSON.stringify(name)).join(", ")
+
+/** One thing wrong with a MealPrep, and how to put it right. */
+const describeProblem = (problem: MealPrepProblem): string => {
+  switch (problem._tag) {
+    case "MealNotFound":
+      return `Dish ${String(problem.dish)}: no planned meal has the id ${problem.slotId}. Take slot ids from get_weekly_plan.`
+    case "MealAlreadyMade":
+      return `Dish ${String(problem.dish)}: the meal ${problem.slotId} is already made or eaten. Leave it out.`
+    case "MealTwice":
+      return `Dish ${String(problem.dish)}: the meal ${problem.slotId} is already in another dish. One dish makes all the food of a meal, as several \`foods\` if need be.`
+    case "MealInOtherPrep":
+      return `Dish ${String(problem.dish)}: the meal ${problem.slotId} is already in the MealPrep ${problem.mealPrepId}. Change that one, end it first, or leave the meal out.`
+    case "MealBeforeCooking":
+      return `Dish ${String(problem.dish)}: the meal ${problem.slotId} is on ${problem.date}, before the cooking day. Leave it out or cook earlier.`
+    case "OtherRecipe":
+      return problem.recipeId === null
+        ? `Dish ${String(problem.dish)}: the meal ${problem.slotId} has no Recipe. Give it one with set_meal_slot first, or leave it out.`
+        : `Dish ${String(problem.dish)}: the meal ${problem.slotId} has another Recipe (${problem.recipeId}) than the rest of the dish. Make a dish of its own for it.`
+    case "RecipeNotFound":
+      return `Dish ${String(problem.dish)}: its Recipe does not exist or was deleted.`
+    case "NothingMade":
+      return `Dish ${String(problem.dish)}, food ${String(problem.food)}: it is for no meal and has no extra. Give one of them or leave the food out.`
+    case "PlaceTwice":
+      return `Dish ${String(problem.dish)}, food ${String(problem.food)}: \`keeps\` names a place twice.`
+    case "UnknownIngredient":
+      return `Dish ${String(problem.dish)}: its finishing steps use ingredient ${String(problem.ingredient)}, but the Recipe has ${String(problem.ingredients)}, numbered from 0.`
+    case "DishWithoutStep":
+      return `Dish ${String(problem.dish)}: no step is for it. Name it in the \`dishes\` of its steps.`
+    case "UnknownDish":
+      return `Step ${String(problem.step)}: there is no dish ${String(problem.dish)}.`
+    case "NotEarlier":
+      return `Step ${String(problem.step)}: it names step ${String(problem.named)}, which is not an earlier one.`
+    case "NoTimer":
+      return `Step ${String(problem.step)}: it waits for step ${String(problem.named)}, which has no timer.`
+    case "FinishedDishChanged":
+      return `The dish ${listed([problem.name])} is already finished. Keep it exactly as it is written.`
+  }
+}
 
 /** What a model is told, with what it can do next. No internals, and every tag is named. */
 export const describeFailure = (failure: ToolFailure): string => {
@@ -216,5 +263,13 @@ export const describeFailure = (failure: ToolFailure): string => {
       return `There is no such recipe to link the food to. ${noneDone} Use an id from list_recipes.`
     case "PantryFull":
       return `The Pantry is full. ${noneDone}`
+    case "MealPrepInvalid":
+      return `${noneDone} Put all of this right and call again:\n${failure.problems.map((problem) => `- ${describeProblem(problem)}`).join("\n")}`
+    case "MealPrepArchived":
+      return `This MealPrep is finished or ended. ${noneDone} Take it up again with archive_meal_prep first, or create a new one.`
+    case "MealPrepPartNotFound":
+      return `The MealPrep has no such ${failure.part}. ${noneDone} Read it with read_meal_prep.`
+    case "CookedInFuture":
+      return `Food cannot have been cooked on a day still to come. ${noneDone}`
   }
 }

@@ -5,13 +5,12 @@ import {
   CookedInFuture,
   CoveredMeal,
   type DishFinish,
-  Eaters,
   editMealPrep,
   FinishedDish,
+  type FinishDishes,
   finishDish,
   IsoDate,
-  type LeftOutReason,
-  Meal,
+  type LeftOutMeal,
   MealPrep,
   MealPrepArchived,
   MealPrepContent,
@@ -29,7 +28,7 @@ import {
   type PantryItemId,
   type PantryRefusal,
   passFinished,
-  type PlannedMeal,
+  PlannedMeal,
   type PlannedMeals,
   type PrepDish,
   type PrepEvent,
@@ -41,7 +40,6 @@ import {
   RecipeRevisionId,
   type Reservation,
   RevisionConflict,
-  Servings,
   todayAt,
   UndoConflict,
   withPrepEvent,
@@ -275,18 +273,6 @@ export const restoreMealPrep = Effect.fnUntraced(function* (
   return yield* restoreRow(prepSql, id, Option.some(encoded), basedOn)
 })
 
-const MealRow = Schema.Struct({
-  slotId: MealSlotId,
-  date: IsoDate,
-  meal: Meal,
-  recipeId: Schema.OptionFromNullOr(RecipeId),
-  revisionId: Schema.OptionFromNullOr(RecipeRevisionId),
-  servings: Servings,
-  eatenBy: Eaters,
-  state: Schema.Literals(["Uncooked", "Prepped", "Cooked"]),
-  eaten: Schema.Boolean
-})
-
 /** The planned meals with these ids, as they are now. One that is no longer planned is left out. */
 const plannedMeals = Effect.fnUntraced(function* (ids: readonly MealSlotId[]) {
   if (ids.length === 0) {
@@ -306,7 +292,7 @@ const plannedMeals = Effect.fnUntraced(function* (ids: readonly MealSlotId[]) {
     WHERE s.id IN ${sql.in([...new Set(ids)])} AND p.household_id = ${scope.householdId}
       AND s.deleted_at IS NULL AND p.deleted_at IS NULL
   `
-  const meals = yield* Schema.decodeUnknownEffect(Schema.Array(MealRow))(rows)
+  const meals = yield* Schema.decodeUnknownEffect(Schema.Array(PlannedMeal))(rows)
   return new Map<MealSlotId, PlannedMeal>(meals.map((meal) => [meal.slotId, meal]))
 })
 
@@ -357,28 +343,6 @@ export interface PrepChange extends MealPrepEdit {
   readonly cookOn?: IsoDate | undefined
 }
 
-/** Dishes that were cooked. */
-export interface FinishRequest {
-  /** The revision the cook sees, since dishes are named by position in it. */
-  readonly revisionId: MealPrepRevisionId
-  /** Today when left out. */
-  readonly cookedOn?: IsoDate | undefined
-  /** `places` are where foods were put, by position; the others go where they keep long enough. */
-  readonly dishes: readonly {
-    readonly dish: number
-    readonly places?: readonly { readonly food: number; readonly place: PrepPlace }[] | undefined
-  }[]
-  /** Ends the MealPrep with what is finished, leaving the other dishes uncooked. */
-  readonly end: boolean
-}
-
-/** A meal that did not get the food made for it, which is in the Pantry for any meal. */
-export interface LeftOutMeal {
-  readonly dish: number
-  readonly slotId: MealSlotId
-  readonly reason: LeftOutReason
-}
-
 /** What to look for: the active MealPreps or the archived ones, each with every one of `words` in its names. */
 export interface PrepQuery {
   readonly archived: boolean
@@ -426,7 +390,7 @@ export class MealPrepRepository extends Context.Service<
      */
     readonly finish: (
       id: MealPrepId,
-      request: FinishRequest
+      request: FinishDishes
     ) => Effect.Effect<
       PrepWithMeals & { readonly leftOut: readonly LeftOutMeal[] },
       NotFound | RevisionConflict | MealPrepArchived | MealPrepPartNotFound | CookedInFuture | PantryRefusal,
@@ -627,7 +591,7 @@ export const makeMealPrepRepository = Effect.gen(function* () {
     return stored
   })
 
-  const finish = Effect.fn("MealPrepRepository.finish")((id: MealPrepId, request: FinishRequest) =>
+  const finish = Effect.fn("MealPrepRepository.finish")((id: MealPrepId, request: FinishDishes) =>
     run(
       sql.withTransaction(
         Effect.gen(function* () {

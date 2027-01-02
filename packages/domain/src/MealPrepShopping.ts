@@ -82,6 +82,21 @@ export const prepShopping = (
   return { week: mondayOf(first), lines, states }
 }
 
+/**
+ * The MealPreps to buy for along with `slots`, meals of the weeks that start on `weeks`. One that
+ * cooks for meals counts when one of them is among `slots`; one that only makes extra counts for
+ * `extra`, since it belongs to no meal.
+ */
+export const boughtWith = (
+  preps: readonly PrepShopping[],
+  slots: readonly Pick<MealSlot, "id">[],
+  weeks: readonly IsoDate[],
+  extra: boolean
+): readonly PrepShopping[] =>
+  preps.filter(
+    ({ states, week }) => weeks.includes(week) && (states.size === 0 ? extra : slots.some(({ id }) => states.has(id)))
+  )
+
 /** A week's meals as they stand once the MealPreps are cooked, for working out what else to buy. */
 export const afterPreps = (slots: readonly MealSlot[], preps: readonly PrepShopping[]): readonly MealSlot[] =>
   slots.map((slot) => {

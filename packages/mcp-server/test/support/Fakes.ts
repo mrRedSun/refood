@@ -261,6 +261,18 @@ const repositories = (world: World, scope: typeof home): Repositories => {
       setProgress: unused,
       holds: Effect.succeed([])
     },
+    preps: {
+      create: unused,
+      get: unused,
+      active: Effect.succeed([]),
+      find: unused,
+      change: unused,
+      progress: unused,
+      finish: unused,
+      end: unused,
+      resume: unused,
+      startOver: unused
+    },
     lists: {
       get: unused,
       forPlan: () => Effect.succeedNone,
