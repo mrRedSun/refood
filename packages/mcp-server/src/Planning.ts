@@ -161,7 +161,7 @@ export const weekView = Effect.fn("Planning.weekView")(function* (weekStart: Iso
   const lines = slots.flatMap((slot) =>
     Option.toArray(Option.flatMap(slot.recipeId, recipeOf)).flatMap(({ content }) => content.ingredients)
   )
-  const foods = yield* store.foods.forLines(lines)
+  const foods = yield* store.foods.forLines(lines, Option.some(store.actor.householdId))
   const macros = planMacros(slots, recipeOf, foods)
   const { members } = yield* store.household
   const personal = (memberId: MemberId) => planMacros(slotsEatenBy(slots, memberId), recipeOf, foods)

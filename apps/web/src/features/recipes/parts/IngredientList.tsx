@@ -10,7 +10,8 @@ import { Check, cx, Icon } from "@refood/ui"
 import { Option } from "effect"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { formatNumber } from "../../../i18n/plural.ts"
-import { useFoods } from "../../foods/Foods.tsx"
+import { CorrectFigures } from "../../foods/CorrectFigures.tsx"
+import { useFoodCorrections, useFoods } from "../../foods/Foods.tsx"
 import { amountParts, confidenceText, formatAmount } from "../model/amounts.ts"
 import { ingredientGroups } from "../model/linking.ts"
 import type { Chosen } from "./useChosen.ts"
@@ -134,69 +135,78 @@ const Row = ({
   const { t } = useI18n()
   const words = t.kitchen.cards
   const details = useDetails(servings)
+  const { correctable } = useFoodCorrections()
   const marked = chosen.isChosen(index)
   const pinned = chosen.isPinned(index)
   const ticked = ticking?.checked.has(index) === true
   const confidence = Option.map(ingredient.confidence, (value) => confidenceText(t, value))
   return (
-    <li className="flex items-start gap-2">
-      <button
-        type="button"
-        aria-expanded={pinned}
-        data-marked={marked ? "" : undefined}
-        {...chosen.control(index)}
-        className="grid min-h-11 min-w-0 flex-1 cursor-pointer grid-cols-[5.25rem_minmax(0,1fr)] items-baseline gap-3 py-2 text-left text-body dense:min-h-9 dense:py-1.5"
-      >
-        <Amount ingredient={ingredient} />
-        <span className={cx("min-w-0 break-words", ticked ? "text-text-muted line-through" : "text-text")}>
-          <span lang={content.locale} className={marked ? "marker" : undefined}>
-            {ingredient.name}
-          </span>
-          {ingredient.note === undefined && ingredient.optional !== true ? null : (
-            <span className="block text-footnote text-text-muted">
-              {ingredient.note === undefined ? null : <span lang={content.locale}>{ingredient.note}</span>}
-              {ingredient.note !== undefined && ingredient.optional === true ? ", " : null}
-              {ingredient.optional === true ? words.optional : null}
+    <li className="flex flex-col">
+      <div className="flex items-start gap-2">
+        <button
+          type="button"
+          aria-expanded={pinned}
+          data-marked={marked ? "" : undefined}
+          {...chosen.control(index)}
+          className="grid min-h-11 min-w-0 flex-1 cursor-pointer grid-cols-[5.25rem_minmax(0,1fr)] items-baseline gap-3 py-2 text-left text-body dense:min-h-9 dense:py-1.5"
+        >
+          <Amount ingredient={ingredient} />
+          <span className={cx("min-w-0 break-words", ticked ? "text-text-muted line-through" : "text-text")}>
+            <span lang={content.locale} className={marked ? "marker" : undefined}>
+              {ingredient.name}
             </span>
-          )}
-          {Option.isSome(confidence) && confidence.value.level === "unverified" ? (
-            <span data-confidence="unverified" className="block text-footnote text-danger">
-              {confidence.value.label}
-            </span>
-          ) : null}
-          {pinned
-            ? details(content, index, ingredient, written).map((line) => (
-                <span key={line} className="block text-footnote text-text-muted">
-                  {line}
-                </span>
-              ))
-            : null}
-        </span>
-      </button>
-      {ticking === undefined ? null : (
-        <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center dense:size-9">
-          <input
-            type="checkbox"
-            aria-label={ingredient.name}
-            lang={content.locale}
-            checked={ticked}
-            onChange={(event) => {
-              ticking.onCheck(index, event.target.checked)
-            }}
-            className="peer sr-only"
-          />
-          <span
-            aria-hidden="true"
-            className={cx(
-              "flex size-6 items-center justify-center rounded-full border-[1.5px] transition-colors",
-              "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus",
-              ticked ? "border-accent bg-accent text-on-accent" : "border-border-strong text-transparent"
+            {ingredient.note === undefined && ingredient.optional !== true ? null : (
+              <span className="block text-footnote text-text-muted">
+                {ingredient.note === undefined ? null : <span lang={content.locale}>{ingredient.note}</span>}
+                {ingredient.note !== undefined && ingredient.optional === true ? ", " : null}
+                {ingredient.optional === true ? words.optional : null}
+              </span>
             )}
-          >
-            <Icon icon={Check} size={14} />
+            {Option.isSome(confidence) && confidence.value.level === "unverified" ? (
+              <span data-confidence="unverified" className="block text-footnote text-danger">
+                {confidence.value.label}
+              </span>
+            ) : null}
+            {pinned
+              ? details(content, index, ingredient, written).map((line) => (
+                  <span key={line} className="block text-footnote text-text-muted">
+                    {line}
+                  </span>
+                ))
+              : null}
           </span>
-        </label>
-      )}
+        </button>
+        {ticking === undefined ? null : (
+          <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center dense:size-9">
+            <input
+              type="checkbox"
+              aria-label={ingredient.name}
+              lang={content.locale}
+              checked={ticked}
+              onChange={(event) => {
+                ticking.onCheck(index, event.target.checked)
+              }}
+              className="peer sr-only"
+            />
+            <span
+              aria-hidden="true"
+              className={cx(
+                "flex size-6 items-center justify-center rounded-full border-[1.5px] transition-colors",
+                "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus",
+                ticked ? "border-accent bg-accent text-on-accent" : "border-border-strong text-transparent"
+              )}
+            >
+              <Icon icon={Check} size={14} />
+            </span>
+          </label>
+        )}
+      </div>
+      {/* The figures count for the food, as the Recipe was written, whatever the screen shows. */}
+      {pinned && ticking === undefined && correctable ? (
+        <div className="pl-[6rem]">
+          <CorrectFigures line={written} />
+        </div>
+      ) : null}
     </li>
   )
 }
