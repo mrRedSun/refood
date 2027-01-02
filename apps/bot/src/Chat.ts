@@ -176,7 +176,8 @@ export class Chats extends Context.Service<
             card._tag === "Suggestion" && Option.isNone(card.savedAs)
               ? [{ text: messages[locale].save, data: `s:${id}` }]
               : []
-          const known = yield* foods.forLines(card.content.ingredients)
+          // Telegram stays as it is in v1, so it counts without the Household's corrections.
+          const known = yield* foods.forLines(card.content.ingredients, Option.none())
           const parts = renderRecipeMessages(card.content, locale, known)
           for (const [index, part] of parts.entries()) {
             yield* withApi(reply(to, part, index === parts.length - 1 ? buttons : []))

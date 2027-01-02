@@ -105,7 +105,8 @@ export class Imports extends Context.Service<
             return { html: escapeHtml([text.importFailed[reason], ...limit].join(" ")), buttons: [] }
           }
           const content = toRecipeContent(update.draft)
-          const known = yield* foods.forLines(update.draft.ingredients)
+          // Telegram stays as it is in v1, so it counts without the Household's corrections.
+          const known = yield* foods.forLines(update.draft.ingredients, Option.none())
           if (Option.isNone(content)) {
             return { html: renderRecipeCard(update.draft, locale, text.notSavedServings, known), buttons: [] }
           }
