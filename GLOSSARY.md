@@ -139,5 +139,5 @@ A Member's authorization for refood to act on their own Silpo shopping account, 
 _Avoid_: Integration, login
 
 **CookingSession**:
-One occasion of cooking a Recipe step by step.
+One occasion of cooking a Recipe step by step. It goes on while its screen is minimised, until it is ended or finished.
 _Avoid_: Cooking mode, timer

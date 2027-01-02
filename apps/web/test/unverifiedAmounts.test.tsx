@@ -5,7 +5,6 @@ import { Effect, Option } from "effect"
 import { describe, expect, it } from "vitest"
 import { RunProvider } from "../src/api/Run.tsx"
 import { ContextPanel } from "../src/features/chat/ContextPanel.tsx"
-import { CookingScreen } from "../src/features/cooking/views/CookingScreen.tsx"
 import { parseWeek } from "../src/features/plan/week.ts"
 import { useWeek } from "../src/features/plan/useWeek.ts"
 import { StepSentence } from "../src/features/recipes/parts/Method.tsx"
@@ -14,6 +13,7 @@ import { I18nProvider } from "../src/i18n/I18n.tsx"
 import { fakeApi, runOver } from "./harness.tsx"
 import { content, fakeKitchen, recipeIds, syrnyky } from "./kitchen.ts"
 import { setupViewTests } from "./setup.ts"
+import { Cooking } from "./cookingScreen.tsx"
 
 setupViewTests()
 
@@ -78,14 +78,7 @@ describe("an unverified amount outside the ingredient list", () => {
         )}
       >
         <I18nProvider locale="en">
-          <CookingScreen
-            id={recipeIds.syrnyky}
-            servings={Option.none()}
-            language="en"
-            onExit={() => undefined}
-            now={() => 0}
-            chime={() => ({ prime: () => undefined, ring: () => undefined, close: () => undefined })}
-          />
+          <Cooking now={() => 0} />
         </I18nProvider>
       </RunProvider>
     )

@@ -31,6 +31,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   ),
   note(
     "2027-01-02",
+    "new",
+    "cooking-live-pill",
+    "Cooking goes on while you use the rest of the app: a small floating card shows your step and timer, and takes you back with one tap.",
+    "Готування триває, коли ви в інших розділах: маленька картка показує крок і таймер і одним дотиком повертає назад."
+  ),
+  note(
+    "2027-01-02",
     "better",
     "kitchen-notes-page",
     "Kitchen notes now have a page of their own, opened from Profile, so a long list no longer crowds the rest of your settings.",

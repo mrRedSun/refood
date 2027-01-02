@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
-import { Effect, Option } from "effect"
+import { Effect } from "effect"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { RunProvider } from "../src/api/Run.tsx"
 import { ChefUnavailable, type ChefApiShape } from "../src/features/cooking/api/ChefApi.ts"
-import { CookingScreen } from "../src/features/cooking/views/CookingScreen.tsx"
 import { I18nProvider } from "../src/i18n/I18n.tsx"
+import { Cooking } from "./cookingScreen.tsx"
+import { marta } from "./fixtures.ts"
 import { fakeApi, runOver } from "./harness.tsx"
 import { setupViewTests } from "./setup.ts"
 import { fakeKitchen, recipeIds, type FakeKitchen } from "./kitchen.ts"
@@ -15,22 +16,17 @@ setupViewTests()
 
 const start = new Date("2027-01-04T12:00:00Z").getTime()
 
-const cook = (options: { readonly kitchen?: FakeKitchen; readonly locale?: "en" | "uk" } = {}) => {
-  const clock = { now: start }
+const cook = (
+  options: { readonly kitchen?: FakeKitchen; readonly locale?: "en" | "uk"; readonly at?: number } = {}
+) => {
+  const clock = { now: options.at ?? start }
   const chime = { prime: vi.fn(), ring: vi.fn(), close: vi.fn() }
   const onExit = vi.fn()
   const user = userEvent.setup()
   const view = render(
     <RunProvider run={runOver(fakeApi(), fakeKitchen(options.kitchen))}>
       <I18nProvider locale={options.locale ?? "en"}>
-        <CookingScreen
-          id={recipeIds.syrnyky}
-          servings={Option.none()}
-          language="en"
-          onExit={onExit}
-          now={() => clock.now}
-          chime={() => chime}
-        />
+        <Cooking onExit={onExit} now={() => clock.now} chime={() => chime} />
       </I18nProvider>
     </RunProvider>
   )
@@ -116,8 +112,7 @@ describe("Guided Cooking Mode", () => {
     cleanup()
 
     // Three minutes on, the 2 minute timer of step 3 has run out and the 5 minute one has not.
-    const after = cook()
-    after.clock.now = start + 180_000
+    const after = cook({ at: start + 180_000 })
     expect(await screen.findByText("Step 3 of 3")).toBeDefined()
     show()
     expect(screen.getByText("Step 2: 2:00 left")).toBeDefined()
@@ -130,30 +125,40 @@ describe("Guided Cooking Mode", () => {
     expect(after.chime.ring).toHaveBeenCalledTimes(1)
   })
 
-  it.each([
-    ["finishing", ["Next step", "Next step", "Done cooking"]],
-    ["leaving", ["Next step", "Stop cooking"]]
-  ])("starts over after %s", async (_way, buttons) => {
+  it("starts over after finishing", async () => {
     const { user } = cook()
     await screen.findByText("Step 1 of 3")
-    for (const name of buttons) await user.click(screen.getByRole("button", { name }))
+    for (const name of ["Next step", "Next step", "Done cooking"]) {
+      await user.click(screen.getByRole("button", { name }))
+    }
     cleanup()
     cook()
     expect(await screen.findByText("Step 1 of 3")).toBeDefined()
   })
 
-  it("starts over after going back, and when what was kept is unreadable or storage is blocked", async () => {
+  it("keeps its place when minimised or left by going back, and drops it only when ended", async () => {
     const first = cook()
     await first.user.click(await screen.findByRole("button", { name: "Next step" }))
+    await first.user.click(screen.getByRole("button", { name: "Minimise" }))
+    expect(first.onExit).toHaveBeenCalledTimes(1)
     act(() => {
       window.dispatchEvent(new PopStateEvent("popstate"))
     })
     cleanup()
+
+    const again = cook()
+    expect(await screen.findByText("Step 2 of 3")).toBeDefined()
+    await again.user.click(screen.getByRole("button", { name: "End cooking" }))
+    const asked = await screen.findByRole("dialog", { name: "End cooking?" })
+    await again.user.click(within(asked).getByRole("button", { name: "End cooking" }))
+    expect(again.onExit).toHaveBeenCalledTimes(1)
+    cleanup()
     cook()
     expect(await screen.findByText("Step 1 of 3")).toBeDefined()
-    cleanup()
+  })
 
-    window.localStorage.setItem(`refood.cooking.${recipeIds.syrnyky}`, "{not json")
+  it("starts clean when what was kept is unreadable, and works with storage blocked", async () => {
+    window.localStorage.setItem(`refood.cooking.${marta.id}`, "{not json")
     cook()
     expect(await screen.findByText("Step 1 of 3")).toBeDefined()
     cleanup()
