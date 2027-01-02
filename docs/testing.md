@@ -9,6 +9,7 @@ A check that fails when nothing is broken makes every red check mean less and ke
 - Whoever meets one reports it on the issue they are working on, and PVE makes it somebody's next task, ahead of features.
 - First show that the test is at fault and not the app: make it fail on purpose, for example with a slowed step or many runs at once, and then show that the fix holds over many repeats.
 - No skip, no retry and no longer sleep. A `TestClock` moves only once what runs on real time, such as encryption, files or the network, has reached the point the test waits for.
+- The web app's screen tests share one limit for `findBy` and `waitFor`, set in `apps/web/test/setup.ts` for a busy machine. A test gives no shorter one of its own.
 - When it can't be made reliable quickly, delete it, and the pull request says what is no longer covered.
 
 The same holds for the builds: a download in an image build tries again on its own when the connection drops, with a time limit, and a checksum that differs still stops it.
