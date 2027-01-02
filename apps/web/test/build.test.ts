@@ -1,4 +1,5 @@
 import { colorTokens, cssVariable, themeNames, themes } from "@refood/ui"
+import { readdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { build } from "vite"
 import { beforeAll, describe, expect, it } from "vitest"
@@ -25,6 +26,8 @@ const buildFiles = async (): Promise<ReadonlyMap<string, string>> => {
       ])
   )
 }
+
+const publicFiles = readdirSync(fileURLToPath(new URL("../public", import.meta.url)))
 
 describe("the built web app under its Content-Security-Policy", () => {
   let files: ReadonlyMap<string, string> = new Map()
@@ -74,5 +77,16 @@ describe("the built web app under its Content-Security-Policy", () => {
     expect(css).not.toMatch(/url\(["']?data:(?:font|application)/i)
     for (const [name, text] of files)
       if (name.endsWith(".js")) expect(text, name).not.toMatch(/new (?:Shared)?Worker\(/)
+  })
+
+  it("builds one offline worker that keeps every file of the release", () => {
+    const worker = files.get("sw.js") ?? ""
+    expect(worker).not.toBe("")
+    // A classic script: a module worker is not started by every browser the app supports.
+    expect(worker).not.toMatch(/^\s*import\s|\bimport\(/m)
+    const kept = [...files.keys()].filter((name) => !name.endsWith(".html") && name !== "sw.js")
+    expect(kept.length).toBeGreaterThan(10)
+    for (const name of kept) expect(worker, name).toContain(`/${name}`)
+    for (const name of publicFiles) expect(worker, name).toContain(`/${name}`)
   })
 })

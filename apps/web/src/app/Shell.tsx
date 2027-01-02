@@ -9,6 +9,7 @@ import { useLiveCooking } from "../features/cooking/live/useLiveCooking.ts"
 import { FoodsProvider } from "../features/foods/Foods.tsx"
 import { InstallCard } from "../features/install/InstallCard.tsx"
 import { PantryReports } from "../features/pantry/PantryReports.tsx"
+import { ShoppingReports } from "../features/plan/ShoppingReports.tsx"
 import { SilpoReturnNotice } from "../features/silpo/SilpoReturnNotice.tsx"
 import { UpdateBar, UpdateCard } from "../features/whatsNew/UpdateNotice.tsx"
 import { WhatsNewProvider } from "../features/whatsNew/WhatsNewContext.tsx"
@@ -45,6 +46,7 @@ const Signed = ({ children }: { readonly children: ReactNode }) => {
   return (
     <NoticesProvider>
       <PantryReports />
+      <ShoppingReports />
       <KeptProvider>
         <KitchenProvider key={member.id} member={member.id}>
           <ChatSessionProvider member={member.id}>
