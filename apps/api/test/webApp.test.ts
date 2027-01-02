@@ -14,6 +14,7 @@ import { emptyState, fakeRepositories } from "./support/Fakes.ts"
 import {
   appOrigin,
   testSettings,
+  UnusedChefModel,
   UnusedDishPhotos,
   UnusedMedia,
   UnusedOidc,
@@ -58,6 +59,7 @@ const appServing = (webDir: string) =>
       UnusedTranslations,
       UnusedPlanning,
       UnusedFoods,
+      UnusedChefModel,
       Layer.succeed(HouseholdData, { forScope: () => Effect.die("no Household data in api tests") }),
       UnusedChat,
       UnusedImports,
@@ -253,6 +255,7 @@ describe("apps/api web app", () => {
                   UnusedTranslations,
                   UnusedPlanning,
                   UnusedFoods,
+                  UnusedChefModel,
                   Layer.succeed(HouseholdData, { forScope: () => Effect.die("no Household data in api tests") }),
                   UnusedChat,
                   UnusedImports,

@@ -27,7 +27,8 @@ import {
   RecipeRevisionId,
   ToolCard,
   ChatPhotoFiles,
-  type ChatPhotoId
+  type ChatPhotoId,
+  ChefModelSource
 } from "@refood/domain"
 import {
   describeFailure,
@@ -549,6 +550,8 @@ export interface World {
   readonly claude?: ReturnType<typeof fakeClaude>
   /** The engine's own layers, such as the live Claude of an evaluation. */
   readonly chef?: Layer.Layer<ChefEngineSettings | ClaudeCode>
+  /** What the app's settings chose for the chef; nothing without it. */
+  readonly chefModel?: ChefModelSource["Service"]["chosen"]
   /** The engine to run on, whatever the suite's. */
   readonly engine?: EngineName
   readonly kitchen?: ReturnType<typeof fakeKitchen>
@@ -592,6 +595,7 @@ export const world = (setup: World) => {
         setup.model.layer,
         setup.mcp ?? kitchen.layer,
         threads.layer,
+        Layer.succeed(ChefModelSource, { chosen: setup.chefModel ?? Effect.succeedNone }),
         Layer.succeed(ChatPhotoFiles, {
           read: (_viewer, id) =>
             Effect.succeed(

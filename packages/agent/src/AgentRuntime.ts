@@ -9,6 +9,7 @@ import {
   type ChatPhotoId,
   type ChatThreadId,
   ChatThreadStore,
+  ChefModelSource,
   type ChatViewer,
   clipText,
   type Dish,
@@ -339,7 +340,8 @@ export class AgentRuntime extends Context.Service<
           yield* ChefEngineSettings,
           yield* ClaudeCode,
           claudeTools,
-          openCodeAnswer(model, toolkitOf(offered))
+          openCodeAnswer(model, toolkitOf(offered)),
+          (yield* ChefModelSource).chosen
         )
 
         const stored = <A, E extends { readonly _tag: string }>(effect: Effect.Effect<A, E>) =>
