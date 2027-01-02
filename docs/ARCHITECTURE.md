@@ -621,6 +621,6 @@ Each RecipeRevision has one canonical language, the one it was written in. Readi
 | ui | Token completeness and contrast | None needed | Components in a browser: keyboard, themes, reduced motion |
 | api | OAuth state machine, redirect and PKCE checks, link and invite token rules | Endpoints with fake services, including `Origin` checks and Telegram link and invite confirmation | OIDC against a test issuer; the full MCP authorization flow; end to end over HTTP and Postgres |
 | bot | `Command` router, message splitting, group reply rules | Ordering per chat, threads, progress and streamed edits | Recorded Telegram updates; the real agent on Postgres with a scripted model |
-| web | Reducers, selectors, timer arithmetic, dictionary parity | Views with a fake API client | End-to-end on a phone viewport, in both languages |
+| web | Reducers, selectors, timer arithmetic, dictionary parity | Views with a fake API client | The built app in Chromium against the assembled api (`apps/api/test/browser`): sign-in, a chat turn with Undo, a planned week, an import, a cooking timer, at 390 and 1440 px, with every tab in both languages and four themes, a keyboard-only pass and one with reduced motion; a page wider than the screen or a covered control fails it |
 
 Opt-in tests use real services, run outside `pnpm check`, and hold no credentials in the repository.
