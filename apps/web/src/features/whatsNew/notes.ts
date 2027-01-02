@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "new",
+    "meal-states-screens",
+    "The plan shows which meals only need reheating or finishing, and the Pantry keeps what you cooked, with how long it is good.",
+    "План показує, які страви лишилося тільки розігріти чи доготувати, а комора пам’ятає приготоване і до коли його вжити."
+  ),
+  note(
+    "2027-01-02",
     "better",
     "kitchen-notes-page",
     "Kitchen notes now have a page of their own, opened from Profile, so a long list no longer crowds the rest of your settings.",

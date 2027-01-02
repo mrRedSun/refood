@@ -3,10 +3,13 @@ import { cx } from "@refood/ui"
 import { Option } from "effect"
 import { useMemo } from "react"
 import type { MacroTotalView, RecipeSummary, Week } from "../../api/planApi.ts"
+import type { RecipeRecord } from "../recipes/api/RecipeApi.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { BatchSheet } from "./BatchSheet.tsx"
+import { Finishing, isPrepped } from "./Finishing.tsx"
 import type { PlannedDish } from "./dishes.ts"
 import { SlotSheet } from "./SlotSheet.tsx"
+import { useOpenFinish } from "./useOpenFinish.ts"
 import type { WeekEditor } from "./useWeekEditor.ts"
 
 export const Totals = ({ total }: { readonly total: MacroTotalView }) => {
@@ -116,30 +119,53 @@ export const WeekDialogs = ({
 }: {
   readonly week: Week
   readonly dishes: readonly PlannedDish[]
-  readonly recipes: readonly RecipeSummary[]
+  readonly recipes: readonly RecipeRecord[]
   readonly editor: WeekEditor
-}) => (
-  <>
-    <SlotSheet
-      week={week}
-      target={editor.target}
-      recipes={recipes}
-      dishes={dishes}
-      saving={editor.saving}
-      onSave={editor.save}
-      onClose={() => {
-        editor.setTarget(undefined)
-      }}
-    />
-    <BatchSheet
-      open={editor.batching}
-      week={week}
-      recipes={recipes}
-      saving={editor.saving}
-      onSave={editor.save}
-      onClose={() => {
-        editor.setBatching(false)
-      }}
-    />
-  </>
-)
+}) => {
+  const { t } = useI18n()
+  const titleOf = useRecipeTitle(recipes)
+  const finish = useOpenFinish()
+  const finishing = dishes.map(({ slot }) => slot).find((slot) => slot.id === finish.finishing)
+  return (
+    <>
+      <SlotSheet
+        week={week}
+        target={editor.target}
+        recipes={recipes}
+        dishes={dishes}
+        saving={editor.saving}
+        onSave={editor.save}
+        onState={(slot, state) => {
+          editor.mark(slot, { state }, t.plan.stateSaved)
+        }}
+        onClose={() => {
+          editor.setTarget(undefined)
+        }}
+      />
+      {finishing === undefined || !isPrepped(finishing) ? null : (
+        <Finishing
+          key={finishing.id}
+          slot={finishing}
+          recipe={Option.flatMapNullishOr(finishing.recipeId, (id) => recipes.find((recipe) => recipe.id === id))}
+          name={titleOf(finishing.recipeId)}
+          saving={editor.saving}
+          onEaten={() => {
+            editor.mark(finishing, { eaten: true }, t.plan.markedEaten)
+            finish.close()
+          }}
+          onClose={finish.close}
+        />
+      )}
+      <BatchSheet
+        open={editor.batching}
+        week={week}
+        recipes={recipes}
+        saving={editor.saving}
+        onSave={editor.save}
+        onClose={() => {
+          editor.setBatching(false)
+        }}
+      />
+    </>
+  )
+}

@@ -3,7 +3,7 @@ import type { Dictionary } from "../../../i18n/dictionary.ts"
 
 // How the Pantry is written in the Member's language.
 
-interface Words {
+export interface Words {
   readonly locale: Locale
   readonly t: Dictionary
 }
