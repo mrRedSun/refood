@@ -1,7 +1,7 @@
 import { RecipeRevisionId, Servings } from "@refood/domain"
 import { Option } from "effect"
 import { describe, expect, it } from "vitest"
-import { parseWeek } from "../src/features/plan/week.ts"
+import { parseWeek } from "../src/features/plan/model/week.ts"
 import { liveNow, type LiveTimer } from "../src/features/cooking/live/liveCooking.ts"
 import {
   admit,

@@ -3,7 +3,12 @@ import { Option, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { countedAfterMs, lineMs, quietMs, shuffled, thinkingOf } from "../src/features/chat/thinking.ts"
 import { onePerKind } from "../src/features/chat/tools.ts"
-import { conversationReducer, type AgentTurn, type Conversation, type ToolOutcome } from "../src/features/chat/turn.ts"
+import {
+  conversationReducer,
+  type AgentTurn,
+  type Conversation,
+  type ToolOutcome
+} from "../src/features/chat/model/turn.ts"
 import { en } from "../src/i18n/en.ts"
 import { uk } from "../src/i18n/uk.ts"
 

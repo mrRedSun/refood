@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { useWeek } from "../plan/useWeek.ts"
-import { weekOf } from "../plan/week.ts"
+import { weekOf } from "../plan/model/week.ts"
 
 /** This week's meals for the panel beside a chat, read again after each reply in case it changed them. */
 export const useWeekBeside = (streaming: boolean) => {

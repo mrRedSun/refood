@@ -16,9 +16,9 @@ import {
   type StandingChange
 } from "@refood/domain"
 import { Option, Schema } from "effect"
-import { readyToUndo, undoStateOfStanding, type UndoState } from "../undo/undo.ts"
-import type { ShownPhoto } from "./photos.ts"
-import type { Description } from "./proposal.ts"
+import { readyToUndo, undoStateOfStanding, type UndoState } from "../../undo/undo.ts"
+import type { ShownPhoto } from "../photos.ts"
+import type { Description } from "../proposal.ts"
 
 export type ToolOutcome = Extract<AgentEvent, { readonly _tag: "ToolFinished" }>["outcome"]
 

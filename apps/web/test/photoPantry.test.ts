@@ -7,7 +7,7 @@ import {
   type PhotoEdit,
   photoReducer,
   photoView
-} from "../src/features/chat/cards/photoPantry.ts"
+} from "../src/features/chat/model/photoPantry.ts"
 import { pantryItem } from "./pantryFixtures.ts"
 
 const proposal = Schema.decodeUnknownSync(PantryPhotoProposal)({

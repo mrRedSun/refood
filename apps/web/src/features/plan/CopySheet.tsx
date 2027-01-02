@@ -8,7 +8,7 @@ import { useNotices } from "../../app/Notices.tsx"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { useChangeNotice } from "../undo/useChangeNotice.ts"
 import { weekRange } from "./format.ts"
-import { addWeeks } from "./week.ts"
+import { addWeeks } from "./model/week.ts"
 
 /** Copies the week shown into one of the next four, which must be empty. */
 export const CopySheet = ({

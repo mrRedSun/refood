@@ -11,7 +11,7 @@ import {
   type SilpoProductId
 } from "@refood/domain"
 import { Option } from "effect"
-import type { CartError, ProductCandidate } from "../../api/planApi.ts"
+import type { CartError, ProductCandidate } from "../../../api/planApi.ts"
 
 /** What stands between the Member and a filled cart. A `ServiceCause` is Silpo, or refood, failing. */
 export type SilpoProblem = "notConnected" | "reauthorize" | "noActiveCart" | "failed" | ServiceCause

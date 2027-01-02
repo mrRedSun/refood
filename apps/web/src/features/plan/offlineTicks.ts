@@ -3,7 +3,7 @@
 import { MemberId, ShoppingListId, ShoppingListItemId, type ShoppingList } from "@refood/domain"
 import { Effect, Option, Schema } from "effect"
 import type { PlanApiShape } from "../../api/planApi.ts"
-import type { PendingTicks } from "./shopping.ts"
+import type { PendingTicks } from "./model/shopping.ts"
 
 export interface ParkedTicks {
   /** Whose ticks they are: another Member signing in on the device never sends them. */

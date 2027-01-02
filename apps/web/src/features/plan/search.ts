@@ -1,7 +1,7 @@
 import { MealSlotId, MemberId } from "@refood/domain"
 import { Option, Schema } from "effect"
 import type { Week } from "../../api/planApi.ts"
-import { parseWeek } from "./week.ts"
+import { parseWeek } from "./model/week.ts"
 
 /** The week shown, whether the shopping list is open and whose week it is, all part of the URL. */
 export interface PlanSearch {

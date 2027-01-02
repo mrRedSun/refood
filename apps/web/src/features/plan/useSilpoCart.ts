@@ -17,7 +17,7 @@ import {
   silpoProblem,
   type SilpoProblem,
   stillFitting
-} from "./shopping.ts"
+} from "./model/shopping.ts"
 
 /** A cart change made from the list, with where its Undo stands. */
 export interface Applied {

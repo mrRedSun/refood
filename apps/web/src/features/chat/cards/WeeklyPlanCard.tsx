@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router"
 import { Option } from "effect"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { dayName, days, shortDayName, weekdayRange, weekRange } from "../../plan/format.ts"
-import { isToday } from "../../plan/week.ts"
+import { isToday } from "../../plan/model/week.ts"
 import { CardLink, CardSection, Nothing } from "./Section.tsx"
 import { weekRows, weekTable, type Dish } from "./weekCard.ts"
 

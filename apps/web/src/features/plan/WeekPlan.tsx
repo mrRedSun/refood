@@ -12,7 +12,7 @@ import { PrepBand } from "../mealPrep/list/PrepBand.tsx"
 import type { RecipeRecord } from "../recipes/api/RecipeApi.ts"
 import { DayStrip } from "./DayStrip.tsx"
 import { DishCard, Energy } from "./DishCard.tsx"
-import { dishesOn, nextDish, openMeals, type PlannedDish } from "./dishes.ts"
+import { dishesOn, nextDish, openMeals, type PlannedDish } from "./model/dishes.ts"
 import { EmptyWeek } from "./EmptyWeek.tsx"
 import { dayName, days } from "./format.ts"
 import { useRecipeTitle, WeekDialogs, WeekFigures } from "./parts.tsx"
@@ -21,7 +21,7 @@ import { useDayScroll } from "./useDayScroll.ts"
 import { useMealProgress } from "./useMealProgress.ts"
 import { useWeek } from "./useWeek.ts"
 import { useWeekEditor, type BatchControl } from "./useWeekEditor.ts"
-import { hourOf, isToday, standingOf } from "./week.ts"
+import { hourOf, isToday, standingOf } from "./model/week.ts"
 
 /** Where the phone's plan hangs its parts in the bar that stays at the top. */
 export interface PlanChrome {

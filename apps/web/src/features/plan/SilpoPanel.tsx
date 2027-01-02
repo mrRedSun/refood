@@ -19,7 +19,7 @@ import { useMember } from "../../session/Session.tsx"
 import { ConnectButton } from "../silpo/ConnectButton.tsx"
 import { hasCart, silpoLink } from "../silpo/model.ts"
 import { UndoableCard } from "../undo/UndoableCard.tsx"
-import { diffLines, estimatedTotal, type Matched, type ShoppingEstimate, type SilpoProblem } from "./shopping.ts"
+import { diffLines, estimatedTotal, type Matched, type ShoppingEstimate, type SilpoProblem } from "./model/shopping.ts"
 import { useSilpoCart } from "./useSilpoCart.ts"
 
 const returnTo = "/plan?view=shopping"
