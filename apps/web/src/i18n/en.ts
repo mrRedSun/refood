@@ -668,6 +668,8 @@ export const en: Dictionary = {
     linkCopied: "Link copied",
     copyFailed: "Couldn't copy. Select the link and copy it yourself.",
     kitchenNotes: "Kitchen notes",
+    kitchenNotesRow: "What the chef keeps in mind for your household",
+    kitchenNotesNeedHousehold: "Kitchen notes belong to a household. Create or join one in Profile first.",
     kitchenNotesEmpty: "No kitchen notes yet",
     kitchenNotesHint:
       "Lasting things the chef should keep in mind, such as “Our oven runs hot.” Add one here or tell the chef in Chat.",

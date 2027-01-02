@@ -13,7 +13,7 @@ import { parseCookSearch, parseLibrarySearch, parseRecipeSearch } from "../featu
 import { Gate } from "./Gate.tsx"
 import { RouteError } from "./RouteError.tsx"
 import { Shell } from "./Shell.tsx"
-import { hasOwnDock, isImmersive, tabPaths, whatsNewPath } from "./tabs.ts"
+import { hasOwnDock, isImmersive, kitchenNotesPath, tabPaths, whatsNewPath } from "./tabs.ts"
 import { forgetOrigin, returnTo, travelOrigin } from "./transitions/travel.ts"
 import { viewTransitions } from "./transitions/viewTransitions.ts"
 
@@ -95,6 +95,12 @@ const whatsNewRoute = createRoute({
   component: lazyRouteComponent(() => import("../tabs/WhatsNewTab.tsx"), "WhatsNewTab")
 })
 
+const kitchenNotesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: kitchenNotesPath,
+  component: lazyRouteComponent(() => import("../tabs/KitchenNotesTab.tsx"), "KitchenNotesTab")
+})
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   chatRoute,
@@ -105,7 +111,8 @@ const routeTree = rootRoute.addChildren([
   planRoute,
   pantryRoute,
   profileRoute,
-  whatsNewRoute
+  whatsNewRoute,
+  kitchenNotesRoute
 ])
 
 /** Reads every screen's code ahead, so a move to it starts at once. */
@@ -118,6 +125,7 @@ export const preloadScreens = () => {
     planRoute,
     pantryRoute,
     profileRoute,
+    kitchenNotesRoute,
     suggestionRoute
   ]) {
     // A chunk that fails to load now is asked for again when its screen opens, which reports it.
