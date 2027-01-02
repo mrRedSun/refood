@@ -1,9 +1,20 @@
 import type { AgentCheckpointId, ShoppingList, ShoppingListItemId } from "@refood/domain"
 import { Effect, Option } from "effect"
-import { createContext, use, useCallback, useMemo, useReducer, useRef, useState, type ReactNode } from "react"
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode
+} from "react"
 import { loading, outcomeOf, remoteReducer, type Remote, type UnexpectedFailure } from "../../api/remote.ts"
 import { useRun } from "../../api/Run.tsx"
 import { calls, withApi, type WebApiShape } from "../../api/WebApi.ts"
+import { localTickStore, park as parkTick, sendParked, withoutSent, type TickStore } from "./offlineTicks.ts"
 import type { PendingTicks } from "./shopping.ts"
 
 export type ListWrite = (
@@ -34,7 +45,15 @@ export interface ShoppingListStore {
   readonly write: (call: ListWrite) => Promise<Written>
   readonly hold: (itemId: ShoppingListItemId, checked: boolean) => void
   readonly release: (itemId: ShoppingListItemId, checked: boolean) => void
+  /** Whether ticks made without a connection are waiting, so a new one waits behind them. */
+  readonly parking: () => boolean
+  /** Keeps a tick the api could not be reached for, held on screen, to send once it can. */
+  readonly park: (itemId: ShoppingListItemId, checked: boolean) => void
+  /** Counts the times ticks made offline had to be given up, for the one notice that says so. */
+  readonly lostTicks: number
 }
+
+const browserTicks = localTickStore(() => window.localStorage)
 
 const ShoppingListContext = createContext<ShoppingListStore | undefined>(undefined)
 
@@ -42,10 +61,19 @@ const ShoppingListContext = createContext<ShoppingListStore | undefined>(undefin
  * The current ShoppingList, one for the whole app, so a tick in the chat and in the plan tab is the
  * same tick. Nothing is read until a view asks.
  */
-export const ShoppingListProvider = ({ children }: { readonly children: ReactNode }) => {
+export const ShoppingListProvider = ({
+  children,
+  ticks = browserTicks
+}: {
+  readonly children: ReactNode
+  readonly ticks?: TickStore
+}) => {
   const run = useRun()
   const [state, dispatch] = useReducer(remoteReducer<Option.Option<ShoppingList>, ReadError>, loading)
-  const [pending, setPending] = useState<PendingTicks>(new Map())
+  // Ticks kept from before a reload show as made, until they are sent.
+  const [pending, setPending] = useState<PendingTicks>(() => new Map(ticks.read()?.ticks))
+  const [lostTicks, setLostTicks] = useState(0)
+  const replaying = useRef(false)
   const [saving, setSaving] = useState(0)
   const latest = useRef<ShoppingList | undefined>(undefined)
   const queue = useRef<Promise<unknown>>(Promise.resolve())
@@ -121,9 +149,91 @@ export const ShoppingListProvider = ({ children }: { readonly children: ReactNod
     })
   }, [])
 
+  const parking = useCallback(() => ticks.read() !== undefined, [ticks])
+
+  const park = useCallback(
+    (itemId: ShoppingListItemId, checked: boolean) => {
+      const list = latest.current
+      if (list === undefined) return
+      ticks.write(parkTick(ticks.read(), list.id, itemId, checked))
+    },
+    [ticks]
+  )
+
+  const releaseAll = useCallback((sent: PendingTicks) => {
+    setPending((current) => {
+      const next = new Map(current)
+      for (const [itemId, checked] of sent) if (next.get(itemId) === checked) next.delete(itemId)
+      return next
+    })
+  }, [])
+
+  // Sends what was ticked offline, after every write already on its way.
+  const replay = useCallback(
+    function replay(): void {
+      const parked = ticks.read()
+      if (parked === undefined || replaying.current) return
+      replaying.current = true
+      queue.current = queue.current.then(async () => {
+        const outcome = outcomeOf(await run(withApi((api) => sendParked(api, parked))))
+        replaying.current = false
+        // Still unreachable: they wait for the next chance.
+        if (outcome._tag === "Interrupted" || (outcome._tag === "Err" && outcome.error._tag === "ApiUnavailable"))
+          return
+        ticks.write(withoutSent(ticks.read(), parked))
+        releaseAll(parked.ticks)
+        if (outcome._tag === "Ok") {
+          if (Option.isSome(outcome.value.list)) show(outcome.value.list.value)
+          if (outcome.value.sent) {
+            // Ticks made while these were on their way go next.
+            if (ticks.read() !== undefined) replay()
+            return
+          }
+        }
+        // Refused, or the list is another by now: the ticks are given up and the list read again.
+        setLostTicks((count) => count + 1)
+        if (outcome._tag === "Err") refresh()
+      })
+    },
+    [ticks, run, show, refresh, releaseAll]
+  )
+
+  // A connection that comes back, the page coming back to the foreground, or the app opening with
+  // ticks from before are each a chance to send them; while some wait and the browser says it is
+  // online, the api is asked again every half minute.
+  useEffect(() => {
+    const attempt = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) replay()
+    }
+    attempt()
+    window.addEventListener("online", attempt)
+    document.addEventListener("visibilitychange", attempt)
+    const timer = window.setInterval(() => {
+      if (parking()) attempt()
+    }, 30_000)
+    return () => {
+      window.removeEventListener("online", attempt)
+      document.removeEventListener("visibilitychange", attempt)
+      window.clearInterval(timer)
+    }
+  }, [replay, parking])
+
   const store = useMemo<ShoppingListStore>(
-    () => ({ state, pending, saving: saving > 0, refresh, refreshIfRead, show, write, hold, release }),
-    [state, pending, saving, refresh, refreshIfRead, show, write, hold, release]
+    () => ({
+      state,
+      pending,
+      saving: saving > 0,
+      refresh,
+      refreshIfRead,
+      show,
+      write,
+      hold,
+      release,
+      parking,
+      park,
+      lostTicks
+    }),
+    [state, pending, saving, refresh, refreshIfRead, show, write, hold, release, parking, park, lostTicks]
   )
 
   return <ShoppingListContext value={store}>{children}</ShoppingListContext>

@@ -487,6 +487,8 @@ export interface Dictionary {
     readonly added: string
     readonly saved: string
     readonly saveFailed: string
+    /** Ticks made without a connection could not be saved once it was back. */
+    readonly offlineTicksLost: string
     readonly listFull: string
     /** The hints on a line: what the Pantry holds of it. */
     readonly atHome: string

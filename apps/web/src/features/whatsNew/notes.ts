@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "new",
+    "open-offline",
+    "refood opens without a signal: read your list, week and opened Recipes, and ticks are saved once you're back online.",
+    "refood відкривається й без зв’язку: список, тиждень і відкриті рецепти під рукою, а позначки збережуться, щойно буде інтернет."
+  ),
+  note(
+    "2027-01-02",
     "better",
     "chef-one-voice",
     "The chef's Ukrainian is cleaner: one way of addressing you, fewer odd words and no weekday that does not match its date.",

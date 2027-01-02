@@ -12,6 +12,9 @@ import { whatsNewPath } from "../app/tabs.ts"
 import { LegalLinks } from "../components/LegalLinks.tsx"
 import { useChatSession } from "../features/chat/ChatSession.tsx"
 import { ConnectionsSection } from "../features/connections/ConnectionsSection.tsx"
+import { sessionStore } from "../features/cooking/sessionStore.ts"
+import { forgetParkedTicks } from "../features/plan/offlineTicks.ts"
+import { forgetOfflineReads } from "../offline/register.ts"
 import { DesktopScreen, Toolbar } from "../components/Toolbar.tsx"
 import { useInstall } from "../features/install/InstallContext.tsx"
 import { SilpoSection } from "../features/silpo/SilpoSection.tsx"
@@ -90,8 +93,11 @@ export const ProfileTab = () => {
       const outcome = outcomeOf(exit)
       switch (outcome._tag) {
         case "Ok":
+          // Nothing of this Member stays on the device: drafts, cooking, ticks and what was kept offline.
           drafts.forget()
-          markSignedOut()
+          sessionStore.forgetAll()
+          forgetParkedTicks()
+          void forgetOfflineReads(window.caches).then(markSignedOut)
           return
         case "Err":
           notify(t.profile.signOutFailed)

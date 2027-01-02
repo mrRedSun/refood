@@ -1,31 +1,16 @@
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
-import { defineConfig, type Plugin } from "vite"
-
-/** Where `pnpm --filter @refood/api start` listens in development; override with REFOOD_API_URL. */
-const apiTarget = process.env["REFOOD_API_URL"] ?? "http://localhost:3000"
+import { createHash } from "node:crypto"
+import { readdirSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+import { build, defineConfig, type Plugin } from "vite"
+import { serverPaths } from "./src/offline/policy.ts"
 
 /**
- * The paths apps/api answers: the HttpApi contract (`/api/*`, `/health`, `/media/*`) and the pages
- * and protocol endpoints it serves itself (`/auth/*`, `/invite/*`, `/telegram/*`, `/silpo/*`,
- * `/oauth/*`, `/mcp`, `/.well-known/*`, `/privacy`, `/terms`). Everything else is the web app, so no tab's
- * path may start with one of these. The proxy keeps the Host header, so cookies stay on the dev
- * server's origin.
+ * Where `pnpm --filter @refood/api start` listens in development; override with REFOOD_API_URL. The
+ * dev server sends it the paths it answers (`serverPaths`); everything else is the web app.
  */
-const apiPaths = [
-  "/api",
-  "/health",
-  "/media",
-  "/auth",
-  "/invite",
-  "/telegram",
-  "/silpo",
-  "/oauth",
-  "/mcp",
-  "/.well-known",
-  "/privacy",
-  "/terms"
-]
+const apiTarget = process.env["REFOOD_API_URL"] ?? "http://localhost:3000"
 
 /** The faces every screen draws first: running text, in both of the app's scripts. */
 const preloadedFonts = ["golos-text-latin.woff2", "golos-text-cyrillic.woff2"]
@@ -55,10 +40,55 @@ const preloadFonts = (): Plugin => ({
   }
 })
 
+/**
+ * Builds `src/offline/sw.ts` into `/sw.js` after the app, as one classic script, and tells it the
+ * release: every file the build wrote and the public directory holds. A release that changes any
+ * file changes the worker, so browsers install it; the version names its cache.
+ */
+const offlineWorker = (): Plugin => {
+  let publicDir = ""
+  return {
+    name: "refood:offline",
+    apply: "build",
+    configResolved: (config) => {
+      publicDir = config.publicDir
+    },
+    generateBundle: async function (_options, bundle) {
+      const built = Object.values(bundle)
+        .map((file) => `/${file.fileName}`)
+        .filter((path) => !path.endsWith(".html") && !path.endsWith(".map"))
+      const files = [...built, ...(publicDir === "" ? [] : readdirSync(publicDir).map((name) => `/${name}`))].toSorted()
+      const version = createHash("sha256").update(files.join("\n")).digest("hex").slice(0, 12)
+      const result = await build({
+        configFile: false,
+        publicDir: false,
+        logLevel: "error",
+        define: { __REFOOD_RELEASE__: JSON.stringify({ version, files }) },
+        build: {
+          write: false,
+          emptyOutDir: false,
+          minify: true,
+          lib: {
+            entry: fileURLToPath(new URL("./src/offline/sw.ts", import.meta.url)),
+            formats: ["iife"],
+            name: "refoodOffline",
+            fileName: () => "sw.js"
+          }
+        }
+      })
+      const outputs = Array.isArray(result) ? result : "output" in result ? [result] : []
+      const worker = outputs.flatMap(({ output }) => output).find((file) => file.type === "chunk")
+      if (worker === undefined) throw new Error("The offline worker did not build.")
+      this.emitFile({ type: "asset", fileName: "sw.js", source: worker.code })
+    }
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), preloadFonts()],
+  plugins: [react(), tailwindcss(), preloadFonts(), offlineWorker()],
   server: {
-    proxy: Object.fromEntries(apiPaths.map((path) => [path, { target: apiTarget, changeOrigin: false }]))
+    // The proxy keeps the Host header, so cookies stay on the dev server's origin.
+    proxy: Object.fromEntries(serverPaths.map((path) => [path, { target: apiTarget, changeOrigin: false }]))
   },
   build: {
     outDir: "dist",

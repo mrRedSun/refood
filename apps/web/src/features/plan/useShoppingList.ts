@@ -11,13 +11,10 @@ export type { ListWrite } from "./ShoppingListStore.tsx"
 export const useShoppingList = () => {
   const { t } = useI18n()
   const { notify } = useNotices()
-  const { write: send, refresh, hold, release, pending, saving } = useShoppingStore()
+  const { write: send, refresh, hold, release, parking, park, pending, saving } = useShoppingStore()
 
-  const write = useCallback(
-    async (call: ListWrite): Promise<AgentCheckpointId | undefined> => {
-      const written = await send(call)
-      if (written._tag === "Written") return written.checkpointId
-      const error = Option.getOrUndefined(written.error)
+  const refused = useCallback(
+    (error: string | undefined) => {
       notify(
         error === "ShoppingListFull"
           ? t.shopping.listFull
@@ -26,21 +23,42 @@ export const useShoppingList = () => {
             : t.shopping.saveFailed
       )
       refresh()
-      return undefined
     },
-    [send, refresh, notify, t]
+    [refresh, notify, t]
   )
 
+  const write = useCallback(
+    async (call: ListWrite): Promise<AgentCheckpointId | undefined> => {
+      const written = await send(call)
+      if (written._tag === "Written") return written.checkpointId
+      refused(Option.getOrUndefined(written.error))
+      return undefined
+    },
+    [send, refused]
+  )
+
+  /** A tick without a connection is kept and sent once there is one; it stays ticked meanwhile. */
   const tick = useCallback(
     (itemId: ShoppingListItemId, checked: boolean) => {
       hold(itemId, checked)
-      void write((api, current) => api.patchItem(current.id, itemId, { version: current.version, checked })).then(
-        () => {
+      // Behind ticks that are already waiting, so they reach the api in the order they were made.
+      if (parking()) {
+        park(itemId, checked)
+        return
+      }
+      void send((api, current) => api.patchItem(current.id, itemId, { version: current.version, checked })).then(
+        (written) => {
+          const error = written._tag === "Refused" ? Option.getOrUndefined(written.error) : undefined
+          if (error === "ApiUnavailable") {
+            park(itemId, checked)
+            return
+          }
+          if (written._tag === "Refused") refused(error)
           release(itemId, checked)
         }
       )
     },
-    [write, hold, release]
+    [send, refused, hold, release, parking, park]
   )
 
   /** Takes a line's hint: the item it names is this food, so the line is ticked. */
