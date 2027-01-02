@@ -41,7 +41,7 @@ To run only the end-to-end suite, use `pnpm vitest run apps/api/test/e2e` with t
 
 - **Settings** are given directly: the public origin is `https://refood.test`, as if behind the TLS proxy the app runs behind, and the test browser sends that origin's addresses to the real socket.
 - **The model** is a scripted `LanguageModel` that translates from a small dictionary and records each call. A line it has no translation for fails the test. Chat answers, tool calls and extracted recipes are queued by each scenario.
-- **The ways out to the internet** are fakes: the guarded fetcher finds only the pages a scenario names, and Silpo is an authorization server in the test process (`apps/api/test/support/FakeSilpoServer.ts`) that checks PKCE, the client and the redirect, and accepts each code once.
+- **The ways out to the internet** are fakes: the guarded fetcher finds only the pages a scenario names, and Silpo is an authorization server in the test process (`apps/api/test/support/FakeSilpoServer.ts`) that checks PKCE, the client and the redirect, and accepts each code once. The push services (`apps/api/test/support/FakePush.ts`) record what arrives and decrypt it as the browser would.
 
 Everything else is the live code: the migrations run on a new, empty database, sign-in goes through OIDC discovery, keys and token exchange against an issuer running in the test process (`apps/api/test/support/FakeIssuer.ts`), and sessions, Households, invites, Recipes and the translation cache are stored in Postgres. The rest of the configuration (`DATABASE_URL`, `MODEL_API_KEY`, and `SILPO_*` where a scenario needs it) comes from a `ConfigProvider` holding only those values, so nothing from your environment leaks in.
 
@@ -62,6 +62,7 @@ The files beside it cover one feature each:
 
 - `chat.test.ts`: a turn that saves a Recipe and its Undo; a deletion that waits for a tap once a Recipe's text was read, in later turns too; sharing a thread; Ask Chef about the step on screen.
 - `turns.test.ts`: a turn that goes on without its browser; who may follow and stop it; a message sent twice; the Member's share of the model; deleting its chat; a tapped change whose browser went away; the api stopping mid-answer.
+- `push.test.ts`: one notification per browser for an answer nobody saw, and none for one that was; another Member, a signed-out browser and an address outside the push services.
 - `imports.test.ts`: a page, pasted text and a photo, each ending in a Recipe; the servings a page leaves out; links that cannot be read.
 - `silpo.test.ts`: connecting, sharing and disconnecting; a callback that is replayed, forged, or opened in another session; the client metadata document; Silpo switched off.
 
