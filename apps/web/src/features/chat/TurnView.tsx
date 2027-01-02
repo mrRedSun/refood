@@ -31,7 +31,7 @@ import { RecipeListCard } from "./cards/RecipeListCard.tsx"
 import { ShoppingListCard } from "./cards/ShoppingListCard.tsx"
 import { WeeklyPlanCard } from "./cards/WeeklyPlanCard.tsx"
 import { onePerKind, toolKind, shownByItsCard } from "./tools.ts"
-import { cardChange, changedWithoutCard, type AgentTurn, type ToolRun } from "./turn.ts"
+import { cardChange, changedWithoutCard, type AgentTurn, type ToolRun } from "./model/turn.ts"
 
 const stateIcon: Readonly<Record<"running" | "succeeded" | "failed" | "refused", IconGlyph>> = {
   running: Clock,

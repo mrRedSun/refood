@@ -15,7 +15,7 @@ import { HeroPhoto } from "../../recipes/parts/HeroPhoto.tsx"
 import { PhotoCreditLine } from "../../recipes/views/shared.tsx"
 import { UndoableCard } from "../../undo/UndoableCard.tsx"
 import { useChatSession } from "../ChatSession.tsx"
-import type { Recorded } from "../turn.ts"
+import type { Recorded } from "../model/turn.ts"
 import { useSaveFirst } from "../useSaveFirst.ts"
 
 export type RecipeToolCard = Extract<ToolCard, { readonly _tag: "Suggestion" | "Recipe" }>

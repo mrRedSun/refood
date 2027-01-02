@@ -31,7 +31,7 @@ import {
   type ParkedTicks,
   type TickStore
 } from "./offlineTicks.ts"
-import type { PendingTicks } from "./shopping.ts"
+import type { PendingTicks } from "./model/shopping.ts"
 
 /**
  * What the contract lets a write to the list fail with. `removeItem` answers as `patchItem` does. A

@@ -11,7 +11,7 @@ import {
 import { en } from "../src/i18n/en.ts"
 import { uk } from "../src/i18n/uk.ts"
 import { planIds, recipes, shoppingList, weekView } from "./planFixtures.ts"
-import { parseWeek } from "../src/features/plan/week.ts"
+import { parseWeek } from "../src/features/plan/model/week.ts"
 
 const week = Option.getOrThrow(parseWeek("2027-01-04"))
 const noteId = KitchenNoteId.make("9c1e3a5b-7d8f-4b2c-8d6e-8f0a2b4c6d7e")

@@ -2,7 +2,7 @@ import type { MemberId } from "@refood/domain"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useState } from "react"
 import type { Week } from "../../api/planApi.ts"
-import { addWeeks, weekOf } from "./week.ts"
+import { addWeeks, weekOf } from "./model/week.ts"
 
 /** Which week is shown and what of it, as the URL holds it. */
 export const usePlanView = () => {

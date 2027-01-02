@@ -3,7 +3,7 @@ import type { MealSlot, PantryItemId, RecipeContent } from "@refood/domain"
 import { Option } from "effect"
 import type { Week } from "../../api/planApi.ts"
 import { stepDurations } from "../cooking/model/session.ts"
-import { standingOf } from "./week.ts"
+import { standingOf } from "./model/week.ts"
 
 export type Standing = ReturnType<typeof standingOf>
 

@@ -4,7 +4,7 @@ import { useId } from "react"
 import type { Week } from "../../api/planApi.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { dayName, days, weekdayName } from "./format.ts"
-import { dayOfWeek } from "./week.ts"
+import { dayOfWeek } from "./model/week.ts"
 
 /** The seven days of the week: today filled, the day being read marked, a dot where there are dishes. */
 export const DayStrip = ({

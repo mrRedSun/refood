@@ -1,5 +1,5 @@
 import { Option } from "effect"
-import type { ToolOutcome, ToolRun } from "./turn.ts"
+import type { ToolOutcome, ToolRun } from "./model/turn.ts"
 
 /** What a tool call does, as the chat names it. New tools fall into `other`. */
 export type ToolKind =

@@ -13,7 +13,7 @@ import { useRecipeTitle, WeekFigures } from "./parts.tsx"
 import { writeFor, type Carried } from "./placing.ts"
 import { useMealProgress } from "./useMealProgress.ts"
 import type { WeekEditor } from "./useWeekEditor.ts"
-import { standingOf } from "./week.ts"
+import { standingOf } from "./model/week.ts"
 
 export interface WeekBoardProps {
   readonly week: Week

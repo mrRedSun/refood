@@ -15,7 +15,7 @@ import {
   conversationReducer,
   isStreaming,
   type Conversation
-} from "../src/features/chat/turn.ts"
+} from "../src/features/chat/model/turn.ts"
 import { undoStateOf } from "../src/features/undo/undo.ts"
 import { recipeIds } from "./kitchen.ts"
 import { planIds } from "./planFixtures.ts"

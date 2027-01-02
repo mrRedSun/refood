@@ -1,7 +1,7 @@
 import type { ShoppingList, ShoppingListItem, ShoppingListItemId, ToolCard } from "@refood/domain"
 import { Option } from "effect"
 import type { CurrentList } from "../../plan/ShoppingListStore.tsx"
-import type { PendingTicks } from "../../plan/shopping.ts"
+import type { PendingTicks } from "../../plan/model/shopping.ts"
 
 type Card = Extract<ToolCard, { readonly _tag: "ShoppingList" }>
 
