@@ -64,15 +64,6 @@ export const localTickStore = (storage: () => Storage): TickStore => {
   }
 }
 
-/** Removes the ticks waiting on this device, for signing out. */
-export const forgetParkedTicks = (): void => {
-  try {
-    window.localStorage.removeItem(parkedTicksKey)
-  } catch {
-    // Refused: nothing was kept.
-  }
-}
-
 /** Whether two sets of ticks are for the same Member's same list. */
 export const sameList = (parked: ParkedTicks, other: Pick<ParkedTicks, "memberId" | "listId">): boolean =>
   parked.memberId === other.memberId && parked.listId === other.listId

@@ -3,7 +3,7 @@
 import type { RecipeId } from "@refood/domain"
 import { Option } from "effect"
 
-const keyOf = (id: RecipeId | ""): string => `refood.cooking.${id}`
+const keyOf = (id: RecipeId): string => `refood.cooking.${id}`
 
 export const sessionStore = {
   read: (id: RecipeId): Option.Option<string> => {
@@ -23,16 +23,6 @@ export const sessionStore = {
   remove: (id: RecipeId): void => {
     try {
       window.localStorage.removeItem(keyOf(id))
-    } catch {
-      // Refused: see above.
-    }
-  },
-  /** Every unfinished session on this device, for signing out. */
-  forgetAll: (): void => {
-    try {
-      const storage = window.localStorage
-      const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index) ?? "")
-      for (const key of keys) if (key.startsWith(keyOf(""))) storage.removeItem(key)
     } catch {
       // Refused: see above.
     }

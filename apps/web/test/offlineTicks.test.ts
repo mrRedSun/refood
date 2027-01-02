@@ -90,13 +90,17 @@ describe("ticks made offline", () => {
 
   it("last as long as the page where storage refuses to keep them but still reads", () => {
     const storage = memoryStorage()
-    const store = localTickStore(() => ({
-      ...storage,
-      getItem: (key: string) => storage.getItem(key),
+    const full: Storage = {
+      length: 0,
+      clear: () => undefined,
+      key: () => null,
+      removeItem: () => undefined,
+      getItem: (key) => storage.getItem(key),
       setItem: () => {
         throw new DOMException("full", "QuotaExceededError")
       }
-    }))
+    }
+    const store = localTickStore(() => full)
     const parked = park(undefined, mine, milk, true)
     store.write(parked)
     expect(store.read()).toEqual(parked)
