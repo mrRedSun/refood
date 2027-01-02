@@ -1,9 +1,10 @@
-import { diffRecipe, type Heat, type Ingredient, type Locale, type RecipeContent, stepSentence } from "@refood/domain"
+import { diffRecipe, type Ingredient, type Locale, type RecipeContent, stepSentence } from "@refood/domain"
 import { formatClock } from "@refood/ui"
 import { Option } from "effect"
 import type { Dictionary } from "../../../i18n/dictionary.ts"
 import type { RecipePhoto } from "../api/RecipeApi.ts"
 import { amountText, confidenceText, formatAmount } from "./amounts.ts"
+import { heatText } from "./heat.ts"
 
 export interface DiffLine {
   readonly kind: "added" | "removed"
@@ -27,9 +28,6 @@ const ingredientLine = (t: Dictionary, locale: Locale, ingredient: Ingredient): 
   return `${ingredient.name}: ${amountText(t, locale, ingredient)}${aside}${mark}`
 }
 
-const heatText = (t: Dictionary, heat: Heat): string =>
-  heat._tag === "Hob" ? t.kitchen.history.hob[heat.level] : t.kitchen.history.oven(heat.celsius)
-
 const stepLines = (t: Dictionary, locale: Locale, content: RecipeContent): readonly string[] => {
   const words = t.kitchen.history
   const { ingredients } = content
@@ -45,7 +43,7 @@ const stepLines = (t: Dictionary, locale: Locale, content: RecipeContent): reado
         onNone: () => [],
         onSome: (seconds) => [words.timerLine(formatClock(seconds * 1000))]
       }),
-      ...(step.heat === undefined ? [] : [heatText(t, step.heat)]),
+      ...(step.heat === undefined ? [] : [heatText(t.kitchen.history, step.heat)]),
       ...(uses.length === 0 ? [] : [words.uses(uses.join(", "))]),
       ...(step.doneWhen === undefined ? [] : [words.doneWhen(step.doneWhen)]),
       ...(step.why === undefined ? [] : [words.why(step.why)])

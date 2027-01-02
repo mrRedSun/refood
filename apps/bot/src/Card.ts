@@ -98,7 +98,11 @@ const ingredientLines = (ingredients: readonly Ingredient[], locale: Locale): re
   ])
 
 const heatText = (heat: Heat, text: Messages): string =>
-  heat._tag === "Hob" ? text.hob[heat.level] : text.oven(heat.celsius)
+  heat._tag === "Hob"
+    ? text.hob[heat.level]
+    : heat.appliance === "airFryer"
+      ? text.airFryer(heat.celsius)
+      : text.oven(heat.celsius)
 
 const stepLines = (
   step: RecipeStep,

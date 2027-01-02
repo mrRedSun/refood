@@ -24,6 +24,13 @@ const note = (date: string, kind: NoteKind, id: string, en: string, uk: string):
 export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
+    "fixed",
+    "air-fryer-steps",
+    "Steps cooked in an air fryer now say air fryer and its temperature, not oven.",
+    "Кроки в аерогрилі тепер показують аерогриль і його температуру, а не духовку."
+  ),
+  note(
+    "2027-01-02",
     "new",
     "timer-notifications",
     "Close the app while dinner cooks: your phone or computer can tell you when a timer ends. Turn it on in Profile.",

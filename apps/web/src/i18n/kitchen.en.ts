@@ -322,6 +322,7 @@ export const kitchenEn: KitchenStrings = {
       high: "high heat"
     },
     oven: (celsius) => `oven ${String(celsius)} °C`,
+    airFryer: (celsius) => `air fryer ${String(celsius)} °C`,
     details: {
       description: "Description",
       prepMinutes: "Preparation, minutes",

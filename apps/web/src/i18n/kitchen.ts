@@ -288,6 +288,7 @@ export interface KitchenStrings {
     readonly why: (reason: string) => string
     readonly hob: Readonly<Record<Extract<Heat, { readonly _tag: "Hob" }>["level"], string>>
     readonly oven: (celsius: number) => string
+    readonly airFryer: (celsius: number) => string
     readonly details: Readonly<Record<RecipeDetail, string>>
     readonly undo: string
     readonly undone: string

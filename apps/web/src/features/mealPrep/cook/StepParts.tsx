@@ -4,6 +4,7 @@ import { cx, Flame, Icon, TimerRing } from "@refood/ui"
 import { Option } from "effect"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { formatAmount } from "../../recipes/model/amounts.ts"
+import { heatText } from "../../recipes/model/heat.ts"
 import { useStepLength, useTimerLabels } from "../../recipes/parts/Method.tsx"
 import { wholeAmount } from "../model/uses.ts"
 import { ChefNote, DishMark } from "../parts.tsx"
@@ -173,7 +174,7 @@ export const Actions = ({
 const useHeat = () => {
   const { t } = useI18n()
   const words = t.kitchen.history
-  return (heat: Heat): string => (heat._tag === "Hob" ? words.hob[heat.level] : words.oven(heat.celsius))
+  return (heat: Heat): string => heatText(words, heat)
 }
 
 /** The heat, the sign that it is ready, and the chef's note. */

@@ -201,7 +201,13 @@ const readHeat = (heat: unknown): Option.Option<Heat> => {
     return Option.none()
   }
   if (Predicate.hasProperty(given, "celsius")) {
-    return decodeHeat({ _tag: "Oven", celsius: given.celsius })
+    // However the model names it, an air fryer keeps its appliance; anything else with a temperature is the oven.
+    const named = [
+      Predicate.hasProperty(given, "appliance") ? given.appliance : undefined,
+      Predicate.hasProperty(given, "_tag") ? given._tag : undefined
+    ]
+    const airFryer = named.some((word) => typeof word === "string" && /^air ?-?fryer$/iu.test(word.trim()))
+    return decodeHeat({ _tag: "Oven", celsius: given.celsius, ...(airFryer ? { appliance: "airFryer" } : {}) })
   }
   return Predicate.hasProperty(given, "level") && typeof given.level === "string"
     ? decodeHeat({ _tag: "Hob", level: hobLevels.get(given.level.toLowerCase().replace(/[^a-z]/gu, "")) })
