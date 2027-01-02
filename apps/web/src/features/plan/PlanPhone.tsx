@@ -5,11 +5,14 @@ import {
   Copy,
   CookingPot,
   IconButton,
+  Refrigerator,
   SegmentedControl,
   type MenuItem
 } from "@refood/ui"
+import { useNavigate } from "@tanstack/react-router"
 import { useRef, useState } from "react"
 import { useI18n } from "../../i18n/I18n.tsx"
+import { mealPrepsPath } from "../mealPrep/paths.ts"
 import { weekRange } from "./format.ts"
 import { MoreButton } from "./MoreButton.tsx"
 import { ShoppingView } from "./ShoppingView.tsx"
@@ -18,12 +21,20 @@ import { WeekPlan } from "./WeekPlan.tsx"
 
 export const PlanPhone = ({ plan }: { readonly plan: PlanView }) => {
   const { t, locale } = useI18n()
+  const navigate = useNavigate()
   const { week, thisWeek, view, show } = plan
   const header = useRef<HTMLElement>(null)
   const [strip, setStrip] = useState<HTMLElement | null>(null)
   const [batching, setBatching] = useState(false)
 
   const actions: readonly MenuItem[] = [
+    {
+      label: t.mealPrep.title,
+      icon: Refrigerator,
+      onSelect: () => {
+        void navigate({ to: mealPrepsPath })
+      }
+    },
     {
       label: t.plan.copyWeek,
       icon: Copy,
