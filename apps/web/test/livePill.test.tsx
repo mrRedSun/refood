@@ -71,6 +71,13 @@ describe("cooking left running", () => {
     expect(noPill()).toBeNull()
   })
 
+  it("shows on a page under Profile too", async () => {
+    const { router } = await leaveCooking()
+    await act(() => router.navigate({ to: "/profile/kitchen-notes" }))
+    expect(await screen.findByRole("heading", { name: "Kitchen notes" })).toBeDefined()
+    expect((await pill()).textContent).toContain("Step 2 of 3")
+  })
+
   it("offers to continue or start over on the Recipe's page", async () => {
     const { user, router } = await leaveCooking()
     await act(() => router.navigate({ to: "/recipes/$recipeId", params: { recipeId: recipeIds.syrnyky } }))
