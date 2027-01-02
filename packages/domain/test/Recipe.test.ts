@@ -29,6 +29,18 @@ describe("RecipeContent", () => {
     })
   )
 
+  it.effect("lets at most three steps say why, briefly", () =>
+    Effect.gen(function* () {
+      const step = { text: "Обсмажте.", timerSeconds: null, why: "Так з'явиться скоринка." }
+      const decode = Schema.decodeUnknownEffect(RecipeContent)
+      yield* decode({ ...borshch, steps: [step, step, step, { text: "Подайте.", timerSeconds: null }] })
+      for (const steps of [[step, step, step, step], [{ ...step, why: "а".repeat(201) }]]) {
+        const error = yield* Effect.flip(decode({ ...borshch, steps }))
+        assert.strictEqual(error._tag, "SchemaError")
+      }
+    })
+  )
+
   it.effect("rejects an empty title, zero servings and an unknown confidence", () =>
     Effect.gen(function* () {
       for (const broken of [

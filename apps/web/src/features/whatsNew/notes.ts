@@ -46,6 +46,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "better",
+    "chef-technique",
+    "The chef's recipes follow better kitchen technique, and where a step may puzzle you, a short line under it says why.",
+    "Рецепти шефа тепер краще враховують кухонну техніку, а там, де крок може здивувати, короткий рядок під ним пояснює чому."
+  ),
+  note(
+    "2027-01-02",
+    "better",
     "kitchen-notes-page",
     "Kitchen notes now have a page of their own, opened from Profile, so a long list no longer crowds the rest of your settings.",
     "Кухонні нотатки тепер на окремій сторінці, що відкривається з профілю, тож довгий список більше не займає всі налаштування."
