@@ -142,7 +142,7 @@ const Away = ({
   const narrow = shape === "phone"
   const gutter = narrow ? "px-5" : "px-8"
   return (
-    <div className="notice-motion flex min-h-dvh flex-col bg-surface pb-[var(--notice-room,0px)]">
+    <div className="canvas notice-motion flex min-h-dvh flex-col bg-surface pb-[var(--notice-room,0px)]">
       <header
         className={cx(
           "flex flex-wrap items-end justify-between gap-x-10 gap-y-4 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-5",
