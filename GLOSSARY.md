@@ -68,6 +68,10 @@ _Avoid_: Source (a Recipe's link), provenance, trust
 One thing an ingredient line can name, with its Food facts: what 100 g holds, what one piece or 1 ml weighs, its names in both languages, and where the figures come from.
 _Avoid_: Product (something Silpo sells), PantryItem
 
+**TechniqueRule**:
+One thing the chef knows about cooking a food well or safely: what to do, why, and when it does not apply. The list is the same for every Household, and its KitchenNotes win over it except where safety is at stake.
+_Avoid_: Tip (a Recipe's), hint
+
 **Suggestion**:
 A Recipe the chef proposes in chat, saved nowhere until a Member saves it. A later Suggestion can replace it, and then it steps back.
 _Avoid_: Proposal (a change waiting for a Member's tap), draft
@@ -127,5 +131,5 @@ A Member's authorization for refood to act on their own Silpo shopping account, 
 _Avoid_: Integration, login
 
 **CookingSession**:
-One occasion of cooking a Recipe step by step.
+One occasion of cooking a Recipe step by step. It goes on while its screen is minimised, until it is ended or finished.
 _Avoid_: Cooking mode, timer

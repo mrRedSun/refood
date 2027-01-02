@@ -11,6 +11,7 @@ const defaultPalette =
   /\b(?:bg|text|border|ring|fill|stroke|from|to|via|outline|divide|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|black|white)\b/
 const emoji = /\p{Extended_Pictographic}/u
 const directFetch = /\bfetch\(|XMLHttpRequest|from "lucide-react"/
+const workerSources = ["../src/offline/sw.ts", "../src/offline/worker.ts"]
 
 // The api serves the app with `style-src 'self'`, which blocks every inline <style>. motion inserts one
 // for "popLayout" and for view transitions.
@@ -52,11 +53,12 @@ describe("web app discipline", () => {
     expect(Object.keys(sources).length).toBeGreaterThan(20)
   })
 
-  it.each(Object.entries(sources))("%s uses theme roles, no emoji, and the ui icons", (_path, source) => {
+  it.each(Object.entries(sources))("%s uses theme roles, no emoji, and the ui icons", (path, source) => {
     expect(source).not.toMatch(rawColour)
     expect(source).not.toMatch(defaultPalette)
     expect(source).not.toMatch(emoji)
-    expect(source).not.toMatch(directFetch)
+    // The service worker stands between the page and the network, so it is the one that fetches.
+    if (!workerSources.includes(path)) expect(source).not.toMatch(directFetch)
     expect(source).not.toMatch(unknownVariant)
   })
 

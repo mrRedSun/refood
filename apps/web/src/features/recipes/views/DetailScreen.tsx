@@ -18,10 +18,12 @@ import { useLookForPhotos } from "../../../api/useLookForPhotos.ts"
 import { useRemote } from "../../../api/useRemote.ts"
 import { useLayout } from "../../../app/layout.tsx"
 import { useKept, type Preview } from "../../../app/transitions/kept.tsx"
+import { useHeldPress } from "../../../app/transitions/useHeldPress.ts"
 import { useSettled } from "../../../app/transitions/useSettled.ts"
 import { EmptyState } from "../../../components/EmptyState.tsx"
 import { DesktopScreen, Toolbar } from "../../../components/Toolbar.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
+import { useUnderway } from "../../cooking/Kitchen.tsx"
 import { recipeCalls } from "../api/RecipeApi.ts"
 import { RecipePage } from "./RecipePage.tsx"
 import { SavedRecipe } from "./SavedRecipe.tsx"
@@ -88,8 +90,14 @@ const Previewed = ({
   preview: { content, photo },
   servings,
   back,
-  onCook
+  onCook,
+  underway,
+  onPress
 }: {
+  /** A pointer went down on the page, which must then stay until its click. */
+  readonly onPress: () => void
+  /** Given as on the saved page, so the buttons say and do the same while it loads. */
+  readonly underway: ReturnType<typeof useUnderway>
   readonly preview: Preview
   readonly servings: DetailScreenProps["servings"]
   readonly back: DetailProps["back"]
@@ -99,8 +107,11 @@ const Previewed = ({
   const nothing = () => undefined
   const chosen = Option.getOrElse(servings, () => content.servings)
   const shown = scaleRecipe(content, chosen)
+  const cook = () => {
+    onCook(chosen, content.locale)
+  }
   return (
-    <div aria-busy="true" className="h-full">
+    <div aria-busy="true" className="h-full" onPointerDown={onPress}>
       <p role="status" className="sr-only">
         {t.loading}
       </p>
@@ -115,29 +126,36 @@ const Previewed = ({
         // The place the saved page keeps for its translation status, so nothing moves when it takes over.
         status={<div />}
         plan={{ icon: CalendarDays, label: t.kitchen.cards.addToPlan, run: nothing }}
-        cook={
-          content.steps.length === 0
-            ? Option.none()
-            : Option.some(() => {
-                onCook(chosen, content.locale)
-              })
-        }
+        {...Option.match(underway, {
+          onNone: () => ({}),
+          onSome: ({ startOver }) => ({
+            startOver: () => {
+              startOver()
+              cook()
+            }
+          })
+        })}
+        cook={content.steps.length === 0 ? Option.none() : Option.some(cook)}
       />
     </div>
   )
 }
 
 export const DetailScreen = ({ id, servings, onBack, openedFrom, onRestored, onCook }: DetailScreenProps) => {
+  const underway = useUnderway(id)
   const { t } = useI18n()
   const desktop = useLayout() === "desktop"
   const query = useMemo(() => recipeCalls.get(id), [id])
   const { state, reload, replace } = useRemote(query)
   const preview = useKept()?.previews.get(id)
   const settled = useSettled()
+  const [held, hold] = useHeldPress()
   const back = openedFrom ?? { label: desktop ? t.recipes.title : t.kitchen.recipe.back, run: onBack }
   // What is already known stays up while it is being carried onto the screen.
-  if (preview !== undefined && state._tag !== "Failed" && (state._tag === "Loading" || !settled)) {
-    return <Previewed preview={preview} servings={servings} back={back} onCook={onCook} />
+  if (preview !== undefined && state._tag !== "Failed" && (state._tag === "Loading" || !settled || held)) {
+    return (
+      <Previewed preview={preview} servings={servings} back={back} onCook={onCook} underway={underway} onPress={hold} />
+    )
   }
   switch (state._tag) {
     case "Loading":

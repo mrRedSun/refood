@@ -32,9 +32,30 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "new",
+    "cooking-live-pill",
+    "Cooking goes on while you use the rest of the app: a small floating card shows your step and timer, and takes you back with one tap.",
+    "Готування триває, коли ви в інших розділах: маленька картка показує крок і таймер і одним дотиком повертає назад."
+  ),
+  note(
+    "2027-01-02",
+    "new",
+    "open-offline",
+    "refood opens without a signal: read your list, week and opened Recipes, and ticks are saved once you're back online.",
+    "refood відкривається й без зв’язку: список, тиждень і відкриті рецепти під рукою, а позначки збережуться, щойно буде інтернет."
+  ),
+  note(
+    "2027-01-02",
+    "new",
     "correct-food-figures",
     "When a food's calories look wrong, open the ingredient in a recipe and correct them. Your fix counts for your whole household.",
     "Якщо калорії продукту здаються хибними, відкрийте інгредієнт у рецепті й виправте їх. Це діятиме для всього домогосподарства."
+  ),
+  note(
+    "2027-01-02",
+    "better",
+    "chef-technique",
+    "The chef's recipes follow better kitchen technique, and where a step may puzzle you, a short line under it says why.",
+    "Рецепти шефа тепер краще враховують кухонну техніку, а там, де крок може здивувати, короткий рядок під ним пояснює чому."
   ),
   note(
     "2027-01-02",

@@ -47,7 +47,8 @@ const stepLines = (t: Dictionary, locale: Locale, content: RecipeContent): reado
       }),
       ...(step.heat === undefined ? [] : [heatText(t, step.heat)]),
       ...(uses.length === 0 ? [] : [words.uses(uses.join(", "))]),
-      ...(step.doneWhen === undefined ? [] : [words.doneWhen(step.doneWhen)])
+      ...(step.doneWhen === undefined ? [] : [words.doneWhen(step.doneWhen)]),
+      ...(step.why === undefined ? [] : [words.why(step.why)])
     ]
     return asides.length === 0 ? line : `${line} (${asides.join("; ")})`
   })

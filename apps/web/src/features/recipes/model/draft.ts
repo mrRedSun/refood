@@ -12,7 +12,9 @@ import {
   type Ingredient,
   type Locale,
   type StepUse,
-  type Unit
+  type Unit,
+  maxStepReasons,
+  ShortText
 } from "@refood/domain"
 import { Option, Schema } from "effect"
 
@@ -29,7 +31,8 @@ export interface StepDraft {
   readonly key: number
   readonly text: string
   readonly minutes: string
-  /** The step as stored: its timer is kept when the minutes field is left alone, the rest always. */
+  readonly why: string
+  /** The step as stored: its timer is kept when the minutes field is left alone, what has no field always. */
   readonly original: Option.Option<RecipeStep>
 }
 
@@ -56,7 +59,7 @@ export const emptyIngredient = (key: number): IngredientDraft => ({
   original: Option.none()
 })
 
-export const emptyStep = (key: number): StepDraft => ({ key, text: "", minutes: "", original: Option.none() })
+export const emptyStep = (key: number): StepDraft => ({ key, text: "", minutes: "", why: "", original: Option.none() })
 
 export const emptyDraft = (locale: Locale): RecipeDraft => ({
   title: "",
@@ -87,6 +90,7 @@ export const draftOf = (content: RecipeContent): RecipeDraft => ({
     // The words alone: references are put back on them when the draft is parsed.
     text: stepWords(step),
     minutes: Option.match(step.timerSeconds, { onNone: () => "", onSome: minutesText }),
+    why: step.why ?? "",
     original: Option.some(step)
   }))
 })
@@ -98,6 +102,8 @@ export type DraftProblem =
   | { readonly _tag: "Amount"; readonly position: number }
   | { readonly _tag: "StepText"; readonly position: number }
   | { readonly _tag: "Timer"; readonly position: number }
+  | { readonly _tag: "Why"; readonly position: number }
+  | { readonly _tag: "TooManyWhys" }
 
 export type ParsedDraft =
   | { readonly _tag: "Valid"; readonly content: RecipeContent }
@@ -237,7 +243,8 @@ export const parseDraft = (draft: RecipeDraft): ParsedDraft => {
     const position = index + 1
     const text = step.text.trim()
     const minutes = step.minutes.trim()
-    if (text === "" && minutes === "") continue
+    const why = step.why.trim()
+    if (text === "" && minutes === "" && why === "") continue
     if (text === "") return invalid({ _tag: "StepText", position })
     const timer = Option.flatMap(step.original, (original) => original.timerSeconds)
     const untouched = Option.exists(timer, (seconds) => minutesText(seconds) === minutes)
@@ -247,13 +254,20 @@ export const parseDraft = (draft: RecipeDraft): ParsedDraft => {
       if (!Number.isInteger(value) || value <= 0) return invalid({ _tag: "Timer", position })
       timerSeconds = Option.some(value * 60)
     }
+    if (why !== "" && Option.isNone(Schema.decodeUnknownOption(ShortText)(why))) {
+      return invalid({ _tag: "Why", position })
+    }
     steps.push({
       ...Option.match(step.original, {
         onNone: () => ({ text }),
         onSome: (original) => carried(original, text, moves)
       }),
-      timerSeconds
+      timerSeconds,
+      ...(why === "" ? {} : { why })
     })
+  }
+  if (steps.filter((step) => step.why !== undefined).length > maxStepReasons) {
+    return invalid({ _tag: "TooManyWhys" })
   }
 
   const typed = {

@@ -8,7 +8,8 @@
  * - each `@refood/*` dependency (of any kind) is one the matrix allows;
  * - each tsconfig.json extends the base config, covers src/ and test/, and references exactly the packages it
  *   depends on, and the root tsconfig.json references every package, so `tsc -b` typechecks all of them;
- * - test files live under src/ or test/, where Vitest collects them.
+ * - test files live under src/ or test/, where Vitest collects them;
+ * - CI (.github/workflows/ci.yml) runs every part of the `check` script, which it splits across jobs.
  *
  * Run with `node scripts/check-workspace.ts` (part of `pnpm check`).
  */
@@ -147,6 +148,21 @@ if (rootTsconfig !== undefined) {
   const references = referencesOf(".", rootTsconfig)
   const missing = workspaceDirs.filter((dir) => !references.includes(dir))
   if (missing.length > 0) fail(`tsconfig.json must reference every workspace package; missing: ${missing.join(", ")}.`)
+}
+
+// CI runs the parts of `pnpm check` as jobs of their own, so a part added to the script must be added there.
+const rootManifest = readJson("package.json")
+const scripts = rootManifest?.["scripts"]
+const check = isRecord(scripts) ? scripts["check"] : undefined
+if (typeof check !== "string") {
+  fail('package.json must have a "check" script.')
+} else {
+  const workflow = ".github/workflows/ci.yml"
+  const ci = existsSync(join(root, workflow)) ? readFileSync(join(root, workflow), "utf8") : ""
+  const parts = [...check.matchAll(/pnpm run ([\w:-]+)/gu)].map(([, part = ""]) => part)
+  if (parts.length === 0) fail('package.json\'s "check" script must run its parts as `pnpm run <script>`.')
+  const missing = parts.filter((part) => !new RegExp(`^\\s*- run: pnpm run ${part}(?=\\s|$)`, "mu").test(ci))
+  if (missing.length > 0) fail(`${workflow} must run every part of \`pnpm check\`; missing: ${missing.join(", ")}.`)
 }
 
 if (errors.length > 0) {

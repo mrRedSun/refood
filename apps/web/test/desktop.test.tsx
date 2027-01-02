@@ -10,7 +10,6 @@ import { LayoutProvider } from "../src/app/layout.tsx"
 import { recipeBesideTalk } from "../src/features/chat/context.ts"
 import { conversationReducer } from "../src/features/chat/turn.ts"
 import { cookingKey } from "../src/features/cooking/model/keys.ts"
-import { CookingScreen } from "../src/features/cooking/views/CookingScreen.tsx"
 import { writeFor } from "../src/features/plan/placing.ts"
 import { dropped } from "../src/features/recipes/model/dropped.ts"
 import { I18nProvider } from "../src/i18n/I18n.tsx"
@@ -19,6 +18,7 @@ import { fakeApi, renderApp, runOver } from "./harness.tsx"
 import { fakeKitchen, recipeIds } from "./kitchen.ts"
 import { planIds, planKitchen, thread, weekView } from "./planFixtures.ts"
 import { mediaQueries, setupViewTests } from "./setup.ts"
+import { Cooking } from "./cookingScreen.tsx"
 
 setupViewTests()
 
@@ -176,14 +176,7 @@ describe("on a desktop", () => {
       <RunProvider run={runOver(fakeApi(), fakeKitchen())}>
         <I18nProvider locale="en">
           <LayoutProvider>
-            <CookingScreen
-              id={recipeIds.syrnyky}
-              servings={Option.none()}
-              language="en"
-              onExit={vi.fn()}
-              now={() => clock.now}
-              chime={() => chime}
-            />
+            <Cooking now={() => clock.now} chime={() => chime} />
           </LayoutProvider>
         </I18nProvider>
       </RunProvider>

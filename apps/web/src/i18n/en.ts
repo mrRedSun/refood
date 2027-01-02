@@ -9,7 +9,8 @@ export const en: Dictionary = {
   tabBarLabel: "Main sections",
   close: "Close",
   tryAgain: "Try again",
-  offline: "You're offline. Saving changes and asking the chef need a connection.",
+  offline:
+    "You're offline. Ticks on the list are saved once you're back; other changes and the chef need a connection.",
   legal: { label: "Legal", privacy: "Privacy policy", terms: "Terms of use" },
   loading: "Loading",
   routeError: {
@@ -607,6 +608,7 @@ export const en: Dictionary = {
     added: "Item added",
     saved: "Item saved",
     saveFailed: "Couldn't save. The list was reloaded.",
+    offlineTicksLost: "The ticks you made offline couldn't be saved. The list was reloaded.",
     listFull: "The list is full.",
     atHome: "at home",
     partAtHome: (amount) => `${amount} at home`,

@@ -1,6 +1,7 @@
 import { Avatar, Icon, IconButton, SquarePen, useSpring, type IconGlyph } from "@refood/ui"
 import { useNavigate } from "@tanstack/react-router"
 import { motion } from "motion/react"
+import type { ReactNode } from "react"
 import { useChatSession } from "../../features/chat/ChatSession.tsx"
 import { threadTitle, useStartChat } from "../../features/chat/threads.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
@@ -42,10 +43,13 @@ const Recents = () => {
  */
 export const Sidebar = ({
   active,
-  icons
+  icons,
+  live
 }: {
   readonly active: Tab
   readonly icons: Readonly<Record<Tab, IconGlyph>>
+  /** What is being cooked, above the Member, while something is. */
+  readonly live: ReactNode
 }) => {
   const { t } = useI18n()
   const navigate = useNavigate()
@@ -105,6 +109,7 @@ export const Sidebar = ({
           </>
         )}
       </div>
+      {live}
       {member === undefined ? null : (
         <button
           type="button"
