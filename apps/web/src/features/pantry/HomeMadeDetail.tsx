@@ -3,15 +3,15 @@ import { BookOpen, Button, CalendarDays, cx } from "@refood/ui"
 import { Link } from "@tanstack/react-router"
 import { Option } from "effect"
 import { useI18n } from "../../i18n/I18n.tsx"
-import { shortDayName } from "../plan/format.ts"
+import { shortDate } from "../plan/format.ts"
 import type { Words } from "./model/words.ts"
 import { isPast, mealsFor, type PlannedMeal } from "./model/homeMade.ts"
 import { stockText } from "./model/words.ts"
 import type { PantryView } from "./usePantryView.ts"
 
-/** "Dinner, Mon 4". */
+/** "Dinner, Mon, Jan 4". */
 export const mealName = ({ locale, t }: Words, { weekStart, slot }: PlannedMeal): string =>
-  t.plan.slotTitle(t.plan.meals[slot.meal], shortDayName(locale, weekStart, slot.day))
+  t.plan.slotTitle(t.plan.meals[slot.meal], shortDate(locale, weekStart, slot.day))
 
 /** How long a food keeps, said as past once it is. */
 export const keepsText = ({ locale, t }: Words, item: PantryItem): Option.Option<string> =>
