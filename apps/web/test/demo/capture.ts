@@ -31,6 +31,16 @@ for (const scene of scenes) {
       timezoneId: "Europe/Kyiv",
       reducedMotion: "reduce"
     })
+    // Headless Chromium refuses to keep the screen on, and cooking mode would say so under its step.
+    await context.addInitScript(() => {
+      const sentinel = Object.assign(new EventTarget(), {
+        released: false,
+        type: "screen",
+        onrelease: null,
+        release: () => Promise.resolve()
+      })
+      Object.defineProperty(navigator, "wakeLock", { value: { request: () => Promise.resolve(sentinel) } })
+    })
     const page = await context.newPage()
     await page.clock.setFixedTime(new Date(demoNow))
     await page.goto(`/?scene=${scene.name}`)
@@ -43,16 +53,16 @@ for (const scene of scenes) {
 const dataUrl = (name: string) => `data:image/png;base64,${readFileSync(imagePath(name)).toString("base64")}`
 
 test("hero", async ({ browser }) => {
-  const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 })
+  const page = await browser.newPage({ viewport: { width: 1800, height: 900 }, deviceScaleFactor: 1 })
   await page.setContent(`<!doctype html>
     <style>
-      body { margin: 0; width: 1600px; height: 900px; display: grid; place-items: center;
+      body { margin: 0; width: 1800px; height: 900px; display: grid; place-items: center;
         background: linear-gradient(135deg, #e7efe5, #f6e3e4); font-family: system-ui, sans-serif; }
-      .stage { position: relative; width: 1440px; height: 800px; }
-      .laptop { position: absolute; left: 0; top: 30px; width: 1170px; border-radius: 18px; overflow: hidden;
+      .stage { position: relative; width: 1680px; height: 800px; }
+      .laptop { position: absolute; left: 0; top: 40px; width: 1240px; border-radius: 18px; overflow: hidden;
         box-shadow: 0 30px 80px rgb(20 40 30 / 0.28); border: 10px solid #1d2420; }
       .laptop img { display: block; width: 100%; }
-      .phone { position: absolute; right: 40px; top: 0; width: 350px; border-radius: 46px; overflow: hidden;
+      .phone { position: absolute; right: 0; top: 0; width: 360px; border-radius: 46px; overflow: hidden;
         box-shadow: 0 30px 70px rgb(60 20 40 / 0.35); border: 10px solid #1d2420; background: #1d2420; }
       .phone img { display: block; width: 100%; border-radius: 36px; }
     </style>

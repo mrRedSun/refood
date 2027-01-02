@@ -4,9 +4,10 @@ import { createMemoryHistory } from "@tanstack/react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { App } from "../src/app/App.tsx"
 import { createAppRouter } from "../src/app/router.tsx"
-import { weekOf } from "../src/features/plan/week.ts"
+import { weekOf } from "../src/features/plan/model/week.ts"
 import { serializePreferences } from "../src/preferences/preferences.ts"
 import { demoRun } from "./demo/api.ts"
+import { demoMessages } from "./demo/household.ts"
 import { demoKitchen } from "./demo/recipes.ts"
 import { demoNow, scenes } from "./demo/scenes.ts"
 import { memoryStore } from "./harness.tsx"
@@ -37,6 +38,13 @@ describe("the README demo", () => {
       />
     )
     expect((await screen.findAllByText(scene.waitFor, { exact: false }, { timeout: 5000 })).length).toBeGreaterThan(0)
+  })
+
+  it("shows a picture on every suggestion card", () => {
+    const cards = demoMessages(weekOf(new Date()), "en").flatMap((message) => message.cards)
+    const suggestions = cards.flatMap(({ card }) => (card._tag === "Suggestion" ? [card] : []))
+    expect(suggestions.length).toBeGreaterThan(0)
+    for (const suggestion of suggestions) expect(suggestion.photo._tag).toBe("Some")
   })
 
   it("has a picture for every recipe", () => {

@@ -14,7 +14,7 @@ import type { Week } from "../../src/api/planApi.ts"
 import type { RecipeRecord } from "../../src/features/recipes/api/RecipeApi.ts"
 import { ids } from "../fixtures.ts"
 import { pantryItem } from "../pantryFixtures.ts"
-import { demoKitchen, demoRecipeId, perServing, type RecipeKey } from "./recipes.ts"
+import { demoImage, demoKitchen, demoRecipeId, perServing, type RecipeKey } from "./recipes.ts"
 
 // The demo Household's week, shopping, Pantry and chat: Marta and Taras of test/fixtures.ts, invented.
 
@@ -298,7 +298,7 @@ export const demoMessages = (week: Week, locale: Locale): readonly ChatHistoryMe
       "18:15",
       curry === undefined
         ? []
-        : [{ _tag: "Suggestion", content: encodeContent(curry.content), photo: null, savedAs: curry.id }]
+        : [{ _tag: "Suggestion", content: encodeContent(curry.content), photo: demoImage("curry"), savedAs: curry.id }]
     )
   ]
 }

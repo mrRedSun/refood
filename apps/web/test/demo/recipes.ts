@@ -1,6 +1,7 @@
 import { AggregateVersion, type Locale, RecipeContent, RecipeId, RecipeRevisionId, type Unit } from "@refood/domain"
 import { Option, Schema } from "effect"
 import type { RecipePhoto, RecipeRecord } from "../../src/features/recipes/api/RecipeApi.ts"
+import { photoIds, type PhotoName } from "./photos.ts"
 
 // The demo kitchen's Recipes, invented for the README pictures, in both of the app's languages.
 
@@ -35,8 +36,8 @@ interface DemoRecipe {
   readonly storage?: Words
   readonly ingredients: readonly DemoIngredient[]
   readonly steps: readonly DemoStep[]
-  /** The picture in `photos/`, drawn for the demo. */
-  readonly photo: string
+  /** The picture in `public/photos/`, drawn for the demo. */
+  readonly photo: PhotoName
 }
 
 const pick = (words: Words, locale: Locale): string => (locale === "uk" ? words[1] : words[0])
@@ -375,6 +376,13 @@ const photoOf = (recipe: DemoRecipe): RecipePhoto => ({
   author: Option.none(),
   sourceUrl: Option.none()
 })
+
+/** A demo Recipe's picture as a chat card names it: stored media, served at /media by the demo page. */
+export const demoImage = (key: RecipeKey) => {
+  const recipe = demoRecipes[index(key)]
+  if (recipe === undefined) throw new Error(`The demo kitchen has no ${key}.`)
+  return { mediaId: photoIds[recipe.photo], source: "upload", license: "CC0", sourceUrl: null, author: null }
+}
 
 /** Every demo Recipe, in `locale`. */
 export const demoKitchen = (locale: Locale): readonly RecipeRecord[] =>
