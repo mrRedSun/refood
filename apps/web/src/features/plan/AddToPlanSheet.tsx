@@ -7,7 +7,7 @@ import { withApi } from "../../api/WebApi.ts"
 import { useI18n } from "../../i18n/I18n.tsx"
 import { SelectField } from "./Fields.tsx"
 import { dayName, days } from "./format.ts"
-import { addWeeks, dayOfWeek, isToday, weekOf } from "./week.ts"
+import { addWeeks, dayOfWeek, isToday, weekOf } from "./model/week.ts"
 import { useChangeNotice } from "../undo/useChangeNotice.ts"
 
 /** The Recipe to put on the week. */

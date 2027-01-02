@@ -30,7 +30,7 @@ import { stockText } from "../../pantry/model/words.ts"
 import { usePantryStore } from "../../pantry/PantryStore.tsx"
 import { SelectField } from "../../plan/Fields.tsx"
 import { useChatSession, type PhotoApplyOutcome } from "../ChatSession.tsx"
-import { latestPhotoCard, type Recorded } from "../turn.ts"
+import { latestPhotoCard, type Recorded } from "../model/turn.ts"
 import { PantryChanges } from "./PantryCard.tsx"
 import {
   draftOfProposal,
@@ -39,7 +39,7 @@ import {
   type PhotoEdit,
   type PhotoGroup,
   type PhotoRow
-} from "./photoPantry.ts"
+} from "../model/photoPantry.ts"
 import { actionStyle, CardSection, Nothing } from "./Section.tsx"
 
 type Card = Extract<ToolCard, { readonly _tag: "PantryPhoto" }>

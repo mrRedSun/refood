@@ -4,7 +4,7 @@ import { useEffect } from "react"
 import type { Week } from "../../api/planApi.ts"
 import { usePantryStore } from "../pantry/PantryStore.tsx"
 import { saysStates, thawOf, type Standing, type Thaw } from "./progress.ts"
-import { standingOf } from "./week.ts"
+import { standingOf } from "./model/week.ts"
 
 /** What a dish's card says of how far it has come. */
 export interface MealProgress {

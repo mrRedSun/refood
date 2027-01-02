@@ -36,7 +36,22 @@ const domainBans = {
   ]
 }
 
-const importMatrixConfigs = Object.entries(importMatrix).map(([dir, allowed]) => {
+/** The import matrix's patterns for one workspace directory. */
+const matrixPatterns = (/** @type {string} */ dir) => {
+  const allowed = importMatrix[dir] ?? []
+  return [
+    {
+      group: ["@refood/*", ...allowed.map((name) => `!@refood/${name}`)],
+      message: `${dir} may import only ${allowed.length > 0 ? allowed.map((name) => `@refood/${name}`).join(", ") : "no workspace package"} (scripts/import-matrix.ts, docs/ARCHITECTURE.md).`
+    },
+    {
+      regex: "^(\\.\\./)+(packages|apps)/|^@refood/[^/]+/",
+      message: "Import another package by its name and public entry point, never by path or subpath."
+    }
+  ]
+}
+
+const importMatrixConfigs = Object.keys(importMatrix).map((dir) => {
   const isDomain = dir === "packages/domain"
   return {
     name: `refood/import-matrix/${dir}`,
@@ -46,22 +61,39 @@ const importMatrixConfigs = Object.entries(importMatrix).map(([dir, allowed]) =>
         "error",
         {
           paths: isDomain ? domainBans.paths : [],
-          patterns: [
-            {
-              group: ["@refood/*", ...allowed.map((name) => `!@refood/${name}`)],
-              message: `${dir} may import only ${allowed.length > 0 ? allowed.map((name) => `@refood/${name}`).join(", ") : "no workspace package"} (scripts/import-matrix.ts, docs/ARCHITECTURE.md).`
-            },
-            {
-              regex: "^(\\.\\./)+(packages|apps)/|^@refood/[^/]+/",
-              message: "Import another package by its name and public entry point, never by path or subpath."
-            },
-            ...(isDomain ? domainBans.patterns : [])
-          ]
+          patterns: [...matrixPatterns(dir), ...(isDomain ? domainBans.patterns : [])]
         }
       ]
     }
   }
 })
+
+const viewFree =
+  "A model/ folder holds the web app's rules without React or a view, so they stay easy to test and can move to packages/domain. Put the view beside the folder."
+
+/**
+ * The web app's model/ folders. This setting of the rule replaces the import matrix's for these
+ * files, so it repeats the matrix's patterns.
+ */
+const webModelConfig = {
+  name: "refood/web-model",
+  files: ["apps/web/src/**/model/**/*.{ts,tsx,mts,cts}"],
+  rules: {
+    "@typescript-eslint/no-restricted-imports": [
+      "error",
+      {
+        patterns: [
+          ...matrixPatterns("apps/web"),
+          {
+            group: ["react", "react/*", "react-dom", "react-dom/*", "@tanstack/*", "motion", "motion/*"],
+            message: viewFree
+          },
+          { regex: "\\.tsx$", message: viewFree }
+        ]
+      }
+    ]
+  }
+}
 
 const dynamicImportBans = [
   {
@@ -130,6 +162,7 @@ export default defineConfig(
     }
   },
   ...importMatrixConfigs,
+  webModelConfig,
   {
     name: "refood/react",
     // Hooks also live in .ts files (useSpring, useLatest), so React packages are checked whole.

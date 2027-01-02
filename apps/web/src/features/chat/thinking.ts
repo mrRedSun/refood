@@ -1,6 +1,6 @@
 import { Option } from "effect"
 import { toolKind, type ToolKind } from "./tools.ts"
-import type { AgentTurn } from "./turn.ts"
+import type { AgentTurn } from "./model/turn.ts"
 
 /** How long one line stays. */
 export const lineMs = 4_000

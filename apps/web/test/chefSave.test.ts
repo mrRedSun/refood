@@ -6,7 +6,7 @@ import {
   conversationReducer,
   type Conversation,
   type ConversationAction
-} from "../src/features/chat/turn.ts"
+} from "../src/features/chat/model/turn.ts"
 
 const event = Schema.decodeUnknownSync(AgentEvent)
 const cardId = "00000000-0000-4000-8000-000000000001"

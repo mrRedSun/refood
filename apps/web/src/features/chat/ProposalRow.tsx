@@ -18,7 +18,7 @@ import {
   type Shown
 } from "./proposal.ts"
 import { toolKind } from "./tools.ts"
-import type { Conversation, Proposal, Recorded } from "./turn.ts"
+import type { Conversation, Proposal, Recorded } from "./model/turn.ts"
 
 interface RowProps {
   readonly turnKey: number

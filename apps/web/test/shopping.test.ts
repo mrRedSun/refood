@@ -18,8 +18,8 @@ import {
   silpoProblem,
   stillFitting,
   withPendingTicks
-} from "../src/features/plan/shopping.ts"
-import { addWeeks, parseWeek, weekOf } from "../src/features/plan/week.ts"
+} from "../src/features/plan/model/shopping.ts"
+import { addWeeks, parseWeek, weekOf } from "../src/features/plan/model/week.ts"
 import { planIds, shoppingList } from "./planFixtures.ts"
 
 const matches = Schema.decodeUnknownSync(Schema.Array(ItemMatch))([

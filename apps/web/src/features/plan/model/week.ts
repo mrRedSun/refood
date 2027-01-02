@@ -1,6 +1,6 @@
 import { hourAt, type IsoDate, mondayOf, MondayDate, todayAt } from "@refood/domain"
 import { DateTime, Option, Schema } from "effect"
-import type { Week } from "../../api/planApi.ts"
+import type { Week } from "../../../api/planApi.ts"
 
 // Weeks and days on the Household's calendar, which the chef counts by too (`Calendar.ts`), so the
 // Plan shows the same today and the same week wherever the device is.

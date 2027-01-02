@@ -11,7 +11,7 @@ import { RecipePage } from "../recipes/views/RecipePage.tsx"
 import { UndoableCard } from "../undo/UndoableCard.tsx"
 import type { RecipeToolCard } from "./cards/RecipeCard.tsx"
 import { useChatSession } from "./ChatSession.tsx"
-import type { Conversation, Recorded } from "./turn.ts"
+import type { Conversation, Recorded } from "./model/turn.ts"
 import { useSaveFirst } from "./useSaveFirst.ts"
 
 interface Found {

@@ -1,7 +1,7 @@
 import { ImportJobId, Locale, Servings } from "@refood/domain"
 import { Option, Schema } from "effect"
 import type { Week } from "../api/planApi.ts"
-import { parseWeek } from "./plan/week.ts"
+import { parseWeek } from "./plan/model/week.ts"
 import { LibraryFilter } from "./recipes/model/library.ts"
 import type { LibrarySearch } from "./recipes/views/LibraryScreen.tsx"
 

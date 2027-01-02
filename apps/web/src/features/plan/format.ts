@@ -1,6 +1,6 @@
 import { addDays, dateInWords, type IsoDate, type Locale } from "@refood/domain"
 import type { Week } from "../../api/planApi.ts"
-import { dayOfWeek } from "./week.ts"
+import { dayOfWeek } from "./model/week.ts"
 
 export const days = [0, 1, 2, 3, 4, 5, 6] as const
 
