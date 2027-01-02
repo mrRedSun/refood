@@ -69,14 +69,27 @@ const findCover = (element: Probed): string | null => {
 const coverOf = (target: Locator) => target.evaluate(findCover)
 
 /**
+ * How long something may still cover the next button after a step. A sheet or notice that has just
+ * closed fades away over the page for a moment, and a person waits for it too. What stays longer is
+ * a fault, and fails.
+ */
+const coverGoneWithin = 2_000
+
+/** Waits until nothing covers the middle of `target`, and fails naming what still does. */
+const expectUncovered = (target: Locator) =>
+  expect(async () => {
+    const cover = await coverOf(target)
+    expect(cover, `${target.toString()} is covered by ${cover ?? ""}`).toBeNull()
+  }).toPass({ timeout: coverGoneWithin, intervals: [50, 100, 200] })
+
+/**
  * Presses `target` as a person would, after checking that they could: it is in view, and nothing,
  * such as a tab bar, a sheet or a toast, covers the point they would touch.
  */
 export const press = async (target: Locator) => {
   await expect(target).toBeVisible()
   await target.scrollIntoViewIfNeeded()
-  const cover = await coverOf(target)
-  expect(cover, `${target.toString()} is covered by ${cover ?? ""}`).toBeNull()
+  await expectUncovered(target)
   await target.click({ trial: true })
   await target.click()
 }
@@ -87,7 +100,6 @@ export const expectUsable = async (page: Page, next?: Locator) => {
   if (next !== undefined) {
     await expect(next).toBeVisible()
     await next.scrollIntoViewIfNeeded()
-    const cover = await coverOf(next)
-    expect(cover, `${next.toString()} is covered by ${cover ?? ""}`).toBeNull()
+    await expectUncovered(next)
   }
 }
