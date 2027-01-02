@@ -1,14 +1,14 @@
 import {
   Button,
   ChefHat,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Info,
   IconButton,
   FloatingButton,
   Sheet,
-  ShoppingBasket,
-  X
+  ShoppingBasket
 } from "@refood/ui"
 import { EmptyState } from "../../../components/EmptyState.tsx"
 import { useI18n } from "../../../i18n/I18n.tsx"
@@ -17,6 +17,7 @@ import { useChosen } from "../../recipes/parts/useChosen.ts"
 import {
   ChefSheet,
   CurrentStep,
+  EndSheet,
   HelpSheet,
   CookingIngredients,
   OtherTimers,
@@ -35,7 +36,10 @@ export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls })
   return (
     <div className="notice-motion mx-auto flex h-dvh max-w-lg flex-col bg-bg pt-[env(safe-area-inset-top)] pb-[var(--notice-room,0px)]">
       <header className="flex items-center gap-2 px-4 pt-3.5">
-        <FloatingButton icon={X} label={words.exit} onClick={cooking.onExit} />
+        <FloatingButton icon={ChevronDown} label={words.fold} onClick={cooking.fold} />
+        <Button variant="ghost" aria-label={words.end} onClick={cooking.askToEnd}>
+          {words.endShort}
+        </Button>
         <span className="flex-1" />
         <FloatingButton
           icon={ShoppingBasket}
@@ -130,6 +134,7 @@ export const CookingPhone = ({ cooking }: { readonly cooking: CookingControls })
       <HelpSheet cooking={cooking} text={words.helpText} />
       <ChefSheet cooking={cooking} />
       <UsedSheet cooking={cooking} />
+      <EndSheet cooking={cooking} />
     </div>
   )
 }

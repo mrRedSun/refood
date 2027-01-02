@@ -23,6 +23,7 @@ import { modelTool } from "./ModelStep.ts"
 import {
   inKitchenUnit,
   isWater,
+  keptReasons,
   settled,
   soleUsesSettled,
   tidied,
@@ -106,6 +107,7 @@ export const SuggestedRecipe = Schema.Struct({
       minutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })),
       handsOn: RecipeStep.fields.handsOn.schema,
       heat: Schema.optionalKey(Heat),
+      why: RecipeStep.fields.why,
       uses: Schema.Array(Schema.Struct({ ingredient: Name, quantity: Quantity })).annotate({
         description:
           "what goes in at this step, named as in ingredients, in the same unit; empty when nothing does. Every ingredient is in some step's uses, also when the text names it"
@@ -134,6 +136,8 @@ const DraftRecipe = Schema.Struct({
       // Only says how the line of time is drawn, so what is no answer is dropped and refuses nothing.
       handsOn: Schema.optionalKey(Schema.Unknown),
       heat: Schema.optionalKey(Schema.Unknown),
+      // An aside, like the two above: `keptReasons` drops what does not fit.
+      why: Schema.optionalKey(Schema.Unknown),
       uses: Schema.optionalKey(
         Schema.Array(
           Schema.Struct({
@@ -284,6 +288,7 @@ const assembled = (draft: Draft): Result.Result<RecipeContent, readonly Problem[
   /** How many of each ingredient's uses have been read, in step order. */
   const read = agreed.map(() => 0)
   const { locale, servings, steps, prepMinutes, cookMinutes, totalMinutes, ...rest } = draft
+  const reasons = keptReasons(steps)
   const prep = prepMinutes === undefined ? undefined : Math.round(prepMinutes)
   const cook = cookMinutes === undefined ? undefined : Math.round(cookMinutes)
   const total =
@@ -308,7 +313,7 @@ const assembled = (draft: Draft): Result.Result<RecipeContent, readonly Problem[
     }),
     steps: steps.map((written, stepIndex) => {
       const step = {
-        ...Struct.omit(written, ["minutes", "handsOn", "heat", "uses"]),
+        ...Struct.omit(written, ["minutes", "handsOn", "heat", "why", "uses"]),
         // A reference by position counts the uses as written, which may not all be kept.
         text: written.text.replace(
           /\{\{\s*(\d+)\s*(?=(?:\|[^{}]*)?\}\})/gu,
@@ -317,8 +322,10 @@ const assembled = (draft: Draft): Result.Result<RecipeContent, readonly Problem[
         )
       }
       const cooked = readHeat(written.heat)
+      const reason = reasons[stepIndex] ?? Option.none()
       return {
         ...step,
+        ...(Option.isSome(reason) ? { why: reason.value } : {}),
         ...(Option.isSome(cooked) ? { heat: cooked.value } : {}),
         ...(typeof written.handsOn === "boolean" ? { handsOn: written.handsOn } : {}),
         // A step takes at least a minute.

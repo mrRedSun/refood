@@ -1,3 +1,4 @@
+import { maxStepReasons } from "@refood/domain"
 import type { RecipeContent, Unit } from "@refood/domain"
 import { Button, IconButton, Plus, SegmentedControl, TextField, X } from "@refood/ui"
 import { Option } from "effect"
@@ -41,6 +42,10 @@ const problemText = (t: Dictionary, problem: DraftProblem): string => {
       return words.errorStep(problem.position)
     case "Timer":
       return words.errorTimer(problem.position)
+    case "Why":
+      return words.errorWhy(problem.position)
+    case "TooManyWhys":
+      return words.errorTooManyWhys(maxStepReasons)
   }
 }
 
@@ -198,6 +203,15 @@ export const RecipeEditor = ({ initial, saving, onSave }: RecipeEditorProps) => 
                 value={step.text}
                 onChange={(event) => {
                   set({ text: event.target.value })
+                }}
+              />
+              <TextField
+                labelVisible={false}
+                label={words.why(position)}
+                placeholder={words.why(position)}
+                value={step.why}
+                onValueChange={(why) => {
+                  set({ why })
                 }}
               />
               <div className="flex items-center gap-2">

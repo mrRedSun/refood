@@ -45,7 +45,7 @@ const Offer = ({ cooking }: { readonly cooking: CookingControls }) => {
     if (outcome._tag === "Ok") {
       // The notice outlives this screen, so its Undo is there on the one that follows.
       changed(words.takenOut, outcome.value.checkpointId, () => undefined)
-      cooking.onExit()
+      cooking.end()
       return
     }
     const stale =
@@ -69,7 +69,7 @@ const Offer = ({ cooking }: { readonly cooking: CookingControls }) => {
     </Button>
   )
   const skip = (
-    <Button variant="ghost" size="lg" fullWidth={!desktop} onClick={cooking.onExit}>
+    <Button variant="ghost" size="lg" fullWidth={!desktop} onClick={cooking.end}>
       {words.skip}
     </Button>
   )

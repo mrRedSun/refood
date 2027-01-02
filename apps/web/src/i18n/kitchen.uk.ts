@@ -168,6 +168,7 @@ export const kitchenUk: KitchenStrings = {
     more: "Більше",
     gone: "Цієї пропозиції вже немає в чаті.",
     doneWhen: "Готовність:",
+    why: "Чому:",
     amountsInText: (servings) =>
       `Кількості біля кожного кроку перераховано на вибрані порції. Числа в тексті кроків розраховані на ${servings}.`,
     addToPlan: "Додати в план",
@@ -207,6 +208,7 @@ export const kitchenUk: KitchenStrings = {
     steps: "Приготування",
     step: (position) => `Крок ${String(position)}`,
     timer: (position) => `Таймер для кроку ${String(position)}, хвилини`,
+    why: (position) => `Чому так, крок ${String(position)} (необов’язково)`,
     addStep: "Додати крок",
     removeStep: (position) => `Прибрати крок ${String(position)}`,
     save: "Зберегти рецепт",
@@ -216,6 +218,8 @@ export const kitchenUk: KitchenStrings = {
     errorAmount: (position) => `Для інгредієнта ${String(position)} вкажіть і число, і одиницю або не вказуйте нічого.`,
     errorStep: (position) => `Напишіть крок ${String(position)} або приберіть його.`,
     errorTimer: (position) => `Вкажіть таймер кроку ${String(position)} цілими хвилинами.`,
+    errorWhy: (position) => `Скоротіть пояснення до кроку ${String(position)} до 200 символів.`,
+    errorTooManyWhys: (most) => `Пояснення можна лишити щонайбільше в ${String(most)} кроках. Приберіть одне.`,
     discardAndReload: "Відкинути мої зміни й завантажити свіжу версію"
   },
   importing: {
@@ -313,6 +317,7 @@ export const kitchenUk: KitchenStrings = {
     asWritten: (words) => `у джерелі: ${words}`,
     uses: (list) => `для цього кроку: ${list}`,
     doneWhen: (sign) => `готовність: ${sign}`,
+    why: (reason) => `чому: ${reason}`,
     hob: {
       low: "малий вогонь",
       mediumLow: "помірно малий вогонь",
@@ -335,7 +340,30 @@ export const kitchenUk: KitchenStrings = {
     date: (date) => formatDateTime("uk", date)
   },
   cooking: {
-    exit: "Припинити готування",
+    fold: "Згорнути",
+    end: "Завершити готування",
+    endShort: "Завершити",
+    endTitle: "Завершити готування?",
+    endText: "Таймери зупиняться, а місце, де ви зупинилися, не збережеться.",
+    endKeep: "Готувати далі",
+    back: "Назад",
+    busyTitle: (title) => `Ви ще готуєте «${title}»`,
+    busyHint: (step, total) =>
+      `Зараз крок ${String(step)} з ${String(total)}. Якщо готувати цей рецепт, попередній завершиться, а його таймери зупиняться.`,
+    busyBack: "Повернутися до нього",
+    busyEnd: "Завершити й готувати це",
+    resume: "Продовжити",
+    startOver: "Спочатку",
+    liveOpen: "Повернутися до готування",
+    liveEnded: (step) => `Час вийшов · крок ${String(step)}`,
+    livePaused: "На паузі",
+    liveMore: (count) =>
+      countOf("uk", count, {
+        one: "інший таймер",
+        few: "інші таймери",
+        many: "інших таймерів",
+        other: "іншого таймера"
+      }),
     stepOf: (step, total) => `Крок ${String(step)} з ${String(total)}`,
     previous: "Попередній крок",
     next: "Наступний крок",

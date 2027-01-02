@@ -1,6 +1,6 @@
 # Testing
 
-`pnpm check` is the one gate: format, workspace layout, lint, typecheck and every test. CI runs it with a Postgres 16 service, so the tests below that need a database always run there.
+`pnpm check` is the one gate: format, workspace layout, lint, typecheck and every test. CI runs the same parts at once, in separate jobs: lint, the static checks, and the tests in two shards (`vitest run --shard=N/2`), each shard with a Postgres 16 service, so the tests below that need a database always run there. A last job named `pnpm check` passes only when all of them do, and `pnpm check:workspace` fails if a part of the `check` script is missing from the workflow.
 
 ## Tests that need Postgres
 

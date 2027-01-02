@@ -158,6 +158,7 @@ export interface KitchenStrings {
     readonly more: string
     readonly gone: string
     readonly doneWhen: string
+    readonly why: string
     readonly amountsInText: (servings: string) => string
     readonly addToPlan: string
     readonly planTitle: (title: string) => string
@@ -196,6 +197,7 @@ export interface KitchenStrings {
     readonly steps: string
     readonly step: (position: number) => string
     readonly timer: (position: number) => string
+    readonly why: (position: number) => string
     readonly addStep: string
     readonly removeStep: (position: number) => string
     readonly save: string
@@ -205,6 +207,8 @@ export interface KitchenStrings {
     readonly errorAmount: (position: number) => string
     readonly errorStep: (position: number) => string
     readonly errorTimer: (position: number) => string
+    readonly errorWhy: (position: number) => string
+    readonly errorTooManyWhys: (most: number) => string
     readonly discardAndReload: string
   }
   readonly importing: {
@@ -281,6 +285,7 @@ export interface KitchenStrings {
     readonly asWritten: (words: string) => string
     readonly uses: (list: string) => string
     readonly doneWhen: (sign: string) => string
+    readonly why: (reason: string) => string
     readonly hob: Readonly<Record<Extract<Heat, { readonly _tag: "Hob" }>["level"], string>>
     readonly oven: (celsius: number) => string
     readonly details: Readonly<Record<RecipeDetail, string>>
@@ -290,7 +295,28 @@ export interface KitchenStrings {
     readonly date: (date: Date) => string
   }
   readonly cooking: {
-    readonly exit: string
+    /** Leaves the screen while the cooking goes on. */
+    readonly fold: string
+    readonly end: string
+    /** What the button says where room is short; `end` is still its name. */
+    readonly endShort: string
+    readonly endTitle: string
+    readonly endText: string
+    readonly endKeep: string
+    readonly back: string
+    /** Another Recipe is still being cooked. */
+    readonly busyTitle: (title: string) => string
+    readonly busyHint: (step: number, total: number) => string
+    readonly busyBack: string
+    readonly busyEnd: string
+    readonly resume: string
+    readonly startOver: string
+    /** What a press on the pill does. */
+    readonly liveOpen: string
+    readonly liveEnded: (step: number) => string
+    readonly livePaused: string
+    /** How many other timers there are. */
+    readonly liveMore: (count: number) => string
     readonly stepOf: (step: number, total: number) => string
     readonly previous: string
     readonly next: string

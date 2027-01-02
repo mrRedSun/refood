@@ -170,6 +170,7 @@ describe("the manual editor", () => {
         text: "Cook it all.",
         timerSeconds: Option.some(1200),
         doneWhen: "Tender.",
+        why: "Slow heat keeps the colour.",
         handsOn: false,
         heat: { _tag: "Hob", level: "low" },
         uses: [
@@ -182,6 +183,18 @@ describe("the manual editor", () => {
 
   it("keeps everything it has no field for", () => {
     expect(parseDraft(draftOf(detailed))).toEqual({ _tag: "Valid", content: detailed })
+  })
+
+  it("lets a Member reword or empty a step's why, and refuses a fourth", () => {
+    const edited = draftOf(detailed)
+    const withWhys = (whys: readonly string[]) =>
+      parseDraft({ ...edited, steps: whys.flatMap((why) => edited.steps.map((step) => ({ ...step, why }))) })
+    const reworded = withWhys([" Colour stays. ", ""])
+    expect(reworded._tag === "Valid" ? reworded.content.steps.map((step) => step.why) : reworded).toEqual([
+      "Colour stays.",
+      undefined
+    ])
+    expect(withWhys(["a", "b", "c", "d"])).toEqual({ _tag: "Invalid", problem: { _tag: "TooManyWhys" } })
   })
 
   it("moves a step's uses with their ingredient lines, and drops what a retyped amount made stale", () => {

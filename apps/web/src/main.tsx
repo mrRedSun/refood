@@ -10,6 +10,7 @@ import { ChefApi } from "./features/cooking/api/ChefApi.ts"
 import { createInstallStore } from "./features/install/store.ts"
 import { buildOf } from "./features/whatsNew/build.ts"
 import { RecipeApi } from "./features/recipes/api/RecipeApi.ts"
+import { startOfflineWorker } from "./offline/register.ts"
 import { applyTheme, localPreferenceStore } from "./preferences/Preferences.tsx"
 import { parseStoredPreferences, resolveTheme } from "./preferences/preferences.ts"
 import "./styles.css"
@@ -49,6 +50,9 @@ if (root !== null) {
     </StrictMode>
   )
 }
+
+// Only a built app has a worker: the development server serves its modules fresh.
+if (import.meta.env.PROD) startOfflineWorker(window)
 
 window.addEventListener("pagehide", (event) => {
   if (!event.persisted) void runtime.dispose()
