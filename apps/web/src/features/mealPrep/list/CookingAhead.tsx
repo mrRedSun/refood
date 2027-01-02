@@ -197,7 +197,7 @@ export const CookingAheadSection = ({
   const count = words.aheadCount(ahead.underway, ahead.toGo)
   const rest = ahead.others.length + ahead.finished.length
   return (
-    <section aria-label={words.ahead} className={cx("flex flex-col gap-3", wide ? "px-5 py-3" : "px-4 py-4")}>
+    <section aria-label={words.ahead} className={cx("flex flex-col gap-3", wide ? "px-5" : "px-4 py-4")}>
       <h2 className="flex items-baseline justify-between gap-3">
         <span className="text-headline text-text">{words.ahead}</span>
         {count === "" ? null : <span className="text-footnote text-text-muted tabular-nums">{count}</span>}
