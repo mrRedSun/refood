@@ -94,6 +94,75 @@ describe("importing from chat", () => {
   })
 })
 
+describe("a replaced suggestion", () => {
+  const recipe = (title: string) => ({
+    _tag: "Suggestion",
+    content: {
+      title,
+      locale: "en",
+      servings: 2,
+      ingredients: [
+        { name: "Beetroot", amount: { quantity: 400, unit: "g" }, confidence: null, grams: null, nutrition: null }
+      ],
+      steps: [{ text: "Cook the beetroot until tender.", timerSeconds: 1200 }]
+    },
+    photo: null,
+    savedAs: null
+  })
+  const soup = ChatCardId.make("5b0e2c9a-4f1d-4f7a-8b2e-6c9d1a3e5f71")
+  const salad = ChatCardId.make("5b0e2c9a-4f1d-4f7a-8b2e-6c9d1a3e5f72")
+  const stew = ChatCardId.make("5b0e2c9a-4f1d-4f7a-8b2e-6c9d1a3e5f73")
+  const history = (saladSaved: boolean) => () =>
+    Effect.succeed(
+      [
+        {
+          author: "agent",
+          text: "Two ideas.",
+          cards: [
+            { id: soup, card: recipe("Beet soup") },
+            { id: salad, card: { ...recipe("Beet salad"), savedAs: saladSaved ? recipeIds.syrnyky : null } }
+          ]
+        },
+        { author: "member", text: "Swap both for something warmer", cards: [] },
+        {
+          author: "agent",
+          text: "A stew instead.",
+          cards: [{ id: stew, card: { ...recipe("Beet stew"), replaces: [soup, salad] } }]
+        }
+      ].map((message) =>
+        Schema.decodeUnknownSync(Schema.toCodecJson(ChatHistoryMessage))({
+          ...message,
+          at: "2026-12-30T10:00:00.000Z",
+          holdsImported: false,
+          photos: []
+        })
+      )
+    )
+
+  it("steps back to one quiet line after a reload, which opens it again", async () => {
+    renderApp(`/chat?thread=${planIds.thread}`, { api: fakeApi({ messages: history(false) }) })
+    const user = userEvent.setup()
+
+    expect(await screen.findByRole("heading", { name: "Beet stew" })).toBeDefined()
+    expect(screen.queryByRole("heading", { name: "Beet soup" })).toBeNull()
+    const line = screen.getByRole("button", { name: "Beet soup, replaced. Show it again" })
+    expect(line.textContent).toContain("Replaced")
+    expect(screen.getByRole("button", { name: "Beet salad, replaced. Show it again" })).toBeDefined()
+    await user.click(line)
+    expect(await screen.findByRole("heading", { name: "Beet soup" })).toBeDefined()
+    expect(screen.getAllByText("The chef suggested a newer version of this dish further down.")).toHaveLength(1)
+  })
+
+  it("stays as it is when it was saved, and says that a newer version exists", async () => {
+    renderApp(`/chat?thread=${planIds.thread}`, { api: fakeApi({ messages: history(true) }) })
+
+    expect(await screen.findByRole("heading", { name: "Beet salad" })).toBeDefined()
+    expect(screen.getByText("The chef suggested a newer version of this dish further down.")).toBeDefined()
+    expect(screen.getByRole("button", { name: "Beet soup, replaced. Show it again" })).toBeDefined()
+    expect(screen.queryByRole("button", { name: "Beet salad, replaced. Show it again" })).toBeNull()
+  })
+})
+
 describe("a suggested recipe", () => {
   const card = {
     _tag: "Suggestion",

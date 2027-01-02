@@ -365,6 +365,11 @@ export const en: Dictionary = {
   chatCards: {
     showAll: (count) => `Show all ${formatNumber("en", count)}`,
     showFewer: "Show fewer",
+    replaced: {
+      label: "Replaced",
+      show: (title) => `${title}, replaced. Show it again`,
+      newer: "The chef suggested a newer version of this dish further down."
+    },
     recipes: {
       title: (count) => (count === 0 ? "Recipes" : countOf("en", count, { one: "recipe", other: "recipes" })),
       empty: "No recipes to show."

@@ -303,6 +303,13 @@ export interface Dictionary {
   readonly chatCards: {
     readonly showAll: (count: number) => string
     readonly showFewer: string
+    /** A suggestion the chef replaced by a newer one. */
+    readonly replaced: {
+      readonly label: string
+      readonly show: (title: string) => string
+      /** Under a saved one, which stays as it is. */
+      readonly newer: string
+    }
     readonly recipes: { readonly title: (count: number) => string; readonly empty: string }
     readonly week: {
       readonly title: string
