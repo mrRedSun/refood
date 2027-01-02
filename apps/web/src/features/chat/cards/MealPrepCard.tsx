@@ -1,7 +1,8 @@
-import { mondayOf, type ToolCard } from "@refood/domain"
+import type { ToolCard } from "@refood/domain"
 import { Check, Icon } from "@refood/ui"
 import { useI18n } from "../../../i18n/I18n.tsx"
 import { useMinutesText } from "../../recipes/parts/Facts.tsx"
+import { mealPrepPath } from "../../mealPrep/paths.ts"
 import { shortDate } from "../../plan/format.ts"
 import { CardLink, CardSection } from "./Section.tsx"
 
@@ -12,13 +13,12 @@ export const MealPrepCard = ({ card }: { readonly card: Card }) => {
   const { t, locale } = useI18n()
   const minutes = useMinutesText()
   const words = t.chatCards.mealPrep
-  const first = card.dishes.flatMap(({ days }) => days).toSorted()[0] ?? card.cookOn
   const time = words.time(minutes(card.totalMinutes), minutes(card.handsOnMinutes))
   return (
     <CardSection
       title={card.title}
       summary={[card.archived ? words.archived : words.title, shortDate(locale, card.cookOn), time].join(" · ")}
-      action={<CardLink to="/plan" search={{ week: mondayOf(first) }} label={t.chatCards.week.open} />}
+      action={<CardLink to={mealPrepPath} params={{ mealPrepId: card.mealPrepId }} label={t.mealPrep.open} />}
     >
       <ul className="flex flex-col">
         {card.dishes.map((dish, index) => (

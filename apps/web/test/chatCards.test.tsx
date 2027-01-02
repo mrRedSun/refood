@@ -60,7 +60,7 @@ const listOf = (items: readonly unknown[], version = 1) =>
   })
 
 describe("the meal prep card", () => {
-  it("shows each dish with its days and place, and leads to the week of its first meal", async () => {
+  it("shows each dish with its days and place, and opens the meal prep itself", async () => {
     open([
       {
         _tag: "MealPrep",
@@ -82,7 +82,9 @@ describe("the meal prep card", () => {
     expect(stock?.textContent).toMatch(/Extra, for no planned meal.*Freezer/u)
     expect(stock?.textContent).not.toContain("Cooked")
     expect(prep.textContent).toContain("40 min of it hands-on")
-    expect(within(prep).getByRole("link").getAttribute("href")).toContain("2027-01-11")
+    expect(within(prep).getByRole("link", { name: "Open" }).getAttribute("href")).toBe(
+      `/plan/meal-preps/${planIds.plan}`
+    )
   })
 })
 
