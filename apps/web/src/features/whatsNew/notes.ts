@@ -25,6 +25,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "new",
+    "meals-cooked-ahead",
+    "Tell the chef what you've already cooked, prepped or frozen, and the shopping list stops asking for what you no longer need.",
+    "Розкажіть шефу, що ви вже приготували, підготували чи заморозили, і список покупок не проситиме зайвого."
+  ),
+  note(
+    "2027-01-02",
+    "new",
     "replaced-suggestions",
     "When the chef changes a dish you asked about, the old version folds into one line, so it's clear which suggestions count.",
     "Коли шеф змінює страву на ваше прохання, стара версія згортається в один рядок, і видно, які пропозиції актуальні."

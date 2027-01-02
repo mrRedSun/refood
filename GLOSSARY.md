@@ -38,6 +38,10 @@ _Avoid_: Inventory, stock, storage
 One food in the Pantry, with its place and how much there is.
 _Avoid_: Product, entry
 
+**Food made at home**:
+A PantryItem the Household cooked or prepared itself, with what is needed to use it weeks later: what it is, when it was made, its best-before date, how to use it and the Recipe it came from. In code, home-made.
+_Avoid_: Leftovers, preserve
+
 ### Recipes
 
 **Recipe**:
@@ -89,6 +93,22 @@ _Avoid_: Meal, entry
 **Eaters**:
 Who a MealSlot is for: everyone in the Household, including whoever joins later, or some of its Members.
 _Avoid_: Guests, diners
+
+**Meal state**:
+How far a MealSlot's food has come. **Uncooked**: nothing is done. **Prepped**: done in part, with finishing steps left. **Cooked**: only reheating is left.
+_Avoid_: Status, progress, ready
+
+**Finishing steps**:
+The short guide that completes a Prepped meal, written like a Recipe's steps.
+_Avoid_: Instructions, remaining recipe
+
+**Eaten**:
+Said of a MealSlot whose meal has been had. Separate from its Meal state.
+_Avoid_: Done, completed, finished
+
+**Reservation**:
+An amount of a PantryItem set aside for one MealSlot, which no other meal is offered. Eating the meal takes it out of the Pantry.
+_Avoid_: Allocation, hold, booking
 
 **ShoppingList**:
 The ingredients a Household needs to buy.
