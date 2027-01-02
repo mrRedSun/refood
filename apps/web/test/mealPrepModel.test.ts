@@ -1,5 +1,13 @@
-import { IsoDate, MealPrepRevisionId, MondayDate, PositiveQuantity, PrepEvent, type Unit } from "@refood/domain"
-import { DateTime, Option } from "effect"
+import {
+  IsoDate,
+  MealPrepRevisionId,
+  MondayDate,
+  PositiveQuantity,
+  PrepEvent,
+  PrepStep,
+  type Unit
+} from "@refood/domain"
+import { DateTime, Option, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { ahead, cookingNow, extended, ringing } from "../src/features/mealPrep/model/clocks.ts"
 import { encodeDevice, restoreDevice } from "../src/features/mealPrep/model/device.ts"
@@ -20,7 +28,7 @@ import {
   togglePlaced,
   type Placed
 } from "../src/features/mealPrep/model/storing.ts"
-import { wholeAmount } from "../src/features/mealPrep/model/uses.ts"
+import { resolveUse, sumAmounts } from "../src/features/mealPrep/model/uses.ts"
 import { standingOf, weekBand } from "../src/features/mealPrep/model/weekBand.ts"
 import {
   clock,
@@ -254,25 +262,198 @@ describe("a MealPrep at a glance", () => {
 })
 
 describe("how much of a food a step takes", () => {
-  const grams = (quantity: number, unit: Unit = "g") => ({ quantity: PositiveQuantity.make(quantity), unit })
-  it("adds up what the dishes take in one unit", () => {
-    const dishes = [
-      { dish: 0, amount: grams(0.1, "kg") },
-      { dish: 1, amount: grams(0.2, "kg") }
-    ]
-    expect(wholeAmount({ food: "Onion", dishes })).toEqual(Option.some({ quantity: 0.3, unit: "kg" }))
+  const amt = (quantity: number, unit: Unit = "g") => ({ quantity: PositiveQuantity.make(quantity), unit })
+  const step = Schema.decodeUnknownSync(PrepStep)
+
+  it("adds up amounts by unit in order of appearance, including mixed units", () => {
+    expect(sumAmounts([amt(0.1, "kg"), amt(0.2, "kg")])).toEqual([amt(0.3, "kg")])
+    expect(sumAmounts([amt(60, "g"), amt(0.5, "piece"), amt(40, "g")])).toEqual([amt(100, "g"), amt(0.5, "piece")])
   })
-  it("says none when a part is not known or counted otherwise", () => {
-    expect(wholeAmount({ food: "Salt", dishes: [{ dish: 0 }] })).toEqual(Option.none())
-    expect(wholeAmount({ food: "Salt", dishes: [{ dish: 0, amount: grams(1) }, { dish: 1 }] })).toEqual(Option.none())
-    expect(
-      wholeAmount({
-        food: "Onion",
-        dishes: [
-          { dish: 0, amount: grams(1) },
-          { dish: 1, amount: grams(1, "piece") }
+
+  it("resolves regular foods with amounts, mixed units, and missing amounts", () => {
+    const prep = step({
+      title: "Prep",
+      actions: [{ text: "Chop." }],
+      minutes: 10,
+      dishes: [0, 1],
+      uses: [
+        {
+          food: "Onion",
+          dishes: [
+            { dish: 0, amount: amt(60, "g") },
+            { dish: 1, amount: amt(0.5, "piece") }
+          ]
+        },
+        { food: "Salt", dishes: [{ dish: 0 }, { dish: 1 }] },
+        { food: "Pepper", dishes: [{ dish: 0, amount: amt(2, "g") }, { dish: 1 }] }
+      ]
+    })
+    const [onion, salt, pepper] = prep.uses ?? []
+    if (onion === undefined || salt === undefined || pepper === undefined) throw new Error("expected uses")
+    expect(resolveUse([prep], 0, onion)).toEqual({
+      total: { _tag: "Amounts", amounts: [amt(60, "g"), amt(0.5, "piece")], plusToTaste: false },
+      dishes: [
+        { dish: 0, amount: { _tag: "Amount", amount: amt(60, "g") } },
+        { dish: 1, amount: { _tag: "Amount", amount: amt(0.5, "piece") } }
+      ]
+    })
+    expect(resolveUse([prep], 0, salt)).toEqual({
+      total: { _tag: "ToTaste" },
+      dishes: [
+        { dish: 0, amount: { _tag: "ToTaste" } },
+        { dish: 1, amount: { _tag: "ToTaste" } }
+      ]
+    })
+    expect(resolveUse([prep], 0, pepper)).toEqual({
+      total: { _tag: "Amounts", amounts: [amt(2, "g")], plusToTaste: true },
+      dishes: [
+        { dish: 0, amount: { _tag: "Amount", amount: amt(2, "g") } },
+        { dish: 1, amount: { _tag: "ToTaste" } }
+      ]
+    })
+  })
+
+  it("resolves fromStep uses with own amounts, split earlier steps, and multi-step chains", () => {
+    const steps = [
+      step({
+        title: "Chop vegetables",
+        actions: [{ text: "Chop onion." }],
+        minutes: 10,
+        dishes: [0, 1],
+        uses: [
+          {
+            food: "Onion",
+            dishes: [
+              { dish: 0, amount: amt(60, "g") },
+              { dish: 1, amount: amt(140, "g") }
+            ]
+          }
+        ]
+      }),
+      step({
+        title: "Sweat onions",
+        actions: [{ text: "Sweat them." }],
+        minutes: 5,
+        dishes: [0, 1],
+        uses: [{ food: "Onion, finely chopped", fromStep: 0, dishes: [{ dish: 0 }, { dish: 1 }] }]
+      }),
+      step({
+        title: "Simmer chili",
+        actions: [{ text: "Add sweated onion." }],
+        minutes: 5,
+        dishes: [1],
+        uses: [{ food: "Chopped onion", fromStep: 1, dishes: [{ dish: 1 }] }]
+      })
+    ]
+    const [chopStep] = steps
+    if (chopStep === undefined) throw new Error("missing first step")
+    const explicitSteps = [
+      chopStep,
+      step({
+        title: "Explicit amount",
+        actions: [{ text: "Use explicit share." }],
+        minutes: 5,
+        dishes: [0],
+        uses: [{ food: "Onion", fromStep: 0, dishes: [{ dish: 0, amount: amt(45, "g") }] }]
+      })
+    ]
+    const useAt = (list: readonly PrepStep[], stepIdx: number, useIdx = 0) => {
+      const found = list[stepIdx]?.uses?.[useIdx]
+      if (found === undefined) throw new Error(`missing use at step ${String(stepIdx)}`)
+      return found
+    }
+    expect(resolveUse(steps, 1, useAt(steps, 1))).toEqual({
+      total: { _tag: "Amounts", amounts: [amt(200, "g")], plusToTaste: false },
+      dishes: [
+        { dish: 0, amount: { _tag: "Amount", amount: amt(60, "g") } },
+        { dish: 1, amount: { _tag: "Amount", amount: amt(140, "g") } }
+      ]
+    })
+    expect(resolveUse(steps, 2, useAt(steps, 2))).toEqual({
+      total: { _tag: "Amounts", amounts: [amt(140, "g")], plusToTaste: false },
+      dishes: [{ dish: 1, amount: { _tag: "Amount", amount: amt(140, "g") } }]
+    })
+    expect(resolveUse(explicitSteps, 1, useAt(explicitSteps, 1))).toEqual({
+      total: { _tag: "Amounts", amounts: [amt(45, "g")], plusToTaste: false },
+      dishes: [{ dish: 0, amount: { _tag: "Amount", amount: amt(45, "g") } }]
+    })
+  })
+
+  it("never presents an unsplit combined total as a dish's share, and handles sauces & cycles", () => {
+    const steps = [
+      step({
+        title: "Prep onion",
+        actions: [{ text: "Chop all onion." }],
+        minutes: 5,
+        dishes: [0, 1],
+        uses: [{ food: "Onion", dishes: [{ dish: 0, amount: amt(260, "g") }] }]
+      }),
+      step({
+        title: "Chili",
+        actions: [{ text: "Add onion." }],
+        minutes: 5,
+        dishes: [1],
+        uses: [{ food: "Onion", fromStep: 0, dishes: [{ dish: 1 }] }]
+      }),
+      step({
+        title: "Make sauce",
+        actions: [{ text: "Blend the sauce." }],
+        minutes: 5,
+        dishes: [0, 1],
+        uses: [{ food: "Tomatoes", dishes: [{ dish: 0, amount: amt(400, "g") }] }]
+      }),
+      step({
+        title: "Dress pasta",
+        actions: [{ text: "Add the sauce." }],
+        minutes: 5,
+        dishes: [0, 1],
+        uses: [
+          { food: "Tomato sauce", fromStep: 2, dishes: [{ dish: 0 }] },
+          { food: "Herb sauce", fromStep: 2, dishes: [{ dish: 0 }, { dish: 1 }] }
         ]
       })
-    ).toEqual(Option.none())
+    ]
+    const useAt = (list: readonly PrepStep[], stepIdx: number, useIdx = 0) => {
+      const found = list[stepIdx]?.uses?.[useIdx]
+      if (found === undefined) throw new Error(`missing use at step ${String(stepIdx)}`)
+      return found
+    }
+    expect(resolveUse(steps, 1, useAt(steps, 1))).toEqual({
+      total: { _tag: "InAll", amounts: [amt(260, "g")] },
+      dishes: [{ dish: 1, amount: { _tag: "ItsShare" } }]
+    })
+    expect(resolveUse(steps, 3, useAt(steps, 3, 0))).toEqual({
+      total: { _tag: "AllOfIt" },
+      dishes: [{ dish: 0, amount: { _tag: "AllOfIt" } }]
+    })
+    expect(resolveUse(steps, 3, useAt(steps, 3, 1))).toEqual({
+      total: { _tag: "AllOfIt" },
+      dishes: [
+        { dish: 0, amount: { _tag: "ItsShare" } },
+        { dish: 1, amount: { _tag: "ItsShare" } }
+      ]
+    })
+
+    // Guard against cyclic fromStep chains in legacy/corrupt data.
+    const cyclic = [
+      step({
+        title: "A",
+        actions: [{ text: "A" }],
+        minutes: 5,
+        dishes: [0],
+        uses: [{ food: "Onion", fromStep: 1, dishes: [{ dish: 0 }] }]
+      }),
+      step({
+        title: "B",
+        actions: [{ text: "B" }],
+        minutes: 5,
+        dishes: [0],
+        uses: [{ food: "Onion", fromStep: 0, dishes: [{ dish: 0 }] }]
+      })
+    ]
+    expect(resolveUse(cyclic, 0, useAt(cyclic, 0))).toEqual({
+      total: { _tag: "AllOfIt" },
+      dishes: [{ dish: 0, amount: { _tag: "AllOfIt" } }]
+    })
   })
 })
