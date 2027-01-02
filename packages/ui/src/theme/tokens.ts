@@ -103,7 +103,7 @@ const light: Theme = {
     text: "#16201a",
     "text-muted": "#4f5c55",
     border: "rgb(22 32 26 / 0.1)",
-    "border-strong": "#78867d",
+    "border-strong": "#748279",
     primary: "#16201a",
     "on-primary": "#f2f5f2",
     accent: "#1d6a45",
@@ -148,7 +148,7 @@ const dark: Theme = {
     text: "#ecf2ed",
     "text-muted": "#adb9b1",
     border: "rgb(255 255 255 / 0.1)",
-    "border-strong": "#76857b",
+    "border-strong": "#7d8c82",
     primary: "#ecf2ed",
     "on-primary": "#0f1411",
     accent: "#7fd0a0",
@@ -243,7 +243,7 @@ const pinkDark: Theme = {
     text: "#fcebf2",
     "text-muted": "#d3aec2",
     border: "rgb(255 210 232 / 0.12)",
-    "border-strong": "#a87694",
+    "border-strong": "#af7f9c",
     primary: "#ff9ec5",
     "on-primary": "#38091f",
     accent: "#ff9ec5",
@@ -348,6 +348,18 @@ export const glassPairs: readonly GlassPairs[] = [
  * They are the same in every theme: each carries white text, as a photo does.
  */
 export const dishColors = ["#7d1d3c", "#2c6a3f", "#8a4a10", "#1f5c6b", "#5b3a7e", "#99331f"] as const
+
+/**
+ * The colours of refood's logo, a bowl of borshch in half a beet on a dark tile. They are the same in
+ * every theme: the tile carries the mark, so it reads on any page.
+ */
+export const logoColors = {
+  tile: "#16201a",
+  bowl: "#c22f6d",
+  soup: "#e5487f",
+  cream: "#fffaf0",
+  leaf: "#7fd0a0"
+} as const
 
 /** What is laid over a photo, the same in every theme: the photo decides, not the page. */
 export const photoColors = {

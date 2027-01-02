@@ -68,6 +68,27 @@ The files beside it cover one feature each:
 
 Each of them also checks that a Member of another Household is refused.
 
+## The web app in a browser
+
+`apps/api/test/browser/` runs the built web app in Chromium with Playwright, against the api as the end-to-end suite assembles it (`startApp` with `served`): a new Postgres database, the test issuer and the scripted model, with the api serving `apps/web/dist` on `http://localhost` at a port per worker, where Chromium keeps the `Secure` session cookie. It lives beside the api's end-to-end support because a package imports another only by name, and its files end in `.browser.ts`, so Vitest leaves them to Playwright.
+
+Each flow checks the screen as it goes (`layout.ts`): the page is never wider than the screen, and the control about to be pressed is on top at its middle, not under a tab bar, a sheet or a notice. `layout.browser.ts` makes sure those checks fail on such a page. It checks layout and behaviour, not pictures.
+
+- `signIn.browser.ts`: signing in and starting a Household, at 390 and 1440 px, in English and Ukrainian.
+- `chat.browser.ts`: a turn that saves a Recipe, and its Undo.
+- `plan.browser.ts`: a dinner planned for a week and taken off again with Undo; the phone pass has reduced motion.
+- `importRecipe.browser.ts`: a Recipe imported from a link, to its page.
+- `cooking.browser.ts`: Cooking Mode with a timer that runs out on a fake clock, and a keyboard-only pass.
+- `tour.browser.ts`: every tab and a Recipe's page in all four themes and both languages, at both sizes.
+
+CI runs it in the "Browser tests" job, beside the others, and the `pnpm check` job waits for it. To run it locally, with `REFOOD_TEST_DATABASE_URL` set:
+
+```sh
+pnpm --filter @refood/api exec playwright install chromium
+pnpm --filter @refood/web build
+pnpm --filter @refood/api browser:test
+```
+
 ## The README demo
 
 `apps/web/test/demo/` is the web app over a fake server holding an invented Household: Marta and Taras, seven recipes, a planned week, a shopping list, a Pantry and a chat. `pnpm readme:assets` serves it with Vite and takes the README pictures in Chromium with Playwright, one per scene in `scenes.ts`, into `docs/images/`. It runs outside `pnpm check`, since it needs a browser; `apps/web/test/demo.test.tsx` runs inside it and checks that every scene still draws its page, so a change that breaks the demo fails the gate. [Developing refood](development.md#readme-pictures) says how to take the pictures again.

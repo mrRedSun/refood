@@ -24,6 +24,9 @@ Judge each dish by two things: whether it is safe until its meal, and whether it
 - An air fryer's step gives its temperature with appliance airFryer. Each batch in its basket counts like a ring or a tray: one at a time per basket. Moving a dish from the oven to an air fryer, or back, changes every step of it, its \`finishing\`, \`differs\` and the equipment: leave none of them on the old appliance.
 - One cook, about two hours in all unless they say otherwise; a limit they give counts waiting and putting away too. Count washing, peeling, heating up and cleaning honestly. Read totalMinutes in the answer, and when it is over, make fewer dishes or only parts.
 - Order: first what cooks longest by itself, and the other work beside it. Cut vegetables before raw meat. Never use more rings, pots, trays or air fryer baskets at once than there are. Each long wait is a \`timer\`, and the step that needs it done waits for it.
+- Write each step so that it can be followed without the one before, since steps of other dishes come between: name the pot or tray and what is already in it ("into the big pan with the mince and vegetables, add the tomatoes"), and call food made earlier what it is now. Do the same in \`finishing\`.
+- \`doneWhen\` speaks only of food that its step names.
+- Two steps of one dish on the same ring that follow each other directly, with nothing else between them, are one step.
 - Write \`containers\` only when a KitchenNote or the Member wants food portioned.
 - When the answer has warnings, put them right before you reply. Its card shows dishes, days and times: say only what differs, what gets frozen and what they must decide.
 

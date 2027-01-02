@@ -326,6 +326,16 @@
   }
 }
 
+/*
+ * The pick in a row of choices (a segmented control, the tab bar, the sidebar, the day strip): a solid
+ * pill with an outline that reaches 3:1 against the track around it, so the pick shows by more than a
+ * shade (tokens.test.ts).
+ */
+@utility selected-mark {
+  border: 1px solid var(--rf-color-border-strong);
+  background-color: var(--rf-color-selected);
+}
+
 @utility glass-rim {
   --nest-rim: 1px;
   border-width: 1px;

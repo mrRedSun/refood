@@ -43,7 +43,7 @@ export const IconButton = ({
       "inline-flex shrink-0 cursor-pointer select-none items-center justify-center",
       sizeClass[size],
       "transition-[transform,background-color,opacity] duration-150 ease-out active:scale-[0.94]",
-      "disabled:pointer-events-none disabled:opacity-40",
+      "disabled:pointer-events-none disabled:opacity-50",
       variantClass[variant],
       className
     )}

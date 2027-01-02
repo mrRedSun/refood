@@ -51,7 +51,7 @@ export const TextField = ({
           aria-invalid={error === undefined ? undefined : true}
           aria-describedby={describedBy.length > 0 ? describedBy : undefined}
           className={cx(
-            "h-12 w-full rounded-tall border border-border bg-surface px-4 text-body text-text placeholder:text-text-muted dense:h-9 dense:rounded-control dense:px-3 dense:text-callout",
+            "h-12 w-full rounded-tall border border-border-strong bg-surface px-4 text-body text-text placeholder:text-text-muted dense:h-9 dense:rounded-control dense:px-3 dense:text-callout",
             "outline-none ring-0 transition-shadow focus-visible:shadow-[0_0_0_2px_var(--rf-color-focus)]",
             leadingIcon !== undefined && "pl-10 dense:pl-10",
             error !== undefined && "shadow-[0_0_0_1.5px_var(--rf-color-danger)]"
@@ -94,7 +94,7 @@ export const TextArea = ({ label, value, onValueChange, className, rows = 3, ...
         onChange={(event) => {
           onValueChange(event.target.value)
         }}
-        className="field-sizing-content max-h-60 w-full resize-y rounded-tall border border-border bg-surface px-4 py-2.5 text-body text-text ring-0 outline-none transition-shadow focus-visible:shadow-[0_0_0_2px_var(--rf-color-focus)] dense:rounded-control dense:px-3 dense:py-2 dense:text-callout"
+        className="field-sizing-content max-h-60 w-full resize-y rounded-tall border border-border-strong bg-surface px-4 py-2.5 text-body text-text ring-0 outline-none transition-shadow focus-visible:shadow-[0_0_0_2px_var(--rf-color-focus)] dense:rounded-control dense:px-3 dense:py-2 dense:text-callout"
         {...rest}
       />
     </div>

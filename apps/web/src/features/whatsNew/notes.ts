@@ -25,6 +25,20 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "fixed",
+    "clearer-controls",
+    "Picked filters, choices, switches and fields are easier to see in every theme.",
+    "Вибрані фільтри, варіанти, перемикачі й поля тепер краще видно в кожній темі."
+  ),
+  note(
+    "2027-01-02",
+    "better",
+    "borshch-logo",
+    "refood has its own logo, a bowl of borshch. An installed app can take a few days to show it.",
+    "refood має власний логотип, тарілку борщу. Встановлений застосунок може показати його лише за кілька днів."
+  ),
+  note(
+    "2027-01-02",
+    "fixed",
     "air-fryer-steps",
     "Steps cooked in an air fryer now say air fryer and its temperature, not oven.",
     "Кроки в аерогрилі тепер показують аерогриль і його температуру, а не духовку."

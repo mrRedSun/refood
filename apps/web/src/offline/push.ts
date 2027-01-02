@@ -10,6 +10,7 @@ interface Shown {
     readonly body?: string
     readonly tag?: string
     readonly icon: string
+    readonly badge: string
     readonly data: { readonly path: string }
   }
 }
@@ -28,6 +29,8 @@ export interface PushWindow {
 }
 
 const icon = "/icon-192.png"
+/** The logo in one colour, which Android shows in the status bar; it keeps only the shape. */
+const badge = "/badge-96.png"
 
 const parsed = (text: string | undefined): unknown => {
   try {
@@ -60,9 +63,9 @@ export const notificationFor = (text: string | undefined): Shown => {
     "tag" in notice &&
     typeof notice.tag === "string"
   ) {
-    return { title: notice.title, options: { body: notice.body, tag: notice.tag, icon, data } }
+    return { title: notice.title, options: { body: notice.body, tag: notice.tag, icon, badge, data } }
   }
-  return { title: "refood", options: { icon, data } }
+  return { title: "refood", options: { icon, badge, data } }
 }
 
 export const showPush = (scope: PushScope, text: string | undefined): Promise<void> => {

@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { PushSubscriptionRepository, type SubscribedBrowser } from "@refood/db"
 import { MemberId } from "@refood/domain"
-import { Duration, Effect, Fiber, Layer, Option, Redacted } from "effect"
+import { Duration, Effect, Fiber, Latch, Layer, Option, Redacted } from "effect"
 import { TestClock } from "effect/testing"
 import { PushSender } from "../../src/push/PushSender.ts"
 import { ApiSettings } from "../../src/Settings.ts"
@@ -85,10 +85,20 @@ describe("sending notifications", () => {
 
   it.effect("gives up on a push service that never answers, after the others had theirs", () =>
     Effect.gen(function* () {
+      // Each message is encrypted and signed on real time, so the clock moves only once both requests
+      // have reached their push service; moving it sooner would time out "fine" as well.
+      const bothPosted = yield* Latch.make()
+      let posted = 0
       const { send, to } = setup([pushBrowser("hangs").subscription, pushBrowser("fine").subscription], (url) =>
-        url.endsWith("hangs") ? Effect.never : Effect.succeed(new Response(null, { status: 201 }))
+        Effect.suspend(() => {
+          posted += 1
+          return posted === 2 ? bothPosted.open : Effect.void
+        }).pipe(
+          Effect.andThen(url.endsWith("hangs") ? Effect.never : Effect.succeed(new Response(null, { status: 201 })))
+        )
       )
       const sending = yield* Effect.forkChild(send)
+      yield* bothPosted.await
       yield* TestClock.adjust("10 seconds")
       yield* Fiber.join(sending)
       assert.strictEqual(to("fine").length, 1)

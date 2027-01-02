@@ -1,4 +1,4 @@
-import { Avatar, Icon, IconButton, SquarePen, useSpring, type IconGlyph } from "@refood/ui"
+import { Avatar, Icon, IconButton, Logo, SquarePen, useSpring, type IconGlyph } from "@refood/ui"
 import { useNavigate } from "@tanstack/react-router"
 import { motion } from "motion/react"
 import type { ReactNode } from "react"
@@ -59,11 +59,9 @@ export const Sidebar = ({
   const { transition } = useSpring("snappy")
   return (
     <div data-sidebar="" className="z-10 flex w-16 shrink-0 flex-col gap-3 px-2 py-4 xl:w-58 xl:px-3.5">
-      <p className="px-2.5 text-center text-title text-text xl:text-left">
-        <span className="xl:hidden" aria-hidden="true">
-          {t.appName.slice(0, 1)}
-        </span>
-        <span className="hidden xl:inline">{t.appName}</span>
+      <p className="flex items-center justify-center gap-2.5 px-1 text-title text-text xl:justify-start xl:px-2.5">
+        <Logo className="size-9" />
+        <span className="sr-only xl:not-sr-only">{t.appName}</span>
       </p>
       <nav aria-label={t.tabBarLabel}>
         <ul className="flex flex-col gap-0.5">
@@ -84,7 +82,7 @@ export const Sidebar = ({
                     aria-hidden="true"
                     layoutId="sidebar-current"
                     transition={transition}
-                    className="absolute inset-0 rounded-md bg-selected shadow-floating"
+                    className="selected-mark absolute inset-0 rounded-md shadow-floating"
                   />
                 ) : null}
                 <span className="relative z-10 flex">

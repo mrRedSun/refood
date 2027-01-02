@@ -10,6 +10,7 @@ import {
   MealPrepSummary,
   MealPrepView,
   PlanChange,
+  strayDoneWhen,
   summarizeMealPrep,
   todayAt,
   viewMealPrep
@@ -36,10 +37,14 @@ const viewNow = ({ meals, prep }: PrepWithMeals) =>
 const readOut = (preps: readonly PrepWithMeals[]): typeof trusted =>
   preps.some(({ prep }) => prep.origin === "outside") ? untrusted : trusted
 
-/** What the Member should hear of: food that would spoil first, and meals that come before the cooking. */
+/**
+ * What the Member should hear of: food that would spoil first, and meals that come before the
+ * cooking. What the chef should put right: a sign of being done that speaks of food its step leaves
+ * unnamed.
+ */
 const warningsOf = (context: CallContext, { mealPrep, storage }: MealPrepView) => {
   const foodName = ({ dish, food }: FoodStorage) => mealPrep.content.dishes[dish]?.foods[food]?.name ?? ""
-  return storage.flatMap((entry) => [
+  const kept = storage.flatMap((entry) => [
     ...(entry.tooLateFor.length === 0
       ? []
       : [
@@ -55,6 +60,13 @@ const warningsOf = (context: CallContext, { mealPrep, storage }: MealPrepView) =
       ? []
       : [{ warning: "is cooked after these meals", food: foodName(entry), slotIds: entry.missed }])
   ])
+  const worded = strayDoneWhen(mealPrep.content).map(({ step, foods }) => ({
+    warning:
+      "doneWhen names food this step does not: name the pot and what is in it in the step, or speak of this step's food only",
+    step,
+    foods
+  }))
+  return [...kept, ...worded]
 }
 
 /** What a write answers: what follows from it, since the writer knows what it wrote. */

@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node src/main.ts"
+    "start": "node src/main.ts",
+    "browser:test": "playwright test --config test/browser/playwright.config.ts"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "@effect/sql-pg": "catalog:",
+    "@playwright/test": "1.66.1",
     "sharp": "0.35.6"
   }
 }

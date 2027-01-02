@@ -1,4 +1,4 @@
-# refood
+# <img src="apps/web/public/icon.svg" alt="" width="40" height="40" align="top"> refood
 
 **Your household's meal planner, recipe book and shopping list, with a chef you can talk to.** In English and Ukrainian.
 
