@@ -4,9 +4,10 @@ import {
   ChefModelRepository,
   FoodCorrectionStore,
   FoodEstimateStore,
-  PhotoLookupStore
+  PhotoLookupStore,
+  PushSubscriptionRepository
 } from "@refood/db"
-import { DishPhotos, KnownFoods, ProductMatcher, referenceFoods } from "@refood/domain"
+import { DishPhotos, KnownFoods, ProductMatcher, PushAvailability, referenceFoods } from "@refood/domain"
 import { GuardedFetch, PhotoSearch } from "@refood/importer"
 import { HouseholdData, PlanningAccess } from "@refood/mcp-server"
 import type { SilpoClient } from "@refood/silpo"
@@ -23,6 +24,8 @@ import { RecipeTranslations } from "../../src/RecipeTranslations.ts"
 import { TranslationLimiter } from "../../src/TranslationLimiter.ts"
 import { OidcClient } from "../../src/oidc/OidcClient.ts"
 import { ApiSettings, type ApiSettingsShape, type LegalSettings } from "../../src/Settings.ts"
+import { AnswersSeen } from "../../src/push/AnswersSeen.ts"
+import { PushSender } from "../../src/push/PushSender.ts"
 import { SilpoDisabled } from "../../src/Silpo.ts"
 import type { SilpoAccounts } from "../../src/SilpoAccounts.ts"
 import { fakeFetcher, fakeMcpRepository, type TestDocument } from "./FakeMcp.ts"
@@ -56,7 +59,8 @@ export const testSettings = (issuer: string): ApiSettingsShape => ({
   legal: {
     operatorName: "refood host",
     contactEmail: Option.none()
-  }
+  },
+  pushPrivateKey: Option.none()
 })
 
 /** An OIDC client that is never reached: endpoint tests start with a session. */
@@ -68,7 +72,7 @@ export const UnusedOidc = Layer.succeed(
   })
 )
 
-const captureLogs = (lines: string[]) =>
+export const captureLogs = (lines: string[]) =>
   Logger.layer([
     Logger.make((options) => {
       lines.push(Logger.formatJson.log(options))
@@ -183,6 +187,18 @@ export const UnusedChefModel = Layer.mergeAll(
   })
 )
 
+/** Notifications as without a key: off. `e2e/push.test.ts` runs them against Postgres. */
+export const UnusedPush = Layer.mergeAll(
+  AnswersSeen.layer,
+  Layer.succeed(PushSender, { availability: PushAvailability.cases.Off.make({}), send: () => Effect.void }),
+  Layer.succeed(PushSubscriptionRepository, {
+    put: () => Effect.die("Notifications are not part of this test"),
+    remove: () => Effect.die("Notifications are not part of this test"),
+    removeEndpoint: () => Effect.die("Notifications are not part of this test"),
+    of: () => Effect.succeed([])
+  })
+)
+
 export const UnusedPlanning = Layer.mergeAll(
   Layer.succeed(
     PlanningAccess,
@@ -224,7 +240,8 @@ const testServices = (
     Faults.layer,
     Layer.succeed(Probes, []),
     UnusedFoods,
-    UnusedChefModel
+    UnusedChefModel,
+    UnusedPush
   )
   return Layer.provideMerge(TestTools, services)
 }

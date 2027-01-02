@@ -22,7 +22,11 @@ export const ukrainian: Readonly<Record<string, string>> = {
   "Grate it and add the dill.": "Натерти його й додати кріп."
 }
 
-const settingsFor = (issuer: string, mediaRoot: string): ApiSettingsShape => ({
+const settingsFor = (
+  issuer: string,
+  mediaRoot: string,
+  pushPrivateKey: Option.Option<Redacted.Redacted>
+): ApiSettingsShape => ({
   origin: appOrigin,
   port: 0,
   host: "127.0.0.1",
@@ -47,7 +51,8 @@ const settingsFor = (issuer: string, mediaRoot: string): ApiSettingsShape => ({
   legal: {
     operatorName: "refood host",
     contactEmail: Option.none()
-  }
+  },
+  pushPrivateKey
 })
 
 export interface AppOptions {
@@ -59,11 +64,21 @@ export interface AppOptions {
   readonly config?: Readonly<Record<string, string>>
   /** Silpo's authorization server; without one, asking Silpo anything is a defect. */
   readonly silpoHttp?: Layer.Layer<HttpClient.HttpClient>
+  /** The key and the push services; without them the app sends no notifications. */
+  readonly push?: { readonly privateKey: string; readonly http: Layer.Layer<HttpClient.HttpClient> }
 }
 
 const NoSilpo = Layer.succeed(
   HttpClient.HttpClient,
   HttpClient.make(() => Effect.die(new Error("Silpo is not part of this suite")))
+)
+
+/** Shorter than in production, so a suite that waits for silence does not wait long. */
+export const seenWithin = Duration.seconds(1)
+
+const NoPush = Layer.succeed(
+  HttpClient.HttpClient,
+  HttpClient.make(() => Effect.die(new Error("Push services are not part of this suite")))
 )
 
 /** The model and sign-in providers answer every health probe. */
@@ -82,7 +97,7 @@ const NoPhotoSources = Layer.succeed(
  * The api as `makeServer` composes it for main.ts, on an ephemeral port: Postgres in a new
  * database that the app migrates as it starts, OIDC against the in-process test issuer, and the
  * scripted model in place of the provider. Only the settings, the model and the ways out to the
- * internet (the fetcher, Silpo's HTTP client and the photo sources) differ from production; the rest of the configuration comes from a provider that holds just what it needs,
+ * internet (the fetcher, Silpo's HTTP client, the photo sources and the push services) differ from production; the rest of the configuration comes from a provider that holds just what it needs,
  * so nothing from the developer's environment leaks in. The server stops, gracefully, when the
  * scope closes, and the database is dropped after it.
  */
@@ -94,12 +109,21 @@ export const startApp = Effect.fnUntraced(function* (options: AppOptions = {}) {
     fs.makeTempDirectoryScoped({ prefix: "refood-e2e-media-" })
   ).pipe(Effect.provide(NodeFileSystem.layer))
   const server = makeServer({
-    settings: Layer.succeed(ApiSettings, settingsFor(issuer.issuer(), mediaRoot)),
+    settings: Layer.succeed(
+      ApiSettings,
+      settingsFor(
+        issuer.issuer(),
+        mediaRoot,
+        Option.map(Option.fromUndefinedOr(options.push), ({ privateKey }) => Redacted.make(privateKey))
+      )
+    ),
     model: model.layer,
     fetcher: fakeFetcher(options.documents ?? new Map()),
     silpoHttp: options.silpoHttp ?? NoSilpo,
     photoHttp: NoPhotoSources,
-    probeHttp: AnsweredProbes
+    probeHttp: AnsweredProbes,
+    pushHttp: options.push?.http ?? NoPush,
+    seenWithin
   }).pipe(
     Layer.provide(
       ConfigProvider.layer(

@@ -31,11 +31,12 @@ export const PushSubscription = Schema.Struct({
 export type PushSubscription = typeof PushSubscription.Type
 
 /** One notification, already in the words of the browser it goes to. Opening it opens `path`. */
-export interface PushNotice {
-  readonly title: string
-  readonly body: string
+export const PushNotice = Schema.Struct({
+  title: Schema.String,
+  body: Schema.String,
   /** A page of the web app, such as `/chat?thread=…`. */
-  readonly path: string
+  path: Schema.String,
   /** A later notice with the same tag takes the place of this one. */
-  readonly tag: string
-}
+  tag: Schema.String
+})
+export type PushNotice = typeof PushNotice.Type

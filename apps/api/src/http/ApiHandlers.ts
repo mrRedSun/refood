@@ -37,6 +37,7 @@ import { householdScope } from "./HouseholdScope.ts"
 import { ImportHandlers } from "./ImportHandlers.ts"
 import { MediaHandlers } from "./MediaHandlers.ts"
 import { PlanningHandlers } from "./PlanningHandlers.ts"
+import { PushHandlers } from "./PushHandlers.ts"
 import { RecipeHandlers } from "./RecipeHandlers.ts"
 import { SilpoHandlers } from "./SilpoHandlers.ts"
 import { clearCookie, readCookie, sessionCookieName } from "./Cookies.ts"
@@ -279,7 +280,8 @@ export const ApiRoutes = HttpApiBuilder.layer(RefoodApi).pipe(
     SilpoHandlers,
     WhatsNewHandlers,
     FoodHandlers,
-    ChefModelHandlers
+    ChefModelHandlers,
+    PushHandlers
   ]),
   Layer.provide(SessionAuthLive)
 )
