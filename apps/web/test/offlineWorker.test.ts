@@ -11,13 +11,17 @@ type Network = (request: Request) => Promise<Response>
 
 const offline: Network = () => Promise.reject(new TypeError("Failed to fetch"))
 
+let installs = 0
+const now = () => (installs += 1)
+
 const envWith = (network: { current: Network }, caches = memoryCaches()) => {
   const env: WorkerEnv = {
     caches,
     fetch: (request) => network.current(request),
     origin,
     // A weak signal is a network slower than the patience; tests decide by never answering.
-    wait: () => new Promise<void>((resolve) => setTimeout(resolve, 5))
+    wait: () => new Promise<void>((resolve) => setTimeout(resolve, 5)),
+    now: () => now()
   }
   return { env, caches }
 }
@@ -127,12 +131,21 @@ describe("the service worker", () => {
     expect(await (await answer(env, navigation("/plan"))).text()).toBe("file /index.html")
   })
 
-  it("drops earlier releases once it is in charge", async () => {
-    const { env, caches } = await installed()
-    await caches.open(shellCacheName("v1"))
+  it("drops earlier releases once it is in charge, but the newest, for a page still open on it", async () => {
+    const network = {
+      current: (request: Request) => Promise.resolve(new Response(`file ${new URL(request.url).pathname}`))
+    }
+    const { env, caches } = envWith(network)
+    await install(env, { ...release, version: "v0" })
+    await install(env, { version: "v1", files: ["/assets/index-old.js"] })
+    await install(env, release)
     await caches.open(dataCacheName("lists"))
     await activate(env, release)
-    expect(caches.names().toSorted()).toEqual([dataCacheName("lists"), shellCacheName("v2")].toSorted())
+    expect(caches.names().toSorted()).toEqual(
+      [dataCacheName("lists"), shellCacheName("v1"), shellCacheName("v2")].toSorted()
+    )
+    network.current = offline
+    expect(await (await answer(env, get("/assets/index-old.js"))).text()).toBe("file /assets/index-old.js")
   })
 
   it("answers a read from the network, and with what was kept once offline", async () => {
@@ -157,6 +170,16 @@ describe("the service worker", () => {
     expect((await answer(env, get("/api/shopping-lists/current"))).status).toBe(404)
     network.current = offline
     expect((await answer(env, get("/api/shopping-lists/current"))).type).toBe("error")
+  })
+
+  it("forgets what an earlier session read when a new one starts", async () => {
+    const { env, caches, network } = await installed()
+    network.current = () => Promise.resolve(json({ id: "list" }))
+    // A read that answered after signing out had removed everything.
+    await answer(env, get("/api/shopping-lists/current"))
+    network.current = () => Promise.resolve(json({ id: "oleh" }))
+    await answer(env, get("/api/auth/me"))
+    expect(caches.names()).not.toContain(dataCacheName("lists"))
   })
 
   it("forgets every read when the session ends, or another Member signs in", async () => {

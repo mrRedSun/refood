@@ -36,6 +36,7 @@ if (isWorkerScope(scope)) {
     caches,
     fetch: (request: Request) => fetch(request),
     origin: location.origin,
+    now: Date.now,
     wait: (ms: number) =>
       new Promise<void>((resolve) => {
         setTimeout(resolve, ms)

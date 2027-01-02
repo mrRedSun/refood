@@ -11,7 +11,7 @@ export type { ListWrite } from "./ShoppingListStore.tsx"
 export const useShoppingList = () => {
   const { t } = useI18n()
   const { notify } = useNotices()
-  const { write: send, refresh, hold, release, parking, park, pending, saving } = useShoppingStore()
+  const { write: send, refresh, hold, release, parking, park, sendWaiting, pending, saving } = useShoppingStore()
 
   const refused = useCallback(
     (error: string | undefined) => {
@@ -44,6 +44,8 @@ export const useShoppingList = () => {
       // Behind ticks that are already waiting, so they reach the api in the order they were made.
       if (parking()) {
         park(itemId, checked)
+        // The api may be back without the browser saying so, as after a restart.
+        if (navigator.onLine) sendWaiting()
         return
       }
       void send((api, current) => api.patchItem(current.id, itemId, { version: current.version, checked })).then(
@@ -58,7 +60,7 @@ export const useShoppingList = () => {
         }
       )
     },
-    [send, refused, hold, release, parking, park]
+    [send, refused, hold, release, parking, park, sendWaiting]
   )
 
   /** Takes a line's hint: the item it names is this food, so the line is ticked. */

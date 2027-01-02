@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { AgentCheckpointId, ShoppingListId, ShoppingListItemId } from "@refood/domain"
+import { AgentCheckpointId, MemberId, ShoppingListId, ShoppingListItemId } from "@refood/domain"
 import { act, screen, waitFor } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Effect, Option } from "effect"
@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest"
 import { ApiUnavailable, type WebApiShape } from "../src/api/WebApi.ts"
 import { localTickStore, park, parkedTicksKey } from "../src/features/plan/offlineTicks.ts"
 import { dataCacheName, shellCacheName } from "../src/offline/policy.ts"
+import { marta } from "./fixtures.ts"
 import { fakeApi, renderApp } from "./harness.tsx"
 import { memoryCaches } from "./memoryCaches.ts"
 import { planIds, shoppingList } from "./planFixtures.ts"
@@ -90,7 +91,12 @@ describe("ticking the list offline", () => {
 
   it("shows ticks kept from before a reload, and sends them once the list can be read", async () => {
     localTickStore(() => window.localStorage).write(
-      park(undefined, ShoppingListId.make(planIds.list), ShoppingListItemId.make(planIds.milk), true)
+      park(
+        undefined,
+        { memberId: marta.id, listId: ShoppingListId.make(planIds.list) },
+        ShoppingListItemId.make(planIds.milk),
+        true
+      )
     )
     const { state, patchItem, api } = shop()
     state.connected = false
@@ -108,11 +114,29 @@ describe("ticking the list offline", () => {
     expect(window.localStorage.getItem(parkedTicksKey)).toBeNull()
   })
 
+  it("never sends another Member's ticks left on the device", async () => {
+    localTickStore(() => window.localStorage).write(
+      park(
+        undefined,
+        { memberId: MemberId.make("0d2f4b6a-8c1e-4d3f-9a5b-7c9e1a3b5d7f"), listId: ShoppingListId.make(planIds.list) },
+        ShoppingListItemId.make(planIds.milk),
+        true
+      )
+    )
+    const { patchItem, api } = shop()
+    renderApp(path, { api })
+    expect((await milk()).checked).toBe(false)
+    await waitFor(() => {
+      expect(window.localStorage.getItem(parkedTicksKey)).toBeNull()
+    })
+    expect(patchItem).not.toHaveBeenCalled()
+  })
+
   it("says so when the list was replaced before the ticks could go", async () => {
     localTickStore(() => window.localStorage).write(
       park(
         undefined,
-        ShoppingListId.make("9c1e3a5b-7d8f-4b2c-8d6e-8f0a2b4c6d7e"),
+        { memberId: marta.id, listId: ShoppingListId.make("9c1e3a5b-7d8f-4b2c-8d6e-8f0a2b4c6d7e") },
         ShoppingListItemId.make(planIds.milk),
         true
       )
@@ -133,7 +157,12 @@ describe("signing out", () => {
     await caches.open(shellCacheName("v1"))
     Object.defineProperty(window, "caches", { value: caches, configurable: true })
     localTickStore(() => window.localStorage).write(
-      park(undefined, ShoppingListId.make(planIds.list), ShoppingListItemId.make(planIds.milk), true)
+      park(
+        undefined,
+        { memberId: marta.id, listId: ShoppingListId.make(planIds.list) },
+        ShoppingListItemId.make(planIds.milk),
+        true
+      )
     )
     window.localStorage.setItem("refood.cooking.some-recipe", "{}")
     window.localStorage.setItem("refood.preferences", '{"theme":"dark"}')

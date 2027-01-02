@@ -14,7 +14,16 @@ import {
 import { loading, outcomeOf, remoteReducer, type Remote, type UnexpectedFailure } from "../../api/remote.ts"
 import { useRun } from "../../api/Run.tsx"
 import { calls, withApi, type WebApiShape } from "../../api/WebApi.ts"
-import { localTickStore, park as parkTick, sendParked, withoutSent, type TickStore } from "./offlineTicks.ts"
+import { useMember } from "../../session/Session.tsx"
+import {
+  localTickStore,
+  park as parkTick,
+  sameList,
+  sendParked,
+  withoutSent,
+  type ParkedTicks,
+  type TickStore
+} from "./offlineTicks.ts"
 import type { PendingTicks } from "./shopping.ts"
 
 export type ListWrite = (
@@ -49,6 +58,8 @@ export interface ShoppingListStore {
   readonly parking: () => boolean
   /** Keeps a tick the api could not be reached for, held on screen, to send once it can. */
   readonly park: (itemId: ShoppingListItemId, checked: boolean) => void
+  /** Sends the ticks waiting, if any and none are on their way already. */
+  readonly sendWaiting: () => void
   /** Counts the times ticks made offline had to be given up, for the one notice that says so. */
   readonly lostTicks: number
 }
@@ -71,7 +82,11 @@ export const ShoppingListProvider = ({
   const run = useRun()
   const [state, dispatch] = useReducer(remoteReducer<Option.Option<ShoppingList>, ReadError>, loading)
   // Ticks kept from before a reload show as made, until they are sent.
-  const [pending, setPending] = useState<PendingTicks>(() => new Map(ticks.read()?.ticks))
+  const memberId = useMember()?.id
+  const [pending, setPending] = useState<PendingTicks>(() => {
+    const parked = ticks.read()
+    return new Map(parked?.memberId === memberId ? parked?.ticks : undefined)
+  })
   const [lostTicks, setLostTicks] = useState(0)
   const replaying = useRef(false)
   const [saving, setSaving] = useState(0)
@@ -149,16 +164,13 @@ export const ShoppingListProvider = ({
     })
   }, [])
 
-  const parking = useCallback(() => ticks.read() !== undefined, [ticks])
+  // Ticks kept on the device are this Member's own, or none at all.
+  const mine = useCallback(() => {
+    const parked = ticks.read()
+    return parked !== undefined && parked.memberId === memberId ? parked : undefined
+  }, [ticks, memberId])
 
-  const park = useCallback(
-    (itemId: ShoppingListItemId, checked: boolean) => {
-      const list = latest.current
-      if (list === undefined) return
-      ticks.write(parkTick(ticks.read(), list.id, itemId, checked))
-    },
-    [ticks]
-  )
+  const parking = useCallback(() => mine() !== undefined, [mine])
 
   const releaseAll = useCallback((sent: PendingTicks) => {
     setPending((current) => {
@@ -168,39 +180,73 @@ export const ShoppingListProvider = ({
     })
   }, [])
 
+  /** Gives up the ticks for a list that is gone, or that the api refused, and says so once. */
+  const giveUp = useCallback(
+    (parked: ParkedTicks) => {
+      const now = mine()
+      // Ticks made on the same list meanwhile have nowhere to go either.
+      const lost = now !== undefined && sameList(now, parked) ? now : parked
+      if (lost === now) ticks.write(undefined)
+      releaseAll(new Map([...parked.ticks, ...lost.ticks]))
+      setLostTicks((count) => count + 1)
+    },
+    [mine, ticks, releaseAll]
+  )
+
+  const park = useCallback(
+    (itemId: ShoppingListItemId, checked: boolean) => {
+      const list = latest.current
+      if (list === undefined || memberId === undefined) return
+      const parked = mine()
+      if (parked !== undefined && parked.listId !== list.id) giveUp(parked)
+      ticks.write(parkTick(mine(), { memberId, listId: list.id }, itemId, checked))
+    },
+    [ticks, memberId, mine, giveUp]
+  )
+
   // Sends what was ticked offline, after every write already on its way.
   const replay = useCallback(
     function replay(): void {
-      const parked = ticks.read()
+      const parked = mine()
       if (parked === undefined || replaying.current) return
       replaying.current = true
       queue.current = queue.current.then(async () => {
         const outcome = outcomeOf(await run(withApi((api) => sendParked(api, parked))))
         replaying.current = false
-        // Still unreachable: they wait for the next chance.
-        if (outcome._tag === "Interrupted" || (outcome._tag === "Err" && outcome.error._tag === "ApiUnavailable"))
+        // Unreachable, or signed out meanwhile: they wait for the next chance, or the next sign-in.
+        if (
+          outcome._tag === "Interrupted" ||
+          (outcome._tag === "Err" &&
+            (outcome.error._tag === "ApiUnavailable" || outcome.error._tag === "SignInRequired"))
+        )
           return
-        ticks.write(withoutSent(ticks.read(), parked))
-        releaseAll(parked.ticks)
         if (outcome._tag === "Ok") {
           if (Option.isSome(outcome.value.list)) show(outcome.value.list.value)
           if (outcome.value.sent) {
+            ticks.write(withoutSent(mine(), parked))
+            releaseAll(parked.ticks)
             // Ticks made while these were on their way go next.
-            if (ticks.read() !== undefined) replay()
+            replay()
             return
           }
         }
-        // Refused, or the list is another by now: the ticks are given up and the list read again.
-        setLostTicks((count) => count + 1)
+        // Refused, or the list is another by now.
+        giveUp(parked)
         if (outcome._tag === "Err") refresh()
       })
     },
-    [ticks, run, show, refresh, releaseAll]
+    [mine, ticks, run, show, refresh, releaseAll, giveUp]
   )
 
   // A connection that comes back, the page coming back to the foreground, or the app opening with
   // ticks from before are each a chance to send them; while some wait and the browser says it is
   // online, the api is asked again every half minute.
+  useEffect(() => {
+    // Another Member's, left from before they signed out: never sent, never shown.
+    const parked = ticks.read()
+    if (parked !== undefined && parked.memberId !== memberId) ticks.write(undefined)
+  }, [ticks, memberId])
+
   useEffect(() => {
     const attempt = () => {
       if (document.visibilityState === "visible" && navigator.onLine) replay()
@@ -231,9 +277,10 @@ export const ShoppingListProvider = ({
       release,
       parking,
       park,
+      sendWaiting: replay,
       lostTicks
     }),
-    [state, pending, saving, refresh, refreshIfRead, show, write, hold, release, parking, park, lostTicks]
+    [state, pending, saving, refresh, refreshIfRead, show, write, hold, release, parking, park, replay, lostTicks]
   )
 
   return <ShoppingListContext value={store}>{children}</ShoppingListContext>

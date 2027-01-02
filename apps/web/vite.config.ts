@@ -1,7 +1,7 @@
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { createHash } from "node:crypto"
-import { readdirSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { build, defineConfig, type Plugin } from "vite"
 import { serverPaths } from "./src/offline/policy.ts"
@@ -42,23 +42,34 @@ const preloadFonts = (): Plugin => ({
 
 /**
  * Builds `src/offline/sw.ts` into `/sw.js` after the app, as one classic script, and tells it the
- * release: every file the build wrote and the public directory holds. A release that changes any
- * file changes the worker, so browsers install it; the version names its cache.
+ * release: every file the build wrote and the public directory holds, and a version made from their
+ * contents and the page's. A release that changes any of them changes the worker, so browsers
+ * install it; the version names its cache.
  */
 const offlineWorker = (): Plugin => {
   let publicDir = ""
+  let root = ""
   return {
     name: "refood:offline",
     apply: "build",
     configResolved: (config) => {
       publicDir = config.publicDir
+      root = config.root
     },
     generateBundle: async function (_options, bundle) {
-      const built = Object.values(bundle)
-        .map((file) => `/${file.fileName}`)
-        .filter((path) => !path.endsWith(".html") && !path.endsWith(".map"))
-      const files = [...built, ...(publicDir === "" ? [] : readdirSync(publicDir).map((name) => `/${name}`))].toSorted()
-      const version = createHash("sha256").update(files.join("\n")).digest("hex").slice(0, 12)
+      const contents = new Map<string, string | Uint8Array>()
+      for (const file of Object.values(bundle)) {
+        if (!file.fileName.endsWith(".html") && !file.fileName.endsWith(".map")) {
+          contents.set(`/${file.fileName}`, file.type === "chunk" ? file.code : file.source)
+        }
+      }
+      for (const name of publicDir === "" ? [] : readdirSync(publicDir)) {
+        contents.set(`/${name}`, readFileSync(`${publicDir}/${name}`))
+      }
+      const files = [...contents.keys()].toSorted()
+      const hash = createHash("sha256").update(readFileSync(`${root}/index.html`))
+      for (const path of files) hash.update(path).update(contents.get(path) ?? "")
+      const version = hash.digest("hex").slice(0, 12)
       const result = await build({
         configFile: false,
         publicDir: false,

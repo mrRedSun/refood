@@ -1,11 +1,13 @@
 // Ticks made without a connection: kept on this device until the api can take them, so a reload in
 // a shop with no signal keeps them, and sent in the order they were made once it is back.
-import { ShoppingListId, ShoppingListItemId, type ShoppingList } from "@refood/domain"
+import { MemberId, ShoppingListId, ShoppingListItemId, type ShoppingList } from "@refood/domain"
 import { Effect, Option, Schema } from "effect"
 import type { PlanApiShape } from "../../api/planApi.ts"
 import type { PendingTicks } from "./shopping.ts"
 
 export interface ParkedTicks {
+  /** Whose ticks they are: another Member signing in on the device never sends them. */
+  readonly memberId: MemberId
   readonly listId: ShoppingListId
   /** In the order they were first made; a later tap on a line only changes its value. */
   readonly ticks: PendingTicks
@@ -14,6 +16,7 @@ export interface ParkedTicks {
 const Stored = Schema.fromJsonString(
   Schema.Struct({
     format: Schema.Literal(1),
+    memberId: MemberId,
     listId: ShoppingListId,
     ticks: Schema.Array(Schema.Tuple([ShoppingListItemId, Schema.Boolean]))
   })
@@ -30,26 +33,32 @@ export interface TickStore {
 
 /** `localStorage`, tolerating a browser that refuses it: the ticks then last as long as the page. */
 export const localTickStore = (storage: () => Storage): TickStore => {
-  let fallback: ParkedTicks | undefined
+  // What the page holds when storage refused the last write (full, or a private mode).
+  let fallback: { readonly parked: ParkedTicks | undefined } | undefined
   return {
     read: () => {
+      if (fallback !== undefined) return fallback.parked
       try {
         const text = storage().getItem(parkedTicksKey)
         if (text === null) return undefined
         return Option.getOrUndefined(
-          decode(text).pipe(Option.map(({ listId, ticks }) => ({ listId, ticks: new Map(ticks) })))
+          decode(text).pipe(Option.map(({ memberId, listId, ticks }) => ({ memberId, listId, ticks: new Map(ticks) })))
         )
       } catch {
-        return fallback
+        return undefined
       }
     },
     write: (parked) => {
-      fallback = parked
       try {
         if (parked === undefined) storage().removeItem(parkedTicksKey)
-        else storage().setItem(parkedTicksKey, encode({ format: 1, listId: parked.listId, ticks: [...parked.ticks] }))
+        else
+          storage().setItem(
+            parkedTicksKey,
+            encode({ format: 1, memberId: parked.memberId, listId: parked.listId, ticks: [...parked.ticks] })
+          )
+        fallback = undefined
       } catch {
-        // Refused: see above.
+        fallback = { parked }
       }
     }
   }
@@ -64,22 +73,27 @@ export const forgetParkedTicks = (): void => {
   }
 }
 
+/** Whether two sets of ticks are for the same Member's same list. */
+export const sameList = (parked: ParkedTicks, other: Pick<ParkedTicks, "memberId" | "listId">): boolean =>
+  parked.memberId === other.memberId && parked.listId === other.listId
+
 /** Adds a tick. One for another list replaces the old ones, which belong to a list no longer shown. */
 export const park = (
   parked: ParkedTicks | undefined,
-  listId: ShoppingListId,
+  to: Pick<ParkedTicks, "memberId" | "listId">,
   itemId: ShoppingListItemId,
   checked: boolean
 ): ParkedTicks => ({
-  listId,
-  ticks: new Map(parked?.listId === listId ? parked.ticks : []).set(itemId, checked)
+  memberId: to.memberId,
+  listId: to.listId,
+  ticks: new Map(parked !== undefined && sameList(parked, to) ? parked.ticks : []).set(itemId, checked)
 })
 
 /** What is still to send after `sent` went: ticks made meanwhile, or changed since, stay. */
 export const withoutSent = (parked: ParkedTicks | undefined, sent: ParkedTicks): ParkedTicks | undefined => {
-  if (parked?.listId !== sent.listId) return parked
+  if (parked === undefined || !sameList(parked, sent)) return parked
   const ticks = new Map([...parked.ticks].filter(([itemId, checked]) => sent.ticks.get(itemId) !== checked))
-  return ticks.size === 0 ? undefined : { listId: parked.listId, ticks }
+  return ticks.size === 0 ? undefined : { ...parked, ticks }
 }
 
 export interface Replayed {

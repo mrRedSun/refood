@@ -33,6 +33,7 @@ export interface WorkerEnv {
   /** The web app's origin, the worker's own. */
   readonly origin: string
   readonly wait: (ms: number) => Promise<void>
+  readonly now: () => number
 }
 
 /** What the build tells the worker: which release it is and the files that release can ask for. */
@@ -41,9 +42,13 @@ export interface Release {
   readonly files: readonly string[]
 }
 
+/** Kept in each release's cache: when it was installed, so the newest of the earlier ones is known. */
+const installedKey = "/.refood-installed"
+
 /** Keeps the page and every file of the release, or fails, so a half-kept release never takes over. */
 export const install = async (env: WorkerEnv, release: Release): Promise<void> => {
   const cache = await env.caches.open(shellCacheName(release.version))
+  await cache.put(installedKey, new Response(String(env.now())))
   await Promise.all(
     [shellKey, ...release.files].map(async (path) => {
       // Hashed files never change under their name; the page and the icons are asked for anew.
@@ -67,13 +72,24 @@ export const install = async (env: WorkerEnv, release: Release): Promise<void> =
   )
 }
 
-/** Drops the caches of earlier releases, once this one is in charge. */
-export const activate = async (env: WorkerEnv, release: Release): Promise<void> => {
+const earlierReleases = async (env: WorkerEnv, release: Release): Promise<readonly string[]> => {
   const current = shellCacheName(release.version)
-  const names = await env.caches.keys()
-  await Promise.all(
-    names.filter((name) => name.startsWith(shellCachePrefix) && name !== current).map((name) => env.caches.delete(name))
+  return (await env.caches.keys()).filter((name) => name.startsWith(shellCachePrefix) && name !== current)
+}
+
+/**
+ * Once this release is in charge, drops the caches of earlier ones but the newest: a page still open
+ * on it can load its remaining files offline until it is reloaded.
+ */
+export const activate = async (env: WorkerEnv, release: Release): Promise<void> => {
+  const installed = await Promise.all(
+    (await earlierReleases(env, release)).map(async (name) => {
+      const at = await (await env.caches.open(name)).match(installedKey)
+      return { name, at: Number((await at?.text()) ?? 0) }
+    })
   )
+  const older = installed.toSorted((a, b) => b.at - a.at).slice(1)
+  await Promise.all(older.map(({ name }) => env.caches.delete(name)))
 }
 
 /** Removes everything a Member read: on signing out, an ended session, or another Member. */
@@ -147,7 +163,8 @@ const keep = async (env: WorkerEnv, bucket: Bucket, request: Request, response: 
       before === undefined ? undefined : memberIdOf(before),
       memberIdOf(response.clone())
     ])
-    if (was !== undefined && was !== now) await forgetReads(env.caches)
+    // A new session after a sign-out, or another Member: nothing read before belongs to it.
+    if (was === undefined || was !== now) await forgetReads(env.caches)
   }
   // Opened again: forgetting the reads above deleted the cache this one was.
   const target = await env.caches.open(dataCacheName(bucket))
@@ -171,10 +188,12 @@ const readFirstFromNetwork = (env: WorkerEnv, bucket: Bucket, request: Request):
 }
 
 const fileFromRelease = async (env: WorkerEnv, release: Release, request: Request): Promise<Response> => {
-  const cache = await env.caches.open(shellCacheName(release.version))
   const path = new URL(request.url).pathname
-  const kept = await cache.match(path)
-  if (kept !== undefined) return kept
+  // This release's, else the one before, for a page still open on it.
+  for (const name of [shellCacheName(release.version), ...(await earlierReleases(env, release))]) {
+    const kept = await (await env.caches.open(name)).match(path)
+    if (kept !== undefined) return kept
+  }
   return env.fetch(request)
 }
 

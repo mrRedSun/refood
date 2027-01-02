@@ -18,9 +18,11 @@ import {
   withoutSent,
   type ParkedTicks
 } from "../src/features/plan/offlineTicks.ts"
+import { marta } from "./fixtures.ts"
 import { planIds, shoppingList } from "./planFixtures.ts"
 
 const listId = ShoppingListId.make(planIds.list)
+const mine = { memberId: marta.id, listId }
 const milk = ShoppingListItemId.make(planIds.milk)
 const eggs = ShoppingListItemId.make("8b0d2f4a-6c7e-4a1b-9c5d-7e9f1a3b5c6d")
 const checkpointId = AgentCheckpointId.make(planIds.checkpoint)
@@ -53,7 +55,7 @@ const memoryStorage = (): Storage => {
 
 describe("ticks made offline", () => {
   it("are kept in the order they were made, with the last tap on a line winning", () => {
-    const parked = park(park(park(undefined, listId, milk, true), listId, eggs, true), listId, milk, false)
+    const parked = park(park(park(undefined, mine, milk, true), mine, eggs, true), mine, milk, false)
     expect([...parked.ticks]).toEqual([
       [milk, false],
       [eggs, true]
@@ -62,12 +64,14 @@ describe("ticks made offline", () => {
 
   it("start again for another list", () => {
     const other = ShoppingListId.make("9c1e3a5b-7d8f-4b2c-8d6e-8f0a2b4c6d7e")
-    expect([...park(park(undefined, listId, milk, true), other, eggs, true).ticks]).toEqual([[eggs, true]])
+    expect([...park(park(undefined, mine, milk, true), { ...mine, listId: other }, eggs, true).ticks]).toEqual([
+      [eggs, true]
+    ])
   })
 
   it("keep what was ticked meanwhile once the rest is sent", () => {
-    const sent = park(park(undefined, listId, milk, true), listId, eggs, true)
-    const meanwhile = park(sent, listId, eggs, false)
+    const sent = park(park(undefined, mine, milk, true), mine, eggs, true)
+    const meanwhile = park(sent, mine, eggs, false)
     expect(withoutSent(sent, sent)).toBeUndefined()
     expect([...(withoutSent(meanwhile, sent)?.ticks ?? [])]).toEqual([[eggs, false]])
   })
@@ -75,7 +79,7 @@ describe("ticks made offline", () => {
   it("survive a reload, and a page that cannot read them starts without", () => {
     const storage = memoryStorage()
     const store = localTickStore(() => storage)
-    const parked = park(park(undefined, listId, milk, true), listId, eggs, false)
+    const parked = park(park(undefined, mine, milk, true), mine, eggs, false)
     store.write(parked)
     expect(localTickStore(() => storage).read()).toEqual(parked)
     storage.setItem(parkedTicksKey, "{not json")
@@ -84,11 +88,25 @@ describe("ticks made offline", () => {
     expect(storage.getItem(parkedTicksKey)).toBeNull()
   })
 
+  it("last as long as the page where storage refuses to keep them but still reads", () => {
+    const storage = memoryStorage()
+    const store = localTickStore(() => ({
+      ...storage,
+      getItem: (key: string) => storage.getItem(key),
+      setItem: () => {
+        throw new DOMException("full", "QuotaExceededError")
+      }
+    }))
+    const parked = park(undefined, mine, milk, true)
+    store.write(parked)
+    expect(store.read()).toEqual(parked)
+  })
+
   it("last as long as the page where storage is refused", () => {
     const store = localTickStore(() => {
       throw new DOMException("refused", "SecurityError")
     })
-    const parked = park(undefined, listId, milk, true)
+    const parked = park(undefined, mine, milk, true)
     store.write(parked)
     expect(store.read()).toEqual(parked)
   })
@@ -115,7 +133,7 @@ describe("sending ticks made offline", () => {
   }
 
   const parkedOf = (...ticks: readonly (readonly [ShoppingListItemId, boolean])[]): ParkedTicks => ({
-    listId,
+    ...mine,
     ticks: new Map(ticks)
   })
 
