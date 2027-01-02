@@ -59,6 +59,33 @@ const listOf = (items: readonly unknown[], version = 1) =>
     items
   })
 
+describe("the meal prep card", () => {
+  it("shows each dish with its days and place, and leads to the week of its first meal", async () => {
+    open([
+      {
+        _tag: "MealPrep",
+        mealPrepId: planIds.plan,
+        title: "Soup for the week",
+        cookOn: "2027-01-10",
+        dishes: [
+          { name: "Lentil soup", finished: true, days: ["2027-01-11", "2027-01-12"], places: ["fridge"] },
+          { name: "Stock", finished: false, days: [], places: ["freezer"] }
+        ],
+        handsOnMinutes: 40,
+        totalMinutes: 95,
+        archived: false
+      }
+    ])
+    const prep = await card("Soup for the week")
+    const [soup, stock] = within(prep).getAllByRole("listitem")
+    expect(soup?.textContent).toMatch(/Lentil soup.*Jan 11.*Jan 12.*Fridge.*Cooked/u)
+    expect(stock?.textContent).toMatch(/Extra, for no planned meal.*Freezer/u)
+    expect(stock?.textContent).not.toContain("Cooked")
+    expect(prep.textContent).toContain("40 min of it hands-on")
+    expect(within(prep).getByRole("link").getAttribute("href")).toContain("2027-01-11")
+  })
+})
+
 describe("the recipe list card", () => {
   const summary = (n: number) => ({
     recipeId: `3c5e7a9b-1d2f-4b6c-8d0e-2f4a6b8c0d${String(10 + n)}`,

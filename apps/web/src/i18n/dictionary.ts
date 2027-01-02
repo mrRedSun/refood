@@ -348,6 +348,16 @@ export interface Dictionary {
       readonly empty: string
       readonly noDish: string
     }
+    readonly mealPrep: {
+      readonly title: string
+      readonly archived: string
+      /** The whole time and the cook's own work, both written out. */
+      readonly time: (total: string, handsOn: string) => string
+      readonly forDays: (days: string) => string
+      /** Under a dish that is for no planned meal. */
+      readonly noMeal: string
+      readonly cooked: string
+    }
     readonly list: {
       readonly title: string
       readonly open: string

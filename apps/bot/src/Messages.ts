@@ -103,6 +103,7 @@ export interface Messages {
   readonly save: string
   readonly recipeList: string
   readonly weekPlan: (date: string) => string
+  readonly mealPrep: (title: string, day: string, time: string) => string
   readonly meals: Readonly<Record<Meal, string>>
   readonly emptyPlan: string
   readonly shoppingList: string
@@ -284,6 +285,7 @@ const en: Messages = {
   save: "Save recipe",
   recipeList: "Recipes",
   weekPlan: (date) => `Plan for the week of ${date}`,
+  mealPrep: (title, day, time) => `Meal prep: ${title} (${day}, ${time})`,
   meals: { breakfast: "breakfast", lunch: "lunch", dinner: "dinner", snack: "snack" },
   emptyPlan: "Nothing is planned yet.",
   shoppingList: "Shopping list",
@@ -436,6 +438,7 @@ const uk: Messages = {
   save: "Зберегти рецепт",
   recipeList: "Рецепти",
   weekPlan: (date) => `План на тиждень від ${date}`,
+  mealPrep: (title, day, time) => `Готування наперед: ${title} (${day}, ${time})`,
   meals: { breakfast: "сніданок", lunch: "обід", dinner: "вечеря", snack: "перекус" },
   emptyPlan: "Ще нічого не заплановано.",
   shoppingList: "Список покупок",

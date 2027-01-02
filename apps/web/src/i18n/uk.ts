@@ -422,6 +422,14 @@ export const uk: Dictionary = {
       empty: "На цей тиждень ще нічого не заплановано.",
       noDish: "Нічого не заплановано"
     },
+    mealPrep: {
+      title: "Готування наперед",
+      archived: "Готування наперед, в архіві",
+      time: (total, handsOn) => `${total}, з них ${handsOn} роботи`,
+      forDays: (days) => `Дні: ${days}`,
+      noMeal: "Про запас, без запланованої страви",
+      cooked: "Приготовлено"
+    },
     list: {
       title: "Список покупок",
       open: "Відкрити список",
