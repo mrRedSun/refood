@@ -13,7 +13,8 @@ import {
   PrepClock,
   PrepPlace,
   type PrepProgress,
-  type PrepStep
+  type PrepStep,
+  type PrepTimer
 } from "./MealPrep.ts"
 import { mealsOfDish, type PlannedMeal, type PlannedMeals } from "./MealPrepPlan.ts"
 import { MealState } from "./Meals.ts"
@@ -115,9 +116,9 @@ export const prepSecondsLeft = (clock: PrepClock, now: DateTime.Utc): number =>
     ? clock.state.secondsLeft
     : Math.max(0, Math.ceil((DateTime.toEpochMillis(clock.state.endsAt) - DateTime.toEpochMillis(now)) / 1000))
 
-/** Whether a timer stands still with all of its time left, so that starting it is meant. */
-const standsAtStart = ({ seconds, state }: PrepClock): boolean =>
-  state._tag === "Paused" && state.secondsLeft === seconds
+/** Whether a timer waits at the full length its step gives it, as after a reset. */
+export const standsAtStart = ({ seconds, state }: PrepClock, timer: PrepTimer): boolean =>
+  state._tag === "Paused" && state.secondsLeft === seconds && seconds === timer.seconds
 
 const runningFor = (seconds: number, now: DateTime.Utc) =>
   Clock.Running.make({ endsAt: DateTime.add(now, { seconds }) })
@@ -154,9 +155,12 @@ export const withPrepEvent = (
       if (step.timer === undefined) {
         return Result.fail(new MealPrepPartNotFound({ part: "timer" }))
       }
-      const { seconds } = step.timer
+      const { timer } = step
+      const { seconds } = timer
       return progress.timers.some((clock) => clock.step === event.step)
-        ? changed((clock) => (standsAtStart(clock) ? { ...clock, state: runningFor(clock.seconds, now) } : clock))
+        ? changed((clock) =>
+            standsAtStart(clock, timer) ? { ...clock, state: runningFor(clock.seconds, now) } : clock
+          )
         : Result.succeed({
             ...progress,
             timers: [...progress.timers, { step: event.step, seconds, state: runningFor(seconds, now) }]
