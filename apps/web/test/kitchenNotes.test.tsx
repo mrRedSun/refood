@@ -32,14 +32,32 @@ const oven = noteOf("1f0e2d3c-4b5a-4c6d-8e7f-9a0b1c2d3e4f", "Our oven runs hot."
 const dill = noteOf("2a1b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", "We never use dill.")
 const checkpoint = AgentCheckpointId.make("3b2c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e")
 
-const open = (overrides: Partial<WebApiShape>) => renderApp("/profile", { api: fakeApi(overrides) })
+const open = (overrides: Partial<WebApiShape>) => renderApp("/profile/kitchen-notes", { api: fakeApi(overrides) })
 
 const deleteDill = async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Delete note: We never use dill." }))
   return screen.findByRole("dialog", { name: "Delete this note?" })
 }
 
-describe("kitchen notes in Profile", () => {
+describe("kitchen notes on their own page", () => {
+  it("are one row in Profile, which opens their page, and Back returns", async () => {
+    const { router } = renderApp("/profile", { api: fakeApi({ kitchenNotes: Effect.succeed([oven, dill]) }) })
+    const row = await screen.findByRole("button", { name: /Kitchen notes/ })
+    expect(screen.queryByText("Our oven runs hot.")).toBeNull()
+    await userEvent.click(row)
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/profile/kitchen-notes")
+    })
+    expect(await screen.findByText("Our oven runs hot.")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Kitchen notes" })).toBeTruthy()
+    await userEvent.click(screen.getByRole("button", { name: "Back to profile" }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/profile")
+    })
+  })
+})
+
+describe("kitchen notes on their page", () => {
   it("lists them in the order the api gives", async () => {
     open({ kitchenNotes: Effect.succeed([oven, dill]) })
     const first = await screen.findByText("Our oven runs hot.")
