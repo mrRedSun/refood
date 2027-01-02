@@ -6,6 +6,7 @@ import {
   PantryUnitNotConvertible,
   RevisionConflict,
   ShoppingListFull,
+  type ItemPatch,
   ShoppingListItemId,
   type ShoppingList
 } from "@refood/domain"
@@ -13,7 +14,8 @@ import { screen, waitFor } from "@testing-library/react"
 import { userEvent } from "@testing-library/user-event"
 import { Duration, Effect, Option } from "effect"
 import { describe, expect, it, vi } from "vitest"
-import type { WebApiShape } from "../src/api/WebApi.ts"
+import { ApiUnavailable, type WebApiShape } from "../src/api/WebApi.ts"
+import { parkedTicksKey } from "../src/features/plan/offlineTicks.ts"
 import { refusalText } from "../src/features/plan/useShoppingList.ts"
 import { en } from "../src/i18n/en.ts"
 import { fakeApi, renderApp } from "./harness.tsx"
@@ -33,9 +35,21 @@ const twoLines = (version: number): ShoppingList => {
 }
 
 /** The api as the server has it: a write on an older version is refused, as `RevisionConflict`. */
-const server = (start: ShoppingList, answersAfter: Duration.Input = "0 millis") => {
-  const state = { current: start }
+const server = (
+  start: ShoppingList,
+  answersAfter: Duration.Input = "0 millis",
+  overrides: Partial<WebApiShape> = {},
+  /** Holds every write's answer until it resolves. */
+  gate: Promise<void> = Promise.resolve()
+) => {
+  const state = { current: start, connected: true }
   const patchItem = vi.fn<WebApiShape["patchItem"]>((_id, itemId, patch) =>
+    Effect.promise(() => gate).pipe(
+      Effect.andThen(Effect.sleep(answersAfter)),
+      Effect.andThen(() => answer(itemId, patch))
+    )
+  )
+  const answer = (itemId: ShoppingListItemId, patch: ItemPatch) =>
     Effect.suspend(() => {
       if (patch.version !== state.current.version) {
         return Effect.fail(new RevisionConflict({ kind: "ShoppingList", current: state.current.version }))
@@ -48,16 +62,17 @@ const server = (start: ShoppingList, answersAfter: Duration.Input = "0 millis") 
         )
       }
       return Effect.succeed({ checkpointId, list: state.current })
-    }).pipe(Effect.delay(answersAfter))
-  )
+    })
   let reads = 0
   const api = fakeApi({
     // The page reads version 1; by the time the Member ticks, another Member has made it 2.
-    currentList: Effect.sync(() => {
+    currentList: Effect.suspend(() => {
       reads += 1
-      return Option.some(reads === 1 ? start : state.current)
+      if (reads > 1 && !state.connected) return Effect.fail(new ApiUnavailable({ cause: "offline" }))
+      return Effect.succeed(Option.some(reads === 1 ? start : state.current))
     }),
-    patchItem
+    patchItem,
+    ...overrides
   })
   return { state, patchItem, api }
 }
@@ -84,6 +99,49 @@ describe("ticking a list another Member just changed", () => {
     expect(screen.queryByText("Couldn't save. The list was reloaded.")).toBeNull()
     expect(milk.checked).toBe(true)
     expect(flour.checked).toBe(true)
+  })
+})
+
+describe("a write queued behind one another Member crossed", () => {
+  it("is not made on a list the Member has not seen, and says so", async () => {
+    const user = userEvent.setup()
+    const addItem = vi.fn<WebApiShape["addItem"]>(() => Effect.die("not expected"))
+    // The tick is answered only once Salt is added, so the new line is queued before the conflict is known.
+    let open: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      open = resolve
+    })
+    const { state, api } = server(twoLines(1), "0 millis", { addItem }, gate)
+    renderApp(path, { api })
+    const milk = await screen.findByRole<HTMLInputElement>("checkbox", { name: /Milk/ })
+    state.current = { ...state.current, version: AggregateVersion.make(2) }
+
+    await user.click(milk)
+    await user.type(screen.getByRole("textbox", { name: "Add item" }), "Salt{Enter}")
+    open()
+
+    expect(await screen.findByText("Couldn't save. The list was reloaded.")).toBeDefined()
+    expect(addItem).not.toHaveBeenCalled()
+    await waitFor(() => {
+      expect(state.current.items.map((item) => item.checked)).toEqual([true, false])
+    })
+  })
+
+  it("keeps a tick for later when the list cannot be read again for want of a connection", async () => {
+    const user = userEvent.setup()
+    const { state, api } = server(twoLines(1))
+    renderApp(path, { api })
+    const milk = await screen.findByRole<HTMLInputElement>("checkbox", { name: /Milk/ })
+    state.current = { ...state.current, version: AggregateVersion.make(2) }
+    state.connected = false
+
+    await user.click(milk)
+
+    await waitFor(() => {
+      expect(window.localStorage.getItem(parkedTicksKey)).not.toBeNull()
+    })
+    expect(milk.checked).toBe(true)
+    expect(screen.queryByText("Couldn't save. The list was reloaded.")).toBeNull()
   })
 })
 

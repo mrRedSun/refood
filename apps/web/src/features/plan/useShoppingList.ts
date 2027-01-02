@@ -41,7 +41,8 @@ export const useShoppingList = () => {
   const refused = useCallback(
     (error: ListWriteError | UnexpectedFailure | undefined) => {
       notify(refusalText(t, error))
-      refresh()
+      // After a crossed write the store has already read the list again.
+      if (error?._tag !== "RevisionConflict") refresh()
     },
     [refresh, notify, t]
   )
@@ -87,9 +88,10 @@ export const useShoppingList = () => {
   const accept = useCallback(
     (itemId: ShoppingListItemId) => {
       hold(itemId, true)
-      void write((api, current) => api.patchItem(current.id, itemId, { version: current.version, acceptHint: true }), {
-        again: true
-      }).then(() => {
+      // Not made again after a crossed write: the hint on the line as it is now may be another.
+      void write((api, current) =>
+        api.patchItem(current.id, itemId, { version: current.version, acceptHint: true })
+      ).then(() => {
         release(itemId, true)
       })
     },

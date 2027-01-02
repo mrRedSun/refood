@@ -1,4 +1,4 @@
-import type { AgentCheckpointId, ShoppingList, ShoppingListItemId } from "@refood/domain"
+import { RevisionConflict, type AgentCheckpointId, type ShoppingList, type ShoppingListItemId } from "@refood/domain"
 import { Effect, Option } from "effect"
 import {
   createContext,
@@ -11,7 +11,14 @@ import {
   useState,
   type ReactNode
 } from "react"
-import { loading, outcomeOf, remoteReducer, type Remote, type UnexpectedFailure } from "../../api/remote.ts"
+import {
+  loading,
+  outcomeOf,
+  remoteReducer,
+  type Outcome,
+  type Remote,
+  type UnexpectedFailure
+} from "../../api/remote.ts"
 import { useRun } from "../../api/Run.tsx"
 import { calls, withApi, type WebApiShape } from "../../api/WebApi.ts"
 import { useMember } from "../../session/Session.tsx"
@@ -44,6 +51,8 @@ export type Written =
   | { readonly _tag: "Written"; readonly checkpointId: AgentCheckpointId }
   /** `error` is what the api or the runtime answered; none when there was no list to write to. */
   | { readonly _tag: "Refused"; readonly error: Option.Option<ListWriteError | UnexpectedFailure> }
+
+type Attempt = Outcome<{ readonly list: ShoppingList; readonly checkpointId: AgentCheckpointId }, ListWriteError>
 
 export interface WriteOptions {
   /**
@@ -141,37 +150,48 @@ export const ShoppingListProvider = ({
     if (asked.current) refresh()
   }, [refresh])
 
-  const show = useCallback((list: ShoppingList) => {
+  /** Shows a list, or none, that a call answered with, so the next write is based on it. */
+  const showRead = useCallback((list: Option.Option<ShoppingList>) => {
     asked.current = true
     shown.current += 1
-    latest.current = list
-    dispatch({ _tag: "Succeeded", value: Option.some(list) })
+    latest.current = Option.getOrUndefined(list)
+    dispatch({ _tag: "Succeeded", value: list })
   }, [])
 
-  /** Reads the list inside the queued job, so the next write is based on what it is now. */
-  const readAgain = useCallback(async (): Promise<ShoppingList | undefined> => {
-    const outcome = outcomeOf(await run(calls.currentList))
-    if (outcome._tag !== "Ok") return undefined
-    const list = Option.getOrUndefined(outcome.value)
-    if (list === undefined) {
-      shown.current += 1
-      latest.current = undefined
-      dispatch({ _tag: "Succeeded", value: outcome.value })
-    } else show(list)
-    return list
-  }, [run, show])
+  const show = useCallback(
+    (list: ShoppingList) => {
+      showRead(Option.some(list))
+    },
+    [showRead]
+  )
+
+  // Counts the times another Member's write was found first, so a write queued before then knows.
+  const crossed = useRef(0)
 
   const write = useCallback(
     (call: ListWrite, options: WriteOptions = {}): Promise<Written> => {
       setSaving((count) => count + 1)
+      const queuedAt = crossed.current
       const next = queue.current.then(async (): Promise<Written> => {
-        const attempt = async (list: ShoppingList | undefined) =>
+        const attempt = async (list: ShoppingList | undefined): Promise<Attempt | undefined> =>
           list === undefined ? undefined : outcomeOf(await run(withApi((api) => call(api, list))))
-        let outcome = await attempt(latest.current)
-        if (outcome?._tag === "Err" && outcome.error._tag === "RevisionConflict") {
-          // Another Member wrote first: this write, and every one queued behind it, goes on the list as it is now.
-          const fresh = await readAgain()
-          if (options.again === true && fresh !== undefined) outcome = await attempt(fresh)
+        const behind = latest.current
+        // Made on a list the Member has not seen since: only a write that says where to end up may go on.
+        let outcome: Attempt | undefined =
+          queuedAt !== crossed.current && options.again !== true && behind !== undefined
+            ? { _tag: "Err", error: new RevisionConflict({ kind: "ShoppingList", current: behind.version }) }
+            : await attempt(behind)
+        if (outcome?._tag === "Err" && outcome.error._tag === "RevisionConflict" && queuedAt === crossed.current) {
+          // Another Member wrote first: the list is read again inside the queue, before the next write starts.
+          crossed.current += 1
+          const read = outcomeOf(await run(calls.currentList))
+          if (read._tag === "Ok") {
+            showRead(read.value)
+            if (options.again === true) outcome = await attempt(Option.getOrUndefined(read.value))
+          } else if (read._tag === "Err") {
+            // The reason the list could not be read, such as no connection, is the one that counts.
+            outcome = read
+          }
         }
         setSaving((count) => count - 1)
         if (outcome?._tag === "Ok") {
@@ -186,7 +206,7 @@ export const ShoppingListProvider = ({
       queue.current = next
       return next
     },
-    [run, show, readAgain]
+    [run, show, showRead]
   )
 
   const hold = useCallback((itemId: ShoppingListItemId, checked: boolean) => {
