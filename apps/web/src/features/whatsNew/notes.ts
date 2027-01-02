@@ -32,6 +32,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "better",
+    "kitchen-notes-page",
+    "Kitchen notes now have a page of their own, opened from Profile, so a long list no longer crowds the rest of your settings.",
+    "Кухонні нотатки тепер на окремій сторінці, що відкривається з профілю, тож довгий список більше не займає всі налаштування."
+  ),
+  note(
+    "2027-01-02",
+    "better",
     "chef-one-voice",
     "The chef's Ukrainian is cleaner: one way of addressing you, fewer odd words and no weekday that does not match its date.",
     "Шеф пише кращою українською: завжди звертається до вас однаково, рідше помиляється в словах і не плутає днів тижня."
