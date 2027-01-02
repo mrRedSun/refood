@@ -74,7 +74,8 @@ export interface ToolDefinition {
   readonly risk: Risk | "mayDestroy"
   /** The web app can offer a refused call as a button (see `photoRefusal`). */
   readonly proposable: boolean
-  readonly heldAfterPhoto: boolean
+  /** Whether a call waits while an earlier photo is still read; a function decides it per call. */
+  readonly heldAfterPhoto: boolean | ((input: unknown) => boolean)
   /**
    * For a refused call the Member may still tap: what names and shows what it would change. It fails
    * when that cannot be named, and then nothing is proposed.
@@ -128,7 +129,7 @@ export const defineTool = <S extends Schema.ConstraintDecoder<unknown>>(definiti
   readonly readOnly: boolean
   readonly risk?: ToolDefinition["risk"]
   readonly proposable?: boolean
-  readonly heldAfterPhoto?: boolean
+  readonly heldAfterPhoto?: ToolDefinition["heldAfterPhoto"]
   readonly offeredTo?: ToolDefinition["offeredTo"]
   /**
    * For input a model gets wrong: a refused call names every wrong field and ends with this, which

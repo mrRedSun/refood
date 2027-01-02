@@ -134,6 +134,19 @@ const datedSlots = (context: CallContext, weekStart: typeof MondayDate.Type, slo
     )
   })
 
+const MarkMealSlot = Schema.Struct({
+  weekStart: MondayDate,
+  slotId: MealSlotId,
+  state: Schema.NullOr(MealStateInput),
+  eaten: Schema.NullOr(Schema.Boolean),
+  reserve: Schema.NullOr(Schema.Array(NamedReservation).check(Schema.isMaxLength(maxReservations)))
+})
+
+const decodeMark = Schema.decodeUnknownOption(MarkMealSlot)
+
+/** Saying whether a meal was eaten takes its set-aside food out of the Pantry, or puts it back. */
+const movesPantryFood = (input: unknown): boolean => Option.exists(decodeMark(input), ({ eaten }) => eaten !== null)
+
 /** Whether a slot's finishing steps or reheating note were written from outside content. */
 const saysOutsideWords = ({ state }: MealSlot): boolean => {
   switch (state._tag) {
@@ -319,15 +332,10 @@ export const planningTools = [
     name: "mark_meal_slot",
     description:
       "Records how far one dish of a week has come, by its slot id from get_weekly_plan: its state, whether it was eaten, and the Pantry food set aside for it. Prepped takes the finishing steps still to do, whose `uses` count the Recipe's ingredients from 0. Eating takes the set-aside food out of the Pantry. null leaves a part as it is; `reserve` replaces all of it.",
-    input: Schema.Struct({
-      weekStart: MondayDate,
-      slotId: MealSlotId,
-      state: Schema.NullOr(MealStateInput),
-      eaten: Schema.NullOr(Schema.Boolean),
-      reserve: Schema.NullOr(Schema.Array(NamedReservation).check(Schema.isMaxLength(maxReservations)))
-    }),
+    input: MarkMealSlot,
     scopes: ["plan:write"],
     readOnly: false,
+    heldAfterPhoto: movesPantryFood,
     run: ({ weekStart, slotId, state, eaten, reserve }, context) =>
       Effect.gen(function* () {
         const { slots } = yield* planFor(context, weekStart)

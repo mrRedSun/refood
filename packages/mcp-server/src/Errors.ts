@@ -132,7 +132,7 @@ export const describeFailure = (failure: ToolFailure): string => {
     case "ChatPhotoNotFound":
       return "That photo is no longer in the chat."
     case "PhotoTurnToolRefused":
-      return `${failure.tool} is not done in the turn that looks at a new photo, and nothing was changed. Say so in a sentence: the Member can ask for it in their next message.`
+      return `${failure.tool} is not done while a photo of this chat is being looked at, and nothing was changed. Say so in a sentence, and do not call it again in this turn.`
     case "UnknownTool":
       return `There is no tool named ${failure.tool}. List the tools and pick one.`
     case "InvalidToolInput":
