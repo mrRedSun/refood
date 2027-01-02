@@ -165,6 +165,7 @@ export const kitchenEn: KitchenStrings = {
     more: "More",
     gone: "This suggestion is no longer in the chat.",
     doneWhen: "Done when:",
+    why: "Why:",
     amountsInText: (servings) =>
       `The amounts listed with each step follow your servings. Numbers inside the step text are for ${servings}.`,
     addToPlan: "Add to plan",
@@ -204,6 +205,7 @@ export const kitchenEn: KitchenStrings = {
     steps: "Method",
     step: (position) => `Step ${String(position)}`,
     timer: (position) => `Timer for step ${String(position)}, minutes`,
+    why: (position) => `Why, step ${String(position)} (optional)`,
     addStep: "Add step",
     removeStep: (position) => `Remove step ${String(position)}`,
     save: "Save recipe",
@@ -213,6 +215,8 @@ export const kitchenEn: KitchenStrings = {
     errorAmount: (position) => `Ingredient ${String(position)} needs both a number and a unit, or neither.`,
     errorStep: (position) => `Write step ${String(position)}, or remove it.`,
     errorTimer: (position) => `The timer of step ${String(position)} must be whole minutes.`,
+    errorWhy: (position) => `Shorten why step ${String(position)} is done so to 200 characters.`,
+    errorTooManyWhys: (most) => `Only ${String(most)} steps can say why. Clear one.`,
     discardAndReload: "Discard my edit and load the latest"
   },
   importing: {
@@ -309,6 +313,7 @@ export const kitchenEn: KitchenStrings = {
     asWritten: (words) => `as written: ${words}`,
     uses: (list) => `in this step: ${list}`,
     doneWhen: (sign) => `done when: ${sign}`,
+    why: (reason) => `why: ${reason}`,
     hob: {
       low: "low heat",
       mediumLow: "medium-low heat",
@@ -331,7 +336,24 @@ export const kitchenEn: KitchenStrings = {
     date: (date) => formatDateTime("en", date)
   },
   cooking: {
-    exit: "Stop cooking",
+    fold: "Minimise",
+    end: "End cooking",
+    endShort: "End cooking",
+    endTitle: "End cooking?",
+    endText: "Its timers stop and your place is forgotten.",
+    endKeep: "Keep cooking",
+    back: "Back",
+    busyTitle: (title) => `You're still cooking ${title}`,
+    busyHint: (step, total) =>
+      `It's at step ${String(step)} of ${String(total)}. Cooking this instead ends it and stops its timers.`,
+    busyBack: "Back to it",
+    busyEnd: "End it and cook this",
+    resume: "Continue",
+    startOver: "Start over",
+    liveOpen: "Back to cooking",
+    liveEnded: (step) => `Time is up · step ${String(step)}`,
+    livePaused: "Paused",
+    liveMore: (count) => countOf("en", count, { one: "more timer", other: "more timers" }),
     stepOf: (step, total) => `Step ${String(step)} of ${String(total)}`,
     previous: "Previous step",
     next: "Next step",

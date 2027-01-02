@@ -80,18 +80,18 @@ describe("translation text", () => {
       description: "Ніжні сирники.",
       storage: "У холодильнику 2 дні.",
       ingredients: [{ name: "Сир", amount: null, confidence: null, grams: null, nutrition: null, note: "розім'яти" }],
-      steps: [{ text: "Обсмажити.", timerSeconds: null, doneWhen: "Скоринка золотиста." }]
+      steps: [{ text: "Обсмажити.", timerSeconds: null, doneWhen: "Скоринка золотиста.", why: "Так сир не тече." }]
     })
     const text = recipeText(detailed, ["details", "ingredients", "steps"])
     assert.deepStrictEqual(text, {
       details: { description: "Ніжні сирники.", storage: "У холодильнику 2 дні." },
       ingredients: [{ name: "Сир", note: "розім'яти" }],
-      steps: [{ text: "Обсмажити.", doneWhen: "Скоринка золотиста." }]
+      steps: [{ text: "Обсмажити.", doneWhen: "Скоринка золотиста.", why: "Так сир не тече." }]
     })
     const translated = {
       details: { description: "Tender syrnyky.", storage: "2 days in the fridge." },
       ingredients: [{ name: "Curd cheese", note: "mashed" }],
-      steps: [{ text: "Fry.", doneWhen: "The crust is golden." }]
+      steps: [{ text: "Fry.", doneWhen: "The crust is golden.", why: "The cheese stays in." }]
     }
     assert.isTrue(matchesShape(text, translated))
     assert.isFalse(matchesShape(text, { ...translated, ingredients: [{ name: "Curd cheese" }] }))
@@ -99,6 +99,7 @@ describe("translation text", () => {
     assert.strictEqual(content.description, "Tender syrnyky.")
     assert.strictEqual(content.ingredients[0]?.note, "mashed")
     assert.strictEqual(content.steps[0]?.doneWhen, "The crust is golden.")
+    assert.strictEqual(content.steps[0]?.why, "The cheese stays in.")
   })
 
   it("reads a field list from a query string", () => {

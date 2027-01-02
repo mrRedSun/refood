@@ -42,7 +42,7 @@ import {
   photoRefusal,
   type PhotosSeen
 } from "@refood/mcp-server"
-import { DateTime, Duration, Effect, Layer, Option, Result, Schema, Stream } from "effect"
+import { DateTime, Duration, Effect, Fiber, Layer, Option, Result, Schema, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { afterAll, beforeAll, describe } from "vitest"
 import { type AiError, LanguageModel, type Response } from "effect/ai"
@@ -543,6 +543,23 @@ export const passes = (duration: Duration.Input) =>
       yield* TestClock.adjust("1 second")
     }
     yield* settle
+  })
+
+/**
+ * Moves the test clock on a second at a time until `fiber` is done, and answers with its result.
+ * Unlike `passes`, it gives no fixed amount of time: on a busy machine the Claude engine can take
+ * longer than a `settle` between two seconds, and the last of its waits would otherwise be left
+ * behind a clock that has stopped, so the turn never ends. Gives up after `within` of test time.
+ */
+export const finishes = <A, E>(fiber: Fiber.Fiber<A, E>, within: Duration.Input = "10 minutes") =>
+  Effect.gen(function* () {
+    const seconds = Math.ceil(Duration.toSeconds(Duration.fromInputUnsafe(within)))
+    for (let second = 0; second < seconds && fiber.pollUnsafe() === undefined; second++) {
+      yield* settle
+      if (fiber.pollUnsafe() !== undefined) break
+      yield* TestClock.adjust("1 second")
+    }
+    return yield* Fiber.join(fiber)
   })
 
 export interface World {

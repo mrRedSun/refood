@@ -3,7 +3,7 @@ import { type AgentEvent, MediaId, type RecipeImage, ingredientPosition, RecipeC
 import { Effect, Option, Stream, Struct, Schema } from "effect"
 import type { Response } from "effect/ai"
 import { readSuggestion } from "../src/index.ts"
-import { inKitchenUnit, settled } from "../src/SuggestionRepair.ts"
+import { inKitchenUnit, keptReasons, settled } from "../src/SuggestionRepair.ts"
 import {
   borshch,
   callsTools,
@@ -30,6 +30,17 @@ const photo: RecipeImage = {
 }
 
 const cardsIn = (events: readonly AgentEvent[]) => events.flatMap((event) => (event._tag === "Card" ? [event] : []))
+
+it("keeps at most three reasons, and none that only repeats its step", () => {
+  const step = (why?: unknown) => ({ title: "Fry", text: "Fry the mince in batches.", doneWhen: "Browned.", why })
+  const reasons = ["A crowded pan steams.", "Fry the mince in batches", 7, "", "x".repeat(201), undefined]
+  assert.deepStrictEqual(
+    keptReasons([...reasons, "Dry meat browns.", "Fat carries flavour.", "One too many."].map(step)).map(
+      Option.getOrNull
+    ),
+    ["A crowded pan steams.", null, null, null, null, null, "Dry meat browns.", "Fat carries flavour.", null]
+  )
+})
 
 describeEngines("reading a suggestion", () => {
   it("counts a step's ingredients from their names", () => {

@@ -1,4 +1,4 @@
-import { isDone, pause, Button, ChefHat, ChevronLeft, ChevronRight, cx, Info, start, X } from "@refood/ui"
+import { isDone, pause, Button, ChefHat, ChevronDown, ChevronLeft, ChevronRight, cx, Info, start } from "@refood/ui"
 import { stepWords } from "@refood/domain"
 import { Option } from "effect"
 import { useEffect } from "react"
@@ -12,6 +12,7 @@ import { stepDurations, timerId, timerState } from "../model/session.ts"
 import {
   ChefSheet,
   CurrentStep,
+  EndSheet,
   HelpSheet,
   CookingIngredients,
   OtherTimers,
@@ -73,12 +74,15 @@ export const CookingDesktop = ({ cooking }: { readonly cooking: CookingControls 
         title={scaled.title}
         longTitle
         leading={
-          <Button variant="secondary" icon={X} onClick={cooking.onExit}>
-            {words.exit}
+          <Button variant="secondary" icon={ChevronDown} onClick={cooking.fold}>
+            {words.fold}
           </Button>
         }
       >
         <div className="ml-auto flex items-center gap-2">
+          <Button variant="ghost" onClick={cooking.askToEnd}>
+            {words.end}
+          </Button>
           <Button
             variant="ghost"
             icon={Info}
@@ -180,6 +184,7 @@ export const CookingDesktop = ({ cooking }: { readonly cooking: CookingControls 
       <HelpSheet cooking={cooking} text={`${words.helpText} ${words.keyHint}`} />
       <ChefSheet cooking={cooking} />
       <UsedSheet cooking={cooking} />
+      <EndSheet cooking={cooking} />
     </div>
   )
 }

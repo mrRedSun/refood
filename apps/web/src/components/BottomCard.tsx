@@ -1,6 +1,7 @@
-import { setRoom, useSpring } from "@refood/ui"
+import { useSpring } from "@refood/ui"
 import { AnimatePresence, motion } from "motion/react"
-import { useLayoutEffect, useRef, type ReactNode } from "react"
+import { useRef, type ReactNode } from "react"
+import { useRoom } from "./useRoom.ts"
 
 export interface BottomCardProps {
   readonly shown: boolean
@@ -17,26 +18,12 @@ export const BottomCard = ({ shown, label, children }: BottomCardProps) => {
   const { reduced, transition } = useSpring("gentle")
   const card = useRef<HTMLDivElement>(null)
 
-  useLayoutEffect(() => {
-    const element = card.current
-    if (!shown || element === null) return
-    const take = () => {
-      setRoom("--card-room", element.offsetHeight)
-    }
-    take()
-    // Its sentence wraps differently in a narrower window, and in the other language.
-    const sizes = new ResizeObserver(take)
-    sizes.observe(element)
-    return () => {
-      sizes.disconnect()
-      setRoom("--card-room", 0)
-    }
-  }, [shown])
+  useRoom(card, "--card-room", shown)
 
   const away = reduced ? { opacity: 0 } : { opacity: 0, y: 16 }
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-(--tabs-room) z-20 px-3 pb-2">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--tabs-room)+var(--pill-room,0px))] z-20 px-3 pb-2">
       <AnimatePresence>
         {shown ? (
           <motion.div

@@ -15,6 +15,8 @@ import {
   tags,
   world,
   describeEngines,
+  finishes,
+  happens,
   passes
 } from "./fakes.ts"
 import { omelette, suggest } from "./support/recipes.ts"
@@ -237,8 +239,9 @@ describeEngines("the calls of one step", () => {
       const { run } = world({ model, mcp: tools.layer })
 
       const turn = yield* Effect.forkChild(run("Read all"))
-      yield* passes("10 seconds")
-      const events = yield* Fiber.join(turn)
+      // All four are on their way before any of them can end, however slowly the engine starts them.
+      yield* happens(() => tools.running.now === 4)
+      const events = yield* finishes(turn)
 
       assert.strictEqual(tools.running.most, 4)
       assert.deepStrictEqual(tools.log.slice(0, 5), ["start a", "start b", "start c", "start d", "end b"])
@@ -261,8 +264,7 @@ describeEngines("the calls of one step", () => {
       const { run } = world({ model, mcp: tools.layer })
 
       const turn = yield* Effect.forkChild(run("Change"))
-      yield* passes("10 seconds")
-      yield* Fiber.join(turn)
+      yield* finishes(turn)
 
       assert.deepStrictEqual(tools.log, [
         "start a",

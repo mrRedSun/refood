@@ -1,5 +1,5 @@
 import { afterAmount, stepParts, type RecipeContent, type RecipeStep, type StepUse } from "@refood/domain"
-import { Check, cx, Icon, TimerRing } from "@refood/ui"
+import { Check, cx, Icon, type IconGlyph, Info, TimerRing } from "@refood/ui"
 import { Option } from "effect"
 import { Fragment, type ReactNode } from "react"
 import { useI18n } from "../../../i18n/I18n.tsx"
@@ -196,16 +196,37 @@ export const HeatLine = ({ step }: { readonly step: RecipeStep }) => {
   )
 }
 
-export const DoneWhen = ({ step, lang }: { readonly step: RecipeStep; readonly lang: string }) => {
-  const { t } = useI18n()
-  return step.doneWhen === undefined ? null : (
+/** A quiet line under a step, behind the sign that says what kind it is. */
+const StepNote = ({
+  icon,
+  label,
+  text,
+  lang
+}: {
+  readonly icon: IconGlyph
+  readonly label: string
+  readonly text: string | undefined
+  readonly lang: string
+}) =>
+  text === undefined ? null : (
     <p className="flex items-start gap-2 text-callout text-text-muted">
-      <Icon icon={Check} size={17} className="mt-0.5 shrink-0 text-accent" />
+      <Icon icon={icon} size={17} className="mt-0.5 shrink-0 text-accent" />
       <span>
-        <span className="sr-only">{t.kitchen.cards.doneWhen} </span>
-        <span lang={lang}>{step.doneWhen}</span>
+        <span className="sr-only">{label} </span>
+        <span lang={lang}>{text}</span>
       </span>
     </p>
+  )
+
+/** How to tell the step is done, and why it is done so, where the Recipe says. */
+export const StepNotes = ({ step, lang }: { readonly step: RecipeStep; readonly lang: string }) => {
+  const { t } = useI18n()
+  const words = t.kitchen.cards
+  return (
+    <>
+      <StepNote icon={Check} label={words.doneWhen} text={step.doneWhen} lang={lang} />
+      <StepNote icon={Info} label={words.why} text={step.why} lang={lang} />
+    </>
   )
 }
 
@@ -302,7 +323,7 @@ export const MethodList = ({
             />
             <HeatLine step={step} />
             <StepSentence content={content} step={step} chosen={chosen} className="text-body" />
-            <DoneWhen step={step} lang={content.locale} />
+            <StepNotes step={step} lang={content.locale} />
           </li>
         ))}
       </ol>
