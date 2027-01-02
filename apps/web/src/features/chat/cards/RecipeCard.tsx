@@ -124,13 +124,16 @@ export const ChatRecipeCard = ({
   turnKey,
   cardId,
   card,
-  saved
+  saved,
+  newer = false
 }: {
   readonly turnKey: number
   readonly cardId: ChatCardId
   readonly card: RecipeToolCard
   /** The checkpoint of a save made here, with where its Undo stands. */
   readonly saved: Option.Option<Recorded>
+  /** Whether a later suggestion of the chat replaced this one. */
+  readonly newer?: boolean
 }) => {
   const { t } = useI18n()
   const words = t.kitchen.cards
@@ -217,6 +220,7 @@ export const ChatRecipeCard = ({
         onNone: () => null,
         onSome: (found) => (found.license === "Pixabay" ? <PhotoCreditLine photo={found} /> : null)
       })}
+      {newer ? <p className="text-footnote text-text-muted">{t.chatCards.replaced.newer}</p> : null}
       {failed ? (
         <p role="alert" className="text-footnote text-danger">
           {t.chat.saveFailed}
@@ -242,5 +246,38 @@ export const ChatRecipeCard = ({
         }}
       />
     </article>
+  )
+}
+
+/**
+ * A suggestion the chef replaced by a newer one, and that nobody saved: one quiet line with its title,
+ * which opens it again.
+ */
+export const ReplacedSuggestion = (props: {
+  readonly turnKey: number
+  readonly cardId: ChatCardId
+  readonly card: RecipeToolCard
+  readonly saved: Option.Option<Recorded>
+}) => {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  if (open) {
+    return <ChatRecipeCard {...props} newer />
+  }
+  return (
+    <button
+      type="button"
+      aria-expanded={false}
+      aria-label={t.chatCards.replaced.show(props.card.content.title)}
+      className="flex min-h-11 min-w-0 cursor-pointer items-center justify-between gap-3 self-start rounded-tag bg-surface-muted px-3 text-left text-footnote text-text-muted @lg:col-span-full"
+      onClick={() => {
+        setOpen(true)
+      }}
+    >
+      <span lang={props.card.content.locale} className="truncate">
+        {props.card.content.title}
+      </span>
+      <span className="shrink-0">{t.chatCards.replaced.label}</span>
+    </button>
   )
 }

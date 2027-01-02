@@ -20,7 +20,15 @@ import {
 import { jsonSchemaOf } from "@refood/mcp-server"
 import { Option, Predicate, Result, Schema, SchemaIssue, Struct } from "effect"
 import { modelTool } from "./ModelStep.ts"
-import { inKitchenUnit, isWater, settled, tidied, withStepUses } from "./SuggestionRepair.ts"
+import {
+  inKitchenUnit,
+  isWater,
+  settled,
+  soleUsesSettled,
+  tidied,
+  usesNamedInSteps,
+  withStepUses
+} from "./SuggestionRepair.ts"
 
 // The chat-only tool that suggests a Recipe and saves nothing. The model names a step's ingredients
 // rather than counting them, which it gets right far more often.
@@ -71,6 +79,12 @@ const dishName = Schema.Struct({
 
 /** What the model is asked for. */
 export const SuggestedRecipe = Schema.Struct({
+  replaces: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({
+      description:
+        "the cardIds of this chat's earlier suggestions that this dish takes the place of, when the Member asked to change, swap or drop them. Leave out for a new dish"
+    })
+  ),
   ...recipeFields,
   dishName,
   locale: Locale,
@@ -221,8 +235,12 @@ const listed = (ingredients: Draft["ingredients"]): readonly Line[] => {
   return [...lines.values()]
 }
 
-/** The uses its sentences name added, then its references and written amounts settled. */
-const repaired = (content: RecipeContent): RecipeContent => linkStepReferences(addNamedUses(content), "settled")
+/**
+ * The uses its references and then its plain words name added, a sole use given the list's amount,
+ * then its references and written amounts settled.
+ */
+const repaired = (content: RecipeContent): RecipeContent =>
+  linkStepReferences(soleUsesSettled(usesNamedInSteps(addNamedUses(content))), "settled")
 
 /** The draft as a Recipe: kitchen units, steps that count their ingredients, times that agree. */
 const assembled = (draft: Draft): Result.Result<RecipeContent, readonly Problem[]> => {
@@ -337,6 +355,13 @@ export const readSuggestion = (input: unknown): Result.Result<RecipeContent, Ref
   const read = Result.isFailure(decoded) ? Result.fail(schemaProblems(decoded.failure)) : assembled(decoded.success)
   return Result.mapError(read, (problems) => ({ title, problems }))
 }
+
+const Replacing = Schema.Struct({ replaces: Schema.Array(Schema.String) })
+const decodeReplacing = Schema.decodeUnknownOption(Replacing)
+
+/** The cards a suggestion's arguments say it replaces, as written. Anything else names none. */
+export const replacesOf = (input: unknown): readonly string[] =>
+  Option.match(decodeReplacing(input), { onNone: () => [], onSome: ({ replaces }) => replaces })
 
 const Named = Schema.Struct({ dishName: Schema.optional(Schema.Unknown) })
 const decodeNamed = Schema.decodeUnknownOption(Named)

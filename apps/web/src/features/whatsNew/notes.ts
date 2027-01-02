@@ -32,6 +32,13 @@ export const releaseNotes: readonly ReleaseNote[] = [
   note(
     "2027-01-02",
     "new",
+    "replaced-suggestions",
+    "When the chef changes a dish you asked about, the old version folds into one line, so it's clear which suggestions count.",
+    "Коли шеф змінює страву на ваше прохання, стара версія згортається в один рядок, і видно, які пропозиції актуальні."
+  ),
+  note(
+    "2027-01-02",
+    "new",
     "dishes-for-some",
     "A planned dish can be for one or a few of you: tap For whom on it, and see each person's own week and calories.",
     "Страву в плані можна призначити комусь одному чи кільком: торкніться «Для кого» й дивіться тиждень і калорії кожного."

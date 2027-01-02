@@ -21,6 +21,9 @@
 // suggestions before and after. With REFOOD_CHEF_ENGINE=claude-agent-sdk and REFOOD_CLAUDE_API_KEY
 // or REFOOD_CLAUDE_API_KEY_FILE set, as the live chef runs, these questions and the default ones are answered by Claude
 // (`REFOOD_CLAUDE_*`, `.env.example`); the other groups stay on the `MODEL_*` model.
+// EVAL_REPLACE_RUNS=1 asks ten corrections, half in each language, of three dishes the chef
+// suggested the turn before, and prints which earlier cards each new suggestion replaced against
+// the ones the Member meant.
 // EVAL_NOTE_RUNS=10 has that many chats each, half in each language, for a lasting wish (one note
 // added), a correction of a note the Household has (that note edited or removed, none added), a
 // request for this time only (no note) and a wish in a chat that read outside text (a button, and no
@@ -37,6 +40,7 @@ import { ChefEngineSettings, ClaudeCode, ModelProviderLive, ModelProviderSetting
 import { evaluate, questions, saveQuestions, suggestionRequests, summary } from "./support/chefEvaluation.ts"
 import { evaluateGroup, type Group } from "./support/kitchenEvaluation.ts"
 import { evaluateNotes } from "./support/notesEvaluation.ts"
+import { evaluateReplacements } from "./support/replaceEvaluation.ts"
 import { refusedByTool } from "./support/refusals.ts"
 import { evaluateStops } from "./support/stopEvaluation.ts"
 import { evaluateUkrainian } from "./support/ukrainianEvaluation.ts"
@@ -65,6 +69,7 @@ const program = Effect.gen(function* () {
   }
   const ukrainian = yield* Config.Boolean("EVAL_UKRAINIAN").pipe(Config.withDefault(false))
   const noteRuns = yield* Config.Int("EVAL_NOTE_RUNS").pipe(Config.withDefault(0))
+  const replaceRuns = yield* Config.Int("EVAL_REPLACE_RUNS").pipe(Config.withDefault(0))
   const engine = yield* ChefEngineSettings
   const chef =
     engine._tag === "Claude" && Option.isSome(engine.apiKey)
@@ -79,6 +84,18 @@ const program = Effect.gen(function* () {
         ? `Chef questions answered by Claude ${engine.model}, effort ${engine.effort}`
         : "REFOOD_CHEF_ENGINE asks for Claude but no REFOOD_CLAUDE_API_KEY is set: the chef questions stay on the model above"
     )
+  }
+  if (replaceRuns > 0) {
+    yield* evaluateReplacements(Model, {
+      runs: replaceRuns,
+      concurrency,
+      patience: Duration.seconds(patience),
+      ...Option.match(chef, { onNone: () => ({}), onSome: (layer) => ({ chef: layer }) }),
+      print: (line) => {
+        console.log(line)
+      }
+    })
+    return 0
   }
   if (ukrainian) {
     yield* evaluateUkrainian(Model, {

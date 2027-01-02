@@ -133,6 +133,18 @@ export const cardEvent = ({ id, card }: ChatCard): Extract<AgentEvent, { readonl
  * A suggestion the chef showed earlier, as short as the model needs to talk about it again. The
  * cards themselves are never sent to the model.
  */
+/**
+ * A suggestion a later one replaced, named only, so that the chef saves, plans or goes on with the
+ * newer one instead.
+ */
+export const replacedDigest = (cardId: ChatCardId, content: RecipeContent, savedAs: Option.Option<RecipeId>): string =>
+  JSON.stringify({
+    cardId,
+    ...Option.match(savedAs, { onNone: () => ({}), onSome: (recipeId) => ({ savedAsRecipeId: recipeId }) }),
+    title: content.title,
+    replaced: "by a newer suggestion: use that one"
+  })
+
 export const suggestionDigest = (
   cardId: ChatCardId,
   content: RecipeContent,

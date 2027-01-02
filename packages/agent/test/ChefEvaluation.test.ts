@@ -7,6 +7,7 @@ import { evaluate, measure, questions, report, suggestionRequests, summary } fro
 import { judge, namedDays, placesCardAbove } from "./support/kitchenEvaluation.ts"
 import { evaluateStops, judgeStop, stopKinds, stoppedThread, stopTools } from "./support/stopEvaluation.ts"
 import { fakeClaude } from "./support/fakeClaude.ts"
+import { corrections, evaluateReplacements } from "./support/replaceEvaluation.ts"
 import { omelette, suggest } from "./support/recipes.ts"
 
 const egg = { locale: "uk", message: "Запропонуй одну страву з яєць." } as const
@@ -74,6 +75,24 @@ describe("the chef's evaluation", () => {
       assert.deepStrictEqual(measured.dishes, ["Omelette"])
       assert.notInclude(measured.text, "the other engine")
       assert.isTrue(Option.isSome(measured.lastCard))
+    })
+  )
+
+  it.effect("prints which earlier dishes a correction replaced, against those the Member meant", () =>
+    Effect.gen(function* () {
+      const printed: string[] = []
+      const fish = { ...omelette("Fish soup"), replaces: ["a0000000-0000-4000-8000-000000000001"] }
+
+      const right = yield* evaluateReplacements(
+        scriptedModel(...corrections.flatMap(() => [callsTools(suggest(fish)), says("Here.")])).layer,
+        { runs: 1, concurrency: 1, patience: Duration.seconds(150), print: (line) => void printed.push(line) }
+      )
+
+      assert.strictEqual(right.length, 10)
+      assert.include(printed[0], "new: Fish soup; replaced: Chicken soup; meant: Chicken soup")
+      assert.notInclude(printed[0], "differs")
+      assert.include(printed[1], "meant: Greek salad (differs)")
+      assert.include(printed.at(-1), "replaced what was meant in ")
     })
   )
 
